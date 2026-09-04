@@ -27,14 +27,14 @@
             }
           },
           "400": {
-            "description": "",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetailsDto"
                 }
               }
-            }
+            },
+            "description": ""
           }
         },
         "tags": [
@@ -68,14 +68,14 @@
             }
           },
           "404": {
-            "description": "",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetailsDto"
                 }
               }
-            }
+            },
+            "description": ""
           }
         },
         "tags": [
@@ -117,34 +117,34 @@
             }
           },
           "400": {
-            "description": "",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetailsDto"
                 }
               }
-            }
+            },
+            "description": ""
           },
           "404": {
-            "description": "",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetailsDto"
                 }
               }
-            }
+            },
+            "description": ""
           },
           "409": {
-            "description": "",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetailsDto"
                 }
               }
-            }
+            },
+            "description": ""
           }
         },
         "tags": [
@@ -163,6 +163,34 @@
   "servers": [],
   "components": {
     "schemas": {
+      "ProblemDetailsDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail"
+        ]
+      },
       "CreateDocumentDto": {
         "type": "object",
         "properties": {
@@ -241,34 +269,6 @@
           "status",
           "createdAt",
           "updatedAt"
-        ]
-      },
-      "ProblemDetailsDto": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "format": "uri"
-          },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number"
-          },
-          "code": {
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "code",
-          "detail"
         ]
       },
       "UpdateDocumentDto": {

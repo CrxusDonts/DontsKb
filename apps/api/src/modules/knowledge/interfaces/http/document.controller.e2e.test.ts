@@ -120,6 +120,7 @@ describe('DocumentController', () => {
       .patch(`/api/v1/documents/${created.body.id}`)
       .send({ baseRevision: 1, title: 'stale' })
       .expect(409)
+      .expect('content-type', /application\/problem\+json/)
       .expect(({ body }) => expect(body).toMatchObject({
         type: 'https://dontskb.local/problems/document-revision-conflict',
         title: 'Document revision conflict',
@@ -138,6 +139,8 @@ describe('DocumentController', () => {
     await request(app.getHttpServer())
       .patch(`/api/v1/documents/${created.body.id}`)
       .send({ baseRevision: 1, content: { type: 'doc', content: [{ type: 'paragraph' }] } })
-      .expect(400);
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body.code).toBe('INVALID_REQUEST'));
   });
 });

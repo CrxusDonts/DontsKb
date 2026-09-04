@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createEmptyDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { Body, Controller, Get, Inject, Param, Patch, Post, UseFilters } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, getSchemaPath } from '@nestjs/swagger';
 
 import { DocumentService } from '../../application/document-service';
 import type { DocumentSnapshot } from '../../domain/document';
@@ -19,7 +19,16 @@ function toHttpDocument(snapshot: DocumentSnapshot): DocumentResponseDto {
   };
 }
 
+const problemDetailsResponse = {
+  content: {
+    'application/problem+json': {
+      schema: { $ref: getSchemaPath(ProblemDetailsDto) },
+    },
+  },
+};
+
 @ApiTags('documents')
+@ApiExtraModels(ProblemDetailsDto)
 @UseFilters(ProblemDetailsFilter)
 @Controller('documents')
 export class DocumentController {
@@ -31,7 +40,7 @@ export class DocumentController {
   @Post()
   @ApiBody({ type: CreateDocumentDto })
   @ApiCreatedResponse({ type: DocumentResponseDto })
-  @ApiBadRequestResponse({ type: ProblemDetailsDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
   async create(@Body() body: CreateDocumentDto): Promise<DocumentResponseDto> {
     const input = parseHttpInput(createDocumentInputSchema, body);
     return toHttpDocument(await this.documents.create(this.actor, {
@@ -45,7 +54,7 @@ export class DocumentController {
   @Get(':id')
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
   @ApiOkResponse({ type: DocumentResponseDto })
-  @ApiNotFoundResponse({ type: ProblemDetailsDto })
+  @ApiNotFoundResponse(problemDetailsResponse)
   async get(@Param('id') id: string): Promise<DocumentResponseDto> {
     return toHttpDocument(await this.documents.get(this.actor, id as DocumentId));
   }
@@ -54,9 +63,9 @@ export class DocumentController {
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
   @ApiBody({ type: UpdateDocumentDto })
   @ApiOkResponse({ type: DocumentResponseDto })
-  @ApiBadRequestResponse({ type: ProblemDetailsDto })
-  @ApiConflictResponse({ type: ProblemDetailsDto })
-  @ApiNotFoundResponse({ type: ProblemDetailsDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiConflictResponse(problemDetailsResponse)
+  @ApiNotFoundResponse(problemDetailsResponse)
   async update(@Param('id') id: string, @Body() body: UpdateDocumentDto): Promise<DocumentResponseDto> {
     const input = parseHttpInput(updateDocumentInputSchema, body);
     return toHttpDocument(await this.documents.update(this.actor, id as DocumentId, {
