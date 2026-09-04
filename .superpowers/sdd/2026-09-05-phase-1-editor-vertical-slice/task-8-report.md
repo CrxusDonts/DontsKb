@@ -146,3 +146,54 @@ The seven database-gated auth E2E cases were independently executed in the real-
 Commit message: `fix(identity): harden auth configuration boundaries`
 
 The immutable fix-round SHA is reported in the task handoff.
+
+---
+
+## Fix round 2 (2026-09-05)
+
+### Status
+
+Closed the two remaining test-contract gaps without expanding authentication behavior: the Vite contract now forbids a future `/api` path rewrite, and auth origin resolution is a first-party pure function with observable production validation, canonicalization, and the exact development fallback.
+
+### RED / mutation evidence
+
+The Vite test first gained an explicit `rewrite` absence assertion. A temporary production-config mutation added a rewrite that stripped `/api`; the focused test failed exactly on:
+
+```text
+expected proxy object not to have property "rewrite"
+received [Function rewrite]
+```
+
+The temporary mutation was then removed. This proves the contract catches the regression that the former `toMatchObject` assertion allowed.
+
+The auth tests next imported the wished-for pure `resolveAuthOrigin(environment)` boundary and asserted production relative/non-HTTP rejection, the literal development fallback, and configured-origin canonicalization. Before implementation, the focused run reported `4 failed / 1 passed` because `resolveAuthOrigin is not a function`.
+
+### GREEN implementation and verification
+
+- `resolveAuthOrigin` accepts only the two first-party inputs it needs (`nodeEnv` and `appOrigin`), returns canonical `URL.origin`, keeps the exact non-production fallback `http://localhost:3000`, and preserves the existing production errors.
+- `createAuth` now passes its process environment through that resolver, so production and development use the same tested boundary. Tests do not inspect Better Auth private fields.
+- The Vite assertion still verifies target and `changeOrigin`, and now separately requires that the `/api` proxy object has no `rewrite` property.
+
+Final evidence:
+
+```text
+API auth-origin focused: 1 file passed, 5 tests passed
+Web Vite focused:        1 file passed, 1 test passed
+API real-PG package:     6 files passed, 27 tests passed
+Web package:             12 files passed, 61 tests passed
+API check:               tsc --noEmit, exit 0
+Web check:               tsc --noEmit, exit 0
+git diff --check:        exit 0
+```
+
+### Self-review and concerns
+
+- The proxy mutation check exercises the executable Vite config object, not source text, and fails only when the browser `/api` path could be rewritten before reaching Nest.
+- Production missing-origin coverage still exercises `createAuth` directly; relative and non-HTTP production values plus the exact development fallback exercise the shared resolver. The source wiring is a single direct call from `createAuth`.
+- The concurrent bootstrap singleton race remains the intentionally deferred Minor finding. The existing Vite large-chunk warning is unchanged.
+
+### Commit
+
+Commit message: `test(identity): close auth configuration coverage gaps`
+
+The immutable fix-round SHA is reported in the task handoff.

@@ -7,10 +7,13 @@ const DEVELOPMENT_SECRET = 'dontskb-local-development-secret-change-before-produ
 
 export const AUTH_INSTANCE = Symbol('AUTH_INSTANCE');
 
-function resolveAppOrigin(isProduction: boolean): string {
-  const configuredOrigin = process.env.APP_ORIGIN;
+export function resolveAuthOrigin(environment: Readonly<{
+  nodeEnv: string | undefined;
+  appOrigin: string | undefined;
+}>): string {
+  const configuredOrigin = environment.appOrigin;
   if (configuredOrigin === undefined) {
-    if (isProduction) {
+    if (environment.nodeEnv === 'production') {
       throw new Error('APP_ORIGIN is required in production.');
     }
     return 'http://localhost:3000';
@@ -32,8 +35,12 @@ export function createAuth(
   database: DatabaseClient,
   options: { allowSignUp?: boolean } = {},
 ) {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const appOrigin = resolveAppOrigin(isProduction);
+  const nodeEnv = process.env.NODE_ENV;
+  const isProduction = nodeEnv === 'production';
+  const appOrigin = resolveAuthOrigin({
+    nodeEnv,
+    appOrigin: process.env.APP_ORIGIN,
+  });
   const secret = process.env.BETTER_AUTH_SECRET ?? (isProduction ? undefined : DEVELOPMENT_SECRET);
 
   if (secret === undefined) {

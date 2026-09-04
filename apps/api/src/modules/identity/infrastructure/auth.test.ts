@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { DatabaseClient } from '../../../db/client';
-import { createAuth } from './auth';
+import { createAuth, resolveAuthOrigin } from './auth';
 
 const originalEnvironment = {
   NODE_ENV: process.env.NODE_ENV,
@@ -37,17 +37,24 @@ describe('Better Auth environment configuration', () => {
   it.each([
     'localhost:5173',
     'ftp://example.test',
-  ])('rejects invalid APP_ORIGIN %s', (appOrigin) => {
-    setEnvironment('NODE_ENV', 'development');
-    setEnvironment('APP_ORIGIN', appOrigin);
-
-    expect(() => createAuth(database)).toThrow('APP_ORIGIN must be an absolute HTTP(S) URL.');
+  ])('rejects invalid production APP_ORIGIN %s', (appOrigin) => {
+    expect(() => resolveAuthOrigin({
+      nodeEnv: 'production',
+      appOrigin,
+    })).toThrow('APP_ORIGIN must be an absolute HTTP(S) URL.');
   });
 
-  it('defaults APP_ORIGIN only outside production', () => {
-    setEnvironment('NODE_ENV', 'development');
-    setEnvironment('APP_ORIGIN', undefined);
+  it('uses the exact localhost fallback only outside production', () => {
+    expect(resolveAuthOrigin({
+      nodeEnv: 'development',
+      appOrigin: undefined,
+    })).toBe('http://localhost:3000');
+  });
 
-    expect(() => createAuth(database)).not.toThrow();
+  it('canonicalizes a configured HTTP origin', () => {
+    expect(resolveAuthOrigin({
+      nodeEnv: 'production',
+      appOrigin: 'https://kb.example.test/application/path',
+    })).toBe('https://kb.example.test');
   });
 });
