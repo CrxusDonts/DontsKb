@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.superpowers/
+node_modules/
+dist/
+coverage/
+.turbo/
+*.log
