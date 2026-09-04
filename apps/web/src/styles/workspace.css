@@ -20,9 +20,99 @@ button {
 }
 
 button:focus-visible,
+[type='email']:focus-visible,
+[type='password']:focus-visible,
 [contenteditable]:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.login-page {
+  display: grid;
+  min-block-size: 100vh;
+  place-items: center;
+  padding: var(--space-6);
+}
+
+.login-panel {
+  inline-size: min(100%, 23rem);
+}
+
+.login-wordmark {
+  margin: 0 0 var(--space-8);
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.login-panel h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: -0.035em;
+}
+
+.login-intro {
+  margin: var(--space-2) 0 var(--space-8);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.login-form,
+.login-field {
+  display: grid;
+}
+
+.login-form {
+  gap: var(--space-5);
+}
+
+.login-field {
+  gap: var(--space-2);
+}
+
+.login-field label {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.login-field input {
+  min-block-size: 2.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.login-field input:disabled {
+  color: var(--text-muted);
+}
+
+.login-error {
+  min-block-size: 1.25rem;
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: #8b3d35;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.login-form button {
+  min-block-size: 2.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.login-form button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .workspace-shell {

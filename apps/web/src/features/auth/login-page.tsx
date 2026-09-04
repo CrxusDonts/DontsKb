@@ -1,0 +1,103 @@
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+
+import { loginPageAuth } from './auth-client';
+
+export type LoginPageAuth = {
+  signIn(email: string, password: string): Promise<{ error: string | null }>;
+};
+
+function safeRedirectPath(redirectTo: string | undefined): string {
+  return redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/';
+}
+
+export function LoginPage({
+  auth = loginPageAuth,
+  redirectTo,
+  onAuthenticated,
+}: {
+  auth?: LoginPageAuth;
+  redirectTo?: string;
+  onAuthenticated?: (redirectTo: string) => void;
+}) {
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (error !== null && !isSubmitting) {
+      passwordInput.current?.focus();
+    }
+  }, [error, isSubmitting]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email') ?? '');
+    const password = String(form.get('password') ?? '');
+
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const result = await auth.signIn(email, password);
+      if (result.error !== null) {
+        setError(result.error);
+        return;
+      }
+
+      const destination = safeRedirectPath(redirectTo);
+      if (onAuthenticated === undefined) {
+        window.location.assign(destination);
+      } else {
+        onAuthenticated(destination);
+      }
+    } catch {
+      setError('Unable to sign in. Check your connection and try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section className="login-panel" aria-labelledby="login-title">
+        <p className="login-wordmark">DontsKb</p>
+        <h1 id="login-title">Welcome back</h1>
+        <p className="login-intro">Sign in to continue to your private workspace.</p>
+        <form className="login-form" onSubmit={(event) => void handleSubmit(event)}>
+          <div className="login-field">
+            <label htmlFor="login-email">Email</label>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              autoFocus
+              required
+              disabled={isSubmitting}
+            />
+          </div>
+          <div className="login-field">
+            <label htmlFor="login-password">Password</label>
+            <input
+              ref={passwordInput}
+              id="login-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              aria-describedby={error === null ? undefined : 'login-error'}
+              aria-invalid={error === null ? undefined : true}
+              required
+              disabled={isSubmitting}
+            />
+          </div>
+          <p id="login-error" className="login-error" role={error === null ? undefined : 'alert'} aria-live="polite">
+            {error}
+          </p>
+          <button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </section>
+    </main>
+  );
+}

@@ -8,6 +8,13 @@
       "when": 1788573600000,
       "tag": "0000_create_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1788573600001,
+      "tag": "0001_create_auth_tables",
+      "breakpoints": true
     }
   ]
 }

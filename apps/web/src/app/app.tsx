@@ -1,5 +1,15 @@
-import { Outlet, createRootRoute, createRoute, createRouter, useNavigate } from '@tanstack/react-router';
+import {
+  Outlet,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  redirect,
+  type RouterHistory,
+  useNavigate,
+} from '@tanstack/react-router';
 
+import { hasAuthenticatedSession } from '../features/auth/auth-client';
+import { LoginPage } from '../features/auth/login-page';
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
 import type { DocumentApi } from '../features/documents/use-document';
@@ -22,10 +32,26 @@ export function DocumentWorkspace({ documentId, api, drafts, onOpenDocument }: D
   );
 }
 
-const rootRoute = createRootRoute({ component: Outlet });
+interface SessionAuth {
+  hasSession(): Promise<boolean>;
+}
+
+interface RouterContext {
+  sessionAuth: SessionAuth;
+}
+
+const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
 const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/documents/$documentId',
+  beforeLoad: async ({ context, location }) => {
+    if (!(await context.sessionAuth.hasSession())) {
+      throw redirect({
+        to: '/login',
+        search: { redirect: location.href },
+      });
+    }
+  },
   component: DocumentRoute,
 });
 
@@ -43,9 +69,40 @@ function DocumentRoute() {
   );
 }
 
-const routeTree = rootRoute.addChildren([documentRoute]);
+interface LoginSearch {
+  redirect?: string;
+}
 
-export const router = createRouter({ routeTree });
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login',
+  validateSearch: (search: Record<string, unknown>): LoginSearch =>
+    typeof search.redirect === 'string' ? { redirect: search.redirect } : {},
+  component: LoginRoute,
+});
+
+function LoginRoute() {
+  const { redirect: redirectTo } = loginRoute.useSearch();
+  return <LoginPage {...(redirectTo === undefined ? {} : { redirectTo })} />;
+}
+
+const routeTree = rootRoute.addChildren([documentRoute, loginRoute]);
+
+export function createAppRouter({
+  history,
+  sessionAuth = { hasSession: hasAuthenticatedSession },
+}: {
+  history?: RouterHistory;
+  sessionAuth?: SessionAuth;
+} = {}) {
+  return createRouter({
+    routeTree,
+    context: { sessionAuth },
+    ...(history === undefined ? {} : { history }),
+  });
+}
+
+export const router = createAppRouter();
 
 declare module '@tanstack/react-router' {
   interface Register {

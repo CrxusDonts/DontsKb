@@ -7,7 +7,7 @@ import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCreatedResponse
 
 import { DocumentService } from '../../application/document-service';
 import type { DocumentSnapshot } from '../../domain/document';
-import { ACTOR_CONTEXT } from '../../knowledge.tokens';
+import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { CreateDocumentDto, DocumentResponseDto, parseHttpInput, ProblemDetailsDto, UpdateDocumentDto, createDocumentInputSchema, updateDocumentInputSchema } from './document.dto';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
@@ -34,7 +34,7 @@ const problemDetailsResponse = {
 export class DocumentController {
   constructor(
     @Inject(DocumentService) private readonly documents: DocumentService,
-    @Inject(ACTOR_CONTEXT) private readonly actor: ActorContext,
+    @InjectActorContext() private readonly actor: ActorContext,
   ) {}
 
   @Post()
