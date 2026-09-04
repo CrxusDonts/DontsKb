@@ -17,6 +17,13 @@ interface BlockControlsProps {
   isComposing: () => boolean;
 }
 
+interface BlockActionsMenuProps {
+  canConvert: boolean;
+  onConvert: (type: 'paragraph' | 'heading', level?: 1 | 2 | 3) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}
+
 function currentBlockTarget(editor: Editor): BlockTarget | null {
   const { selection } = editor.state;
   const selectedNode = (selection as typeof selection & { node?: ProseMirrorNode }).node;
@@ -44,20 +51,8 @@ function currentTarget(editor: Editor, target: BlockTarget | null): BlockTarget 
   return currentBlockTarget(editor);
 }
 
-function textBlockTarget(target: BlockTarget): BlockTarget | null {
-  if (target.node.isTextblock) {
-    return target;
-  }
-
-  let nestedTarget: BlockTarget | null = null;
-  target.node.descendants((node, relativePos) => {
-    if (!node.isTextblock) {
-      return nestedTarget === null;
-    }
-    nestedTarget = { node, pos: target.pos + relativePos + 1 };
-    return false;
-  });
-  return nestedTarget;
+export function blockSupportsTypeConversion(node: ProseMirrorNode): boolean {
+  return node.isTextblock;
 }
 
 function createSiblingNode(editor: Editor, target: BlockTarget): ProseMirrorNode | null {
@@ -76,20 +71,50 @@ function createSiblingNode(editor: Editor, target: BlockTarget): ProseMirrorNode
   return editor.schema.nodes.paragraph?.create({ blockId: createBlockId() }) ?? null;
 }
 
+export function BlockActionsMenu({
+  canConvert,
+  onConvert,
+  onDuplicate,
+  onDelete,
+}: BlockActionsMenuProps) {
+  return (
+    <div className="block-menu" role="menu" aria-label="Block actions menu">
+      {canConvert ? (
+        <>
+          <div className="block-menu-label">Turn into</div>
+          <button type="button" role="menuitem" onClick={() => onConvert('paragraph')}>Text</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('heading', 1)}>Heading 1</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('heading', 2)}>Heading 2</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('heading', 3)}>Heading 3</button>
+          <div className="block-menu-separator" role="separator" />
+        </>
+      ) : null}
+      <button type="button" role="menuitem" onClick={onDuplicate}>Duplicate block</button>
+      <button className="block-menu-danger" type="button" role="menuitem" onClick={onDelete}>
+        <Trash aria-hidden size={15} />
+        Delete block
+      </button>
+    </div>
+  );
+}
+
 export function BlockControls({ editor, isComposing }: BlockControlsProps) {
   const targetRef = useRef<BlockTarget | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTarget, setMenuTarget] = useState<BlockTarget | null>(null);
 
-  const closeMenu = () => setMenuOpen(false);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setMenuTarget(null);
+  };
 
   const selectTarget = (): BlockTarget | null => {
     const target = currentTarget(editor, targetRef.current);
     if (target === null) {
       return null;
     }
-    const selectable = textBlockTarget(target);
-    if (selectable !== null) {
-      editor.commands.setTextSelection(selectable.pos + 1);
+    if (target.node.isTextblock) {
+      editor.commands.setTextSelection(target.pos + 1);
     } else {
       editor.commands.setNodeSelection(target.pos);
     }
@@ -97,15 +122,14 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
   };
 
   const convertTo = (type: 'paragraph' | 'heading', level?: 1 | 2 | 3) => {
-    if (isComposing()) {
+    if (!editor.isEditable || isComposing()) {
       return;
     }
     const target = selectTarget();
-    if (target === null) {
+    if (target === null || !blockSupportsTypeConversion(target.node)) {
       return;
     }
-    const textTarget = textBlockTarget(target);
-    const blockId = textTarget?.node.attrs.blockId;
+    const blockId = target.node.attrs.blockId;
     editor.chain().focus().setNode(type, {
       ...(type === 'heading' ? { level } : {}),
       ...(blockId === undefined ? {} : { blockId }),
@@ -115,7 +139,7 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
   };
 
   const addBlock = () => {
-    if (isComposing()) {
+    if (!editor.isEditable || isComposing()) {
       return;
     }
     const target = currentTarget(editor, targetRef.current);
@@ -134,7 +158,7 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
   };
 
   const duplicateBlock = () => {
-    if (isComposing()) {
+    if (!editor.isEditable || isComposing()) {
       return;
     }
     const target = currentTarget(editor, targetRef.current);
@@ -152,7 +176,7 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
   };
 
   const deleteBlock = () => {
-    if (isComposing()) {
+    if (!editor.isEditable || isComposing()) {
       return;
     }
     const target = currentTarget(editor, targetRef.current);
@@ -163,6 +187,24 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
     editor.commands.focus();
     targetRef.current = null;
     closeMenu();
+  };
+
+  const toggleMenu = () => {
+    if (!editor.isEditable || isComposing()) {
+      return;
+    }
+    if (menuOpen) {
+      closeMenu();
+      return;
+    }
+
+    const target = currentTarget(editor, targetRef.current);
+    if (target === null) {
+      return;
+    }
+    targetRef.current = target;
+    setMenuTarget(target);
+    setMenuOpen(true);
   };
 
   return (
@@ -187,24 +229,17 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
           aria-label="Block actions"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={toggleMenu}
         >
           <DotsSixVertical aria-hidden size={18} weight="bold" />
         </button>
         {menuOpen ? (
-          <div className="block-menu" role="menu" aria-label="Block actions menu">
-            <div className="block-menu-label">Turn into</div>
-            <button type="button" role="menuitem" onClick={() => convertTo('paragraph')}>Text</button>
-            <button type="button" role="menuitem" onClick={() => convertTo('heading', 1)}>Heading 1</button>
-            <button type="button" role="menuitem" onClick={() => convertTo('heading', 2)}>Heading 2</button>
-            <button type="button" role="menuitem" onClick={() => convertTo('heading', 3)}>Heading 3</button>
-            <div className="block-menu-separator" role="separator" />
-            <button type="button" role="menuitem" onClick={duplicateBlock}>Duplicate block</button>
-            <button className="block-menu-danger" type="button" role="menuitem" onClick={deleteBlock}>
-              <Trash aria-hidden size={15} />
-              Delete block
-            </button>
-          </div>
+          <BlockActionsMenu
+            canConvert={menuTarget !== null && blockSupportsTypeConversion(menuTarget.node)}
+            onConvert={convertTo}
+            onDuplicate={duplicateBlock}
+            onDelete={deleteBlock}
+          />
         ) : null}
       </div>
     </DragHandle>

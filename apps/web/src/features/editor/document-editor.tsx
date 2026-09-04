@@ -21,7 +21,56 @@ interface DocumentEditorProps {
 
 interface SlashSession {
   from: number;
-  query: string;
+  to: number;
+}
+
+const normalizedDocumentCache = new WeakMap<EditorDocument, EditorDocument>();
+
+function normalizeDocument(content: EditorDocument): EditorDocument {
+  const cached = normalizedDocumentCache.get(content);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const normalized = repairMissingBlockIds(content);
+  normalizedDocumentCache.set(content, normalized);
+  normalizedDocumentCache.set(normalized, normalized);
+  return normalized;
+}
+
+function slashTextInRange(editor: Editor, session: SlashSession): string | null {
+  const { doc } = editor.state;
+  if (
+    !editor.isEditable
+    || session.from < 0
+    || session.to <= session.from
+    || session.to > doc.content.size
+  ) {
+    return null;
+  }
+
+  const $from = doc.resolve(session.from);
+  const $to = doc.resolve(session.to);
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+    return null;
+  }
+  if (doc.textBetween(session.from, session.from + 1, '', '') !== '/') {
+    return null;
+  }
+
+  return doc.textBetween(session.from + 1, session.to, '', '');
+}
+
+function slashQuery(editor: Editor, session: SlashSession): string | null {
+  const { selection } = editor.state;
+  if (
+    !selection.empty
+    || selection.from < session.from + 1
+    || selection.from > session.to
+  ) {
+    return null;
+  }
+  return slashTextInRange(editor, session);
 }
 
 function currentTextBlockId(editor: Editor): string | undefined {
@@ -35,37 +84,36 @@ function currentTextBlockId(editor: Editor): string | undefined {
   return undefined;
 }
 
-function runSlashCommand(editor: Editor, itemId: SlashItemId, session: SlashSession): void {
+function runSlashCommand(editor: Editor, itemId: SlashItemId, session: SlashSession): boolean {
+  if (!editor.isEditable || slashQuery(editor, session) === null) {
+    return false;
+  }
+
   const blockId = currentTextBlockId(editor);
-  const chain = editor.chain().focus().deleteRange({ from: session.from, to: editor.state.selection.from });
+  const chain = editor.chain().focus().deleteRange({ from: session.from, to: session.to });
   const idAttributes = blockId === undefined ? {} : { blockId };
 
   switch (itemId) {
     case 'paragraph':
-      chain.setNode('paragraph', idAttributes).run();
-      break;
+      return chain.setNode('paragraph', idAttributes).run();
     case 'heading-1':
     case 'heading-2':
     case 'heading-3':
-      chain.setNode('heading', { level: Number(itemId.at(-1)), ...idAttributes }).run();
-      break;
+      return chain.setNode('heading', { level: Number(itemId.at(-1)), ...idAttributes }).run();
     case 'bullet-list':
-      chain.toggleBulletList().run();
-      break;
+      return chain.toggleBulletList().run();
     case 'ordered-list':
-      chain.toggleOrderedList().run();
-      break;
+      return chain.toggleOrderedList().run();
     case 'task-list':
-      chain.toggleTaskList().run();
-      break;
+      return chain.toggleTaskList().run();
     case 'quote':
-      chain.toggleBlockquote().run();
-      break;
+      return chain.toggleBlockquote().run();
     case 'code-block':
-      chain.setNode('codeBlock', idAttributes).run();
-      break;
+      return chain.setNode('codeBlock', idAttributes).run();
     case 'divider': {
-      chain.run();
+      if (!chain.run()) {
+        return false;
+      }
       const { $from } = editor.state.selection;
       const depth = $from.depth;
       const node = $from.node(depth);
@@ -73,8 +121,9 @@ function runSlashCommand(editor: Editor, itemId: SlashItemId, session: SlashSess
       const divider = editor.schema.nodes.horizontalRule?.create(idAttributes);
       if (divider !== undefined && node.isTextblock) {
         editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + node.nodeSize, divider));
+        return true;
       }
-      break;
+      return false;
     }
   }
 }
@@ -98,7 +147,7 @@ export function DocumentEditor({
   editable = true,
   onCompositionChange,
 }: DocumentEditorProps) {
-  const [initialContent] = useState(() => repairMissingBlockIds(content));
+  const [initialContent] = useState(() => normalizeDocument(content));
   const [slashSession, setSlashSession] = useState<SlashSession | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const slashSessionRef = useRef<SlashSession | null>(null);
@@ -107,6 +156,7 @@ export function DocumentEditor({
   const composingRef = useRef(false);
   const onChangeRef = useRef(onChange);
   const onCompositionChangeRef = useRef(onCompositionChange);
+  const lastNormalizationNotificationRef = useRef<EditorDocument | null>(null);
   onChangeRef.current = onChange;
   onCompositionChangeRef.current = onCompositionChange;
 
@@ -135,7 +185,12 @@ export function DocumentEditor({
       },
       handleKeyDown: (_view, event) => {
         const currentEditor = editorRef.current;
-        if (currentEditor === null || event.isComposing || composingRef.current) {
+        if (
+          currentEditor === null
+          || !currentEditor.isEditable
+          || event.isComposing
+          || composingRef.current
+        ) {
           return false;
         }
 
@@ -148,11 +203,18 @@ export function DocumentEditor({
           const from = currentEditor.state.selection.from;
           currentEditor.commands.insertContent('/');
           updateSelectedIndex(0);
-          updateSlashSession({ from, query: '' });
+          updateSlashSession({ from, to: currentEditor.state.selection.from });
           return true;
         }
 
-        const items = filterSlashItems(currentSession.query);
+        const query = slashQuery(currentEditor, currentSession);
+        if (query === null) {
+          updateSlashSession(null);
+          updateSelectedIndex(0);
+          return false;
+        }
+
+        const items = filterSlashItems(query);
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
           if (items.length > 0) {
@@ -165,9 +227,11 @@ export function DocumentEditor({
           event.preventDefault();
           const item = items[selectedIndexRef.current];
           if (item !== undefined) {
-            runSlashCommand(currentEditor, item.id, currentSession);
-            updateSlashSession(null);
-            updateSelectedIndex(0);
+            const result = runSlashCommand(currentEditor, item.id, currentSession);
+            if (result) {
+              updateSlashSession(null);
+              updateSelectedIndex(0);
+            }
           }
           return true;
         }
@@ -183,19 +247,12 @@ export function DocumentEditor({
           if (cursor > currentSession.from) {
             currentEditor.commands.deleteRange({ from: cursor - 1, to: cursor });
           }
-          if (currentSession.query.length === 0) {
-            updateSlashSession(null);
-          } else {
-            const nextSession = { ...currentSession, query: currentSession.query.slice(0, -1) };
-            updateSlashSession(nextSession);
-            updateSelectedIndex(0);
-          }
+          updateSelectedIndex(0);
           return true;
         }
         if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
           event.preventDefault();
           currentEditor.commands.insertContent(event.key);
-          updateSlashSession({ ...currentSession, query: currentSession.query + event.key });
           updateSelectedIndex(0);
           return true;
         }
@@ -210,6 +267,19 @@ export function DocumentEditor({
         compositionend: () => {
           composingRef.current = false;
           onCompositionChangeRef.current?.(false);
+          const currentEditor = editorRef.current;
+          const currentSession = slashSessionRef.current;
+          if (
+            currentEditor !== null
+            && currentSession !== null
+            && slashQuery(currentEditor, currentSession) !== null
+          ) {
+            updateSlashSession({ ...currentSession });
+            updateSelectedIndex(0);
+          } else if (currentSession !== null) {
+            updateSlashSession(null);
+            updateSelectedIndex(0);
+          }
           return false;
         },
         blur: () => {
@@ -224,32 +294,84 @@ export function DocumentEditor({
     onUpdate: ({ editor: updatedEditor }) => {
       onChangeRef.current(parseEditorDocument(updatedEditor.getJSON()));
     },
+    onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
+      const currentSession = slashSessionRef.current;
+      if (currentSession === null) {
+        return;
+      }
+
+      const mappedSession = [transaction, ...appendedTransactions].reduce<SlashSession>(
+        (session, currentTransaction) => ({
+          from: currentTransaction.mapping.map(session.from, -1),
+          to: currentTransaction.mapping.map(session.to, 1),
+        }),
+        currentSession,
+      );
+      const nextQuery = composingRef.current
+        ? slashTextInRange(updatedEditor, mappedSession)
+        : slashQuery(updatedEditor, mappedSession);
+      if (nextQuery === null) {
+        updateSlashSession(null);
+        updateSelectedIndex(0);
+        return;
+      }
+
+      const documentChanged = transaction.docChanged
+        || appendedTransactions.some((appendedTransaction) => appendedTransaction.docChanged);
+      if (
+        documentChanged
+        || mappedSession.from !== currentSession.from
+        || mappedSession.to !== currentSession.to
+      ) {
+        updateSlashSession(mappedSession);
+        updateSelectedIndex(0);
+      }
+    },
   });
   editorRef.current = editor;
 
   useEffect(() => {
     editor.setEditable(editable, false);
+    if (!editable) {
+      updateSlashSession(null);
+      updateSelectedIndex(0);
+    }
   }, [editable, editor]);
 
   useEffect(() => {
-    const repairedContent = repairMissingBlockIds(content);
-    if (JSON.stringify(editor.getJSON()) !== JSON.stringify(repairedContent)) {
-      editor.commands.setContent(repairedContent, { emitUpdate: false });
+    const normalizedContent = normalizeDocument(content);
+    if (JSON.stringify(editor.getJSON()) !== JSON.stringify(normalizedContent)) {
+      updateSlashSession(null);
+      updateSelectedIndex(0);
+      editor
+        .chain()
+        .setContent(normalizedContent, { emitUpdate: false })
+        .setMeta('addToHistory', false)
+        .run();
+    }
+    if (
+      normalizedContent !== content
+      && lastNormalizationNotificationRef.current !== normalizedContent
+    ) {
+      lastNormalizationNotificationRef.current = normalizedContent;
+      onChangeRef.current(parseEditorDocument(editor.getJSON()));
     }
   }, [content, editor]);
 
+  const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
   const filteredItems = useMemo(
-    () => filterSlashItems(slashSession?.query ?? ''),
-    [slashSession?.query],
+    () => filterSlashItems(currentSlashQuery ?? ''),
+    [currentSlashQuery],
   );
   const safeSelectedIndex = filteredItems.length === 0
     ? 0
     : Math.min(selectedIndex, filteredItems.length - 1);
+  const slashMenuOpen = editable && slashSession !== null && currentSlashQuery !== null;
 
   useEffect(() => {
     const editorElement = editor.view.dom;
-    const selectedItem = slashSession === null ? undefined : filteredItems[safeSelectedIndex];
-    if (slashSession === null) {
+    const selectedItem = slashMenuOpen ? filteredItems[safeSelectedIndex] : undefined;
+    if (!slashMenuOpen) {
       editorElement.removeAttribute('aria-controls');
       editorElement.removeAttribute('aria-activedescendant');
       return;
@@ -266,24 +388,27 @@ export function DocumentEditor({
       editorElement.removeAttribute('aria-controls');
       editorElement.removeAttribute('aria-activedescendant');
     };
-  }, [editor, filteredItems, safeSelectedIndex, slashSession]);
+  }, [editor, filteredItems, safeSelectedIndex, slashMenuOpen]);
 
   const selectSlashItem = (item: SlashItem) => {
     const session = slashSessionRef.current;
-    if (session === null || composingRef.current) {
+    if (session === null || composingRef.current || !editor.isEditable) {
       return;
     }
-    runSlashCommand(editor, item.id, session);
-    updateSlashSession(null);
-    updateSelectedIndex(0);
+    if (runSlashCommand(editor, item.id, session)) {
+      updateSlashSession(null);
+      updateSelectedIndex(0);
+    }
   };
 
   return (
     <div className="document-editor" data-editable={editable}>
       <EditorContent editor={editor} />
-      <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />
+      {editable ? (
+        <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />
+      ) : null}
       {editable ? <BlockControls editor={editor} isComposing={() => composingRef.current} /> : null}
-      {slashSession === null ? null : (
+      {!slashMenuOpen || slashSession === null ? null : (
         <SlashMenu
           items={filteredItems}
           selectedIndex={safeSelectedIndex}

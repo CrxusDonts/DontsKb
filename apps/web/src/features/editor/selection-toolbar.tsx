@@ -42,7 +42,18 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
     }),
   });
 
+  const canFormat = () => editor.isEditable && !isComposing();
+
+  const runFormatCommand = (command: () => void) => {
+    if (canFormat()) {
+      command();
+    }
+  };
+
   const toggleLink = () => {
+    if (!canFormat()) {
+      return;
+    }
     if (editor.isActive('link')) {
       editor.chain().focus().unsetLink().run();
       return;
@@ -61,19 +72,37 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       aria-label="Text formatting"
       updateDelay={0}
       resizeDelay={0}
-      shouldShow={({ from, to }) => from < to && !isComposing()}
+      shouldShow={({ editor: currentEditor, from, to }) => (
+        currentEditor.isEditable && from < to && !isComposing()
+      )}
       options={{ placement: 'top', offset: 8 }}
     >
-      <ToolbarButton label="Bold" active={active.bold} onSelect={() => editor.chain().focus().toggleBold().run()}>
+      <ToolbarButton
+        label="Bold"
+        active={active.bold}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().toggleBold().run())}
+      >
         <TextB aria-hidden size={17} weight="bold" />
       </ToolbarButton>
-      <ToolbarButton label="Italic" active={active.italic} onSelect={() => editor.chain().focus().toggleItalic().run()}>
+      <ToolbarButton
+        label="Italic"
+        active={active.italic}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().toggleItalic().run())}
+      >
         <TextItalic aria-hidden size={17} />
       </ToolbarButton>
-      <ToolbarButton label="Strike" active={active.strike} onSelect={() => editor.chain().focus().toggleStrike().run()}>
+      <ToolbarButton
+        label="Strike"
+        active={active.strike}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().toggleStrike().run())}
+      >
         <TextStrikethrough aria-hidden size={17} />
       </ToolbarButton>
-      <ToolbarButton label="Inline code" active={active.code} onSelect={() => editor.chain().focus().toggleCode().run()}>
+      <ToolbarButton
+        label="Inline code"
+        active={active.code}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().toggleCode().run())}
+      >
         <Code aria-hidden size={17} />
       </ToolbarButton>
       <ToolbarButton label={active.link ? 'Remove link' : 'Add link'} active={active.link} onSelect={toggleLink}>
