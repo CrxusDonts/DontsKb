@@ -1,0 +1,3 @@
+export const DOCUMENT_REPOSITORY = Symbol('DOCUMENT_REPOSITORY');
+export const ACTOR_CONTEXT = Symbol('ACTOR_CONTEXT');
+export const DATABASE_CLIENT = Symbol('DATABASE_CLIENT');

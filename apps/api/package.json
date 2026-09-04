@@ -9,7 +9,8 @@
     "test": "vitest run src --exclude '**/*.integration.test.ts'",
     "test:integration": "vitest run src/modules/knowledge/infrastructure/drizzle-document-repository.integration.test.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
-    "db:migrate": "drizzle-kit migrate --config drizzle.config.ts"
+    "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
+    "openapi:generate": "tsx --tsconfig tsconfig.json scripts/generate-openapi.ts && openapi-typescript ../../packages/api-client/openapi.json -o ../../packages/api-client/src/schema.d.ts"
   },
   "dependencies": {
     "@dontskb/editor": "workspace:*",
@@ -30,6 +31,7 @@
     "@types/pg": "8.15.6",
     "@types/supertest": "6.0.3",
     "drizzle-kit": "0.31.5",
+    "openapi-typescript": "7.10.1",
     "supertest": "7.1.4",
     "tsx": "4.20.5"
   }
