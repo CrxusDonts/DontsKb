@@ -1,0 +1,140 @@
+import { z } from 'zod';
+
+export type EditorBlock = {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: EditorBlock[];
+  text?: string;
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+};
+
+export type EditorDocument = EditorBlock & { type: 'doc' };
+
+const NODE_TYPES = new Set([
+  'doc',
+  'paragraph',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'taskList',
+  'listItem',
+  'taskItem',
+  'blockquote',
+  'codeBlock',
+  'horizontalRule',
+  'image',
+  'attachment',
+  'callout',
+  'internalLink',
+  'text',
+  'hardBreak',
+]);
+
+const MARK_TYPES = new Set(['bold', 'italic', 'strike', 'code', 'link', 'highlight']);
+
+const ADDRESSABLE_NODE_TYPES = new Set([
+  'paragraph',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'taskList',
+  'listItem',
+  'taskItem',
+  'blockquote',
+  'codeBlock',
+  'horizontalRule',
+  'image',
+  'attachment',
+  'callout',
+]);
+
+const attributesSchema = z.record(z.string(), z.unknown());
+
+const editorMarkSchema = z.object({
+  type: z.string(),
+  attrs: attributesSchema.optional(),
+}).strict();
+
+const editorBlockSchema: z.ZodTypeAny = z.lazy((): z.ZodTypeAny => z.object({
+  type: z.string(),
+  attrs: attributesSchema.optional(),
+  content: z.array(editorBlockSchema).optional(),
+  text: z.string().optional(),
+  marks: z.array(editorMarkSchema).optional(),
+}).strict());
+
+function validationError(message: string): Error {
+  return new Error(`Invalid editor document: ${message}`);
+}
+
+function validateNodeTypes(node: EditorBlock, path: string): void {
+  if (!NODE_TYPES.has(node.type)) {
+    throw validationError(`unknown node type "${node.type}" at ${path}`);
+  }
+
+  for (const [index, mark] of (node.marks ?? []).entries()) {
+    if (!MARK_TYPES.has(mark.type)) {
+      throw validationError(`unknown mark type "${mark.type}" at ${path}.marks[${index}]`);
+    }
+  }
+
+  for (const [index, child] of (node.content ?? []).entries()) {
+    validateNodeTypes(child, `${path}.content[${index}]`);
+  }
+}
+
+function validateAddressableBlocks(document: EditorDocument): void {
+  const blockIds = new Set<string>();
+
+  function visit(node: EditorBlock, path: string): void {
+    if (ADDRESSABLE_NODE_TYPES.has(node.type)) {
+      const blockId = node.attrs?.blockId;
+      if (typeof blockId !== 'string' || blockId.trim().length === 0) {
+        throw validationError(`addressable block at ${path} requires a non-empty blockId`);
+      }
+      if (blockIds.has(blockId)) {
+        throw validationError(`duplicate blockId "${blockId}" at ${path}`);
+      }
+      blockIds.add(blockId);
+    }
+
+    for (const [index, child] of (node.content ?? []).entries()) {
+      visit(child, `${path}.content[${index}]`);
+    }
+  }
+
+  visit(document, 'document');
+}
+
+export function createEmptyDocument(blockId: string): EditorDocument {
+  return parseEditorDocument({
+    type: 'doc',
+    content: [{ type: 'paragraph', attrs: { blockId } }],
+  });
+}
+
+export function parseEditorDocument(value: unknown): EditorDocument {
+  const result = editorBlockSchema.safeParse(value);
+  if (!result.success) {
+    throw validationError(result.error.message);
+  }
+  const document = result.data as unknown as EditorDocument;
+  if (document.type !== 'doc') {
+    throw validationError('root node must have type "doc"');
+  }
+
+  validateNodeTypes(document, 'document');
+  validateAddressableBlocks(document);
+  return document;
+}
+
+export function extractPlainText(document: EditorDocument): string {
+  const textOf = (node: EditorBlock): string => {
+    if (node.type === 'text') {
+      return node.text ?? '';
+    }
+    return (node.content ?? []).map(textOf).join('');
+  };
+
+  return (document.content ?? []).map(textOf).join('\n');
+}
