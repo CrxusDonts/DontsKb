@@ -1,3 +1,7 @@
 packages:
   - apps/*
   - packages/*
+
+overrides:
+  '@tiptap/core': 3.31.3
+  '@tiptap/pm': 3.31.3
