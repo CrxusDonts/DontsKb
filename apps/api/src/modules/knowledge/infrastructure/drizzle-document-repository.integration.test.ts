@@ -53,7 +53,11 @@ describe('DrizzleDocumentRepository', () => {
 
     await repository.save(created, null);
 
-    await expect(repository.findById(workspaceId, id)).resolves.toMatchObject({
+    const reloaded = await repository.findById(workspaceId, id);
+    if (reloaded === null) {
+      throw new Error('Expected inserted document to be found.');
+    }
+    expect(reloaded.snapshot()).toMatchObject({
       id,
       workspaceId,
       title: 'Original title',
@@ -81,7 +85,11 @@ describe('DrizzleDocumentRepository', () => {
     });
     await expect(repository.save(stale, 1)).rejects.toThrow(RevisionConflictError);
 
-    await expect(repository.findById(workspaceId, id)).resolves.toMatchObject({
+    const afterStaleSave = await repository.findById(workspaceId, id);
+    if (afterStaleSave === null) {
+      throw new Error('Expected updated document to remain available.');
+    }
+    expect(afterStaleSave.snapshot()).toMatchObject({
       title: 'Updated title',
       content: updatedContent,
       revision: 2,
