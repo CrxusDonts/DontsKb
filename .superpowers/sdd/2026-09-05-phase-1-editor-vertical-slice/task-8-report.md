@@ -90,3 +90,59 @@ The auth E2E suite deliberately skips when `DATABASE_URL` is absent; the precedi
 Commit message: `feat(identity): protect the workspace with single-user auth`
 
 The immutable SHA is reported in the task handoff because a commit cannot contain its own hash.
+
+---
+
+## Fix round 1 (2026-09-05)
+
+### Status
+
+Resolved all three Important review findings: post-login redirects now reject browser URL parsing ambiguities, Vite development requests reach Nest through a same-origin `/api` proxy, and production authentication startup requires a valid absolute HTTP(S) `APP_ORIGIN`.
+
+### RED evidence
+
+Each boundary was reproduced before its implementation changed:
+
+```text
+redirect RED: 1 file; 4 failed / 3 passed
+redirect normalization follow-up RED: 1 failed / 7 passed
+Vite proxy RED: 1 file; 1 failed (`server.proxy` was undefined)
+APP_ORIGIN RED: 1 file; 3 failed / 1 passed, plus 2 Better Auth unhandled rejections
+```
+
+- The existing prefix check returned `/\\evil.example`, a NUL-containing path, and a newline/backslash authority candidate unchanged; it also returned an unnormalized `..` path. The follow-up mutation check proved `/safe/..//evil.example` could become `//evil.example` after otherwise same-origin normalization.
+- The config assertion observed no `/api` development proxy.
+- Production without `APP_ORIGIN` created an auth instance using localhost, while malformed and non-HTTP values were rejected only later by Better Auth's asynchronous initialization rather than synchronously at startup.
+
+### GREEN implementation
+
+- The login redirect boundary first requires an original site-absolute path: one leading slash, no second leading slash, no backslash, and no ASCII control characters. It then parses with `new URL(value, window.location.origin)`, requires the parsed origin to equal the current origin, and returns only normalized `pathname + search + hash`. Parse failures fall back to `/`.
+- Vite now proxies browser-facing same-origin `/api` requests to `http://localhost:3000` with no path rewrite. Better Auth cookies remain browser same-origin. `.env.example` records that Task 9 Caddy will own the equivalent production same-origin proxy.
+- `createAuth` now resolves `APP_ORIGIN` synchronously. Production requires it; supplied values in every environment must parse as absolute `http:` or `https:` URLs; non-production alone defaults to `http://localhost:3000`. The canonical URL origin is passed to Better Auth for `baseURL` and `trustedOrigins`.
+
+### Final verification
+
+```text
+real-PG API focused:  6 files passed, 26 tests passed
+Web auth/config/route: 3 files passed, 11 tests passed
+full workspace check: 5 successful tasks, 0 failed
+full workspace test:  5 successful tasks; API 19 passed / 7 DB-gated skipped; Web 61 passed
+full workspace build: 4 successful tasks, 0 failed; Web transformed 4,978 modules
+git diff --check:     exit 0
+```
+
+The seven database-gated auth E2E cases were independently executed in the real-PostgreSQL focused run above. Full build-created untracked TypeScript build-info files were removed after verification and are not part of the commit.
+
+### Self-review and concerns
+
+- Hostile redirect coverage includes backslash authority parsing, embedded control characters, newline normalization, authority exposed by dot-segment normalization, and canonical path/query/hash output. Mutating either path guard, the origin comparison, or the normalized return would fail these tests.
+- The Vite assertion imports the executable config object and verifies the browser `/api` contract and Nest target; it does not rely on grepping config source.
+- The environment tests exercise the actual `createAuth` startup boundary and restore all mutated process environment values after every case.
+- The previously noted concurrent two-process bootstrap singleton race remains deferred as a Minor finding, per review scope. Public registration remains disabled and ordinary bootstrap reruns remain idempotent.
+- The existing Vite large-chunk warning remains: approximately `1,189.91 kB` minified / `366.84 kB` gzip.
+
+### Commit
+
+Commit message: `fix(identity): harden auth configuration boundaries`
+
+The immutable fix-round SHA is reported in the task handoff.

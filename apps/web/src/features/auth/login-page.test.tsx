@@ -54,3 +54,50 @@ it('announces a sign-in error and returns focus to the password', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
   expect(screen.getByLabelText('Password')).toHaveFocus();
 });
+
+it.each([
+  { name: 'backslash authority', redirectTo: '/\\evil.example' },
+  { name: 'embedded control character', redirectTo: '/documents/\u0000private' },
+  { name: 'newline before an authority', redirectTo: '/\n\\evil.example' },
+  { name: 'authority exposed by path normalization', redirectTo: '/safe/..//evil.example' },
+])('rejects a hostile $name redirect after sign-in', async ({ redirectTo }) => {
+  const user = userEvent.setup();
+  const onAuthenticated = vi.fn();
+  const auth: LoginPageAuth = {
+    signIn: vi.fn(async () => ({ error: null })),
+  };
+  render(
+    <LoginPage
+      auth={auth}
+      redirectTo={redirectTo}
+      onAuthenticated={onAuthenticated}
+    />,
+  );
+
+  await user.type(screen.getByLabelText('Email'), 'owner@example.com');
+  await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+  expect(onAuthenticated).toHaveBeenCalledWith('/');
+});
+
+it('normalizes an internal redirect to its path, query, and hash', async () => {
+  const user = userEvent.setup();
+  const onAuthenticated = vi.fn();
+  const auth: LoginPageAuth = {
+    signIn: vi.fn(async () => ({ error: null })),
+  };
+  render(
+    <LoginPage
+      auth={auth}
+      redirectTo="/documents/archive/../private-page?view=edit#selection"
+      onAuthenticated={onAuthenticated}
+    />,
+  );
+
+  await user.type(screen.getByLabelText('Email'), 'owner@example.com');
+  await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+  expect(onAuthenticated).toHaveBeenCalledWith('/documents/private-page?view=edit#selection');
+});

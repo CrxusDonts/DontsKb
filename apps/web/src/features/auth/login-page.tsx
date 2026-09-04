@@ -6,8 +6,27 @@ export type LoginPageAuth = {
   signIn(email: string, password: string): Promise<{ error: string | null }>;
 };
 
+function isSiteAbsolutePath(value: string): boolean {
+  return value.startsWith('/')
+    && !value.startsWith('//')
+    && !/[\\\u0000-\u001F\u007F]/.test(value);
+}
+
 function safeRedirectPath(redirectTo: string | undefined): string {
-  return redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/';
+  if (redirectTo === undefined || !isSiteAbsolutePath(redirectTo)) {
+    return '/';
+  }
+
+  try {
+    const url = new URL(redirectTo, window.location.origin);
+    if (url.origin !== window.location.origin) {
+      return '/';
+    }
+    const destination = `${url.pathname}${url.search}${url.hash}`;
+    return isSiteAbsolutePath(destination) ? destination : '/';
+  } catch {
+    return '/';
+  }
 }
 
 export function LoginPage({
