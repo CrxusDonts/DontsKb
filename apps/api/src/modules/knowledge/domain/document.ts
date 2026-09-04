@@ -47,6 +47,13 @@ type ReplaceDocumentContentProps = {
   now: Date;
 };
 
+type UpdateDocumentProps = {
+  title?: string;
+  content?: EditorDocument;
+  baseRevision: number;
+  now: Date;
+};
+
 function cloneContent(content: EditorDocument): EditorDocument {
   return structuredClone(content);
 }
@@ -84,14 +91,24 @@ export class Document {
   }
 
   rename({ title, baseRevision, now }: RenameDocumentProps): void {
-    this.assertExpectedRevision(baseRevision);
-    this.state.title = title;
-    this.advanceRevision(now);
+    this.update({ title, baseRevision, now });
   }
 
   replaceContent({ content, baseRevision, now }: ReplaceDocumentContentProps): void {
+    this.update({ content, baseRevision, now });
+  }
+
+  update({ title, content, baseRevision, now }: UpdateDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
-    this.state.content = cloneContent(content);
+    if (title === undefined && content === undefined) {
+      throw new Error('Document update requires title or content.');
+    }
+    if (title !== undefined) {
+      this.state.title = title;
+    }
+    if (content !== undefined) {
+      this.state.content = cloneContent(content);
+    }
     this.advanceRevision(now);
   }
 

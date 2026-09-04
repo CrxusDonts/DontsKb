@@ -63,6 +63,30 @@ describe('Document', () => {
     expect(document.snapshot()).toEqual(before);
   });
 
+  it('updates title and content atomically with one revision increment', () => {
+    const document = Document.create({
+      id: documentId,
+      workspaceId,
+      title: 'Untitled',
+      content: createEmptyDocument('block-1'),
+      now: new Date('2026-09-05T00:00:00Z'),
+    });
+
+    document.update({
+      title: 'Renamed page',
+      content: createEmptyDocument('block-2'),
+      baseRevision: 1,
+      now: new Date('2026-09-05T00:01:00Z'),
+    });
+
+    expect(document.snapshot()).toMatchObject({
+      title: 'Renamed page',
+      content: createEmptyDocument('block-2'),
+      revision: 2,
+      updatedAt: new Date('2026-09-05T00:01:00Z'),
+    });
+  });
+
   it('returns independent snapshots so callers cannot mutate aggregate content', () => {
     const document = Document.create({
       id: documentId,

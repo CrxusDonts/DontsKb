@@ -36,22 +36,9 @@ export class DocumentService {
   }
 
   async update(actor: ActorContext, id: DocumentId, input: UpdateDocumentInput): Promise<DocumentSnapshot> {
-    const document = await this.requireDocument(actor, id);
-    if (input.content !== undefined) {
-      document.replaceContent({
-        content: input.content,
-        baseRevision: input.baseRevision,
-        now: input.now,
-      });
-    } else if (input.title !== undefined) {
-      document.rename({
-        title: input.title,
-        baseRevision: input.baseRevision,
-        now: input.now,
-      });
-    } else {
-      throw new Error('Document update requires title or content.');
-    }
+    const current = await this.requireDocument(actor, id);
+    const document = Document.hydrate(current.snapshot());
+    document.update(input);
 
     await this.documents.save(document, input.baseRevision);
     return document.snapshot();
