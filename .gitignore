@@ -8,3 +8,5 @@ dist/
 coverage/
 .turbo/
 *.log
+/.idea/
+/.worktrees/
