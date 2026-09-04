@@ -213,6 +213,9 @@ export class SaveController {
               newerEdit.draftRevision,
               saved.revision,
             );
+            if (this.pendingEdit !== newerEdit) {
+              continue;
+            }
             if (!rebased) {
               this.updateState('storage-error');
               return;

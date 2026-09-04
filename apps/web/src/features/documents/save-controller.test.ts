@@ -12,6 +12,20 @@ import {
 
 const documentA = createEmptyDocument('block-a');
 const documentB = createEmptyDocument('block-b');
+const documentC = createEmptyDocument('block-c');
+
+interface DeferredVoid {
+  promise: Promise<void>;
+  resolve: () => void;
+}
+
+function deferredVoid(): DeferredVoid {
+  let resolve!: () => void;
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
 
 class MemoryDraftStore {
   private readonly drafts = new Map<string, DocumentDraft>();
@@ -43,6 +57,17 @@ class MemoryDraftStore {
       return false;
     }
     return this.drafts.delete(documentId);
+  }
+}
+
+class PausingRebaseDraftStore extends MemoryDraftStore {
+  readonly rebaseStarted = deferredVoid();
+  readonly resumeRebase = deferredVoid();
+
+  override async rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
+    this.rebaseStarted.resolve();
+    await this.resumeRebase.promise;
+    return super.rebase(documentId, draftRevision, baseRevision);
   }
 }
 
@@ -202,6 +227,35 @@ describe('SaveController', () => {
     api.responses[1]?.resolve({ revision: 5 });
     await flushed;
     expect(controller.state()).toMatchObject({ status: 'saved', revision: 5 });
+    expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('continues with a durable edit that replaces the draft while its predecessor is rebasing', async () => {
+    const api = new DeferredDocumentApi();
+    const drafts = new PausingRebaseDraftStore();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
+    await editAndPersist(controller, documentA);
+
+    const flushed = controller.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    await editAndPersist(controller, documentB);
+    api.responses[0]?.resolve({ revision: 4 });
+    await drafts.rebaseStarted.promise;
+
+    await editAndPersist(controller, documentC);
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentC, baseRevision: 4 });
+    drafts.resumeRebase.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(api.updates).toEqual([
+      { documentId: 'doc-1', baseRevision: 3, content: documentA },
+      { documentId: 'doc-1', baseRevision: 4, content: documentC },
+    ]);
+    expect(api.maxActiveRequests).toBe(1);
+    api.responses[1]?.resolve({ revision: 5 });
+    await flushed;
+
+    expect(controller.state()).toEqual({ status: 'saved', revision: 5 });
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
 

@@ -131,3 +131,25 @@ git diff --check:                  exit 0
 - Verified the unload safeguard is present during an unprotected write failure and absent again after the retry is server-confirmed.
 - Controller timing tests still use an observable draft port because Dexie depends on host timers; the conditional rebase transaction is independently covered against real Dexie/fake-indexeddb, and page recovery is exercised with the production store.
 - The existing Vite large-chunk warning remains (about 1,157.68 kB minified / 355.29 kB gzip). No chunking work was added to this data-safety fix.
+
+---
+
+## Fix round 2 (2026-09-05)
+
+### RED / GREEN
+
+A deterministic controller regression pauses draft B's conditional rebase after request A acknowledges revision `4`, persists replacement draft C at revision `4`, then resumes B's rebase. Before the fix, the test failed because only request A was recorded: the normal `rebase(B) === false` replacement result incorrectly entered `storage-error` and stranded durable draft C.
+
+The minimal production change re-checks pending-edit identity after the awaited rebase. If C replaced B during that boundary, the controller continues its existing drain loop and sends C automatically against revision `4`. A `false` rebase for the same still-current pending edit continues to mean `storage-error`.
+
+Final evidence:
+
+```text
+focused SaveController: 1 file passed, 12 tests passed, exit 0
+full Web suite:         9 files passed, 50 tests passed, exit 0
+Web check:              TypeScript exit 0
+Web build:              TypeScript exit 0; 4,934 modules; 237 ms
+git diff --check:       exit 0
+```
+
+Self-review verified that request serialization remains at one active request, B is never sent after C replaces it, C is removed only after its own acknowledgement, and no retry or additional edit is needed. The only remaining concern is the pre-existing Vite large-chunk warning (about 1,157.72 kB minified / 355.30 kB gzip).
