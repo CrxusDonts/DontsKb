@@ -69,7 +69,7 @@ Both are recorded in `apps/web/package.json` and the root lockfile.
 - Verified `DraftStore` itself against `fake-indexeddb`, including a real transaction that refuses to delete a replacement draft.
 - Verified `DocumentPage` with the real `DocumentEditor` and real Dexie store: recovery choices, non-overwriting success acknowledgement, query-cache baseline, conflict dismissal, copy creation/navigation, and deliberate remote-version replacement.
 - Verified the OpenAPI adapter emits the versioned generated path and converts 409 responses to the controller's conflict boundary.
-- Confirmed there is no structural merge logic, background sync framework, generic state-machine dependency, or `beforeunload` handler.
+- Confirmed there is no structural merge logic, background sync framework, or generic state-machine dependency. `beforeunload` is now installed only while an edit exists solely in memory because IndexedDB has not protected it; it is removed after draft persistence and is not used for normal saving.
 - `git diff --check` is included in the final pre-commit check.
 
 ## Concerns
@@ -83,3 +83,51 @@ Both are recorded in `apps/web/package.json` and the root lockfile.
 Commit message: `feat(web): protect document edits with autosave and drafts`
 
 The immutable SHA is reported in the task handoff because a commit cannot contain its own hash.
+
+---
+
+## Fix round 1 (2026-09-05)
+
+### RED evidence
+
+The review findings were first captured as observable regression tests:
+
+```text
+controller + DraftStore RED: 3 failed, 41 passed
+DocumentPage RED:            4 failed, 5 passed; 1 unhandled IndexedDB read rejection
+in-flight storage RED:       1 failed, 10 passed
+```
+
+- An in-flight newer draft remained at `baseRevision: 3` after the preceding request acknowledged revision `4`.
+- `DraftStore.rebase` did not exist, and a failed draft write reported `offline` with no retry API.
+- A refetch failure with cached query data left the conflict flow able to consume stale data.
+- A mismatched recovery draft was offered as an ordinary restorable draft.
+- An IndexedDB read failure left the page permanently checking; a write failure had no visible recovery or unload protection.
+- The additional concurrency regression caught the state getting stuck at `saving` when the newer in-flight draft write failed just before the older server request returned.
+
+### GREEN implementation
+
+- `DraftRepository.rebase(documentId, draftRevision, baseRevision)` is a real Dexie transaction. It updates only the row whose local `draftRevision` still matches, preserving content and timestamp; a replacement draft is untouched.
+- After a request is acknowledged, `SaveController` conditionally rebases the latest in-flight durable draft to the returned server revision before sending it. If that draft write failed, the in-memory edit receives the acknowledged baseline and remains `storage-error` until `retryDraftStorage()` durably writes it.
+- Draft write failures retain the latest edit in memory, never call the server prematurely, expose `storage-error`, and remain blocked from a saved state until retry or explicit discard. `hasUnprotectedChanges()` drives a narrowly scoped `beforeunload` safeguard only while no IndexedDB/server copy exists.
+- Recovery compares the draft and server base revisions. Equal revisions enter normal recovery; any mismatch opens explicit conflict recovery, keeps the server editor read-only, and offers keep-copy/server/later without structural auto-merge.
+- Initial draft reads now terminate in an explicit “本地草稿不可用” state with retry and continue choices.
+- Conflict “使用服务器版本” accepts only a successful result from the current refetch (`isSuccess && !isError`). A failed refetch with cached data preserves editor content, controller conflict, and the draft, and shows a retryable error.
+
+### Final verification
+
+```text
+focused controller/DraftStore/page: 3 files passed, 23 tests passed, exit 0
+full Web suite:                    9 files passed, 49 tests passed, exit 0
+Web check:                         TypeScript exit 0
+Web build:                         TypeScript exit 0; Vite transformed 4,934 modules and built in 236 ms
+git diff --check:                  exit 0
+```
+
+### Fix-round self-review and concerns
+
+- Verified the cached-data regression retries successfully only after a later refetch succeeds and that the draft is not deleted on the failed attempt.
+- Verified the recovery mismatch branch cannot invoke ordinary restore and remains read-only after “稍后处理”.
+- Verified the unload safeguard is present during an unprotected write failure and absent again after the retry is server-confirmed.
+- Controller timing tests still use an observable draft port because Dexie depends on host timers; the conditional rebase transaction is independently covered against real Dexie/fake-indexeddb, and page recovery is exercised with the production store.
+- The existing Vite large-chunk warning remains (about 1,157.68 kB minified / 355.29 kB gzip). No chunking work was added to this data-safety fix.

@@ -212,7 +212,8 @@ button:focus-visible,
 }
 
 .save-status-offline,
-.save-status-conflict {
+.save-status-conflict,
+.save-status-storage-error {
   color: var(--text-secondary);
 }
 
@@ -268,6 +269,32 @@ button:focus-visible,
 
 .document-loading {
   color: var(--text-muted);
+}
+
+.document-local-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-block-start: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  padding: var(--space-4);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+}
+
+.document-local-error p {
+  margin: 0;
+}
+
+.document-local-error > button {
+  min-block-size: 2.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  cursor: pointer;
 }
 
 .document-dialog-backdrop {

@@ -39,8 +39,12 @@ class TestDocumentApi implements DocumentApi {
   readonly updates: DocumentUpdate[] = [];
   readonly creates: CreateDocumentInput[] = [];
   conflictOnUpdate = false;
+  getError: Error | undefined;
 
   async getDocument(_documentId: string): Promise<DocumentSnapshot> {
+    if (this.getError !== undefined) {
+      throw this.getError;
+    }
     return this.document;
   }
 
@@ -61,6 +65,35 @@ class TestDocumentApi implements DocumentApi {
 function createDraftStore() {
   const databaseName = `dontskb-page-test-${crypto.randomUUID()}`;
   return new DraftStore(databaseName);
+}
+
+class FailingDraftStore extends DraftStore {
+  getFailuresRemaining = 0;
+  putFailuresRemaining = 0;
+  failPut = false;
+
+  override async get(documentId: string): Promise<DocumentDraft | undefined> {
+    if (this.getFailuresRemaining > 0) {
+      this.getFailuresRemaining -= 1;
+      throw new Error('IndexedDB read failed');
+    }
+    return super.get(documentId);
+  }
+
+  override async put(draft: DocumentDraft): Promise<void> {
+    if (this.failPut) {
+      throw new Error('IndexedDB write failed');
+    }
+    if (this.putFailuresRemaining > 0) {
+      this.putFailuresRemaining -= 1;
+      throw new Error('IndexedDB write failed');
+    }
+    await super.put(draft);
+  }
+}
+
+function createFailingDraftStore() {
+  return new FailingDraftStore(`dontskb-page-test-${crypto.randomUUID()}`);
 }
 
 function renderPage({
@@ -133,6 +166,42 @@ describe('DocumentPage', () => {
     await userEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
 
     await waitForEditorText('Local draft');
+  });
+
+  it('treats a draft from another server revision as a conflict instead of restoring it', async () => {
+    const api = new TestDocumentApi();
+    const drafts = createDraftStore();
+    await seedDraft(drafts, { baseRevision: 2 });
+    renderPage({ api, drafts });
+
+    expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '恢复草稿' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveAttribute('contenteditable', 'false');
+
+    await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
+
+    expect(screen.queryByRole('dialog', { name: '草稿版本冲突' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Save status')).toHaveTextContent('冲突');
+    expect(await drafts.get('doc-1')).toMatchObject({ baseRevision: 2, content: localContent });
+
+    await userEvent.click(screen.getByRole('button', { name: '冲突' }));
+    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await waitForEditorText('Server content');
+    expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('shows a recoverable local-draft error instead of loading forever when IndexedDB read fails', async () => {
+    const api = new TestDocumentApi();
+    const drafts = createFailingDraftStore();
+    drafts.getFailuresRemaining = 1;
+    renderPage({ api, drafts });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿不可用');
+    expect(screen.getByRole('button', { name: '重试读取草稿' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '继续编辑' })).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: '重试读取草稿' }));
+    await waitForEditorText('Server content');
   });
 
   it('discards a recovery draft only when the server version is chosen', async () => {
@@ -217,5 +286,64 @@ describe('DocumentPage', () => {
     await waitForEditorText('Remote winner');
     expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存');
     expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('does not use cached query data or delete the draft when conflict refetch fails', async () => {
+    const api = new TestDocumentApi();
+    api.conflictOnUpdate = true;
+    const drafts = createDraftStore();
+    renderPage({ api, drafts });
+    await waitForEditorText('Server content');
+
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    await userEvent.click(editor);
+    placeCursorAtEnd(editor);
+    await userEvent.keyboard(' local conflict');
+    expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
+    api.getError = new Error('refetch failed');
+
+    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载服务器版本，请重试');
+    expect(editor).toHaveTextContent('Server content local conflict');
+    expect(screen.getByLabelText('Save status')).toHaveTextContent('冲突');
+    expect(await drafts.get('doc-1')).toBeDefined();
+
+    api.getError = undefined;
+    api.document = documentSnapshot({
+      content: documentWithText('remote-block', 'Remote winner'),
+      revision: 7,
+    });
+    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await waitForEditorText('Remote winner');
+    expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('warns before unload after draft storage fails and can retry the durable write', async () => {
+    const api = new TestDocumentApi();
+    const drafts = createFailingDraftStore();
+    drafts.failPut = true;
+    renderPage({ api, drafts });
+    await waitForEditorText('Server content');
+
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    await userEvent.click(editor);
+    placeCursorAtEnd(editor);
+    await userEvent.keyboard(' unsafe');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿保存失败');
+    expect(api.updates).toHaveLength(0);
+    const beforeUnload = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(beforeUnload)).toBe(false);
+    expect(beforeUnload.defaultPrevented).toBe(true);
+
+    drafts.failPut = false;
+    await userEvent.click(screen.getByRole('button', { name: '重试保存草稿' }));
+    await waitFor(() => expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存'));
+    expect(api.updates).toHaveLength(1);
+    expect(await drafts.get('doc-1')).toBeUndefined();
+    const savedBeforeUnload = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(savedBeforeUnload)).toBe(true);
+    expect(savedBeforeUnload.defaultPrevented).toBe(false);
   });
 });

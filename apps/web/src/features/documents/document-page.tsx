@@ -1,11 +1,11 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { DocumentEditor } from '../editor/document-editor';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import { ConflictDialog } from './conflict-dialog';
-import { DraftStore, type DocumentDraft } from './draft-store';
+import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
 import {
   type DocumentApi,
@@ -19,7 +19,7 @@ const defaultDraftStore = new DraftStore();
 interface DocumentPageProps {
   documentId: string;
   api?: DocumentApi | undefined;
-  drafts?: DraftStore | undefined;
+  drafts?: DraftRepository | undefined;
   saveDelayMs?: number | undefined;
   onOpenDocument?: ((documentId: string) => void) | undefined;
 }
@@ -27,7 +27,7 @@ interface DocumentPageProps {
 interface LoadedDocumentPageProps {
   document: DocumentSnapshot;
   api: DocumentApi;
-  drafts: DraftStore;
+  drafts: DraftRepository;
   saveDelayMs: number;
   reload: () => Promise<DocumentSnapshot>;
   onOpenDocument?: ((documentId: string) => void) | undefined;
@@ -65,10 +65,12 @@ function LoadedDocumentPage({
 }: LoadedDocumentPageProps) {
   const queryClient = useQueryClient();
   const [content, setContent] = useState<EditorDocument>(() => document.content);
-  const [draftChecked, setDraftChecked] = useState(false);
+  const [draftCheckState, setDraftCheckState] = useState<'checking' | 'ready' | 'error'>('checking');
+  const [draftCheckAttempt, setDraftCheckAttempt] = useState(0);
   const [recoveryDraft, setRecoveryDraft] = useState<DocumentDraft | null>(null);
   const [conflictDismissed, setConflictDismissed] = useState(false);
   const [conflictBusy, setConflictBusy] = useState(false);
+  const [conflictActionError, setConflictActionError] = useState<string | undefined>();
   const [controller] = useState(() => new SaveController({
     documentId: document.id,
     revision: document.revision,
@@ -89,16 +91,24 @@ function LoadedDocumentPage({
 
   useEffect(() => {
     let active = true;
-    void drafts.get(document.id).then((draft) => {
-      if (active) {
-        setRecoveryDraft(draft ?? null);
-        setDraftChecked(true);
-      }
-    });
+    setDraftCheckState('checking');
+    void drafts.get(document.id).then(
+      (draft) => {
+        if (active) {
+          setRecoveryDraft(draft ?? null);
+          setDraftCheckState('ready');
+        }
+      },
+      () => {
+        if (active) {
+          setDraftCheckState('error');
+        }
+      },
+    );
     return () => {
       active = false;
     };
-  }, [document.id, drafts]);
+  }, [document.id, draftCheckAttempt, drafts]);
 
   useEffect(() => () => {
     void controller.dispose({ flush: true });
@@ -110,18 +120,37 @@ function LoadedDocumentPage({
     }
   }, [saveState.status]);
 
+  useEffect(() => {
+    if (!controller.hasUnprotectedChanges()) {
+      return undefined;
+    }
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [controller, saveState]);
+
+  const revisionConflictDraft = recoveryDraft !== null && recoveryDraft.baseRevision !== document.revision
+    ? recoveryDraft
+    : null;
+  const regularRecoveryDraft = recoveryDraft !== null && recoveryDraft.baseRevision === document.revision
+    ? recoveryDraft
+    : null;
+
   const edit = (nextContent: EditorDocument) => {
     setContent(nextContent);
     void controller.edit(nextContent);
   };
 
   const restoreDraft = () => {
-    if (recoveryDraft === null) {
+    if (regularRecoveryDraft === null) {
       return;
     }
-    setContent(recoveryDraft.content);
+    setContent(regularRecoveryDraft.content);
     setRecoveryDraft(null);
-    void controller.edit(recoveryDraft.content);
+    void controller.edit(regularRecoveryDraft.content);
   };
 
   const useServerRecovery = async () => {
@@ -133,8 +162,9 @@ function LoadedDocumentPage({
 
   const keepConflictCopy = async () => {
     setConflictBusy(true);
+    setConflictActionError(undefined);
     try {
-      const draft = await drafts.get(document.id);
+      const draft = revisionConflictDraft ?? await drafts.get(document.id);
       if (draft === undefined) {
         return;
       }
@@ -142,8 +172,15 @@ function LoadedDocumentPage({
         title: `${document.title} 副本`,
         content: draft.content,
       });
-      await controller.resolveConflict(document.revision);
+      if (revisionConflictDraft === null) {
+        await controller.resolveConflict(document.revision);
+      } else {
+        await drafts.delete(document.id, draft.draftRevision);
+        setRecoveryDraft(null);
+      }
       onOpenDocument?.(copy.id);
+    } catch {
+      setConflictActionError('无法保留副本，请重试。');
     } finally {
       setConflictBusy(false);
     }
@@ -151,30 +188,61 @@ function LoadedDocumentPage({
 
   const useServerConflict = async () => {
     setConflictBusy(true);
+    setConflictActionError(undefined);
     try {
       const remote = await reload();
+      if (revisionConflictDraft !== null) {
+        await drafts.delete(document.id, revisionConflictDraft.draftRevision);
+        setRecoveryDraft(null);
+      }
       setContent(remote.content);
       await controller.resolveConflict(remote.revision);
       setConflictDismissed(false);
+    } catch {
+      setConflictActionError('无法加载服务器版本，请重试。');
     } finally {
       setConflictBusy(false);
     }
   };
 
-  const conflictOpen = saveState.status === 'conflict' && !conflictDismissed;
-  const editor = !draftChecked || recoveryDraft !== null
-    ? <p className="document-loading" role="status">正在检查本地草稿…</p>
-    : <DocumentEditor content={content} onChange={edit} />;
+  const hasConflict = saveState.status === 'conflict' || revisionConflictDraft !== null;
+  const conflictOpen = hasConflict && !conflictDismissed;
+  let editor;
+  if (draftCheckState === 'checking' || regularRecoveryDraft !== null) {
+    editor = <p className="document-loading" role="status">正在检查本地草稿…</p>;
+  } else if (draftCheckState === 'error') {
+    editor = (
+      <section className="document-local-error" role="alert">
+        <p>本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。</p>
+        <div className="document-dialog-actions">
+          <button type="button" onClick={() => setDraftCheckAttempt((attempt) => attempt + 1)}>重试读取草稿</button>
+          <button type="button" onClick={() => setDraftCheckState('ready')}>继续编辑</button>
+        </div>
+      </section>
+    );
+  } else {
+    editor = (
+      <>
+        <DocumentEditor content={content} onChange={edit} editable={revisionConflictDraft === null} />
+        {saveState.status !== 'storage-error' ? null : (
+          <div className="document-local-error" role="alert">
+            <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>
+            <button type="button" onClick={() => void controller.retryDraftStorage()}>重试保存草稿</button>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
       <WorkspaceShell
         editor={editor}
         documentTitle={document.title}
-        saveStatus={saveState.status}
-        onSaveStatusClick={saveState.status === 'conflict' ? () => setConflictDismissed(false) : undefined}
+        saveStatus={hasConflict ? 'conflict' : saveState.status}
+        onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
       />
-      {recoveryDraft === null ? null : (
+      {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
           onRestore={restoreDraft}
           onUseServer={() => void useServerRecovery()}
@@ -183,6 +251,11 @@ function LoadedDocumentPage({
       {!conflictOpen ? null : (
         <ConflictDialog
           busy={conflictBusy}
+          error={conflictActionError}
+          title={revisionConflictDraft === null ? undefined : '草稿版本冲突'}
+          message={revisionConflictDraft === null
+            ? undefined
+            : '这份本地草稿基于另一个服务器版本。请选择保留副本或使用服务器版本；DontsKb 不会自动改写结构化内容。'}
           onKeepCopy={() => void keepConflictCopy()}
           onUseServer={() => void useServerConflict()}
           onLater={() => setConflictDismissed(true)}
@@ -203,7 +276,7 @@ export function DocumentPage({
   const documentQuery = useDocument(documentId, api);
   const reload = useCallback(async () => {
     const result = await documentQuery.refetch();
-    if (result.data === undefined) {
+    if (!result.isSuccess || result.isError || result.data === undefined) {
       throw result.error ?? new Error('The document could not be reloaded.');
     }
     return result.data;
@@ -212,7 +285,7 @@ export function DocumentPage({
   if (documentQuery.isPending) {
     return <WorkspaceShell editor={<p role="status">正在加载文档…</p>} saveStatus="saved" />;
   }
-  if (documentQuery.isError || documentQuery.data === undefined) {
+  if (documentQuery.data === undefined) {
     return <WorkspaceShell editor={<p role="alert">无法加载此文档。</p>} saveStatus="offline" />;
   }
 

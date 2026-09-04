@@ -15,13 +15,26 @@ const documentB = createEmptyDocument('block-b');
 
 class MemoryDraftStore {
   private readonly drafts = new Map<string, DocumentDraft>();
+  failPut = false;
 
   async get(documentId: string): Promise<DocumentDraft | undefined> {
     return this.drafts.get(documentId);
   }
 
   async put(draft: DocumentDraft): Promise<void> {
+    if (this.failPut) {
+      throw new Error('IndexedDB write failed');
+    }
     this.drafts.set(draft.documentId, draft);
+  }
+
+  async rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
+    const current = this.drafts.get(documentId);
+    if (current?.draftRevision !== draftRevision) {
+      return false;
+    }
+    this.drafts.set(documentId, { ...current, baseRevision });
+    return true;
   }
 
   async delete(documentId: string, draftRevision: string): Promise<boolean> {
@@ -121,6 +134,9 @@ describe('SaveController', () => {
         await storedDrafts.put(draft);
       },
       delete: (documentId: string, draftRevision: string) => storedDrafts.delete(documentId, draftRevision),
+      rebase: (documentId: string, draftRevision: string, baseRevision: number) => (
+        storedDrafts.rebase(documentId, draftRevision, baseRevision)
+      ),
     };
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
 
@@ -181,12 +197,39 @@ describe('SaveController', () => {
       { documentId: 'doc-1', baseRevision: 4, content: documentB },
     ]);
     expect(api.maxActiveRequests).toBe(1);
-    expect(await drafts.get('doc-1')).toEqual(newerDraft);
+    expect(await drafts.get('doc-1')).toEqual({ ...newerDraft, baseRevision: 4 });
 
     api.responses[1]?.resolve({ revision: 5 });
     await flushed;
     expect(controller.state()).toMatchObject({ status: 'saved', revision: 5 });
     expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('retries a failed in-flight draft write against the revision acknowledged meanwhile', async () => {
+    const api = new DeferredDocumentApi();
+    const drafts = new MemoryDraftStore();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
+    await editAndPersist(controller, documentA);
+    const firstFlush = controller.flush();
+    await vi.advanceTimersByTimeAsync(0);
+
+    drafts.failPut = true;
+    await editAndPersist(controller, documentB);
+    api.responses[0]?.resolve({ revision: 4 });
+    await firstFlush;
+
+    expect(controller.state()).toEqual({ status: 'storage-error', revision: 4 });
+    expect(controller.hasUnprotectedChanges()).toBe(true);
+
+    drafts.failPut = false;
+    await controller.retryDraftStorage();
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentB, baseRevision: 4 });
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(api.updates.at(-1)).toEqual({ documentId: 'doc-1', baseRevision: 4, content: documentB });
+    api.responses[1]?.resolve({ revision: 5 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state()).toEqual({ status: 'saved', revision: 5 });
   });
 
   it('does not strand an edit made as the previous save loop settles', async () => {
@@ -249,6 +292,34 @@ describe('SaveController', () => {
 
     expect(controller.state().status).toBe('offline');
     expect(await drafts.get('doc-1')).toMatchObject({ content: documentA, baseRevision: 3 });
+  });
+
+  it('keeps an edit in memory after draft storage fails and retries before saving', async () => {
+    const api = new RecordingDocumentApi({ revision: 3 });
+    const drafts = new MemoryDraftStore();
+    drafts.failPut = true;
+    const controller = new SaveController({
+      documentId: 'doc-1',
+      revision: 3,
+      api,
+      drafts,
+      delayMs: 800,
+    });
+
+    await editAndPersist(controller, documentA);
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(controller.state().status).toBe('storage-error');
+    expect(controller.hasUnprotectedChanges()).toBe(true);
+    expect(api.updates).toHaveLength(0);
+
+    drafts.failPut = false;
+    await controller.retryDraftStorage();
+    expect(controller.hasUnprotectedChanges()).toBe(false);
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 3, content: documentA }]);
+    expect(controller.state()).toEqual({ status: 'saved', revision: 4 });
   });
 
   it('clears an idle save when disposed without a flush', async () => {

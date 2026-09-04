@@ -48,6 +48,7 @@ const saveStatusDetails = {
   saving: { label: '保存中', Icon: SpinnerGap },
   offline: { label: '离线', Icon: CloudSlash },
   conflict: { label: '冲突', Icon: Warning },
+  'storage-error': { label: '本地保存失败', Icon: Warning },
 } as const;
 
 export function WorkspaceShell({

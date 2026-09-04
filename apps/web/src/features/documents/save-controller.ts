@@ -1,8 +1,8 @@
 import type { EditorDocument } from '@dontskb/editor';
 
-import type { DocumentDraft, DraftStore } from './draft-store';
+import type { DocumentDraft, DraftRepository } from './draft-store';
 
-export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict';
+export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'storage-error';
 
 export interface SaveState {
   status: SaveStatus;
@@ -32,15 +32,17 @@ export class DocumentConflictError extends Error {
 
 interface PendingEdit {
   content: EditorDocument;
+  baseRevision: number;
   draftRevision: string;
   persisted: Promise<boolean>;
+  draftProtected: boolean;
 }
 
 interface SaveControllerOptions {
   documentId: string;
   revision: number;
   api: DocumentSaveApi;
-  drafts: Pick<DraftStore, 'delete' | 'put'>;
+  drafts: Pick<DraftRepository, 'delete' | 'put' | 'rebase'>;
   delayMs?: number;
   onSaved?: ((result: DocumentUpdateResult & { content: EditorDocument }) => void) | undefined;
 }
@@ -50,7 +52,7 @@ type SaveListener = () => void;
 export class SaveController {
   private readonly documentId: string;
   private readonly api: DocumentSaveApi;
-  private readonly drafts: Pick<DraftStore, 'delete' | 'put'>;
+  private readonly drafts: Pick<DraftRepository, 'delete' | 'put' | 'rebase'>;
   private readonly delayMs: number;
   private readonly onSaved: SaveControllerOptions['onSaved'];
   private readonly listeners = new Set<SaveListener>();
@@ -73,6 +75,10 @@ export class SaveController {
     return this.currentState;
   }
 
+  hasUnprotectedChanges(): boolean {
+    return this.pendingEdit !== undefined && !this.pendingEdit.draftProtected;
+  }
+
   subscribe(listener: SaveListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -80,38 +86,42 @@ export class SaveController {
 
   async edit(content: EditorDocument): Promise<void> {
     this.clearTimer();
-    const draftRevision = crypto.randomUUID();
-    const draft: DocumentDraft = {
-      documentId: this.documentId,
+    const edit: PendingEdit = {
       baseRevision: this.currentState.revision,
-      draftRevision,
       content,
-      updatedAt: Date.now(),
+      draftRevision: crypto.randomUUID(),
+      draftProtected: false,
+      persisted: Promise.resolve(false),
     };
-    const write = this.writeTail.then(() => this.drafts.put(draft));
-    this.writeTail = write.then(() => undefined, () => undefined);
-    const persisted = write.then(
-      () => true,
-      () => {
-        if (this.pendingEdit?.draftRevision === draftRevision) {
-          this.updateState('offline');
-        }
-        return false;
-      },
-    );
-
-    this.pendingEdit = { content, draftRevision, persisted };
+    this.pendingEdit = edit;
     if (this.currentState.status !== 'conflict') {
       this.updateState('dirty');
     }
+    edit.persisted = this.persistDraft(edit);
 
-    const wasPersisted = await persisted;
+    const wasPersisted = await edit.persisted;
     if (
       wasPersisted
-      && this.pendingEdit?.draftRevision === draftRevision
+      && this.pendingEdit === edit
       && this.saveLoop === undefined
       && this.currentState.status !== 'conflict'
     ) {
+      this.scheduleSave();
+    }
+  }
+
+  async retryDraftStorage(): Promise<void> {
+    const edit = this.pendingEdit;
+    if (edit === undefined || edit.draftProtected || this.currentState.status === 'conflict') {
+      return;
+    }
+
+    edit.persisted = this.persistDraft(edit);
+    if (!await edit.persisted || this.pendingEdit !== edit) {
+      return;
+    }
+    this.updateState('dirty');
+    if (this.saveLoop === undefined) {
       this.scheduleSave();
     }
   }
@@ -171,17 +181,47 @@ export class SaveController {
       }
 
       this.updateState('saving');
+      let saved: DocumentUpdateResult;
       try {
-        const saved = await this.api.updateDocument({
+        saved = await this.api.updateDocument({
           documentId: this.documentId,
           baseRevision: this.currentState.revision,
           content: edit.content,
         });
-        this.currentState = { status: 'saving', revision: saved.revision };
-        await this.drafts.delete(this.documentId, edit.draftRevision);
-        this.onSaved?.({ revision: saved.revision, content: edit.content });
       } catch (error) {
         this.updateState(error instanceof DocumentConflictError ? 'conflict' : 'offline');
+        return;
+      }
+
+      this.currentState = { status: 'saving', revision: saved.revision };
+      this.onSaved?.({ revision: saved.revision, content: edit.content });
+      try {
+        await this.drafts.delete(this.documentId, edit.draftRevision);
+        const newerEdit = this.pendingEdit;
+        if (newerEdit !== undefined && newerEdit !== edit) {
+          if (!await newerEdit.persisted) {
+            if (this.pendingEdit !== newerEdit) {
+              continue;
+            }
+            newerEdit.baseRevision = saved.revision;
+            this.updateState('storage-error');
+            return;
+          }
+          if (this.pendingEdit === newerEdit) {
+            const rebased = await this.drafts.rebase(
+              this.documentId,
+              newerEdit.draftRevision,
+              saved.revision,
+            );
+            if (!rebased) {
+              this.updateState('storage-error');
+              return;
+            }
+            newerEdit.baseRevision = saved.revision;
+          }
+        }
+      } catch {
+        this.updateState('storage-error');
         return;
       }
 
@@ -202,6 +242,33 @@ export class SaveController {
     }, this.delayMs);
   }
 
+  private persistDraft(edit: PendingEdit): Promise<boolean> {
+    const draft: DocumentDraft = {
+      documentId: this.documentId,
+      baseRevision: edit.baseRevision,
+      draftRevision: edit.draftRevision,
+      content: edit.content,
+      updatedAt: Date.now(),
+    };
+    const write = this.writeTail.then(() => this.drafts.put(draft));
+    this.writeTail = write.then(() => undefined, () => undefined);
+    return write.then(
+      () => {
+        edit.draftProtected = true;
+        if (this.pendingEdit === edit) {
+          this.refreshState();
+        }
+        return true;
+      },
+      () => {
+        if (this.pendingEdit === edit && this.currentState.status !== 'conflict') {
+          this.updateState('storage-error');
+        }
+        return false;
+      },
+    );
+  }
+
   private clearTimer(): void {
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
@@ -211,6 +278,11 @@ export class SaveController {
 
   private updateState(status: SaveStatus): void {
     this.currentState = { ...this.currentState, status };
+    this.emit();
+  }
+
+  private refreshState(): void {
+    this.currentState = { ...this.currentState };
     this.emit();
   }
 
