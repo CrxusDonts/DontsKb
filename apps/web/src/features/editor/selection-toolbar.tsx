@@ -1,0 +1,84 @@
+import { Code, LinkSimple, TextB, TextItalic, TextStrikethrough } from '@phosphor-icons/react';
+import type { Editor } from '@tiptap/react';
+import { useEditorState } from '@tiptap/react';
+import { BubbleMenu } from '@tiptap/react/menus';
+
+interface SelectionToolbarProps {
+  editor: Editor;
+  isComposing: () => boolean;
+}
+
+interface ToolbarButtonProps {
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+  children: React.ReactNode;
+}
+
+function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps) {
+  return (
+    <button
+      className="editor-toolbar-button"
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={onSelect}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps) {
+  const active = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => ({
+      bold: currentEditor.isActive('bold'),
+      italic: currentEditor.isActive('italic'),
+      strike: currentEditor.isActive('strike'),
+      code: currentEditor.isActive('code'),
+      link: currentEditor.isActive('link'),
+    }),
+  });
+
+  const toggleLink = () => {
+    if (editor.isActive('link')) {
+      editor.chain().focus().unsetLink().run();
+      return;
+    }
+
+    const href = globalThis.prompt?.('Paste or enter a URL');
+    if (href?.trim()) {
+      editor.chain().focus().setLink({ href: href.trim() }).run();
+    }
+  };
+
+  return (
+    <BubbleMenu
+      editor={editor}
+      className="selection-toolbar"
+      aria-label="Text formatting"
+      updateDelay={0}
+      resizeDelay={0}
+      shouldShow={({ from, to }) => from < to && !isComposing()}
+      options={{ placement: 'top', offset: 8 }}
+    >
+      <ToolbarButton label="Bold" active={active.bold} onSelect={() => editor.chain().focus().toggleBold().run()}>
+        <TextB aria-hidden size={17} weight="bold" />
+      </ToolbarButton>
+      <ToolbarButton label="Italic" active={active.italic} onSelect={() => editor.chain().focus().toggleItalic().run()}>
+        <TextItalic aria-hidden size={17} />
+      </ToolbarButton>
+      <ToolbarButton label="Strike" active={active.strike} onSelect={() => editor.chain().focus().toggleStrike().run()}>
+        <TextStrikethrough aria-hidden size={17} />
+      </ToolbarButton>
+      <ToolbarButton label="Inline code" active={active.code} onSelect={() => editor.chain().focus().toggleCode().run()}>
+        <Code aria-hidden size={17} />
+      </ToolbarButton>
+      <ToolbarButton label={active.link ? 'Remove link' : 'Add link'} active={active.link} onSelect={toggleLink}>
+        <LinkSimple aria-hidden size={17} />
+      </ToolbarButton>
+    </BubbleMenu>
+  );
+}

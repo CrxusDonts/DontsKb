@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 
 import { AppProviders } from './app/providers';
 import { router } from './app/app';
+import './features/editor/editor.css';
 import './styles/tokens.css';
 import './styles/workspace.css';
 

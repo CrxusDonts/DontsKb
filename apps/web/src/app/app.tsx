@@ -1,9 +1,14 @@
 import { Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { createBlockId, createEmptyDocument } from '@dontskb/editor';
+import { useState } from 'react';
 
+import { DocumentEditor } from '../features/editor/document-editor';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 
-function DocumentWorkspace() {
-  return <WorkspaceShell editor={<div aria-label="Document editor" contentEditable suppressContentEditableWarning />} />;
+export function DocumentWorkspace() {
+  const [content, setContent] = useState(() => createEmptyDocument(createBlockId()));
+
+  return <WorkspaceShell editor={<DocumentEditor content={content} onChange={setContent} />} />;
 }
 
 const rootRoute = createRootRoute({ component: Outlet });

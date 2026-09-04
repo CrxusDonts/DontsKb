@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+
+import { filterSlashItems } from './slash-items';
+
+describe('slash command filtering', () => {
+  it('finds commands by Chinese keywords and English aliases', () => {
+    expect(filterSlashItems('代办').map((item) => item.id)).toContain('task-list');
+    expect(filterSlashItems('code').map((item) => item.id)).toEqual(['code-block']);
+  });
+
+  it('matches non-contiguous fuzzy queries while keeping the command order stable', () => {
+    expect(filterSlashItems('h3').map((item) => item.id)).toEqual(['heading-3']);
+    expect(filterSlashItems('ord list').map((item) => item.id)).toEqual(['ordered-list']);
+  });
+
+  it('returns all commands for an empty query and no commands for an unknown query', () => {
+    expect(filterSlashItems('')).toHaveLength(10);
+    expect(filterSlashItems('definitely-missing')).toEqual([]);
+  });
+});
