@@ -6,7 +6,10 @@
   "scripts": {
     "build": "tsc --build",
     "check": "tsc --noEmit",
-    "test": "vitest run src"
+    "test": "vitest run src --exclude '**/*.integration.test.ts'",
+    "test:integration": "vitest run src/modules/knowledge/infrastructure/drizzle-document-repository.integration.test.ts",
+    "db:generate": "drizzle-kit generate --config drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config drizzle.config.ts"
   },
   "dependencies": {
     "@dontskb/editor": "workspace:*",
@@ -24,7 +27,9 @@
   },
   "devDependencies": {
     "@nestjs/testing": "12.0.1",
+    "@types/pg": "8.15.6",
     "@types/supertest": "6.0.3",
+    "drizzle-kit": "0.31.5",
     "supertest": "7.1.4",
     "tsx": "4.20.5"
   }
