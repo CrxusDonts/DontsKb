@@ -1,0 +1,112 @@
+import type { EditorDocument } from '@dontskb/editor';
+import type { DocumentId, WorkspaceId } from '@dontskb/shared';
+
+export class RevisionConflictError extends Error {
+  constructor(
+    readonly expectedRevision: number,
+    readonly actualRevision: number,
+  ) {
+    super(`Expected revision ${expectedRevision}, but document is at revision ${actualRevision}.`);
+    this.name = 'RevisionConflictError';
+  }
+}
+
+export type DocumentSnapshot = {
+  id: DocumentId;
+  workspaceId: WorkspaceId;
+  title: string;
+  parentId: DocumentId | null;
+  sortOrder: string;
+  content: EditorDocument;
+  contentSchemaVersion: 1;
+  revision: number;
+  status: 'active' | 'trashed';
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type CreateDocumentProps = {
+  id: DocumentId;
+  workspaceId: WorkspaceId;
+  title: string;
+  content: EditorDocument;
+  now: Date;
+  parentId?: DocumentId | null;
+  sortOrder?: string;
+};
+
+type RenameDocumentProps = {
+  title: string;
+  baseRevision: number;
+  now: Date;
+};
+
+type ReplaceDocumentContentProps = {
+  content: EditorDocument;
+  baseRevision: number;
+  now: Date;
+};
+
+function cloneContent(content: EditorDocument): EditorDocument {
+  return structuredClone(content);
+}
+
+function cloneSnapshot(snapshot: DocumentSnapshot): DocumentSnapshot {
+  return {
+    ...snapshot,
+    content: cloneContent(snapshot.content),
+    createdAt: new Date(snapshot.createdAt),
+    updatedAt: new Date(snapshot.updatedAt),
+  };
+}
+
+export class Document {
+  private constructor(private state: DocumentSnapshot) {}
+
+  static create({ id, workspaceId, title, content, now, parentId = null, sortOrder = 'a0' }: CreateDocumentProps): Document {
+    return new Document({
+      id,
+      workspaceId,
+      title,
+      parentId,
+      sortOrder,
+      content: cloneContent(content),
+      contentSchemaVersion: 1,
+      revision: 1,
+      status: 'active',
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    });
+  }
+
+  static hydrate(snapshot: DocumentSnapshot): Document {
+    return new Document(cloneSnapshot(snapshot));
+  }
+
+  rename({ title, baseRevision, now }: RenameDocumentProps): void {
+    this.assertExpectedRevision(baseRevision);
+    this.state.title = title;
+    this.advanceRevision(now);
+  }
+
+  replaceContent({ content, baseRevision, now }: ReplaceDocumentContentProps): void {
+    this.assertExpectedRevision(baseRevision);
+    this.state.content = cloneContent(content);
+    this.advanceRevision(now);
+  }
+
+  snapshot(): DocumentSnapshot {
+    return cloneSnapshot(this.state);
+  }
+
+  private assertExpectedRevision(baseRevision: number): void {
+    if (this.state.revision !== baseRevision) {
+      throw new RevisionConflictError(baseRevision, this.state.revision);
+    }
+  }
+
+  private advanceRevision(now: Date): void {
+    this.state.revision += 1;
+    this.state.updatedAt = new Date(now);
+  }
+}
