@@ -1,0 +1,85 @@
+# Task 7 Report: Autosave, IndexedDB Recovery and Conflict UI
+
+## Status
+
+Implemented the document save boundary end to end: canonical editor content is persisted to IndexedDB before an 800 ms idle save is armed, saves are serialized per document, optimistic revisions advance only from acknowledged responses, and drafts survive network or revision-conflict failures. The routed document page now loads through the generated API client, offers recovery before mounting the editor, and exposes the three approved conflict choices without structural auto-merge.
+
+## RED evidence
+
+Initial controller/store command:
+
+```text
+corepack pnpm --filter @dontskb/web test -- save-controller.test.ts draft-store.test.ts
+```
+
+Observed before implementation: exit 1. Vitest reported both suites failed to resolve `./draft-store` (and the controller import remained unavailable); the 23 pre-existing Web tests stayed green.
+
+Subsequent focused RED checks were also observed before their implementations:
+
+- `SaveController.dispose` and `SaveController.resolveConflict` produced three expected `TypeError: ... is not a function` failures.
+- `document-page.test.tsx` failed to resolve `./document-page`, while the workspace status test failed because the shell still rendered static `Today` / `Saved` content.
+- `app.test.tsx` failed because `DocumentWorkspace` still ignored the API-loaded title and route document ID.
+- The acknowledged-cache regression failed with cached revision `3` and `Server content` when revision `4` and the locally acknowledged content were required.
+
+## GREEN evidence
+
+Final verification commands after the last source edit:
+
+```text
+corepack pnpm --filter @dontskb/web test -- save-controller.test.ts draft-store.test.ts
+corepack pnpm --filter @dontskb/web test
+corepack pnpm --filter @dontskb/web build
+```
+
+Final results:
+
+```text
+focused command: 9 test files passed, 42 tests passed, exit 0
+full Web suite:  9 test files passed, 42 tests passed, exit 0
+Web build:       TypeScript exit 0; Vite transformed 4,934 modules and built in 221 ms
+```
+
+The package test script is `vitest run`, so the brief's command with arguments after `--` still executes the complete Web suite. Direct Vitest focused runs were used during individual RED/GREEN cycles.
+
+## Implemented behavior
+
+- `DraftStore` is backed by Dexie and stores one latest canonical draft per document in IndexedDB.
+- Its conditional deletion contract is explicit: `delete(documentId: string, draftRevision: string): Promise<boolean>`. `draftRevision` is a local unique acknowledgement token, separate from the server `baseRevision`; deletion returns `false` and preserves the row when a newer edit replaced the acknowledged draft.
+- `SaveController.edit` queues draft writes in edit order, marks the document dirty immediately, and arms the idle timer only after the latest write is durable.
+- The 800 ms timer coalesces edits. `flush` runs one drain loop, allowing at most one update request for a document at a time.
+- Edits made while a request is in flight are persisted immediately and then sent by the same drain loop with the revision returned by the previous response.
+- A successful response advances only the revision/acknowledgement baseline. The response body never replaces the controlled Tiptap content; the query cache is advanced with the exact local content that the server acknowledged.
+- Non-conflict request failures enter `offline` and retain the draft. A generated-client HTTP 409 is mapped to `DocumentConflictError`, enters `conflict`, stops saves, and retains the draft.
+- Disposal always clears the idle timer and may flush the already-persisted edit. The route-keyed page owns this lifecycle; there is no `beforeunload` dependency.
+- A stored unacknowledged draft blocks editor mounting until the user chooses `恢复草稿` or `使用服务器版本`.
+- Conflict actions are `保留为副本` (POST the latest local draft and navigate to the copy), `使用服务器版本` (refetch, intentionally replace the editor, and delete the matching draft), and `稍后处理` (dismiss only; state and draft remain conflicted).
+- The workspace top bar reports `保存中`, `已保存`, `离线`, or `冲突`; the conflict status reopens a dismissed conflict dialog.
+- The generated client uses the schema's existing `/api/v1/...` paths from the same-origin root, avoiding a duplicated `/api/v1/api/v1` prefix.
+
+## Dependencies
+
+- Runtime: `dexie@4.4.5`.
+- Test: `fake-indexeddb@6.2.5`.
+
+Both are recorded in `apps/web/package.json` and the root lockfile.
+
+## Self-review
+
+- Verified the controller's request payloads, exact 799/800 ms boundary, one-request maximum, returned-revision chaining, durable-write ordering, network and 409 branches, conditional deletion, disposal, and explicit conflict resolution.
+- Verified `DraftStore` itself against `fake-indexeddb`, including a real transaction that refuses to delete a replacement draft.
+- Verified `DocumentPage` with the real `DocumentEditor` and real Dexie store: recovery choices, non-overwriting success acknowledgement, query-cache baseline, conflict dismissal, copy creation/navigation, and deliberate remote-version replacement.
+- Verified the OpenAPI adapter emits the versioned generated path and converts 409 responses to the controller's conflict boundary.
+- Confirmed there is no structural merge logic, background sync framework, generic state-machine dependency, or `beforeunload` handler.
+- `git diff --check` is included in the final pre-commit check.
+
+## Concerns
+
+- Dexie/fake-indexeddb uses host timers internally; globally freezing timers before a Dexie transaction causes the database operation to stall. Controller timing/concurrency tests therefore use a small observable in-memory implementation of the same draft port, while `DraftStore` tests and all document-page recovery/conflict integration tests use the real Dexie implementation. Production always uses `DraftStore`.
+- The conflict/recovery dialogs have semantic dialog labels, autofocus, keyboard-accessible actions, and visible focus styles, but jsdom does not validate browser focus trapping or overlay interaction. A real-browser acceptance pass should verify focus containment/return and document switching while a save is in flight.
+- Vite still reports the existing large-chunk warning. The final main bundle is about 1,154.55 kB minified / 354.41 kB gzip; route-level splitting remains later work.
+
+## Commit
+
+Commit message: `feat(web): protect document edits with autosave and drafts`
+
+The immutable SHA is reported in the task handoff because a commit cannot contain its own hash.

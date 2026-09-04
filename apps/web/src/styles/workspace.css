@@ -211,6 +211,27 @@ button:focus-visible,
   color: var(--accent);
 }
 
+.save-status-offline,
+.save-status-conflict {
+  color: var(--text-secondary);
+}
+
+.save-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: 0.375rem;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.save-status-trigger:hover {
+  background: var(--surface-hover);
+}
+
 .writing-canvas {
   inline-size: min(100%, 820px);
   min-inline-size: 0;
@@ -243,6 +264,75 @@ button:focus-visible,
   color: var(--text-primary);
   font-size: 1rem;
   line-height: 1.7;
+}
+
+.document-loading {
+  color: var(--text-muted);
+}
+
+.document-dialog-backdrop {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  inset: 0;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--surface-base) 68%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.document-dialog {
+  inline-size: min(100%, 30rem);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  padding: var(--space-6);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-overlay);
+}
+
+.document-dialog-kicker {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.document-dialog h2 {
+  margin: var(--space-2) 0 0;
+  font-size: 1.25rem;
+}
+
+.document-dialog p {
+  margin: var(--space-3) 0 0;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.document-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-block-start: var(--space-6);
+}
+
+.document-dialog-actions button {
+  min-block-size: 2.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.document-dialog-actions button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.document-dialog-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .context-tabs {

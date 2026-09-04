@@ -2,7 +2,7 @@ import { createApiClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 
-const apiClient = createApiClient('/api/v1');
+const apiClient = createApiClient('');
 const ApiClientContext = createContext(apiClient);
 
 export function AppProviders({ children }: { children: ReactNode }) {

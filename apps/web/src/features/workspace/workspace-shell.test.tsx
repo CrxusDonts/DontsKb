@@ -65,3 +65,16 @@ it('keeps narrow overlays mutually exclusive and preserves the editor after clos
   expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('Document editor')).toBeVisible();
 });
+
+it('shows the current document and save status without adding dashboard chrome', () => {
+  render(
+    <WorkspaceShell
+      editor={<div aria-label="Document editor" />}
+      documentTitle="Recovered notes"
+      saveStatus="offline"
+    />,
+  );
+
+  expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
+  expect(screen.getByLabelText('Save status')).toHaveTextContent('离线');
+});

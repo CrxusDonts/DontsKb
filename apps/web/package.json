@@ -17,6 +17,7 @@
     "@tiptap/extension-bubble-menu": "3.31.3",
     "@tiptap/extension-drag-handle-react": "3.31.3",
     "@tiptap/react": "3.31.3",
+    "dexie": "^4.4.5",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -27,6 +28,7 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.1.1",
+    "fake-indexeddb": "^6.2.5",
     "jsdom": "30.0.1",
     "vite": "8.2.2"
   }

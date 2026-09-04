@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createEmptyDocument } from '@dontskb/editor';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'vitest';
 
+import type { DocumentApi } from '../features/documents/use-document';
 import { DocumentWorkspace } from './app';
 
 Object.defineProperty(window, 'matchMedia', {
@@ -20,9 +23,27 @@ Object.defineProperty(window, 'matchMedia', {
 
 it('mounts the interactive document editor in the workspace writing slot', async () => {
   const user = userEvent.setup();
-  render(<DocumentWorkspace />);
+  const document = {
+    id: 'doc-test',
+    title: 'Loaded from API',
+    content: createEmptyDocument('block-test'),
+    revision: 3,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  };
+  const api: DocumentApi = {
+    getDocument: async () => document,
+    updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
+    createDocument: async ({ title, content }) => ({ ...document, id: 'copy-test', title, content, revision: 1 }),
+  };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <DocumentWorkspace documentId="doc-test" api={api} />
+    </QueryClientProvider>,
+  );
 
-  const editor = screen.getByRole('textbox', { name: 'Document editor' });
+  expect(await screen.findByRole('heading', { name: 'Loaded from API' })).toBeVisible();
+  const editor = await screen.findByRole('textbox', { name: 'Document editor' });
   await user.click(editor);
   await user.keyboard('/');
 

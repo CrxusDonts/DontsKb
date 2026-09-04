@@ -1,11 +1,16 @@
-import { CaretLeft, CaretRight, Check, SidebarSimple } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useState } from 'react';
+
+import type { SaveStatus } from '../documents/save-controller';
 
 import { ContextPanel } from './context-panel';
 import { PageTree } from './page-tree';
 
 interface WorkspaceShellProps {
   editor: ReactNode;
+  documentTitle?: string | undefined;
+  saveStatus?: SaveStatus | undefined;
+  onSaveStatusClick?: (() => void) | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -37,7 +42,20 @@ function useMediaQuery(query: string) {
   return matches;
 }
 
-export function WorkspaceShell({ editor }: WorkspaceShellProps) {
+const saveStatusDetails = {
+  saved: { label: '已保存', Icon: Check },
+  dirty: { label: '保存中', Icon: SpinnerGap },
+  saving: { label: '保存中', Icon: SpinnerGap },
+  offline: { label: '离线', Icon: CloudSlash },
+  conflict: { label: '冲突', Icon: Warning },
+} as const;
+
+export function WorkspaceShell({
+  editor,
+  documentTitle = 'Today',
+  saveStatus = 'saved',
+  onSaveStatusClick,
+}: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
@@ -59,6 +77,7 @@ export function WorkspaceShell({ editor }: WorkspaceShellProps) {
 
   const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed;
   const contextOpen = isNarrowViewport ? mobilePanel === 'context' : !contextCollapsed;
+  const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
 
   const collapsePages = () => {
     if (isNarrowViewport) {
@@ -113,17 +132,26 @@ export function WorkspaceShell({ editor }: WorkspaceShellProps) {
           <div className="breadcrumbs" aria-label="Document location">
             <span>Workspace</span>
             <span aria-hidden="true">/</span>
-            <span>Today</span>
+            <span>{documentTitle}</span>
           </div>
-          <div className="save-status" aria-label="Save status">
-            <Check aria-hidden="true" size={15} weight="bold" />
-            <span>Saved</span>
+          <div className={`save-status save-status-${saveStatus}`} aria-label="Save status" aria-live="polite">
+            {onSaveStatusClick === undefined ? (
+              <>
+                <SaveIcon aria-hidden="true" size={15} weight="bold" />
+                <span>{saveLabel}</span>
+              </>
+            ) : (
+              <button className="save-status-trigger" type="button" aria-label={saveLabel} onClick={onSaveStatusClick}>
+                <SaveIcon aria-hidden="true" size={15} weight="bold" />
+                <span>{saveLabel}</span>
+              </button>
+            )}
           </div>
         </header>
 
         <article className="writing-canvas">
           <div className="document-kicker">Private knowledge base</div>
-          <h1>Today</h1>
+          <h1>{documentTitle}</h1>
           <p className="document-meta">A quiet place to collect what matters.</p>
           <div className="editor-slot">{editor}</div>
         </article>
