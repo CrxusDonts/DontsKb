@@ -268,7 +268,11 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     const [row] = await transaction.select().from(documentVersions).where(and(
       eq(documentVersions.workspaceId, workspaceId),
       eq(documentVersions.documentId, documentId),
-    )).orderBy(desc(documentVersions.createdAt), desc(documentVersions.id)).limit(1);
+    )).orderBy(
+      desc(documentVersions.revision),
+      desc(documentVersions.createdAt),
+      desc(documentVersions.id),
+    ).limit(1);
     return row === undefined ? undefined : toVersionSnapshot(row);
   }
 

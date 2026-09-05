@@ -126,6 +126,12 @@ export function VersionHistory({
       ) : null}
 
       {history.selected.isPending && history.selectedId !== undefined ? <p role="status">正在载入预览…</p> : null}
+      {history.selected.isError && history.selectedId !== undefined ? (
+        <div className="version-history-error" role="alert">
+          <p>无法加载此版本预览。</p>
+          <button type="button" onClick={() => void history.selected.refetch()}>重新载入预览</button>
+        </div>
+      ) : null}
       {history.selected.data === undefined ? null : (
         <section className="version-preview" aria-label="版本预览">
           <div className="version-preview-heading">

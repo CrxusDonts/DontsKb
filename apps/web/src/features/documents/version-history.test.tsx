@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DocumentVersionApi, DocumentVersionMetadata } from './use-document-versions';
+import type { DocumentVersionApi, DocumentVersionMetadata, DocumentVersionSnapshot } from './use-document-versions';
 import { VersionHistory } from './version-history';
 
 const version: DocumentVersionMetadata = {
@@ -25,10 +25,11 @@ function renderHistory(options: {
   restoreDisabledReason?: string;
   onCheckpoint?: () => Promise<void>;
   onRestore?: (versionId: string) => Promise<void>;
+  getVersion?: () => Promise<DocumentVersionSnapshot>;
 } = {}) {
   const api: DocumentVersionApi = {
     list: async () => ({ items: [version], nextCursor: null }),
-    get: async () => ({ ...version, content: structuredVersionContent }),
+    get: options.getVersion ?? (async () => ({ ...version, content: structuredVersionContent })),
     checkpoint: async () => version,
     restore: async () => ({ id: 'doc-1', workspaceId: 'workspace-1', title: 'Version A', content: createEmptyDocument('version-block'), revision: 3, updatedAt: '2026-09-05T00:01:00.000Z' }),
   };
@@ -84,5 +85,22 @@ describe('VersionHistory', () => {
     const restore = await screen.findByRole('button', { name: '恢复此版本' });
     expect(restore).toBeDisabled();
     expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
+  });
+
+  it('shows a scoped error and retries a failed selected-version preview', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    const getVersion = vi.fn(async () => {
+      if (fail) throw new Error('preview unavailable');
+      return { ...version, content: structuredVersionContent };
+    });
+    renderHistory({ getVersion });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此版本预览。');
+    fail = false;
+    await user.click(screen.getByRole('button', { name: '重新载入预览' }));
+
+    expect(await screen.findByLabelText('版本预览')).toHaveTextContent('Kept structure');
+    expect(getVersion).toHaveBeenCalledTimes(2);
   });
 });

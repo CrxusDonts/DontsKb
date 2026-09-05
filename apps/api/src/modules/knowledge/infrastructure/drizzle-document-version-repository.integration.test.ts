@@ -132,4 +132,48 @@ describe('document version persistence', () => {
     await expect(client.db.select().from(documents).where(eq(documents.id, documentId))).resolves.toEqual(documentBeforeConflict);
     await expect(client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId))).resolves.toEqual(versionsBeforeConflict);
   });
+
+  it('deduplicates an immediate checkpoint against the restored revision when the restore pair shares a timestamp', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const userId = randomUUID() as UserId;
+    const documentId = randomUUID() as DocumentId;
+    const now = new Date('2026-09-05T01:00:00.000Z');
+    const restoredContent: EditorDocument = {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'restored-block' }, content: [{ type: 'text', text: 'Restored A' }] }],
+    };
+    const beforeRestoreContent: EditorDocument = {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'before-block' }, content: [{ type: 'text', text: 'Before B' }] }],
+    };
+    await client.db.insert(user).values({ id: userId, name: 'Dedupe owner', email: `${userId}@example.test`, emailVerified: true, createdAt: now, updatedAt: now });
+    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Dedupe', createdAt: now, updatedAt: now });
+    const restored = Document.create({ id: documentId, workspaceId, title: 'Restored A', content: restoredContent, now });
+    restored.update({ content: restoredContent, baseRevision: 1, now });
+    restored.update({ content: restoredContent, baseRevision: 2, now });
+    restored.update({ content: restoredContent, baseRevision: 3, now });
+    await writer.persist({ document: restored, expectedRevision: null, links: [], assetReferences: [], searchBlocks: [] });
+
+    const idSuffix = randomUUID().slice(-12);
+    const beforeRestoreId = `ffffffff-ffff-4fff-bfff-${idSuffix}`;
+    const restoreId = `00000000-0000-4000-8000-${idSuffix}`;
+    await client.db.insert(documentVersions).values([
+      {
+        id: beforeRestoreId, workspaceId, documentId, revision: 3,
+        contentSchemaVersion: 1, title: 'Before B', content: beforeRestoreContent, actorId: userId,
+        source: 'web', reason: 'before-restore', summary: 'Before B', createdAt: now,
+      },
+      {
+        id: restoreId, workspaceId, documentId, revision: 4,
+        contentSchemaVersion: 1, title: 'Restored A', content: restoredContent, actorId: userId,
+        source: 'web', reason: 'restore', summary: 'Restored A', createdAt: now,
+      },
+    ]);
+
+    const checkpoint = await writer.checkpoint({ workspaceId, documentId, actorId: userId, baseRevision: 4, now });
+
+    expect(checkpoint.id).toBe(restoreId);
+    await expect(client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId)))
+      .resolves.toHaveLength(2);
+  });
 });

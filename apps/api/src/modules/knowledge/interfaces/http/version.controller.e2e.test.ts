@@ -94,4 +94,12 @@ describe('VersionController', () => {
     expect(service.checkpoint).not.toHaveBeenCalled();
     expect(service.list).not.toHaveBeenCalled();
   });
+
+  it('rejects a cursor whose embedded version id is not a UUID', async () => {
+    const cursor = Buffer.from(JSON.stringify(['2026-09-05T00:00:00.000Z', 'not-a-uuid'])).toString('base64url');
+
+    await request(app.getHttpServer()).get(`/api/v1/documents/${documentId}/versions?cursor=${cursor}`).expect(400);
+
+    expect(service.list).not.toHaveBeenCalled();
+  });
 });

@@ -1,10 +1,13 @@
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { z } from 'zod';
 
 import type { DatabaseClient } from '../../../db/client';
 import { documentVersions } from '../../../db/schema';
 import { DocumentVersion, type DocumentVersionId, type DocumentVersionReason, type DocumentVersionSource } from '../domain/document-version';
 import type { DocumentVersionPage, DocumentVersionRepository } from '../domain/document-version-repository';
+
+const cursorVersionIdSchema = z.uuid();
 
 function toVersion(row: typeof documentVersions.$inferSelect): DocumentVersion {
   return DocumentVersion.hydrate({
@@ -28,8 +31,9 @@ export function decodeVersionCursor(value: string): { createdAt: Date; id: Docum
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || typeof parsed[1] !== 'string') return null;
     const createdAt = new Date(parsed[0]);
-    if (Number.isNaN(createdAt.getTime())) return null;
-    return { createdAt, id: parsed[1] as DocumentVersionId };
+    const id = cursorVersionIdSchema.safeParse(parsed[1]);
+    if (Number.isNaN(createdAt.getTime()) || !id.success) return null;
+    return { createdAt, id: id.data as DocumentVersionId };
   } catch {
     return null;
   }

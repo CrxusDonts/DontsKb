@@ -75,3 +75,30 @@ Root-owned changes in `docs/superpowers/plans/2026-09-05-phase-3-assets-and-oper
 ## Commit
 
 Local task commit: `feat(knowledge): add version history and safe restore` (the final hash is reported to the controller after commit creation).
+
+## Scoped review fix round 1
+
+Base commit: `329b1a5c`.
+
+Three review findings were fixed without changing the public history ordering or broader navigation/runtime behavior:
+
+1. The write adapter's internal latest-snapshot policy now orders by document revision first, then timestamp/id. This deterministically treats the post-restore snapshot as current when `before-restore` and `restore` share the same command timestamp. The public list/cursor contract remains descending `(createdAt,id)`.
+2. Decoded cursor IDs are validated as UUIDs before any PostgreSQL predicate is built. A malformed embedded ID now follows the existing 400 invalid-cursor boundary instead of reaching PostgreSQL.
+3. A failed selected-version fetch now renders a scoped alert and `重新载入预览` action; retry success restores the structured preview.
+
+RED evidence:
+
+- Deterministic PostgreSQL restore-pair regression: 1 failed / 1 passed; the checkpoint created a random third version instead of returning forced restore ID `00000000-0000-4000-8000-000000000001`.
+- Version controller regression: 1 failed / 4 passed; malformed embedded cursor UUID returned 200 instead of 400.
+- Version history UI regression: 1 failed / 3 passed; no preview-failure alert existed.
+
+The PostgreSQL test uses a fresh shared random suffix with lexicographically high `before-restore` and low `restore` UUID prefixes. This keeps every run isolated while deterministically reproducing the original same-timestamp ordering hazard.
+
+GREEN evidence before final commit:
+
+- Dedicated PostgreSQL integration file: 2/2 passed.
+- Version controller file: 5/5 passed.
+- Version history component file: 4/4 passed.
+- API and Web TypeScript checks plus `git diff --check`: recorded in the fix-round completion message.
+
+Fix commit message: `fix(knowledge): harden version restore history` (final hash reported after creation). Root-owned Phase 3/Phase 4 plan/report edits remain excluded.
