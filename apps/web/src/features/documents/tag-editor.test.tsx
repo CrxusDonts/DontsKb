@@ -30,9 +30,15 @@ class TestDocumentTagsApi implements DocumentTagsApi {
   workspaceTags: DocumentTag[] = [];
   readonly replacements: string[][] = [];
   listDocumentTagsImplementation: (() => Promise<readonly DocumentTag[]>) | undefined;
+  listWorkspaceTagsImplementation:
+    | ((query?: string) => Promise<readonly DocumentTag[]>)
+    | undefined;
   replaceImplementation: ((names: readonly string[]) => Promise<readonly DocumentTag[]>) | undefined;
 
   async listWorkspaceTags(query?: string): Promise<readonly DocumentTag[]> {
+    if (this.listWorkspaceTagsImplementation !== undefined) {
+      return this.listWorkspaceTagsImplementation(query);
+    }
     const normalizedQuery = query?.trim().normalize('NFKC').toLocaleLowerCase() ?? '';
     return this.workspaceTags.filter((tag) => tag.normalizedName.startsWith(normalizedQuery));
   }
@@ -104,6 +110,73 @@ describe('TagEditor', () => {
     ]);
   });
 
+  it('commits the raw input with Enter when prefix suggestions already exist', async () => {
+    const api = new TestDocumentTagsApi();
+    api.workspaceTags = [normalizedTag('Architecture')];
+    renderEditor(api);
+    const input = await screen.findByRole('combobox', { name: '添加标签' });
+
+    await userEvent.type(input, 'Arc');
+    expect(await screen.findByRole('option', { name: 'Architecture' })).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+
+    expect(api.replacements).toEqual([['Arc']]);
+    expect(await screen.findByText('Arc', { selector: '.tag-chip-label' })).toBeVisible();
+  });
+
+  it('commits the raw input when a deferred suggestion arrives before Enter', async () => {
+    const api = new TestDocumentTagsApi();
+    const suggestionResponse = deferred<readonly DocumentTag[]>();
+    api.listWorkspaceTagsImplementation = async (query) => (
+      query === undefined ? [] : suggestionResponse.promise
+    );
+    renderEditor(api);
+    const input = await screen.findByRole('combobox', { name: '添加标签' });
+
+    await userEvent.type(input, 'Arc');
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    await act(async () => suggestionResponse.resolve([normalizedTag('Architecture')]));
+    expect(await screen.findByRole('option', { name: 'Architecture' })).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+
+    expect(api.replacements).toEqual([['Arc']]);
+    expect(await screen.findByText('Arc', { selector: '.tag-chip-label' })).toBeVisible();
+  });
+
+  it('clears an explicit suggestion selection when the query changes', async () => {
+    const api = new TestDocumentTagsApi();
+    api.workspaceTags = [normalizedTag('Architecture'), normalizedTag('Archive')];
+    renderEditor(api);
+    const input = await screen.findByRole('combobox', { name: '添加标签' });
+
+    await userEvent.type(input, 'Arc');
+    await screen.findByRole('option', { name: 'Architecture' });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(input).toHaveAttribute('aria-activedescendant');
+
+    await userEvent.type(input, 'h');
+    await screen.findByRole('option', { name: 'Architecture' });
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    await userEvent.keyboard('{Enter}');
+
+    expect(api.replacements).toEqual([['Arch']]);
+  });
+
+  it('uses a suggestion on Enter after explicit pointer activation', async () => {
+    const api = new TestDocumentTagsApi();
+    api.workspaceTags = [normalizedTag('Architecture'), normalizedTag('Archive')];
+    renderEditor(api);
+    const input = await screen.findByRole('combobox', { name: '添加标签' });
+
+    await userEvent.type(input, 'Arc');
+    const archive = await screen.findByRole('option', { name: 'Archive' });
+    fireEvent.pointerMove(archive);
+    expect(archive).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{Enter}');
+
+    expect(api.replacements).toEqual([['Archive']]);
+  });
+
   it('exposes keyboard and pointer accessible suggestions and Escape closes them', async () => {
     const api = new TestDocumentTagsApi();
     api.workspaceTags = [normalizedTag('Architecture'), normalizedTag('Archive')];
@@ -120,12 +193,14 @@ describe('TagEditor', () => {
     }
 
     await userEvent.keyboard('{ArrowDown}');
-    const selected = screen.getAllByRole('option').find((option) => option.getAttribute('aria-selected') === 'true');
-    expect(selected).toBeDefined();
-    expect(input).toHaveAttribute('aria-activedescendant', selected?.id);
-    const selectedName = selected?.textContent ?? '';
+    const [firstOption, secondOption] = screen.getAllByRole('option');
+    expect(firstOption).toHaveAccessibleName('Architecture');
+    expect(firstOption).toHaveAttribute('aria-selected', 'true');
+    expect(secondOption).toHaveAttribute('aria-selected', 'false');
+    expect(input).toHaveAttribute('aria-activedescendant', firstOption?.id);
     await userEvent.keyboard('{Enter}');
-    expect(await screen.findByText(selectedName, { selector: '.tag-chip-label' })).toBeVisible();
+    expect(api.replacements).toEqual([['Architecture']]);
+    expect(await screen.findByText('Architecture', { selector: '.tag-chip-label' })).toBeVisible();
 
     await userEvent.click(input);
     expect(document.activeElement).toBe(input);

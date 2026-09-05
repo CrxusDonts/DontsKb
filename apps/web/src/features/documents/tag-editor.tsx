@@ -46,8 +46,8 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   const listboxOpen = suggestionsOpen && suggestions.length > 0;
 
   useEffect(() => {
-    setActiveIndex(suggestions.length === 0 ? -1 : 0);
-  }, [suggestionKey, suggestions.length]);
+    setActiveIndex(-1);
+  }, [input, suggestionKey, suggestions.length]);
 
   const submitNames = (names: readonly string[]) => {
     setLocalError(null);
@@ -105,16 +105,19 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
       event.preventDefault();
       setSuggestionsOpen(true);
       setActiveIndex((current) => {
-        const start = current < 0 ? 0 : current;
+        if (current < 0) {
+          return event.key === 'ArrowDown' ? 0 : suggestions.length - 1;
+        }
         return event.key === 'ArrowDown'
-          ? (start + 1) % suggestions.length
-          : (start - 1 + suggestions.length) % suggestions.length;
+          ? (current + 1) % suggestions.length
+          : (current - 1 + suggestions.length) % suggestions.length;
       });
       return;
     }
     if (event.key === 'Escape') {
       event.preventDefault();
       setSuggestionsOpen(false);
+      setActiveIndex(-1);
       return;
     }
     if (event.key === 'Enter') {
@@ -190,11 +193,15 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
           onChange={(event) => {
             setInput(event.currentTarget.value);
             setSuggestionsOpen(true);
+            setActiveIndex(-1);
             setLocalError(null);
           }}
           onFocus={() => setSuggestionsOpen(true)}
           onClick={() => setSuggestionsOpen(true)}
-          onBlur={() => setSuggestionsOpen(false)}
+          onBlur={() => {
+            setSuggestionsOpen(false);
+            setActiveIndex(-1);
+          }}
           onKeyDown={onKeyDown}
           onCompositionStart={() => setIsComposing(true)}
           onCompositionEnd={() => setIsComposing(false)}
@@ -211,6 +218,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
                 tabIndex={-1}
                 aria-selected={index === activeIndex}
                 onPointerDown={(event) => event.preventDefault()}
+                onPointerMove={() => setActiveIndex(index)}
                 onClick={() => commit(suggestion.name)}
               >
                 {suggestion.name}
