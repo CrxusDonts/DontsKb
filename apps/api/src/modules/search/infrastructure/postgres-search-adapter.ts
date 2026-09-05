@@ -7,6 +7,7 @@ import type { SearchPort, SearchPortPage } from '../application/search-port';
 import type { SearchResult } from '../domain/search-result';
 
 const maxSnippetCodePoints = 180;
+const fuzzyMatchThreshold = 0.3;
 
 type SearchBlockRecord = {
   blockId: string;
@@ -31,27 +32,98 @@ function isSearchBlockRecord(value: unknown): value is SearchBlockRecord {
     && typeof record.text === 'string';
 }
 
-function snippetAroundMatch(text: string, query: string): string {
+type ComparableToken = {
+  value: string;
+  start: number;
+};
+
+type TextMatch = {
+  priority: number;
+  start: number;
+};
+
+function tokenizeComparable(value: string): ComparableToken[] {
+  const comparable = normalizeComparable(value);
+  return [...comparable.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((match) => ({
+    value: match[0],
+    start: [...comparable.slice(0, match.index)].length,
+  }));
+}
+
+function trigrams(value: string): Set<string> {
+  const result = new Set<string>();
+  for (const token of tokenizeComparable(value)) {
+    const padded = [...`  ${token.value} `];
+    for (let index = 0; index <= padded.length - 3; index += 1) {
+      result.add(padded.slice(index, index + 3).join(''));
+    }
+  }
+  return result;
+}
+
+function trigramSimilarity(left: string, right: string): number {
+  const leftTrigrams = trigrams(left);
+  const rightTrigrams = trigrams(right);
+  if (leftTrigrams.size === 0 || rightTrigrams.size === 0) {
+    return 0;
+  }
+  let intersectionSize = 0;
+  for (const trigram of leftTrigrams) {
+    if (rightTrigrams.has(trigram)) {
+      intersectionSize += 1;
+    }
+  }
+  return intersectionSize / (leftTrigrams.size + rightTrigrams.size - intersectionSize);
+}
+
+function findTextMatch(text: string, query: string): TextMatch | null {
+  const comparableText = normalizeComparable(text);
+  const comparableQuery = normalizeComparable(query);
+  const substringIndex = comparableText.indexOf(comparableQuery);
+  if (substringIndex !== -1) {
+    return {
+      priority: 3,
+      start: [...comparableText.slice(0, substringIndex)].length,
+    };
+  }
+
+  const textTokens = tokenizeComparable(text);
+  const queryTokens = tokenizeComparable(query);
+  if (queryTokens.length > 0) {
+    const textLexemes = new Set(textTokens.map((token) => token.value));
+    if (queryTokens.every((token) => textLexemes.has(token.value))) {
+      const firstQueryToken = textTokens.find((token) => (
+        queryTokens.some((queryToken) => queryToken.value === token.value)
+      ));
+      return { priority: 2, start: firstQueryToken?.start ?? 0 };
+    }
+  }
+
+  let bestFuzzyMatch: { score: number; start: number } | null = null;
+  const minimumWindowSize = Math.max(1, queryTokens.length - 1);
+  const maximumWindowSize = Math.min(textTokens.length, queryTokens.length + 2);
+  for (let windowSize = minimumWindowSize; windowSize <= maximumWindowSize; windowSize += 1) {
+    for (let index = 0; index <= textTokens.length - windowSize; index += 1) {
+      const window = textTokens.slice(index, index + windowSize);
+      const score = trigramSimilarity(comparableQuery, window.map((token) => token.value).join(' '));
+      if (bestFuzzyMatch === null || score > bestFuzzyMatch.score) {
+        bestFuzzyMatch = { score, start: window[0]?.start ?? 0 };
+      }
+    }
+  }
+  return bestFuzzyMatch !== null && bestFuzzyMatch.score >= fuzzyMatchThreshold
+    ? { priority: 1, start: bestFuzzyMatch.start }
+    : null;
+}
+
+function snippetAroundMatch(text: string, matchIndex: number | null): string {
   const trimmed = text.trim();
   const codePoints = [...trimmed];
   if (codePoints.length <= maxSnippetCodePoints) {
     return trimmed;
   }
 
-  const comparableCodePoints = [...normalizeComparable(trimmed)];
-  const queryCodePoints = [...normalizeComparable(query)];
-  let matchIndex = -1;
-  outer: for (let index = 0; index <= comparableCodePoints.length - queryCodePoints.length; index += 1) {
-    for (let offset = 0; offset < queryCodePoints.length; offset += 1) {
-      if (comparableCodePoints[index + offset] !== queryCodePoints[offset]) {
-        continue outer;
-      }
-    }
-    matchIndex = index;
-    break;
-  }
-
-  if (matchIndex === -1) {
+  if (matchIndex === null) {
     return codePoints.slice(0, maxSnippetCodePoints).join('');
   }
   const lastStart = Math.max(0, codePoints.length - maxSnippetCodePoints);
@@ -64,26 +136,27 @@ export function selectSearchBlockPresentation(
   bodyText: string,
   query: string,
 ): { sourceBlockId: string | null; snippet: string } {
-  const comparableQuery = normalizeComparable(query);
-  const queryTerms = comparableQuery.match(/[\p{L}\p{N}_]+/gu) ?? [];
   const blocks = Array.isArray(serializedBlocks)
     ? serializedBlocks.filter(isSearchBlockRecord)
     : [];
-  const matchingBlock = blocks.find((block) => {
-    const comparableText = normalizeComparable(block.text);
-    return comparableText.includes(comparableQuery)
-      || (queryTerms.length > 0 && queryTerms.every((term) => comparableText.includes(term)));
-  });
+  const blockMatches = blocks
+    .map((block) => ({ block, match: findTextMatch(block.text, query) }))
+    .filter((candidate): candidate is { block: SearchBlockRecord; match: TextMatch } => (
+      candidate.match !== null
+    ));
+  const highestPriority = Math.max(...blockMatches.map(({ match }) => match.priority));
+  const matchingBlock = blockMatches.find(({ match }) => match.priority === highestPriority);
 
   if (matchingBlock !== undefined) {
     return {
-      sourceBlockId: matchingBlock.blockId,
-      snippet: snippetAroundMatch(matchingBlock.text, query),
+      sourceBlockId: matchingBlock.block.blockId,
+      snippet: snippetAroundMatch(matchingBlock.block.text, matchingBlock.match.start),
     };
   }
+  const bodyMatch = findTextMatch(bodyText, query);
   return {
     sourceBlockId: null,
-    snippet: snippetAroundMatch(bodyText, query),
+    snippet: snippetAroundMatch(bodyText, bodyMatch?.start ?? null),
   };
 }
 

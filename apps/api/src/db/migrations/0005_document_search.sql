@@ -35,7 +35,7 @@ SELECT
   "documents"."title",
   coalesce((
     SELECT string_agg("search_text"."value" #>> '{}', E'\n')
-    FROM jsonb_path_query("documents"."content", '$.**.text') AS "search_text"("value")
+    FROM jsonb_path_query("documents"."content", 'strict $.**.text') AS "search_text"("value")
   ), ''),
   '[]'::jsonb,
   "documents"."updated_at"

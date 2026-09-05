@@ -1,5 +1,6 @@
 import { createEmptyDocument, type SearchBlock } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
+import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -60,6 +61,44 @@ async function seedDocument(input: {
 }
 
 describe('PostgresSearchAdapter', () => {
+  it('extracts each Tiptap text node exactly once for migration backfill', async () => {
+    const tiptapDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'paragraph-1' },
+          content: [{ type: 'text', text: 'First paragraph' }],
+        },
+        {
+          type: 'bulletList',
+          attrs: { blockId: 'list-1' },
+          content: [{
+            type: 'listItem',
+            attrs: { blockId: 'item-1' },
+            content: [{
+              type: 'paragraph',
+              attrs: { blockId: 'paragraph-2' },
+              content: [{ type: 'text', text: 'Nested list item' }],
+            }],
+          }],
+        },
+      ],
+    };
+    const result = await client.db.execute<{ body_text: string }>(sql`
+      select coalesce(
+        string_agg(search_text.value #>> '{}', E'\n' order by search_text.ordinality),
+        ''
+      ) as body_text
+      from jsonb_path_query(
+        ${JSON.stringify(tiptapDocument)}::jsonb,
+        'strict $.**.text'
+      ) with ordinality as search_text(value, ordinality)
+    `);
+
+    expect(result.rows).toEqual([{ body_text: 'First paragraph\nNested list item' }]);
+  });
+
   it('ranks title, tag, and body bands and paginates without duplicates or workspace leaks', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const otherWorkspaceId = randomUUID() as WorkspaceId;
@@ -182,5 +221,59 @@ describe('PostgresSearchAdapter', () => {
       }],
       nextCursor: null,
     });
+  });
+
+  it('chooses the FTS block instead of an earlier block with substring lookalikes', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const actor = { userId: 'fts-block-user' as never, workspaceId } satisfies ActorContext;
+    await seedWorkspace(workspaceId, 'FTS block workspace');
+    const documentId = await seedDocument({
+      workspaceId,
+      title: 'Lexeme matching',
+      updatedAt: new Date('2026-09-05T03:11:00.000Z'),
+      blocks: [
+        { blockId: 'substring-lookalikes', text: 'Education dogma should not satisfy separate lexemes.' },
+        { blockId: 'fts-block', text: 'A cat naps while the dog keeps watch.' },
+      ],
+    });
+
+    await expect(service.search(actor, { query: 'cat dog' })).resolves.toMatchObject({
+      items: [{
+        documentId,
+        matchedBy: 'body',
+        sourceBlockId: 'fts-block',
+        snippet: 'A cat naps while the dog keeps watch.',
+      }],
+      nextCursor: null,
+    });
+  });
+
+  it('chooses and centers the block responsible for a fuzzy-only typo match', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const actor = { userId: 'fuzzy-block-user' as never, workspaceId } satisfies ActorContext;
+    await seedWorkspace(workspaceId, 'Fuzzy block workspace');
+    const matchingText = `${'😀'.repeat(220)} architecture ${'x'.repeat(80)}`;
+    const documentId = await seedDocument({
+      workspaceId,
+      title: 'Typo matching',
+      updatedAt: new Date('2026-09-05T03:12:00.000Z'),
+      blocks: [
+        { blockId: 'unrelated', text: 'Release planning notes.' },
+        { blockId: 'fuzzy-block', text: matchingText },
+      ],
+    });
+
+    const page = await service.search(actor, { query: 'archtecture' });
+
+    expect(page).toMatchObject({
+      items: [{
+        documentId,
+        matchedBy: 'body',
+        sourceBlockId: 'fuzzy-block',
+        snippet: expect.stringContaining('architecture'),
+      }],
+      nextCursor: null,
+    });
+    expect([...(page.items[0]?.snippet ?? '')]).toHaveLength(180);
   });
 });

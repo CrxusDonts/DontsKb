@@ -35,6 +35,37 @@ describe('PostgresSearchAdapter result presentation', () => {
     });
   });
 
+  it('requires complete FTS lexemes instead of matching query terms inside larger words', () => {
+    expect(selectSearchBlockPresentation([
+      { blockId: 'substring-lookalikes', text: 'Education dogma contains only misleading substrings.' },
+      { blockId: 'fts-block', text: 'A cat naps while the dog keeps watch.' },
+    ], 'Education dogma contains only misleading substrings.\nA cat naps while the dog keeps watch.', 'cat dog')).toEqual({
+      sourceBlockId: 'fts-block',
+      snippet: 'A cat naps while the dog keeps watch.',
+    });
+  });
+
+  it('selects the block containing a fuzzy typo match', () => {
+    expect(selectSearchBlockPresentation([
+      { blockId: 'unrelated', text: 'Release planning notes.' },
+      { blockId: 'fuzzy-block', text: 'The architecture decision is documented here.' },
+    ], 'Release planning notes.\nThe architecture decision is documented here.', 'archtecture')).toEqual({
+      sourceBlockId: 'fuzzy-block',
+      snippet: 'The architecture decision is documented here.',
+    });
+  });
+
+  it('centers a fuzzy-match snippet on the closest token within 180 code points', () => {
+    const text = `${'😀'.repeat(220)} architecture ${'x'.repeat(80)}`;
+    const presentation = selectSearchBlockPresentation([
+      { blockId: 'long-fuzzy-block', text },
+    ], text, 'archtecture');
+
+    expect(presentation.sourceBlockId).toBe('long-fuzzy-block');
+    expect(presentation.snippet).toContain('architecture');
+    expect([...presentation.snippet]).toHaveLength(180);
+  });
+
   it('ignores malformed block JSON and returns a safe body fallback without a block id', () => {
     const malformedBlocks: unknown = [
       null,
