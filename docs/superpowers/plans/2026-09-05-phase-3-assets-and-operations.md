@@ -185,7 +185,7 @@ await controller.flush();
 - Deployment docs use a maintenance window for coordinated backup: stop API writers, keep PostgreSQL available, snapshot database and assets, restart API. Binary files are immutable; no GC runs during backup.
 - Document both native invocation and the operations-profile invocation. Restore instructions start only an empty destination PostgreSQL/asset volume before restoring; they must not run migrations or bootstrap into the destination first, since the restore command correctly refuses a nonempty target.
 
-- [ ] **Step 1: Write RED format tests** for checksum/size verification, missing files, path traversal, unknown format, and refusal to overwrite nonempty destinations. Test argument parsing and subprocess failure without credentials in diagnostics.
+- [x] **Step 1: Write RED format tests** for checksum/size verification, missing files, path traversal, unknown format, and refusal to overwrite nonempty destinations. Test argument parsing and subprocess failure without credentials in diagnostics.
 
 ```js
 assert.equal(manifest.formatVersion, 1);
@@ -194,10 +194,10 @@ await assert.rejects(verifyBackup(corruptBackup), /checksum/i);
 await assert.rejects(restoreInto(nonemptyTarget), /empty/i);
 ```
 
-- [ ] **Step 2: Run `node --test scripts/backup.test.mjs` and capture RED.**
-- [ ] **Step 3: Implement backup/restore using Node built-ins plus installed pg tools.** Use spawn argument arrays and environment for secrets. Verify all manifest paths and hashes before restoring, stage assets before moving into the empty destination, and fail visibly on subprocess errors. Production Compose requires supplied secrets/origin, persists asset/PostgreSQL/Caddy volumes, exposes only Caddy HTTP/HTTPS, and configures restart/healthchecks. Development Compose defaults may remain explicitly local-only. Document tested native deployment and Docker prerequisites separately.
-- [ ] **Step 4: Run GREEN unit tests and a real restore smoke test.** Create source and destination disposable databases/directories. Seed a document, internal link, tag/search row, asset file/reference and version; run actual pg_dump/pg_restore and verify exact content, history and file hashes in the destination. If Docker responds, build/start a uniquely named Compose project and repeat HTTP smoke; otherwise record Docker as NOT RUN, never infer success from YAML parsing.
-- [ ] **Step 5: Self-review and locally commit.** `git commit -m "feat(ops): add production deployment and verified backup restore"`.
+- [x] **Step 2: Run `node --test scripts/backup.test.mjs` and capture RED.**
+- [x] **Step 3: Implement backup/restore using Node built-ins plus installed pg tools.** Use spawn argument arrays and environment for secrets. Verify all manifest paths and hashes before restoring, stage assets before moving into the empty destination, and fail visibly on subprocess errors. Production Compose requires supplied secrets/origin, persists asset/PostgreSQL/Caddy volumes, exposes only Caddy HTTP/HTTPS, and configures restart/healthchecks. Development Compose defaults may remain explicitly local-only. Document tested native deployment and Docker prerequisites separately.
+- [x] **Step 4: Run GREEN unit tests and a real restore smoke test.** Create source and destination disposable databases/directories. Seed a document, internal link, tag/search row, asset file/reference and version; run actual pg_dump/pg_restore and verify exact content, history and file hashes in the destination. If Docker responds, build/start a uniquely named Compose project and repeat HTTP smoke; otherwise record Docker as NOT RUN, never infer success from YAML parsing.
+- [x] **Step 5: Self-review and locally commit.** `git commit -m "feat(ops): add production deployment and verified backup restore"`.
 
 ## Final acceptance
 
