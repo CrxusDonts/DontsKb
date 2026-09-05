@@ -14,3 +14,17 @@ export class InvalidDocumentMoveError extends Error {
     this.name = 'InvalidDocumentMoveError';
   }
 }
+
+export class InvalidTagNameError extends Error {
+  constructor() {
+    super('Tag names must contain between 1 and 64 Unicode code points.');
+    this.name = 'InvalidTagNameError';
+  }
+}
+
+export class TooManyDocumentTagsError extends Error {
+  constructor(limit: number) {
+    super(`A document can have at most ${limit} tags.`);
+    this.name = 'TooManyDocumentTagsError';
+  }
+}

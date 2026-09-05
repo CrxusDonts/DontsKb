@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createApiClient } from '@dontskb/api-client';
-import type { components, operations } from '@dontskb/api-client';
+import type { components, operations, paths } from '@dontskb/api-client';
 
 describe('@dontskb/api-client', () => {
   it('exports its configured client factory by package name', () => {
@@ -67,6 +67,55 @@ describe('@dontskb/api-client', () => {
     expect(requests).toEqual([
       { method: 'GET', url: 'https://api.example.test/api/v1/documents/tree' },
       { method: 'POST', url: `https://api.example.test/api/v1/documents/${documentId}/move` },
+    ]);
+  });
+
+  it('exposes typed workspace and document tag operations', async () => {
+    expectTypeOf<paths['/api/v1/tags']['get']>().not.toBeNever();
+    expectTypeOf<paths['/api/v1/documents/{id}/tags']['get']>().not.toBeNever();
+    expectTypeOf<paths['/api/v1/documents/{id}/tags']['put']>().not.toBeNever();
+
+    const documentId = '00000000-0000-4000-8000-000000000001';
+    const requests: Array<{ method: string; url: string; body: unknown }> = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      requests.push({
+        method: request.method,
+        url: request.url,
+        body: request.method === 'PUT' ? await request.clone().json() : undefined,
+      });
+      return Response.json({
+        items: [{
+          id: '00000000-0000-4000-8000-000000000002',
+          name: 'TypeScript',
+          normalizedName: 'typescript',
+        }],
+      });
+    };
+    const client = createApiClient('https://api.example.test', fetch);
+
+    const workspaceTags = await client.GET('/api/v1/tags', {
+      params: { query: { q: 'type' } },
+    });
+    const documentTags = await client.GET('/api/v1/documents/{id}/tags', {
+      params: { path: { id: documentId } },
+    });
+    const replacedTags = await client.PUT('/api/v1/documents/{id}/tags', {
+      params: { path: { id: documentId } },
+      body: { names: ['TypeScript'] },
+    });
+
+    expect(workspaceTags.data?.items[0]?.normalizedName).toBe('typescript');
+    expect(documentTags.data?.items[0]?.name).toBe('TypeScript');
+    expect(replacedTags.data?.items[0]?.id).toBe('00000000-0000-4000-8000-000000000002');
+    expect(requests).toEqual([
+      { method: 'GET', url: 'https://api.example.test/api/v1/tags?q=type', body: undefined },
+      { method: 'GET', url: `https://api.example.test/api/v1/documents/${documentId}/tags`, body: undefined },
+      {
+        method: 'PUT',
+        url: `https://api.example.test/api/v1/documents/${documentId}/tags`,
+        body: { names: ['TypeScript'] },
+      },
     ]);
   });
 });

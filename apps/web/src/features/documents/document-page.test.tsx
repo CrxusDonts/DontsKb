@@ -10,6 +10,7 @@ import type { Backlink } from './use-backlinks';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
 import type { CreateDocumentInput, DocumentApi, DocumentSnapshot } from './use-document';
+import type { DocumentTag, DocumentTagsApi } from './use-document-tags';
 
 const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
@@ -158,6 +159,7 @@ function createFailingDraftStore() {
 
 function renderPage({
   api,
+  tagsApi,
   drafts,
   onOpenDocument,
   onCreatePage,
@@ -165,6 +167,7 @@ function renderPage({
   targetBlockId,
 }: {
   api: DocumentApi;
+  tagsApi?: DocumentTagsApi;
   drafts: DraftRepository;
   onOpenDocument?: (documentId: string, blockId?: string) => void;
   onCreatePage?: (parentId: string | null) => void;
@@ -177,6 +180,7 @@ function renderPage({
       <DocumentPage
         documentId="doc-1"
         api={api}
+        tagsApi={tagsApi}
         drafts={drafts}
         saveDelayMs={saveDelayMs}
         onOpenDocument={onOpenDocument}
@@ -229,6 +233,102 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('loads document tags only after the Properties panel is opened', async () => {
+    const api = new TestDocumentApi();
+    const tagsApi = {
+      listWorkspaceTags: vi.fn(async () => []),
+      listDocumentTags: vi.fn(async () => [
+        { name: 'TypeScript', normalizedName: 'typescript' },
+      ]),
+      replaceDocumentTags: vi.fn(async () => []),
+    } satisfies DocumentTagsApi;
+    renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+
+    expect(tagsApi.listDocumentTags).not.toHaveBeenCalled();
+    expect(tagsApi.listWorkspaceTags).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+
+    expect(await screen.findByText('TypeScript')).toBeVisible();
+    expect(tagsApi.listDocumentTags).toHaveBeenCalledWith('doc-1');
+    expect(tagsApi.listWorkspaceTags).toHaveBeenCalledWith(undefined);
+  });
+
+  it('keeps the real editor and autosave usable while a tag PUT is pending', async () => {
+    const api = new TestDocumentApi();
+    let serverTags: readonly DocumentTag[] = [];
+    let finishTagSave!: (tags: readonly DocumentTag[]) => void;
+    const pendingTagSave = new Promise<readonly DocumentTag[]>((resolve) => {
+      finishTagSave = resolve;
+    });
+    const tagsApi = {
+      listWorkspaceTags: vi.fn(async () => []),
+      listDocumentTags: vi.fn(async () => serverTags),
+      replaceDocumentTags: vi.fn(() => pendingTagSave),
+    } satisfies DocumentTagsApi;
+    renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    const tagInput = await screen.findByRole('combobox', { name: '添加标签' });
+
+    await userEvent.type(tagInput, 'Pending{Enter}');
+    expect(await screen.findByText('Pending')).toBeVisible();
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    await userEvent.click(editor);
+    placeCursorAtEnd(editor);
+    await userEvent.keyboard(' while tags save');
+
+    await waitFor(() => expect(editor).toHaveTextContent('Server content while tags save'));
+    await waitFor(() => expect(api.updates).toHaveLength(1));
+    expect(tagsApi.replaceDocumentTags).toHaveBeenCalledWith('doc-1', ['Pending']);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show outline' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    expect(await screen.findByText('Pending')).toBeVisible();
+    const reopenedInput = screen.getByRole('combobox', { name: '添加标签' });
+    expect(reopenedInput).toHaveAttribute('aria-busy', 'true');
+
+    await userEvent.type(reopenedInput, 'Second{Enter}');
+    expect(tagsApi.replaceDocumentTags).toHaveBeenCalledTimes(1);
+
+    serverTags = [{ name: 'Pending', normalizedName: 'pending' }];
+    await act(async () => finishTagSave(serverTags));
+    await waitFor(() => expect(reopenedInput).toHaveAttribute('aria-busy', 'false'));
+    expect(screen.getByText('Pending')).toBeVisible();
+  });
+
+  it('rolls back and reports a tag PUT failure after the Properties editor remounts', async () => {
+    const api = new TestDocumentApi();
+    const serverTags = [{ name: 'Keep', normalizedName: 'keep' }];
+    let failTagSave!: (reason: unknown) => void;
+    const pendingTagSave = new Promise<readonly DocumentTag[]>((_resolve, reject) => {
+      failTagSave = reject;
+    });
+    const tagsApi = {
+      listWorkspaceTags: vi.fn(async () => serverTags),
+      listDocumentTags: vi.fn(async () => serverTags),
+      replaceDocumentTags: vi.fn(() => pendingTagSave),
+    } satisfies DocumentTagsApi;
+    renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+
+    const input = await screen.findByRole('combobox', { name: '添加标签' });
+    await userEvent.type(input, 'Optimistic{Enter}');
+    expect(await screen.findByText('Optimistic')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show outline' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    expect(await screen.findByText('Optimistic')).toBeVisible();
+
+    await act(async () => failTagSave(new Error('network unavailable')));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法保存标签');
+    expect(screen.getByText('Keep')).toBeVisible();
+    expect(screen.queryByText('Optimistic')).not.toBeInTheDocument();
+  });
+
   it('builds the [[ picker from the real page tree and creates a page-level link', async () => {
     const user = userEvent.setup();
     const api = new TestDocumentApi();

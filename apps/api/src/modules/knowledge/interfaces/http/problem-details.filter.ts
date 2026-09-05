@@ -1,10 +1,10 @@
 import { BadRequestException, Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 
-import { DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, RevisionConflictError } from '../../application/knowledge-errors';
+import { DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError } from '../../application/knowledge-errors';
 
-type KnowledgeHttpError = BadRequestException | DocumentNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | RevisionConflictError;
+type KnowledgeHttpError = BadRequestException | DocumentNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
 
-@Catch(BadRequestException, DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, RevisionConflictError)
+@Catch(BadRequestException, DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
 export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError> {
   catch(exception: KnowledgeHttpError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{
@@ -55,6 +55,17 @@ export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError>
         title: 'Invalid document move',
         status: 400,
         code: 'INVALID_DOCUMENT_MOVE',
+        detail: exception.message,
+      });
+      return;
+    }
+
+    if (exception instanceof InvalidTagNameError || exception instanceof TooManyDocumentTagsError) {
+      response.status(400).type('application/problem+json').json({
+        type: 'https://dontskb.local/problems/invalid-tag-request',
+        title: 'Invalid tag request',
+        status: 400,
+        code: 'INVALID_TAG_REQUEST',
         detail: exception.message,
       });
       return;

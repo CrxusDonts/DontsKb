@@ -10,6 +10,7 @@ import { ConflictDialog } from './conflict-dialog';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
 import { useBacklinks } from './use-backlinks';
+import type { DocumentTagsApi } from './use-document-tags';
 import {
   type DocumentApi,
   type DocumentSnapshot,
@@ -22,6 +23,7 @@ const defaultDraftStore = new DraftStore();
 interface DocumentPageProps {
   documentId: string;
   api?: DocumentApi | undefined;
+  tagsApi?: DocumentTagsApi | undefined;
   drafts?: DraftRepository | undefined;
   saveDelayMs?: number | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
@@ -33,6 +35,7 @@ interface DocumentPageProps {
 interface LoadedDocumentPageProps {
   document: DocumentSnapshot;
   api: DocumentApi;
+  tagsApi?: DocumentTagsApi | undefined;
   drafts: DraftRepository;
   saveDelayMs: number;
   reload: () => Promise<DocumentSnapshot>;
@@ -67,6 +70,7 @@ function RecoveryDialog({
 function LoadedDocumentPage({
   document,
   api,
+  tagsApi,
   drafts,
   saveDelayMs,
   reload,
@@ -319,6 +323,7 @@ function LoadedDocumentPage({
         createPageBusy={createPageBusy}
         onDocumentTitleChange={rename}
         backlinks={backlinks}
+        tagsApi={tagsApi}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -346,6 +351,7 @@ function LoadedDocumentPage({
 export function DocumentPage({
   documentId,
   api: providedApi,
+  tagsApi,
   drafts = defaultDraftStore,
   saveDelayMs = 800,
   onOpenDocument,
@@ -375,6 +381,7 @@ export function DocumentPage({
       key={documentId}
       document={documentQuery.data}
       api={api}
+      tagsApi={tagsApi}
       drafts={drafts}
       saveDelayMs={saveDelayMs}
       reload={reload}

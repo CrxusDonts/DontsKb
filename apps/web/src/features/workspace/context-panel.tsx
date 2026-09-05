@@ -2,12 +2,15 @@ import { CaretRight, LinkSimple, ListBullets, SlidersHorizontal } from '@phospho
 import { useState } from 'react';
 
 import { BacklinksPanel } from '../documents/backlinks-panel';
+import { TagEditor } from '../documents/tag-editor';
 import type { BacklinksState } from '../documents/use-backlinks';
+import type { DocumentTagsApi } from '../documents/use-document-tags';
 
 interface ContextPanelProps {
   onCollapse: () => void;
   documentId?: string | undefined;
   backlinks?: BacklinksState | undefined;
+  tagsApi?: DocumentTagsApi | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
 }
 
@@ -30,6 +33,7 @@ export function ContextPanel({
   onCollapse,
   documentId,
   backlinks = emptyBacklinks,
+  tagsApi,
   onOpenDocument,
 }: ContextPanelProps) {
   const [activeTab, setActiveTab] = useState<ContextTab>('Outline');
@@ -79,7 +83,11 @@ export function ContextPanel({
             onOpenDocument={onOpenDocument}
           />
         )}
-        {activeTab === 'Properties' && <p>Add properties when this page needs structure.</p>}
+        {activeTab === 'Properties' && (
+          documentId === undefined
+            ? <p>选择页面后可编辑属性。</p>
+            : <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+        )}
       </div>
     </aside>
   );

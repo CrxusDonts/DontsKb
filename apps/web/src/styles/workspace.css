@@ -22,6 +22,7 @@ button {
 button:focus-visible,
 [type='email']:focus-visible,
 [type='password']:focus-visible,
+[type='text']:focus-visible,
 [contenteditable]:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -632,6 +633,147 @@ button:focus-visible,
 }
 
 .backlinks-error button {
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.375rem;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.tag-editor {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.tag-editor-field-label,
+.tag-combobox label {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.tag-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0.125rem 0.25rem 0.125rem var(--space-2);
+  background: color-mix(in srgb, var(--surface-selected) 72%, transparent);
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.tag-chip-label {
+  overflow: hidden;
+  max-inline-size: 10rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-chip button {
+  display: inline-grid;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tag-chip button:hover,
+.tag-chip button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.tag-chip button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.tag-combobox {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.tag-combobox input {
+  inline-size: 100%;
+  min-block-size: 2.125rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.tag-combobox input::placeholder {
+  color: var(--text-muted);
+}
+
+.tag-suggestions {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + var(--space-1)) 0 auto;
+  display: grid;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+}
+
+.tag-suggestions [role='option'] {
+  inline-size: 100%;
+  border: 0;
+  border-radius: 0.375rem;
+  padding: var(--space-2);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: start;
+}
+
+.tag-suggestions [role='option']:hover,
+.tag-suggestions [role='option'][aria-selected='true'] {
+  background: var(--surface-hover);
+}
+
+.tag-editor-empty,
+.tag-editor-status,
+.tag-suggestion-status,
+.tag-editor-saving {
+  color: var(--text-muted);
+}
+
+.tag-editor-error,
+.tag-editor-save-error,
+.tag-suggestion-error {
+  color: #8b3d35;
+}
+
+.tag-editor-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.tag-editor-error button {
   border: 1px solid var(--border-subtle);
   border-radius: 0.375rem;
   padding: var(--space-1) var(--space-2);

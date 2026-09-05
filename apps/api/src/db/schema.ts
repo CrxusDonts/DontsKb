@@ -109,3 +109,21 @@ export const documentLinks = pgTable('document_links', {
     .nullsNotDistinct(),
   index('document_links_workspace_target_idx').on(table.workspaceId, table.targetDocumentId),
 ]);
+
+export const tags = pgTable('tags', {
+  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  normalizedName: text('normalized_name').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  unique('tags_workspace_id_normalized_name_unique').on(table.workspaceId, table.normalizedName),
+]);
+
+export const documentTags = pgTable('document_tags', {
+  documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+  tagId: uuid('tag_id').notNull().references(() => tags.id, { onDelete: 'cascade' }),
+}, (table) => [
+  primaryKey({ columns: [table.documentId, table.tagId] }),
+  index('document_tags_tag_id_idx').on(table.tagId),
+]);

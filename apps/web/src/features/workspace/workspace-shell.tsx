@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
+import type { DocumentTagsApi } from '../documents/use-document-tags';
 
 import { ContextPanel } from './context-panel';
 import { PageTree } from './page-tree';
@@ -18,6 +19,7 @@ interface WorkspaceShellProps {
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   backlinks?: BacklinksState | undefined;
+  tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
@@ -72,6 +74,7 @@ export function WorkspaceShell({
   currentDocumentId,
   onOpenDocument,
   backlinks,
+  tagsApi,
   onCreatePage,
   createPageBusy = false,
   onDocumentTitleChange,
@@ -220,6 +223,7 @@ export function WorkspaceShell({
           onCollapse={collapseContext}
           documentId={currentDocumentId}
           backlinks={backlinks}
+          tagsApi={tagsApi}
           onOpenDocument={onOpenDocument}
         />
       ) : (
