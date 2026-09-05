@@ -507,6 +507,10 @@ button:focus-visible,
 }
 
 @media (max-width: 1439px) {
+  .workspace-topbar {
+    padding-inline-end: var(--space-10);
+  }
+
   .workspace-shell,
   .workspace-shell.context-collapsed {
     grid-template-columns: 248px minmax(0, 1fr);

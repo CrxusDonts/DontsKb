@@ -1,4 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+
+const responsiveViewports = [
+  { width: 1280, height: 800 },
+  { width: 768, height: 768 },
+  { width: 375, height: 812 },
+] as const;
+
+async function expectCompleteRectanglesNotToOverlap(first: Locator, second: Locator) {
+  const [firstBox, secondBox] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(firstBox).not.toBeNull();
+  expect(secondBox).not.toBeNull();
+
+  const rectanglesAreSeparate = firstBox!.x + firstBox!.width <= secondBox!.x
+    || secondBox!.x + secondBox!.width <= firstBox!.x
+    || firstBox!.y + firstBox!.height <= secondBox!.y
+    || secondBox!.y + secondBox!.height <= firstBox!.y;
+  expect.soft(rectanglesAreSeparate, `expected non-overlapping rectangles, received ${JSON.stringify({ firstBox, secondBox })}`)
+    .toBe(true);
+}
 
 test('writes and restores a document through the real stack', async ({ page }) => {
   const email = process.env.E2E_EMAIL;
@@ -34,15 +53,19 @@ test('writes and restores a document through the real stack', async ({ page }) =
 
   const saveStatus = page.getByLabel('Save status');
   await expect(saveStatus).toHaveText(/已保存/);
-  expect(await saveStatus.evaluate((element) => {
-    const bounds = element.getBoundingClientRect();
-    const center = {
-      x: bounds.left + bounds.width / 2,
-      y: bounds.top + bounds.height / 2,
-    };
-    const topmost = document.elementFromPoint(center.x, center.y);
-    return topmost === element || (topmost !== null && element.contains(topmost));
-  })).toBe(true);
+  const pagesReveal = page.getByRole('button', { name: 'Expand pages' });
+  const contextReveal = page.getByRole('button', { name: 'Expand page context' });
+  for (const viewport of responsiveViewports) {
+    await page.setViewportSize(viewport);
+    await expect(contextReveal).toBeVisible();
+    await expectCompleteRectanglesNotToOverlap(saveStatus, contextReveal);
+    if (viewport.width <= 719) {
+      await expect(pagesReveal).toBeVisible();
+      await expectCompleteRectanglesNotToOverlap(saveStatus, pagesReveal);
+    }
+  }
+
+  await page.setViewportSize(responsiveViewports[0]);
 
   await page.reload();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');

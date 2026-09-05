@@ -313,3 +313,80 @@ The exact `docker compose up -d --build` command remains unproved under the same
 - Deferred by explicit review-round scope: the Minor dialog focus-trap improvement.
 - Existing Vite large-chunk warning remains (about 1.19 MB minified / 367 kB gzip); route-level splitting remains outside Task 9.
 - Exact standard Compose startup remains an environment-limited verification gap, not a claimed product pass.
+
+## Code review fix round 2
+
+This round addresses only the remaining Important responsive overlap and its browser-test gap. No API, database, bootstrap, Compose, or editor behavior changed.
+
+### RED
+
+The browser contract now compares complete `DOMRect` values instead of sampling only the saved indicator's center. One real signed-in editor flow changes the viewport to 1280x800, 768x768, and 375x812, keeping runtime cost low while exercising the same saved document. At the mobile width it also checks the saved indicator against both fixed reveal controls.
+
+Against the immutable round-2 base and its running Web image, 1280px passed and both narrower widths failed for the reported reason:
+
+```text
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test \
+  corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
+
+# 768x768
+# save:    x=687.109375..748.8125, y=26..42
+# context: x=724..756,             y=32..64
+# expected non-overlapping rectangles; received false
+
+# 375x812
+# save:    x=297.296875..359, y=26..42
+# context: x=331..363,        y=32..64
+# expected non-overlapping rectangles; received false
+
+# 1 failed
+```
+
+The initial non-escalated attempt could not launch Chromium because macOS denied its MachPort rendezvous. The approved browser launch outside that sandbox produced the application-level RED above; the sandbox error is not counted as RED evidence.
+
+### GREEN
+
+Root cause: below 1440px the context reveal is fixed into the top-right corner, but the topbar still laid out content across that same inline-end area. The minimal fix reserves `var(--space-10)` at the topbar's inline end for all overlay layouts. The existing mobile inline-start reservation continues to protect the pages reveal, and the rule does not apply to the 1440px docked layout.
+
+```text
+corepack pnpm --filter @dontskb/web exec vitest run \
+  src/features/workspace/workspace-shell.test.tsx
+# 4 passed: 1440 docked, 1280 reveal-only, and 719 mutually exclusive behavior retained
+
+DOCKER_CONFIG=/private/tmp/dontskb-docker-config \
+  /Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose build web
+# exit 0; rebuilt image sha256:5e7efa15d757...
+
+bash scripts/smoke.sh
+# exit 0 against the refreshed Web acceptance component
+
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test \
+  corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
+# 1 passed; 1280/768/375 complete-rectangle checks, flow 1.7s, total 2.1s
+
+corepack pnpm check
+# 5 successful tasks
+
+corepack pnpm exec turbo run test --force
+# 5 successful tasks, 0 cached; API 20 passed / 7 expected DB-gated skipped;
+# API artifact 1 passed; Web 63 passed; Editor 9 passed; API client 1 passed
+
+corepack pnpm exec turbo run build --force
+# 4 successful tasks, 0 cached
+
+git diff --check
+# exit 0
+```
+
+Bootstrap was not rerun because this round changes only Web CSS and the Playwright geometry contract; the API, auth, database, migration image, and bootstrap boundary are unchanged. Smoke and the real signed-in/authenticated flow still exercise the running backend and existing bootstrapped user.
+
+Replacing the acceptance Web container removed only the prior recreatable Web container. Docker Desktop's first bounded start request again timed out with the replacement still in `created`; after terminating that request, one bounded Engine API retry returned `204`. The latest image is running on the existing acceptance network and was used for the passing smoke and Playwright runs. Docker Desktop was not restarted, the rest of the stack was not recreated, and the exact standard Compose startup limitation remains as previously recorded.
+
+### Fix-round 2 self-review
+
+- Confirmed the full-rectangle helper would fail if the inline-end reservation were removed; it recorded both real narrow-width failures before the CSS change.
+- Confirmed the 375px contract checks the saved indicator against both visible fixed controls, not only the context reveal.
+- Confirmed the 1280px assertion remains present, while 768px and 375px add the missing representative responsive evidence without extra logins or test projects.
+- Confirmed both saved status and reveal controls remain rendered and accessible; the fix moves layout content rather than hiding or layering either control.
+- Confirmed the existing 1440px docked, medium reveal-only, and mobile mutually exclusive component contracts remain green.
+- Confirmed the task ledger remains untouched and no unrelated production file changed.
+- Existing concerns are unchanged: exact `docker compose up -d --build` remains unproved on this Docker Desktop session, the Minor dialog focus trap remains deferred, and the existing Vite large-chunk warning remains outside Task 9.
