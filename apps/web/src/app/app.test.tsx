@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEmptyDocument } from '@dontskb/editor';
+import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import type { DocumentApi } from '../features/documents/use-document';
 import { backlinksQueryKey } from '../features/documents/use-backlinks';
@@ -29,6 +29,32 @@ Object.defineProperty(Element.prototype, 'scrollIntoView', {
   configurable: true,
   value: vi.fn(),
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function longDocument(targetBlockId: string): EditorDocument {
+  return {
+    type: 'doc',
+    content: Array.from({ length: 48 }, (_, index) => ({
+      type: 'paragraph',
+      attrs: { blockId: index === 32 ? targetBlockId : `long-block-${index}` },
+      content: [{ type: 'text', text: `Long document paragraph ${index}` }],
+    })),
+  };
+}
+
+function waitForQueryNavigation(router: ReturnType<typeof createAppRouter>) {
+  return new Promise<void>((resolve) => {
+    const unsubscribe = router.subscribe('onRendered', (event) => {
+      if (event.hrefChanged && !event.pathChanged) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+}
 
 it('mounts the interactive document editor in the workspace writing slot', async () => {
   const user = userEvent.setup();
@@ -154,6 +180,8 @@ it('opens a direct root query after auth and mirrors input with history replacem
     history,
     sessionAuth: { hasSession: async () => true },
   });
+  const navigate = vi.spyOn(appRouter, 'navigate');
+  const scrollTo = vi.spyOn(window, 'scrollTo');
 
   render(
     <QueryClientProvider client={queryClient}>
@@ -165,16 +193,36 @@ it('opens a direct root query after auth and mirrors input with history replacem
   expect(search).toHaveValue('架构');
   expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
 
-  await act(async () => {
-    await appRouter.navigate({ to: '/', search: {}, replace: true });
-  });
-  await waitFor(() => expect(search).toHaveValue(''));
-  expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
+  navigate.mockClear();
+  scrollTo.mockClear();
 
-  await user.type(search, '知识组织');
-  await waitFor(() => expect(appRouter.state.location.search).toEqual({ q: '知识组织' }));
+  const retyped = waitForQueryNavigation(appRouter);
+  fireEvent.change(search, { target: { value: '知识组织' } });
+  await retyped;
+  expect(appRouter.state.location.search).toEqual({ q: '知识组织' });
+  expect.soft(scrollTo).not.toHaveBeenCalled();
+  expect.soft(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
+    to: '/',
+    search: { q: '知识组织' },
+    replace: true,
+    resetScroll: false,
+  }));
   expect(history.length).toBe(1);
   expect(historyActions.at(-1)).toBe('REPLACE');
+
+  navigate.mockClear();
+  scrollTo.mockClear();
+  const closed = waitForQueryNavigation(appRouter);
+  await user.keyboard('{Escape}');
+  await closed;
+  expect(appRouter.state.location.search).toEqual({});
+  expect.soft(scrollTo).not.toHaveBeenCalled();
+  expect.soft(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
+    to: '/',
+    search: {},
+    replace: true,
+    resetScroll: false,
+  }));
 });
 
 it('opens a direct document query and preserves its block while replacing q', async () => {
@@ -187,7 +235,7 @@ it('opens a direct document query and preserves its block while replacing q', as
     id: documentId,
     workspaceId: 'workspace-1',
     title: 'Document route',
-    content: createEmptyDocument('source-block'),
+    content: longDocument('source-block'),
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   });
@@ -204,6 +252,8 @@ it('opens a direct document query and preserves its block while replacing q', as
     history,
     sessionAuth: { hasSession: async () => true },
   });
+  const navigate = vi.spyOn(appRouter, 'navigate');
+  const scrollTo = vi.spyOn(window, 'scrollTo');
 
   render(
     <QueryClientProvider client={queryClient}>
@@ -213,14 +263,40 @@ it('opens a direct document query and preserves its block while replacing q', as
 
   const search = await screen.findByRole('combobox', { name: '搜索页面' });
   expect(search).toHaveValue('架构');
-  await user.clear(search);
-  await user.type(search, '认证');
+  navigate.mockClear();
+  scrollTo.mockClear();
+  const retyped = waitForQueryNavigation(appRouter);
+  fireEvent.change(search, { target: { value: '认证' } });
+  await retyped;
 
-  await waitFor(() => expect(appRouter.state.location.search).toEqual({
+  expect(appRouter.state.location.search).toEqual({
     block: 'source-block',
     q: '认证',
+  });
+  expect.soft(scrollTo).not.toHaveBeenCalled();
+  expect.soft(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
+    to: '/documents/$documentId',
+    params: { documentId },
+    search: { block: 'source-block', q: '认证' },
+    replace: true,
+    resetScroll: false,
   }));
   expect(actions.at(-1)).toBe('REPLACE');
+
+  navigate.mockClear();
+  scrollTo.mockClear();
+  const closed = waitForQueryNavigation(appRouter);
+  await user.keyboard('{Escape}');
+  await closed;
+  expect(appRouter.state.location.search).toEqual({ block: 'source-block' });
+  expect(scrollTo).not.toHaveBeenCalled();
+  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
+    to: '/documents/$documentId',
+    params: { documentId },
+    search: { block: 'source-block' },
+    replace: true,
+    resetScroll: false,
+  }));
 });
 
 it('clears q and carries a search result block into document navigation', async () => {

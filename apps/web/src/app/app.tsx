@@ -158,6 +158,7 @@ function WorkspaceRoute() {
           to: '/',
           search: query === undefined ? {} : { q: query },
           replace: true,
+          resetScroll: false,
         });
       }}
       onOpenDocument={(documentId, blockId) => navigate({
@@ -208,6 +209,7 @@ function DocumentRoute() {
             ...(query === undefined ? {} : { q: query }),
           },
           replace: true,
+          resetScroll: false,
         });
       }}
       onOpenDocument={(nextDocumentId, blockId) => {
