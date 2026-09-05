@@ -161,6 +161,18 @@ export class SaveController {
   // Moves share the document revision with content saves. Reserve this boundary
   // before flushing so edits/navigation during the request cannot save an old revision.
   mutateRevision<T extends DocumentUpdateResult>(mutate: (revision: number) => Promise<T>): Promise<T> {
+    return this.coordinateRevision(async (revision) => {
+      const result = await mutate(revision);
+      this.currentState = { ...this.currentState, revision: result.revision };
+      await this.rebasePendingDraft(result.revision);
+      this.emit();
+      return result;
+    });
+  }
+
+  // Metadata-only mutations share the same ordering boundary without treating
+  // historical snapshot metadata as a live document acknowledgement.
+  coordinateRevision<T>(mutate: (revision: number) => Promise<T>): Promise<T> {
     this.clearTimer();
     const previous = this.revisionMutation;
     const mutation = Promise.resolve().then(async () => {
@@ -169,11 +181,7 @@ export class SaveController {
       if (this.pendingEdit !== undefined || this.currentState.status !== 'saved') {
         throw new Error('Save the current document before moving it.');
       }
-      const result = await mutate(this.currentState.revision);
-      this.currentState = { ...this.currentState, revision: result.revision };
-      await this.rebasePendingDraft(result.revision);
-      this.emit();
-      return result;
+      return mutate(this.currentState.revision);
     });
     const settled = mutation.then(() => undefined, () => undefined);
     this.revisionMutation = settled;

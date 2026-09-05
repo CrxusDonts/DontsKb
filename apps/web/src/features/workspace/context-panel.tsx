@@ -8,6 +8,8 @@ import { deriveDocumentOutline } from '../documents/document-outline';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 
+export type ContextTab = 'Outline' | 'Backlinks' | 'Properties' | 'History';
+
 interface ContextPanelProps {
   onCollapse: () => void;
   documentId?: string | undefined;
@@ -16,9 +18,9 @@ interface ContextPanelProps {
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   content?: EditorDocument | undefined;
   history?: ReactNode | undefined;
+  activeTab?: ContextTab | undefined;
+  onActiveTabChange?: ((tab: ContextTab) => void) | undefined;
 }
-
-type ContextTab = 'Outline' | 'Backlinks' | 'Properties' | 'History';
 
 const tabIcons = {
   Outline: ListBullets,
@@ -42,8 +44,11 @@ export function ContextPanel({
   onOpenDocument,
   content,
   history,
+  activeTab: controlledActiveTab,
+  onActiveTabChange,
 }: ContextPanelProps) {
-  const [activeTab, setActiveTab] = useState<ContextTab>('Outline');
+  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
+  const activeTab = controlledActiveTab ?? localActiveTab;
   const outline = useMemo(() => content === undefined ? [] : deriveDocumentOutline(content), [content]);
 
   return (
@@ -68,7 +73,10 @@ export function ContextPanel({
               role="tab"
               aria-selected={isActive}
               aria-label={`Show ${tab.toLowerCase()}`}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                setLocalActiveTab(tab);
+                onActiveTabChange?.(tab);
+              }}
             >
               <Icon aria-hidden="true" size={16} />
               <span>{tab}</span>

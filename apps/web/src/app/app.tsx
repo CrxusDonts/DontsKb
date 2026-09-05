@@ -19,6 +19,7 @@ import { pendingUploadNavigationMessage } from '../features/assets/pending-uploa
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
+import type { DocumentVersionApi } from '../features/documents/use-document-versions';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
@@ -37,6 +38,8 @@ interface DocumentWorkspaceProps {
   searchApi?: DocumentSearchApi | undefined;
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
+  versionApi?: DocumentVersionApi | undefined;
+  onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
 }
 
 export function DocumentWorkspace({
@@ -53,6 +56,8 @@ export function DocumentWorkspace({
   searchApi,
   assetApi,
   onPendingUploadsChange,
+  versionApi,
+  onDepartureCheckpointChange,
 }: DocumentWorkspaceProps) {
   return (
     <DocumentPage
@@ -69,6 +74,8 @@ export function DocumentWorkspace({
       searchApi={searchApi}
       assetApi={assetApi}
       onPendingUploadsChange={onPendingUploadsChange}
+      versionApi={versionApi}
+      onDepartureCheckpointChange={onDepartureCheckpointChange}
     />
   );
 }
@@ -80,6 +87,8 @@ interface SessionAuth {
 interface RouterContext {
   sessionAuth: SessionAuth;
   assetApi?: AssetApi | undefined;
+  documentApi?: DocumentApi | undefined;
+  versionApi?: DocumentVersionApi | undefined;
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
@@ -100,7 +109,15 @@ function historyIndex(state: unknown): number | undefined {
   return typeof state.__TSR_index === 'number' ? state.__TSR_index : undefined;
 }
 
-function usePendingUploadHistoryGuard(enabled: boolean, currentPathname: string) {
+function useDocumentHistoryDepartureGuard({
+  hasPendingUploads,
+  currentPathname,
+  getCheckpoint,
+}: {
+  hasPendingUploads: boolean;
+  currentPathname: string;
+  getCheckpoint: () => (() => Promise<void>) | undefined;
+}) {
   const currentIndexRef = useRef(historyIndex(window.history.state));
 
   useEffect(() => {
@@ -108,15 +125,27 @@ function usePendingUploadHistoryGuard(enabled: boolean, currentPathname: string)
   }, [currentPathname]);
 
   useEffect(() => {
-    if (!enabled) return undefined;
-    let restoringBlockedLocation = false;
+    let restoration: { resumeDelta: number; checkpoint?: () => Promise<void> } | undefined;
+    let resumingAcceptedLocation = false;
 
     const guardHistoryTraversal = (event: PopStateEvent) => {
       const nextIndex = historyIndex(event.state);
-      if (restoringBlockedLocation) {
-        restoringBlockedLocation = false;
+      if (resumingAcceptedLocation) {
+        resumingAcceptedLocation = false;
+        currentIndexRef.current = nextIndex;
+        return;
+      }
+      if (restoration !== undefined) {
+        const restored = restoration;
+        restoration = undefined;
         currentIndexRef.current = nextIndex;
         event.stopImmediatePropagation();
+        if (restored.checkpoint !== undefined) {
+          void restored.checkpoint().finally(() => {
+            resumingAcceptedLocation = true;
+            window.history.go(restored.resumeDelta);
+          });
+        }
         return;
       }
       if (window.location.pathname === currentPathname) {
@@ -125,21 +154,30 @@ function usePendingUploadHistoryGuard(enabled: boolean, currentPathname: string)
       }
       const currentIndex = currentIndexRef.current;
       if (currentIndex === undefined || nextIndex === undefined) return;
-      if (window.confirm(pendingUploadNavigationMessage)) {
-        currentIndexRef.current = nextIndex;
+      if (hasPendingUploads && !window.confirm(pendingUploadNavigationMessage)) {
+        const rollback = currentIndex - nextIndex;
+        if (rollback === 0) return;
+        restoration = { resumeDelta: 0 };
+        event.stopImmediatePropagation();
+        window.history.go(rollback);
         return;
       }
 
+      const checkpoint = getCheckpoint();
+      if (checkpoint === undefined) {
+        currentIndexRef.current = nextIndex;
+        return;
+      }
       const rollback = currentIndex - nextIndex;
       if (rollback === 0) return;
-      restoringBlockedLocation = true;
+      restoration = { resumeDelta: nextIndex - currentIndex, checkpoint };
       event.stopImmediatePropagation();
       window.history.go(rollback);
     };
 
     window.addEventListener('popstate', guardHistoryTraversal, { capture: true });
     return () => window.removeEventListener('popstate', guardHistoryTraversal, { capture: true });
-  }, [currentPathname, enabled]);
+  }, [currentPathname, getCheckpoint, hasPendingUploads]);
 }
 
 export async function createPage({
@@ -162,8 +200,8 @@ export async function createPage({
   await navigate(document.id);
 }
 
-function useCreatePage() {
-  const api = useDocumentApi();
+function useCreatePage(providedApi?: DocumentApi) {
+  const api = useDocumentApi(providedApi);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -205,7 +243,8 @@ const workspaceRoute = createRoute({
 });
 
 function WorkspaceRoute() {
-  const { api, creating, createPage, error } = useCreatePage();
+  const { documentApi } = workspaceRoute.useRouteContext();
+  const { api, creating, createPage, error } = useCreatePage(documentApi);
   const { q } = workspaceRoute.useSearch();
   const navigate = useNavigate();
   return (
@@ -254,11 +293,20 @@ function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
   const { block, q } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
-  const { api, creating, createPage } = useCreatePage();
-  const { assetApi } = documentRoute.useRouteContext();
+  const { assetApi, documentApi, versionApi } = documentRoute.useRouteContext();
+  const { api, creating, createPage } = useCreatePage(documentApi);
   const navigate = useNavigate();
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
-  usePendingUploadHistoryGuard(hasPendingUploads, `/documents/${documentId}`);
+  const departureCheckpointRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  const getDepartureCheckpoint = useCallback(() => departureCheckpointRef.current, []);
+  const registerDepartureCheckpoint = useCallback((checkpoint: (() => Promise<void>) | undefined) => {
+    departureCheckpointRef.current = checkpoint;
+  }, []);
+  useDocumentHistoryDepartureGuard({
+    hasPendingUploads,
+    currentPathname: `/documents/${documentId}`,
+    getCheckpoint: getDepartureCheckpoint,
+  });
 
   return (
     <DocumentWorkspace
@@ -293,6 +341,8 @@ function DocumentRoute() {
       createPageBusy={creating}
       assetApi={assetApi}
       onPendingUploadsChange={setHasPendingUploads}
+      versionApi={versionApi}
+      onDepartureCheckpointChange={registerDepartureCheckpoint}
     />
   );
 }
@@ -320,14 +370,23 @@ export function createAppRouter({
   history,
   sessionAuth = { hasSession: hasAuthenticatedSession },
   assetApi,
+  documentApi,
+  versionApi,
 }: {
   history?: RouterHistory;
   sessionAuth?: SessionAuth;
   assetApi?: AssetApi;
+  documentApi?: DocumentApi;
+  versionApi?: DocumentVersionApi;
 } = {}) {
   return createRouter({
     routeTree,
-    context: { sessionAuth, ...(assetApi === undefined ? {} : { assetApi }) },
+    context: {
+      sessionAuth,
+      ...(assetApi === undefined ? {} : { assetApi }),
+      ...(documentApi === undefined ? {} : { documentApi }),
+      ...(versionApi === undefined ? {} : { versionApi }),
+    },
     ...(history === undefined ? {} : { history }),
   });
 }

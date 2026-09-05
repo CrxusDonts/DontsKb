@@ -93,6 +93,17 @@ async function searchAndJump(
   await expectBlockJump(page, documentId, blockId, blockText);
 }
 
+async function latestVersionSnapshot(page: Page, documentId: string) {
+  const listed = await page.request.get(`/api/v1/documents/${documentId}/versions?limit=20`);
+  expect(listed.ok()).toBe(true);
+  const pageBody = await listed.json() as { items: Array<{ id: string; revision: number }> };
+  expect(pageBody.items.length).toBeGreaterThan(0);
+  const version = pageBody.items[0]!;
+  const fetched = await page.request.get(`/api/v1/documents/${documentId}/versions/${version.id}`);
+  expect(fetched.ok()).toBe(true);
+  return fetched.json() as Promise<{ revision: number; content: Record<string, unknown> }>;
+}
+
 test('persists the page tree, tags, links, backlinks, and all three search jumps through the real stack', async ({ page }) => {
   test.setTimeout(120_000);
   const email = process.env.E2E_EMAIL;
@@ -239,4 +250,67 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
     await page.getByRole('button', { name: '关闭搜索', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
   }
+});
+
+test('checkpoints autosaved pages on browser Back and Forward without rolling back the live revision', async ({ page }) => {
+  test.setTimeout(60_000);
+  const email = process.env.E2E_EMAIL;
+  const password = process.env.E2E_PASSWORD;
+  if (email === undefined || password === undefined) {
+    throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
+  }
+  const runId = Date.now().toString(36);
+  const titleA = `Traversal A ${runId}`;
+  const titleB = `Traversal B ${runId}`;
+  const bodyB = `saved-before-back-${runId}`;
+  const bodyC = `saved-before-forward-${runId}`;
+
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  const signedIn = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/auth/sign-in/email'
+      && response.request().method() === 'POST'
+      && response.status() === 200
+  ));
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await signedIn;
+
+  const documentA = await createPage(page, titleA, null);
+  await savedDocument(page, documentA, titleA);
+  const documentB = await createPage(page, titleB, null);
+  await savedDocument(page, documentB, titleB);
+  const editor = page.getByRole('textbox', { name: 'Document editor', exact: true });
+  const savedB = savedDocument(page, documentB, bodyB);
+  await editor.click();
+  await editor.pressSequentially(bodyB);
+  await savedB;
+
+  await page.evaluate(() => window.history.back());
+  await expect(page).toHaveURL(`/documents/${documentA}`);
+  const versionB = await latestVersionSnapshot(page, documentB);
+  expect(JSON.stringify(versionB.content)).toContain(bodyB);
+
+  const savedC = savedDocument(page, documentA, bodyC);
+  await editor.click();
+  await editor.pressSequentially(bodyC);
+  await savedC;
+  await page.evaluate(() => window.history.forward());
+  await expect(page).toHaveURL(`/documents/${documentB}`);
+  const versionC = await latestVersionSnapshot(page, documentA);
+  expect(JSON.stringify(versionC.content)).toContain(bodyC);
+
+  const liveBeforeEditResponse = await page.request.get(`/api/v1/documents/${documentB}`);
+  expect(liveBeforeEditResponse.ok()).toBe(true);
+  const liveBeforeEdit = await liveBeforeEditResponse.json() as { revision: number };
+  const finalTitle = `Traversal B after Forward ${runId}`;
+  const savedAfterForward = page.waitForResponse((response) => (
+    response.request().method() === 'PATCH'
+      && new URL(response.url()).pathname === `/api/v1/documents/${documentB}`
+      && response.request().postData()?.includes(finalTitle) === true
+  ));
+  await page.getByRole('textbox', { name: '页面标题', exact: true }).fill(finalTitle);
+  const finalSaveResponse = await savedAfterForward;
+  expect(finalSaveResponse.status()).toBe(200);
+  expect(finalSaveResponse.request().postDataJSON()).toMatchObject({ baseRevision: liveBeforeEdit.revision });
 });

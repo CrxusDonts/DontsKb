@@ -53,6 +53,73 @@ function linkedAssetContent(blockId: string, label: string, targetDocumentId: st
 }
 
 describe('document version persistence', () => {
+  it('returns the persisted immutable version metadata when a moved revision deduplicates its checkpoint', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const userId = randomUUID() as UserId;
+    const documentId = randomUUID() as DocumentId;
+    const createdAt = new Date('2026-09-05T02:00:00.000Z');
+    const movedAt = new Date('2026-09-05T02:01:00.000Z');
+    const checkpointAt = new Date('2026-09-05T02:02:00.000Z');
+    const sourceContent: EditorDocument = {
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'immutable-source-block' },
+        content: [{ type: 'text', text: 'Immutable source body' }],
+      }],
+    };
+    await client.db.insert(user).values({
+      id: userId, name: 'Immutable owner', email: `${userId}@example.test`, emailVerified: true,
+      createdAt, updatedAt: createdAt,
+    });
+    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Immutable versions', createdAt, updatedAt: createdAt });
+    const created = Document.create({ id: documentId, workspaceId, title: 'Immutable title', content: sourceContent, now: createdAt });
+    await writer.persist({
+      document: created,
+      expectedRevision: null,
+      links: [],
+      assetReferences: [],
+      searchBlocks: [{ blockId: 'immutable-source-block', text: 'Immutable source body' }],
+      history: { actorId: userId, source: 'web', reason: 'initial', now: createdAt },
+    });
+
+    const moved = await writer.mutateTree(workspaceId, (current) => {
+      const snapshot = current.find((document) => document.id === documentId)!;
+      const document = Document.hydrate(snapshot);
+      document.move({ parentId: null, sortOrder: 'moved', baseRevision: 1, now: movedAt });
+      return {
+        document: document.snapshot(),
+        writes: [{
+          document,
+          expectedRevision: 1,
+          links: [],
+          assetReferences: [],
+          searchBlocks: [{ blockId: 'immutable-source-block', text: 'Immutable source body' }],
+        }],
+      };
+    });
+    expect(moved.revision).toBe(2);
+
+    const before = await versions.list(workspaceId, documentId, { limit: 20 });
+    const stored = before.items[0]!;
+    const checkpoint = await writer.checkpoint({
+      workspaceId, documentId, actorId: userId, baseRevision: 2, now: checkpointAt,
+    });
+    const after = await versions.list(workspaceId, documentId, { limit: 20 });
+    const fetched = await versions.findVersion(workspaceId, documentId, stored.id);
+
+    expect(checkpoint).toEqual(stored);
+    expect(after.items).toEqual([stored]);
+    expect(fetched?.metadata()).toEqual(stored);
+    expect(fetched?.snapshot().content).toEqual(sourceContent);
+    expect(checkpoint).toMatchObject({
+      id: stored.id,
+      reason: 'initial',
+      revision: 1,
+      createdAt,
+    });
+  });
+
   it('applies five-minute checkpoints, deduplicates explicit checkpoints and atomically restores every projection', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const userId = randomUUID() as UserId;

@@ -9,7 +9,7 @@ import { AssetNotFoundError } from '../../assets/domain/asset';
 import { DocumentNotFoundError, DocumentVersionNotFoundError } from '../application/knowledge-errors';
 import type { DocumentTreeMutation, DocumentVersionWritePort, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
-import { createDocumentVersion, hasSameVersionContent, type DocumentVersionMetadata, type DocumentVersionReason, type DocumentVersionSnapshot, type DocumentVersionSource } from '../domain/document-version';
+import { createDocumentVersion, DocumentVersion, hasSameVersionContent, type DocumentVersionMetadata, type DocumentVersionReason, type DocumentVersionSnapshot, type DocumentVersionSource } from '../domain/document-version';
 import { toDocument, toNewDocumentRow } from './document-mapper';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
@@ -67,15 +67,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       }
       const latest = await this.latestVersion(transaction, input.workspaceId, input.documentId);
       if (latest !== undefined && hasSameVersionContent(latest, current)) {
-        return createDocumentVersion({
-          id: latest.id,
-          document: current,
-          actorId: latest.actorId,
-          source: latest.source,
-          reason: latest.reason,
-          summary: latest.summary,
-          createdAt: latest.createdAt,
-        }).metadata();
+        return DocumentVersion.hydrate(latest).metadata();
       }
       return this.insertVersion(transaction, current, input.actorId, 'web', 'checkpoint', input.now);
     });

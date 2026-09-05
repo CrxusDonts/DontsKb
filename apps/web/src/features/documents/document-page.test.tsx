@@ -20,6 +20,12 @@ const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
 const targetDocumentId = '11111111-1111-4111-8111-111111111111';
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
 function documentWithText(blockId: string, text: string): EditorDocument {
   return {
     type: 'doc',
@@ -336,6 +342,44 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('keeps a context tab selected while the deferred document request crosses into the loaded page', async () => {
+    const api = new TestDocumentApi();
+    const pendingDocument = deferred<DocumentSnapshot>();
+    api.getDocument = () => pendingDocument.promise;
+    renderPage({ api, drafts: new RecordingDraftRepository() });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('正在加载文档');
+    await userEvent.click(screen.getByRole('tab', { name: 'Show backlinks' }));
+    expect(screen.getByRole('tab', { name: 'Show backlinks' })).toHaveAttribute('aria-selected', 'true');
+
+    pendingDocument.resolve(api.document);
+
+    expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('Today');
+    expect(screen.getByRole('tab', { name: 'Show backlinks' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps the live revision after a deduplicated checkpoint returns older immutable metadata', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    api.document = documentSnapshot({ revision: 2 });
+    api.tree = api.tree.map((item) => item.id === api.document.id ? { ...item, revision: 2 } : item);
+    const versionApi = new TestVersionApi();
+    versionApi.checkpoint = async (_documentId, baseRevision) => {
+      versionApi.checkpoints.push(baseRevision);
+      return { ...versionApi.metadata, revision: 1 };
+    };
+    renderPage({ api, versionApi, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(await screen.findByRole('button', { name: '创建检查点' }));
+    await waitFor(() => expect(versionApi.checkpoints).toEqual([2]));
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'After checkpoint' } });
+
+    await waitFor(() => expect(api.document.revision).toBe(3));
+    expect(api.events).toEqual(['save:2']);
+    expect(screen.queryByRole('dialog', { name: '保存发生冲突' })).not.toBeInTheDocument();
+  });
+
   it('freezes editing during restore, hydrates the returned snapshot and refreshes the live outline', async () => {
     const api = new RevisionCheckingDocumentApi();
     const versionApi = new TestVersionApi();

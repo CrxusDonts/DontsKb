@@ -8,6 +8,7 @@ import { pendingUploadNavigationMessage } from '../assets/pending-upload-warning
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { WorkspaceShell } from '../workspace/workspace-shell';
+import type { ContextTab } from '../workspace/context-panel';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { ConflictDialog } from './conflict-dialog';
@@ -45,6 +46,7 @@ interface DocumentPageProps {
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
   versionApi?: DocumentVersionApi | undefined;
+  onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -66,6 +68,9 @@ interface LoadedDocumentPageProps {
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
   versionApi: DocumentVersionApi;
+  activeContextTab: ContextTab;
+  onActiveContextTabChange: (tab: ContextTab) => void;
+  onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
 }
 
 function RecoveryDialog({
@@ -109,6 +114,9 @@ function LoadedDocumentPage({
   assetApi,
   onPendingUploadsChange,
   versionApi,
+  activeContextTab,
+  onActiveContextTabChange,
+  onDepartureCheckpointChange,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
@@ -165,11 +173,11 @@ function LoadedDocumentPage({
     return api.moveDocument(input);
   };
 
-  const checkpointDocument = () => controller.mutateRevision(
+  const checkpointDocument = useCallback(() => controller.coordinateRevision(
     (baseRevision) => versionApi.checkpoint(document.id, baseRevision),
-  );
+  ), [controller, document.id, versionApi]);
 
-  const checkpointBeforeDeparture = async () => {
+  const checkpointBeforeDeparture = useCallback(async () => {
     await controller.flush();
     if (controller.state().status !== 'saved') return;
     try {
@@ -178,7 +186,12 @@ function LoadedDocumentPage({
       // Keep the existing navigation escape hatch when only recoverability
       // metadata is unavailable. Unsaved edits still remain draft-protected.
     }
-  };
+  }, [checkpointDocument, controller]);
+
+  useLayoutEffect(() => {
+    onDepartureCheckpointChange?.(checkpointBeforeDeparture);
+    return () => onDepartureCheckpointChange?.(undefined);
+  }, [checkpointBeforeDeparture, onDepartureCheckpointChange]);
 
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
     if (
@@ -446,6 +459,8 @@ function LoadedDocumentPage({
             restoreDisabledReason={hasPendingUploads ? '请先完成或移除正在上传的文件。' : undefined}
           />
         )}
+        activeContextTab={activeContextTab}
+        onActiveContextTabChange={onActiveContextTabChange}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -487,10 +502,12 @@ function DocumentPageEntry({
   assetApi,
   onPendingUploadsChange,
   versionApi: providedVersionApi,
+  onDepartureCheckpointChange,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const versionApi = useDocumentVersionApi(providedVersionApi);
   const mutationPending = useDocumentMutationPending(documentId);
+  const [activeContextTab, setActiveContextTab] = useState<ContextTab>('Outline');
   const controllerMounted = useRef(false);
   const onControllerMounted = useCallback(() => {
     controllerMounted.current = true;
@@ -514,6 +531,8 @@ function DocumentPageEntry({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         onOpenDocument={onOpenDocument}
+        activeContextTab={activeContextTab}
+        onActiveContextTabChange={setActiveContextTab}
       />
     );
   }
@@ -526,6 +545,8 @@ function DocumentPageEntry({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         onOpenDocument={onOpenDocument}
+        activeContextTab={activeContextTab}
+        onActiveContextTabChange={setActiveContextTab}
       />
     );
   }
@@ -551,6 +572,9 @@ function DocumentPageEntry({
       assetApi={assetApi}
       onPendingUploadsChange={onPendingUploadsChange}
       versionApi={versionApi}
+      activeContextTab={activeContextTab}
+      onActiveContextTabChange={setActiveContextTab}
+      onDepartureCheckpointChange={onDepartureCheckpointChange}
     />
   );
 }

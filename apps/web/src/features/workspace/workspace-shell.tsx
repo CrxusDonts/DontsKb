@@ -9,7 +9,7 @@ import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
 
-import { ContextPanel } from './context-panel';
+import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
 
 interface WorkspaceShellProps {
@@ -33,6 +33,8 @@ interface WorkspaceShellProps {
   documentContent?: EditorDocument | undefined;
   history?: ReactNode | undefined;
   documentEditingDisabled?: boolean | undefined;
+  activeContextTab?: ContextTab | undefined;
+  onActiveContextTabChange?: ((tab: ContextTab) => void) | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -95,6 +97,8 @@ export function WorkspaceShell({
   documentContent,
   history,
   documentEditingDisabled = false,
+  activeContextTab,
+  onActiveContextTabChange,
 }: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
@@ -283,6 +287,8 @@ export function WorkspaceShell({
           onOpenDocument={onOpenDocument}
           content={documentContent}
           history={history}
+          activeTab={activeContextTab}
+          onActiveTabChange={onActiveContextTabChange}
         />
       ) : (
         <button className="panel-reveal context-reveal" type="button" aria-label="Expand page context" onClick={expandContext}>

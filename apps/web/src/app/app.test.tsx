@@ -6,6 +6,7 @@ import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tans
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { DocumentApi } from '../features/documents/use-document';
+import type { DocumentVersionApi, DocumentVersionMetadata } from '../features/documents/use-document-versions';
 import type { AssetApi } from '../features/assets/asset-api';
 import { backlinksQueryKey } from '../features/documents/use-backlinks';
 import { documentSearchQueryKey } from '../features/search/use-document-search';
@@ -101,6 +102,86 @@ function deferredAssetApi() {
   return { api, signals };
 }
 
+function recordingVersionApi() {
+  const checkpoints: Array<{ documentId: string; baseRevision: number }> = [];
+  const metadata = (documentId: string): DocumentVersionMetadata => ({
+    id: `version-${documentId}`,
+    documentId,
+    revision: 1,
+    contentSchemaVersion: 1,
+    title: `Version ${documentId}`,
+    actorId: 'user-1',
+    source: 'web',
+    reason: 'initial',
+    summary: `Version ${documentId}`,
+    createdAt: '2026-09-05T00:00:00.000Z',
+  });
+  const api: DocumentVersionApi = {
+    list: async () => ({ items: [], nextCursor: null }),
+    get: async (documentId) => ({ ...metadata(documentId), content: createEmptyDocument(`${documentId}-version`) }),
+    checkpoint: async (documentId, baseRevision) => {
+      checkpoints.push({ documentId, baseRevision });
+      return metadata(documentId);
+    },
+    restore: async () => { throw new Error('Restore is outside this navigation fixture.'); },
+  };
+  return { api, checkpoints };
+}
+
+function mutableNavigationApi() {
+  const documents = new Map([
+    ['history-a', navigationDocument('history-a', 'History A')],
+    ['history-b', navigationDocument('history-b', 'History B')],
+  ]);
+  const updates: Array<{ documentId: string; baseRevision: number; title?: string }> = [];
+  const api: DocumentApi = {
+    async getDocument(documentId) {
+      const document = documents.get(documentId);
+      if (document === undefined) throw new Error(`Missing ${documentId}`);
+      return document;
+    },
+    async updateDocument(update) {
+      const current = documents.get(update.documentId);
+      if (current === undefined || current.revision !== update.baseRevision) throw new Error('Stale test revision');
+      updates.push({
+        documentId: update.documentId,
+        baseRevision: update.baseRevision,
+        ...(update.title === undefined ? {} : { title: update.title }),
+      });
+      const saved = {
+        ...current,
+        content: update.content,
+        title: update.title ?? current.title,
+        revision: current.revision + 1,
+      };
+      documents.set(update.documentId, saved);
+      return { revision: saved.revision };
+    },
+    async createDocument(input) {
+      const document = navigationDocument(crypto.randomUUID(), input.title);
+      const created = { ...document, content: input.content };
+      documents.set(created.id, created);
+      return created;
+    },
+    async listDocumentTree() {
+      return [...documents.values()].map((document, index) => ({
+        id: document.id,
+        workspaceId: document.workspaceId,
+        title: document.title,
+        parentId: null,
+        sortOrder: String(index),
+        revision: document.revision,
+      }));
+    },
+    async listBacklinks() { return []; },
+    async moveDocument(input) {
+      const current = documents.get(input.documentId)!;
+      return { ...current, parentId: input.targetParentId, sortOrder: current.id, revision: current.revision + 1 };
+    },
+  };
+  return { api, documents, updates };
+}
+
 async function startPendingImage() {
   await screen.findByRole('textbox', { name: 'Document editor' });
   const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
@@ -120,9 +201,11 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   history.push('/documents/history-b');
   history.flush();
   const uploads = deferredAssetApi();
+  const versions = recordingVersionApi();
   const appRouter = createAppRouter({
     history,
     assetApi: uploads.api,
+    versionApi: versions.api,
     sessionAuth: { hasSession: async () => true },
   });
   const confirm = vi.spyOn(window, 'confirm');
@@ -142,14 +225,17 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
   expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
   expect(uploads.signals[0]?.aborted).toBe(false);
+  expect(versions.checkpoints).toEqual([]);
 
   confirm.mockReturnValueOnce(true);
   history.back();
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
   expect(uploads.signals[0]?.aborted).toBe(true);
+  expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
 
   await startPendingImage();
   expect(uploads.signals[1]?.aborted).toBe(false);
+  expect(versions.checkpoints).toHaveLength(1);
   confirm.mockReturnValueOnce(false);
   history.forward();
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
@@ -162,6 +248,10 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
   expect(uploads.signals[1]?.aborted).toBe(true);
   expect(confirm).toHaveBeenCalledTimes(4);
+  expect(versions.checkpoints).toEqual([
+    { documentId: 'history-b', baseRevision: 1 },
+    { documentId: 'history-a', baseRevision: 1 },
+  ]);
 
   rendered.unmount();
 });
@@ -173,9 +263,11 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
   seedNavigationDocuments(queryClient);
   const history = createMemoryHistory({ initialEntries: ['/documents/history-b'] });
   const uploads = deferredAssetApi();
+  const versions = recordingVersionApi();
   const appRouter = createAppRouter({
     history,
     assetApi: uploads.api,
+    versionApi: versions.api,
     sessionAuth: { hasSession: async () => true },
   });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -194,6 +286,62 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
     '文件尚未完成上传，离开此页面将取消上传。确定要离开吗？',
   );
   expect(uploads.signals[0]?.aborted).toBe(true);
+  expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
+});
+
+it('checkpoints saved changes before browser Back and Forward without rolling the live revision backward', async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  window.history.replaceState(null, '', '/documents/history-a');
+  const history = createBrowserHistory();
+  browserHistoryForCleanup = history;
+  history.push('/documents/history-b');
+  history.flush();
+  const documents = mutableNavigationApi();
+  const versions = recordingVersionApi();
+  const appRouter = createAppRouter({
+    history,
+    documentApi: documents.api,
+    versionApi: versions.api,
+    sessionAuth: { hasSession: async () => true },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+
+  const title = await screen.findByRole('textbox', { name: '页面标题' });
+  fireEvent.change(title, { target: { value: 'History B saved before Back' } });
+  await waitFor(() => expect(documents.documents.get('history-b')?.revision).toBe(2));
+
+  history.back();
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
+  expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 2 }]);
+
+  fireEvent.change(await screen.findByRole('textbox', { name: '页面标题' }), {
+    target: { value: 'History A saved before Forward' },
+  });
+  await waitFor(() => expect(documents.documents.get('history-a')?.revision).toBe(2));
+
+  history.forward();
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
+  expect(versions.checkpoints).toEqual([
+    { documentId: 'history-b', baseRevision: 2 },
+    { documentId: 'history-a', baseRevision: 2 },
+  ]);
+  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B saved before Back');
+
+  fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), {
+    target: { value: 'History B saved after Forward' },
+  });
+  await waitFor(() => expect(documents.documents.get('history-b')?.revision).toBe(3));
+  expect(documents.updates.map(({ documentId, baseRevision }) => ({ documentId, baseRevision }))).toEqual([
+    { documentId: 'history-b', baseRevision: 1 },
+    { documentId: 'history-a', baseRevision: 1 },
+    { documentId: 'history-b', baseRevision: 2 },
+  ]);
 });
 
 it('mounts the interactive document editor in the workspace writing slot', async () => {
