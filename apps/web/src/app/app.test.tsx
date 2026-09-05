@@ -42,7 +42,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole('heading', { name: 'Loaded from API' })).toBeVisible();
+  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API');
   const editor = await screen.findByRole('textbox', { name: 'Document editor' });
   await user.click(editor);
   await user.keyboard('/');

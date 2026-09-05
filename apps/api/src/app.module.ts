@@ -1,16 +1,22 @@
 import { Module, type MiddlewareConsumer, type NestModule, RequestMethod } from '@nestjs/common';
 
+import { HealthController } from './health.controller';
 import { IdentityModule } from './modules/identity/identity.module';
 import { AuthMiddleware } from './modules/identity/interfaces/http/auth.middleware';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 
 @Module({
   imports: [IdentityModule, KnowledgeModule],
+  controllers: [HealthController],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(AuthMiddleware)
+      .exclude(
+        { path: 'health/live', method: RequestMethod.GET },
+        { path: 'health/ready', method: RequestMethod.GET },
+      )
       .forRoutes({ path: '*splat', method: RequestMethod.ALL });
   }
 }

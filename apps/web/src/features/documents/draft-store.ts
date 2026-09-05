@@ -6,6 +6,7 @@ export interface DocumentDraft {
   baseRevision: number;
   draftRevision: string;
   content: EditorDocument;
+  title?: string;
   updatedAt: number;
 }
 

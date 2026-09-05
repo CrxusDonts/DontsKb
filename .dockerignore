@@ -1,0 +1,16 @@
+.git
+.worktrees
+.superpowers
+node_modules
+**/node_modules
+dist
+**/dist
+.turbo
+**/.turbo
+coverage
+**/coverage
+test-results
+**/test-results
+playwright-report
+**/playwright-report
+*.log

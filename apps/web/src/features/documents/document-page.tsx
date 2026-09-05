@@ -22,6 +22,8 @@ interface DocumentPageProps {
   drafts?: DraftRepository | undefined;
   saveDelayMs?: number | undefined;
   onOpenDocument?: ((documentId: string) => void) | undefined;
+  onCreatePage?: (() => void) | undefined;
+  createPageBusy?: boolean | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -31,6 +33,8 @@ interface LoadedDocumentPageProps {
   saveDelayMs: number;
   reload: () => Promise<DocumentSnapshot>;
   onOpenDocument?: ((documentId: string) => void) | undefined;
+  onCreatePage?: (() => void) | undefined;
+  createPageBusy: boolean;
 }
 
 function RecoveryDialog({
@@ -62,9 +66,12 @@ function LoadedDocumentPage({
   saveDelayMs,
   reload,
   onOpenDocument,
+  onCreatePage,
+  createPageBusy,
 }: LoadedDocumentPageProps) {
   const queryClient = useQueryClient();
   const [content, setContent] = useState<EditorDocument>(() => document.content);
+  const [title, setTitle] = useState(() => document.title);
   const [draftCheckState, setDraftCheckState] = useState<'checking' | 'ready' | 'error'>('checking');
   const [draftCheckAttempt, setDraftCheckAttempt] = useState(0);
   const [recoveryDraft, setRecoveryDraft] = useState<DocumentDraft | null>(null);
@@ -77,11 +84,16 @@ function LoadedDocumentPage({
     api,
     drafts,
     delayMs: saveDelayMs,
-    onSaved: ({ content: savedContent, revision }) => {
+    onSaved: ({ content: savedContent, revision, title: savedTitle }) => {
       queryClient.setQueryData<DocumentSnapshot>(['document', document.id], (cachedDocument) => (
         cachedDocument === undefined
           ? cachedDocument
-          : { ...cachedDocument, content: savedContent, revision }
+          : {
+              ...cachedDocument,
+              content: savedContent,
+              revision,
+              ...(savedTitle === undefined ? {} : { title: savedTitle }),
+            }
       ));
     },
   }));
@@ -141,7 +153,12 @@ function LoadedDocumentPage({
 
   const edit = (nextContent: EditorDocument) => {
     setContent(nextContent);
-    void controller.edit(nextContent);
+    void controller.edit(nextContent, title);
+  };
+
+  const rename = (nextTitle: string) => {
+    setTitle(nextTitle);
+    void controller.edit(content, nextTitle);
   };
 
   const restoreDraft = () => {
@@ -149,8 +166,11 @@ function LoadedDocumentPage({
       return;
     }
     setContent(regularRecoveryDraft.content);
+    if (regularRecoveryDraft.title !== undefined) {
+      setTitle(regularRecoveryDraft.title);
+    }
     setRecoveryDraft(null);
-    void controller.edit(regularRecoveryDraft.content);
+    void controller.edit(regularRecoveryDraft.content, regularRecoveryDraft.title ?? title);
   };
 
   const useServerRecovery = async () => {
@@ -169,7 +189,7 @@ function LoadedDocumentPage({
         return;
       }
       const copy = await api.createDocument({
-        title: `${document.title} 副本`,
+        title: `${draft.title ?? title} 副本`,
         content: draft.content,
       });
       if (revisionConflictDraft === null) {
@@ -196,6 +216,7 @@ function LoadedDocumentPage({
         setRecoveryDraft(null);
       }
       setContent(remote.content);
+      setTitle(remote.title);
       await controller.resolveConflict(remote.revision);
       setConflictDismissed(false);
     } catch {
@@ -238,9 +259,12 @@ function LoadedDocumentPage({
     <>
       <WorkspaceShell
         editor={editor}
-        documentTitle={document.title}
+        documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
         onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
+        onCreatePage={onCreatePage}
+        createPageBusy={createPageBusy}
+        onDocumentTitleChange={rename}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -271,6 +295,8 @@ export function DocumentPage({
   drafts = defaultDraftStore,
   saveDelayMs = 800,
   onOpenDocument,
+  onCreatePage,
+  createPageBusy = false,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const documentQuery = useDocument(documentId, api);
@@ -298,6 +324,8 @@ export function DocumentPage({
       saveDelayMs={saveDelayMs}
       reload={reload}
       onOpenDocument={onOpenDocument}
+      onCreatePage={onCreatePage}
+      createPageBusy={createPageBusy}
     />
   );
 }

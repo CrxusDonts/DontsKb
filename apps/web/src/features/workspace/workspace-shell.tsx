@@ -11,6 +11,9 @@ interface WorkspaceShellProps {
   documentTitle?: string | undefined;
   saveStatus?: SaveStatus | undefined;
   onSaveStatusClick?: (() => void) | undefined;
+  onCreatePage?: (() => void) | undefined;
+  createPageBusy?: boolean | undefined;
+  onDocumentTitleChange?: ((title: string) => void) | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -56,6 +59,9 @@ export function WorkspaceShell({
   documentTitle = 'Today',
   saveStatus = 'saved',
   onSaveStatusClick,
+  onCreatePage,
+  createPageBusy = false,
+  onDocumentTitleChange,
 }: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
@@ -121,7 +127,7 @@ export function WorkspaceShell({
       className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}`}
     >
       {pagesOpen ? (
-        <PageTree onCollapse={collapsePages} />
+        <PageTree onCollapse={collapsePages} onCreatePage={onCreatePage} createPageBusy={createPageBusy} />
       ) : (
         <button className="panel-reveal pages-reveal" type="button" aria-label="Expand pages" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
@@ -152,7 +158,17 @@ export function WorkspaceShell({
 
         <article className="writing-canvas">
           <div className="document-kicker">Private knowledge base</div>
-          <h1>{documentTitle}</h1>
+          {onDocumentTitleChange === undefined ? (
+            <h1>{documentTitle}</h1>
+          ) : (
+            <input
+              className="document-title-input"
+              type="text"
+              aria-label="页面标题"
+              value={documentTitle}
+              onChange={(event) => onDocumentTitleChange(event.currentTarget.value)}
+            />
+          )}
           <p className="document-meta">A quiet place to collect what matters.</p>
           <div className="editor-slot">{editor}</div>
         </article>

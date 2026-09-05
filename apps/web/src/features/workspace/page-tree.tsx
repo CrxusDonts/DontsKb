@@ -9,6 +9,8 @@ import {
 
 interface PageTreeProps {
   onCollapse: () => void;
+  onCreatePage?: (() => void) | undefined;
+  createPageBusy?: boolean | undefined;
 }
 
 const pages = [
@@ -18,7 +20,7 @@ const pages = [
   { label: 'Research' },
 ];
 
-export function PageTree({ onCollapse }: PageTreeProps) {
+export function PageTree({ onCollapse, onCreatePage, createPageBusy = false }: PageTreeProps) {
   return (
     <nav aria-label="Pages" className="page-tree workspace-panel">
       <div className="panel-heading">
@@ -33,7 +35,13 @@ export function PageTree({ onCollapse }: PageTreeProps) {
           <MagnifyingGlass aria-hidden="true" size={16} />
           <span>Search</span>
         </button>
-        <button className="icon-button" type="button" aria-label="Create new page">
+        <button
+          className="icon-button"
+          type="button"
+          aria-label="Create new page"
+          disabled={createPageBusy || onCreatePage === undefined}
+          onClick={onCreatePage}
+        >
           <Plus aria-hidden="true" size={18} weight="bold" />
         </button>
       </div>

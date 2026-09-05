@@ -71,10 +71,14 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
       return toDocumentSnapshot(data);
     },
 
-    async updateDocument({ documentId, baseRevision, content }: DocumentUpdate): Promise<DocumentUpdateResult> {
+    async updateDocument({ documentId, baseRevision, content, title }: DocumentUpdate): Promise<DocumentUpdateResult> {
       const { data, error, response } = await apiClient.PATCH('/api/v1/documents/{id}', {
         params: { path: { id: documentId } },
-        body: { baseRevision, content },
+        body: {
+          baseRevision,
+          content,
+          ...(title === undefined ? {} : { title }),
+        },
       });
       if (response.status === 409) {
         throw new DocumentConflictError();

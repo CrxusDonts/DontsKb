@@ -6,6 +6,8 @@
   "scripts": {
     "build": "tsc --build",
     "check": "tsc --noEmit",
+    "dev": "tsx watch --tsconfig tsconfig.json src/main.ts",
+    "start": "tsx --tsconfig tsconfig.json src/main.ts",
     "test": "vitest run src --exclude '**/*.integration.test.ts'",
     "test:integration": "vitest run src/modules/knowledge/infrastructure/drizzle-document-repository.integration.test.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",

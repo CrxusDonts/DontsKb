@@ -13,6 +13,7 @@ export interface DocumentUpdate {
   documentId: string;
   baseRevision: number;
   content: EditorDocument;
+  title?: string;
 }
 
 export interface DocumentUpdateResult {
@@ -32,6 +33,7 @@ export class DocumentConflictError extends Error {
 
 interface PendingEdit {
   content: EditorDocument;
+  title?: string;
   baseRevision: number;
   draftRevision: string;
   persisted: Promise<boolean>;
@@ -44,7 +46,7 @@ interface SaveControllerOptions {
   api: DocumentSaveApi;
   drafts: Pick<DraftRepository, 'delete' | 'put' | 'rebase'>;
   delayMs?: number;
-  onSaved?: ((result: DocumentUpdateResult & { content: EditorDocument }) => void) | undefined;
+  onSaved?: ((result: DocumentUpdateResult & { content: EditorDocument; title?: string }) => void) | undefined;
 }
 
 type SaveListener = () => void;
@@ -84,11 +86,12 @@ export class SaveController {
     return () => this.listeners.delete(listener);
   }
 
-  async edit(content: EditorDocument): Promise<void> {
+  async edit(content: EditorDocument, title?: string): Promise<void> {
     this.clearTimer();
     const edit: PendingEdit = {
       baseRevision: this.currentState.revision,
       content,
+      ...(title === undefined ? {} : { title }),
       draftRevision: crypto.randomUUID(),
       draftProtected: false,
       persisted: Promise.resolve(false),
@@ -187,6 +190,7 @@ export class SaveController {
           documentId: this.documentId,
           baseRevision: this.currentState.revision,
           content: edit.content,
+          ...(edit.title === undefined ? {} : { title: edit.title }),
         });
       } catch (error) {
         this.updateState(error instanceof DocumentConflictError ? 'conflict' : 'offline');
@@ -194,7 +198,11 @@ export class SaveController {
       }
 
       this.currentState = { status: 'saving', revision: saved.revision };
-      this.onSaved?.({ revision: saved.revision, content: edit.content });
+      this.onSaved?.({
+        revision: saved.revision,
+        content: edit.content,
+        ...(edit.title === undefined ? {} : { title: edit.title }),
+      });
       try {
         await this.drafts.delete(this.documentId, edit.draftRevision);
         const newerEdit = this.pendingEdit;
@@ -251,6 +259,7 @@ export class SaveController {
       baseRevision: edit.baseRevision,
       draftRevision: edit.draftRevision,
       content: edit.content,
+      ...(edit.title === undefined ? {} : { title: edit.title }),
       updatedAt: Date.now(),
     };
     const write = this.writeTail.then(() => this.drafts.put(draft));

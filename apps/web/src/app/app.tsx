@@ -7,27 +7,41 @@ import {
   type RouterHistory,
   useNavigate,
 } from '@tanstack/react-router';
+import { createEmptyDocument } from '@dontskb/editor';
+import { useCallback, useState } from 'react';
 
 import { hasAuthenticatedSession } from '../features/auth/auth-client';
 import { LoginPage } from '../features/auth/login-page';
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
-import type { DocumentApi } from '../features/documents/use-document';
+import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
+import { WorkspaceShell } from '../features/workspace/workspace-shell';
 
 interface DocumentWorkspaceProps {
   documentId: string;
   api?: DocumentApi;
   drafts?: DraftStore;
   onOpenDocument?: (documentId: string) => void;
+  onCreatePage?: () => void;
+  createPageBusy?: boolean;
 }
 
-export function DocumentWorkspace({ documentId, api, drafts, onOpenDocument }: DocumentWorkspaceProps) {
+export function DocumentWorkspace({
+  documentId,
+  api,
+  drafts,
+  onOpenDocument,
+  onCreatePage,
+  createPageBusy,
+}: DocumentWorkspaceProps) {
   return (
     <DocumentPage
       documentId={documentId}
       api={api}
       drafts={drafts}
       onOpenDocument={onOpenDocument}
+      onCreatePage={onCreatePage}
+      createPageBusy={createPageBusy}
     />
   );
 }
@@ -41,30 +55,87 @@ interface RouterContext {
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
-const documentRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/documents/$documentId',
-  beforeLoad: async ({ context, location }) => {
-    if (!(await context.sessionAuth.hasSession())) {
+
+function requireSession({ context, location }: { context: RouterContext; location: { href: string } }) {
+  return context.sessionAuth.hasSession().then((hasSession) => {
+    if (!hasSession) {
       throw redirect({
         to: '/login',
         search: { redirect: location.href },
       });
     }
-  },
+  });
+}
+
+function useCreatePage() {
+  const api = useDocumentApi();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const createPage = useCallback(async () => {
+    if (creating) {
+      return;
+    }
+    setCreating(true);
+    setError(null);
+    try {
+      const document = await api.createDocument({
+        title: 'Untitled',
+        content: createEmptyDocument(crypto.randomUUID()),
+      });
+      await navigate({ to: '/documents/$documentId', params: { documentId: document.id } });
+    } catch {
+      setError('Unable to create a new page.');
+    } finally {
+      setCreating(false);
+    }
+  }, [api, creating, navigate]);
+
+  return { api, creating, createPage, error };
+}
+
+const workspaceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  beforeLoad: requireSession,
+  component: WorkspaceRoute,
+});
+
+function WorkspaceRoute() {
+  const { creating, createPage, error } = useCreatePage();
+  return (
+    <WorkspaceShell
+      documentTitle="Workspace"
+      onCreatePage={() => void createPage()}
+      createPageBusy={creating}
+      editor={error === null
+        ? <p className="document-loading">选择左侧的新建按钮开始写作。</p>
+        : <p role="alert">{error}</p>}
+    />
+  );
+}
+
+const documentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/documents/$documentId',
+  beforeLoad: requireSession,
   component: DocumentRoute,
 });
 
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
-  const navigate = useNavigate();
+  const { api, creating, createPage } = useCreatePage();
 
   return (
     <DocumentWorkspace
       documentId={documentId}
+      api={api}
       onOpenDocument={(nextDocumentId) => {
-        void navigate({ to: '/documents/$documentId', params: { documentId: nextDocumentId } });
+        void router.navigate({ to: '/documents/$documentId', params: { documentId: nextDocumentId } });
       }}
+      onCreatePage={() => void createPage()}
+      createPageBusy={creating}
     />
   );
 }
@@ -86,7 +157,7 @@ function LoginRoute() {
   return <LoginPage {...(redirectTo === undefined ? {} : { redirectTo })} />;
 }
 
-const routeTree = rootRoute.addChildren([documentRoute, loginRoute]);
+const routeTree = rootRoute.addChildren([workspaceRoute, documentRoute, loginRoute]);
 
 export function createAppRouter({
   history,

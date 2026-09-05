@@ -1,3 +1,5 @@
+name: dontskb
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -5,8 +7,6 @@ services:
       POSTGRES_USER: dontskb
       POSTGRES_PASSWORD: dontskb
       POSTGRES_DB: dontskb
-    ports:
-      - "54329:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dontskb -d dontskb"]
       interval: 2s
@@ -14,6 +14,56 @@ services:
       retries: 20
     volumes:
       - postgres-data:/var/lib/postgresql/data
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
+    environment:
+      DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb
+      APP_ORIGIN: http://localhost:8080
+      BETTER_AUTH_SECRET: dontskb-local-compose-only-2026-change-before-any-shared-use-9ac7f4ed
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health/live').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+
+  caddy:
+    build:
+      context: .
+      dockerfile: ops/Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
 
 volumes:
   postgres-data:

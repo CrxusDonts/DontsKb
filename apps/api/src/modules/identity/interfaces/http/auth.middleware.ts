@@ -13,7 +13,7 @@ import type { ActorContextRequest } from './actor-context.decorator';
 export class AuthMiddleware implements NestMiddleware {
   constructor(
     @Inject(AUTH_INSTANCE) private readonly auth: AppAuth,
-    private readonly databaseConnection: DatabaseConnection,
+    @Inject(DatabaseConnection) private readonly databaseConnection: DatabaseConnection,
   ) {}
 
   async use(request: ActorContextRequest, _response: Response, next: NextFunction): Promise<void> {

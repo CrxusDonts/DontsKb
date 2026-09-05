@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { pathToFileURL } from 'node:url';
 
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { toNodeHandler } from 'better-auth/node';
 import express, { type Express } from 'express';
@@ -14,7 +14,12 @@ export function configureHttpApplication(app: INestApplication): void {
   const expressApp = app.getHttpAdapter().getInstance() as Express;
   expressApp.all('/api/auth/*splat', toNodeHandler(app.get<AppAuth>(AUTH_INSTANCE)));
   expressApp.use(express.json());
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1', {
+    exclude: [
+      { path: 'health/live', method: RequestMethod.GET },
+      { path: 'health/ready', method: RequestMethod.GET },
+    ],
+  });
 }
 
 async function bootstrap(): Promise<void> {
