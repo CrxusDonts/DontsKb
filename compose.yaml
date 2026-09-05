@@ -33,11 +33,14 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
-      NODE_ENV: production
+      # This stack is explicitly local HTTP. Development mode keeps auth cookies
+      # usable without weakening the HTTPS/Secure defaults in production.
+      NODE_ENV: development
       PORT: "3000"
       DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb
       APP_ORIGIN: http://localhost:8080
       BETTER_AUTH_SECRET: dontskb-local-compose-only-2026-change-before-any-shared-use-9ac7f4ed
+      ASSET_STORAGE_PATH: /data/assets
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,6 +51,8 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+    volumes:
+      - asset-data:/data/assets
 
   web:
     build:
@@ -68,3 +73,4 @@ services:
 
 volumes:
   postgres-data:
+  asset-data:

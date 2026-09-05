@@ -1,6 +1,6 @@
 # DontsKb
 
-DontsKb is a self-hosted, single-user knowledge workspace. Phase 2 connects the editor to a persistent page tree, tags, internal links, backlinks, and PostgreSQL search. Canonical content is versioned Tiptap JSON; Web accesses it through the generated HTTP/OpenAPI client.
+DontsKb is a self-hosted, single-user knowledge workspace. It connects the editor to a persistent page tree, tags, internal links, backlinks, PostgreSQL search, authenticated assets, and recoverable document history. Canonical content is versioned Tiptap JSON; Web accesses it through the generated HTTP/OpenAPI client.
 
 ## Organize a knowledge workspace
 
@@ -85,7 +85,7 @@ Wait for `pg_isready` to report accepting connections before migrating. This ins
 
 ## Production-shaped local stack
 
-The default stack publishes only Caddy on `http://localhost:8080`; PostgreSQL, migrations, API, and Web stay on the internal Compose network. Caddy serves the same-origin Web, `/api/*`, and `/health/*` entry, so Better Auth cookies and API requests use the browser's origin. Compose waits for PostgreSQL health and successful migrations before starting the API.
+The default stack publishes only Caddy on `http://localhost:8080`; PostgreSQL, migrations, API, and Web stay on the internal Compose network. Caddy serves the same-origin Web, `/api/*`, and `/health/*` entry, so Better Auth cookies and API requests use the browser's origin. Compose waits for PostgreSQL health and successful migrations before starting the API. This local HTTP stack explicitly uses development cookie behavior; the separate production topology remains HTTPS-only with Secure cookies.
 
 ```bash
 docker compose up -d --build
@@ -118,3 +118,17 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --fi
 ```
 
 `E2E_BASE_URL` can override the default `http://localhost:8080` entry. The [Phase 2 checkpoint report](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) distinguishes verified package checks from real PostgreSQL/browser/deployment evidence and any environment limitations.
+
+## Production and recovery
+
+Use `compose.production.yaml` for the HTTPS deployment. It requires an explicit public origin, site address, database credentials, authentication secret, and host backup directory; publishes only Caddy; keeps PostgreSQL and the on-demand operations container on an internal network; and persists PostgreSQL, uploaded assets, and Caddy state.
+
+Backups use the same Node scripts natively or through the Compose `operations` profile:
+
+```bash
+node scripts/backup.mjs --output /new/backup/directory
+node scripts/restore.mjs --input /existing/backup/directory
+node --test scripts/backup.test.mjs
+```
+
+Backup requires `DATABASE_URL` and `ASSET_STORAGE_PATH`. Restore requires `RESTORE_DATABASE_URL` and `RESTORE_ASSET_STORAGE_PATH`; it accepts only an empty destination and never drops or overwrites user data. `PG_BIN_DIR` may point to compatible PostgreSQL 17 client tools. See [Production operations](docs/operations.md) for HTTPS deployment, the coordinated maintenance window, container commands, empty-destination recovery, and the executable real-PostgreSQL restore smoke test.
