@@ -10,10 +10,12 @@ import {
 } from '@tanstack/react-router';
 import { createEmptyDocument } from '@dontskb/editor';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { hasAuthenticatedSession } from '../features/auth/auth-client';
 import { LoginPage } from '../features/auth/login-page';
+import type { AssetApi } from '../features/assets/asset-api';
+import { pendingUploadNavigationMessage } from '../features/assets/pending-upload-warning';
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
@@ -33,6 +35,8 @@ interface DocumentWorkspaceProps {
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
+  assetApi?: AssetApi | undefined;
+  onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
 }
 
 export function DocumentWorkspace({
@@ -47,6 +51,8 @@ export function DocumentWorkspace({
   searchQuery,
   onSearchQueryChange,
   searchApi,
+  assetApi,
+  onPendingUploadsChange,
 }: DocumentWorkspaceProps) {
   return (
     <DocumentPage
@@ -61,6 +67,8 @@ export function DocumentWorkspace({
       searchQuery={searchQuery}
       onSearchQueryChange={onSearchQueryChange}
       searchApi={searchApi}
+      assetApi={assetApi}
+      onPendingUploadsChange={onPendingUploadsChange}
     />
   );
 }
@@ -71,6 +79,7 @@ interface SessionAuth {
 
 interface RouterContext {
   sessionAuth: SessionAuth;
+  assetApi?: AssetApi | undefined;
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
@@ -84,6 +93,53 @@ function requireSession({ context, location }: { context: RouterContext; locatio
       });
     }
   });
+}
+
+function historyIndex(state: unknown): number | undefined {
+  if (typeof state !== 'object' || state === null || !('__TSR_index' in state)) return undefined;
+  return typeof state.__TSR_index === 'number' ? state.__TSR_index : undefined;
+}
+
+function usePendingUploadHistoryGuard(enabled: boolean, currentPathname: string) {
+  const currentIndexRef = useRef(historyIndex(window.history.state));
+
+  useEffect(() => {
+    currentIndexRef.current = historyIndex(window.history.state);
+  }, [currentPathname]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let restoringBlockedLocation = false;
+
+    const guardHistoryTraversal = (event: PopStateEvent) => {
+      const nextIndex = historyIndex(event.state);
+      if (restoringBlockedLocation) {
+        restoringBlockedLocation = false;
+        currentIndexRef.current = nextIndex;
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (window.location.pathname === currentPathname) {
+        currentIndexRef.current = nextIndex;
+        return;
+      }
+      const currentIndex = currentIndexRef.current;
+      if (currentIndex === undefined || nextIndex === undefined) return;
+      if (window.confirm(pendingUploadNavigationMessage)) {
+        currentIndexRef.current = nextIndex;
+        return;
+      }
+
+      const rollback = currentIndex - nextIndex;
+      if (rollback === 0) return;
+      restoringBlockedLocation = true;
+      event.stopImmediatePropagation();
+      window.history.go(rollback);
+    };
+
+    window.addEventListener('popstate', guardHistoryTraversal, { capture: true });
+    return () => window.removeEventListener('popstate', guardHistoryTraversal, { capture: true });
+  }, [currentPathname, enabled]);
 }
 
 export async function createPage({
@@ -199,7 +255,10 @@ function DocumentRoute() {
   const { block, q } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
   const { api, creating, createPage } = useCreatePage();
+  const { assetApi } = documentRoute.useRouteContext();
   const navigate = useNavigate();
+  const [hasPendingUploads, setHasPendingUploads] = useState(false);
+  usePendingUploadHistoryGuard(hasPendingUploads, `/documents/${documentId}`);
 
   return (
     <DocumentWorkspace
@@ -232,6 +291,8 @@ function DocumentRoute() {
       }}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
+      assetApi={assetApi}
+      onPendingUploadsChange={setHasPendingUploads}
     />
   );
 }
@@ -258,13 +319,15 @@ const routeTree = rootRoute.addChildren([workspaceRoute, documentRoute, loginRou
 export function createAppRouter({
   history,
   sessionAuth = { hasSession: hasAuthenticatedSession },
+  assetApi,
 }: {
   history?: RouterHistory;
   sessionAuth?: SessionAuth;
+  assetApi?: AssetApi;
 } = {}) {
   return createRouter({
     routeTree,
-    context: { sessionAuth },
+    context: { sessionAuth, ...(assetApi === undefined ? {} : { assetApi }) },
     ...(history === undefined ? {} : { history }),
   });
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { DocumentEditor } from '../editor/document-editor';
 import type { AssetApi } from '../assets/asset-api';
+import { pendingUploadNavigationMessage } from '../assets/pending-upload-warning';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { WorkspaceShell } from '../workspace/workspace-shell';
@@ -40,6 +41,7 @@ interface DocumentPageProps {
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
   assetApi?: AssetApi | undefined;
+  onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -59,6 +61,7 @@ interface LoadedDocumentPageProps {
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
   assetApi?: AssetApi | undefined;
+  onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
 }
 
 function RecoveryDialog({
@@ -100,6 +103,7 @@ function LoadedDocumentPage({
   onSearchQueryChange,
   searchApi,
   assetApi,
+  onPendingUploadsChange,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
@@ -158,7 +162,7 @@ function LoadedDocumentPage({
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
     if (
       hasPendingUploads
-      && !window.confirm('文件仍在上传，离开此页面将取消上传。确定要离开吗？')
+      && !window.confirm(pendingUploadNavigationMessage)
     ) {
       return;
     }
@@ -172,7 +176,7 @@ function LoadedDocumentPage({
   const createPage = async (parentId: string | null) => {
     if (
       hasPendingUploads
-      && !window.confirm('文件仍在上传，离开此页面将取消上传。确定要离开吗？')
+      && !window.confirm(pendingUploadNavigationMessage)
     ) {
       return;
     }
@@ -345,7 +349,10 @@ function LoadedDocumentPage({
           blockNavigationToken={blockNavigationToken}
           onBlockTargetMissing={setMissingBlockTarget}
           assetApi={assetApi}
-          onPendingUploadsChange={setHasPendingUploads}
+          onPendingUploadsChange={(pending) => {
+            setHasPendingUploads(pending);
+            onPendingUploadsChange?.(pending);
+          }}
         />
         {!missingBlockTarget ? null : (
           <p className="block-target-notice" role="status">目标块已不存在</p>
@@ -419,6 +426,7 @@ function DocumentPageEntry({
   onSearchQueryChange,
   searchApi,
   assetApi,
+  onPendingUploadsChange,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const mutationPending = useDocumentMutationPending(documentId);
@@ -480,6 +488,7 @@ function DocumentPageEntry({
       onSearchQueryChange={onSearchQueryChange}
       searchApi={searchApi}
       assetApi={assetApi}
+      onPendingUploadsChange={onPendingUploadsChange}
     />
   );
 }

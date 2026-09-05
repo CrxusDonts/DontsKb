@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { DocumentApi } from '../features/documents/use-document';
+import type { AssetApi } from '../features/assets/asset-api';
 import { backlinksQueryKey } from '../features/documents/use-backlinks';
 import { documentSearchQueryKey } from '../features/search/use-document-search';
 import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
@@ -30,7 +31,12 @@ Object.defineProperty(Element.prototype, 'scrollIntoView', {
   value: () => undefined,
 });
 
+let browserHistoryForCleanup: ReturnType<typeof createBrowserHistory> | undefined;
+
 afterEach(() => {
+  browserHistoryForCleanup?.destroy();
+  browserHistoryForCleanup = undefined;
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
 });
 
@@ -55,6 +61,140 @@ function waitForQueryNavigation(router: ReturnType<typeof createAppRouter>) {
     });
   });
 }
+
+function navigationDocument(id: string, title: string) {
+  return {
+    id,
+    workspaceId: 'workspace-1',
+    title,
+    content: createEmptyDocument(`${id}-block`),
+    revision: 1,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  };
+}
+
+function seedNavigationDocuments(queryClient: QueryClient) {
+  const first = navigationDocument('history-a', 'History A');
+  const second = navigationDocument('history-b', 'History B');
+  queryClient.setQueryData(['document', first.id], first);
+  queryClient.setQueryData(['document', second.id], second);
+  queryClient.setQueryData(backlinksQueryKey(first.id), []);
+  queryClient.setQueryData(backlinksQueryKey(second.id), []);
+  queryClient.setQueryData(documentTreeQueryKey, [first, second].map((document, index) => ({
+    id: document.id,
+    workspaceId: document.workspaceId,
+    title: document.title,
+    parentId: null,
+    sortOrder: String(index),
+    revision: document.revision,
+  })));
+}
+
+function deferredAssetApi() {
+  const signals: AbortSignal[] = [];
+  const api: AssetApi = {
+    upload: (_file, signal) => {
+      if (signal !== undefined) signals.push(signal);
+      return new Promise(() => undefined);
+    },
+  };
+  return { api, signals };
+}
+
+async function startPendingImage() {
+  await screen.findByRole('textbox', { name: 'Document editor' });
+  const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
+  expect(picker).not.toBeNull();
+  await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
+  expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
+}
+
+it('blocks browser back and forward while an upload owns file bytes, then disposes accepted uploads', async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  seedNavigationDocuments(queryClient);
+  window.history.replaceState(null, '', '/documents/history-a');
+  const history = createBrowserHistory();
+  browserHistoryForCleanup = history;
+  history.push('/documents/history-b');
+  history.flush();
+  const uploads = deferredAssetApi();
+  const appRouter = createAppRouter({
+    history,
+    assetApi: uploads.api,
+    sessionAuth: { hasSession: async () => true },
+  });
+  const confirm = vi.spyOn(window, 'confirm');
+  const rendered = render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
+  await startPendingImage();
+  expect(uploads.signals[0]?.aborted).toBe(false);
+
+  confirm.mockReturnValueOnce(false);
+  history.back();
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
+  expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
+  expect(uploads.signals[0]?.aborted).toBe(false);
+
+  confirm.mockReturnValueOnce(true);
+  history.back();
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
+  expect(uploads.signals[0]?.aborted).toBe(true);
+
+  await startPendingImage();
+  expect(uploads.signals[1]?.aborted).toBe(false);
+  confirm.mockReturnValueOnce(false);
+  history.forward();
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
+  expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
+  expect(uploads.signals[1]?.aborted).toBe(false);
+
+  confirm.mockReturnValueOnce(true);
+  history.forward();
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
+  expect(uploads.signals[1]?.aborted).toBe(true);
+  expect(confirm).toHaveBeenCalledTimes(4);
+
+  rendered.unmount();
+});
+
+it('prompts once for an explicit page switch with an unfinished upload', async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  seedNavigationDocuments(queryClient);
+  const history = createMemoryHistory({ initialEntries: ['/documents/history-b'] });
+  const uploads = deferredAssetApi();
+  const appRouter = createAppRouter({
+    history,
+    assetApi: uploads.api,
+    sessionAuth: { hasSession: async () => true },
+  });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
+  await startPendingImage();
+
+  await userEvent.click(screen.getByRole('button', { name: 'History A' }));
+
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(
+    '文件尚未完成上传，离开此页面将取消上传。确定要离开吗？',
+  );
+  expect(uploads.signals[0]?.aborted).toBe(true);
+});
 
 it('mounts the interactive document editor in the workspace writing slot', async () => {
   const user = userEvent.setup();

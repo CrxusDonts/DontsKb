@@ -325,7 +325,7 @@ describe('DocumentPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /^Page two$/ }));
 
-    expect(confirm).toHaveBeenCalledWith('文件仍在上传，离开此页面将取消上传。确定要离开吗？');
+    expect(confirm).toHaveBeenCalledWith('文件尚未完成上传，离开此页面将取消上传。确定要离开吗？');
     expect(onOpenDocument).not.toHaveBeenCalled();
     finishUpload({
       id: '44444444-4444-4444-8444-444444444444',
