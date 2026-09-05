@@ -18,6 +18,9 @@ function plainText(node: EditorBlock): string {
   if (node.type === 'text') {
     return node.text ?? '';
   }
+  if (node.type === 'hardBreak') {
+    return '\n';
+  }
   if (node.type === 'internalLink') {
     return parseInternalLinkAttributes(node.attrs).label;
   }

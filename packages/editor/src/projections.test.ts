@@ -59,6 +59,26 @@ describe('editor document projections', () => {
     }]);
   });
 
+  it('preserves hard breaks in search text', () => {
+    const document = {
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'broken-line' },
+        content: [
+          { type: 'text', text: 'foo' },
+          { type: 'hardBreak' },
+          { type: 'text', text: 'bar' },
+        ],
+      }],
+    } satisfies EditorDocument;
+
+    expect(extractSearchBlocks(document)).toEqual([{
+      blockId: 'broken-line',
+      text: 'foo\nbar',
+    }]);
+  });
+
   it('does not duplicate list-container snippets or emit empty textblocks', () => {
     const document = {
       type: 'doc',
