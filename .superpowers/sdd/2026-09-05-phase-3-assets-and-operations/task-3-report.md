@@ -102,3 +102,23 @@ GREEN evidence before final commit:
 - API and Web TypeScript checks plus `git diff --check`: recorded in the fix-round completion message.
 
 Fix commit message: `fix(knowledge): harden version restore history` (final hash reported after creation). Root-owned Phase 3/Phase 4 plan/report edits remain excluded.
+
+## Post-merge integration fix round 2
+
+Base commit: `6653645c`.
+
+The existing `drizzle-document-tree-concurrency.integration.test.ts` fixture created random actor/workspace identifiers without corresponding identity rows. Task 3's transactional initial version now correctly enforces `document_versions.actor_id → user.id`, so both concurrency tests stopped at PostgreSQL error 23503 before reaching their original operations.
+
+The fixture-only fix makes `createActor()` asynchronous and seeds a real user, workspace and workspace membership through the first test database client. Both service instances still use independent database connections; the concurrent create/move operations and all original ordering, cycle and reachability assertions are unchanged. No product code or foreign-key constraint changed.
+
+RED:
+
+- `DATABASE_URL=postgres://dontskb@127.0.0.1:55439/dontskb_versions_task3_20260905 corepack pnpm --filter @dontskb/api exec vitest run --config vitest.integration.config.ts src/modules/knowledge/infrastructure/drizzle-document-tree-concurrency.integration.test.ts`
+- Result: 2/2 failed at initial version insertion with `23503 document_versions_actor_id_user_id_fk`.
+
+GREEN:
+
+- The same focused command passed 2/2.
+- `DATABASE_URL=postgres://dontskb@127.0.0.1:55439/dontskb_versions_task3_20260905 corepack pnpm --filter @dontskb/api test:integration` passed all 8 files / 24 tests once.
+
+Fix commit message: `test(knowledge): seed concurrency actors` (final hash reported after creation).

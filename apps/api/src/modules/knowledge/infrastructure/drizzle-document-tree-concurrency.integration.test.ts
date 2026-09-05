@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../db/client';
+import { user, workspaceMembers, workspaces } from '../../../db/schema';
 import { DocumentService } from '../application/document-service';
 import { DocumentTreeCycleError } from '../domain/document-tree';
 import { DrizzleDocumentRepository } from './drizzle-document-repository';
@@ -15,14 +16,34 @@ const clients = [createDatabaseClient(databaseUrl), createDatabaseClient(databas
 const services = clients.map(({ db }) => new DocumentService(new DrizzleDocumentRepository(db), new DrizzleDocumentWriteAdapter(db)));
 afterAll(() => Promise.all(clients.map((client) => client.close())));
 
-function createActor(): ActorContext {
-  return { userId: randomUUID() as never, workspaceId: randomUUID() as WorkspaceId };
+async function createActor(): Promise<ActorContext> {
+  const actor = { userId: randomUUID() as never, workspaceId: randomUUID() as WorkspaceId };
+  await clients[0]!.db.insert(user).values({
+    id: actor.userId,
+    name: 'Concurrency owner',
+    email: `concurrency-${actor.userId}@example.test`,
+    emailVerified: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await clients[0]!.db.insert(workspaces).values({
+    id: actor.workspaceId,
+    name: 'Concurrency workspace',
+    createdAt: now,
+    updatedAt: now,
+  });
+  await clients[0]!.db.insert(workspaceMembers).values({
+    workspaceId: actor.workspaceId,
+    userId: actor.userId,
+    createdAt: now,
+  });
+  return actor;
 }
 const now = new Date('2026-09-05T00:00:00Z');
 
 describe('PostgreSQL atomic document tree writes', () => {
   it('serializes concurrent sibling creation across two service instances into unique keys', async () => {
-    const actor = createActor();
+    const actor = await createActor();
     const created = await Promise.all(Array.from({ length: 8 }, (_, index) => services[index % 2]!.create(actor, {
       id: randomUUID() as DocumentId, title: `Concurrent ${index}`, content: createEmptyDocument(`block-${index}`), now,
     })));
@@ -31,7 +52,7 @@ describe('PostgreSQL atomic document tree writes', () => {
   });
 
   it('allows exactly one opposite concurrent move and keeps both documents reachable from a root', async () => {
-    const actor = createActor();
+    const actor = await createActor();
     const a = await services[0]!.create(actor, { id: randomUUID() as DocumentId, title: 'A', content: createEmptyDocument('block-a'), now });
     const b = await services[1]!.create(actor, { id: randomUUID() as DocumentId, title: 'B', content: createEmptyDocument('block-b'), now });
     const results = await Promise.allSettled([
