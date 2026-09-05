@@ -248,3 +248,59 @@ Existing React `act(...)` warnings in the two direct-query Router tests, Dexie d
 The isolated headless Chromium probe rendered one paragraph and loaded the project's actual `workspace.css`, with no React application, API, database, or Docker. Same-frame class remove/add reused the running animation (`250.7 ms → 260.2 ms`, same animation object); forcing layout between removal and addition produced a new animation (`260.9 ms → 0 ms`). Its first sandbox launch failed at the macOS MachPort rendezvous permission check; the ordinary escalated launch succeeded. This proves the CSS restart mechanism only. Actual Router navigation composition is covered by the in-process Router tests, and the full business flow still requires its real-stack run.
 
 Next runtime acceptance remains: apply migrations 0000–0005 to an explicitly disposable PostgreSQL database, run all **20** integration tests, bootstrap the isolated test owner, run smoke, and execute both unchanged business Playwright specs. Previously ledgered Minor items and Phase 3 features remain outside this fix round. No branch was merged or pushed, and no worktree was removed.
+
+## Final review fix round 2
+
+Date: 2026-09-05. Follow-up base: `d933f7e20b0ef76bd7907d27835d7f0a57b85f95` (the preceding six-finding fix, based on `5871061db4d725494c8ae9cd0bbc344a350090f3`). Commit message: `fix: preserve document revision snapshots`.
+
+The follow-up review accepted five original findings but found that the move/save correction was incomplete for a non-current page. It also identified a P1 stale-body overwrite caused by attaching a move revision to an older cached body. This section supersedes the preceding round's move/save completeness claim; its other corrections and runtime limitations remain unchanged. Resolve this section's introducing immutable commit with:
+
+```bash
+git log -1 --format=%H -G '^## Final review fix round 2$' -- docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md
+```
+
+### Reproduction and corrections
+
+The new composition tests use the actual generated API client and response mapping, actual Router and DocumentPage, editor and SaveController, query caches, and IndexedDB DraftStore under React StrictMode. Only the HTTP transport and session check are injected; IndexedDB uses the existing in-process test implementation. These are not deployed-stack or native-browser persistence tests.
+
+| Finding | Reliable RED | Minimal correction and GREEN |
+| --- | --- | --- |
+| P1 — inconsistent cached snapshot | With B cached at body v1/revision 1, server and tree at body v2/revision 2, move acknowledgement 3 followed by opening B and changing only its title sent body v1 at base revision 3. The CAS succeeded, reproducing silent loss of body v2. A separate generated-client contract test also failed because move mapping omitted content and updatedAt. | Move mapping carries the complete canonical document snapshot together with tree fields. The acknowledgement atomically replaces the document cache, never grafting its revision onto an old body. A numeric revision guard compares complete snapshots and preserves a newer completed save. The title-only save now retains body v2 and advances revision 3 → 4. Temporarily disabling the guard made the delayed-response test fail by replacing the newer saved body/title/revision 4 with the older move snapshot at revision 3; restoring the guard returned it to GREEN. |
+| Important — opening a non-current page while its move is pending | While A was open and B's move request was held, sidebar, search-result, and backlink navigation initialized B's old editor or started its old GET before the acknowledgement. Cached and uncached sidebar cases both failed. | A QueryClient-scoped, document-keyed coordinator synchronously registers pending moves and serializes same-document operations. All new DocumentPage entries gate their query and controller initialization until completion. The move cancels an older in-flight document GET before publishing the complete acknowledgement; failure rolls back and releases the gate. Release does not wait on tree refetch. An already committed current-page controller stays mounted and retains its draft, using the existing flush-before-move revision boundary. A's independent edits and saves remain usable while B moves. |
+
+The first reliable combined RED had **6 failed / 1 passed** at 17:44:52; the already-existing newer-revision guard explained the initially passing delayed-response case. An earlier incorrect backlinks response envelope was a test-fixture error and was corrected before counting the application RED. The first focused typecheck subsequently caught a test-only Map key inference mismatch; its explicit string key type was corrected without weakening any assertion.
+
+The final **10 composition cases** pass: stale-cache body preservation; cached and uncached sidebar entry; search and backlink entry; revisiting a previously mounted B; failed-move gate release; older move response after a newer complete saved snapshot; cancellation of a late old GET; and preserving the current page's exact editor instance and IndexedDB draft through its own move. They check first-save base revisions, server contents, and draft acknowledgement/cleanup. The focused composition + DocumentPage + SaveController run passed **54 tests**; the final StrictMode composition run passed **10 tests** and Web typecheck. A separate read-only audit found no remaining substantive issue in these two fixes.
+
+### Fresh forced verification after round 2
+
+All production and test changes were complete before this fresh gate. Each command exited 0:
+
+```text
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run check --force
+Tasks: 5 successful, 5 total; Cached: 0 cached, 5 total
+
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run test --force
+Tasks: 5 successful, 5 total; Cached: 0 cached, 5 total
+
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
+Tasks: 4 successful, 4 total; Cached: 0 cached, 4 total
+```
+
+| Round 2 package/check | Fresh result |
+| --- | --- |
+| Editor | 4 files / 30 passed |
+| API client | 1 file / 5 passed |
+| API non-integration | 18 passed files, 1 skipped file / 132 passed, 7 existing environment-gated authentication tests skipped |
+| API production Node artifact | 1 passed, 0 failed; built the production artifact and served liveness |
+| Web | 24 files / 174 passed |
+| Shared | No tests; configured `--passWithNoTests`, exit 0 |
+| Executed total | **342 passed, 7 skipped**: the preceding 332 tests plus 10 new composition tests |
+| OpenAPI/client drift | Regeneration and `git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/schema.d.ts` passed; both files remain byte-identical to the original review base |
+| Browser contracts | Playwright collection: 2 tests in 2 files; both unchanged E2E specs pass their separate strict `tsc --noEmit` invocation with the installed Node type root |
+| PostgreSQL collector | 6 suites / 20 tests collected, exit 0; runtime **NOT RUN** |
+| Patch scope | `git diff --check` passed; only the two root-related Web fixes, their tests/fixture type updates, and this report changed |
+
+Tool versions remained Node 22.23.1, pnpm 11.25.0, Turbo 2.10.12, Vitest 5.0.0, and Vite 8.2.2. The API bundle is 876.2 kB. Web transformed 4,997 modules, producing CSS 24.21 kB (gzip 4.65 kB) and JS 1,279.22 kB (gzip 393.71 kB). The existing Vite chunk-size advisory, jsdom setup advisory, and three Dexie disposal notices remained visible. React `act(...)` diagnostics were emitted by the two existing direct-query Router tests and by several new asynchronous move/navigation composition cases; they were not filtered or silenced. No assertions were weakened, warning thresholds raised, or dependency manifests/lockfiles changed to obtain a passing result.
+
+`DATABASE_URL` is still absent. This follow-up made **no** PostgreSQL connection or integration execution, migration/DB lifecycle operation, Docker command, smoke run, or business Playwright run. Collection, in-process HTTP/Router/IndexedDB composition, and artifact liveness do not establish real PostgreSQL or deployed-stack acceptance. The disposable-database and two business-browser acceptance runs described above remain required. Deferred Minor findings, Phase 3, the plan, progress, and SDD controller files were not touched. No branch was merged or pushed, and no worktree was removed.

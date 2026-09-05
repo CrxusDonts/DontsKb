@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import type { DocumentApi } from '../documents/use-document';
+import type { DocumentApi, MoveDocumentResult } from '../documents/use-document';
 import { DocumentMoveConflictError } from '../documents/use-document';
 import type { DocumentTreeItem } from './document-tree';
 import { PageTree } from './page-tree';
@@ -32,6 +32,7 @@ function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
     listDocumentTree: async () => [],
     listBacklinks: async () => [],
     moveDocument: async (input) => ({
+      ...document,
       id: input.documentId,
       workspaceId: 'workspace-1',
       title: input.documentId,
@@ -197,7 +198,13 @@ it('invalidates the document-tree query after a successful move', async () => {
   const alpha = treeItem('alpha', 'workspace-1', 'a');
   const beta = treeItem('beta', 'workspace-1', 'b');
   const listDocumentTree = vi.fn(async () => [alpha, beta]);
-  const moveDocument = vi.fn(async () => ({ ...beta, sortOrder: '0' }));
+  const moveDocument = vi.fn(async () => ({
+    ...beta,
+    sortOrder: '0',
+    content: createEmptyDocument('beta-block'),
+    updatedAt: '2026-09-05T00:01:00.000Z',
+    revision: 2,
+  }));
   const api = documentApi({ listDocumentTree, moveDocument });
   withQueryClient(<MoveHarness api={api} optimisticItems={[{ ...beta, sortOrder: '0' }, alpha]} />);
 
@@ -218,7 +225,7 @@ it('rolls back a failed optimistic move, refetches conflicts, and exposes the re
   const beta = treeItem('beta', 'workspace-1', 'b');
   const listDocumentTree = vi.fn(async () => [alpha, beta]);
   let rejectMove: ((error: Error) => void) | undefined;
-  const moveDocument = vi.fn(() => new Promise<DocumentTreeItem>((_resolve, reject) => {
+  const moveDocument = vi.fn(() => new Promise<MoveDocumentResult>((_resolve, reject) => {
     rejectMove = reject;
   }));
   const api = documentApi({ listDocumentTree, moveDocument });

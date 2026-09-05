@@ -128,6 +128,7 @@ it('wires the server page tree through the workspace shell', async () => {
     }],
     listBacklinks: async () => [],
     moveDocument: async (input) => ({
+      ...snapshot,
       id: snapshot.id,
       workspaceId: snapshot.workspaceId,
       title: snapshot.title,

@@ -10,7 +10,7 @@ import { DocumentPage } from './document-page';
 import type { Backlink } from './use-backlinks';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
-import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput } from './use-document';
+import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput, type MoveDocumentResult } from './use-document';
 import type { DocumentTag, DocumentTagsApi } from './use-document-tags';
 
 const serverContent = documentWithText('server-block', 'Server content');
@@ -86,12 +86,12 @@ class TestDocumentApi implements DocumentApi {
     return this.backlinks;
   }
 
-  async moveDocument(input: Parameters<DocumentApi['moveDocument']>[0]): Promise<DocumentTreeItem> {
+  async moveDocument(input: Parameters<DocumentApi['moveDocument']>[0]): Promise<MoveDocumentResult> {
     const current = this.tree.find((item) => item.id === input.documentId);
     if (current === undefined) {
       throw new Error('Missing test document');
     }
-    return { ...current, parentId: input.targetParentId, revision: input.baseRevision + 1 };
+    return { ...this.document, ...current, parentId: input.targetParentId, revision: input.baseRevision + 1 };
   }
 }
 
@@ -129,6 +129,7 @@ class RevisionCheckingDocumentApi extends TestDocumentApi {
     this.document = { ...this.document, revision: this.document.revision + 1 };
     const moved = {
       ...this.tree.find((item) => item.id === input.documentId)!,
+      ...this.document,
       parentId: input.targetParentId,
       sortOrder: 'Zz',
       revision: this.document.revision,

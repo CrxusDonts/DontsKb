@@ -1,9 +1,10 @@
 import { createApiClient } from '@dontskb/api-client';
 import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import { documentMutations, useDocumentMutationPending } from './document-mutations';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import {
   DocumentConflictError,
@@ -35,11 +36,13 @@ export interface MoveDocumentInput {
   beforeDocumentId: string | null;
 }
 
+export type MoveDocumentResult = DocumentSnapshot & DocumentTreeItem;
+
 export interface DocumentApi extends DocumentSaveApi, BacklinksApi {
   getDocument(documentId: string): Promise<DocumentSnapshot>;
   createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot>;
   listDocumentTree(): Promise<readonly DocumentTreeItem[]>;
-  moveDocument(input: MoveDocumentInput): Promise<DocumentTreeItem>;
+  moveDocument(input: MoveDocumentInput): Promise<MoveDocumentResult>;
 }
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -172,7 +175,7 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
       if (data === undefined) {
         throw requestError(error);
       }
-      return toDocumentTreeItem(data);
+      return { ...toDocumentSnapshot(data), ...toDocumentTreeItem(data) };
     },
   };
 }
@@ -184,8 +187,15 @@ export function useDocumentApi(providedApi?: DocumentApi): DocumentApi {
 }
 
 export function useDocument(documentId: string, api: DocumentApi) {
+  const mutations = documentMutations(useQueryClient());
+  const pending = useDocumentMutationPending(documentId);
   return useQuery({
     queryKey: ['document', documentId],
-    queryFn: () => api.getDocument(documentId),
+    enabled: !pending,
+    queryFn: async ({ signal }) => {
+      await mutations.wait(documentId);
+      if (signal.aborted) throw new DOMException('Document request cancelled', 'AbortError');
+      return api.getDocument(documentId);
+    },
   });
 }

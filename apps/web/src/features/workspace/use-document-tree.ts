@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { documentMutations } from '../documents/document-mutations';
 import {
   type DocumentApi,
   DocumentMoveConflictError,
@@ -29,9 +30,12 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
     mutationFn: ({ optimisticItems: _optimisticItems, ...input }: DocumentTreeMoveRequest) => (
       coordinateMove === undefined ? api.moveDocument(input) : coordinateMove(input)
     ),
-    onMutate: async ({ optimisticItems }) => {
+    onMutate: async ({ documentId, optimisticItems }) => {
       setMoveError(null);
-      await queryClient.cancelQueries({ queryKey: documentTreeQueryKey });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: documentTreeQueryKey }),
+        queryClient.cancelQueries({ queryKey: ['document', documentId] }),
+      ]);
       const snapshot = queryClient.getQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey);
       queryClient.setQueryData<readonly DocumentTreeItem[]>(
         documentTreeQueryKey,
@@ -49,9 +53,9 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
     },
     onSuccess: (moved) => {
       queryClient.setQueryData<DocumentSnapshot>(['document', moved.id], (cached) => (
-        cached === undefined || cached.revision > moved.revision
+        cached !== undefined && cached.revision > moved.revision
           ? cached
-          : { ...cached, revision: moved.revision }
+          : moved
       ));
       queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, (items) => (
         items?.map((item) => item.id !== moved.id
@@ -61,18 +65,18 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
             : moved)
       ));
     },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
     },
   });
 
-  const moveDocument = async (input: DocumentTreeMoveRequest) => {
+  const moveDocument = (input: DocumentTreeMoveRequest) => documentMutations(queryClient).run(input.documentId, async () => {
     try {
       await moveMutation.mutateAsync(input);
     } catch {
       // Mutation callbacks restore the snapshot and expose the user-facing error.
     }
-  };
+  });
 
   return {
     items: treeQuery.data ?? [],

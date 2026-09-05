@@ -80,6 +80,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
     }],
     listBacklinks: async () => [],
     moveDocument: async (input) => ({
+      ...document,
       id: input.documentId,
       workspaceId: document.workspaceId,
       title: document.title,

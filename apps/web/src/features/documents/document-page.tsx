@@ -1,6 +1,6 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
@@ -9,6 +9,7 @@ import { WorkspaceShell } from '../workspace/workspace-shell';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { ConflictDialog } from './conflict-dialog';
+import { useDocumentMutationPending } from './document-mutations';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
 import { useBacklinks } from './use-backlinks';
@@ -40,6 +41,7 @@ interface DocumentPageProps {
 }
 
 interface LoadedDocumentPageProps {
+  onControllerMounted: () => () => void;
   document: DocumentSnapshot;
   api: DocumentApi;
   tagsApi?: DocumentTagsApi | undefined;
@@ -79,6 +81,7 @@ function RecoveryDialog({
 }
 
 function LoadedDocumentPage({
+  onControllerMounted,
   document,
   api,
   tagsApi,
@@ -94,6 +97,7 @@ function LoadedDocumentPage({
   onSearchQueryChange,
   searchApi,
 }: LoadedDocumentPageProps) {
+  useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
   const documentTree = useDocumentTree(api, document.workspaceId);
   const internalLinkItems = useMemo(
@@ -381,7 +385,7 @@ function LoadedDocumentPage({
   );
 }
 
-export function DocumentPage({
+function DocumentPageEntry({
   documentId,
   api: providedApi,
   tagsApi,
@@ -397,6 +401,12 @@ export function DocumentPage({
   searchApi,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
+  const mutationPending = useDocumentMutationPending(documentId);
+  const controllerMounted = useRef(false);
+  const onControllerMounted = useCallback(() => {
+    controllerMounted.current = true;
+    return () => { controllerMounted.current = false; };
+  }, []);
   const documentQuery = useDocument(documentId, api);
   const reload = useCallback(async () => {
     const result = await documentQuery.refetch();
@@ -406,7 +416,7 @@ export function DocumentPage({
     return result.data;
   }, [documentQuery]);
 
-  if (documentQuery.isPending) {
+  if (documentQuery.isPending || (mutationPending && !controllerMounted.current)) {
     return (
       <WorkspaceShell
         editor={<p role="status">正在加载文档…</p>}
@@ -434,6 +444,7 @@ export function DocumentPage({
   return (
     <LoadedDocumentPage
       key={documentId}
+      onControllerMounted={onControllerMounted}
       document={documentQuery.data}
       api={api}
       tagsApi={tagsApi}
@@ -450,4 +461,10 @@ export function DocumentPage({
       searchApi={searchApi}
     />
   );
+}
+
+export function DocumentPage(props: DocumentPageProps) {
+  // A returning route must check pending mutations again; an old mounted-page
+  // exemption must never leak to a later visit to the same document.
+  return <DocumentPageEntry key={props.documentId} {...props} />;
 }

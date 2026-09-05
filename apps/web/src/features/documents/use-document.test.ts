@@ -128,7 +128,14 @@ describe('createDocumentApi', () => {
           headers: { 'content-type': 'application/problem+json' },
         });
       }
-      return new Response(JSON.stringify({ ...documentResponse(4), parentId: 'parent-1' }), {
+      return new Response(JSON.stringify({
+        ...documentResponse(4),
+        title: 'Moved server title',
+        content: createEmptyDocument('moved-server-block'),
+        updatedAt: '2026-09-05T00:01:00.000Z',
+        parentId: 'parent-1',
+        sortOrder: 'b0',
+      }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       });
@@ -141,10 +148,14 @@ describe('createDocumentApi', () => {
       beforeDocumentId: null,
     };
 
-    await expect(api.moveDocument(input)).resolves.toMatchObject({
+    await expect(api.moveDocument(input)).resolves.toEqual({
       id: 'doc-1',
       workspaceId: 'workspace-1',
+      title: 'Moved server title',
+      content: createEmptyDocument('moved-server-block'),
+      updatedAt: '2026-09-05T00:01:00.000Z',
       parentId: 'parent-1',
+      sortOrder: 'b0',
       revision: 4,
     });
     expect(requests[0]).toEqual({
