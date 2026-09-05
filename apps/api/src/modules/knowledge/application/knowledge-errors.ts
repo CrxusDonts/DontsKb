@@ -8,6 +8,13 @@ export class DocumentNotFoundError extends Error {
   }
 }
 
+export class DocumentVersionNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Document version ${id} was not found.`);
+    this.name = 'DocumentVersionNotFoundError';
+  }
+}
+
 export class InvalidDocumentMoveError extends Error {
   constructor(beforeDocumentId: string) {
     super(`Document ${beforeDocumentId} is not a sibling in the target location.`);

@@ -1,8 +1,10 @@
-import { CaretRight, LinkSimple, ListBullets, SlidersHorizontal } from '@phosphor-icons/react';
-import { useState } from 'react';
+import type { EditorDocument } from '@dontskb/editor';
+import { CaretRight, ClockCounterClockwise, LinkSimple, ListBullets, SlidersHorizontal } from '@phosphor-icons/react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import { TagEditor } from '../documents/tag-editor';
+import { deriveDocumentOutline } from '../documents/document-outline';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 
@@ -12,14 +14,17 @@ interface ContextPanelProps {
   backlinks?: BacklinksState | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
+  content?: EditorDocument | undefined;
+  history?: ReactNode | undefined;
 }
 
-type ContextTab = 'Outline' | 'Backlinks' | 'Properties';
+type ContextTab = 'Outline' | 'Backlinks' | 'Properties' | 'History';
 
 const tabIcons = {
   Outline: ListBullets,
   Backlinks: LinkSimple,
   Properties: SlidersHorizontal,
+  History: ClockCounterClockwise,
 } as const;
 
 const emptyBacklinks: BacklinksState = {
@@ -35,8 +40,11 @@ export function ContextPanel({
   backlinks = emptyBacklinks,
   tagsApi,
   onOpenDocument,
+  content,
+  history,
 }: ContextPanelProps) {
   const [activeTab, setActiveTab] = useState<ContextTab>('Outline');
+  const outline = useMemo(() => content === undefined ? [] : deriveDocumentOutline(content), [content]);
 
   return (
     <aside aria-label="Page context" className="context-panel workspace-panel">
@@ -71,10 +79,22 @@ export function ContextPanel({
 
       <div className="context-content" role="tabpanel" aria-label={`${activeTab} panel`}>
         {activeTab === 'Outline' && (
-          <ol className="outline-list">
-            <li>Notes</li>
-            <li>Next steps</li>
-          </ol>
+          outline.length === 0
+            ? <p className="context-empty">此页面还没有标题。</p>
+            : (
+              <ol className="outline-list">
+                {outline.map((entry) => (
+                  <li key={entry.blockId} data-level={entry.level}>
+                    <button
+                      type="button"
+                      onClick={() => documentId === undefined ? undefined : onOpenDocument?.(documentId, entry.blockId)}
+                    >
+                      {entry.title}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )
         )}
         {activeTab === 'Backlinks' && (
           <BacklinksPanel
@@ -88,6 +108,7 @@ export function ContextPanel({
             ? <p>选择页面后可编辑属性。</p>
             : <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
         )}
+        {activeTab === 'History' && (history ?? <p className="context-empty">选择页面后可查看版本历史。</p>)}
       </div>
     </aside>
   );

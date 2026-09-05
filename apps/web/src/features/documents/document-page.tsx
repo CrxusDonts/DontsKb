@@ -14,6 +14,8 @@ import { ConflictDialog } from './conflict-dialog';
 import { useDocumentMutationPending } from './document-mutations';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
+import { VersionHistory } from './version-history';
+import { type DocumentVersionApi, useDocumentVersionApi } from './use-document-versions';
 import { useBacklinks } from './use-backlinks';
 import type { DocumentTagsApi } from './use-document-tags';
 import {
@@ -42,6 +44,7 @@ interface DocumentPageProps {
   searchApi?: DocumentSearchApi | undefined;
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
+  versionApi?: DocumentVersionApi | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -62,6 +65,7 @@ interface LoadedDocumentPageProps {
   searchApi?: DocumentSearchApi | undefined;
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
+  versionApi: DocumentVersionApi;
 }
 
 function RecoveryDialog({
@@ -104,6 +108,7 @@ function LoadedDocumentPage({
   searchApi,
   assetApi,
   onPendingUploadsChange,
+  versionApi,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
@@ -123,6 +128,7 @@ function LoadedDocumentPage({
   const [conflictActionError, setConflictActionError] = useState<string | undefined>();
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
   const [controller] = useState(() => new SaveController({
     documentId: document.id,
     revision: document.revision,
@@ -159,6 +165,21 @@ function LoadedDocumentPage({
     return api.moveDocument(input);
   };
 
+  const checkpointDocument = () => controller.mutateRevision(
+    (baseRevision) => versionApi.checkpoint(document.id, baseRevision),
+  );
+
+  const checkpointBeforeDeparture = async () => {
+    await controller.flush();
+    if (controller.state().status !== 'saved') return;
+    try {
+      await checkpointDocument();
+    } catch {
+      // Keep the existing navigation escape hatch when only recoverability
+      // metadata is unavailable. Unsaved edits still remain draft-protected.
+    }
+  };
+
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
     if (
       hasPendingUploads
@@ -167,7 +188,7 @@ function LoadedDocumentPage({
       return;
     }
     try {
-      await controller.flush();
+      await checkpointBeforeDeparture();
     } finally {
       onOpenDocument?.(nextDocumentId, blockId);
     }
@@ -181,7 +202,7 @@ function LoadedDocumentPage({
       return;
     }
     try {
-      await controller.flush();
+      await checkpointBeforeDeparture();
     } finally {
       onCreatePage?.(parentId);
     }
@@ -253,6 +274,33 @@ function LoadedDocumentPage({
   const rename = (nextTitle: string) => {
     setTitle(nextTitle);
     void controller.edit(content, nextTitle);
+  };
+
+  const restoreVersion = async (versionId: string) => {
+    if (hasPendingUploads) throw new Error('Finish uploads before restoring a version.');
+    setRestoreBusy(true);
+    try {
+      const restored = await controller.mutateRevision(
+        (baseRevision) => versionApi.restore(document.id, versionId, baseRevision),
+      );
+      setContent(restored.content);
+      setTitle(restored.title);
+      queryClient.setQueryData<DocumentSnapshot>(['document', document.id], (cached) => ({
+        ...(cached ?? document),
+        ...restored,
+      }));
+      queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, (items) => (
+        items?.map((item) => item.id === document.id
+          ? { ...item, title: restored.title, revision: restored.revision }
+          : item)
+      ));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['backlinks', document.id] }),
+        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+      ]);
+    } finally {
+      setRestoreBusy(false);
+    }
   };
 
   const restoreDraft = () => {
@@ -341,7 +389,7 @@ function LoadedDocumentPage({
         <DocumentEditor
           content={content}
           onChange={edit}
-          editable={revisionConflictDraft === null}
+          editable={revisionConflictDraft === null && !restoreBusy}
           onCompositionChange={updateCompositionState}
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
@@ -387,6 +435,17 @@ function LoadedDocumentPage({
         searchQuery={searchQuery}
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
+        documentContent={content}
+        documentEditingDisabled={restoreBusy}
+        history={(
+          <VersionHistory
+            documentId={document.id}
+            api={versionApi}
+            onCheckpoint={async () => { await checkpointDocument(); }}
+            onRestore={restoreVersion}
+            restoreDisabledReason={hasPendingUploads ? '请先完成或移除正在上传的文件。' : undefined}
+          />
+        )}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -427,8 +486,10 @@ function DocumentPageEntry({
   searchApi,
   assetApi,
   onPendingUploadsChange,
+  versionApi: providedVersionApi,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
+  const versionApi = useDocumentVersionApi(providedVersionApi);
   const mutationPending = useDocumentMutationPending(documentId);
   const controllerMounted = useRef(false);
   const onControllerMounted = useCallback(() => {
@@ -489,6 +550,7 @@ function DocumentPageEntry({
       searchApi={searchApi}
       assetApi={assetApi}
       onPendingUploadsChange={onPendingUploadsChange}
+      versionApi={versionApi}
     />
   );
 }

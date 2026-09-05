@@ -23,6 +23,7 @@ interface DocumentEditorProps {
   content: EditorDocument;
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
+  ariaLabel?: string;
   onCompositionChange?: (isComposing: boolean) => void;
   internalLinkItems?: readonly InternalLinkItem[];
   onOpenInternalLink?: (documentId: string, blockId?: string) => void;
@@ -284,6 +285,7 @@ export function DocumentEditor({
   content,
   onChange,
   editable = true,
+  ariaLabel = 'Document editor',
   onCompositionChange,
   internalLinkItems = emptyInternalLinkItems,
   onOpenInternalLink,
@@ -371,7 +373,7 @@ export function DocumentEditor({
       attributes: {
         class: 'document-editor-content',
         role: 'textbox',
-        'aria-label': 'Document editor',
+        'aria-label': ariaLabel,
         'aria-multiline': 'true',
         spellcheck: 'true',
       },
@@ -839,34 +841,38 @@ export function DocumentEditor({
 
   return (
     <div className="document-editor" data-editable={editable}>
-      <input
-        ref={imagePickerRef}
-        className="asset-file-input"
-        data-asset-kind="image"
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) uploadFile(file, 'image');
-        }}
-      />
-      <input
-        ref={attachmentPickerRef}
-        className="asset-file-input"
-        data-asset-kind="attachment"
-        type="file"
-        accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) uploadFile(file, 'attachment');
-        }}
-      />
+      {editable ? (
+        <>
+          <input
+            ref={imagePickerRef}
+            className="asset-file-input"
+            data-asset-kind="image"
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file !== undefined) uploadFile(file, 'image');
+            }}
+          />
+          <input
+            ref={attachmentPickerRef}
+            className="asset-file-input"
+            data-asset-kind="attachment"
+            type="file"
+            accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file !== undefined) uploadFile(file, 'attachment');
+            }}
+          />
+        </>
+      ) : null}
       <EditorContent editor={editor} />
       {editable ? (
         <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />

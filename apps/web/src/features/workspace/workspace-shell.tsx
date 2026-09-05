@@ -1,3 +1,4 @@
+import type { EditorDocument } from '@dontskb/editor';
 import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -29,6 +30,9 @@ interface WorkspaceShellProps {
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
+  documentContent?: EditorDocument | undefined;
+  history?: ReactNode | undefined;
+  documentEditingDisabled?: boolean | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -88,6 +92,9 @@ export function WorkspaceShell({
   searchQuery,
   onSearchQueryChange,
   searchApi,
+  documentContent,
+  history,
+  documentEditingDisabled = false,
 }: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
@@ -253,6 +260,7 @@ export function WorkspaceShell({
               aria-label="页面标题"
               rows={1}
               value={documentTitle}
+              disabled={documentEditingDisabled}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') event.preventDefault();
               }}
@@ -273,6 +281,8 @@ export function WorkspaceShell({
           backlinks={backlinks}
           tagsApi={tagsApi}
           onOpenDocument={onOpenDocument}
+          content={documentContent}
+          history={history}
         />
       ) : (
         <button className="panel-reveal context-reveal" type="button" aria-label="Expand page context" onClick={expandContext}>

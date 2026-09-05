@@ -241,6 +241,7 @@ describe('DocumentService', () => {
     expect(repository.saved).toHaveLength(1);
     expect(repository.saved[0]).toMatchObject({
       expectedRevision: null,
+      history: { actorId: actor.userId, source: 'web', reason: 'initial', now: new Date('2026-09-05T00:00:00Z') },
       links: [{ sourceBlockId: 'block-1', targetDocumentId, targetBlockId: 'target-block' }],
       searchBlocks: [{ blockId: 'block-1', text: 'See Architecture' }],
     });
@@ -290,6 +291,7 @@ describe('DocumentService', () => {
     expect(updated).toMatchObject({ revision: 2, content: createLinkedContent('block-2') });
     expect(repository.saved[1]).toMatchObject({
       expectedRevision: 1,
+      history: { actorId: actor.userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:01:00Z') },
       links: [{ sourceBlockId: 'block-2', targetDocumentId, targetBlockId: 'target-block' }],
       searchBlocks: [{ blockId: 'block-2', text: 'See Architecture' }],
     });

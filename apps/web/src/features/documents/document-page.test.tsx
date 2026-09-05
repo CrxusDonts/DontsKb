@@ -13,6 +13,7 @@ import type { Backlink } from './use-backlinks';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
 import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput, type MoveDocumentResult } from './use-document';
+import type { DocumentVersionApi, DocumentVersionMetadata } from './use-document-versions';
 import type { DocumentTag, DocumentTagsApi } from './use-document-tags';
 
 const serverContent = documentWithText('server-block', 'Server content');
@@ -141,6 +142,33 @@ class RevisionCheckingDocumentApi extends TestDocumentApi {
   }
 }
 
+class TestVersionApi implements DocumentVersionApi {
+  readonly metadata: DocumentVersionMetadata = {
+    id: 'version-1', documentId: 'doc-1', revision: 1, contentSchemaVersion: 1, title: 'Historical title',
+    actorId: 'user-1', source: 'web', reason: 'checkpoint', summary: 'Historical title',
+    createdAt: '2026-09-05T00:00:00.000Z',
+  };
+  content: EditorDocument = {
+    type: 'doc',
+    content: [{ type: 'heading', attrs: { blockId: 'historical-heading', level: 2 }, content: [{ type: 'text', text: 'Historical heading' }] }],
+  };
+  readonly checkpoints: number[] = [];
+  readonly restores: Array<{ versionId: string; revision: number }> = [];
+  restoreWait: Promise<void> | undefined;
+
+  async list() { return { items: [this.metadata], nextCursor: null }; }
+  async get() { return { ...this.metadata, content: this.content }; }
+  async checkpoint(_documentId: string, baseRevision: number) {
+    this.checkpoints.push(baseRevision);
+    return { ...this.metadata, revision: baseRevision };
+  }
+  async restore(_documentId: string, versionId: string, baseRevision: number) {
+    this.restores.push({ versionId, revision: baseRevision });
+    await this.restoreWait;
+    return documentSnapshot({ title: this.metadata.title, content: this.content, revision: baseRevision + 1 });
+  }
+}
+
 async function moveCurrentPageUp(title = 'Today') {
   const handle = await screen.findByRole('button', { name: `移动页面：${title}` });
   const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
@@ -229,6 +257,7 @@ function renderPage({
   onSearchQueryChange,
   searchApi,
   assetApi,
+  versionApi,
 }: {
   api: DocumentApi;
   tagsApi?: DocumentTagsApi;
@@ -241,6 +270,7 @@ function renderPage({
   onSearchQueryChange?: (query: string | undefined) => void;
   searchApi?: DocumentSearchApi;
   assetApi?: AssetApi;
+  versionApi?: DocumentVersionApi;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
@@ -258,6 +288,7 @@ function renderPage({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         assetApi={assetApi}
+        versionApi={versionApi}
       />
     </QueryClientProvider>,
   );
@@ -305,6 +336,50 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('freezes editing during restore, hydrates the returned snapshot and refreshes the live outline', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const versionApi = new TestVersionApi();
+    let finishRestore!: () => void;
+    versionApi.restoreWait = new Promise<void>((resolve) => { finishRestore = resolve; });
+    const { queryClient } = renderPage({ api, versionApi, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
+    await userEvent.click(await screen.findByRole('button', { name: '恢复此版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '确认恢复' }));
+
+    await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
+    expect(screen.getAllByRole('textbox', { name: 'Document editor' }).at(-1)).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+
+    await act(async () => finishRestore());
+    await waitFor(() => expect(
+      screen.getAllByRole('textbox', { name: 'Document editor' })
+        .find((editor) => editor.getAttribute('contenteditable') === 'true'),
+    ).toHaveTextContent('Historical heading'));
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Historical title');
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ title: 'Historical title', revision: 4, content: versionApi.content });
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show outline' }));
+    expect(screen.getByRole('button', { name: 'Historical heading' })).toBeVisible();
+  });
+
+  it('disables historical restore while an unfinished upload owns transient file bytes', async () => {
+    const versionApi = new TestVersionApi();
+    let finishUpload!: (asset: AssetMetadata) => void;
+    const assetApi: AssetApi = { upload: () => new Promise((resolve) => { finishUpload = resolve; }) };
+    renderPage({ api: new TestDocumentApi(), versionApi, drafts: new RecordingDraftRepository(), assetApi });
+    await waitForEditorText('Server content');
+    const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
+    await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
+    expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
+    expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
+
+    finishUpload({ id: '44444444-4444-4444-8444-444444444444', filename: 'pending.png', mimeType: 'image/png', size: 3, sha256: 'sha', createdAt: '2026-09-05T00:00:00.000Z' });
+  });
   it('warns before in-app navigation while an upload still owns unsaved file bytes', async () => {
     let finishUpload!: (asset: AssetMetadata) => void;
     const assetApi: AssetApi = {

@@ -151,6 +151,7 @@ button:focus-visible,
 .context-panel {
   border-width: 0 0 0 1px;
   padding: var(--space-4) var(--space-3);
+  overflow-y: auto;
 }
 
 .panel-heading,
@@ -466,6 +467,11 @@ button:focus-visible,
 
 .document-title-input:focus {
   outline: none;
+}
+
+.document-title-input:disabled {
+  cursor: wait;
+  opacity: 0.72;
 }
 
 .document-meta {
@@ -801,7 +807,7 @@ button:focus-visible,
 
 .context-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-1);
   margin-block: var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
@@ -833,7 +839,217 @@ button:focus-visible,
 
 .outline-list {
   display: grid;
+  gap: var(--space-1);
+}
+
+.outline-list button {
+  inline-size: 100%;
+  min-block-size: 2.25rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0.375rem;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-list button:hover,
+.outline-list button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.outline-list [data-level='2'] button {
+  padding-inline-start: var(--space-4);
+}
+
+.outline-list [data-level='3'] button {
+  padding-inline-start: var(--space-6);
+}
+
+.version-history {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.version-checkpoint-button,
+.version-load-more,
+.version-restore-button,
+.version-history-error button {
+  min-block-size: 2.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.version-checkpoint-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-2);
+  inline-size: 100%;
+  background: var(--surface-raised);
+  font-weight: 600;
+}
+
+.version-checkpoint-button:hover:not(:disabled),
+.version-load-more:hover:not(:disabled),
+.version-restore-button:hover:not(:disabled),
+.version-history-error button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.version-checkpoint-button:disabled,
+.version-load-more:disabled,
+.version-restore-button:disabled,
+.version-history-error button:disabled {
+  cursor: wait;
+  opacity: 0.56;
+}
+
+.version-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: var(--space-2);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: start;
+}
+
+.version-item svg {
+  margin-block-start: 0.125rem;
+}
+
+.version-item:hover,
+.version-item:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.version-item[aria-pressed='true'] {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+}
+
+.version-item-copy {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.version-item-copy strong,
+.version-item-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-item-copy strong {
+  font-weight: 600;
+}
+
+.version-item-copy span,
+.version-preview-heading span,
+.version-restore-note {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+
+.version-load-more {
+  justify-self: center;
+}
+
+.version-preview {
+  display: grid;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  padding-block-start: var(--space-3);
+}
+
+.version-preview-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.version-preview-heading strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-preview-content {
+  max-block-size: 17rem;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
+}
+
+.version-preview-content .document-editor-content {
+  min-block-size: 0;
+  padding-block-end: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.version-preview-content .document-editor-content h1 {
+  font-size: 1.25rem;
+}
+
+.version-preview-content .document-editor-content h2 {
+  font-size: 1.0625rem;
+}
+
+.version-preview-content .document-editor-content h3 {
+  font-size: 0.9375rem;
+}
+
+.version-restore-button {
+  inline-size: 100%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+
+.version-restore-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--surface-raised));
+}
+
+.version-restore-note,
+.version-history-error {
+  line-height: 1.45;
+}
+
+.version-history-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  color: #8b3d35;
 }
 
 .backlinks-list {

@@ -1,6 +1,6 @@
 import type { EditorDocument, SearchBlock } from '@dontskb/editor';
 import { sql } from 'drizzle-orm';
-import { boolean, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const tsvector = customType<{ data: string }>({
   dataType: () => 'tsvector',
@@ -184,4 +184,33 @@ export const documentAssetReferences = pgTable('document_asset_references', {
     name: 'document_asset_references_asset_workspace_fk',
   }).onDelete('restrict'),
   index('document_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
+]);
+
+export const documentVersions = pgTable('document_versions', {
+  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+  workspaceId: uuid('workspace_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  revision: integer('revision').notNull(),
+  contentSchemaVersion: integer('content_schema_version').notNull(),
+  title: text('title').notNull(),
+  content: jsonb('content').$type<EditorDocument>().notNull(),
+  actorId: uuid('actor_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  source: text('source').notNull(),
+  reason: text('reason').notNull(),
+  summary: text('summary').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  foreignKey({
+    columns: [table.workspaceId, table.documentId],
+    foreignColumns: [documents.workspaceId, documents.id],
+    name: 'document_versions_document_workspace_fk',
+  }).onDelete('cascade'),
+  check('document_versions_source_check', sql`${table.source} in ('web')`),
+  check('document_versions_reason_check', sql`${table.reason} in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore')`),
+  index('document_versions_workspace_document_created_id_idx').on(
+    table.workspaceId,
+    table.documentId,
+    table.createdAt.desc(),
+    table.id.desc(),
+  ),
 ]);

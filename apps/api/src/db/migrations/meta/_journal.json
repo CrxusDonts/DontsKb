@@ -50,6 +50,13 @@
       "when": 1788603904667,
       "tag": "0006_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1788608117430,
+      "tag": "0007_document_versions",
+      "breakpoints": true
     }
   ]
 }

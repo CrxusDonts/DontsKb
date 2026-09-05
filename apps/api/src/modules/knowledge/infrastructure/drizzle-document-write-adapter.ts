@@ -1,11 +1,15 @@
-import type { WorkspaceId } from '@dontskb/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { extractAssetReferences, extractInternalDocumentLinks, extractSearchBlocks } from '@dontskb/editor';
+import type { UserId, WorkspaceId } from '@dontskb/shared';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 
 import type { DatabaseClient } from '../../../db/client';
-import { assets, documentAssetReferences, documentLinks, documentSearch, documents } from '../../../db/schema';
+import { assets, documentAssetReferences, documentLinks, documentSearch, documentVersions, documents } from '../../../db/schema';
 import { AssetNotFoundError } from '../../assets/domain/asset';
-import type { DocumentTreeMutation, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
-import { RevisionConflictError } from '../domain/document';
+import { DocumentNotFoundError, DocumentVersionNotFoundError } from '../application/knowledge-errors';
+import type { DocumentTreeMutation, DocumentVersionWritePort, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
+import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
+import { createDocumentVersion, hasSameVersionContent, type DocumentVersionMetadata, type DocumentVersionReason, type DocumentVersionSnapshot, type DocumentVersionSource } from '../domain/document-version';
 import { toDocument, toNewDocumentRow } from './document-mapper';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
@@ -14,7 +18,22 @@ async function lockWorkspaceTree(transaction: Transaction, workspaceId: Workspac
   await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`);
 }
 
-export class DrizzleDocumentWriteAdapter implements DocumentWritePort {
+const intervalMilliseconds = 5 * 60 * 1_000;
+
+function toVersionSnapshot(row: typeof documentVersions.$inferSelect): DocumentVersionSnapshot {
+  return {
+    ...row,
+    id: row.id as never,
+    documentId: row.documentId as never,
+    workspaceId: row.workspaceId as never,
+    actorId: row.actorId as never,
+    contentSchemaVersion: 1,
+    source: row.source as DocumentVersionSource,
+    reason: row.reason as DocumentVersionReason,
+  };
+}
+
+export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentVersionWritePort {
   constructor(private readonly db: DatabaseClient) {}
 
   async persist(input: DocumentWrite): Promise<void> {
@@ -36,6 +55,65 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort {
         await this.persistInTransaction(transaction, write);
       }
       return change.document;
+    });
+  }
+
+  async checkpoint(input: Parameters<DocumentVersionWritePort['checkpoint']>[0]): Promise<DocumentVersionMetadata> {
+    return this.db.transaction(async (transaction) => {
+      await lockWorkspaceTree(transaction, input.workspaceId);
+      const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
+      if (current.revision !== input.baseRevision) {
+        throw new RevisionConflictError(input.baseRevision, current.revision);
+      }
+      const latest = await this.latestVersion(transaction, input.workspaceId, input.documentId);
+      if (latest !== undefined && hasSameVersionContent(latest, current)) {
+        return createDocumentVersion({
+          id: latest.id,
+          document: current,
+          actorId: latest.actorId,
+          source: latest.source,
+          reason: latest.reason,
+          summary: latest.summary,
+          createdAt: latest.createdAt,
+        }).metadata();
+      }
+      return this.insertVersion(transaction, current, input.actorId, 'web', 'checkpoint', input.now);
+    });
+  }
+
+  async restore(input: Parameters<DocumentVersionWritePort['restore']>[0]): Promise<DocumentSnapshot> {
+    return this.db.transaction(async (transaction) => {
+      await lockWorkspaceTree(transaction, input.workspaceId);
+      const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
+      if (current.revision !== input.baseRevision) {
+        throw new RevisionConflictError(input.baseRevision, current.revision);
+      }
+      const [selectedRow] = await transaction.select().from(documentVersions).where(and(
+        eq(documentVersions.workspaceId, input.workspaceId),
+        eq(documentVersions.documentId, input.documentId),
+        eq(documentVersions.id, input.versionId),
+      ));
+      if (selectedRow === undefined) throw new DocumentVersionNotFoundError(input.versionId);
+      const selected = toVersionSnapshot(selectedRow);
+
+      await this.insertVersion(transaction, current, input.actorId, 'web', 'before-restore', input.now);
+      const restored = Document.hydrate(current);
+      restored.restore({
+        title: selected.title,
+        content: selected.content,
+        baseRevision: input.baseRevision,
+        now: input.now,
+      });
+      const restoredSnapshot = restored.snapshot();
+      await this.persistInTransaction(transaction, {
+        document: restored,
+        expectedRevision: input.baseRevision,
+        links: extractInternalDocumentLinks(restoredSnapshot.content),
+        assetReferences: extractAssetReferences(restoredSnapshot.content),
+        searchBlocks: extractSearchBlocks(restoredSnapshot.content),
+      });
+      await this.insertVersion(transaction, restoredSnapshot, input.actorId, 'web', 'restore', input.now);
+      return restoredSnapshot;
     });
   }
 
@@ -148,5 +226,71 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort {
           updatedAt: snapshot.updatedAt,
         },
       });
+
+    if (input.history !== undefined) {
+      const latest = await this.latestVersion(transaction, snapshot.workspaceId, snapshot.id);
+      const shouldCreate = input.history.reason === 'initial'
+        || (
+          (latest === undefined || input.history.now.getTime() - latest.createdAt.getTime() >= intervalMilliseconds)
+          && (latest === undefined || !hasSameVersionContent(latest, snapshot))
+        );
+      if (shouldCreate) {
+        await this.insertVersion(
+          transaction,
+          snapshot,
+          input.history.actorId,
+          input.history.source,
+          input.history.reason,
+          input.history.now,
+        );
+      }
+    }
+  }
+
+  private async requireCurrentDocument(
+    transaction: Transaction,
+    workspaceId: WorkspaceId,
+    documentId: string,
+  ): Promise<DocumentSnapshot> {
+    const [row] = await transaction.select().from(documents).where(and(
+      eq(documents.workspaceId, workspaceId),
+      eq(documents.id, documentId),
+    ));
+    if (row === undefined) throw new DocumentNotFoundError(documentId);
+    return toDocument(row).snapshot();
+  }
+
+  private async latestVersion(
+    transaction: Transaction,
+    workspaceId: WorkspaceId,
+    documentId: string,
+  ): Promise<DocumentVersionSnapshot | undefined> {
+    const [row] = await transaction.select().from(documentVersions).where(and(
+      eq(documentVersions.workspaceId, workspaceId),
+      eq(documentVersions.documentId, documentId),
+    )).orderBy(desc(documentVersions.createdAt), desc(documentVersions.id)).limit(1);
+    return row === undefined ? undefined : toVersionSnapshot(row);
+  }
+
+  private async insertVersion(
+    transaction: Transaction,
+    document: DocumentSnapshot,
+    actorId: UserId,
+    source: DocumentVersionSource,
+    reason: DocumentVersionReason,
+    createdAt: Date,
+  ): Promise<DocumentVersionMetadata> {
+    const version = createDocumentVersion({
+      id: randomUUID(),
+      document,
+      actorId,
+      source,
+      reason,
+      summary: document.title,
+      createdAt,
+    });
+    const snapshot = version.snapshot();
+    await transaction.insert(documentVersions).values(snapshot);
+    return version.metadata();
   }
 }

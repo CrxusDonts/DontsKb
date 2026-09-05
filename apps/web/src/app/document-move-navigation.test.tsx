@@ -86,6 +86,15 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
     const id = path.split('/')[4]!;
     const current = documents.get(id);
     if (current === undefined) throw new Error(`Unexpected HTTP request ${request.method} ${path}`);
+    if (path.endsWith('/versions')) {
+      if (request.method === 'GET') return json({ items: [], nextCursor: null });
+      return json({
+        id: crypto.randomUUID(), documentId: id, revision: current.revision,
+        contentSchemaVersion: 1, title: current.title, actorId: 'test-owner',
+        source: 'web', reason: 'checkpoint', summary: current.title,
+        createdAt: current.updatedAt,
+      });
+    }
     if (path.endsWith('/move')) {
       const move = await request.json() as { baseRevision: number; targetParentId: string | null };
       moveStarted.resolve();

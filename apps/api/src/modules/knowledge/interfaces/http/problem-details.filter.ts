@@ -1,11 +1,11 @@
 import { BadRequestException, Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 
-import { DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError } from '../../application/knowledge-errors';
+import { DocumentNotFoundError, DocumentTreeCycleError, DocumentVersionNotFoundError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError } from '../../application/knowledge-errors';
 import { AssetNotFoundError } from '../../../assets/domain/asset';
 
-type KnowledgeHttpError = AssetNotFoundError | BadRequestException | DocumentNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
+type KnowledgeHttpError = AssetNotFoundError | BadRequestException | DocumentNotFoundError | DocumentVersionNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
 
-@Catch(AssetNotFoundError, BadRequestException, DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
+@Catch(AssetNotFoundError, BadRequestException, DocumentNotFoundError, DocumentVersionNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
 export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError> {
   catch(exception: KnowledgeHttpError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{
@@ -78,6 +78,17 @@ export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError>
         title: 'Asset not found',
         status: 404,
         code: 'ASSET_NOT_FOUND',
+        detail: exception.message,
+      });
+      return;
+    }
+
+    if (exception instanceof DocumentVersionNotFoundError) {
+      response.status(404).type('application/problem+json').json({
+        type: 'https://dontskb.local/problems/document-version-not-found',
+        title: 'Document version not found',
+        status: 404,
+        code: 'DOCUMENT_VERSION_NOT_FOUND',
         detail: exception.message,
       });
       return;

@@ -30,7 +30,11 @@ export type MoveDocumentInput = {
   now: Date;
 };
 
-function prepareWrite(document: Document, expectedRevision: number | null): DocumentWrite {
+function prepareWrite(
+  document: Document,
+  expectedRevision: number | null,
+  history?: DocumentWrite['history'],
+): DocumentWrite {
   const snapshot = document.snapshot();
   return {
     document,
@@ -38,6 +42,7 @@ function prepareWrite(document: Document, expectedRevision: number | null): Docu
     links: extractInternalDocumentLinks(snapshot.content),
     assetReferences: extractAssetReferences(snapshot.content),
     searchBlocks: extractSearchBlocks(snapshot.content),
+    ...(history === undefined ? {} : { history }),
   };
 }
 
@@ -79,7 +84,12 @@ export class DocumentService {
       });
       return {
         document: document.snapshot(),
-        writes: [...prepareSiblingRepairs(documents, siblings, input.now), prepareWrite(document, null)],
+        writes: [...prepareSiblingRepairs(documents, siblings, input.now), prepareWrite(document, null, {
+          actorId: actor.userId,
+          source: 'web',
+          reason: 'initial',
+          now: input.now,
+        })],
       };
     });
   }
@@ -132,7 +142,12 @@ export class DocumentService {
     const document = Document.hydrate(current.snapshot());
     document.update(input);
 
-    return this.persist(document, input.baseRevision);
+    return this.persist(document, input.baseRevision, {
+      actorId: actor.userId,
+      source: 'web',
+      reason: 'interval',
+      now: input.now,
+    });
   }
 
   async move(actor: ActorContext, id: DocumentId, input: MoveDocumentInput): Promise<DocumentSnapshot> {
@@ -175,9 +190,13 @@ export class DocumentService {
     });
   }
 
-  private async persist(document: Document, expectedRevision: number | null): Promise<DocumentSnapshot> {
+  private async persist(
+    document: Document,
+    expectedRevision: number | null,
+    history?: DocumentWrite['history'],
+  ): Promise<DocumentSnapshot> {
     const snapshot = document.snapshot();
-    await this.writer.persist(prepareWrite(document, expectedRevision));
+    await this.writer.persist(prepareWrite(document, expectedRevision, history));
     return snapshot;
   }
 

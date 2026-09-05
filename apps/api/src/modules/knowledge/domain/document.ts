@@ -61,6 +61,13 @@ type MoveDocumentProps = {
   now: Date;
 };
 
+type RestoreDocumentProps = {
+  title: string;
+  content: EditorDocument;
+  baseRevision: number;
+  now: Date;
+};
+
 function cloneContent(content: EditorDocument): EditorDocument {
   return structuredClone(content);
 }
@@ -123,6 +130,13 @@ export class Document {
     this.assertExpectedRevision(baseRevision);
     this.state.parentId = parentId;
     this.state.sortOrder = sortOrder;
+    this.advanceRevision(now);
+  }
+
+  restore({ title, content, baseRevision, now }: RestoreDocumentProps): void {
+    this.assertExpectedRevision(baseRevision);
+    this.state.title = title;
+    this.state.content = cloneContent(content);
     this.advanceRevision(now);
   }
 
