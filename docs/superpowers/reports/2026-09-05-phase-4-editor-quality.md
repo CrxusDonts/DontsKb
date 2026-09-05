@@ -1,6 +1,6 @@
 # Phase4 editor quality progress and acceptance
 
-Status: in progress. Base/local main `afd68964`; isolated branch `codex/phase-4-editor-quality`. This phase implements the approved editor-quality plan; it does not reopen completed Phase1–3 implementation/reviews or declare the remaining product release gates complete.
+Status: in progress. Phase base `afd68964`; Task1 integrated into local main at `3cf5ac1b`; isolated branch `codex/phase-4-editor-quality`. This phase implements the approved editor-quality plan; it does not reopen completed Phase1–3 implementation/reviews or declare the remaining product release gates complete.
 
 ## Task1: Versioned content, callout and highlight
 
@@ -23,6 +23,12 @@ The independent Task1 review found an actionable gap beyond the successful initi
 That finding is now fixed in `1961e4a0`: the unsupported-draft UI blocks unsafe continuation, title/body editing and historical restore; the storage transaction also refuses to replace an unsupported raw row. Ordinary storage-failure recovery remains unchanged. Focused Web40/editor8 tests and types passed; the rebuilt Web passed the unchanged real-Chromium RED→GREEN probe, including retry/raw preservation and unchanged server title/body/revision. Scoped re-review approved the fix with no new breakage. Root's final cache-bypassed pre-integration run passed editor57/client5/Web213/API184 plus production startup1 (7 database-gated auth skips, shared no tests). The task is accepted; the earlier paragraphs retain chronological failure evidence.
 
 No callout controls, link/code polishing, block-range interactions, Markdown conversion or final editor-quality acceptance are claimed complete yet. Actual Docker startup, physical Chrome/Safari Chinese IME, calibrated500-block performance and usable workspace export remain explicit release work.
+
+### Local-main integration
+
+Main acquired an independent README Chinese-translation commit (`18dce261`) during Task1, so the requested fast-forward correctly refused. A normal local merge (`3cf5ac1b`) preserved that commit and integrated the verified Task1 implementation/fix/report without conflicts. The development worktree was then fast-forwarded to the same merge baseline. No remote push, branch deletion or workspace cleanup occurred; the user's untracked `.pnpm-store/` remains intact.
+
+From the main directory, the complete cache-bypassed test/check command passed all10 tasks: editor57/client5/Web213/API184/production startup1 and all5 typechecks, with7 database-gated auth skips and shared containing no tests. An initial offline dependency check lacked cached package-policy metadata; the normal command fetched it and verified all500 lockfile entries successfully without disabling policies or changing global configuration.
 
 ## Decisions
 
