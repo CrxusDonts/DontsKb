@@ -1,4 +1,4 @@
-import { parseEditorDocument } from '@dontskb/editor';
+import { parseVersionedDocument, requireSupportedContentSchemaVersion } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 
 import type { documents } from '../../../db/schema';
@@ -24,14 +24,15 @@ export function toNewDocumentRow(snapshot: DocumentSnapshot): NewDocumentRow {
 }
 
 export function toDocument(documentRow: DocumentRow): Document {
+  const contentSchemaVersion = requireSupportedContentSchemaVersion(documentRow.contentSchemaVersion);
   return Document.hydrate({
     id: documentRow.id as DocumentId,
     workspaceId: documentRow.workspaceId as WorkspaceId,
     title: documentRow.title,
     parentId: documentRow.parentId as DocumentId | null,
     sortOrder: documentRow.sortOrder,
-    content: parseEditorDocument(documentRow.content),
-    contentSchemaVersion: documentRow.contentSchemaVersion as 1,
+    content: parseVersionedDocument(documentRow.content, contentSchemaVersion),
+    contentSchemaVersion,
     revision: documentRow.revision,
     status: documentRow.status as DocumentSnapshot['status'],
     createdAt: documentRow.createdAt,

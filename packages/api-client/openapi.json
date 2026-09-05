@@ -1121,6 +1121,14 @@
             "type": "object",
             "additionalProperties": true
           },
+          "contentSchemaVersion": {
+            "type": "number",
+            "enum": [
+              1,
+              2
+            ],
+            "example": 2
+          },
           "parentId": {
             "type": "string",
             "format": "uuid",
@@ -1159,7 +1167,11 @@
           },
           "contentSchemaVersion": {
             "type": "number",
-            "example": 1
+            "enum": [
+              1,
+              2
+            ],
+            "example": 2
           },
           "revision": {
             "type": "number",
@@ -1338,6 +1350,14 @@
           "content": {
             "type": "object",
             "additionalProperties": true
+          },
+          "contentSchemaVersion": {
+            "type": "number",
+            "enum": [
+              1,
+              2
+            ],
+            "example": 2
           }
         },
         "required": [
@@ -1413,7 +1433,11 @@
           },
           "contentSchemaVersion": {
             "type": "number",
-            "example": 1
+            "enum": [
+              1,
+              2
+            ],
+            "example": 2
           },
           "title": {
             "type": "string"
@@ -1495,7 +1519,11 @@
           },
           "contentSchemaVersion": {
             "type": "number",
-            "example": 1
+            "enum": [
+              1,
+              2
+            ],
+            "example": 2
           },
           "title": {
             "type": "string"

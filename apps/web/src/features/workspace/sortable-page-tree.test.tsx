@@ -22,6 +22,7 @@ function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
     workspaceId: 'workspace-1',
     title: 'alpha',
     content: createEmptyDocument('block-1'),
+    contentSchemaVersion: 2 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -202,6 +203,7 @@ it('invalidates the document-tree query after a successful move', async () => {
     ...beta,
     sortOrder: '0',
     content: createEmptyDocument('beta-block'),
+    contentSchemaVersion: 2 as const,
     updatedAt: '2026-09-05T00:01:00.000Z',
     revision: 2,
   }));

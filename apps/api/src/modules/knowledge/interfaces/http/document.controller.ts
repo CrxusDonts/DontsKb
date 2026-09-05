@@ -57,7 +57,8 @@ export class DocumentController {
     return toHttpDocument(await this.documents.create(this.actor, {
       id: randomUUID() as DocumentId,
       title: input.title,
-      content: input.content ?? createEmptyDocument(randomUUID()),
+      content: 'content' in input ? input.content : createEmptyDocument(randomUUID()),
+      ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
       ...(input.parentId === undefined ? {} : { parentId: input.parentId as DocumentId | null }),
       now: new Date(),
     }));
@@ -122,7 +123,8 @@ export class DocumentController {
       now: new Date(),
       baseRevision: input.baseRevision,
       ...(input.title === undefined ? {} : { title: input.title }),
-      ...(input.content === undefined ? {} : { content: input.content }),
+      ...('content' in input ? { content: input.content } : {}),
+      ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
     }));
   }
 }

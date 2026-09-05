@@ -1,11 +1,20 @@
-import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
+import {
+  CURRENT_CONTENT_SCHEMA_VERSION,
+  migrateEditorDocument,
+  type ContentSchemaVersion,
+  type EditorDocument,
+} from '@dontskb/editor';
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 
-const canonicalEditorDocumentSchema = z.unknown().transform((value, context): EditorDocument => {
+function normalizeVersionedContent(
+  value: unknown,
+  version: number | undefined,
+  context: z.RefinementCtx,
+): { content: EditorDocument; contentSchemaVersion: 2 } | typeof z.NEVER {
   try {
-    return parseEditorDocument(value);
+    return migrateEditorDocument(value, version ?? CURRENT_CONTENT_SCHEMA_VERSION);
   } catch (error) {
     context.addIssue({
       code: 'custom',
@@ -13,24 +22,61 @@ const canonicalEditorDocumentSchema = z.unknown().transform((value, context): Ed
     });
     return z.NEVER;
   }
-});
+}
 
 const titleSchema = z.string().trim().min(1).max(500);
 
 export const createDocumentInputSchema = z.object({
   title: titleSchema,
-  content: canonicalEditorDocumentSchema.optional(),
+  content: z.unknown().optional(),
+  contentSchemaVersion: z.number().int().positive().optional(),
   parentId: z.uuid().nullable().optional(),
-}).strict();
+}).strict().transform((value, context) => {
+  if (value.content === undefined) {
+    if (value.contentSchemaVersion !== undefined) {
+      context.addIssue({ code: 'custom', message: 'contentSchemaVersion requires content.' });
+      return z.NEVER;
+    }
+    return {
+      title: value.title,
+      ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
+    };
+  }
+  const normalized = normalizeVersionedContent(value.content, value.contentSchemaVersion, context);
+  if (normalized === z.NEVER) return z.NEVER;
+  return {
+    title: value.title,
+    content: normalized.content,
+    contentSchemaVersion: normalized.contentSchemaVersion,
+    ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
+  };
+});
 
 export const updateDocumentInputSchema = z.object({
   baseRevision: z.number().int().positive(),
   title: titleSchema.optional(),
-  content: canonicalEditorDocumentSchema.optional(),
+  content: z.unknown().optional(),
+  contentSchemaVersion: z.number().int().positive().optional(),
 }).strict().refine(
   ({ title, content }) => title !== undefined || content !== undefined,
   'Document update requires title or content.',
-);
+).superRefine(({ content, contentSchemaVersion }, context) => {
+  if (content === undefined && contentSchemaVersion !== undefined) {
+    context.addIssue({ code: 'custom', message: 'contentSchemaVersion requires content.' });
+  }
+}).transform((value, context) => {
+  if (value.content === undefined) {
+    return { baseRevision: value.baseRevision, ...(value.title === undefined ? {} : { title: value.title }) };
+  }
+  const normalized = normalizeVersionedContent(value.content, value.contentSchemaVersion, context);
+  if (normalized === z.NEVER) return z.NEVER;
+  return {
+    baseRevision: value.baseRevision,
+    ...(value.title === undefined ? {} : { title: value.title }),
+    content: normalized.content,
+    contentSchemaVersion: normalized.contentSchemaVersion,
+  };
+});
 
 export const moveDocumentInputSchema = z.object({
   baseRevision: z.number().int().positive(),
@@ -62,6 +108,9 @@ export class CreateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
+  @ApiPropertyOptional({ type: Number, enum: [1, 2], example: 2 })
+  contentSchemaVersion?: ContentSchemaVersion;
+
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   parentId?: string | null;
 }
@@ -75,6 +124,9 @@ export class UpdateDocumentDto {
 
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
+
+  @ApiPropertyOptional({ type: Number, enum: [1, 2], example: 2 })
+  contentSchemaVersion?: ContentSchemaVersion;
 }
 
 const closedMoveDocumentSchema = {
@@ -113,8 +165,8 @@ export class DocumentResponseDto {
   @ApiProperty({ type: Object, additionalProperties: true })
   content!: EditorDocument;
 
-  @ApiProperty({ type: Number, example: 1 })
-  contentSchemaVersion!: 1;
+  @ApiProperty({ type: Number, enum: [1, 2], example: 2 })
+  contentSchemaVersion!: ContentSchemaVersion;
 
   @ApiProperty({ type: Number, example: 1 })
   revision!: number;

@@ -10,7 +10,7 @@ import type { AssetApi, AssetMetadata } from '../assets/asset-api';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { DocumentPage } from './document-page';
 import type { Backlink } from './use-backlinks';
-import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
+import { DraftStore, UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
 import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput, type MoveDocumentResult } from './use-document';
 import type { DocumentVersionApi, DocumentVersionMetadata } from './use-document-versions';
@@ -43,6 +43,7 @@ function documentSnapshot(overrides: Partial<DocumentSnapshot> = {}): DocumentSn
     workspaceId: 'workspace-1',
     title: 'Today',
     content: serverContent,
+    contentSchemaVersion: 2,
     revision: 3,
     updatedAt: '2026-09-05T00:00:00.000Z',
     ...overrides,
@@ -307,6 +308,7 @@ async function seedDraft(drafts: DraftStore, draft: Partial<DocumentDraft> = {})
     baseRevision: 3,
     draftRevision: 'draft-local',
     content: localContent,
+    contentSchemaVersion: 2,
     updatedAt: Date.parse('2026-09-05T00:01:00.000Z'),
     ...draft,
   });
@@ -1003,6 +1005,18 @@ describe('DocumentPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '重试读取草稿' }));
     await waitForEditorText('Server content');
+  });
+
+  it('reports an unsupported future draft while keeping the recovery boundary explicit', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    vi.spyOn(drafts, 'get').mockRejectedValue(new UnsupportedDraftContentVersionError('doc-1', 999));
+    renderPage({ api, drafts });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('较新的内容版本（999）');
+    expect(screen.getByRole('alert')).toHaveTextContent('草稿原始数据仍保留在本机');
+    expect(screen.getByRole('button', { name: '重试读取草稿' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '继续编辑' })).toBeVisible();
   });
 
   it('discards a recovery draft only when the server version is chosen', async () => {

@@ -366,6 +366,7 @@ export class SaveController {
       baseRevision: edit.baseRevision,
       draftRevision: edit.draftRevision,
       content: edit.content,
+      contentSchemaVersion: 2 as const,
       ...(edit.title === undefined ? {} : { title: edit.title }),
       updatedAt: Date.now(),
     };

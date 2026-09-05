@@ -1,4 +1,11 @@
-import { extractAssetReferences, extractInternalDocumentLinks, extractSearchBlocks } from '@dontskb/editor';
+import {
+  extractAssetReferences,
+  extractInternalDocumentLinks,
+  extractSearchBlocks,
+  migrateEditorDocument,
+  parseVersionedDocument,
+  requireSupportedContentSchemaVersion,
+} from '@dontskb/editor';
 import type { UserId, WorkspaceId } from '@dontskb/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -21,13 +28,15 @@ async function lockWorkspaceTree(transaction: Transaction, workspaceId: Workspac
 const intervalMilliseconds = 5 * 60 * 1_000;
 
 function toVersionSnapshot(row: typeof documentVersions.$inferSelect): DocumentVersionSnapshot {
+  const contentSchemaVersion = requireSupportedContentSchemaVersion(row.contentSchemaVersion);
   return {
     ...row,
     id: row.id as never,
     documentId: row.documentId as never,
     workspaceId: row.workspaceId as never,
     actorId: row.actorId as never,
-    contentSchemaVersion: 1,
+    content: parseVersionedDocument(row.content, contentSchemaVersion),
+    contentSchemaVersion,
     source: row.source as DocumentVersionSource,
     reason: row.reason as DocumentVersionReason,
   };
@@ -87,12 +96,14 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       ));
       if (selectedRow === undefined) throw new DocumentVersionNotFoundError(input.versionId);
       const selected = toVersionSnapshot(selectedRow);
+      const migrated = migrateEditorDocument(selected.content, selected.contentSchemaVersion);
 
       await this.insertVersion(transaction, current, input.actorId, 'web', 'before-restore', input.now);
       const restored = Document.hydrate(current);
       restored.restore({
         title: selected.title,
-        content: selected.content,
+        content: migrated.content,
+        contentSchemaVersion: migrated.contentSchemaVersion,
         baseRevision: input.baseRevision,
         now: input.now,
       });

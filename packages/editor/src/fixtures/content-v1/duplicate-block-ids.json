@@ -1,0 +1,17 @@
+{
+  "type": "doc",
+  "content": [
+    { "type": "paragraph", "attrs": { "blockId": "duplicate-id" } },
+    {
+      "type": "bulletList",
+      "attrs": { "blockId": "list-with-duplicate" },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": { "blockId": "duplicate-id" },
+          "content": [{ "type": "paragraph", "attrs": { "blockId": "nested-unique" } }]
+        }
+      ]
+    }
+  ]
+}

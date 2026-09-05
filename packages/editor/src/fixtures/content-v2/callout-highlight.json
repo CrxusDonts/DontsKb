@@ -1,0 +1,35 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": { "blockId": "callout-v2", "kind": "tip" },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": { "blockId": "callout-paragraph-v2" },
+          "content": [
+            { "type": "text", "text": "Keep this", "marks": [{ "type": "highlight" }] }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": { "blockId": "callout-list-v2" },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": { "blockId": "callout-item-v2" },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": { "blockId": "callout-list-paragraph-v2" },
+                  "content": [{ "type": "text", "text": "Nested advice" }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

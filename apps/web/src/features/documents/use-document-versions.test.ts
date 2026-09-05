@@ -60,4 +60,30 @@ describe('createDocumentVersionApi', () => {
 
     await expect(api.restore(documentId, versionId, 2)).rejects.toBeInstanceOf(DocumentConflictError);
   });
+
+  it('validates a historical snapshot against its stored content version', async () => {
+    const fetch: typeof globalThis.fetch = async () => Response.json({
+      id: versionId,
+      documentId,
+      revision: 1,
+      contentSchemaVersion: 1,
+      title: 'Impossible legacy callout',
+      actorId: '00000000-0000-4000-8000-000000000003',
+      source: 'web',
+      reason: 'initial',
+      summary: 'Impossible legacy callout',
+      createdAt: '2026-09-05T00:00:00.000Z',
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'callout',
+          attrs: { blockId: 'legacy-callout', kind: 'note' },
+          content: [{ type: 'paragraph', attrs: { blockId: 'legacy-paragraph' } }],
+        }],
+      },
+    });
+    const api = createDocumentVersionApi(createApiClient('https://api.example.test', fetch));
+
+    await expect(api.get(documentId, versionId)).rejects.toThrow(/unknown node type.*callout/);
+  });
 });

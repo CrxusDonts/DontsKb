@@ -127,6 +127,7 @@ it('wires the server page tree through the workspace shell', async () => {
     workspaceId: 'workspace-1',
     title: 'Server page',
     content: createEmptyDocument('block-1'),
+    contentSchemaVersion: 2 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };

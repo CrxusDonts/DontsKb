@@ -1,0 +1,70 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": { "blockId": "heading-v1", "level": 2 },
+      "content": [{ "type": "text", "text": "Version one" }]
+    },
+    {
+      "type": "paragraph",
+      "attrs": { "blockId": "link-source-v1" },
+      "content": [
+        { "type": "text", "text": "See " },
+        {
+          "type": "internalLink",
+          "attrs": {
+            "targetDocumentId": "00000000-0000-4000-8000-000000000002",
+            "targetBlockId": "target-block",
+            "label": "architecture"
+          }
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "attrs": { "blockId": "list-v1" },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": { "blockId": "item-v1" },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": { "blockId": "nested-paragraph-v1" },
+              "content": [{ "type": "text", "text": "Nested" }]
+            },
+            {
+              "type": "orderedList",
+              "attrs": { "blockId": "ordered-v1", "start": 1 },
+              "content": [
+                {
+                  "type": "listItem",
+                  "attrs": { "blockId": "ordered-item-v1" },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": { "blockId": "deep-paragraph-v1" },
+                      "content": [{ "type": "text", "text": "Deep" }]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "attachment",
+      "attrs": {
+        "blockId": "attachment-v1",
+        "assetId": "00000000-0000-4000-8000-000000000010",
+        "filename": "phase-one.pdf",
+        "mimeType": "application/pdf",
+        "size": 42,
+        "alt": null
+      }
+    }
+  ]
+}

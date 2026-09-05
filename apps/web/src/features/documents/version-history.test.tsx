@@ -31,7 +31,10 @@ function renderHistory(options: {
     list: async () => ({ items: [version], nextCursor: null }),
     get: options.getVersion ?? (async () => ({ ...version, content: structuredVersionContent })),
     checkpoint: async () => version,
-    restore: async () => ({ id: 'doc-1', workspaceId: 'workspace-1', title: 'Version A', content: createEmptyDocument('version-block'), revision: 3, updatedAt: '2026-09-05T00:01:00.000Z' }),
+    restore: async () => ({
+      id: 'doc-1', workspaceId: 'workspace-1', title: 'Version A', content: createEmptyDocument('version-block'),
+      contentSchemaVersion: 2, revision: 3, updatedAt: '2026-09-05T00:01:00.000Z',
+    }),
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onCheckpoint = options.onCheckpoint ?? vi.fn(async () => undefined);

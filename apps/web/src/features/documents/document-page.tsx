@@ -13,7 +13,12 @@ import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { ConflictDialog } from './conflict-dialog';
 import { useDocumentMutationPending } from './document-mutations';
-import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
+import {
+  DraftStore,
+  UnsupportedDraftContentVersionError,
+  type DocumentDraft,
+  type DraftRepository,
+} from './draft-store';
 import { SaveController } from './save-controller';
 import { VersionHistory } from './version-history';
 import { type DocumentVersionApi, useDocumentVersionApi } from './use-document-versions';
@@ -129,6 +134,7 @@ function LoadedDocumentPage({
   const [content, setContent] = useState<EditorDocument>(() => document.content);
   const [title, setTitle] = useState(() => document.title);
   const [draftCheckState, setDraftCheckState] = useState<'checking' | 'ready' | 'error'>('checking');
+  const [draftCheckError, setDraftCheckError] = useState<string | undefined>();
   const [draftCheckAttempt, setDraftCheckAttempt] = useState(0);
   const [recoveryDraft, setRecoveryDraft] = useState<DocumentDraft | null>(null);
   const [conflictDismissed, setConflictDismissed] = useState(false);
@@ -224,6 +230,7 @@ function LoadedDocumentPage({
   useEffect(() => {
     let active = true;
     setDraftCheckState('checking');
+    setDraftCheckError(undefined);
     void drafts.get(document.id).then(
       (draft) => {
         if (active) {
@@ -231,8 +238,11 @@ function LoadedDocumentPage({
           setDraftCheckState('ready');
         }
       },
-      () => {
+      (error) => {
         if (active) {
+          setDraftCheckError(error instanceof UnsupportedDraftContentVersionError
+            ? `这份本地草稿使用了较新的内容版本（${error.contentSchemaVersion}），当前版本无法安全打开。草稿原始数据仍保留在本机。`
+            : undefined);
           setDraftCheckState('error');
         }
       },
@@ -389,7 +399,7 @@ function LoadedDocumentPage({
   } else if (draftCheckState === 'error') {
     editor = (
       <section className="document-local-error" role="alert">
-        <p>本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。</p>
+        <p>{draftCheckError ?? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'}</p>
         <div className="document-dialog-actions">
           <button type="button" onClick={() => setDraftCheckAttempt((attempt) => attempt + 1)}>重试读取草稿</button>
           <button type="button" onClick={() => setDraftCheckState('ready')}>继续编辑</button>
