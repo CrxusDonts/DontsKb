@@ -95,3 +95,17 @@ export const documents = pgTable('documents', {
     .on(table.workspaceId, table.parentId, table.sortOrder)
     .where(sql`${table.status} = 'active'`),
 ]);
+
+export const documentLinks = pgTable('document_links', {
+  workspaceId: uuid('workspace_id').notNull(),
+  sourceDocumentId: uuid('source_document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+  sourceBlockId: text('source_block_id').notNull(),
+  targetDocumentId: uuid('target_document_id').notNull(),
+  targetBlockId: text('target_block_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  unique('document_links_unique_source_target_block')
+    .on(table.sourceDocumentId, table.sourceBlockId, table.targetDocumentId, table.targetBlockId)
+    .nullsNotDistinct(),
+  index('document_links_workspace_target_idx').on(table.workspaceId, table.targetDocumentId),
+]);

@@ -1,4 +1,4 @@
-import type { EditorDocument } from '@dontskb/editor';
+import { extractInternalDocumentLinks, extractSearchBlocks, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 
@@ -6,6 +6,7 @@ import { Document, type DocumentSnapshot } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
 import { assertValidTreeMove, type DocumentTreeItem } from '../domain/document-tree';
 import { DocumentNotFoundError, InvalidDocumentMoveError } from './knowledge-errors';
+import type { DocumentWritePort } from './document-write-port';
 
 export type CreateDocumentInput = {
   id: DocumentId;
@@ -45,7 +46,10 @@ function toTreeItem(snapshot: DocumentSnapshot): DocumentTreeItem {
 }
 
 export class DocumentService {
-  constructor(private readonly documents: DocumentRepository) {}
+  constructor(
+    private readonly documents: DocumentRepository,
+    private readonly writer: DocumentWritePort,
+  ) {}
 
   async create(actor: ActorContext, input: CreateDocumentInput): Promise<DocumentSnapshot> {
     const parentId = input.parentId ?? null;
@@ -62,8 +66,7 @@ export class DocumentService {
       parentId,
       sortOrder: generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null),
     });
-    await this.documents.save(document, null);
-    return document.snapshot();
+    return this.persist(document, null);
   }
 
   async get(actor: ActorContext, id: DocumentId): Promise<DocumentSnapshot> {
@@ -114,8 +117,7 @@ export class DocumentService {
     const document = Document.hydrate(current.snapshot());
     document.update(input);
 
-    await this.documents.save(document, input.baseRevision);
-    return document.snapshot();
+    return this.persist(document, input.baseRevision);
   }
 
   async move(actor: ActorContext, id: DocumentId, input: MoveDocumentInput): Promise<DocumentSnapshot> {
@@ -153,8 +155,18 @@ export class DocumentService {
       now: input.now,
     });
 
-    await this.documents.save(document, input.baseRevision);
-    return document.snapshot();
+    return this.persist(document, input.baseRevision);
+  }
+
+  private async persist(document: Document, expectedRevision: number | null): Promise<DocumentSnapshot> {
+    const snapshot = document.snapshot();
+    await this.writer.persist({
+      document,
+      expectedRevision,
+      links: extractInternalDocumentLinks(snapshot.content),
+      searchBlocks: extractSearchBlocks(snapshot.content),
+    });
+    return snapshot;
   }
 
   private async requireDocument(actor: ActorContext, id: DocumentId): Promise<Document> {

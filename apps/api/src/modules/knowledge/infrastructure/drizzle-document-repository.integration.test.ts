@@ -3,6 +3,7 @@ import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import type { DocumentWritePort } from '../application/document-write-port';
 import { RevisionConflictError } from '../domain/document';
 import { Document } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
@@ -15,6 +16,7 @@ type DatabaseClient = {
 type InfrastructureModule = {
   createDatabaseClient(databaseUrl: string): DatabaseClient;
   DrizzleDocumentRepository: new (db: never) => DocumentRepository;
+  DrizzleDocumentWriteAdapter: new (db: never) => DocumentWritePort;
 };
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -23,15 +25,22 @@ if (databaseUrl === undefined) {
   throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
 }
 
-const infrastructurePath = './drizzle-document-' + 'repository';
+const repositoryPath = './drizzle-document-' + 'repository';
+const writerPath = './drizzle-document-write-' + 'adapter';
 const clientPath = '../../../db/' + 'client';
-const [{ DrizzleDocumentRepository }, { createDatabaseClient }] = await Promise.all([
-  import(infrastructurePath),
+const [{ DrizzleDocumentRepository }, { DrizzleDocumentWriteAdapter }, { createDatabaseClient }] = await Promise.all([
+  import(repositoryPath),
+  import(writerPath),
   import(clientPath),
-]) as unknown as [InfrastructureModule, InfrastructureModule];
+]) as unknown as [InfrastructureModule, InfrastructureModule, InfrastructureModule];
 
 const client = createDatabaseClient(databaseUrl);
 const repository = new DrizzleDocumentRepository(client.db);
+const writer = new DrizzleDocumentWriteAdapter(client.db);
+
+async function persist(document: Document, expectedRevision: number | null): Promise<void> {
+  await writer.persist({ document, expectedRevision, links: [], searchBlocks: [] });
+}
 
 afterAll(async () => {
   await client.close();
@@ -51,7 +60,7 @@ describe('DrizzleDocumentRepository', () => {
       now: createdAt,
     });
 
-    await repository.save(created, null);
+    await persist(created, null);
 
     const reloaded = await repository.findById(workspaceId, id);
     if (reloaded === null) {
@@ -75,7 +84,7 @@ describe('DrizzleDocumentRepository', () => {
       baseRevision: 1,
       now: new Date('2026-09-05T00:01:00.000Z'),
     });
-    await repository.save(updated, 1);
+    await persist(updated, 1);
 
     const stale = Document.hydrate(created.snapshot());
     stale.replaceContent({
@@ -83,7 +92,7 @@ describe('DrizzleDocumentRepository', () => {
       baseRevision: 1,
       now: new Date('2026-09-05T00:02:00.000Z'),
     });
-    await expect(repository.save(stale, 1)).rejects.toThrow(RevisionConflictError);
+    await expect(persist(stale, 1)).rejects.toThrow(RevisionConflictError);
 
     const afterStaleSave = await repository.findById(workspaceId, id);
     if (afterStaleSave === null) {
@@ -104,7 +113,7 @@ describe('DrizzleDocumentRepository', () => {
     const otherWorkspaceParentId = randomUUID() as DocumentId;
     const now = new Date('2026-09-05T01:00:00.000Z');
 
-    await repository.save(Document.create({
+    await persist(Document.create({
       id: parentId,
       workspaceId,
       title: 'Parent',
@@ -112,7 +121,7 @@ describe('DrizzleDocumentRepository', () => {
       sortOrder: 'aZ',
       now,
     }), null);
-    await repository.save(Document.create({
+    await persist(Document.create({
       id: childId,
       workspaceId,
       title: 'Child',
@@ -121,7 +130,7 @@ describe('DrizzleDocumentRepository', () => {
       sortOrder: 'aa',
       now,
     }), null);
-    await repository.save(Document.create({
+    await persist(Document.create({
       id: otherWorkspaceParentId,
       workspaceId: otherWorkspaceId,
       title: 'Other workspace parent',
@@ -138,7 +147,7 @@ describe('DrizzleDocumentRepository', () => {
       { id: childId, workspaceId, parentId, sortOrder: 'aa' },
     ]);
 
-    await expect(repository.save(Document.create({
+    await expect(persist(Document.create({
       id: randomUUID() as DocumentId,
       workspaceId,
       title: 'Invalid cross-workspace child',

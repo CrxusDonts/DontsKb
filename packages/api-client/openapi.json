@@ -172,6 +172,57 @@
         ]
       }
     },
+    "/api/v1/documents/{id}/backlinks": {
+      "get": {
+        "operationId": "DocumentController_listBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacklinkResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/v1/documents/{id}": {
       "get": {
         "operationId": "DocumentController_get",
@@ -503,6 +554,45 @@
           "baseRevision",
           "targetParentId",
           "beforeDocumentId"
+        ]
+      },
+      "BacklinkDto": {
+        "type": "object",
+        "properties": {
+          "sourceDocumentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "sourceBlockId": {
+            "type": "string"
+          },
+          "targetBlockId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "sourceDocumentId",
+          "sourceTitle",
+          "sourceBlockId",
+          "targetBlockId"
+        ]
+      },
+      "BacklinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacklinkDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "UpdateDocumentDto": {

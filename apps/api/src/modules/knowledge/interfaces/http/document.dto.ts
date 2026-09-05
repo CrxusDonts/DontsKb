@@ -160,6 +160,25 @@ export class DocumentTreeResponseDto {
   items!: DocumentTreeItemDto[];
 }
 
+export class BacklinkDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  sourceDocumentId!: string;
+
+  @ApiProperty({ type: String })
+  sourceTitle!: string;
+
+  @ApiProperty({ type: String })
+  sourceBlockId!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  targetBlockId!: string | null;
+}
+
+export class BacklinkResponseDto {
+  @ApiProperty({ type: [BacklinkDto] })
+  items!: BacklinkDto[];
+}
+
 export class ProblemDetailsDto {
   @ApiProperty({ type: String, format: 'uri' })
   type!: string;

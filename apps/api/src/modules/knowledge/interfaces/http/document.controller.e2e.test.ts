@@ -1,4 +1,4 @@
-import { createEmptyDocument, parseEditorDocument } from '@dontskb/editor';
+import { createEmptyDocument, parseEditorDocument, type InternalDocumentLink } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -7,17 +7,20 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Document } from '../../domain/document';
+import type { DocumentWritePort } from '../../application/document-write-port';
+import type { Backlink, DocumentLinkRepository } from '../../domain/document-link-repository';
 import type { DocumentRepository } from '../../domain/document-repository';
 import { RevisionConflictError } from '../../domain/document';
-import { ACTOR_CONTEXT, DOCUMENT_REPOSITORY, KnowledgeModule } from '../../knowledge.module';
+import { ACTOR_CONTEXT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT, KnowledgeModule } from '../../knowledge.module';
 
 const actor = {
   userId: 'user-1' as never,
   workspaceId: '00000000-0000-4000-8000-000000000001' as never,
 } satisfies ActorContext;
 
-class InMemoryDocumentRepository implements DocumentRepository {
+class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePort, DocumentLinkRepository {
   private readonly documents = new Map<DocumentId, Document>();
+  private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const document = this.documents.get(id);
@@ -31,7 +34,13 @@ class InMemoryDocumentRepository implements DocumentRepository {
     });
   }
 
-  async save(document: Document, expectedRevision: number | null): Promise<void> {
+  seed(document: Document): void {
+    this.documents.set(document.snapshot().id, document);
+  }
+
+  async persist(input: Parameters<DocumentWritePort['persist']>[0]): Promise<void> {
+    const document = input.document;
+    const expectedRevision = input.expectedRevision;
     const snapshot = document.snapshot();
     const current = this.documents.get(snapshot.id);
 
@@ -40,6 +49,24 @@ class InMemoryDocumentRepository implements DocumentRepository {
     }
 
     this.documents.set(snapshot.id, document);
+    this.links.set(snapshot.id, input.links);
+  }
+
+  async listBacklinks(workspaceId: WorkspaceId, targetDocumentId: DocumentId): Promise<readonly Backlink[]> {
+    return [...this.links.entries()].flatMap(([sourceDocumentId, projectedLinks]) => {
+      const source = this.documents.get(sourceDocumentId)?.snapshot();
+      if (source?.workspaceId !== workspaceId || source.status !== 'active') {
+        return [];
+      }
+      return projectedLinks
+        .filter((link) => link.targetDocumentId === targetDocumentId)
+        .map((link) => ({
+          sourceDocumentId,
+          sourceTitle: source.title,
+          sourceBlockId: link.sourceBlockId,
+          targetBlockId: link.targetBlockId,
+        }));
+    });
   }
 }
 
@@ -51,6 +78,10 @@ describe('DocumentController', () => {
     repository = new InMemoryDocumentRepository();
     const module = await Test.createTestingModule({ imports: [KnowledgeModule] })
       .overrideProvider(DOCUMENT_REPOSITORY)
+      .useValue(repository)
+      .overrideProvider(DOCUMENT_WRITE_PORT)
+      .useValue(repository)
+      .overrideProvider(DOCUMENT_LINK_REPOSITORY)
       .useValue(repository)
       .overrideProvider(ACTOR_CONTEXT)
       .useValue(actor)
@@ -96,6 +127,55 @@ describe('DocumentController', () => {
         id: created.body.id,
         title: 'First page',
         revision: 1,
+      }));
+  });
+
+  it('returns active source backlinks with source and target block locations', async () => {
+    const target = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Target page' })
+      .expect(201);
+    const sourceContent = {
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'source-block' },
+        content: [{
+          type: 'internalLink',
+          attrs: {
+            targetDocumentId: target.body.id,
+            targetBlockId: 'target-block',
+            label: 'Target page',
+          },
+        }],
+      }],
+    };
+    const source = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Source page', content: sourceContent })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/documents/${target.body.id}/backlinks`)
+      .expect(200)
+      .expect(({ body }) => expect(body).toEqual({
+        items: [{
+          sourceDocumentId: source.body.id,
+          sourceTitle: 'Source page',
+          sourceBlockId: 'source-block',
+          targetBlockId: 'target-block',
+        }],
+      }));
+  });
+
+  it('returns RFC9457 not-found details before querying backlinks for a missing target', async () => {
+    await request(app.getHttpServer())
+      .get(`/api/v1/documents/${randomUUID()}/backlinks`)
+      .expect(404)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body).toMatchObject({
+        status: 404,
+        code: 'DOCUMENT_NOT_FOUND',
       }));
   });
 
@@ -244,6 +324,7 @@ describe('DocumentController', () => {
 
   it.each([
     ['/api/v1/documents/not-a-uuid', undefined],
+    ['/api/v1/documents/not-a-uuid/backlinks', undefined],
     ['/api/v1/documents/not-a-uuid/move', { baseRevision: 1, targetParentId: null, beforeDocumentId: null }],
     ['/api/v1/documents', { title: 'Child', parentId: 'not-a-uuid' }],
   ])('rejects invalid UUID input for %s', async (path, body) => {
@@ -319,13 +400,13 @@ describe('DocumentController', () => {
 
   it('does not reveal whether a missing create parent belongs to another workspace', async () => {
     const otherWorkspaceParentId = randomUUID() as DocumentId;
-    await repository.save(Document.create({
+    repository.seed(Document.create({
       id: otherWorkspaceParentId,
       workspaceId: randomUUID() as WorkspaceId,
       title: 'Other workspace parent',
       content: createEmptyDocument('other-parent-block'),
       now: new Date(),
-    }), null);
+    }));
 
     for (const parentId of [randomUUID(), otherWorkspaceParentId]) {
       await request(app.getHttpServer())
@@ -346,13 +427,13 @@ describe('DocumentController', () => {
       .send({ title: 'Moving' })
       .expect(201);
     const otherWorkspaceParentId = randomUUID() as DocumentId;
-    await repository.save(Document.create({
+    repository.seed(Document.create({
       id: otherWorkspaceParentId,
       workspaceId: randomUUID() as WorkspaceId,
       title: 'Other workspace parent',
       content: createEmptyDocument('other-parent-block'),
       now: new Date(),
-    }), null);
+    }));
 
     for (const targetParentId of [randomUUID(), otherWorkspaceParentId]) {
       await request(app.getHttpServer())
@@ -370,13 +451,13 @@ describe('DocumentController', () => {
       .send({ title: 'Moving' })
       .expect(201);
     const otherWorkspaceDocumentId = randomUUID() as DocumentId;
-    await repository.save(Document.create({
+    repository.seed(Document.create({
       id: otherWorkspaceDocumentId,
       workspaceId: randomUUID() as WorkspaceId,
       title: 'Other workspace page',
       content: createEmptyDocument('other-page-block'),
       now: new Date(),
-    }), null);
+    }));
 
     for (const beforeDocumentId of [randomUUID(), otherWorkspaceDocumentId]) {
       await request(app.getHttpServer())

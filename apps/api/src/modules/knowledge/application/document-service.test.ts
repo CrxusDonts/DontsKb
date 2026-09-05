@@ -1,10 +1,11 @@
-import { createEmptyDocument } from '@dontskb/editor';
+import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import { describe, expect, it } from 'vitest';
 
 import { Document } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
 import { DocumentTreeCycleError } from '../domain/document-tree';
+import type { DocumentWritePort } from './document-write-port';
 import { DocumentNotFoundError, RevisionConflictError } from './knowledge-errors';
 import { DocumentService } from './document-service';
 
@@ -13,8 +14,8 @@ const actor = {
   workspaceId: 'ws-1' as never,
 } satisfies ActorContext;
 
-class InMemoryDocumentRepository implements DocumentRepository {
-  readonly saved: Array<{ document: Document; expectedRevision: number | null }> = [];
+class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePort {
+  readonly saved: Parameters<DocumentWritePort['persist']>[0][] = [];
   rejectNextSave = false;
   private readonly documents = new Map<DocumentId, Document>();
 
@@ -30,25 +31,54 @@ class InMemoryDocumentRepository implements DocumentRepository {
     });
   }
 
-  async save(document: Document, expectedRevision: number | null): Promise<void> {
+  seed(document: Document): void {
+    this.documents.set(document.snapshot().id, document);
+  }
+
+  async persist(input: Parameters<DocumentWritePort['persist']>[0]): Promise<void> {
+    const { document, expectedRevision } = input;
     if (this.rejectNextSave) {
       this.rejectNextSave = false;
       throw new RevisionConflictError(expectedRevision ?? 0, document.snapshot().revision);
     }
-    this.saved.push({ document, expectedRevision });
+    this.saved.push(input);
     this.documents.set(document.snapshot().id, document);
   }
+}
+
+function createService(repository = new InMemoryDocumentRepository()): DocumentService {
+  return new DocumentService(repository, repository);
+}
+
+const targetDocumentId = '00000000-0000-4000-8000-000000000002';
+
+function createLinkedContent(sourceBlockId: string): EditorDocument {
+  return {
+    type: 'doc',
+    content: [{
+      type: 'paragraph',
+      attrs: { blockId: sourceBlockId },
+      content: [
+        { type: 'text', text: 'See ' },
+        {
+          type: 'internalLink',
+          attrs: { targetDocumentId, targetBlockId: 'target-block', label: 'Architecture' },
+        },
+      ],
+    }],
+  };
 }
 
 describe('DocumentService', () => {
   it('creates an active document in the actor workspace at revision 1', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
+    const content = createLinkedContent('block-1');
 
     const created = await service.create(actor, {
       id: 'doc-1' as never,
       title: 'First page',
-      content: createEmptyDocument('block-1'),
+      content,
       now: new Date('2026-09-05T00:00:00Z'),
     });
 
@@ -60,18 +90,23 @@ describe('DocumentService', () => {
       status: 'active',
     });
     expect(repository.saved).toHaveLength(1);
-    expect(repository.saved[0]?.expectedRevision).toBeNull();
+    expect(repository.saved[0]).toMatchObject({
+      expectedRevision: null,
+      links: [{ sourceBlockId: 'block-1', targetDocumentId, targetBlockId: 'target-block' }],
+      searchBlocks: [{ blockId: 'block-1', text: 'See Architecture' }],
+    });
+    expect(repository.saved[0]?.document.snapshot()).toEqual(created);
   });
 
   it('reports a missing document only within the actor workspace', async () => {
-    const service = new DocumentService(new InMemoryDocumentRepository());
+    const service = createService();
 
     await expect(service.get(actor, 'missing' as never)).rejects.toThrow(DocumentNotFoundError);
   });
 
   it('saves the updated aggregate using the requested base revision', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     await service.create(actor, {
       id: 'doc-1' as never,
       title: 'First page',
@@ -81,18 +116,22 @@ describe('DocumentService', () => {
 
     const updated = await service.update(actor, 'doc-1' as never, {
       baseRevision: 1,
-      content: createEmptyDocument('block-2'),
+      content: createLinkedContent('block-2'),
       now: new Date('2026-09-05T00:01:00Z'),
     });
 
-    expect(updated).toMatchObject({ revision: 2, content: createEmptyDocument('block-2') });
-    expect(repository.saved[1]).toMatchObject({ expectedRevision: 1 });
-    expect(repository.saved[1]?.document.snapshot()).toMatchObject({ revision: 2 });
+    expect(updated).toMatchObject({ revision: 2, content: createLinkedContent('block-2') });
+    expect(repository.saved[1]).toMatchObject({
+      expectedRevision: 1,
+      links: [{ sourceBlockId: 'block-2', targetDocumentId, targetBlockId: 'target-block' }],
+      searchBlocks: [{ blockId: 'block-2', text: 'See Architecture' }],
+    });
+    expect(repository.saved[1]?.document.snapshot()).toEqual(updated);
   });
 
   it('does not leak an update into the repository aggregate when save rejects its compare-and-set', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     await service.create(actor, {
       id: 'doc-1' as never,
       title: 'First page',
@@ -113,7 +152,7 @@ describe('DocumentService', () => {
 
   it('persists a title and content update as one revision', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     await service.create(actor, {
       id: 'doc-1' as never,
       title: 'First page',
@@ -138,7 +177,7 @@ describe('DocumentService', () => {
 
   it('creates a child below an existing parent', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     const parentId = 'parent' as never;
     const childId = 'child' as never;
     const now = new Date('2026-09-05T00:00:00Z');
@@ -161,7 +200,7 @@ describe('DocumentService', () => {
   });
 
   it('rejects creating a child below an unknown parent in the actor workspace', async () => {
-    const service = new DocumentService(new InMemoryDocumentRepository());
+    const service = createService();
 
     await expect(service.create(actor, {
       id: 'child' as never,
@@ -174,7 +213,7 @@ describe('DocumentService', () => {
 
   it('lists active pages in parent-before-child tree order', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     const parentId = 'parent' as never;
     const childId = 'child' as never;
     const now = new Date('2026-09-05T00:00:00Z');
@@ -194,24 +233,24 @@ describe('DocumentService', () => {
 
   it('orders sibling keys with native case-sensitive comparison', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
-    await repository.save(Document.create({
+    repository.seed(Document.create({
       id: 'upper' as never,
       workspaceId: actor.workspaceId,
       title: 'Uppercase key',
       content: createEmptyDocument('block-upper'),
       sortOrder: 'aZ',
       now,
-    }), null);
-    await repository.save(Document.create({
+    }));
+    repository.seed(Document.create({
       id: 'lower' as never,
       workspaceId: actor.workspaceId,
       title: 'Lowercase key',
       content: createEmptyDocument('block-lower'),
       sortOrder: 'aa',
       now,
-    }), null);
+    }));
 
     expect('aZ' < 'aa').toBe(true);
     expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['upper', 'lower']);
@@ -219,7 +258,7 @@ describe('DocumentService', () => {
 
   it('moves a page before a root sibling with an earlier fractional key', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     const parentId = 'parent' as never;
     const childId = 'child' as never;
     const now = new Date('2026-09-05T00:00:00Z');
@@ -227,7 +266,7 @@ describe('DocumentService', () => {
     await service.create(actor, {
       id: childId,
       title: 'Child',
-      content: createEmptyDocument('block-child'),
+      content: createLinkedContent('block-child'),
       parentId,
       now,
     });
@@ -242,10 +281,16 @@ describe('DocumentService', () => {
 
     expect(result.parentId).toBeNull();
     expect(result.sortOrder < tree[0]!.sortOrder).toBe(true);
+    expect(repository.saved.at(-1)).toMatchObject({
+      expectedRevision: 1,
+      links: [{ sourceBlockId: 'block-child', targetDocumentId, targetBlockId: 'target-block' }],
+      searchBlocks: [{ blockId: 'block-child', text: 'See Architecture' }],
+    });
+    expect(repository.saved.at(-1)?.document.snapshot()).toEqual(result);
   });
 
   it('rejects an unknown target parent in the actor workspace', async () => {
-    const service = new DocumentService(new InMemoryDocumentRepository());
+    const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
     await service.create(actor, { id: 'moving' as never, title: 'Moving', content: createEmptyDocument('block-moving'), now });
 
@@ -258,7 +303,7 @@ describe('DocumentService', () => {
   });
 
   it('rejects a before document outside the target sibling set', async () => {
-    const service = new DocumentService(new InMemoryDocumentRepository());
+    const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
     await service.create(actor, { id: 'parent' as never, title: 'Parent', content: createEmptyDocument('block-parent'), now });
     await service.create(actor, {
@@ -279,16 +324,16 @@ describe('DocumentService', () => {
 
   it('does not accept a target parent from another workspace', async () => {
     const repository = new InMemoryDocumentRepository();
-    const service = new DocumentService(repository);
+    const service = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
     await service.create(actor, { id: 'moving' as never, title: 'Moving', content: createEmptyDocument('block-moving'), now });
-    await repository.save(Document.create({
+    repository.seed(Document.create({
       id: 'other-workspace-parent' as never,
       workspaceId: 'ws-2' as never,
       title: 'Other workspace parent',
       content: createEmptyDocument('block-other'),
       now,
-    }), null);
+    }));
 
     await expect(service.move(actor, 'moving' as never, {
       baseRevision: 1,
@@ -299,7 +344,7 @@ describe('DocumentService', () => {
   });
 
   it('rejects a move beneath a descendant', async () => {
-    const service = new DocumentService(new InMemoryDocumentRepository());
+    const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
     await service.create(actor, { id: 'parent' as never, title: 'Parent', content: createEmptyDocument('block-parent'), now });
     await service.create(actor, {
@@ -319,7 +364,7 @@ describe('DocumentService', () => {
   });
 
   it('rejects a move from a stale base revision', async () => {
-    const service = new DocumentService(new InMemoryDocumentRepository());
+    const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
     await service.create(actor, { id: 'moving' as never, title: 'Moving', content: createEmptyDocument('block-moving'), now });
     await service.update(actor, 'moving' as never, {
