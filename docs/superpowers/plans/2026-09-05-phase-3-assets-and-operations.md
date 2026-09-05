@@ -51,7 +51,7 @@ Version policy: initial snapshot, a changed-content checkpoint at most once per 
 - Export `extractAssetReferences(document): readonly { assetId: string; blockId: string }[]` from `@dontskb/editor`.
 - Infrastructure reads `ASSET_STORAGE_PATH` (default `./data/assets`). Storage keys are server-generated, not derived from filenames.
 
-- [ ] **Step 1: Write focused RED tests** for upload/download, cross-workspace denial, invalid/oversize file, binary persistence, valid/invalid asset nodes, and transactional reference validation. Use real local files in `mkdtemp` for the storage adapter; fake repository/storage ports for service tests. Essential assertions:
+- [x] **Step 1: Write focused RED tests** for upload/download, cross-workspace denial, invalid/oversize file, binary persistence, valid/invalid asset nodes, and transactional reference validation. Use real local files in `mkdtemp` for the storage adapter; fake repository/storage ports for service tests. Essential assertions:
 
 ```ts
 expect(extractAssetReferences(document)).toEqual([{ assetId, blockId }]);
@@ -65,8 +65,8 @@ expect(foreignDownload.status).toBe(404);
 expect(after.revision).toBe(before.revision);
 ```
 
-- [ ] **Step 2: Run the new test files and record expected failures.** Commands: `pnpm --filter @dontskb/editor exec vitest run src/asset-references.test.ts` and `pnpm --filter @dontskb/api exec vitest run src/modules/assets`.
-- [ ] **Step 3: Implement storage/domain/application/HTTP and editor schema.** Store SHA-256 and immutable metadata after binary write succeeds. Enforce the same size bound at HTTP ingestion and in the service; do not buffer unbounded bodies. Return RFC 9457 errors with stable asset error codes. Persist assets and reference rows in PostgreSQL; validate workspace membership of every reference inside the same transaction as document CAS/projections. Use an optional empty reference list at adapter boundaries only for existing callers; production document writes must always extract references.
+- [x] **Step 2: Run the new test files and record expected failures.** Commands: `pnpm --filter @dontskb/editor exec vitest run src/asset-references.test.ts` and `pnpm --filter @dontskb/api exec vitest run src/modules/assets`.
+- [x] **Step 3: Implement storage/domain/application/HTTP and editor schema.** Store SHA-256 and immutable metadata after binary write succeeds. Enforce the same size bound at HTTP ingestion and in the service; do not buffer unbounded bodies. Return RFC 9457 errors with stable asset error codes. Persist assets and reference rows in PostgreSQL; validate workspace membership of every reference inside the same transaction as document CAS/projections. Use an optional empty reference list at adapter boundaries only for existing callers; production document writes must always extract references.
 
 ```ts
 export interface AssetStorage {
@@ -79,8 +79,8 @@ export type AssetReference = { assetId: string; blockId: string };
 // replace rows keyed by (documentId, blockId, assetId), retaining binary files.
 ```
 
-- [ ] **Step 4: Run GREEN tests, migration against a fresh disposable PostgreSQL database, affected editor/API suites and typecheck; generate OpenAPI and verify public response shapes.** Existing Phase 2 adapters/tests must still work with migrations applied. Extend integration fixture setup when it creates isolated minimal schemas.
-- [ ] **Step 5: Self-review and locally commit only this task.** `git commit -m "feat(assets): add authenticated storage and document references"`.
+- [x] **Step 4: Run GREEN tests, migration against a fresh disposable PostgreSQL database, affected editor/API suites and typecheck; generate OpenAPI and verify public response shapes.** Existing Phase 2 adapters/tests must still work with migrations applied. Extend integration fixture setup when it creates isolated minimal schemas.
+- [x] **Step 5: Self-review and locally commit only this task.** `git commit -m "feat(assets): add authenticated storage and document references"`.
 
 ## Task 2: Image and attachment editing experience
 
@@ -97,7 +97,7 @@ export type AssetReference = { assetId: string; blockId: string };
 - Exposes `AssetApi.upload(file: File, signal?: AbortSignal): Promise<AssetMetadata>`; `AssetMetadata` is a generated DTO alias, not a hand-copied server contract.
 - Upload callbacks accept an injected AssetApi for tests; production defaults use the same-origin authenticated API client.
 
-- [ ] **Step 1: Write RED interaction tests.** Select an image through slash command, paste/drop an image, type while upload is pending, resolve upload and verify insertion remains at the mapped placeholder position with current selection intact. Reject upload, retry, and remove the placeholder before completion. Ensure no pending upload state is serialized into saved content.
+- [x] **Step 1: Write RED interaction tests.** Select an image through slash command, paste/drop an image, type while upload is pending, resolve upload and verify insertion remains at the mapped placeholder position with current selection intact. Reject upload, retry, and remove the placeholder before completion. Ensure no pending upload state is serialized into saved content.
 
 ```ts
 expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
@@ -107,8 +107,8 @@ expect(JSON.stringify(savedDocument)).not.toContain('blob:');
 expect(screen.getByRole('button', { name: '重试上传' })).toBeEnabled();
 ```
 
-- [ ] **Step 2: Run the new Web tests to demonstrate RED.** `pnpm --filter @dontskb/web exec vitest run src/features/assets src/features/editor/asset-upload-extension.test.ts`.
-- [ ] **Step 3: Implement upload previews as transient editor decorations/node views backed by upload controller state, mapping positions through transactions.** Keep preview object URLs out of canonical nodes and revoke when no longer needed. Failed uploads offer retry/remove and retain the File for retry while the page remains open. Warn before navigation with unfinished uploads (do not promise crash recovery for file bytes). On success insert the canonical block, keeping undo/redo logical. Add image/attachment slash entries with Chinese aliases and keyboard access. Images render from authenticated content endpoints with editable alt/caption and a readable maximum width; attachments show filename/size and a download action. Do not expose disk paths or fetch arbitrary external URLs.
+- [x] **Step 2: Run the new Web tests to demonstrate RED.** `pnpm --filter @dontskb/web exec vitest run src/features/assets src/features/editor/asset-upload-extension.test.ts`.
+- [x] **Step 3: Implement upload previews as transient editor decorations/node views backed by upload controller state, mapping positions through transactions.** Keep preview object URLs out of canonical nodes and revoke when no longer needed. Failed uploads offer retry/remove and retain the File for retry while the page remains open. Warn before navigation with unfinished uploads (do not promise crash recovery for file bytes). On success insert the canonical block, keeping undo/redo logical. Add image/attachment slash entries with Chinese aliases and keyboard access. Images render from authenticated content endpoints with editable alt/caption and a readable maximum width; attachments show filename/size and a download action. Do not expose disk paths or fetch arbitrary external URLs.
 
 ```ts
 // The successful canonical node has only stable metadata.
@@ -118,9 +118,9 @@ const node = { type: image ? 'assetImage' : 'attachment', attrs: {
 } };
 ```
 
-- [ ] **Step 4: Run focused GREEN tests, Web package tests/typecheck, and the real-stack asset E2E in a disposable workspace.** E2E creates a page, uploads an actual PNG and text attachment, edits while upload is pending, waits for saved state, reloads, verifies image dimensions and downloads identical attachment bytes. Root owns shared app/database restarts. Check desktop and 375 px layouts without horizontal overflow.
-- [ ] Include a long-title 375 px regression: save label stays on one line, header actions remain reachable, and the editable title can show its full text without horizontal scrolling. Inspect the screenshot rather than relying only on document scrollWidth.
-- [ ] **Step 5: Self-review and locally commit.** `git commit -m "feat(web): add inline image and attachment uploads"`.
+- [x] **Step 4: Run focused GREEN tests, Web package tests/typecheck, and the real-stack asset E2E in a disposable workspace.** E2E creates a page, uploads an actual PNG and text attachment, edits while upload is pending, waits for saved state, reloads, verifies image dimensions and downloads identical attachment bytes. Root owns shared app/database restarts. Check desktop and 375 px layouts without horizontal overflow.
+- [x] Include a long-title 375 px regression: save label stays on one line, header actions remain reachable, and the editable title can show its full text without horizontal scrolling. Inspect the screenshot rather than relying only on document scrollWidth.
+- [x] **Step 5: Self-review and locally commit.** `git commit -m "feat(web): add inline image and attachment uploads"`.
 
 ## Task 3: Version checkpoints and safe restore
 
@@ -153,6 +153,7 @@ expect(conflict.status).toBe(409);
 
 - [ ] **Step 2: Run version tests to record RED.** Use existing API/Web Vitest configurations; integration suite gets its own disposable schema/database.
 - [ ] **Step 3: Implement checkpoints in document-write transactions and explicit version commands.** Snapshot title/content/schema only when changed according to the above policy; no version pruning. Restore must verify selected version belongs to current document/workspace, atomically record current content, CAS-update through domain behavior, and regenerate all projections. Add a quiet history tab with timestamp/summary list, read-only selected version preview, explicit confirmation to restore, and visible conflict/error feedback. Flush pending edits before checkpoint/restore; on flush failure/conflict do not proceed. Refresh controller and query cache from the returned document rather than silently overwriting unsaved local input.
+- If the current editor has unfinished uploads, disable restore with an explanation to finish or remove them first. Do not silently dispose transient file bytes while hydrating a historical snapshot. Cover this Task2/Task3 boundary with a focused UI test.
 
 ```ts
 // UI boundary, using the existing save controller lifecycle:
