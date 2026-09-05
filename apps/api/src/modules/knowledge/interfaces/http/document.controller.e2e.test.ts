@@ -1,4 +1,4 @@
-import { createEmptyDocument } from '@dontskb/editor';
+import { createEmptyDocument, parseEditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -142,5 +142,55 @@ describe('DocumentController', () => {
       .expect(400)
       .expect('content-type', /application\/problem\+json/)
       .expect(({ body }) => expect(body.code).toBe('INVALID_REQUEST'));
+  });
+
+  it('rejects canonical JSON that the actual editor schema cannot load', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'First page' })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/documents/${created.body.id}`)
+      .send({
+        baseRevision: 1,
+        content: {
+          type: 'doc',
+          content: [{
+            type: 'bulletList',
+            attrs: { blockId: 'bullet-list-1' },
+            content: [{ type: 'paragraph', attrs: { blockId: 'paragraph-1' } }],
+          }],
+        },
+      })
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body.code).toBe('INVALID_REQUEST'));
+  });
+
+  it('round-trips API-accepted canonical JSON through the actual editor schema', async () => {
+    const content = {
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        attrs: { blockId: 'bullet-list-1' },
+        content: [{
+          type: 'listItem',
+          attrs: { blockId: 'list-item-1' },
+          content: [{
+            type: 'paragraph',
+            attrs: { blockId: 'paragraph-1' },
+            content: [{ type: 'text', text: 'Nested', marks: [{ type: 'bold' }] }],
+          }],
+        }],
+      }],
+    };
+
+    const response = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Nested page', content })
+      .expect(201);
+
+    expect(parseEditorDocument(response.body.content)).toEqual(content);
   });
 });

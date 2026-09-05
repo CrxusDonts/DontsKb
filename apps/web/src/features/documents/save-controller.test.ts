@@ -230,6 +230,63 @@ describe('SaveController', () => {
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
 
+  it('keeps composing edits durable but does not save until the latest edit is resumed', async () => {
+    const api = new RecordingDocumentApi({ revision: 3 });
+    const drafts = new MemoryDraftStore();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
+
+    controller.pause();
+    await editAndPersist(controller, documentA);
+    await vi.advanceTimersByTimeAsync(400);
+    await editAndPersist(controller, documentB);
+    await vi.advanceTimersByTimeAsync(1_600);
+
+    expect(api.updates).toHaveLength(0);
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentB, baseRevision: 3 });
+
+    controller.resume();
+    await vi.advanceTimersByTimeAsync(799);
+    expect(api.updates).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 3, content: documentB }]);
+    expect(controller.state()).toEqual({ status: 'saved', revision: 4 });
+    expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('does not drain a composing edit when an older in-flight save completes', async () => {
+    const api = new DeferredDocumentApi();
+    const drafts = new MemoryDraftStore();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
+    await editAndPersist(controller, documentA);
+
+    const flushed = controller.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 3, content: documentA }]);
+
+    controller.pause();
+    await editAndPersist(controller, documentB);
+    api.responses[0]?.resolve({ revision: 4 });
+    await flushed;
+    await vi.advanceTimersByTimeAsync(1_600);
+
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 3, content: documentA }]);
+    expect(controller.state()).toEqual({ status: 'dirty', revision: 4 });
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentB, baseRevision: 4 });
+
+    controller.resume();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(api.updates).toEqual([
+      { documentId: 'doc-1', baseRevision: 3, content: documentA },
+      { documentId: 'doc-1', baseRevision: 4, content: documentB },
+    ]);
+    api.responses[1]?.resolve({ revision: 5 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(controller.state()).toEqual({ status: 'saved', revision: 5 });
+    expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
   it('continues with a durable edit that replaces the draft while its predecessor is rebasing', async () => {
     const api = new DeferredDocumentApi();
     const drafts = new PausingRebaseDraftStore();

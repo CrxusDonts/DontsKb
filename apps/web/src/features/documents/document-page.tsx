@@ -156,6 +156,14 @@ function LoadedDocumentPage({
     void controller.edit(nextContent, title);
   };
 
+  const updateCompositionState = (isComposing: boolean) => {
+    if (isComposing) {
+      controller.pause();
+    } else {
+      controller.resume();
+    }
+  };
+
   const rename = (nextTitle: string) => {
     setTitle(nextTitle);
     void controller.edit(content, nextTitle);
@@ -244,7 +252,12 @@ function LoadedDocumentPage({
   } else {
     editor = (
       <>
-        <DocumentEditor content={content} onChange={edit} editable={revisionConflictDraft === null} />
+        <DocumentEditor
+          content={content}
+          onChange={edit}
+          editable={revisionConflictDraft === null}
+          onCompositionChange={updateCompositionState}
+        />
         {saveState.status !== 'storage-error' ? null : (
           <div className="document-local-error" role="alert">
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>

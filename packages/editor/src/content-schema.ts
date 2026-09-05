@@ -1,4 +1,7 @@
+import { getSchema } from '@tiptap/core';
 import { z } from 'zod';
+
+import { createEditorExtensions } from './tiptap/create-editor-extensions';
 
 export type EditorBlock = {
   type: string;
@@ -22,15 +25,11 @@ const NODE_TYPES = new Set([
   'blockquote',
   'codeBlock',
   'horizontalRule',
-  'image',
-  'attachment',
-  'callout',
-  'internalLink',
   'text',
   'hardBreak',
 ]);
 
-const MARK_TYPES = new Set(['bold', 'italic', 'strike', 'code', 'link', 'highlight']);
+const MARK_TYPES = new Set(['bold', 'italic', 'strike', 'code', 'link']);
 
 const ADDRESSABLE_NODE_TYPES = new Set([
   'paragraph',
@@ -43,10 +42,9 @@ const ADDRESSABLE_NODE_TYPES = new Set([
   'blockquote',
   'codeBlock',
   'horizontalRule',
-  'image',
-  'attachment',
-  'callout',
 ]);
+
+const editorSchema = getSchema(createEditorExtensions());
 
 const attributesSchema = z.record(z.string(), z.unknown());
 
@@ -125,6 +123,11 @@ export function parseEditorDocument(value: unknown): EditorDocument {
 
   validateNodeTypes(document, 'document');
   validateAddressableBlocks(document);
+  try {
+    editorSchema.nodeFromJSON(document).check();
+  } catch (error) {
+    throw validationError(error instanceof Error ? error.message : 'content does not match the editor schema');
+  }
   return document;
 }
 

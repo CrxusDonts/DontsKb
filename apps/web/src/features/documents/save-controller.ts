@@ -63,6 +63,7 @@ export class SaveController {
   private writeTail = Promise.resolve();
   private saveLoop: Promise<void> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private paused = false;
 
   constructor({ documentId, revision, api, drafts, delayMs = 800, onSaved }: SaveControllerOptions) {
     this.documentId = documentId;
@@ -86,6 +87,25 @@ export class SaveController {
     return () => this.listeners.delete(listener);
   }
 
+  pause(): void {
+    this.paused = true;
+    this.clearTimer();
+  }
+
+  resume(): void {
+    if (!this.paused) {
+      return;
+    }
+    this.paused = false;
+    if (
+      this.pendingEdit?.draftProtected === true
+      && this.saveLoop === undefined
+      && this.currentState.status !== 'conflict'
+    ) {
+      this.scheduleSave();
+    }
+  }
+
   async edit(content: EditorDocument, title?: string): Promise<void> {
     this.clearTimer();
     const edit: PendingEdit = {
@@ -107,6 +127,7 @@ export class SaveController {
       wasPersisted
       && this.pendingEdit === edit
       && this.saveLoop === undefined
+      && !this.paused
       && this.currentState.status !== 'conflict'
     ) {
       this.scheduleSave();
@@ -124,7 +145,7 @@ export class SaveController {
       return;
     }
     this.updateState('dirty');
-    if (this.saveLoop === undefined) {
+    if (this.saveLoop === undefined && !this.paused) {
       this.scheduleSave();
     }
   }
@@ -136,6 +157,9 @@ export class SaveController {
     }
     if (this.saveLoop !== undefined) {
       await this.saveLoop;
+      return;
+    }
+    if (this.paused) {
       return;
     }
     if (this.pendingEdit === undefined) {
@@ -175,12 +199,18 @@ export class SaveController {
 
   private async drainPendingEdits(): Promise<void> {
     while (this.pendingEdit !== undefined) {
+      if (this.paused) {
+        return;
+      }
       const edit = this.pendingEdit;
       if (!await edit.persisted) {
         return;
       }
       if (this.pendingEdit !== edit) {
         continue;
+      }
+      if (this.paused) {
+        return;
       }
 
       this.updateState('saving');
@@ -247,6 +277,9 @@ export class SaveController {
 
   private scheduleSave(): void {
     this.clearTimer();
+    if (this.paused) {
+      return;
+    }
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.flush();

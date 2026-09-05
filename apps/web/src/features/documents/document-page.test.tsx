@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { EditorDocument } from '@dontskb/editor';
-import { afterEach, describe, expect, it } from 'vitest';
+import { extractPlainText, type EditorDocument } from '@dontskb/editor';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentPage } from './document-page';
-import { DraftStore, type DocumentDraft } from './draft-store';
+import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
 import type { CreateDocumentInput, DocumentApi, DocumentSnapshot } from './use-document';
 
@@ -92,6 +92,35 @@ class FailingDraftStore extends DraftStore {
   }
 }
 
+class RecordingDraftRepository implements DraftRepository {
+  private readonly drafts = new Map<string, DocumentDraft>();
+
+  async get(documentId: string): Promise<DocumentDraft | undefined> {
+    return this.drafts.get(documentId);
+  }
+
+  async put(draft: DocumentDraft): Promise<void> {
+    this.drafts.set(draft.documentId, draft);
+  }
+
+  async delete(documentId: string, draftRevision: string): Promise<boolean> {
+    const current = this.drafts.get(documentId);
+    if (current?.draftRevision !== draftRevision) {
+      return false;
+    }
+    return this.drafts.delete(documentId);
+  }
+
+  async rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
+    const current = this.drafts.get(documentId);
+    if (current?.draftRevision !== draftRevision) {
+      return false;
+    }
+    this.drafts.set(documentId, { ...current, baseRevision });
+    return true;
+  }
+}
+
 function createFailingDraftStore() {
   return new FailingDraftStore(`dontskb-page-test-${crypto.randomUUID()}`);
 }
@@ -100,10 +129,12 @@ function renderPage({
   api,
   drafts,
   onOpenDocument,
+  saveDelayMs = 0,
 }: {
   api: DocumentApi;
-  drafts: DraftStore;
+  drafts: DraftRepository;
   onOpenDocument?: (documentId: string) => void;
+  saveDelayMs?: number;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
@@ -112,7 +143,7 @@ function renderPage({
         documentId="doc-1"
         api={api}
         drafts={drafts}
-        saveDelayMs={0}
+        saveDelayMs={saveDelayMs}
         onOpenDocument={onOpenDocument}
       />
     </QueryClientProvider>,
@@ -149,8 +180,15 @@ function placeCursorAtEnd(editor: HTMLElement) {
   fireEvent(document, new Event('selectionchange'));
 }
 
+async function advanceTimersByTime(milliseconds: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+}
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 describe('DocumentPage', () => {
@@ -234,6 +272,45 @@ describe('DocumentPage', () => {
       content: api.updates.at(-1)?.content,
       revision: 4,
     });
+  });
+
+  it('persists an IME draft but waits until composition ends before saving final content once', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    renderPage({ api, drafts, saveDelayMs: 800 });
+    await waitForEditorText('Server content');
+    vi.useFakeTimers();
+
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const paragraph = editor.querySelector('p');
+    if (paragraph === null) {
+      throw new Error('Expected an editable paragraph');
+    }
+    fireEvent.compositionStart(editor);
+    paragraph.textContent = 'Server content 中文完成';
+    fireEvent.input(editor, {
+      data: '中文完成',
+      inputType: 'insertCompositionText',
+      isComposing: true,
+    });
+    placeCursorAtEnd(editor);
+    await advanceTimersByTime(0);
+
+    const composingDraft = await drafts.get('doc-1');
+    expect(composingDraft).toBeDefined();
+    expect(extractPlainText(composingDraft!.content)).toBe('Server content 中文完成');
+
+    await advanceTimersByTime(1_600);
+    expect(api.updates).toHaveLength(0);
+
+    fireEvent.compositionEnd(editor, { data: '中文完成' });
+    await advanceTimersByTime(799);
+    expect(api.updates).toHaveLength(0);
+    await advanceTimersByTime(1);
+
+    expect(api.updates).toHaveLength(1);
+    expect(extractPlainText(api.updates[0]!.content)).toBe('Server content 中文完成');
+    expect(await drafts.get('doc-1')).toBeUndefined();
   });
 
   it('keeps a conflict draft when dismissed and can preserve it as a new document', async () => {
