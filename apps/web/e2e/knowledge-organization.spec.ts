@@ -278,7 +278,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
 
   const documentA = await createPage(page, titleA, null);
   await savedDocument(page, documentA, titleA);
-  const documentB = await createPage(page, titleB, null);
+  const documentB = await createPage(page, titleB, documentA);
   await savedDocument(page, documentB, titleB);
   const editor = page.getByRole('textbox', { name: 'Document editor', exact: true });
   const savedB = savedDocument(page, documentB, bodyB);
@@ -288,6 +288,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
 
   await page.evaluate(() => window.history.back());
   await expect(page).toHaveURL(`/documents/${documentA}`);
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleA);
   const versionB = await latestVersionSnapshot(page, documentB);
   expect(JSON.stringify(versionB.content)).toContain(bodyB);
 
@@ -297,6 +298,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await savedC;
   await page.evaluate(() => window.history.forward());
   await expect(page).toHaveURL(`/documents/${documentB}`);
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleB);
   const versionC = await latestVersionSnapshot(page, documentA);
   expect(JSON.stringify(versionC.content)).toContain(bodyC);
 

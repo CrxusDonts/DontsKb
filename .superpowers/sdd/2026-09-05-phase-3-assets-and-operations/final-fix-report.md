@@ -75,4 +75,14 @@
 
 ## Limitations
 
-- The new repository Playwright test was not run separately by this implementer because the root task owns the shared browser runtime. Root is responsible for the final full repository browser suite after this commit; the deterministic cross-engine probes covering the changed behaviors passed as recorded above.
+- Root is responsible for the final full repository browser suite after the follow-up commit; the deterministic cross-engine probes and the corrected scoped Chromium traversal test passed as recorded here.
+
+## Follow-up: repository traversal fixture correction
+
+- Root's first full Chromium run exposed a test-fixture mistake in the new traversal spec: using the document-level create action while A is current intentionally creates B as A's child, but the test expected `parentId: null`.
+- Corrected B's explicit expected parent to A and added condition-based waits for A's and B's unique title textboxes after Back/Forward. URL changes alone are insufficient because the capture-phase inverse restoration and resumed traversal legitimately make the URL transient before the target document finishes loading.
+- No product, authentication, throttling or runtime code changed in this follow-up.
+- RED evidence: root's Chromium suite failed the new spec at `expect(document.parentId).toBe(null)`, receiving A's document ID while the UI correctly showed B nested beneath A.
+- GREEN command: `PATH=/Users/donts/.nvm/versions/node/v22.23.1/bin:$PATH E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts --config=/private/tmp/dontskb-chromium.config.mjs --grep "checkpoints autosaved pages"`.
+  - Result: Chromium 1/1 passed in 6.8 seconds; the test itself completed in 6.5 seconds.
+  - The first sandboxed launch was denied by macOS Mach-port permissions before the test started; the identical approved browser launch outside that restriction produced the passing result above.
