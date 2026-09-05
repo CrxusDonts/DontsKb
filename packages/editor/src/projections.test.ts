@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+
+import type { EditorDocument } from './content-schema';
+import { extractInternalDocumentLinks, extractSearchBlocks } from './projections';
+
+const targetDocumentId = '00000000-0000-4000-8000-000000000002';
+
+const linkedDocument = {
+  type: 'doc',
+  content: [{
+    type: 'paragraph',
+    attrs: { blockId: 'source-block' },
+    content: [
+      { type: 'text', text: 'See ' },
+      { type: 'internalLink', attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture' } },
+      { type: 'internalLink', attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture duplicate' } },
+    ],
+  }],
+} satisfies EditorDocument;
+
+describe('editor document projections', () => {
+  it('deduplicates links by target document, source block, and target block', () => {
+    expect(extractInternalDocumentLinks(linkedDocument)).toEqual([{
+      targetDocumentId,
+      targetBlockId: null,
+      sourceBlockId: 'source-block',
+    }]);
+  });
+
+  it('assigns a nested list link to its nearest textblock', () => {
+    const nested = {
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        attrs: { blockId: 'list-block' },
+        content: [{
+          type: 'listItem',
+          attrs: { blockId: 'item-block' },
+          content: [{
+            type: 'paragraph',
+            attrs: { blockId: 'nested-paragraph' },
+            content: [{ type: 'internalLink', attrs: { targetDocumentId, targetBlockId: 'target-block', label: 'Architecture' } }],
+          }],
+        }],
+      }],
+    } satisfies EditorDocument;
+
+    expect(extractInternalDocumentLinks(nested)).toEqual([{
+      targetDocumentId,
+      targetBlockId: 'target-block',
+      sourceBlockId: 'nested-paragraph',
+    }]);
+  });
+
+  it('preserves identity for text-bearing addressable textblocks and includes internal-link labels', () => {
+    expect(extractSearchBlocks(linkedDocument)).toEqual([{
+      blockId: 'source-block',
+      text: 'See ArchitectureArchitecture duplicate',
+    }]);
+  });
+
+  it('does not duplicate list-container snippets or emit empty textblocks', () => {
+    const document = {
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        attrs: { blockId: 'list-block' },
+        content: [{
+          type: 'listItem',
+          attrs: { blockId: 'item-block' },
+          content: [{
+            type: 'paragraph',
+            attrs: { blockId: 'paragraph-block' },
+            content: [{ type: 'text', text: 'Nested text' }],
+          }],
+        }],
+      }, {
+        type: 'heading',
+        attrs: { blockId: 'empty-heading', level: 2 },
+      }],
+    } satisfies EditorDocument;
+
+    expect(extractSearchBlocks(document)).toEqual([{
+      blockId: 'paragraph-block',
+      text: 'Nested text',
+    }]);
+  });
+});

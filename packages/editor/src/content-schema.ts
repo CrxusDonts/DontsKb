@@ -1,7 +1,9 @@
 import { getSchema } from '@tiptap/core';
 import { z } from 'zod';
 
+import { BLOCK_ID_NODE_TYPES } from './tiptap/block-id';
 import { createEditorExtensions } from './tiptap/create-editor-extensions';
+import { parseInternalLinkAttributes } from './tiptap/internal-link';
 
 export type EditorBlock = {
   type: string;
@@ -13,38 +15,8 @@ export type EditorBlock = {
 
 export type EditorDocument = EditorBlock & { type: 'doc' };
 
-const NODE_TYPES = new Set([
-  'doc',
-  'paragraph',
-  'heading',
-  'bulletList',
-  'orderedList',
-  'taskList',
-  'listItem',
-  'taskItem',
-  'blockquote',
-  'codeBlock',
-  'horizontalRule',
-  'text',
-  'hardBreak',
-]);
-
-const MARK_TYPES = new Set(['bold', 'italic', 'strike', 'code', 'link']);
-
-const ADDRESSABLE_NODE_TYPES = new Set([
-  'paragraph',
-  'heading',
-  'bulletList',
-  'orderedList',
-  'taskList',
-  'listItem',
-  'taskItem',
-  'blockquote',
-  'codeBlock',
-  'horizontalRule',
-]);
-
 const editorSchema = getSchema(createEditorExtensions());
+const addressableNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 
 const attributesSchema = z.record(z.string(), z.unknown());
 
@@ -66,13 +38,34 @@ function validationError(message: string): Error {
 }
 
 function validateNodeTypes(node: EditorBlock, path: string): void {
-  if (!NODE_TYPES.has(node.type)) {
+  const nodeType = editorSchema.nodes[node.type];
+  if (nodeType === undefined) {
     throw validationError(`unknown node type "${node.type}" at ${path}`);
   }
 
+  for (const attributeName of Object.keys(node.attrs ?? {})) {
+    if (!(attributeName in (nodeType.spec.attrs ?? {}))) {
+      throw validationError(`unknown attribute "${attributeName}" at ${path}`);
+    }
+  }
+
+  if (node.type === 'internalLink') {
+    try {
+      parseInternalLinkAttributes(node.attrs);
+    } catch (error) {
+      throw validationError(error instanceof Error ? error.message : `invalid attributes at ${path}`);
+    }
+  }
+
   for (const [index, mark] of (node.marks ?? []).entries()) {
-    if (!MARK_TYPES.has(mark.type)) {
+    const markType = editorSchema.marks[mark.type];
+    if (markType === undefined) {
       throw validationError(`unknown mark type "${mark.type}" at ${path}.marks[${index}]`);
+    }
+    for (const attributeName of Object.keys(mark.attrs ?? {})) {
+      if (!(attributeName in (markType.spec.attrs ?? {}))) {
+        throw validationError(`unknown mark attribute "${attributeName}" at ${path}.marks[${index}]`);
+      }
     }
   }
 
@@ -85,7 +78,7 @@ function validateAddressableBlocks(document: EditorDocument): void {
   const blockIds = new Set<string>();
 
   function visit(node: EditorBlock, path: string): void {
-    if (ADDRESSABLE_NODE_TYPES.has(node.type)) {
+    if (addressableNodeTypes.has(node.type)) {
       const blockId = node.attrs?.blockId;
       if (typeof blockId !== 'string' || blockId.trim().length === 0) {
         throw validationError(`addressable block at ${path} requires a non-empty blockId`);

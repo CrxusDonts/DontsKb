@@ -6,7 +6,7 @@
   "scripts": {
     "build": "pnpm build:types && pnpm bundle:server",
     "build:types": "tsc --build",
-    "bundle:server": "esbuild dist/main.js --bundle --platform=node --format=esm --target=node22 --external:@nestjs/* --external:better-auth --external:drizzle-orm --external:express --external:pg --external:reflect-metadata --external:rxjs --external:zod --alias:@dontskb/editor=../../packages/editor/src/content-schema.ts --alias:@dontskb/shared=../../packages/shared/src/index.ts --outfile=dist/server.mjs",
+    "bundle:server": "esbuild dist/main.js --bundle --platform=node --format=esm --target=node22 --external:@nestjs/* --external:better-auth --external:drizzle-orm --external:express --external:pg --external:reflect-metadata --external:rxjs --external:zod --alias:@dontskb/editor=../../packages/editor/src/index.ts --alias:@dontskb/shared=../../packages/shared/src/index.ts --outfile=dist/server.mjs",
     "check": "tsc --noEmit",
     "dev": "tsx watch --tsconfig tsconfig.json src/main.ts",
     "start": "node dist/server.mjs",

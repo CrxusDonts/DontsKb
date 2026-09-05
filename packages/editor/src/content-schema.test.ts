@@ -1,8 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 
-import { createEmptyDocument, extractPlainText, parseEditorDocument } from './content-schema';
+import { createEmptyDocument, extractPlainText, parseEditorDocument, type EditorDocument } from './content-schema';
 import { createEditorExtensions } from './tiptap/create-editor-extensions';
+
+const targetDocumentId = '00000000-0000-4000-8000-000000000002';
+
+const linkedDocument = {
+  type: 'doc',
+  content: [{
+    type: 'paragraph',
+    attrs: { blockId: 'source-block' },
+    content: [
+      { type: 'text', text: 'See ' },
+      {
+        type: 'internalLink',
+        attrs: {
+          targetDocumentId,
+          targetBlockId: null,
+          label: 'Architecture',
+        },
+      },
+    ],
+  }],
+} satisfies EditorDocument;
 
 const representativePhaseOneDocument = {
   type: 'doc',
@@ -102,6 +123,55 @@ describe('editor document contract', () => {
     expect(extractPlainText(document)).toBe('Roadmap\nBuild the editor');
   });
 
+  it('round-trips a canonical internal link through the actual editor schema', () => {
+    expect(parseEditorDocument(linkedDocument)).toEqual(linkedDocument);
+  });
+
+  it.each([
+    {
+      name: 'a missing target document id',
+      attrs: { targetBlockId: null, label: 'Architecture' },
+    },
+    {
+      name: 'an invalid target document id',
+      attrs: { targetDocumentId: 'not-a-uuid', targetBlockId: null, label: 'Architecture' },
+    },
+    {
+      name: 'a blank label',
+      attrs: { targetDocumentId, targetBlockId: null, label: '   ' },
+    },
+    {
+      name: 'an invalid target block id',
+      attrs: { targetDocumentId, targetBlockId: 42, label: 'Architecture' },
+    },
+    {
+      name: 'an unknown attribute',
+      attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture', unexpected: true },
+    },
+  ])('rejects an internal link with $name', ({ attrs }) => {
+    expect(() => parseEditorDocument({
+      ...linkedDocument,
+      content: [{
+        ...linkedDocument.content[0],
+        content: [{ type: 'internalLink', attrs }],
+      }],
+    })).toThrow(/Invalid editor document/);
+  });
+
+  it('rejects inline children on an internal-link atom', () => {
+    expect(() => parseEditorDocument({
+      ...linkedDocument,
+      content: [{
+        ...linkedDocument.content[0],
+        content: [{
+          type: 'internalLink',
+          attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture' },
+          content: [{ type: 'text', text: 'not allowed' }],
+        }],
+      }],
+    })).toThrow(/Invalid editor document/);
+  });
+
   it('rejects an addressable block without blockId', () => {
     expect(() => parseEditorDocument({ type: 'doc', content: [{ type: 'paragraph' }] })).toThrow();
   });
@@ -139,7 +209,7 @@ describe('editor document contract', () => {
     })).toThrow(/blockId/);
   });
 
-  it.each(['image', 'attachment', 'callout', 'internalLink'])(
+  it.each(['image', 'attachment', 'callout'])(
     'rejects the future %s node until an editor extension supports it',
     (type) => {
       expect(() => parseEditorDocument({

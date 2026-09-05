@@ -8,6 +8,7 @@ import StarterKit from '@tiptap/starter-kit';
 import type { Extensions } from '@tiptap/core';
 
 import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
+import { InternalLink } from './internal-link';
 
 interface EditorExtensionOptions {
   createId?: () => string;
@@ -31,6 +32,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     TaskList,
     TaskItem.configure({ nested: true }),
     CharacterCount,
+    InternalLink,
     UniqueID.configure({
       attributeName: 'blockId',
       types: [...BLOCK_ID_NODE_TYPES],
