@@ -277,6 +277,23 @@ describe('DocumentController', () => {
       .expect(({ body }) => expect(body.code).toBe('INVALID_REQUEST'));
   });
 
+  it.each([
+    { baseRevision: 1.5, targetParentId: null, beforeDocumentId: null },
+    { baseRevision: 1, targetParentId: null, beforeDocumentId: null, unexpected: true },
+  ])('rejects a move body outside the published integer and closed-object contract', async (body) => {
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Moving' })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/documents/${created.body.id}/move`)
+      .send(body)
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body: problem }) => expect(problem.code).toBe('INVALID_REQUEST'));
+  });
+
   it('returns problem details when a move would create a cycle', async () => {
     const parent = await request(app.getHttpServer())
       .post('/api/v1/documents')

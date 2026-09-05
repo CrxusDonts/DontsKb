@@ -1,5 +1,5 @@
 import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 
@@ -77,8 +77,14 @@ export class UpdateDocumentDto {
   content?: EditorDocument;
 }
 
+const closedMoveDocumentSchema = {
+  name: 'MoveDocumentDto',
+  additionalProperties: false,
+};
+
+@ApiSchema(closedMoveDocumentSchema)
 export class MoveDocumentDto {
-  @ApiProperty({ type: Number, example: 1, minimum: 1 })
+  @ApiProperty({ type: 'integer', example: 1, minimum: 1 })
   baseRevision!: number;
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
