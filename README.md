@@ -1,33 +1,33 @@
 # DontsKb
 
-DontsKb is a self-hosted, single-user knowledge workspace. It connects the editor to a persistent page tree, tags, internal links, backlinks, PostgreSQL search, authenticated assets, and recoverable document history. Canonical content is versioned Tiptap JSON; Web accesses it through the generated HTTP/OpenAPI client.
+DontsKb 是一个支持自托管的单用户知识工作区，将编辑器与持久化页面树、标签、内部链接、反向链接、PostgreSQL 搜索、需身份验证的资源访问，以及可恢复的文档历史整合在一起。内容以带版本的 Tiptap JSON 作为权威数据源，Web 端通过生成的 HTTP/OpenAPI 客户端访问。
 
-## Organize a knowledge workspace
+## 管理知识工作区
 
-- Create a root page with **Create new page** at `/`. Once a page is open, the same button creates a child of that page. Rename it in the title field and write in the editor; wait for **已保存** before checking a reload. Open pages from the left page tree, and use the caret beside a parent to fold its children.
-- Move a page with the six-dot handle at the right of its tree row. Drag onto another row to change order, and move horizontally to change nesting; drag left to lift a child to the root. An unsuccessful move restores the tree and shows an error.
-- Open **Page context → Properties** to add tags. Type a name and press Enter or comma, or choose a suggestion with the arrow keys and Enter. Remove a tag with its × button. Each page supports 20 tags of up to 64 characters; normalized duplicates are merged. Tags save separately from the editor; wait for **正在保存标签…** to disappear.
-- Type `[[` in the editor, continue typing an existing page title, and press Enter to insert the selected internal link. Arrow keys change the selection; Escape closes the menu. The closing `]]` is not needed. Click the link to open its target.
-- On the target page, open **Page context → Backlinks**. Select a source page to return to the block containing its reference.
-- Click **Search** or press Cmd/Ctrl+K to search titles, tags, or body text, including Chinese. Use arrow keys and Enter, or click a result; Escape closes the palette. A result with a source block opens that block, scrolls it into view, and briefly highlights it. A result without a source block opens the page. Search text lives in the URL as `q`; block destinations use `block`.
+- 在 `/` 点击 **Create new page（创建新页面）**，即可创建根页面。打开某个页面后，同一按钮会为当前页面创建子页面。在标题栏修改名称，并在编辑器中编写内容；等待出现 **已保存** 后，再刷新检查。通过左侧页面树打开页面，点击父页面旁的箭头可折叠其子页面。
+- 使用页面树行右侧的六点拖拽手柄移动页面。拖到其他行可调整顺序，水平移动可改变嵌套层级；向左拖动可将子页面提升为根页面。移动失败时，页面树会恢复原状并显示错误提示。
+- 打开 **Page context → Properties（页面上下文 → 属性）** 添加标签。输入名称后按 Enter 或逗号，也可以使用方向键选择建议项并按 Enter 确认。点击标签上的 × 按钮可移除标签。每个页面最多支持 20 个标签，每个标签最多 64 个字符；规范化后重复的标签会合并。标签与编辑器内容分别保存，请等待 **正在保存标签…** 提示消失。
+- 在编辑器中输入 `[[`，继续输入已有页面的标题，然后按 Enter 插入选中的内部链接。使用方向键切换选项，按 Escape 关闭菜单，无需输入结尾的 `]]`。点击链接即可打开目标页面。
+- 在目标页面打开 **Page context → Backlinks（页面上下文 → 反向链接）**。选择来源页面，即可返回包含该引用的内容块。
+- 点击 **Search（搜索）** 或按 Cmd/Ctrl+K，可搜索标题、标签或正文，支持中文。使用方向键和 Enter 选择结果，也可以直接点击；按 Escape 关闭搜索面板。若结果关联了来源内容块，会打开该内容块、滚动到对应位置并短暂高亮；否则会打开页面。搜索词通过 URL 中的 `q` 参数保存，内容块定位使用 `block` 参数。
 
-On narrower screens, **Expand page context** opens the right panel. Below 720 px, **Expand pages** also reveals the left panel; only one side panel is shown at a time.
+在较窄的屏幕上，点击 **Expand page context（展开页面上下文）** 可打开右侧面板。屏幕宽度小于 720 px 时，还可通过 **Expand pages（展开页面列表）** 显示左侧面板；同一时间只显示一个侧边面板。
 
-## Requirements
+## 环境要求
 
-- Node.js 22.22 or newer
+- Node.js 22.22 或更新版本
 - Corepack
-- PostgreSQL 17 for native local development, or Docker with Compose
+- 本机开发需安装 PostgreSQL 17，或使用支持 Compose 的 Docker
 
-## Install
+## 安装依赖
 
 ```bash
 corepack pnpm install
 ```
 
-## Local development
+## 本地开发
 
-The development override is intentional: it is the only Compose configuration that publishes PostgreSQL on host port `54329`.
+开发环境有意使用覆盖配置：只有这份 Compose 配置会将 PostgreSQL 暴露到宿主机的 `54329` 端口。
 
 ```bash
 docker compose -f compose.yaml -f compose.dev.yaml up -d postgres
@@ -36,13 +36,13 @@ DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb APP_ORIGIN=http://localhost:5173 BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026 corepack pnpm dev
 ```
 
-The normal bootstrap command prompts for the password interactively and does not echo it. Open `http://localhost:5173` after both development servers start. `APP_ORIGIN` must match that browser origin; Vite proxies `/api` to the local API on port 3000. Set `DATABASE_URL` for each database-backed command and API process.
+常规的用户初始化命令会交互式提示输入密码，且不会回显。两个开发服务都启动后，打开 `http://localhost:5173`。`APP_ORIGIN` 必须与浏览器访问地址的源一致；Vite 会将 `/api` 代理到本机 3000 端口的 API。每个需要访问数据库的命令和 API 进程都必须设置 `DATABASE_URL`。
 
-Migrations `0000`–`0005` are additive and include the page tree, links, tags, and search projection. Migration `0005` enables `pg_trgm`, so the database role must be allowed to create that extension. It backfills existing text for page-level search; existing pages gain exact block destinations on their next editor save. Re-running the migration command applies only pending migrations. Do not reset a data volume to apply an upgrade.
+迁移 `0000`–`0005` 均为增量迁移，涵盖页面树、链接、标签和搜索投影。迁移 `0005` 会启用 `pg_trgm`，因此数据库角色必须有权创建该扩展。它会为已有文本回填页面级搜索数据；已有页面在编辑器下次保存后，才会获得精确的内容块定位信息。重复运行迁移命令只会执行尚未应用的迁移。升级时不要重置数据卷。
 
-### Native PostgreSQL alternative
+### 使用本机 PostgreSQL
 
-An existing native PostgreSQL 17 installation also works. Create a dedicated empty database, then set its connection URL and the browser origin in the shell used for the API:
+也可以使用本机已安装的 PostgreSQL 17。创建一个专用空数据库，然后在启动 API 的 shell 中设置数据库连接 URL 和浏览器访问源：
 
 ```bash
 export DATABASE_URL=postgres://dontskb:dontskb@127.0.0.1:5432/dontskb
@@ -53,9 +53,9 @@ corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 corepack pnpm dev
 ```
 
-For acceptance, use a separate disposable database and the test-only bootstrap described below. Run `test:integration` against that database; run the browser specs with `E2E_BASE_URL=http://localhost:5173` when using the native API and Vite entry. Native acceptance verifies the application and PostgreSQL, while Compose startup and Caddy still require their own deployment smoke check.
+验收时，请使用独立的一次性数据库，以及下文介绍的测试专用用户初始化方式。针对该数据库运行 `test:integration`；使用本机 API 和 Vite 入口运行浏览器测试时，设置 `E2E_BASE_URL=http://localhost:5173`。本机验收验证的是应用和 PostgreSQL，Compose 启动与 Caddy 仍需单独进行部署冒烟检查。
 
-## Checks and tests
+## 检查与测试
 
 ```bash
 corepack pnpm check
@@ -63,7 +63,7 @@ corepack pnpm test
 corepack pnpm build
 ```
 
-For the release gate, force all tasks to execute without cache:
+发布前检查时，强制执行所有任务，不使用缓存：
 
 ```bash
 CI=true TURBO_FORCE=true corepack pnpm exec turbo run check --force
@@ -71,7 +71,7 @@ CI=true TURBO_FORCE=true corepack pnpm exec turbo run test --force
 CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
 ```
 
-Run PostgreSQL integration tests on an empty disposable database. The six suites cover repository/tree behavior, legacy tree migration, concurrent tree writes, atomic writes/backlinks, tags, and search; they insert fixtures and must not target a daily-use database. For example, start a separate PostgreSQL 17 instance on an unused port:
+请在空的一次性数据库上运行 PostgreSQL 集成测试。六组测试分别覆盖数据仓储与页面树行为、旧版页面树迁移、页面树并发写入、原子写入与反向链接、标签，以及搜索。测试会插入测试数据，因此不得使用日常数据库。例如，可在未占用的端口上启动独立的 PostgreSQL 17 实例：
 
 ```bash
 validation_db="dontskb-validation-$(date +%Y%m%d%H%M%S)"
@@ -81,11 +81,11 @@ DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --filter @dontskb/api test:integration
 ```
 
-Wait for `pg_isready` to report accepting connections before migrating. This instance stores only disposable test data in memory and loses it when stopped; existing Compose volumes are unaffected.
+等待 `pg_isready` 报告数据库已接受连接后，再执行迁移。该实例仅在内存中存储一次性测试数据，停止后数据即丢失，不会影响现有的 Compose 数据卷。
 
-## Production-shaped local stack
+## 接近生产环境的本地部署
 
-The default stack publishes only Caddy on `http://localhost:8080`; PostgreSQL, migrations, API, and Web stay on the internal Compose network. Caddy serves the same-origin Web, `/api/*`, and `/health/*` entry, so Better Auth cookies and API requests use the browser's origin. Compose waits for PostgreSQL health and successful migrations before starting the API. This local HTTP stack explicitly uses development cookie behavior; the separate production topology remains HTTPS-only with Secure cookies.
+默认部署仅通过 Caddy 在 `http://localhost:8080` 提供对外访问；PostgreSQL、迁移服务、API 和 Web 均位于 Compose 内部网络。Caddy 提供同源的 Web、`/api/*` 和 `/health/*` 入口，因此 Better Auth Cookie 和 API 请求使用与浏览器访问地址相同的源。Compose 会等待 PostgreSQL 健康检查通过且迁移成功后，再启动 API。本地 HTTP 部署明确使用开发环境的 Cookie 行为；独立的生产部署仍然仅支持 HTTPS，并使用带 Secure 属性的 Cookie。
 
 ```bash
 docker compose up -d --build
@@ -93,11 +93,11 @@ bash scripts/smoke.sh
 docker compose run --rm migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 ```
 
-The Compose secret is deliberately local-only. Replace it before adapting this configuration for a shared or internet-facing environment.
+Compose 中的密钥仅供本地使用。将此配置用于共享环境或面向互联网的环境前，请先替换密钥。
 
-## Real-stack browser acceptance
+## 真实服务环境下的浏览器验收
 
-Use a fresh disposable Compose project for browser acceptance, with port 8080 available. Both specs create fixed-name pages and deliberately reject ambiguous duplicates; use a new project name for another complete run. Playwright does not start the services. The test-only password below is for this isolated local owner.
+浏览器验收需使用全新的一次性 Compose 项目，并确保 8080 端口可用。两份测试都会创建固定名称的页面，并有意拒绝存在歧义的重名页面；每次重新完整运行时，请使用新的项目名称。Playwright 不会启动服务。下方的测试专用密码仅用于此隔离环境中的本地所有者账号。
 
 ```bash
 acceptance_project="dontskb-acceptance-$(date +%Y%m%d%H%M%S)"
@@ -107,23 +107,23 @@ docker compose -p "$acceptance_project" run --rm -e NODE_ENV=test -e E2E_PASSWOR
 E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web test:e2e
 ```
 
-The environment-backed password path requires `NODE_ENV=test`; normal setup uses the interactive command. Bootstrap is idempotent for the same email and workspace, but does not change an existing password. It refuses a different owner after initialization. When using an existing test owner, supply its original password.
+通过环境变量传入密码时，必须设置 `NODE_ENV=test`；常规初始化应使用交互式命令。对于相同的邮箱和工作区，用户初始化操作是幂等的，但不会修改已有密码。初始化完成后，该命令会拒绝设置其他所有者。使用已有测试所有者账号时，请提供其原始密码。
 
-The editor spec covers code-block editing, saved-content reload, page-tree reopening, and non-overlapping responsive controls. The knowledge-organization spec uses real Better Auth login and UI-only page creation, nesting, pointer drag, tags, `[[` insertion, backlinks, and title/tag/Chinese-body search. It checks persisted block IDs, HTTP save/move success, tree indentation/order after reload, and block scrolling/highlighting, plus tablet/mobile controls. No business data is seeded through APIs.
+编辑器测试覆盖代码块编辑、已保存内容的重新加载、从页面树重新打开页面，以及响应式控件互不重叠。知识组织测试使用真实的 Better Auth 登录，并完全通过界面完成页面创建、嵌套、指针拖拽、标签管理、`[[` 链接插入、反向链接，以及标题、标签和中文正文搜索。它会检查内容块 ID 的持久化、HTTP 保存与移动请求成功、重新加载后的页面树缩进与顺序、内容块滚动与高亮，以及平板和手机端控件。测试不会通过 API 预置业务数据。
 
-To select just the Phase 2 contract:
+仅运行第二阶段的契约测试：
 
 ```bash
 E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts
 ```
 
-`E2E_BASE_URL` can override the default `http://localhost:8080` entry. The [Phase 2 checkpoint report](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) distinguishes verified package checks from real PostgreSQL/browser/deployment evidence and any environment limitations.
+可通过 `E2E_BASE_URL` 覆盖默认入口 `http://localhost:8080`。[第二阶段检查点报告](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) 分别说明了已验证的包级检查、真实 PostgreSQL、浏览器与部署验证证据，以及环境限制。
 
-## Production and recovery
+## 生产部署与恢复
 
-Use `compose.production.yaml` for the HTTPS deployment. It requires an explicit public origin, site address, database credentials, authentication secret, and host backup directory; publishes only Caddy; keeps PostgreSQL and the on-demand operations container on an internal network; and persists PostgreSQL, uploaded assets, and Caddy state.
+HTTPS 部署使用 `compose.production.yaml`，需明确配置公开访问源、站点地址、数据库凭据、身份验证密钥，以及宿主机备份目录。该配置仅暴露 Caddy，将 PostgreSQL 和按需启动的运维容器置于内部网络，并持久化保存 PostgreSQL 数据、上传资源和 Caddy 状态。
 
-Backups use the same Node scripts natively or through the Compose `operations` profile:
+备份使用同一套 Node 脚本，可在本机直接运行，也可通过 Compose 的 `operations` 配置组运行：
 
 ```bash
 node scripts/backup.mjs --output /new/backup/directory
@@ -131,4 +131,4 @@ node scripts/restore.mjs --input /existing/backup/directory
 node --test scripts/backup.test.mjs
 ```
 
-Backup requires `DATABASE_URL` and `ASSET_STORAGE_PATH`. Restore requires `RESTORE_DATABASE_URL` and `RESTORE_ASSET_STORAGE_PATH`; it accepts only an empty destination and never drops or overwrites user data. `PG_BIN_DIR` may point to compatible PostgreSQL 17 client tools. See [Production operations](docs/operations.md) for HTTPS deployment, the coordinated maintenance window, container commands, empty-destination recovery, and the executable real-PostgreSQL restore smoke test.
+备份需要设置 `DATABASE_URL` 和 `ASSET_STORAGE_PATH`。恢复需要设置 `RESTORE_DATABASE_URL` 和 `RESTORE_ASSET_STORAGE_PATH`；仅允许恢复到空目标，不会删除或覆盖用户数据。可通过 `PG_BIN_DIR` 指定兼容的 PostgreSQL 17 客户端工具目录。关于 HTTPS 部署、协调维护窗口、容器命令、空目标恢复，以及可执行的真实 PostgreSQL 恢复冒烟测试，请参阅[生产运维文档](docs/operations.md)。
