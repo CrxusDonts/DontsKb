@@ -17,7 +17,7 @@ On narrower screens, **Expand page context** opens the right panel. Below 720 px
 
 - Node.js 22.22 or newer
 - Corepack
-- Docker with Compose
+- PostgreSQL 17 for native local development, or Docker with Compose
 
 ## Install
 
@@ -40,6 +40,21 @@ The normal bootstrap command prompts for the password interactively and does not
 
 Migrations `0000`–`0005` are additive and include the page tree, links, tags, and search projection. Migration `0005` enables `pg_trgm`, so the database role must be allowed to create that extension. It backfills existing text for page-level search; existing pages gain exact block destinations on their next editor save. Re-running the migration command applies only pending migrations. Do not reset a data volume to apply an upgrade.
 
+### Native PostgreSQL alternative
+
+An existing native PostgreSQL 17 installation also works. Create a dedicated empty database, then set its connection URL and the browser origin in the shell used for the API:
+
+```bash
+export DATABASE_URL=postgres://dontskb:dontskb@127.0.0.1:5432/dontskb
+export APP_ORIGIN=http://localhost:5173
+export BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026
+corepack pnpm --filter @dontskb/api db:migrate
+corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
+corepack pnpm dev
+```
+
+For acceptance, use a separate disposable database and the test-only bootstrap described below. Run `test:integration` against that database; run the browser specs with `E2E_BASE_URL=http://localhost:5173` when using the native API and Vite entry. Native acceptance verifies the application and PostgreSQL, while Compose startup and Caddy still require their own deployment smoke check.
+
 ## Checks and tests
 
 ```bash
@@ -56,7 +71,7 @@ CI=true TURBO_FORCE=true corepack pnpm exec turbo run test --force
 CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
 ```
 
-Run PostgreSQL integration tests on an empty disposable database. The four suites cover repository/tree behavior, atomic writes/backlinks, tags, and search; they insert fixtures and must not target a daily-use database. For example, start a separate PostgreSQL 17 instance on an unused port:
+Run PostgreSQL integration tests on an empty disposable database. The six suites cover repository/tree behavior, legacy tree migration, concurrent tree writes, atomic writes/backlinks, tags, and search; they insert fixtures and must not target a daily-use database. For example, start a separate PostgreSQL 17 instance on an unused port:
 
 ```bash
 validation_db="dontskb-validation-$(date +%Y%m%d%H%M%S)"
@@ -99,7 +114,7 @@ The editor spec covers code-block editing, saved-content reload, page-tree reope
 To select just the Phase 2 contract:
 
 ```bash
-E2E_EMAIL="$E2E_EMAIL" E2E_PASSWORD="$E2E_PASSWORD" corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts
 ```
 
 `E2E_BASE_URL` can override the default `http://localhost:8080` entry. The [Phase 2 checkpoint report](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) distinguishes verified package checks from real PostgreSQL/browser/deployment evidence and any environment limitations.

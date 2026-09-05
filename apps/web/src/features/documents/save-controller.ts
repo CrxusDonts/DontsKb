@@ -255,10 +255,12 @@ export class SaveController {
 
   async dispose({ flush = false }: { flush?: boolean } = {}): Promise<void> {
     this.clearTimer();
+    // Clear only subscriptions present at disposal, before an async flush can
+    // outlive a remount and remove the replacement subscriptions.
+    this.listeners.clear();
     if (flush) {
       await this.flush();
     }
-    this.listeners.clear();
   }
 
   private async drainPendingEdits(): Promise<void> {

@@ -2,7 +2,7 @@
 
 Date: 2026-09-05 (Asia/Shanghai)
 
-Status: implementation and package gates complete; real-stack acceptance remains unverified because Docker Desktop and the Compose origin were unavailable. This is a reviewable code checkpoint, not a claim that PostgreSQL migrations or the browser knowledge loop passed.
+Status: see the latest native runtime acceptance section below. Earlier sections preserve the original checkpoint evidence and its then-unavailable database/browser environment.
 
 ## Scope and immutable history
 
@@ -304,3 +304,28 @@ Tasks: 4 successful, 4 total; Cached: 0 cached, 4 total
 Tool versions remained Node 22.23.1, pnpm 11.25.0, Turbo 2.10.12, Vitest 5.0.0, and Vite 8.2.2. The API bundle is 876.2 kB. Web transformed 4,997 modules, producing CSS 24.21 kB (gzip 4.65 kB) and JS 1,279.22 kB (gzip 393.71 kB). The existing Vite chunk-size advisory, jsdom setup advisory, and three Dexie disposal notices remained visible. React `act(...)` diagnostics were emitted by the two existing direct-query Router tests and by several new asynchronous move/navigation composition cases; they were not filtered or silenced. No assertions were weakened, warning thresholds raised, or dependency manifests/lockfiles changed to obtain a passing result.
 
 `DATABASE_URL` is still absent. This follow-up made **no** PostgreSQL connection or integration execution, migration/DB lifecycle operation, Docker command, smoke run, or business Playwright run. Collection, in-process HTTP/Router/IndexedDB composition, and artifact liveness do not establish real PostgreSQL or deployed-stack acceptance. The disposable-database and two business-browser acceptance runs described above remain required. Deferred Minor findings, Phase 3, the plan, progress, and SDD controller files were not touched. No branch was merged or pushed, and no worktree was removed.
+
+## Native runtime acceptance
+
+Date: 2026-09-05. Starting commit: `bf0afe55f62f37644e84278d3012cd05807384b0`.
+
+Docker Desktop still did not answer a bounded `docker info` probe. A disposable native PostgreSQL 17.9 cluster was initialized in a new temporary directory and bound only to `127.0.0.1:55439`. Its binaries came from `@embedded-postgres/darwin-arm64@17.9.0-beta.16`; they are validation tooling, not a project dependency. Existing Docker containers, volumes and user databases were not changed.
+
+The following checks now have real PostgreSQL execution evidence, superseding the NOT RUN status in earlier historical sections:
+
+- `db:migrate` applied all six migrations, 0000–0005, to an empty database; the Drizzle ledger contains six entries.
+- `test:integration`: **6 suites / 20 tests passed**. This includes legacy sort-key upgrade, concurrent creation/reparenting, constraint-backed rollback, tag isolation, and English/Chinese/fuzzy search with cursor pagination.
+- The previously gated `auth.e2e.test.ts`: **7 tests passed** against the disposable database, including actual cookie authentication and server-side workspace mapping.
+- A separate empty browser database was migrated and bootstrapped with the test-only owner. The built API (`node dist/server.mjs`) served database-backed readiness successfully. Web was served on `http://localhost:5173`, matching `APP_ORIGIN`.
+
+The first actual browser run reached login, creation, editing and HTTP PATCH 200, then both specs failed because the UI remained at `保存中`. StrictMode replay exposed an asynchronous cleanup race: `SaveController.dispose({ flush: true })` cleared listeners after awaiting its flush, removing the replacement mount's subscription. Clearing disposal-time subscriptions before the await preserves new subscriptions. A StrictMode DocumentPage regression first failed and then passed, along with the related document/controller/navigation tests. The original browser assertions remain unchanged for the rerun.
+
+Final native acceptance after that fix:
+
+- Focused DocumentPage, SaveController and document-move/navigation regression suites: **55 passed**; Web typecheck and `git diff --check` passed. A scoped independent review approved the two-file fix.
+- Vite development server + built API + fresh PostgreSQL database: **both Chromium E2E specs passed (26.4 s)**.
+- `pnpm --filter @dontskb/web build`: passed. The bundle-size warning remains (main JavaScript approximately 1.28 MB / 394 KB gzip); this is not an input-latency measurement.
+- Vite preview serving the production Web build + built API + another fresh PostgreSQL database: **both Chromium E2E specs passed (15.5 s)**.
+- These unchanged acceptance specs exercised login, creation, continuous editing, save/reload, page-tree persistence and drag reparenting, tags, internal links, backlinks, title/tag/Chinese-body search with block scrolling/highlighting, and responsive layouts at desktop, 768 px and 375 px.
+
+Native production-artifact acceptance is now verified. Docker Compose/Caddy startup and deployment restore are still unverified because Docker did not respond; native acceptance does not substitute for those checks. Safari/physical Chinese IME and a long-document performance budget are also not established by these two Chromium specs.

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { extractPlainText, type EditorDocument } from '@dontskb/editor';
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocumentTreeItem } from '../workspace/document-tree';
@@ -300,6 +301,26 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('reports a completed save after the application StrictMode effect replay', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const drafts = createDraftStore();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <DocumentPage documentId="doc-1" api={api} drafts={drafts} saveDelayMs={0} />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    await waitForEditorText('Server content');
+
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Saved after replay' } });
+
+    await waitFor(() => expect(api.document.title).toBe('Saved after replay'));
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeUndefined());
+    await waitFor(() => expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存'));
+  });
+
   it('continues editing the current page after its real tree move without a false revision conflict', async () => {
     const api = new RevisionCheckingDocumentApi();
     const drafts = new RecordingDraftRepository();
