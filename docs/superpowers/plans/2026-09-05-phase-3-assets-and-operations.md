@@ -89,6 +89,7 @@ export type AssetReference = { assetId: string; blockId: string };
 - Create editor upload integration under `apps/web/src/features/editor/asset-upload-extension.ts` with covering tests.
 - Modify `apps/web/src/features/editor/document-editor.tsx`, `slash-items.ts`, `editor.css` and associated tests.
 - Modify `apps/web/src/features/documents/document-page.tsx` only for asset integration props if needed.
+- Modify `apps/web/src/features/workspace/workspace-shell.tsx` and `apps/web/src/styles/workspace.css` for the observed mobile-header defect: at 375 px a long page title must not squeeze `已保存` into a vertical stack or clip the readable page heading. Keep navigation buttons tappable, breadcrumb single-line/ellipsized, save status nonshrinking/nowrap, and the title textbox readable across multiple lines (preserve accessible label and current save behavior).
 - Create `apps/web/e2e/assets-flow.spec.ts`.
 
 **Interfaces:**
@@ -118,6 +119,7 @@ const node = { type: image ? 'assetImage' : 'attachment', attrs: {
 ```
 
 - [ ] **Step 4: Run focused GREEN tests, Web package tests/typecheck, and the real-stack asset E2E in a disposable workspace.** E2E creates a page, uploads an actual PNG and text attachment, edits while upload is pending, waits for saved state, reloads, verifies image dimensions and downloads identical attachment bytes. Root owns shared app/database restarts. Check desktop and 375 px layouts without horizontal overflow.
+- [ ] Include a long-title 375 px regression: save label stays on one line, header actions remain reachable, and the editable title can show its full text without horizontal scrolling. Inspect the screenshot rather than relying only on document scrollWidth.
 - [ ] **Step 5: Self-review and locally commit.** `git commit -m "feat(web): add inline image and attachment uploads"`.
 
 ## Task 3: Version checkpoints and safe restore
@@ -129,6 +131,7 @@ const node = { type: image ? 'assetImage' : 'attachment', attrs: {
 - Modify `knowledge.module.ts`, document write application/adapter and `apps/api/src/db/schema.ts`; add migration `0007_document_versions.sql` with matching metadata.
 - Regenerate API client, add `apps/web/src/features/documents/version-history.tsx` and `use-document-versions.ts` with tests.
 - Integrate checkpoint/restore into `document-page.tsx`, existing save/navigation boundary and context panel. Create `apps/web/e2e/version-history.spec.ts`.
+- Replace the context panel's hard-coded `Notes` / `Next steps` outline with `apps/web/src/features/documents/document-outline.ts` and tests, deriving `{ blockId, title, level }` entries from current editor heading nodes. Heading buttons use existing block navigation; an empty document outline shows an honest empty state.
 
 **Interfaces:**
 - `GET /api/v1/documents/:id/versions?cursor=&limit=` -> `{ items, nextCursor }`, descending `(createdAt,id)` order, default 20/max100.
@@ -160,12 +163,14 @@ await controller.flush();
 ```
 
 - [ ] **Step 4: Run GREEN policy/controller/UI tests and real PostgreSQL restore tests.** Browser E2E creates checkpoint A, changes to B, previews A, restores A, reloads and verifies A plus retained B history. Include one stale-revision restore with no data loss. Do not rerun unrelated browser specs while iterating.
+- [ ] Verify the live outline updates after heading edits/restores, empty content has no fabricated headings, and selecting a heading uses its stable blockId.
 - [ ] **Step 5: Self-review and locally commit.** `git commit -m "feat(knowledge): add version history and safe restore"`.
 
 ## Task 4: Production deployment and recoverable backups
 
 **Files:**
 - Create `compose.production.yaml`, `.env.production.example`, `ops/Caddyfile.production`.
+- Adjust local-only HTTP Compose mode if needed so WebKit can retain its session: production remains HTTPS/Secure cookies; local development may run the built API with `NODE_ENV=development`, never weaken production cookie defaults.
 - Modify API/ops Dockerfiles only as needed to persist assets and run production topology.
 - Create `scripts/backup.mjs`, `scripts/restore.mjs`, shared `scripts/backup-format.mjs`, and `scripts/backup.test.mjs`.
 - Create `scripts/restore-smoke.mjs` and `docs/operations.md`; update README and phase acceptance report.

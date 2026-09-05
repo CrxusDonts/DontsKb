@@ -1,0 +1,38 @@
+# Phase 3 progress and runtime acceptance
+
+Status: in progress. Branch `codex/phase-3-assets-and-operations`, based on verified Phase 2 runtime fix `11bba710`; plan `ad07fda9`.
+
+## Runtime checks before adding assets
+
+- Phase 2 production Web build and built API passed both existing Chromium flows on native PostgreSQL 17.9. See the Phase 2 report for migration/auth/database evidence.
+- Actual offline recovery probe passed: edit offline, wait for the offline status, close the tab, reconnect, reopen the document, choose the persisted IndexedDB draft, and verify the recovered title on the server.
+- Actual multi-tab conflict probe passed: save in the first tab, edit from a stale second tab, observe conflict, preserve the local edit as a new document, and verify the original server version remains intact.
+- The recovery/conflict scenario is now an executable Playwright test in `apps/web/e2e/recovery-flow.spec.ts`; its first production-artifact run passed in 7.4 seconds.
+- The new `apps/web/e2e/long-document.spec.ts` uses 500 ordinary Chinese paragraphs and explicitly verifies the request exceeds 100 KiB. Its first actual run failed at document creation with HTTP 413. `configureHttpApplication` currently uses the default Express JSON limit; Task 1 includes the targeted correction and parser-limit regression. No performance budget is claimed before this save path works.
+- Desktop screenshot was inspected: the quiet three-pane layout is present. The Outline tab still contains fixed `Notes` / `Next steps` entries, not document headings. This remains a concrete release UX gap to fix while integrating the next editor/context-panel work, not a completed outline feature.
+
+## Decisions and limits
+
+- Keep all history and binary files initially. Retention/garbage collection remains disabled until recoverable backups exist; the tradeoff is disk growth.
+- Reuse the existing isolated worktree on a new local Phase 3 branch; the directory name remains `phase-2-knowledge-organization`. No merge or push was performed.
+- Docker was not responsive at the earlier bounded probe. Native PostgreSQL and production artifacts allow meaningful runtime validation, but do not establish Compose/Caddy deployment success.
+- Physical Safari/Chinese IME, measured long-document input/scroll budgets, complete Markdown exchange/export, and remaining editor feature-quality gates must be resolved or clearly disclosed before claiming the complete release meets the architecture spec's completion definition.
+
+## Additional native compatibility/toolchain evidence
+
+- WebKit 26.5 was installed into a temporary directory, not into the system browser. On HTTP localhost it did not retain production Secure cookies; login succeeded at the endpoint but authenticated document calls returned401. The same production Web/API artifacts were then tested over a temporary localhost HTTPS proxy without changing product cookie settings or system certificate trust.
+- Over HTTPS, WebKit `editor-flow.spec.ts` and `recovery-flow.spec.ts` both passed (10.5 seconds total). This establishes automated engine-level editing/recovery compatibility, not physical Safari IME acceptance. The test context accepted only the local self-signed certificate for this run.
+- WebKit `knowledge-organization.spec.ts` also passed over HTTPS (17.1 seconds), including actual page reparenting, persisted tags/links, backlinks and title/tag/Chinese-body block jumps.
+- PostgreSQL17.11 client backup tools were unpacked into a temporary directory from the published Homebrew bottles, with SHA-256 verification; no system package installation was performed. Actual `pg_dump` and `pg_restore` succeeded from a disposable source to a fresh destination database. Counts and row digests matched for documents(7), links(1), document-tags(2), tags(2), and search(7). This proves the toolchain works; the coordinated Phase3 database-plus-files backup is still to be implemented and verified.
+
+## Long-document retest
+
+- With the Task1 API build and migration0006, the unchanged 500-block Chromium acceptance test passed (2.9 seconds total): create a JSON request over100KiB, edit, save, reload, preserve all500 blocks and the first blockId.
+- A separate instrumented Chromium probe on this machine observed121ms from navigation until ready to type;36 keydown-to-next-animation-frame samples had median6ms, p95 22.8ms and maximum26.1ms. A second small Chromium acceptance run was concurrent; these are initial observations, not a calibrated cross-device performance guarantee or an IME/paint measurement.
+- The mobile document width equalled the375px viewport, but visual inspection exposed a long-title header defect: the save label wrapped vertically and the single-line title clipped. Task2 now includes a targeted responsive header/title regression and correction. Geometry-only assertions were insufficient to establish presentation quality.
+
+## Asset API runtime smoke
+
+The first real authenticated multipart upload against the built API, PostgreSQL and temporary file directory returned201. Download returned200 with identical bytes and SHA-256, canonical attachment JSON was saved and read back, and an unauthenticated download returned401. The same probe exposed incorrect UTF-8 multipart filename decoding (`实栈附件.txt` persisted as mojibake); the Task1 implementer is correcting this HTTP-adapter issue with a Chinese-filename regression before completion.
+
+Task1 implementation was committed as `658b8b45`, including the filename correction. A rebuilt-API retest passed the exact Chinese filename assertion plus the upload/download/hash/reference/auth checks. The implementer's verification passed API167 tests plus production-artifact smoke, PostgreSQL22 integration tests, editor40 tests, API-client5 tests and the relevant typechecks. The7 database-gated auth tests were skipped in that package run; earlier native auth acceptance and these authenticated runtime probes remain separate evidence. Task-scoped independent review is pending; frontend upload UI and version/backup tasks are not complete.
