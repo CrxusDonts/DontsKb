@@ -12,7 +12,7 @@
     "start": "node dist/server.mjs",
     "test": "vitest run src --exclude '**/*.integration.test.ts' && pnpm test:artifact",
     "test:artifact": "pnpm build && node --test scripts/production-artifact.test.mjs",
-    "test:integration": "vitest run src/modules/knowledge/infrastructure/drizzle-document-repository.integration.test.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "user:bootstrap": "tsx --tsconfig tsconfig.json scripts/bootstrap-user.ts",

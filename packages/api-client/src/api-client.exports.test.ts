@@ -118,4 +118,43 @@ describe('@dontskb/api-client', () => {
       },
     ]);
   });
+
+  it('exposes the typed ranked search operation and serializes its cursor parameters', async () => {
+    expectTypeOf<paths['/api/v1/search']['get']>().not.toBeNever();
+    expectTypeOf<components['schemas']['SearchResultDto']['matchedBy']>()
+      .toEqualTypeOf<'title' | 'tag' | 'body'>();
+
+    const cursor = 'opaque-cursor';
+    const requests: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      requests.push(request.url);
+      return Response.json({
+        items: [{
+          documentId: '00000000-0000-4000-8000-000000000001',
+          title: 'Architecture',
+          snippet: 'Architecture result',
+          sourceBlockId: 'architecture-block',
+          matchedBy: 'title',
+          score: 1000,
+          updatedAt: '2026-09-05T04:00:00.000Z',
+        }],
+        nextCursor: null,
+      });
+    };
+    const client = createApiClient('https://api.example.test', fetch);
+
+    const response = await client.GET('/api/v1/search', {
+      params: { query: { q: 'architecture', cursor, limit: 20 } },
+    });
+
+    expect(response.data?.items[0]).toMatchObject({
+      sourceBlockId: 'architecture-block',
+      matchedBy: 'title',
+      score: 1000,
+    });
+    expect(requests).toEqual([
+      'https://api.example.test/api/v1/search?q=architecture&cursor=opaque-cursor&limit=20',
+    ]);
+  });
 });

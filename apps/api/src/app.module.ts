@@ -4,9 +4,10 @@ import { HealthController } from './health.controller';
 import { IdentityModule } from './modules/identity/identity.module';
 import { AuthMiddleware } from './modules/identity/interfaces/http/auth.middleware';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
+import { SearchModule } from './modules/search/search.module';
 
 @Module({
-  imports: [IdentityModule, KnowledgeModule],
+  imports: [IdentityModule, KnowledgeModule, SearchModule],
   controllers: [HealthController],
 })
 export class AppModule implements NestModule {

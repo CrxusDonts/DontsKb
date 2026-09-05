@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 
 import type { DatabaseClient } from '../../../db/client';
-import { documentLinks, documents } from '../../../db/schema';
+import { documentLinks, documentSearch, documents } from '../../../db/schema';
 import type { DocumentWritePort } from '../application/document-write-port';
 import { RevisionConflictError } from '../domain/document';
 import { toNewDocumentRow } from './document-mapper';
@@ -65,6 +65,27 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort {
           createdAt,
         })));
       }
+
+      await transaction
+        .insert(documentSearch)
+        .values({
+          documentId: snapshot.id,
+          workspaceId: snapshot.workspaceId,
+          title: snapshot.title,
+          bodyText: input.searchBlocks.map((block) => block.text).join('\n'),
+          blocks: input.searchBlocks,
+          updatedAt: snapshot.updatedAt,
+        })
+        .onConflictDoUpdate({
+          target: documentSearch.documentId,
+          set: {
+            workspaceId: snapshot.workspaceId,
+            title: snapshot.title,
+            bodyText: input.searchBlocks.map((block) => block.text).join('\n'),
+            blocks: input.searchBlocks,
+            updatedAt: snapshot.updatedAt,
+          },
+        });
     });
   }
 }

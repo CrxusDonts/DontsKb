@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../db/client';
-import { documentLinks } from '../../../db/schema';
+import { documentLinks, documentSearch } from '../../../db/schema';
 import { Document, RevisionConflictError } from '../domain/document';
 import { DrizzleDocumentLinkRepository } from './drizzle-document-link-repository';
 import { DrizzleDocumentRepository } from './drizzle-document-repository';
@@ -45,7 +45,7 @@ describe('DrizzleDocumentWriteAdapter', () => {
       document: created,
       expectedRevision: null,
       links: [{ sourceBlockId: 'source-a', targetDocumentId: linkA, targetBlockId: null }],
-      searchBlocks: [],
+      searchBlocks: [{ blockId: 'search-a', text: 'Projected body A' }],
     });
 
     const updated = Document.hydrate(created.snapshot());
@@ -59,7 +59,7 @@ describe('DrizzleDocumentWriteAdapter', () => {
       document: updated,
       expectedRevision: 1,
       links: [{ sourceBlockId: 'source-b', targetDocumentId: linkB, targetBlockId: 'target-b' }],
-      searchBlocks: [],
+      searchBlocks: [{ blockId: 'search-b', text: 'Projected body B' }],
     });
 
     const stale = Document.hydrate(created.snapshot());
@@ -73,7 +73,7 @@ describe('DrizzleDocumentWriteAdapter', () => {
       document: stale,
       expectedRevision: 1,
       links: [{ sourceBlockId: 'source-c', targetDocumentId: linkC, targetBlockId: null }],
-      searchBlocks: [],
+      searchBlocks: [{ blockId: 'search-c', text: 'Projected body C' }],
     })).rejects.toMatchObject({
       constructor: RevisionConflictError,
       expectedRevision: 1,
@@ -93,6 +93,23 @@ describe('DrizzleDocumentWriteAdapter', () => {
       targetBlockId: 'target-b',
     }]);
     await expect(links.listBacklinks(workspaceId, linkC)).resolves.toEqual([]);
+    await expect(client.db
+      .select({
+        workspaceId: documentSearch.workspaceId,
+        title: documentSearch.title,
+        bodyText: documentSearch.bodyText,
+        blocks: documentSearch.blocks,
+        updatedAt: documentSearch.updatedAt,
+      })
+      .from(documentSearch)
+      .where(eq(documentSearch.documentId, id)))
+      .resolves.toEqual([{
+        workspaceId,
+        title: 'Updated title',
+        bodyText: 'Projected body B',
+        blocks: [{ blockId: 'search-b', text: 'Projected body B' }],
+        updatedAt: new Date('2026-09-05T00:01:00.000Z'),
+      }]);
   });
 
   it('keeps a differently scoped dirty projection when replacing links for a source document', async () => {

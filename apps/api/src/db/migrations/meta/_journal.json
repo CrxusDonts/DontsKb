@@ -36,6 +36,13 @@
       "when": 1788573600004,
       "tag": "0004_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1788573600005,
+      "tag": "0005_document_search",
+      "breakpoints": true
     }
   ]
 }

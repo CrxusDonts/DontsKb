@@ -1,6 +1,10 @@
-import type { EditorDocument } from '@dontskb/editor';
+import type { EditorDocument, SearchBlock } from '@dontskb/editor';
 import { sql } from 'drizzle-orm';
-import { boolean, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+
+const tsvector = customType<{ data: string }>({
+  dataType: () => 'tsvector',
+});
 
 export const user = pgTable('user', {
   id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
@@ -126,4 +130,21 @@ export const documentTags = pgTable('document_tags', {
 }, (table) => [
   primaryKey({ columns: [table.documentId, table.tagId] }),
   index('document_tags_tag_id_idx').on(table.tagId),
+]);
+
+export const documentSearch = pgTable('document_search', {
+  documentId: uuid('document_id').primaryKey().references(() => documents.id, { onDelete: 'cascade' }),
+  workspaceId: uuid('workspace_id').notNull(),
+  title: text('title').notNull(),
+  bodyText: text('body_text').notNull(),
+  blocks: jsonb('blocks').$type<readonly SearchBlock[]>().notNull().default(sql`'[]'::jsonb`),
+  searchVector: tsvector('search_vector').generatedAlwaysAs(sql`
+    setweight(to_tsvector('simple', coalesce("title", '')), 'A') ||
+    setweight(to_tsvector('simple', coalesce("body_text", '')), 'B')
+  `),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  index('document_search_vector_idx').using('gin', table.searchVector),
+  index('document_search_title_trgm_idx').using('gin', table.title.op('gin_trgm_ops')),
+  index('document_search_body_trgm_idx').using('gin', table.bodyText.op('gin_trgm_ops')),
 ]);
