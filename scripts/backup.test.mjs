@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import {
@@ -15,6 +18,8 @@ import {
 } from './backup-format.mjs';
 
 const temporaryDirectories = new Set();
+const execFileAsync = promisify(execFile);
+const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
 
 async function temporaryDirectory() {
   const directory = await mkdtemp(path.join(tmpdir(), 'dontskb-backup-test-'));
@@ -155,4 +160,30 @@ test('reports subprocess failures without exposing credentials', async () => {
       return true;
     },
   );
+});
+
+test('production API and operations use a replaceable child inside the same asset volume', async () => {
+  const { stdout } = await execFileAsync('docker', [
+    'compose',
+    '--env-file',
+    '.env.production.example',
+    '-f',
+    'compose.production.yaml',
+    '--profile',
+    'operations',
+    'config',
+    '--format',
+    'json',
+  ], { cwd: repositoryRoot });
+  const configuration = JSON.parse(stdout);
+  const api = configuration.services.api;
+  const operations = configuration.services.operations;
+  const apiAssetVolume = api.volumes.find((volume) => volume.source === 'asset-data');
+  const operationsAssetVolume = operations.volumes.find((volume) => volume.source === 'asset-data');
+
+  assert.equal(apiAssetVolume.target, operationsAssetVolume.target);
+  assert.equal(api.environment.ASSET_STORAGE_PATH, operations.environment.ASSET_STORAGE_PATH);
+  assert.equal(api.environment.ASSET_STORAGE_PATH, operations.environment.RESTORE_ASSET_STORAGE_PATH);
+  assert.notEqual(api.environment.ASSET_STORAGE_PATH, apiAssetVolume.target);
+  assert.equal(path.posix.dirname(api.environment.ASSET_STORAGE_PATH), apiAssetVolume.target);
 });

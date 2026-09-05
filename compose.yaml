@@ -40,7 +40,7 @@ services:
       DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb
       APP_ORIGIN: http://localhost:8080
       BETTER_AUTH_SECRET: dontskb-local-compose-only-2026-change-before-any-shared-use-9ac7f4ed
-      ASSET_STORAGE_PATH: /data/assets
+      ASSET_STORAGE_PATH: /data/assets/files
     depends_on:
       postgres:
         condition: service_healthy

@@ -31,7 +31,7 @@ CMD ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
 FROM node:22-alpine AS api
 
 WORKDIR /app
-RUN mkdir -p /data/assets && chown node:node /data/assets
+RUN mkdir -p /data/assets/files && chown -R node:node /data/assets
 COPY --from=build /prod/api/node_modules node_modules
 COPY --from=build /app/apps/api/dist/server.mjs dist/server.mjs
 

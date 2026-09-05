@@ -20,14 +20,30 @@ ORDER BY id
 `.trim();
 
 const DATABASE_EMPTY_QUERY = `
-SELECT CASE WHEN EXISTS (
+WITH user_namespaces AS (
+  SELECT oid, nspname
+  FROM pg_catalog.pg_namespace
+  WHERE nspname NOT IN ('pg_catalog', 'information_schema')
+    AND nspname !~ '^pg_(toast|temp)'
+), user_objects AS (
+  SELECT 1
+  FROM user_namespaces
+  WHERE nspname <> 'public'
+  UNION ALL
   SELECT 1
   FROM pg_catalog.pg_class AS relation
-  JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-  WHERE namespace.nspname NOT IN ('pg_catalog', 'information_schema')
-    AND namespace.nspname NOT LIKE 'pg_toast%'
-    AND relation.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-) THEN 'nonempty' ELSE 'empty' END
+  JOIN user_namespaces AS namespace ON namespace.oid = relation.relnamespace
+  WHERE relation.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+  UNION ALL
+  SELECT 1
+  FROM pg_catalog.pg_type AS type
+  JOIN user_namespaces AS namespace ON namespace.oid = type.typnamespace
+  UNION ALL
+  SELECT 1
+  FROM pg_catalog.pg_proc AS function
+  JOIN user_namespaces AS namespace ON namespace.oid = function.pronamespace
+)
+SELECT CASE WHEN EXISTS (SELECT 1 FROM user_objects) THEN 'nonempty' ELSE 'empty' END
 `.trim();
 
 function isPlainObject(value) {
