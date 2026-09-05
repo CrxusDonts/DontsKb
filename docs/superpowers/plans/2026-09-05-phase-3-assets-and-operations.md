@@ -170,6 +170,7 @@ await controller.flush();
 
 **Files:**
 - Create `compose.production.yaml`, `.env.production.example`, `ops/Caddyfile.production`.
+- Create `ops/backup.Dockerfile` and an on-demand Compose operations profile with Node and compatible PostgreSQL17 client tools. Run the same backup/restore scripts inside the internal Compose network with the asset volume and an explicitly configured backup directory mounted; do not expose the database port just to make backup commands usable.
 - Adjust local-only HTTP Compose mode if needed so WebKit can retain its session: production remains HTTPS/Secure cookies; local development may run the built API with `NODE_ENV=development`, never weaken production cookie defaults.
 - Modify API/ops Dockerfiles only as needed to persist assets and run production topology.
 - Create `scripts/backup.mjs`, `scripts/restore.mjs`, shared `scripts/backup-format.mjs`, and `scripts/backup.test.mjs`.
@@ -180,6 +181,7 @@ await controller.flush();
 - Output: `database.dump`, `assets/`, `manifest.json` with format version1, timestamp, migration ledger entries, and SHA-256/size for dump and every relative asset path.
 - `node scripts/restore.mjs --input <backup-directory>` consumes `RESTORE_DATABASE_URL`, `RESTORE_ASSET_STORAGE_PATH`, optional `PG_BIN_DIR`. Refuse a nonempty database/asset destination; never drop or overwrite user data.
 - Deployment docs use a maintenance window for coordinated backup: stop API writers, keep PostgreSQL available, snapshot database and assets, restart API. Binary files are immutable; no GC runs during backup.
+- Document both native invocation and the operations-profile invocation. Restore instructions start only an empty destination PostgreSQL/asset volume before restoring; they must not run migrations or bootstrap into the destination first, since the restore command correctly refuses a nonempty target.
 
 - [ ] **Step 1: Write RED format tests** for checksum/size verification, missing files, path traversal, unknown format, and refusal to overwrite nonempty destinations. Test argument parsing and subprocess failure without credentials in diagnostics.
 
