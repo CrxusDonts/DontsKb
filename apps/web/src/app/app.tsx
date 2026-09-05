@@ -8,6 +8,7 @@ import {
   useNavigate,
 } from '@tanstack/react-router';
 import { createEmptyDocument } from '@dontskb/editor';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
 import { hasAuthenticatedSession } from '../features/auth/auth-client';
@@ -16,13 +17,14 @@ import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
+import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
 
 interface DocumentWorkspaceProps {
   documentId: string;
   api?: DocumentApi;
   drafts?: DraftStore;
-  onOpenDocument?: (documentId: string) => void;
-  onCreatePage?: () => void;
+  onOpenDocument?: (documentId: string, blockId?: string) => void;
+  onCreatePage?: (parentId: string | null) => void;
   createPageBusy?: boolean;
 }
 
@@ -67,32 +69,56 @@ function requireSession({ context, location }: { context: RouterContext; locatio
   });
 }
 
+export async function createPage({
+  api,
+  queryClient,
+  parentId,
+  navigate,
+}: {
+  api: Pick<DocumentApi, 'createDocument'>;
+  queryClient: QueryClient;
+  parentId: string | null;
+  navigate: (documentId: string) => Promise<void>;
+}) {
+  const document = await api.createDocument({
+    title: 'Untitled',
+    content: createEmptyDocument(crypto.randomUUID()),
+    parentId,
+  });
+  await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+  await navigate(document.id);
+}
+
 function useCreatePage() {
   const api = useDocumentApi();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const createPage = useCallback(async () => {
+  const createNewPage = useCallback(async (parentId: string | null) => {
     if (creating) {
       return;
     }
     setCreating(true);
     setError(null);
     try {
-      const document = await api.createDocument({
-        title: 'Untitled',
-        content: createEmptyDocument(crypto.randomUUID()),
+      await createPage({
+        api,
+        queryClient,
+        parentId,
+        navigate: async (documentId) => {
+          await navigate({ to: '/documents/$documentId', params: { documentId } });
+        },
       });
-      await navigate({ to: '/documents/$documentId', params: { documentId: document.id } });
     } catch {
       setError('Unable to create a new page.');
     } finally {
       setCreating(false);
     }
-  }, [api, creating, navigate]);
+  }, [api, creating, navigate, queryClient]);
 
-  return { api, creating, createPage, error };
+  return { api, creating, createPage: createNewPage, error };
 }
 
 const workspaceRoute = createRoute({
@@ -103,11 +129,12 @@ const workspaceRoute = createRoute({
 });
 
 function WorkspaceRoute() {
-  const { creating, createPage, error } = useCreatePage();
+  const { api, creating, createPage, error } = useCreatePage();
   return (
     <WorkspaceShell
       documentTitle="Workspace"
-      onCreatePage={() => void createPage()}
+      api={api}
+      onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
       editor={error === null
         ? <p className="document-loading">选择左侧的新建按钮开始写作。</p>
@@ -134,7 +161,7 @@ function DocumentRoute() {
       onOpenDocument={(nextDocumentId) => {
         void router.navigate({ to: '/documents/$documentId', params: { documentId: nextDocumentId } });
       }}
-      onCreatePage={() => void createPage()}
+      onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
     />
   );

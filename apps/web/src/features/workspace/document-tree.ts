@@ -1,0 +1,146 @@
+export interface DocumentTreeItem {
+  id: string;
+  workspaceId: string;
+  title: string;
+  parentId: string | null;
+  sortOrder: string;
+  revision: number;
+}
+
+export interface DocumentTreeNode {
+  id: string;
+  title: string;
+  parentId: string | null;
+  sortOrder: string;
+  revision: number;
+  depth: number;
+}
+
+function compareBinary(left: DocumentTreeItem, right: DocumentTreeItem): number {
+  if (left.sortOrder < right.sortOrder) {
+    return -1;
+  }
+  if (left.sortOrder > right.sortOrder) {
+    return 1;
+  }
+  if (left.id < right.id) {
+    return -1;
+  }
+  return left.id > right.id ? 1 : 0;
+}
+
+export function flattenDocumentTree(
+  items: readonly DocumentTreeItem[],
+  collapsed: ReadonlySet<string>,
+): DocumentTreeNode[] {
+  const children = new Map<string | null, DocumentTreeItem[]>();
+  for (const item of items) {
+    const siblings = children.get(item.parentId) ?? [];
+    siblings.push(item);
+    children.set(item.parentId, siblings);
+  }
+  for (const siblings of children.values()) {
+    siblings.sort(compareBinary);
+  }
+
+  const flattened: DocumentTreeNode[] = [];
+  const append = (parentId: string | null, depth: number) => {
+    for (const item of children.get(parentId) ?? []) {
+      flattened.push({
+        id: item.id,
+        title: item.title,
+        parentId: item.parentId,
+        sortOrder: item.sortOrder,
+        revision: item.revision,
+        depth,
+      });
+      if (!collapsed.has(item.id)) {
+        append(item.id, depth + 1);
+      }
+    }
+  };
+  append(null, 0);
+  return flattened;
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(Math.max(value, minimum), maximum);
+}
+
+export function projectDocumentDrop(input: {
+  items: readonly DocumentTreeNode[];
+  activeId: string;
+  overId: string;
+  horizontalOffset: number;
+  indentationWidth: number;
+}): { targetParentId: string | null; beforeDocumentId: string | null } | null {
+  const { items, activeId, overId, horizontalOffset, indentationWidth } = input;
+  const activeIndex = items.findIndex((item) => item.id === activeId);
+  const overIndex = items.findIndex((item) => item.id === overId);
+  if (activeIndex < 0 || overIndex < 0 || indentationWidth <= 0) {
+    return null;
+  }
+
+  const active = items[activeIndex]!;
+  let subtreeEnd = activeIndex + 1;
+  while (subtreeEnd < items.length && items[subtreeEnd]!.depth > active.depth) {
+    subtreeEnd += 1;
+  }
+  const descendantIds = new Set(items.slice(activeIndex + 1, subtreeEnd).map((item) => item.id));
+  if (descendantIds.has(overId)) {
+    return null;
+  }
+
+  const movingIds = new Set(items.slice(activeIndex, subtreeEnd).map((item) => item.id));
+  const remaining = items.filter((item) => !movingIds.has(item.id));
+  const remainingOverIndex = remaining.findIndex((item) => item.id === overId);
+  if (remainingOverIndex < 0) {
+    return null;
+  }
+  const insertionIndex = activeIndex < overIndex ? remainingOverIndex + 1 : remainingOverIndex;
+  const previous = remaining[insertionIndex - 1];
+  const next = remaining[insertionIndex];
+  const dragDepth = Math.round(horizontalOffset / indentationWidth);
+  const maximumDepth = previous === undefined ? 0 : previous.depth + 1;
+  const minimumDepth = next?.depth ?? 0;
+  const depth = clamp(active.depth + dragDepth, minimumDepth, maximumDepth);
+
+  let targetParentId: string | null = null;
+  if (depth > 0 && previous !== undefined) {
+    if (previous.depth === depth - 1) {
+      targetParentId = previous.id;
+    } else if (previous.depth === depth) {
+      targetParentId = previous.parentId;
+    } else {
+      for (let index = insertionIndex - 1; index >= 0; index -= 1) {
+        const candidate = remaining[index]!;
+        if (candidate.depth === depth - 1) {
+          targetParentId = candidate.id;
+          break;
+        }
+        if (candidate.depth === depth) {
+          targetParentId = candidate.parentId;
+          break;
+        }
+      }
+    }
+  }
+
+  if (targetParentId === activeId || (targetParentId !== null && descendantIds.has(targetParentId))) {
+    return null;
+  }
+
+  let beforeDocumentId: string | null = null;
+  for (let index = insertionIndex; index < remaining.length; index += 1) {
+    const candidate = remaining[index]!;
+    if (candidate.depth < depth) {
+      break;
+    }
+    if (candidate.depth === depth && candidate.parentId === targetParentId) {
+      beforeDocumentId = candidate.id;
+      break;
+    }
+  }
+
+  return { targetParentId, beforeDocumentId };
+}

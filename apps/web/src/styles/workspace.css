@@ -258,11 +258,85 @@ button:focus-visible,
   list-style: none;
 }
 
+.sortable-page-row {
+  min-inline-size: 0;
+}
+
+.sortable-page-row-content {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.sortable-page-row.is-dragging {
+  position: relative;
+  z-index: 4;
+  opacity: 0.72;
+}
+
+.page-collapse-button,
+.page-drag-handle {
+  display: inline-grid;
+  flex: 0 0 auto;
+  inline-size: 1.75rem;
+  block-size: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.375rem;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.page-collapse-button:hover,
+.page-drag-handle:hover,
+.page-drag-handle:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.page-collapse-spacer {
+  flex: 0 0 1.75rem;
+}
+
+.page-drag-handle {
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+.sortable-page-row-content:hover .page-drag-handle,
+.page-drag-handle:focus-visible,
+.sortable-page-row.is-dragging .page-drag-handle {
+  opacity: 1;
+}
+
 .page-link {
+  flex: 1 1 auto;
   gap: var(--space-2);
+  min-inline-size: 0;
   min-block-size: 2rem;
   padding-inline: var(--space-2);
   font-size: 0.875rem;
+}
+
+.page-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-tree-status,
+.page-tree-error {
+  margin: var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.page-tree-error {
+  color: var(--text-secondary);
 }
 
 .page-link[aria-current='page'] {
@@ -572,6 +646,10 @@ button:focus-visible,
 
   .writing-canvas {
     margin-block-start: var(--space-10);
+  }
+
+  .page-drag-handle {
+    opacity: 1;
   }
 }
 

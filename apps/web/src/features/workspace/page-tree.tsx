@@ -2,25 +2,64 @@ import {
   CaretDown,
   CaretLeft,
   DotsThree,
-  FileText,
   MagnifyingGlass,
   Plus,
 } from '@phosphor-icons/react';
 
+import type { DocumentApi } from '../documents/use-document';
+import { SortablePageTree } from './sortable-page-tree';
+import { useDocumentTree } from './use-document-tree';
+
 interface PageTreeProps {
   onCollapse: () => void;
-  onCreatePage?: (() => void) | undefined;
+  api?: DocumentApi | undefined;
+  workspaceId?: string | undefined;
+  currentDocumentId?: string | undefined;
+  onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
 }
 
-const pages = [
-  { label: 'Today', current: true },
-  { label: 'Inbox' },
-  { label: 'Projects' },
-  { label: 'Research' },
-];
+function ConnectedPageTree({
+  api,
+  workspaceId,
+  currentDocumentId,
+  onOpenDocument,
+}: {
+  api: DocumentApi;
+  workspaceId?: string | undefined;
+  currentDocumentId?: string | undefined;
+  onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+}) {
+  const tree = useDocumentTree(api, workspaceId);
+  if (tree.isPending) {
+    return <p className="page-tree-status" role="status">正在加载页面…</p>;
+  }
+  if (tree.error !== null) {
+    return <p className="page-tree-status" role="alert">无法加载页面。</p>;
+  }
+  return (
+    <>
+      <SortablePageTree
+        items={tree.items}
+        currentDocumentId={currentDocumentId}
+        onOpenDocument={onOpenDocument}
+        onMoveDocument={tree.moveDocument}
+      />
+      {tree.moveError === null ? null : <p className="page-tree-error" role="alert">{tree.moveError}</p>}
+    </>
+  );
+}
 
-export function PageTree({ onCollapse, onCreatePage, createPageBusy = false }: PageTreeProps) {
+export function PageTree({
+  onCollapse,
+  api,
+  workspaceId,
+  currentDocumentId,
+  onOpenDocument,
+  onCreatePage,
+  createPageBusy = false,
+}: PageTreeProps) {
   return (
     <nav aria-label="Pages" className="page-tree workspace-panel">
       <div className="panel-heading">
@@ -40,7 +79,7 @@ export function PageTree({ onCollapse, onCreatePage, createPageBusy = false }: P
           type="button"
           aria-label="Create new page"
           disabled={createPageBusy || onCreatePage === undefined}
-          onClick={onCreatePage}
+          onClick={() => onCreatePage?.(currentDocumentId ?? null)}
         >
           <Plus aria-hidden="true" size={18} weight="bold" />
         </button>
@@ -52,20 +91,16 @@ export function PageTree({ onCollapse, onCreatePage, createPageBusy = false }: P
           <span>Workspace</span>
           <DotsThree aria-hidden="true" size={18} />
         </button>
-        <ul className="page-list">
-          {pages.map((page) => (
-            <li key={page.label}>
-              <button
-                className="page-link"
-                type="button"
-                aria-current={page.current ? 'page' : undefined}
-              >
-                <FileText aria-hidden="true" size={16} />
-                <span>{page.label}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {api === undefined
+          ? <ul className="page-list" aria-label="Workspace pages" />
+          : (
+            <ConnectedPageTree
+              api={api}
+              workspaceId={workspaceId}
+              currentDocumentId={currentDocumentId}
+              onOpenDocument={onOpenDocument}
+            />
+          )}
       </div>
     </nav>
   );

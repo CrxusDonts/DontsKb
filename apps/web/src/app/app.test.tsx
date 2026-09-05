@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'vitest';
 
 import type { DocumentApi } from '../features/documents/use-document';
-import { DocumentWorkspace } from './app';
+import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
+import { createPage, DocumentWorkspace } from './app';
 
 Object.defineProperty(window, 'matchMedia', {
   configurable: true,
@@ -25,6 +26,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
   const user = userEvent.setup();
   const document = {
     id: 'doc-test',
+    workspaceId: 'workspace-1',
     title: 'Loaded from API',
     content: createEmptyDocument('block-test'),
     revision: 3,
@@ -34,6 +36,22 @@ it('mounts the interactive document editor in the workspace writing slot', async
     getDocument: async () => document,
     updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
     createDocument: async ({ title, content }) => ({ ...document, id: 'copy-test', title, content, revision: 1 }),
+    listDocumentTree: async () => [{
+      id: document.id,
+      workspaceId: document.workspaceId,
+      title: document.title,
+      parentId: null,
+      sortOrder: 'a',
+      revision: document.revision,
+    }],
+    moveDocument: async (input) => ({
+      id: input.documentId,
+      workspaceId: document.workspaceId,
+      title: document.title,
+      parentId: input.targetParentId,
+      sortOrder: 'a',
+      revision: input.baseRevision + 1,
+    }),
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -48,4 +66,37 @@ it('mounts the interactive document editor in the workspace writing slot', async
   await user.keyboard('/');
 
   expect(screen.getByRole('listbox', { name: 'Insert block' })).toBeVisible();
+});
+
+it('creates below the requested parent, invalidates the tree, and then navigates', async () => {
+  const document = {
+    id: 'created-page',
+    workspaceId: 'workspace-1',
+    title: 'Untitled',
+    content: createEmptyDocument('created-block'),
+    revision: 1,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  };
+  const createDocument = vi.fn(async () => document);
+  const api = {
+    createDocument,
+  } as Pick<DocumentApi, 'createDocument'>;
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(documentTreeQueryKey, []);
+  const navigate = vi.fn(async () => undefined);
+
+  await createPage({
+    api,
+    queryClient,
+    parentId: 'parent-page',
+    navigate,
+  });
+
+  expect(createDocument).toHaveBeenCalledWith({
+    title: 'Untitled',
+    content: expect.objectContaining({ type: 'doc' }),
+    parentId: 'parent-page',
+  });
+  expect(queryClient.getQueryState(documentTreeQueryKey)?.isInvalidated).toBe(true);
+  expect(navigate).toHaveBeenCalledWith('created-page');
 });

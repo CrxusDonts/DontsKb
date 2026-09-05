@@ -1,7 +1,10 @@
+import { createEmptyDocument } from '@dontskb/editor';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 
+import type { DocumentApi } from '../documents/use-document';
 import { WorkspaceShell } from './workspace-shell';
 
 function mockViewport(width: number) {
@@ -99,4 +102,54 @@ it('shows the current document and save status without adding dashboard chrome',
 
   expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
   expect(screen.getByLabelText('Save status')).toHaveTextContent('离线');
+});
+
+it('wires the server page tree through the workspace shell', async () => {
+  const openDocument = vi.fn();
+  const snapshot = {
+    id: 'doc-1',
+    workspaceId: 'workspace-1',
+    title: 'Server page',
+    content: createEmptyDocument('block-1'),
+    revision: 1,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  };
+  const api: DocumentApi = {
+    getDocument: async () => snapshot,
+    updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
+    createDocument: async () => snapshot,
+    listDocumentTree: async () => [{
+      id: snapshot.id,
+      workspaceId: snapshot.workspaceId,
+      title: snapshot.title,
+      parentId: null,
+      sortOrder: 'a',
+      revision: snapshot.revision,
+    }],
+    moveDocument: async (input) => ({
+      id: snapshot.id,
+      workspaceId: snapshot.workspaceId,
+      title: snapshot.title,
+      parentId: input.targetParentId,
+      sortOrder: 'a',
+      revision: input.baseRevision + 1,
+    }),
+  };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceShell
+        editor={<div aria-label="Document editor" />}
+        api={api}
+        workspaceId="workspace-1"
+        currentDocumentId="doc-1"
+        onOpenDocument={openDocument}
+      />
+    </QueryClientProvider>,
+  );
+
+  const page = await screen.findByRole('button', { name: 'Server page' });
+  expect(page).toHaveAttribute('aria-current', 'page');
+  await userEvent.click(page);
+  expect(openDocument).toHaveBeenCalledWith('doc-1');
 });

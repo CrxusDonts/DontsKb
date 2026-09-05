@@ -21,8 +21,8 @@ interface DocumentPageProps {
   api?: DocumentApi | undefined;
   drafts?: DraftRepository | undefined;
   saveDelayMs?: number | undefined;
-  onOpenDocument?: ((documentId: string) => void) | undefined;
-  onCreatePage?: (() => void) | undefined;
+  onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
 }
 
@@ -32,8 +32,8 @@ interface LoadedDocumentPageProps {
   drafts: DraftRepository;
   saveDelayMs: number;
   reload: () => Promise<DocumentSnapshot>;
-  onOpenDocument?: ((documentId: string) => void) | undefined;
-  onCreatePage?: (() => void) | undefined;
+  onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy: boolean;
 }
 
@@ -100,6 +100,14 @@ function LoadedDocumentPage({
   const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
   const getSnapshot = useCallback(() => controller.state(), [controller]);
   const saveState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  const openDocument = async (nextDocumentId: string, blockId?: string) => {
+    try {
+      await controller.flush();
+    } finally {
+      onOpenDocument?.(nextDocumentId, blockId);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -206,7 +214,7 @@ function LoadedDocumentPage({
         await drafts.delete(document.id, draft.draftRevision);
         setRecoveryDraft(null);
       }
-      onOpenDocument?.(copy.id);
+      await openDocument(copy.id);
     } catch {
       setConflictActionError('无法保留副本，请重试。');
     } finally {
@@ -272,6 +280,10 @@ function LoadedDocumentPage({
     <>
       <WorkspaceShell
         editor={editor}
+        api={api}
+        workspaceId={document.workspaceId}
+        currentDocumentId={document.id}
+        onOpenDocument={openDocument}
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
         onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}

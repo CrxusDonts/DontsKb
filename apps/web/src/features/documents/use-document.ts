@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import type { DocumentTreeItem } from '../workspace/document-tree';
 import {
   DocumentConflictError,
   type DocumentSaveApi,
@@ -13,6 +14,7 @@ import {
 
 export interface DocumentSnapshot {
   id: string;
+  workspaceId: string;
   title: string;
   content: EditorDocument;
   revision: number;
@@ -22,11 +24,21 @@ export interface DocumentSnapshot {
 export interface CreateDocumentInput {
   title: string;
   content: EditorDocument;
+  parentId?: string | null;
+}
+
+export interface MoveDocumentInput {
+  documentId: string;
+  baseRevision: number;
+  targetParentId: string | null;
+  beforeDocumentId: string | null;
 }
 
 export interface DocumentApi extends DocumentSaveApi {
   getDocument(documentId: string): Promise<DocumentSnapshot>;
   createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot>;
+  listDocumentTree(): Promise<readonly DocumentTreeItem[]>;
+  moveDocument(input: MoveDocumentInput): Promise<DocumentTreeItem>;
 }
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -45,6 +57,7 @@ function requestError(error: unknown): Error {
 
 function toDocumentSnapshot(document: {
   id: string;
+  workspaceId: string;
   title: string;
   content: Record<string, unknown>;
   revision: number;
@@ -52,11 +65,37 @@ function toDocumentSnapshot(document: {
 }): DocumentSnapshot {
   return {
     id: document.id,
+    workspaceId: document.workspaceId,
     title: document.title,
     content: parseEditorDocument(document.content),
     revision: document.revision,
     updatedAt: document.updatedAt,
   };
+}
+
+function toDocumentTreeItem(document: {
+  id: string;
+  workspaceId: string;
+  title: string;
+  parentId: string | null;
+  sortOrder: string;
+  revision: number;
+}): DocumentTreeItem {
+  return {
+    id: document.id,
+    workspaceId: document.workspaceId,
+    title: document.title,
+    parentId: document.parentId,
+    sortOrder: document.sortOrder,
+    revision: document.revision,
+  };
+}
+
+export class DocumentMoveConflictError extends Error {
+  constructor() {
+    super('The document position conflicts with the server.');
+    this.name = 'DocumentMoveConflictError';
+  }
 }
 
 export function createDocumentApi(apiClient: ApiClient): DocumentApi {
@@ -89,14 +128,40 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
       return { revision: data.revision };
     },
 
-    async createDocument({ title, content }) {
+    async createDocument({ title, content, parentId }) {
       const { data, error } = await apiClient.POST('/api/v1/documents', {
-        body: { title, content },
+        body: {
+          title,
+          content,
+          ...(parentId === undefined ? {} : { parentId }),
+        },
       });
       if (data === undefined) {
         throw requestError(error);
       }
       return toDocumentSnapshot(data);
+    },
+
+    async listDocumentTree() {
+      const { data, error } = await apiClient.GET('/api/v1/documents/tree');
+      if (data === undefined) {
+        throw requestError(error);
+      }
+      return data.items.map(toDocumentTreeItem);
+    },
+
+    async moveDocument({ documentId, baseRevision, targetParentId, beforeDocumentId }) {
+      const { data, error, response } = await apiClient.POST('/api/v1/documents/{id}/move', {
+        params: { path: { id: documentId } },
+        body: { baseRevision, targetParentId, beforeDocumentId },
+      });
+      if (response.status === 409) {
+        throw new DocumentMoveConflictError();
+      }
+      if (data === undefined) {
+        throw requestError(error);
+      }
+      return toDocumentTreeItem(data);
     },
   };
 }

@@ -1,0 +1,185 @@
+import { createEmptyDocument } from '@dontskb/editor';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { expect, it, vi } from 'vitest';
+
+import type { DocumentApi } from '../documents/use-document';
+import { DocumentMoveConflictError } from '../documents/use-document';
+import type { DocumentTreeItem } from './document-tree';
+import { PageTree } from './page-tree';
+import { SortablePageTree } from './sortable-page-tree';
+import { useDocumentTree } from './use-document-tree';
+
+function treeItem(id: string, workspaceId: string, sortOrder: string): DocumentTreeItem {
+  return { id, workspaceId, title: id, parentId: null, sortOrder, revision: 1 };
+}
+
+function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
+  const document = {
+    id: 'alpha',
+    workspaceId: 'workspace-1',
+    title: 'alpha',
+    content: createEmptyDocument('block-1'),
+    revision: 1,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  };
+  return {
+    getDocument: async () => document,
+    updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
+    createDocument: async ({ title, content }) => ({ ...document, title, content }),
+    listDocumentTree: async () => [],
+    moveDocument: async (input) => ({
+      id: input.documentId,
+      workspaceId: 'workspace-1',
+      title: input.documentId,
+      parentId: input.targetParentId,
+      sortOrder: 'a',
+      revision: input.baseRevision + 1,
+    }),
+    ...overrides,
+  };
+}
+
+function withQueryClient(children: ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return {
+    queryClient,
+    rendered: render(<QueryClientProvider client={queryClient}>{children}</QueryClientProvider>),
+  };
+}
+
+it('renders only current-workspace server pages with active navigation and named drag handles', async () => {
+  const openDocument = vi.fn();
+  const createPage = vi.fn();
+  const api = documentApi({
+    listDocumentTree: async () => [
+      treeItem('alpha', 'workspace-1', 'a'),
+      treeItem('foreign', 'workspace-2', 'b'),
+      treeItem('beta', 'workspace-1', 'c'),
+    ],
+  });
+  withQueryClient(
+    <PageTree
+      api={api}
+      workspaceId="workspace-1"
+      currentDocumentId="beta"
+      onCollapse={() => undefined}
+      onOpenDocument={openDocument}
+      onCreatePage={createPage}
+    />,
+  );
+
+  const pages = await screen.findByRole('list', { name: 'Workspace pages' });
+  expect(within(pages).getByRole('button', { name: 'alpha' })).toBeVisible();
+  expect(within(pages).getByRole('button', { name: 'beta' })).toHaveAttribute('aria-current', 'page');
+  expect(within(pages).queryByText('foreign')).not.toBeInTheDocument();
+  expect(within(pages).getByRole('button', { name: '移动页面：beta' })).toBeVisible();
+
+  await userEvent.click(within(pages).getByRole('button', { name: 'alpha' }));
+  expect(openDocument).toHaveBeenCalledWith('alpha');
+  await userEvent.click(screen.getByRole('button', { name: 'Create new page' }));
+  expect(createPage).toHaveBeenCalledWith('beta');
+});
+
+it('moves a focused page with the dnd-kit keyboard sensor', async () => {
+  const alpha = treeItem('alpha', 'workspace-1', 'a');
+  const beta = treeItem('beta', 'workspace-1', 'b');
+  const moveDocument = vi.fn(async () => undefined);
+  render(
+    <SortablePageTree
+      items={[alpha, beta]}
+      onMoveDocument={moveDocument}
+    />,
+  );
+  const handle = screen.getByRole('button', { name: '移动页面：beta' });
+  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
+  vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
+  handle.focus();
+
+  fireEvent.keyDown(handle, { code: 'Space' });
+  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  fireEvent.keyDown(handle, { code: 'ArrowUp' });
+  fireEvent.keyDown(handle, { code: 'Space' });
+
+  await waitFor(() => expect(moveDocument).toHaveBeenCalledWith(expect.objectContaining({
+    documentId: 'beta',
+    targetParentId: null,
+    beforeDocumentId: 'alpha',
+  })));
+});
+
+function MoveHarness({ api, optimisticItems }: { api: DocumentApi; optimisticItems: readonly DocumentTreeItem[] }) {
+  const tree = useDocumentTree(api, 'workspace-1');
+  return (
+    <div>
+      <ol aria-label="Query pages">
+        {tree.items.map((item) => <li key={item.id}>{item.id}</li>)}
+      </ol>
+      <button
+        type="button"
+        onClick={() => void tree.moveDocument({
+          documentId: 'beta',
+          baseRevision: 1,
+          targetParentId: null,
+          beforeDocumentId: 'alpha',
+          optimisticItems,
+        })}
+      >
+        Move beta
+      </button>
+      {tree.moveError === null ? null : <p role="alert">{tree.moveError}</p>}
+    </div>
+  );
+}
+
+it('invalidates the document-tree query after a successful move', async () => {
+  const alpha = treeItem('alpha', 'workspace-1', 'a');
+  const beta = treeItem('beta', 'workspace-1', 'b');
+  const listDocumentTree = vi.fn(async () => [alpha, beta]);
+  const moveDocument = vi.fn(async () => ({ ...beta, sortOrder: '0' }));
+  const api = documentApi({ listDocumentTree, moveDocument });
+  withQueryClient(<MoveHarness api={api} optimisticItems={[{ ...beta, sortOrder: '0' }, alpha]} />);
+
+  await screen.findByText('alpha');
+  await userEvent.click(screen.getByRole('button', { name: 'Move beta' }));
+
+  await waitFor(() => expect(listDocumentTree).toHaveBeenCalledTimes(2));
+  expect(moveDocument).toHaveBeenCalledWith({
+    documentId: 'beta',
+    baseRevision: 1,
+    targetParentId: null,
+    beforeDocumentId: 'alpha',
+  });
+});
+
+it('rolls back a failed optimistic move, refetches conflicts, and exposes the retry message', async () => {
+  const alpha = treeItem('alpha', 'workspace-1', 'a');
+  const beta = treeItem('beta', 'workspace-1', 'b');
+  const listDocumentTree = vi.fn(async () => [alpha, beta]);
+  let rejectMove: ((error: Error) => void) | undefined;
+  const moveDocument = vi.fn(() => new Promise<DocumentTreeItem>((_resolve, reject) => {
+    rejectMove = reject;
+  }));
+  const api = documentApi({ listDocumentTree, moveDocument });
+  withQueryClient(<MoveHarness api={api} optimisticItems={[{ ...beta, sortOrder: '0' }, alpha]} />);
+  await screen.findByText('alpha');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Move beta' }));
+  await waitFor(() => {
+    expect(within(screen.getByRole('list', { name: 'Query pages' })).getAllByRole('listitem').map((row) => row.textContent))
+      .toEqual(['beta', 'alpha']);
+  });
+  rejectMove?.(new DocumentMoveConflictError());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('页面位置已变化，请重试');
+  await waitFor(() => {
+    expect(within(screen.getByRole('list', { name: 'Query pages' })).getAllByRole('listitem').map((row) => row.textContent))
+      .toEqual(['alpha', 'beta']);
+    expect(listDocumentTree).toHaveBeenCalledTimes(2);
+  });
+});

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { extractPlainText, type EditorDocument } from '@dontskb/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { DocumentTreeItem } from '../workspace/document-tree';
 import { DocumentPage } from './document-page';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
@@ -26,6 +27,7 @@ function documentWithText(blockId: string, text: string): EditorDocument {
 function documentSnapshot(overrides: Partial<DocumentSnapshot> = {}): DocumentSnapshot {
   return {
     id: 'doc-1',
+    workspaceId: 'workspace-1',
     title: 'Today',
     content: serverContent,
     revision: 3,
@@ -36,10 +38,16 @@ function documentSnapshot(overrides: Partial<DocumentSnapshot> = {}): DocumentSn
 
 class TestDocumentApi implements DocumentApi {
   document = documentSnapshot();
+  tree: DocumentTreeItem[] = [
+    { id: 'doc-1', workspaceId: 'workspace-1', title: 'Today', parentId: null, sortOrder: 'a', revision: 3 },
+    { id: 'doc-2', workspaceId: 'workspace-1', title: 'Page two', parentId: null, sortOrder: 'b', revision: 1 },
+  ];
   readonly updates: DocumentUpdate[] = [];
   readonly creates: CreateDocumentInput[] = [];
   conflictOnUpdate = false;
   getError: Error | undefined;
+  updateError: Error | undefined;
+  onUpdate: (() => void) | undefined;
 
   async getDocument(_documentId: string): Promise<DocumentSnapshot> {
     if (this.getError !== undefined) {
@@ -50,6 +58,10 @@ class TestDocumentApi implements DocumentApi {
 
   async updateDocument(update: DocumentUpdate) {
     this.updates.push(update);
+    this.onUpdate?.();
+    if (this.updateError !== undefined) {
+      throw this.updateError;
+    }
     if (this.conflictOnUpdate) {
       throw new DocumentConflictError();
     }
@@ -59,6 +71,18 @@ class TestDocumentApi implements DocumentApi {
   async createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot> {
     this.creates.push(input);
     return documentSnapshot({ id: 'copy-1', title: input.title, content: input.content, revision: 1 });
+  }
+
+  async listDocumentTree(): Promise<readonly DocumentTreeItem[]> {
+    return this.tree;
+  }
+
+  async moveDocument(input: Parameters<DocumentApi['moveDocument']>[0]): Promise<DocumentTreeItem> {
+    const current = this.tree.find((item) => item.id === input.documentId);
+    if (current === undefined) {
+      throw new Error('Missing test document');
+    }
+    return { ...current, parentId: input.targetParentId, revision: input.baseRevision + 1 };
   }
 }
 
@@ -192,6 +216,50 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('flushes a pending edit before page-tree navigation', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const events: string[] = [];
+    api.onUpdate = () => events.push('flush');
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      onOpenDocument: () => events.push('navigate'),
+    });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Changed title');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Page two' }));
+
+    await waitFor(() => expect(events).toEqual(['flush', 'navigate']));
+  });
+
+  it('retains the local draft and still navigates when flush cannot save', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const openedDocuments: string[] = [];
+    api.updateError = new Error('network unavailable');
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      onOpenDocument: (documentId) => openedDocuments.push(documentId),
+    });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Draft survives');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+    await userEvent.click(await screen.findByRole('button', { name: 'Page two' }));
+
+    await waitFor(() => expect(openedDocuments).toEqual(['doc-2']));
+    await expect(drafts.get('doc-1')).resolves.toBeDefined();
+  });
+
   it('offers a newer IndexedDB draft and restores it only after confirmation', async () => {
     const api = new TestDocumentApi();
     const drafts = createDraftStore();

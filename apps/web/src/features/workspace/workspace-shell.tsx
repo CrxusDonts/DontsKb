@@ -2,6 +2,7 @@ import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Wa
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
+import type { DocumentApi } from '../documents/use-document';
 
 import { ContextPanel } from './context-panel';
 import { PageTree } from './page-tree';
@@ -11,7 +12,11 @@ interface WorkspaceShellProps {
   documentTitle?: string | undefined;
   saveStatus?: SaveStatus | undefined;
   onSaveStatusClick?: (() => void) | undefined;
-  onCreatePage?: (() => void) | undefined;
+  api?: DocumentApi | undefined;
+  workspaceId?: string | undefined;
+  currentDocumentId?: string | undefined;
+  onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
 }
@@ -60,6 +65,10 @@ export function WorkspaceShell({
   documentTitle = 'Today',
   saveStatus = 'saved',
   onSaveStatusClick,
+  api,
+  workspaceId,
+  currentDocumentId,
+  onOpenDocument,
   onCreatePage,
   createPageBusy = false,
   onDocumentTitleChange,
@@ -148,7 +157,15 @@ export function WorkspaceShell({
       className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}`}
     >
       {pagesOpen ? (
-        <PageTree onCollapse={collapsePages} onCreatePage={onCreatePage} createPageBusy={createPageBusy} />
+        <PageTree
+          onCollapse={collapsePages}
+          api={api}
+          workspaceId={workspaceId}
+          currentDocumentId={currentDocumentId}
+          onOpenDocument={onOpenDocument}
+          onCreatePage={onCreatePage}
+          createPageBusy={createPageBusy}
+        />
       ) : (
         <button className="panel-reveal pages-reveal" type="button" aria-label="Expand pages" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
