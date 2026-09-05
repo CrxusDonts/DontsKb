@@ -1,6 +1,17 @@
 # DontsKb
 
-DontsKb is a self-hosted, single-user knowledge workspace. This phase ships a real editor path from the browser through the NestJS API to PostgreSQL.
+DontsKb is a self-hosted, single-user knowledge workspace. Phase 2 connects the editor to a persistent page tree, tags, internal links, backlinks, and PostgreSQL search. Canonical content is versioned Tiptap JSON; Web accesses it through the generated HTTP/OpenAPI client.
+
+## Organize a knowledge workspace
+
+- Create a root page with **Create new page** at `/`. Once a page is open, the same button creates a child of that page. Rename it in the title field and write in the editor; wait for **已保存** before checking a reload. Open pages from the left page tree, and use the caret beside a parent to fold its children.
+- Move a page with the six-dot handle at the right of its tree row. Drag onto another row to change order, and move horizontally to change nesting; drag left to lift a child to the root. An unsuccessful move restores the tree and shows an error.
+- Open **Page context → Properties** to add tags. Type a name and press Enter or comma, or choose a suggestion with the arrow keys and Enter. Remove a tag with its × button. Each page supports 20 tags of up to 64 characters; normalized duplicates are merged. Tags save separately from the editor; wait for **正在保存标签…** to disappear.
+- Type `[[` in the editor, continue typing an existing page title, and press Enter to insert the selected internal link. Arrow keys change the selection; Escape closes the menu. The closing `]]` is not needed. Click the link to open its target.
+- On the target page, open **Page context → Backlinks**. Select a source page to return to the block containing its reference.
+- Click **Search** or press Cmd/Ctrl+K to search titles, tags, or body text, including Chinese. Use arrow keys and Enter, or click a result; Escape closes the palette. A result with a source block opens that block, scrolls it into view, and briefly highlights it. A result without a source block opens the page. Search text lives in the URL as `q`; block destinations use `block`.
+
+On narrower screens, **Expand page context** opens the right panel. Below 720 px, **Expand pages** also reveals the left panel; only one side panel is shown at a time.
 
 ## Requirements
 
@@ -25,7 +36,9 @@ DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb APP_ORIGIN=http://localhost:5173 BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026 corepack pnpm dev
 ```
 
-The normal bootstrap command prompts for the password interactively and does not echo it. Open `http://localhost:5173` after both development servers start.
+The normal bootstrap command prompts for the password interactively and does not echo it. Open `http://localhost:5173` after both development servers start. `APP_ORIGIN` must match that browser origin; Vite proxies `/api` to the local API on port 3000. Set `DATABASE_URL` for each database-backed command and API process.
+
+Migrations `0000`–`0005` are additive and include the page tree, links, tags, and search projection. Migration `0005` enables `pg_trgm`, so the database role must be allowed to create that extension. It backfills existing text for page-level search; existing pages gain exact block destinations on their next editor save. Re-running the migration command applies only pending migrations. Do not reset a data volume to apply an upgrade.
 
 ## Checks and tests
 
@@ -35,17 +48,29 @@ corepack pnpm test
 corepack pnpm build
 ```
 
-Run the PostgreSQL integration test against the explicit development override:
+For the release gate, force all tasks to execute without cache:
 
 ```bash
-docker compose -f compose.yaml -f compose.dev.yaml up -d postgres
-DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --filter @dontskb/api db:migrate
-DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --filter @dontskb/api test:integration
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run check --force
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run test --force
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
 ```
+
+Run PostgreSQL integration tests on an empty disposable database. The four suites cover repository/tree behavior, atomic writes/backlinks, tags, and search; they insert fixtures and must not target a daily-use database. For example, start a separate PostgreSQL 17 instance on an unused port:
+
+```bash
+validation_db="dontskb-validation-$(date +%Y%m%d%H%M%S)"
+docker run -d --name "$validation_db" --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=dontskb -e POSTGRES_PASSWORD=dontskb -e POSTGRES_DB=dontskb -p 127.0.0.1:54330:5432 postgres:17-alpine
+docker exec "$validation_db" pg_isready -U dontskb -d dontskb
+DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --filter @dontskb/api db:migrate
+DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --filter @dontskb/api test:integration
+```
+
+Wait for `pg_isready` to report accepting connections before migrating. This instance stores only disposable test data in memory and loses it when stopped; existing Compose volumes are unaffected.
 
 ## Production-shaped local stack
 
-The default stack publishes only Caddy on `http://localhost:8080`; PostgreSQL, migrations, API, and Web stay on the internal Compose network.
+The default stack publishes only Caddy on `http://localhost:8080`; PostgreSQL, migrations, API, and Web stay on the internal Compose network. Caddy serves the same-origin Web, `/api/*`, and `/health/*` entry, so Better Auth cookies and API requests use the browser's origin. Compose waits for PostgreSQL health and successful migrations before starting the API.
 
 ```bash
 docker compose up -d --build
@@ -57,10 +82,24 @@ The Compose secret is deliberately local-only. Replace it before adapting this c
 
 ## Real-stack browser acceptance
 
-The environment-backed password path is restricted to automated tests. It requires `NODE_ENV=test`; normal setup should use the interactive command above.
+Use a fresh disposable Compose project for browser acceptance, with port 8080 available. Both specs create fixed-name pages and deliberately reject ambiguous duplicates; use a new project name for another complete run. Playwright does not start the services. The test-only password below is for this isolated local owner.
 
 ```bash
-docker compose up -d --build
-docker compose run --rm -e NODE_ENV=test -e E2E_PASSWORD=dontskb-local-test migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local --password-env E2E_PASSWORD
-E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
+acceptance_project="dontskb-acceptance-$(date +%Y%m%d%H%M%S)"
+docker compose -p "$acceptance_project" up -d --build
+bash scripts/smoke.sh
+docker compose -p "$acceptance_project" run --rm -e NODE_ENV=test -e E2E_PASSWORD=dontskb-local-test migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local --password-env E2E_PASSWORD
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web test:e2e
 ```
+
+The environment-backed password path requires `NODE_ENV=test`; normal setup uses the interactive command. Bootstrap is idempotent for the same email and workspace, but does not change an existing password. It refuses a different owner after initialization. When using an existing test owner, supply its original password.
+
+The editor spec covers code-block editing, saved-content reload, page-tree reopening, and non-overlapping responsive controls. The knowledge-organization spec uses real Better Auth login and UI-only page creation, nesting, pointer drag, tags, `[[` insertion, backlinks, and title/tag/Chinese-body search. It checks persisted block IDs, HTTP save/move success, tree indentation/order after reload, and block scrolling/highlighting, plus tablet/mobile controls. No business data is seeded through APIs.
+
+To select just the Phase 2 contract:
+
+```bash
+E2E_EMAIL="$E2E_EMAIL" E2E_PASSWORD="$E2E_PASSWORD" corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts
+```
+
+`E2E_BASE_URL` can override the default `http://localhost:8080` entry. The [Phase 2 checkpoint report](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) distinguishes verified package checks from real PostgreSQL/browser/deployment evidence and any environment limitations.
