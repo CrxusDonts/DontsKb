@@ -1,6 +1,6 @@
 # Phase 3 progress and runtime acceptance
 
-Status: Phase3 code, native restore and browser acceptance complete; local-main integration being finalized. Actual Docker deployment and the broader editor/product release gates remain open. Branch `codex/phase-3-assets-and-operations`, based on verified Phase 2 runtime fix `11bba710`; plan `ad07fda9`. Earlier sections below retain chronological evidence, including failures subsequently resolved.
+Status: Phase3 code, native restore, browser acceptance and local-main integration complete. Actual Docker deployment and the broader editor/product release gates remain open. Branch `codex/phase-3-assets-and-operations`, based on verified Phase 2 runtime fix `11bba710`; plan `ad07fda9`. Earlier sections below retain chronological evidence, including failures subsequently resolved.
 
 ## Runtime checks before adding assets
 
@@ -150,3 +150,7 @@ All seven scenarios are now covered by passing runs in both Chromium and WebKit.
 The additional WebKit traces distinguished two pre-target interactions from the separately fixed loading-state defect. The new-document helper was filling the old page after the URL changed; it now waits for the target's initial `Untitled` value. Later, Backlinks was clicked9.8ms after the Architecture tree click, while the old TypeScript-notes entry was still mounted. That step now waits for Architecture's title before operating its context, matching the other navigation assertions in the same test. Root inspected this final test-only diff and the trace evidence. No further product code changed; the independent delayed-document-response regression still verifies that a selection made in the new page's loading shell survives completion.
 
 Final affected-file output directories are `/private/tmp/dontskb-phase3-accept-assets.VcTuST/webkit-final-knowledge` and `chromium-final-knowledge`; original failing traces remain retained in the sibling merge/ready batch directories. Disposable databases/assets and development worktrees are preserved. The last bounded Docker ping still timed out after3seconds with no response.
+
+### Completed local-main integration
+
+Local `main` was fast-forwarded from `cd7bdaaa` to `72641c7d`, including operations/backup, the final product fixes and test-only readiness corrections (`0c42aadf`). From the main directory, the cache-bypassed complete package run independently passed editor40/client5/API180/production startup1/Web208; all five typechecks and all eight backup tests also passed. The seven database-gated authentication tests were intentionally not counted in that no-database package command; their separate7/7 run and the PostgreSQL25/25 run are recorded above. This final entry changes documentation only. Nothing was pushed, no branches/worktrees were deleted, and the user's untracked `.pnpm-store/` was left intact.
