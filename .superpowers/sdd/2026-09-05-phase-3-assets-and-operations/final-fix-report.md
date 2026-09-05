@@ -86,3 +86,21 @@
 - GREEN command: `PATH=/Users/donts/.nvm/versions/node/v22.23.1/bin:$PATH E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts --config=/private/tmp/dontskb-chromium.config.mjs --grep "checkpoints autosaved pages"`.
   - Result: Chromium 1/1 passed in 6.8 seconds; the test itself completed in 6.5 seconds.
   - The first sandboxed launch was denied by macOS Mach-port permissions before the test started; the identical approved browser launch outside that restriction produced the passing result above.
+
+## Follow-up: shared create-page readiness
+
+- Root's fresh WebKit acceptance run exposed the same readiness race in both knowledge-organization tests. The shared `createPage` helper waited only for the target URL, which changes before the loaded target editor replaces the previous document editor.
+- Network evidence showed the second document POST succeeded, then the helper's immediate title fill PATCHed the previous document. The previous page was renamed `TypeScript notes`, while the actual new child remained `Untitled`; the traversal test similarly timed out waiting for B's title save.
+- Added one condition-based readiness assertion to the shared helper: after confirming the exact target URL and parent relationship, wait until the visible title editor contains the new document's server value `Untitled`, then fill the requested title.
+- This changes only the new repository E2E test helper. No product, authentication, throttling or runtime code changed, and no sleep or assertion weakening was added.
+- RED evidence: root's WebKit run failed both knowledge-organization tests after the new-document POST because the old editor remained actionable during the transient URL state. The first test later had no `Architecture` link option; the traversal test timed out waiting for B's title save.
+
+### Backlinks navigation trace ruling
+
+- After the shared helper correction, the traversal scenario passed in WebKit, while the original knowledge scenario reached its later Backlinks step with Architecture loaded but Outline selected.
+- Trace timing established that this was a test-target race rather than the repaired pending-to-loaded boundary: the Architecture tree click began at 7098.3 ms and the Backlinks click began only 9.8 ms later at 7108.1 ms. The Backlinks input snapshot had the target URL but still belonged to the old TypeScript-notes document context; immediately afterward, the newly keyed Architecture `DocumentPageEntry` rendered its pending shell with its intentional per-document Outline default.
+- The accepted Backlinks click therefore did not occur inside Architecture's pending-to-loaded lifecycle. Added the same condition already used by the earlier navigation in this file: wait until the title textbox contains `Architecture`, then operate Architecture's Backlinks tab.
+- The deterministic deferred-GET regression remains unchanged and continues to prove that a click within one document entry's actual pending shell survives into its loaded shell. Per-document context-tab reset semantics remain unchanged.
+- GREEN verification used a new disposable database for each engine:
+  - WebKit: `corepack pnpm --filter @dontskb/web exec playwright test knowledge-organization.spec.ts --config=/private/tmp/dontskb-webkit.config.mjs --output=/private/tmp/dontskb-phase3-accept-assets.VcTuST/webkit-final-knowledge` with the root runner's configured WebKit browser path. Result: 2/2 passed (16.4 seconds and 6.8 seconds; 23.6 seconds total), runner 6559.
+  - Chromium: `corepack pnpm --filter @dontskb/web exec playwright test knowledge-organization.spec.ts --config=/private/tmp/dontskb-chromium.config.mjs --output=/private/tmp/dontskb-phase3-accept-assets.VcTuST/chromium-final-knowledge`. Result: 2/2 passed (13.8 seconds and 6.5 seconds; 20.7 seconds total), runner 85269.

@@ -24,7 +24,9 @@ async function createPage(page: Page, title: string, parentId: string | null) {
   const document = await response.json() as { id: string; parentId: string | null };
   expect(document.parentId).toBe(parentId);
   await expect(page).toHaveURL(new RegExp(`/documents/${document.id}$`));
-  await page.getByRole('textbox', { name: '页面标题', exact: true }).fill(title);
+  const titleEditor = page.getByRole('textbox', { name: '页面标题', exact: true });
+  await expect(titleEditor).toHaveValue('Untitled');
+  await titleEditor.fill(title);
   return document.id;
 }
 
@@ -226,6 +228,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   expect(notesBox!.y).toBeLessThan(architectureBox!.y);
 
   await architectureRow.click();
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
   await page.getByRole('tab', { name: 'Show backlinks', exact: true }).click();
   await page.getByRole('list', { name: 'Backlinks', exact: true })
     .getByRole('button', { name: 'TypeScript notes', exact: true }).click();
