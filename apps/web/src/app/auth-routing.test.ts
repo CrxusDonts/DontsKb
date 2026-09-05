@@ -61,6 +61,21 @@ it('owns optional block and future query positioning in document route search st
   });
 });
 
+it('owns optional query positioning in the authenticated root route', async () => {
+  const history = createMemoryHistory({
+    initialEntries: ['/?q=架构&ignored=value'],
+  });
+  const router = createAppRouter({
+    history,
+    sessionAuth: { hasSession: async () => true },
+  });
+
+  await router.load();
+
+  expect(router.state.location.pathname).toBe('/');
+  expect(router.state.matches.at(-1)?._strictSearch).toEqual({ q: '架构' });
+});
+
 it('loads a document route and centers its block search target', async () => {
   const scrollIntoView = vi.fn();
   Object.defineProperty(globalThis, 'CSS', {

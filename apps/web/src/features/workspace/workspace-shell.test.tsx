@@ -1,6 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 
@@ -153,4 +153,50 @@ it('wires the server page tree through the workspace shell', async () => {
   expect(page).toHaveAttribute('aria-current', 'page');
   await userEvent.click(page);
   expect(openDocument).toHaveBeenCalledWith('doc-1');
+});
+
+it('opens the workspace search dialog from the real sidebar action', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceShell editor={<div aria-label="Document editor" />} />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: 'Search pages' }));
+
+  expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+});
+
+it('opens the real workspace palette with Cmd/Ctrl+K before it has mounted', () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceShell editor={<div aria-label="Document editor" />} />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+
+  expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+});
+
+it('restores the real sidebar search trigger after Escape closes the dialog', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceShell editor={<div aria-label="Document editor" />} />
+    </QueryClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: 'Search pages' });
+
+  await userEvent.click(trigger);
+  expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+
+  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
 });

@@ -12,6 +12,7 @@ import { useDocumentTree } from './use-document-tree';
 
 interface PageTreeProps {
   onCollapse: () => void;
+  onSearch?: (() => void) | undefined;
   api?: DocumentApi | undefined;
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
@@ -53,6 +54,7 @@ function ConnectedPageTree({
 
 export function PageTree({
   onCollapse,
+  onSearch,
   api,
   workspaceId,
   currentDocumentId,
@@ -70,7 +72,7 @@ export function PageTree({
       </div>
 
       <div className="panel-actions">
-        <button className="utility-button" type="button" aria-label="Search pages">
+        <button className="utility-button" type="button" aria-label="Search pages" onClick={onSearch}>
           <MagnifyingGlass aria-hidden="true" size={16} />
           <span>Search</span>
         </button>

@@ -5,6 +5,7 @@ import { extractPlainText, type EditorDocument } from '@dontskb/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocumentTreeItem } from '../workspace/document-tree';
+import type { DocumentSearchApi } from '../search/use-document-search';
 import { DocumentPage } from './document-page';
 import type { Backlink } from './use-backlinks';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
@@ -165,6 +166,9 @@ function renderPage({
   onCreatePage,
   saveDelayMs = 0,
   targetBlockId,
+  searchQuery,
+  onSearchQueryChange,
+  searchApi,
 }: {
   api: DocumentApi;
   tagsApi?: DocumentTagsApi;
@@ -173,6 +177,9 @@ function renderPage({
   onCreatePage?: (parentId: string | null) => void;
   saveDelayMs?: number;
   targetBlockId?: string;
+  searchQuery?: string;
+  onSearchQueryChange?: (query: string | undefined) => void;
+  searchApi?: DocumentSearchApi;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
@@ -186,6 +193,9 @@ function renderPage({
         onOpenDocument={onOpenDocument}
         onCreatePage={onCreatePage}
         targetBlockId={targetBlockId}
+        searchQuery={searchQuery}
+        onSearchQueryChange={onSearchQueryChange}
+        searchApi={searchApi}
       />
     </QueryClientProvider>,
   );
@@ -426,6 +436,50 @@ describe('DocumentPage', () => {
       'flush',
       `navigate:${targetDocumentId}:source-block`,
     ]));
+  });
+
+  it('flushes before any route callback and still opens a search result block after save failure', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const events: string[] = [];
+    api.onUpdate = () => events.push('flush');
+    api.updateError = new Error('network unavailable');
+    const searchApi: DocumentSearchApi = {
+      searchDocuments: async () => ({
+        items: [{
+          documentId: targetDocumentId,
+          title: 'Architecture notes',
+          snippet: 'Architecture context',
+          sourceBlockId: 'architecture-block',
+          matchedBy: 'body',
+          score: 8,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        }],
+        nextCursor: null,
+      }),
+    };
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      searchQuery: 'architecture',
+      searchApi,
+      onSearchQueryChange: (query) => events.push(query === undefined ? 'clear-q' : `q:${query}`),
+      onOpenDocument: (documentId, blockId) => events.push(`navigate:${documentId}:${blockId}`),
+    });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Unsaved search navigation');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(await screen.findByRole('option', { name: /Architecture notes/ }));
+
+    await waitFor(() => expect(events).toEqual([
+      'flush',
+      `navigate:${targetDocumentId}:architecture-block`,
+    ]));
+    await expect(drafts.get('doc-1')).resolves.toBeDefined();
   });
 
   it('centers and flashes a route-owned block target, then removes the flash', async () => {

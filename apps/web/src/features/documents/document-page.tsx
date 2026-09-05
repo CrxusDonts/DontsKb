@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 
 import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
+import type { DocumentSearchApi } from '../search/use-document-search';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import { useDocumentTree } from '../workspace/use-document-tree';
 import { ConflictDialog } from './conflict-dialog';
@@ -30,6 +31,9 @@ interface DocumentPageProps {
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
   targetBlockId?: string | undefined;
+  searchQuery?: string | undefined;
+  onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
+  searchApi?: DocumentSearchApi | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -43,6 +47,9 @@ interface LoadedDocumentPageProps {
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy: boolean;
   targetBlockId?: string | undefined;
+  searchQuery?: string | undefined;
+  onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
+  searchApi?: DocumentSearchApi | undefined;
 }
 
 function RecoveryDialog({
@@ -78,6 +85,9 @@ function LoadedDocumentPage({
   onCreatePage,
   createPageBusy,
   targetBlockId,
+  searchQuery,
+  onSearchQueryChange,
+  searchApi,
 }: LoadedDocumentPageProps) {
   const queryClient = useQueryClient();
   const documentTree = useDocumentTree(api, document.workspaceId);
@@ -324,6 +334,9 @@ function LoadedDocumentPage({
         onDocumentTitleChange={rename}
         backlinks={backlinks}
         tagsApi={tagsApi}
+        searchQuery={searchQuery}
+        onSearchQueryChange={onSearchQueryChange}
+        searchApi={searchApi}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -358,6 +371,9 @@ export function DocumentPage({
   onCreatePage,
   createPageBusy = false,
   targetBlockId,
+  searchQuery,
+  onSearchQueryChange,
+  searchApi,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const documentQuery = useDocument(documentId, api);
@@ -370,10 +386,28 @@ export function DocumentPage({
   }, [documentQuery]);
 
   if (documentQuery.isPending) {
-    return <WorkspaceShell editor={<p role="status">正在加载文档…</p>} saveStatus="saved" />;
+    return (
+      <WorkspaceShell
+        editor={<p role="status">正在加载文档…</p>}
+        saveStatus="saved"
+        searchQuery={searchQuery}
+        onSearchQueryChange={onSearchQueryChange}
+        searchApi={searchApi}
+        onOpenDocument={onOpenDocument}
+      />
+    );
   }
   if (documentQuery.data === undefined) {
-    return <WorkspaceShell editor={<p role="alert">无法加载此文档。</p>} saveStatus="offline" />;
+    return (
+      <WorkspaceShell
+        editor={<p role="alert">无法加载此文档。</p>}
+        saveStatus="offline"
+        searchQuery={searchQuery}
+        onSearchQueryChange={onSearchQueryChange}
+        searchApi={searchApi}
+        onOpenDocument={onOpenDocument}
+      />
+    );
   }
 
   return (
@@ -389,6 +423,9 @@ export function DocumentPage({
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
       targetBlockId={targetBlockId}
+      searchQuery={searchQuery}
+      onSearchQueryChange={onSearchQueryChange}
+      searchApi={searchApi}
     />
   );
 }

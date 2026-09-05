@@ -5,6 +5,8 @@ import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
+import { SearchDialog } from '../search/search-dialog';
+import type { DocumentSearchApi } from '../search/use-document-search';
 
 import { ContextPanel } from './context-panel';
 import { PageTree } from './page-tree';
@@ -23,6 +25,9 @@ interface WorkspaceShellProps {
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
+  searchQuery?: string | undefined;
+  onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
+  searchApi?: DocumentSearchApi | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -78,11 +83,17 @@ export function WorkspaceShell({
   onCreatePage,
   createPageBusy = false,
   onDocumentTitleChange,
+  searchQuery,
+  onSearchQueryChange,
+  searchApi,
 }: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
   const [mediumContextOpen, setMediumContextOpen] = useState(false);
+  const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
+  const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
+  const [searchInput, setSearchInput] = useState(searchQuery ?? '');
   const isNarrowViewport = useMediaQuery(narrowViewportQuery);
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
 
@@ -105,6 +116,31 @@ export function WorkspaceShell({
       setMediumContextOpen(false);
     }
   }, [isMediumViewport]);
+
+  useEffect(() => {
+    setSearchInput(searchQuery ?? '');
+    if (searchQuery !== undefined) {
+      setSearchMounted(true);
+      setSearchOpen(true);
+    }
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const openSearch = (event: KeyboardEvent) => {
+      if (
+        !event.isComposing
+        && (event.metaKey || event.ctrlKey)
+        && !event.altKey
+        && event.key.toLocaleLowerCase() === 'k'
+      ) {
+        event.preventDefault();
+        setSearchMounted(true);
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', openSearch);
+    return () => window.removeEventListener('keydown', openSearch);
+  }, []);
 
   const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed;
   const contextOpen = isNarrowViewport
@@ -165,6 +201,10 @@ export function WorkspaceShell({
       {pagesOpen ? (
         <PageTree
           onCollapse={collapsePages}
+          onSearch={() => {
+            setSearchMounted(true);
+            setSearchOpen(true);
+          }}
           api={api}
           workspaceId={workspaceId}
           currentDocumentId={currentDocumentId}
@@ -230,6 +270,32 @@ export function WorkspaceShell({
         <button className="panel-reveal context-reveal" type="button" aria-label="Expand page context" onClick={expandContext}>
           <CaretLeft aria-hidden="true" size={18} weight="bold" />
         </button>
+      )}
+
+      {!searchMounted ? null : (
+        <SearchDialog
+          open={searchOpen}
+          query={searchInput}
+          api={searchApi}
+          onOpen={() => {
+            setSearchMounted(true);
+            setSearchOpen(true);
+          }}
+          onQueryChange={(query) => {
+            setSearchInput(query);
+            onSearchQueryChange?.(query.length === 0 ? undefined : query);
+          }}
+          onClose={(options) => {
+            setSearchOpen(false);
+            setSearchInput('');
+            if (options?.clearQuery !== false) {
+              onSearchQueryChange?.(undefined);
+            }
+          }}
+          onOpenDocument={async (documentId, blockId) => {
+            await onOpenDocument?.(documentId, blockId);
+          }}
+        />
       )}
     </div>
   );

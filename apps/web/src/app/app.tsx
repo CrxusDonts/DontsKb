@@ -16,6 +16,7 @@ import { LoginPage } from '../features/auth/login-page';
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
+import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
 
@@ -27,6 +28,9 @@ interface DocumentWorkspaceProps {
   onCreatePage?: (parentId: string | null) => void;
   createPageBusy?: boolean;
   targetBlockId?: string | undefined;
+  searchQuery?: string | undefined;
+  onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
+  searchApi?: DocumentSearchApi | undefined;
 }
 
 export function DocumentWorkspace({
@@ -37,6 +41,9 @@ export function DocumentWorkspace({
   onCreatePage,
   createPageBusy,
   targetBlockId,
+  searchQuery,
+  onSearchQueryChange,
+  searchApi,
 }: DocumentWorkspaceProps) {
   return (
     <DocumentPage
@@ -47,6 +54,9 @@ export function DocumentWorkspace({
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
       targetBlockId={targetBlockId}
+      searchQuery={searchQuery}
+      onSearchQueryChange={onSearchQueryChange}
+      searchApi={searchApi}
     />
   );
 }
@@ -128,19 +138,32 @@ const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: requireSession,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
+  }),
   component: WorkspaceRoute,
 });
 
 function WorkspaceRoute() {
   const { api, creating, createPage, error } = useCreatePage();
+  const { q } = workspaceRoute.useSearch();
   const navigate = useNavigate();
   return (
     <WorkspaceShell
       documentTitle="Workspace"
       api={api}
-      onOpenDocument={(documentId) => navigate({
+      searchQuery={q}
+      onSearchQueryChange={(query) => {
+        void navigate({
+          to: '/',
+          search: query === undefined ? {} : { q: query },
+          replace: true,
+        });
+      }}
+      onOpenDocument={(documentId, blockId) => navigate({
         to: '/documents/$documentId',
         params: { documentId },
+        search: blockId === undefined ? {} : { block: blockId },
       })}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
@@ -166,7 +189,7 @@ const documentRoute = createRoute({
 
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
-  const { block } = documentRoute.useSearch();
+  const { block, q } = documentRoute.useSearch();
   const { api, creating, createPage } = useCreatePage();
   const navigate = useNavigate();
 
@@ -175,6 +198,18 @@ function DocumentRoute() {
       documentId={documentId}
       api={api}
       targetBlockId={block}
+      searchQuery={q}
+      onSearchQueryChange={(query) => {
+        void navigate({
+          to: '/documents/$documentId',
+          params: { documentId },
+          search: {
+            ...(block === undefined ? {} : { block }),
+            ...(query === undefined ? {} : { q: query }),
+          },
+          replace: true,
+        });
+      }}
       onOpenDocument={(nextDocumentId, blockId) => {
         void navigate({
           to: '/documents/$documentId',
