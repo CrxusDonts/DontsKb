@@ -50,7 +50,7 @@ The default stack publishes only Caddy on `http://localhost:8080`; PostgreSQL, m
 ```bash
 docker compose up -d --build
 bash scripts/smoke.sh
-docker compose run --rm api corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
+docker compose run --rm migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 ```
 
 The Compose secret is deliberately local-only. Replace it before adapting this configuration for a shared or internet-facing environment.
@@ -61,6 +61,6 @@ The environment-backed password path is restricted to automated tests. It requir
 
 ```bash
 docker compose up -d --build
-docker compose run --rm -e NODE_ENV=test -e E2E_PASSWORD=dontskb-local-test api corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local --password-env E2E_PASSWORD
+docker compose run --rm -e NODE_ENV=test -e E2E_PASSWORD=dontskb-local-test migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local --password-env E2E_PASSWORD
 E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
 ```

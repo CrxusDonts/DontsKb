@@ -164,3 +164,152 @@ Accordingly, `compose config`, all image builds, migration, component networking
 Commit message: `feat: ship runnable editor vertical slice`
 
 The immutable SHA is reported in the task handoff because a commit cannot contain its own hash.
+
+## Code review fix round 1
+
+All four Important findings were reproduced and fixed without weakening the browser contract. The review's Minor dialog focus-trap finding is intentionally deferred from this round.
+
+### Production API artifact
+
+RED:
+
+```text
+corepack pnpm --filter @dontskb/api build
+node apps/api/dist/main.js
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module .../dist/app.module
+
+node --test apps/api/scripts/production-artifact.test.mjs
+# ENOENT: no such file or directory, access .../dist/server.mjs
+```
+
+The production build now runs `tsc` first, preserving Nest decorator metadata, then bundles the emitted entry as Node ESM with esbuild. Local emitted modules and the runtime workspace editor/shared code are bundled; installed third-party packages remain external. The final multi-stage API image contains production dependencies plus `dist/server.mjs`, runs as `node`, and has no `tsx`, esbuild, Drizzle Kit, or application source. The dedicated `migrate` target retains the migration tooling used by the one-shot Compose service and bootstrap command.
+
+GREEN:
+
+```text
+corepack pnpm --filter @dontskb/api test:artifact
+# 1 Node contract test passed; Node started dist/server.mjs and /health/live returned 200
+
+docker image inspect dontskb-api --format '{{json .Config.Cmd}} {{.Config.User}}'
+# ["node","dist/server.mjs"] node
+
+docker top <latest-api-container>
+# node dist/server.mjs
+
+docker exec <artifact-container> node -e '<fetch /health/live contract>'
+# 200 {"status":"ok"}
+
+docker exec <artifact-container> sh -c '<production dependency assertions>'
+# production-dependencies-only
+```
+
+### Root development environment
+
+RED:
+
+```text
+corepack pnpm --filter @dontskb/web exec vitest run src/config/turbo-dev-env.test.ts
+# expected strict Turbo dev tasks to receive the three required variables;
+# passThroughEnv was null
+```
+
+`turbo.json` now explicitly passes `DATABASE_URL`, `APP_ORIGIN`, and `BETTER_AUTH_SECRET` through the persistent root `dev` task. The regression test executes Turbo's real strict-mode dry run with marker values and validates all three keys on every dev task.
+
+GREEN:
+
+```text
+corepack pnpm --filter @dontskb/web exec vitest run src/config/turbo-dev-env.test.ts
+# 1 passed
+```
+
+### Medium-width context panel
+
+RED:
+
+```text
+corepack pnpm --filter @dontskb/web exec vitest run \
+  src/features/workspace/workspace-shell.test.tsx
+# the 1280px contract found Page context present before an explicit reveal
+```
+
+At 720–1439px the fixed context overlay is now closed by default and opens only from `Expand page context`. The existing docked behavior at 1440px and mutually exclusive mobile behavior at 719px remain covered.
+
+GREEN:
+
+```text
+corepack pnpm --filter @dontskb/web exec vitest run \
+  src/features/workspace/workspace-shell.test.tsx
+# 4 passed
+```
+
+### Strengthened real browser contract
+
+The Playwright viewport is fixed at 1280x800. The contract now asserts the entered text is in `pre > code` before and after reload, and checks that the saved indicator's center is the topmost hit-test target rather than accepting DOM visibility alone.
+
+RED against the pre-fix running Web image:
+
+```text
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test \
+  corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
+# expected the saved-status center to be unobstructed; received false
+```
+
+GREEN after rebuilding and replacing the Web component:
+
+```text
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test \
+  corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
+# 1 passed; flow 1.8s, total 2.2s
+```
+
+### Fix-round verification
+
+```text
+corepack pnpm check
+# 5 successful tasks
+
+corepack pnpm test
+# 5 successful tasks; API 20 passed / 7 expected DB-gated skipped;
+# API production artifact 1 passed; Web 63 passed; Editor 9 passed;
+# API client 1 passed
+
+corepack pnpm build
+# 4 successful tasks; API Node bundle and Web production assets built
+
+DOCKER_CONFIG=/private/tmp/dontskb-docker-config \
+  /Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose config
+# exit 0; five services, migrate target selected, only Caddy publishes 8080
+
+DOCKER_CONFIG=/private/tmp/dontskb-docker-config \
+  /Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose build
+# exit 0; api, migrate, web, and caddy images built
+
+bash scripts/smoke.sh
+# exit 0 against the refreshed component acceptance stack
+
+# test-only bootstrap through the latest migrate image
+# exit 0; existing personal workspace bootstrap detected idempotently
+
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test \
+  corepack pnpm --filter @dontskb/web exec playwright test e2e/editor-flow.spec.ts
+# 1 passed
+
+git diff --check
+# exit 0
+```
+
+The first full-suite attempt produced one transient API controller response of 403 where 200 was expected. The exact test file immediately passed 5/5, and the complete suite then passed. No controller or authentication behavior was changed in this fix round.
+
+The exact `docker compose up -d --build` command remains unproved under the same host limitation recorded above: Docker Desktop's first Engine start request can time out, and the escalated Compose recreation was not approved. Docker Desktop was not restarted. Compose configuration, every affected image, production process shape, migration/bootstrap boundary, component networking, smoke, and the real browser flow were separately verified on the refreshed running acceptance stack; this is not represented as proof of the exact orchestration command.
+
+### Fix-round self-review and remaining concerns
+
+- Confirmed the final API command is Node running the built artifact, not `tsx`, TypeScript source, or a development dependency.
+- Confirmed the one-shot `migrate` service and documented bootstrap commands use the dedicated tooling image, while the API runtime remains production-only.
+- Confirmed the root development environment allowlist contains only the three application variables required by the README command.
+- Confirmed the medium overlay is absent by default at 1280px and remains explicitly revealable, while the 1440px and 719px contracts remain green.
+- Confirmed Playwright uses the real same-origin API/auth/database path and asserts persisted code-block structure plus geometric non-occlusion.
+- Confirmed the task ledger is untouched.
+- Deferred by explicit review-round scope: the Minor dialog focus-trap improvement.
+- Existing Vite large-chunk warning remains (about 1.19 MB minified / 367 kB gzip); route-level splitting remains outside Task 9.
+- Exact standard Compose startup remains an environment-limited verification gap, not a claimed product pass.

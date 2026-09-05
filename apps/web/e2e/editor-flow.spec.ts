@@ -6,6 +6,7 @@ test('writes and restores a document through the real stack', async ({ page }) =
   if (email === undefined || password === undefined) {
     throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
   }
+  expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
 
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
@@ -28,11 +29,25 @@ test('writes and restores a document through the real stack', async ({ page }) =
   ));
   await editor.pressSequentially('const ready = true;');
   await saveResponse;
-  await expect(page.getByText('已保存')).toBeVisible();
+  const code = editor.locator('pre > code');
+  await expect(code).toHaveText('const ready = true;');
+
+  const saveStatus = page.getByLabel('Save status');
+  await expect(saveStatus).toHaveText(/已保存/);
+  expect(await saveStatus.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const center = {
+      x: bounds.left + bounds.width / 2,
+      y: bounds.top + bounds.height / 2,
+    };
+    const topmost = document.elementFromPoint(center.x, center.y);
+    return topmost === element || (topmost !== null && element.contains(topmost));
+  })).toBe(true);
 
   await page.reload();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
-  await expect(page.getByText('const ready = true;')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Document editor' }).locator('pre > code'))
+    .toHaveText('const ready = true;');
 
   await page.getByRole('button', { name: 'Collapse pages' }).click();
   await expect(page.getByRole('navigation', { name: 'Pages' })).toBeHidden();

@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:22-alpine AS dependencies
 
 WORKDIR /app
 RUN corepack enable
@@ -11,11 +11,29 @@ COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN corepack pnpm install --frozen-lockfile
 
+FROM dependencies AS build
+
 COPY apps/api apps/api
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
 RUN corepack pnpm --filter @dontskb/api build
+RUN corepack pnpm --filter @dontskb/api deploy --prod --legacy /prod/api
+
+FROM dependencies AS migrate
+
+COPY apps/api apps/api
+COPY packages/editor packages/editor
+COPY packages/shared packages/shared
+
+USER node
+CMD ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
+
+FROM node:22-alpine AS api
+
+WORKDIR /app
+COPY --from=build /prod/api/node_modules node_modules
+COPY --from=build /app/apps/api/dist/server.mjs dist/server.mjs
 
 USER node
 EXPOSE 3000
-CMD ["corepack", "pnpm", "--filter", "@dontskb/api", "start"]
+CMD ["node", "dist/server.mjs"]

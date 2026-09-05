@@ -19,6 +19,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      target: migrate
     command: ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
     environment:
       DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb

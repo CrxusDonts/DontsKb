@@ -19,6 +19,7 @@ interface WorkspaceShellProps {
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
 const contextPanelPreferenceKey = 'dontskb:context-panel-collapsed';
 const narrowViewportQuery = '(max-width: 719px)';
+const mediumViewportQuery = '(min-width: 720px) and (max-width: 1439px)';
 
 type MobilePanel = 'pages' | 'context' | null;
 
@@ -66,7 +67,9 @@ export function WorkspaceShell({
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
+  const [mediumContextOpen, setMediumContextOpen] = useState(false);
   const isNarrowViewport = useMediaQuery(narrowViewportQuery);
+  const isMediumViewport = useMediaQuery(mediumViewportQuery);
 
   useEffect(() => {
     globalThis.localStorage?.setItem(pageTreePreferenceKey, String(pagesCollapsed));
@@ -82,8 +85,18 @@ export function WorkspaceShell({
     }
   }, [isNarrowViewport]);
 
+  useEffect(() => {
+    if (!isMediumViewport) {
+      setMediumContextOpen(false);
+    }
+  }, [isMediumViewport]);
+
   const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed;
-  const contextOpen = isNarrowViewport ? mobilePanel === 'context' : !contextCollapsed;
+  const contextOpen = isNarrowViewport
+    ? mobilePanel === 'context'
+    : isMediumViewport
+      ? mediumContextOpen
+      : !contextCollapsed;
   const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
 
   const collapsePages = () => {
@@ -109,6 +122,10 @@ export function WorkspaceShell({
       setMobilePanel(null);
       return;
     }
+    if (isMediumViewport) {
+      setMediumContextOpen(false);
+      return;
+    }
 
     setContextCollapsed(true);
   };
@@ -116,6 +133,10 @@ export function WorkspaceShell({
   const expandContext = () => {
     if (isNarrowViewport) {
       setMobilePanel('context');
+      return;
+    }
+    if (isMediumViewport) {
+      setMediumContextOpen(true);
       return;
     }
 

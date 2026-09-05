@@ -4,11 +4,15 @@ import { afterEach, beforeEach, vi } from 'vitest';
 
 import { WorkspaceShell } from './workspace-shell';
 
-function mockViewport(matches: boolean) {
+function mockViewport(width: number) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: vi.fn().mockImplementation((media: string) => ({
-      matches,
+      matches: media === '(max-width: 719px)'
+        ? width <= 719
+        : media === '(min-width: 720px) and (max-width: 1439px)'
+          ? width >= 720 && width <= 1439
+          : false,
       media,
       onchange: null,
       addEventListener: vi.fn(),
@@ -22,7 +26,7 @@ function mockViewport(matches: boolean) {
 
 beforeEach(() => {
   window.localStorage.clear();
-  mockViewport(false);
+  mockViewport(1440);
 });
 
 afterEach(() => {
@@ -45,7 +49,7 @@ it('keeps writing space central while both context panels can collapse', async (
 });
 
 it('keeps narrow overlays mutually exclusive and preserves the editor after closure', async () => {
-  mockViewport(true);
+  mockViewport(719);
   const user = userEvent.setup();
 
   render(<WorkspaceShell editor={<div aria-label="Document editor" />} />);
@@ -64,6 +68,24 @@ it('keeps narrow overlays mutually exclusive and preserves the editor after clos
   await user.click(screen.getByRole('button', { name: 'Collapse page context' }));
   expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('Document editor')).toBeVisible();
+});
+
+it('keeps the medium context overlay closed until explicitly opened', async () => {
+  mockViewport(1280);
+  const user = userEvent.setup();
+
+  render(<WorkspaceShell editor={<div aria-label="Document editor" />} />);
+
+  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Expand page context' })).toBeVisible();
+  expect(screen.getByLabelText('Save status')).toBeVisible();
+  expect(screen.getByLabelText('Document editor')).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Expand page context' }));
+  expect(screen.getByRole('complementary', { name: 'Page context' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Collapse page context' }));
+  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
 });
 
 it('shows the current document and save status without adding dashboard chrome', () => {
