@@ -1007,16 +1007,27 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
   });
 
-  it('reports an unsupported future draft while keeping the recovery boundary explicit', async () => {
+  it('blocks title and body writes while an unsupported future draft remains recoverable', async () => {
     const api = new TestDocumentApi();
     const drafts = new RecordingDraftRepository();
+    const versionApi = new TestVersionApi();
     vi.spyOn(drafts, 'get').mockRejectedValue(new UnsupportedDraftContentVersionError('doc-1', 999));
-    renderPage({ api, drafts });
+    renderPage({ api, drafts, versionApi });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('较新的内容版本（999）');
     expect(screen.getByRole('alert')).toHaveTextContent('草稿原始数据仍保留在本机');
     expect(screen.getByRole('button', { name: '重试读取草稿' })).toBeVisible();
-    expect(screen.getByRole('button', { name: '继续编辑' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '继续编辑' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Document editor' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+    await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), ' unsafe edit');
+    expect(api.updates).toEqual([]);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
+    expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
+    expect(screen.getByText('请先升级 DontsKb 并恢复较新版本的本地草稿。')).toBeVisible();
+    expect(versionApi.restores).toEqual([]);
   });
 
   it('discards a recovery draft only when the server version is chosen', async () => {

@@ -86,6 +86,33 @@ describe('DraftStore', () => {
     await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
   });
 
+  it('refuses to overwrite a retained future-version draft with a current edit', async () => {
+    const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
+    databaseNames.push(databaseName);
+    const futureDraft = {
+      documentId: 'doc-future',
+      baseRevision: 3,
+      draftRevision: 'draft-future',
+      content: { type: 'doc', content: [{ type: 'futureBlock', attrs: { blockId: 'future-block' } }] },
+      contentSchemaVersion: 999,
+      title: 'Future title',
+      updatedAt: 1_725_000_000_000,
+    };
+    await seedStoredDraft(databaseName, futureDraft);
+    const store = new DraftStore(databaseName);
+
+    await expect(store.put({
+      documentId: 'doc-future',
+      baseRevision: 3,
+      draftRevision: 'draft-current',
+      content: createEmptyDocument('current-block'),
+      contentSchemaVersion: 2,
+      title: 'Current title',
+      updatedAt: 1_725_000_000_001,
+    })).rejects.toThrow(/unsupported.*999/i);
+    await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
+  });
+
   it('deletes only the acknowledged draft revision', async () => {
     const store = createStore();
     const firstDraft: DocumentDraft = {

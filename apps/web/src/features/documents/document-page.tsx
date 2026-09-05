@@ -134,7 +134,7 @@ function LoadedDocumentPage({
   const [content, setContent] = useState<EditorDocument>(() => document.content);
   const [title, setTitle] = useState(() => document.title);
   const [draftCheckState, setDraftCheckState] = useState<'checking' | 'ready' | 'error'>('checking');
-  const [draftCheckError, setDraftCheckError] = useState<string | undefined>();
+  const [draftCheckError, setDraftCheckError] = useState<Error | undefined>();
   const [draftCheckAttempt, setDraftCheckAttempt] = useState(0);
   const [recoveryDraft, setRecoveryDraft] = useState<DocumentDraft | null>(null);
   const [conflictDismissed, setConflictDismissed] = useState(false);
@@ -240,9 +240,7 @@ function LoadedDocumentPage({
       },
       (error) => {
         if (active) {
-          setDraftCheckError(error instanceof UnsupportedDraftContentVersionError
-            ? `这份本地草稿使用了较新的内容版本（${error.contentSchemaVersion}），当前版本无法安全打开。草稿原始数据仍保留在本机。`
-            : undefined);
+          setDraftCheckError(error instanceof Error ? error : new Error('Unknown local draft error.'));
           setDraftCheckState('error');
         }
       },
@@ -280,8 +278,12 @@ function LoadedDocumentPage({
   const regularRecoveryDraft = recoveryDraft !== null && recoveryDraft.baseRevision === document.revision
     ? recoveryDraft
     : null;
+  const unsupportedDraftError = draftCheckError instanceof UnsupportedDraftContentVersionError
+    ? draftCheckError
+    : undefined;
 
   const edit = (nextContent: EditorDocument) => {
+    if (unsupportedDraftError !== undefined) return;
     setContent(nextContent);
     void controller.edit(nextContent, title);
   };
@@ -295,11 +297,15 @@ function LoadedDocumentPage({
   };
 
   const rename = (nextTitle: string) => {
+    if (unsupportedDraftError !== undefined) return;
     setTitle(nextTitle);
     void controller.edit(content, nextTitle);
   };
 
   const restoreVersion = async (versionId: string) => {
+    if (unsupportedDraftError !== undefined) {
+      throw new Error('Upgrade DontsKb before restoring history while a newer local draft is retained.');
+    }
     if (hasPendingUploads) throw new Error('Finish uploads before restoring a version.');
     setRestoreBusy(true);
     try {
@@ -399,10 +405,14 @@ function LoadedDocumentPage({
   } else if (draftCheckState === 'error') {
     editor = (
       <section className="document-local-error" role="alert">
-        <p>{draftCheckError ?? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'}</p>
+        <p>{unsupportedDraftError === undefined
+          ? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'
+          : `这份本地草稿使用了较新的内容版本（${unsupportedDraftError.contentSchemaVersion}），当前版本无法安全打开或编辑。草稿原始数据仍保留在本机；请升级 DontsKb 后重试。`}</p>
         <div className="document-dialog-actions">
           <button type="button" onClick={() => setDraftCheckAttempt((attempt) => attempt + 1)}>重试读取草稿</button>
-          <button type="button" onClick={() => setDraftCheckState('ready')}>继续编辑</button>
+          {unsupportedDraftError === undefined
+            ? <button type="button" onClick={() => setDraftCheckState('ready')}>继续编辑</button>
+            : null}
         </div>
       </section>
     );
@@ -459,14 +469,16 @@ function LoadedDocumentPage({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         documentContent={content}
-        documentEditingDisabled={restoreBusy}
+        documentEditingDisabled={restoreBusy || unsupportedDraftError !== undefined}
         history={(
           <VersionHistory
             documentId={document.id}
             api={versionApi}
             onCheckpoint={async () => { await checkpointDocument(); }}
             onRestore={restoreVersion}
-            restoreDisabledReason={hasPendingUploads ? '请先完成或移除正在上传的文件。' : undefined}
+            restoreDisabledReason={unsupportedDraftError === undefined
+              ? (hasPendingUploads ? '请先完成或移除正在上传的文件。' : undefined)
+              : '请先升级 DontsKb 并恢复较新版本的本地草稿。'}
           />
         )}
         activeContextTab={activeContextTab}

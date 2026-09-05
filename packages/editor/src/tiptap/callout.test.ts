@@ -55,6 +55,61 @@ describe('callout extension', () => {
     editor.destroy();
   });
 
+  it('undoes and redoes a callout wrap without changing container or child identities', () => {
+    const original = {
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'undo-paragraph' },
+        content: [{ type: 'text', text: 'Undo-safe callout' }],
+      }],
+    };
+    const editor = new Editor({ extensions: createEditorExtensions(), content: original });
+    editor.commands.selectAll();
+    expect(editor.commands.wrapIn('callout', { blockId: 'undo-callout', kind: 'warning' })).toBe(true);
+    const wrapped = editor.getJSON();
+
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getJSON()).toEqual(original);
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.getJSON()).toEqual(wrapped);
+    const redone = editor.getJSON() as {
+      content?: Array<{
+        attrs?: Record<string, unknown>;
+        content?: Array<{ attrs?: Record<string, unknown> }>;
+      }>;
+    };
+    expect(redone.content?.[0]?.attrs).toEqual({ blockId: 'undo-callout', kind: 'warning' });
+    expect(redone.content?.[0]?.content?.[0]?.attrs?.blockId).toBe('undo-paragraph');
+
+    editor.destroy();
+  });
+
+  it('undoes and redoes highlight without adding a canonical color attribute', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'paragraph',
+          attrs: { blockId: 'highlight-paragraph' },
+          content: [{ type: 'text', text: 'Highlight history' }],
+        }],
+      },
+    });
+    editor.commands.selectAll();
+    expect(editor.commands.toggleHighlight()).toBe(true);
+    const highlighted = editor.getJSON();
+    expect(highlighted.content?.[0]?.content?.[0]?.marks).toEqual([{ type: 'highlight' }]);
+
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getJSON().content?.[0]?.content?.[0]?.marks).toBeUndefined();
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.getJSON()).toEqual(highlighted);
+
+    editor.destroy();
+  });
+
   it.each(['note', 'tip', 'warning'] as const)('accepts the canonical %s kind', (kind) => {
     expect(parseCalloutAttributes({ blockId: `callout-${kind}`, kind })).toEqual({
       blockId: `callout-${kind}`,
