@@ -1,6 +1,6 @@
 # Phase 3 progress and runtime acceptance
 
-Status: in progress. Branch `codex/phase-3-assets-and-operations`, based on verified Phase 2 runtime fix `11bba710`; plan `ad07fda9`.
+Status: Phase3 code, native restore and browser acceptance complete; local-main integration being finalized. Actual Docker deployment and the broader editor/product release gates remain open. Branch `codex/phase-3-assets-and-operations`, based on verified Phase 2 runtime fix `11bba710`; plan `ad07fda9`. Earlier sections below retain chronological evidence, including failures subsequently resolved.
 
 ## Runtime checks before adding assets
 
@@ -111,3 +111,42 @@ The fresh WebKit run subsequently produced the same5/6 outcome and identical bac
 The restored database was also exercised through the production API over HTTPS. Login succeeded, all8 document bodies matched their database snapshots, all13 history snapshots were readable, tree/tag/backlink/search routes succeeded, and both authenticated attachment downloads matched their restored bytes. Native restore now has both data-integrity and post-recovery application evidence.
 
 Task4 is implemented and task-reviewed at `f9123290` (initial `8d84d210` plus one fix round). The review caught the container volume-root staging/rename incompatibility; API and operations now consistently use the replaceable `/data/assets/files` child inside the writable `/data/assets` volume. A second fix extends the empty-database guard to user schemas/types/functions as well as relations. The original reviewer approved both with no new breakage. Focused tests passed8/8, a real enum-only PostgreSQL rejection test passed1/1, and fresh native restore using the corrected child-directory layout passed exact database/file comparisons and second-restore refusal. Docker remains NOT RUN after another bounded unresponsive probe. Final Phase3 review and the known loading-context fix still precede phase closure and the next local-main integration.
+
+## Final Phase3 review and fix wave (in progress)
+
+The one whole-phase review completed at `76dab8e7` with no Critical findings, two Important findings and one small metadata inconsistency. Besides the confirmed loading-context reset, browser Back/Forward bypassed the explicit departure checkpoint lifecycle. The checkpoint dedupe response also reused an immutable version ID/time while reporting the current document revision; correcting that response requires keeping historical metadata separate from the save controller's live revision.
+
+Root independently reproduced both additional findings through the running production artifacts with unique fixtures: Back and Forward after changed autosaved content produced no departure snapshots; move to revision2 then unchanged checkpoint returned revision2 for the persisted revision1 version. The bounded final fix agent owns all three findings together. Final acceptance will also exercise an ordinary edit after a deduplicated UI checkpoint to catch live-revision rollback. No browser assertion or recovery requirement has been waived; full phase acceptance remains incomplete until this wave passes scoped review and runtime checks.
+
+## Final fix verification and local integration gate
+
+The bounded wave is committed as `fd88e4ab`, with test-only follow-up `f573ba72`. The original whole-phase reviewer completed the one scoped re-review of `76dab8e7..f573ba72`: all three findings ADDRESSED, no new Critical/Important breakage, no additional observations. Context selection now survives document loading, successful Back/Forward uses the departure flush/checkpoint lifecycle, and immutable checkpoint metadata cannot roll the live save revision backward. Root's Chromium/WebKit targeted probes passed these paths, including seven upload-navigation cancel/accept decisions per engine.
+
+The first full Chromium run after the fix exposed two harness failures, not waived assertions: the new traversal fixture expected a root page although the create action correctly made a child; and the final history login received HTTP429 (`X-Retry-After: 3`). The test-only correction uses the actual parent ID and waits for the target title after traversal. Final browser acceptance is split into four serial batches with eleven seconds between batches, respecting production Better Auth's three sign-ins per rolling ten seconds. No product authentication settings, retries, or editor assertions were relaxed. All seven Chromium scenarios then passed on a new database and asset directory. WebKit final acceptance is pending below.
+
+Fresh root checks on the final code passed all five package typechecks, all four build tasks, and OpenAPI generation with zero diff. The cache-bypassed serial package test command passed editor40, generated-client5, API180, production-artifact startup1 and Web208. Seven database-gated auth cases were then run explicitly and passed7/7 in an isolated auth database; the complete PostgreSQL suite passed25/25 in its separate integration database. Backup format/configuration tests passed8/8. Shared currently has no tests, reported explicitly by its test command.
+
+The final production build retains Web `index-BzgD-0PF.js` and CSS `index-CA89AhDt.css`. A fresh real-browser visual probe verified the structured read-only preview, cancel preserving B, restoration of A, an ordinary edit preserving A, and stable outline block navigation. Desktop1440px and mobile375px screenshots were inspected: history tabs, preview and restore controls fit; the mobile context panel intentionally overlays the document. This does not replace physical Safari/Chinese IME or calibrated performance acceptance.
+
+### Decisions carried forward
+
+These are the complete eight rulings from the Phase3 ledger, retained here rather than lost in temporary coordination notes:
+
+1. Retain all versions and binary files until retention is designed; cost: growing disk usage.
+2. Reuse the existing isolated worktree for the new Phase3 branch; cost: the directory name still says Phase2.
+3. Raise the JSON body limit to2MiB for the verified500-block document path; cost: larger but bounded request allocation.
+4. Replace the demo outline with headings extracted from the current document; cost: a small additional frontend integration surface.
+5. Correct375px long-title/header readability while integrating assets; cost: additional responsive-layout regression coverage.
+6. Add an on-demand Node/PostgreSQL17 operations container because production does not expose the database; cost: one extra image/profile to maintain.
+7. Preserve a localized inverse-index history guard because the installed public blocker mishandles canceled Forward navigation; cost: dependence on TanStack history-entry index semantics that must be checked on upgrades.
+8. Browser tests wait for the intended loaded document before changing its title or operating its context tabs. WebKit traces proved the previous keyed editor/context remained actionable briefly after URL change; cost: these tests do not promise persistence of rapid interactions across different documents. The separate delayed-GET accepted-click regression remains unchanged, and cross-document interaction semantics can be deliberately revisited during editor-quality work.
+
+Actual Docker/Compose/Caddy startup is still NOT RUN because the daemon was unresponsive. Native exact database/file restore is proven separately, not substituted for container deployment. Remaining editor-quality and product release gates listed above remain open; local integration of this phase is not a declaration that the complete knowledge-base product is finished.
+
+### Final browser outcomes
+
+All seven scenarios are now covered by passing runs in both Chromium and WebKit. Chromium first passed the complete four-batch run. WebKit passed assets/basic editing,500-block content, offline/conflict recovery and version restore; the two knowledge-organization cases passed together after the two final test-readiness corrections. The changed test file was then independently rerun in Chromium against another fresh database:2/2 passed(20.7s), versus WebKit2/2(23.6s). This is coverage from the recorded batch/scoped runs, not a claim that a previously failed single invocation passed.
+
+The additional WebKit traces distinguished two pre-target interactions from the separately fixed loading-state defect. The new-document helper was filling the old page after the URL changed; it now waits for the target's initial `Untitled` value. Later, Backlinks was clicked9.8ms after the Architecture tree click, while the old TypeScript-notes entry was still mounted. That step now waits for Architecture's title before operating its context, matching the other navigation assertions in the same test. Root inspected this final test-only diff and the trace evidence. No further product code changed; the independent delayed-document-response regression still verifies that a selection made in the new page's loading shell survives completion.
+
+Final affected-file output directories are `/private/tmp/dontskb-phase3-accept-assets.VcTuST/webkit-final-knowledge` and `chromium-final-knowledge`; original failing traces remain retained in the sibling merge/ready batch directories. Disposable databases/assets and development worktrees are preserved. The last bounded Docker ping still timed out after3seconds with no response.

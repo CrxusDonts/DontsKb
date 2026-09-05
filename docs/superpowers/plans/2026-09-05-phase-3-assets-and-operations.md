@@ -201,7 +201,9 @@ await assert.rejects(restoreInto(nonemptyTarget), /empty/i);
 
 ## Final acceptance
 
-- [ ] Run affected workspace checks/build/tests once after all tasks; regenerate OpenAPI and ensure no drift.
-- [ ] Run all browser specs on production Web/API artifacts with fresh PostgreSQL and asset directories.
-- [ ] Inspect real screenshots at desktop/mobile and exercise image upload, history restore and normal editing. Record remaining physical Safari/IME/performance acceptance honestly.
-- [ ] Run one whole-Phase-3 review and fix concrete issues in one bounded wave. The controller verifies and merges completed slices into local main, preserving unfinished work in its development worktree. Do not push remotely.
+- [x] Run affected workspace checks/build/tests once after all tasks; regenerate OpenAPI and ensure no drift.
+- [x] Run all browser specs on production Web/API artifacts with fresh PostgreSQL and asset directories. All seven scenarios passed in Chromium and WebKit; final test-only navigation-readiness corrections were rechecked in both engines on fresh databases. See the report for the separate batch runs and retained failures.
+- [x] Inspect real screenshots at desktop/mobile and exercise image upload, history restore and normal editing. Record remaining physical Safari/IME/performance acceptance honestly.
+- [x] Run one whole-Phase-3 review and fix concrete issues in one bounded wave. The controller verifies and merges completed slices into local main, preserving unfinished work in its development worktree. Do not push remotely.
+
+Phase3 code/native/browser acceptance is complete. Actual Docker/Compose/Caddy startup remains NOT RUN and is still a product release gate; native restore does not substitute for it. Local-main integration is recorded separately in the acceptance report.
