@@ -1,6 +1,6 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('user', {
   id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
@@ -84,4 +84,14 @@ export const documents = pgTable('documents', {
   status: text('status').notNull().default('active'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-});
+}, (table) => [
+  unique('documents_workspace_id_id_unique').on(table.workspaceId, table.id),
+  foreignKey({
+    columns: [table.workspaceId, table.parentId],
+    foreignColumns: [table.workspaceId, table.id],
+    name: 'documents_parent_workspace_fk',
+  }).onDelete('restrict'),
+  index('documents_workspace_parent_sort_idx')
+    .on(table.workspaceId, table.parentId, table.sortOrder)
+    .where(sql`${table.status} = 'active'`),
+]);

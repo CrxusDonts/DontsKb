@@ -27,17 +27,7 @@ export class DrizzleDocumentRepository implements DocumentRepository {
 
     return documentRows
       .map(toDocument)
-      .sort((left, right) => {
-        const leftSortOrder = left.snapshot().sortOrder;
-        const rightSortOrder = right.snapshot().sortOrder;
-        if (leftSortOrder < rightSortOrder) {
-          return -1;
-        }
-        if (leftSortOrder > rightSortOrder) {
-          return 1;
-        }
-        return 0;
-      });
+      .sort((left, right) => left.snapshot().sortOrder < right.snapshot().sortOrder ? -1 : 1);
   }
 
   async save(document: Document, expectedRevision: number | null): Promise<void> {

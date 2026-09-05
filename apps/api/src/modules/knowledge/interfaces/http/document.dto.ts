@@ -20,6 +20,7 @@ const titleSchema = z.string().trim().min(1).max(500);
 export const createDocumentInputSchema = z.object({
   title: titleSchema,
   content: canonicalEditorDocumentSchema.optional(),
+  parentId: z.uuid().nullable().optional(),
 }).strict();
 
 export const updateDocumentInputSchema = z.object({
@@ -30,6 +31,14 @@ export const updateDocumentInputSchema = z.object({
   ({ title, content }) => title !== undefined || content !== undefined,
   'Document update requires title or content.',
 );
+
+export const moveDocumentInputSchema = z.object({
+  baseRevision: z.number().int().positive(),
+  targetParentId: z.uuid().nullable(),
+  beforeDocumentId: z.uuid().nullable(),
+}).strict();
+
+export const documentIdSchema = z.uuid();
 
 export function parseHttpInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
@@ -52,6 +61,9 @@ export class CreateDocumentDto {
 
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  parentId?: string | null;
 }
 
 export class UpdateDocumentDto {
@@ -63,6 +75,17 @@ export class UpdateDocumentDto {
 
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
+}
+
+export class MoveDocumentDto {
+  @ApiProperty({ type: Number, example: 1, minimum: 1 })
+  baseRevision!: number;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  targetParentId!: string | null;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  beforeDocumentId!: string | null;
 }
 
 export class DocumentResponseDto {
@@ -98,6 +121,37 @@ export class DocumentResponseDto {
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt!: string;
+}
+
+export class DocumentTreeItemDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: String, format: 'uuid' })
+  workspaceId!: string;
+
+  @ApiProperty({ type: String })
+  title!: string;
+
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' })
+  parentId!: string | null;
+
+  @ApiProperty({ type: String })
+  sortOrder!: string;
+
+  @ApiProperty({ type: Number, example: 1 })
+  revision!: number;
+
+  @ApiProperty({ type: String, enum: ['active', 'trashed'] })
+  status!: 'active' | 'trashed';
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  updatedAt!: string;
+}
+
+export class DocumentTreeResponseDto {
+  @ApiProperty({ type: [DocumentTreeItemDto] })
+  items!: DocumentTreeItemDto[];
 }
 
 export class ProblemDetailsDto {

@@ -2,10 +2,11 @@ import { createEmptyDocument, parseEditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Document } from '../../domain/document';
+import { Document } from '../../domain/document';
 import type { DocumentRepository } from '../../domain/document-repository';
 import { RevisionConflictError } from '../../domain/document';
 import { ACTOR_CONTEXT, DOCUMENT_REPOSITORY, KnowledgeModule } from '../../knowledge.module';
@@ -44,11 +45,13 @@ class InMemoryDocumentRepository implements DocumentRepository {
 
 describe('DocumentController', () => {
   let app: INestApplication;
+  let repository: InMemoryDocumentRepository;
 
   beforeEach(async () => {
+    repository = new InMemoryDocumentRepository();
     const module = await Test.createTestingModule({ imports: [KnowledgeModule] })
       .overrideProvider(DOCUMENT_REPOSITORY)
-      .useValue(new InMemoryDocumentRepository())
+      .useValue(repository)
       .overrideProvider(ACTOR_CONTEXT)
       .useValue(actor)
       .compile();
@@ -199,5 +202,192 @@ describe('DocumentController', () => {
       .expect(201);
 
     expect(parseEditorDocument(response.body.content)).toEqual(content);
+  });
+
+  it('creates nested pages, lists the tree, and moves a child before a root page', async () => {
+    const parent = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Parent' })
+      .expect(201);
+    const parentId = parent.body.id as string;
+    const child = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Child', parentId })
+      .expect(201);
+    const childId = child.body.id as string;
+
+    await request(app.getHttpServer())
+      .get('/api/v1/documents/tree')
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.items).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: parentId, parentId: null }),
+          expect.objectContaining({ id: childId, parentId }),
+        ]));
+        expect(body.items[0].updatedAt).toEqual(expect.any(String));
+      });
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/documents/${childId}/move`)
+      .send({
+        baseRevision: 1,
+        targetParentId: null,
+        beforeDocumentId: parentId,
+      })
+      .expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({
+        id: childId,
+        parentId: null,
+        revision: 2,
+      }));
+  });
+
+  it.each([
+    ['/api/v1/documents/not-a-uuid', undefined],
+    ['/api/v1/documents/not-a-uuid/move', { baseRevision: 1, targetParentId: null, beforeDocumentId: null }],
+    ['/api/v1/documents', { title: 'Child', parentId: 'not-a-uuid' }],
+  ])('rejects invalid UUID input for %s', async (path, body) => {
+    const pending = body === undefined
+      ? request(app.getHttpServer()).get(path)
+      : request(app.getHttpServer()).post(path).send(body);
+
+    await pending
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body: problem }) => expect(problem).toMatchObject({
+        status: 400,
+        code: 'INVALID_REQUEST',
+      }));
+  });
+
+  it.each([
+    { targetParentId: 'not-a-uuid', beforeDocumentId: null },
+    { targetParentId: null, beforeDocumentId: 'not-a-uuid' },
+  ])('rejects an invalid move body UUID', async ({ targetParentId, beforeDocumentId }) => {
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Moving' })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/documents/${created.body.id}/move`)
+      .send({ baseRevision: 1, targetParentId, beforeDocumentId })
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body.code).toBe('INVALID_REQUEST'));
+  });
+
+  it('returns problem details when a move would create a cycle', async () => {
+    const parent = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Parent' })
+      .expect(201);
+    const child = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Child', parentId: parent.body.id })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/documents/${parent.body.id}/move`)
+      .send({ baseRevision: 1, targetParentId: child.body.id, beforeDocumentId: null })
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body).toMatchObject({
+        type: 'https://dontskb.local/problems/document-tree-cycle',
+        title: 'Document tree cycle',
+        status: 400,
+        code: 'DOCUMENT_TREE_CYCLE',
+      }));
+  });
+
+  it('does not reveal whether a missing create parent belongs to another workspace', async () => {
+    const otherWorkspaceParentId = randomUUID() as DocumentId;
+    await repository.save(Document.create({
+      id: otherWorkspaceParentId,
+      workspaceId: randomUUID() as WorkspaceId,
+      title: 'Other workspace parent',
+      content: createEmptyDocument('other-parent-block'),
+      now: new Date(),
+    }), null);
+
+    for (const parentId of [randomUUID(), otherWorkspaceParentId]) {
+      await request(app.getHttpServer())
+        .post('/api/v1/documents')
+        .send({ title: 'Child', parentId })
+        .expect(404)
+        .expect('content-type', /application\/problem\+json/)
+        .expect(({ body }) => expect(body).toMatchObject({
+          status: 404,
+          code: 'DOCUMENT_NOT_FOUND',
+        }));
+    }
+  });
+
+  it('does not reveal whether a missing move parent belongs to another workspace', async () => {
+    const moving = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Moving' })
+      .expect(201);
+    const otherWorkspaceParentId = randomUUID() as DocumentId;
+    await repository.save(Document.create({
+      id: otherWorkspaceParentId,
+      workspaceId: randomUUID() as WorkspaceId,
+      title: 'Other workspace parent',
+      content: createEmptyDocument('other-parent-block'),
+      now: new Date(),
+    }), null);
+
+    for (const targetParentId of [randomUUID(), otherWorkspaceParentId]) {
+      await request(app.getHttpServer())
+        .post(`/api/v1/documents/${moving.body.id}/move`)
+        .send({ baseRevision: 1, targetParentId, beforeDocumentId: null })
+        .expect(404)
+        .expect('content-type', /application\/problem\+json/)
+        .expect(({ body }) => expect(body.code).toBe('DOCUMENT_NOT_FOUND'));
+    }
+  });
+
+  it('does not reveal whether a non-sibling before page belongs to another workspace', async () => {
+    const moving = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Moving' })
+      .expect(201);
+    const otherWorkspaceDocumentId = randomUUID() as DocumentId;
+    await repository.save(Document.create({
+      id: otherWorkspaceDocumentId,
+      workspaceId: randomUUID() as WorkspaceId,
+      title: 'Other workspace page',
+      content: createEmptyDocument('other-page-block'),
+      now: new Date(),
+    }), null);
+
+    for (const beforeDocumentId of [randomUUID(), otherWorkspaceDocumentId]) {
+      await request(app.getHttpServer())
+        .post(`/api/v1/documents/${moving.body.id}/move`)
+        .send({ baseRevision: 1, targetParentId: null, beforeDocumentId })
+        .expect(400)
+        .expect('content-type', /application\/problem\+json/)
+        .expect(({ body }) => expect(body).toMatchObject({
+          status: 400,
+          code: 'INVALID_DOCUMENT_MOVE',
+        }));
+    }
+  });
+
+  it('returns a revision conflict for a stale move', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Moving' })
+      .expect(201);
+    const path = `/api/v1/documents/${created.body.id}/move`;
+    const move = { baseRevision: 1, targetParentId: null, beforeDocumentId: null };
+
+    await request(app.getHttpServer()).post(path).send(move).expect(200);
+    await request(app.getHttpServer())
+      .post(path)
+      .send(move)
+      .expect(409)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body.code).toBe('DOCUMENT_REVISION_CONFLICT'));
   });
 });

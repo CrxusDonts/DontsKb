@@ -1,10 +1,12 @@
 import { BadRequestException, Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 
-import { DocumentNotFoundError, RevisionConflictError } from '../../application/knowledge-errors';
+import { DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, RevisionConflictError } from '../../application/knowledge-errors';
 
-@Catch(BadRequestException, DocumentNotFoundError, RevisionConflictError)
-export class ProblemDetailsFilter implements ExceptionFilter<BadRequestException | DocumentNotFoundError | RevisionConflictError> {
-  catch(exception: BadRequestException | DocumentNotFoundError | RevisionConflictError, host: ArgumentsHost): void {
+type KnowledgeHttpError = BadRequestException | DocumentNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | RevisionConflictError;
+
+@Catch(BadRequestException, DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, RevisionConflictError)
+export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError> {
+  catch(exception: KnowledgeHttpError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{
       status(status: number): { type(contentType: string): { json(body: object): void } };
     }>();
@@ -32,6 +34,28 @@ export class ProblemDetailsFilter implements ExceptionFilter<BadRequestException
         status: 409,
         code: 'DOCUMENT_REVISION_CONFLICT',
         detail: `The document changed after revision ${exception.expectedRevision}.`,
+      });
+      return;
+    }
+
+    if (exception instanceof DocumentTreeCycleError) {
+      response.status(400).type('application/problem+json').json({
+        type: 'https://dontskb.local/problems/document-tree-cycle',
+        title: 'Document tree cycle',
+        status: 400,
+        code: 'DOCUMENT_TREE_CYCLE',
+        detail: exception.message,
+      });
+      return;
+    }
+
+    if (exception instanceof InvalidDocumentMoveError) {
+      response.status(400).type('application/problem+json').json({
+        type: 'https://dontskb.local/problems/invalid-document-move',
+        title: 'Invalid document move',
+        status: 400,
+        code: 'INVALID_DOCUMENT_MOVE',
+        detail: exception.message,
       });
       return;
     }

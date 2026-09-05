@@ -1,7 +1,7 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 import { randomUUID } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { RevisionConflictError } from '../domain/document';
 import { Document } from '../domain/document';
@@ -33,7 +33,7 @@ const [{ DrizzleDocumentRepository }, { createDatabaseClient }] = await Promise.
 const client = createDatabaseClient(databaseUrl);
 const repository = new DrizzleDocumentRepository(client.db);
 
-afterEach(async () => {
+afterAll(async () => {
   await client.close();
 });
 
@@ -94,5 +94,57 @@ describe('DrizzleDocumentRepository', () => {
       content: updatedContent,
       revision: 2,
     });
+  });
+
+  it('lists only active workspace documents in binary key order and rejects a cross-workspace parent', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const otherWorkspaceId = randomUUID() as WorkspaceId;
+    const parentId = randomUUID() as DocumentId;
+    const childId = randomUUID() as DocumentId;
+    const otherWorkspaceParentId = randomUUID() as DocumentId;
+    const now = new Date('2026-09-05T01:00:00.000Z');
+
+    await repository.save(Document.create({
+      id: parentId,
+      workspaceId,
+      title: 'Parent',
+      content: createEmptyDocument('parent-block'),
+      sortOrder: 'aZ',
+      now,
+    }), null);
+    await repository.save(Document.create({
+      id: childId,
+      workspaceId,
+      title: 'Child',
+      content: createEmptyDocument('child-block'),
+      parentId,
+      sortOrder: 'aa',
+      now,
+    }), null);
+    await repository.save(Document.create({
+      id: otherWorkspaceParentId,
+      workspaceId: otherWorkspaceId,
+      title: 'Other workspace parent',
+      content: createEmptyDocument('other-parent-block'),
+      sortOrder: 'a0',
+      now,
+    }), null);
+
+    const listed = await repository.listActive(workspaceId);
+
+    expect('aZ' < 'aa').toBe(true);
+    expect(listed.map((document) => document.snapshot())).toMatchObject([
+      { id: parentId, workspaceId, parentId: null, sortOrder: 'aZ' },
+      { id: childId, workspaceId, parentId, sortOrder: 'aa' },
+    ]);
+
+    await expect(repository.save(Document.create({
+      id: randomUUID() as DocumentId,
+      workspaceId,
+      title: 'Invalid cross-workspace child',
+      content: createEmptyDocument('invalid-child-block'),
+      parentId: otherWorkspaceParentId,
+      now,
+    }), null)).rejects.toThrow();
   });
 });
