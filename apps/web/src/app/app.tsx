@@ -26,6 +26,7 @@ interface DocumentWorkspaceProps {
   onOpenDocument?: (documentId: string, blockId?: string) => void;
   onCreatePage?: (parentId: string | null) => void;
   createPageBusy?: boolean;
+  targetBlockId?: string | undefined;
 }
 
 export function DocumentWorkspace({
@@ -35,6 +36,7 @@ export function DocumentWorkspace({
   onOpenDocument,
   onCreatePage,
   createPageBusy,
+  targetBlockId,
 }: DocumentWorkspaceProps) {
   return (
     <DocumentPage
@@ -44,6 +46,7 @@ export function DocumentWorkspace({
       onOpenDocument={onOpenDocument}
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
+      targetBlockId={targetBlockId}
     />
   );
 }
@@ -152,19 +155,32 @@ const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/documents/$documentId',
   beforeLoad: requireSession,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.block === 'string' && search.block.length > 0
+      ? { block: search.block }
+      : {}),
+    ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
+  }),
   component: DocumentRoute,
 });
 
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
+  const { block } = documentRoute.useSearch();
   const { api, creating, createPage } = useCreatePage();
+  const navigate = useNavigate();
 
   return (
     <DocumentWorkspace
       documentId={documentId}
       api={api}
-      onOpenDocument={(nextDocumentId) => {
-        void router.navigate({ to: '/documents/$documentId', params: { documentId: nextDocumentId } });
+      targetBlockId={block}
+      onOpenDocument={(nextDocumentId, blockId) => {
+        void navigate({
+          to: '/documents/$documentId',
+          params: { documentId: nextDocumentId },
+          search: blockId === undefined ? {} : { block: blockId },
+        });
       }}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}

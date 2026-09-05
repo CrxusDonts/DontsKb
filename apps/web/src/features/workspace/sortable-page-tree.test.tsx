@@ -30,6 +30,7 @@ function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
     updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
     createDocument: async ({ title, content }) => ({ ...document, title, content }),
     listDocumentTree: async () => [],
+    listBacklinks: async () => [],
     moveDocument: async (input) => ({
       id: input.documentId,
       workspaceId: 'workspace-1',

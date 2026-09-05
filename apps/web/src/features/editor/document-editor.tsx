@@ -4,10 +4,12 @@ import {
   repairMissingBlockIds,
   type EditorDocument,
 } from '@dontskb/editor';
-import { EditorContent, type Editor, useEditor } from '@tiptap/react';
+import { Decoration, EditorContent, type Editor, Extension, useEditor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { BlockControls } from './block-controls';
+import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
+import { InternalLinkMenu } from './internal-link-menu';
 import { SelectionToolbar } from './selection-toolbar';
 import { filterSlashItems, type SlashItem, type SlashItemId } from './slash-items';
 import { SlashMenu } from './slash-menu';
@@ -17,12 +19,60 @@ interface DocumentEditorProps {
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
   onCompositionChange?: (isComposing: boolean) => void;
+  internalLinkItems?: readonly InternalLinkItem[];
+  onOpenInternalLink?: (documentId: string, blockId?: string) => void;
+  targetBlockId?: string | undefined;
+  onBlockTargetMissing?: (missing: boolean) => void;
 }
 
 interface SlashSession {
   from: number;
   to: number;
 }
+
+interface InternalLinkSession {
+  from: number;
+  to: number;
+}
+
+const emptyInternalLinkItems: readonly InternalLinkItem[] = [];
+
+interface BlockTargetStorage {
+  targetBlockId: string | null;
+}
+
+const BlockTarget = Extension.create<Record<string, never>, BlockTargetStorage>({
+  name: 'blockTarget',
+
+  addStorage() {
+    return { targetBlockId: null };
+  },
+
+  addDecorations() {
+    return {
+      update: 'manual',
+      create: ({ state }) => {
+        const targetBlockId = this.storage.targetBlockId;
+        if (targetBlockId === null) {
+          return [];
+        }
+        const decorations: Decoration[] = [];
+        state.doc.descendants((node, position) => {
+          if (node.attrs.blockId === targetBlockId) {
+            decorations.push(Decoration.Node(
+              position,
+              position + node.nodeSize,
+              { class: 'block-target-flash' },
+            ));
+            return false;
+          }
+          return true;
+        });
+        return decorations;
+      },
+    };
+  },
+});
 
 const normalizedDocumentCache = new WeakMap<EditorDocument, EditorDocument>();
 
@@ -71,6 +121,54 @@ function slashQuery(editor: Editor, session: SlashSession): string | null {
     return null;
   }
   return slashTextInRange(editor, session);
+}
+
+function internalLinkTextInRange(editor: Editor, session: InternalLinkSession): string | null {
+  const { doc } = editor.state;
+  if (
+    !editor.isEditable
+    || session.from < 0
+    || session.to < session.from + 2
+    || session.to > doc.content.size
+  ) {
+    return null;
+  }
+
+  const $from = doc.resolve(session.from);
+  const $to = doc.resolve(session.to);
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+    return null;
+  }
+  if (doc.textBetween(session.from, session.from + 2, '', '') !== '[[') {
+    return null;
+  }
+
+  return doc.textBetween(session.from + 2, session.to, '', '');
+}
+
+function internalLinkQuery(editor: Editor, session: InternalLinkSession): string | null {
+  const { selection } = editor.state;
+  if (
+    !selection.empty
+    || selection.from < session.from + 2
+    || selection.from > session.to
+  ) {
+    return null;
+  }
+  return internalLinkTextInRange(editor, session);
+}
+
+function canStartInternalLink(editor: Editor): boolean {
+  const { doc, selection } = editor.state;
+  if (!selection.empty || selection.from <= 0) {
+    return false;
+  }
+  const previousPosition = selection.from - 1;
+  const $previous = doc.resolve(previousPosition);
+  if (!$previous.parent.isTextblock || $previous.parent !== selection.$from.parent) {
+    return false;
+  }
+  return doc.textBetween(previousPosition, selection.from, '', '') === '[';
 }
 
 function currentTextBlockId(editor: Editor): string | undefined {
@@ -128,7 +226,30 @@ function runSlashCommand(editor: Editor, itemId: SlashItemId, session: SlashSess
   }
 }
 
-function slashMenuPosition(editor: Editor, session: SlashSession): { left: number; top: number } {
+function insertInternalLink(
+  editor: Editor,
+  item: InternalLinkItem,
+  session: InternalLinkSession,
+): boolean {
+  if (!editor.isEditable || internalLinkQuery(editor, session) === null) {
+    return false;
+  }
+  return editor
+    .chain()
+    .focus()
+    .deleteRange({ from: session.from, to: session.to })
+    .insertInternalLink({
+      targetDocumentId: item.documentId,
+      targetBlockId: null,
+      label: item.label,
+    })
+    .run();
+}
+
+function menuPosition(
+  editor: Editor,
+  session: SlashSession | InternalLinkSession,
+): { left: number; top: number } {
   try {
     const caret = editor.view.coordsAtPos(session.from);
     const editorBounds = editor.view.dom.getBoundingClientRect();
@@ -146,19 +267,33 @@ export function DocumentEditor({
   onChange,
   editable = true,
   onCompositionChange,
+  internalLinkItems = emptyInternalLinkItems,
+  onOpenInternalLink,
+  targetBlockId,
+  onBlockTargetMissing,
 }: DocumentEditorProps) {
   const [initialContent] = useState(() => normalizeDocument(content));
   const [slashSession, setSlashSession] = useState<SlashSession | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [internalLinkSession, setInternalLinkSession] = useState<InternalLinkSession | null>(null);
+  const [internalLinkSelectedIndex, setInternalLinkSelectedIndex] = useState(0);
   const slashSessionRef = useRef<SlashSession | null>(null);
   const selectedIndexRef = useRef(0);
+  const internalLinkSessionRef = useRef<InternalLinkSession | null>(null);
+  const internalLinkSelectedIndexRef = useRef(0);
+  const internalLinkItemsRef = useRef(internalLinkItems);
   const editorRef = useRef<Editor | null>(null);
   const composingRef = useRef(false);
   const onChangeRef = useRef(onChange);
   const onCompositionChangeRef = useRef(onCompositionChange);
+  const onOpenInternalLinkRef = useRef(onOpenInternalLink);
+  const onBlockTargetMissingRef = useRef(onBlockTargetMissing);
   const lastNormalizationNotificationRef = useRef<EditorDocument | null>(null);
   onChangeRef.current = onChange;
   onCompositionChangeRef.current = onCompositionChange;
+  onOpenInternalLinkRef.current = onOpenInternalLink;
+  onBlockTargetMissingRef.current = onBlockTargetMissing;
+  internalLinkItemsRef.current = internalLinkItems;
 
   const updateSlashSession = (session: SlashSession | null) => {
     slashSessionRef.current = session;
@@ -170,9 +305,19 @@ export function DocumentEditor({
     setSelectedIndex(index);
   };
 
+  const updateInternalLinkSession = (session: InternalLinkSession | null) => {
+    internalLinkSessionRef.current = session;
+    setInternalLinkSession(session);
+  };
+
+  const updateInternalLinkSelectedIndex = (index: number) => {
+    internalLinkSelectedIndexRef.current = index;
+    setInternalLinkSelectedIndex(index);
+  };
+
   const editor = useEditor({
     immediatelyRender: true,
-    extensions: createEditorExtensions(),
+    extensions: [...createEditorExtensions(), BlockTarget],
     content: initialContent,
     editable,
     editorProps: {
@@ -194,11 +339,120 @@ export function DocumentEditor({
           return false;
         }
 
-        const currentSession = slashSessionRef.current;
-        if (currentSession === null) {
-          if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
+        const currentInternalLinkSession = internalLinkSessionRef.current;
+        if (currentInternalLinkSession !== null) {
+          const query = internalLinkQuery(currentEditor, currentInternalLinkSession);
+          if (query === null) {
+            updateInternalLinkSession(null);
+            updateInternalLinkSelectedIndex(0);
             return false;
           }
+
+          const items = filterInternalLinkItems(internalLinkItemsRef.current, query);
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (items.length > 0) {
+              const direction = event.key === 'ArrowDown' ? 1 : -1;
+              updateInternalLinkSelectedIndex(
+                (internalLinkSelectedIndexRef.current + direction + items.length) % items.length,
+              );
+            }
+            return true;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            const item = items[internalLinkSelectedIndexRef.current];
+            if (
+              item !== undefined
+              && insertInternalLink(currentEditor, item, currentInternalLinkSession)
+            ) {
+              updateInternalLinkSession(null);
+              updateInternalLinkSelectedIndex(0);
+            }
+            return true;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            updateInternalLinkSession(null);
+            updateInternalLinkSelectedIndex(0);
+            return true;
+          }
+          if (event.key === 'Backspace') {
+            event.preventDefault();
+            const cursor = currentEditor.state.selection.from;
+            if (cursor > currentInternalLinkSession.from) {
+              currentEditor.commands.deleteRange({ from: cursor - 1, to: cursor });
+            }
+            updateInternalLinkSelectedIndex(0);
+            return true;
+          }
+          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            event.preventDefault();
+            currentEditor.commands.insertContent(event.key);
+            updateInternalLinkSelectedIndex(0);
+            return true;
+          }
+          return false;
+        }
+
+        const currentSlashSession = slashSessionRef.current;
+        if (currentSlashSession !== null) {
+          const query = slashQuery(currentEditor, currentSlashSession);
+          if (query === null) {
+            updateSlashSession(null);
+            updateSelectedIndex(0);
+            return false;
+          }
+
+          const items = filterSlashItems(query);
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (items.length > 0) {
+              const direction = event.key === 'ArrowDown' ? 1 : -1;
+              updateSelectedIndex((selectedIndexRef.current + direction + items.length) % items.length);
+            }
+            return true;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            const item = items[selectedIndexRef.current];
+            if (item !== undefined) {
+              const result = runSlashCommand(currentEditor, item.id, currentSlashSession);
+              if (result) {
+                updateSlashSession(null);
+                updateSelectedIndex(0);
+              }
+            }
+            return true;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            updateSlashSession(null);
+            updateSelectedIndex(0);
+            return true;
+          }
+          if (event.key === 'Backspace') {
+            event.preventDefault();
+            const cursor = currentEditor.state.selection.from;
+            if (cursor > currentSlashSession.from) {
+              currentEditor.commands.deleteRange({ from: cursor - 1, to: cursor });
+            }
+            updateSelectedIndex(0);
+            return true;
+          }
+          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            event.preventDefault();
+            currentEditor.commands.insertContent(event.key);
+            updateSelectedIndex(0);
+            return true;
+          }
+          return false;
+        }
+
+        if (event.metaKey || event.ctrlKey || event.altKey) {
+          return false;
+        }
+        if (event.key === '/') {
           event.preventDefault();
           const from = currentEditor.state.selection.from;
           currentEditor.commands.insertContent('/');
@@ -206,54 +460,12 @@ export function DocumentEditor({
           updateSlashSession({ from, to: currentEditor.state.selection.from });
           return true;
         }
-
-        const query = slashQuery(currentEditor, currentSession);
-        if (query === null) {
-          updateSlashSession(null);
-          updateSelectedIndex(0);
-          return false;
-        }
-
-        const items = filterSlashItems(query);
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (event.key === '[' && canStartInternalLink(currentEditor)) {
           event.preventDefault();
-          if (items.length > 0) {
-            const direction = event.key === 'ArrowDown' ? 1 : -1;
-            updateSelectedIndex((selectedIndexRef.current + direction + items.length) % items.length);
-          }
-          return true;
-        }
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          const item = items[selectedIndexRef.current];
-          if (item !== undefined) {
-            const result = runSlashCommand(currentEditor, item.id, currentSession);
-            if (result) {
-              updateSlashSession(null);
-              updateSelectedIndex(0);
-            }
-          }
-          return true;
-        }
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          updateSlashSession(null);
-          updateSelectedIndex(0);
-          return true;
-        }
-        if (event.key === 'Backspace') {
-          event.preventDefault();
-          const cursor = currentEditor.state.selection.from;
-          if (cursor > currentSession.from) {
-            currentEditor.commands.deleteRange({ from: cursor - 1, to: cursor });
-          }
-          updateSelectedIndex(0);
-          return true;
-        }
-        if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-          event.preventDefault();
-          currentEditor.commands.insertContent(event.key);
-          updateSelectedIndex(0);
+          const from = currentEditor.state.selection.from - 1;
+          currentEditor.commands.insertContent('[');
+          updateInternalLinkSelectedIndex(0);
+          updateInternalLinkSession({ from, to: currentEditor.state.selection.from });
           return true;
         }
         return false;
@@ -268,23 +480,54 @@ export function DocumentEditor({
           composingRef.current = false;
           onCompositionChangeRef.current?.(false);
           const currentEditor = editorRef.current;
-          const currentSession = slashSessionRef.current;
+          const currentSlashSession = slashSessionRef.current;
           if (
             currentEditor !== null
-            && currentSession !== null
-            && slashQuery(currentEditor, currentSession) !== null
+            && currentSlashSession !== null
+            && slashQuery(currentEditor, currentSlashSession) !== null
           ) {
-            updateSlashSession({ ...currentSession });
+            updateSlashSession({ ...currentSlashSession });
             updateSelectedIndex(0);
-          } else if (currentSession !== null) {
+          } else if (currentSlashSession !== null) {
             updateSlashSession(null);
             updateSelectedIndex(0);
+          }
+          const currentInternalLinkSession = internalLinkSessionRef.current;
+          if (
+            currentEditor !== null
+            && currentInternalLinkSession !== null
+            && internalLinkQuery(currentEditor, currentInternalLinkSession) !== null
+          ) {
+            updateInternalLinkSession({ ...currentInternalLinkSession });
+            updateInternalLinkSelectedIndex(0);
+          } else if (currentInternalLinkSession !== null) {
+            updateInternalLinkSession(null);
+            updateInternalLinkSelectedIndex(0);
           }
           return false;
         },
         blur: () => {
           updateSlashSession(null);
+          updateSelectedIndex(0);
+          updateInternalLinkSession(null);
+          updateInternalLinkSelectedIndex(0);
           return false;
+        },
+        click: (_view, event) => {
+          const target = event.target instanceof Element
+            ? event.target.closest<HTMLElement>('[data-internal-link]')
+            : null;
+          const targetDocumentId = target?.dataset.targetDocumentId;
+          if (target === null || targetDocumentId === undefined) {
+            return false;
+          }
+          event.preventDefault();
+          const targetBlockId = target.dataset.targetBlockId;
+          onOpenInternalLinkRef.current?.(
+            targetDocumentId,
+            targetBlockId === undefined || targetBlockId.length === 0 ? undefined : targetBlockId,
+          );
+          return true;
         },
       },
     },
@@ -295,36 +538,58 @@ export function DocumentEditor({
       onChangeRef.current(parseEditorDocument(updatedEditor.getJSON()));
     },
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
-      const currentSession = slashSessionRef.current;
-      if (currentSession === null) {
-        return;
-      }
-
-      const mappedSession = [transaction, ...appendedTransactions].reduce<SlashSession>(
-        (session, currentTransaction) => ({
-          from: currentTransaction.mapping.map(session.from, -1),
-          to: currentTransaction.mapping.map(session.to, 1),
-        }),
-        currentSession,
-      );
-      const nextQuery = composingRef.current
-        ? slashTextInRange(updatedEditor, mappedSession)
-        : slashQuery(updatedEditor, mappedSession);
-      if (nextQuery === null) {
-        updateSlashSession(null);
-        updateSelectedIndex(0);
-        return;
-      }
-
       const documentChanged = transaction.docChanged
         || appendedTransactions.some((appendedTransaction) => appendedTransaction.docChanged);
-      if (
-        documentChanged
-        || mappedSession.from !== currentSession.from
-        || mappedSession.to !== currentSession.to
-      ) {
-        updateSlashSession(mappedSession);
-        updateSelectedIndex(0);
+
+      const currentSlashSession = slashSessionRef.current;
+      if (currentSlashSession !== null) {
+        const mappedSlashSession = [transaction, ...appendedTransactions].reduce<SlashSession>(
+          (session, currentTransaction) => ({
+            from: currentTransaction.mapping.map(session.from, -1),
+            to: currentTransaction.mapping.map(session.to, 1),
+          }),
+          currentSlashSession,
+        );
+        const nextSlashQuery = composingRef.current
+          ? slashTextInRange(updatedEditor, mappedSlashSession)
+          : slashQuery(updatedEditor, mappedSlashSession);
+        if (nextSlashQuery === null) {
+          updateSlashSession(null);
+          updateSelectedIndex(0);
+        } else if (
+          documentChanged
+          || mappedSlashSession.from !== currentSlashSession.from
+          || mappedSlashSession.to !== currentSlashSession.to
+        ) {
+          updateSlashSession(mappedSlashSession);
+          updateSelectedIndex(0);
+        }
+      }
+
+      const currentInternalLinkSession = internalLinkSessionRef.current;
+      if (currentInternalLinkSession !== null) {
+        const mappedInternalLinkSession = [transaction, ...appendedTransactions]
+          .reduce<InternalLinkSession>(
+            (session, currentTransaction) => ({
+              from: currentTransaction.mapping.map(session.from, -1),
+              to: currentTransaction.mapping.map(session.to, 1),
+            }),
+            currentInternalLinkSession,
+          );
+        const nextInternalLinkQuery = composingRef.current
+          ? internalLinkTextInRange(updatedEditor, mappedInternalLinkSession)
+          : internalLinkQuery(updatedEditor, mappedInternalLinkSession);
+        if (nextInternalLinkQuery === null) {
+          updateInternalLinkSession(null);
+          updateInternalLinkSelectedIndex(0);
+        } else if (
+          documentChanged
+          || mappedInternalLinkSession.from !== currentInternalLinkSession.from
+          || mappedInternalLinkSession.to !== currentInternalLinkSession.to
+        ) {
+          updateInternalLinkSession(mappedInternalLinkSession);
+          updateInternalLinkSelectedIndex(0);
+        }
       }
     },
   });
@@ -335,6 +600,8 @@ export function DocumentEditor({
     if (!editable) {
       updateSlashSession(null);
       updateSelectedIndex(0);
+      updateInternalLinkSession(null);
+      updateInternalLinkSelectedIndex(0);
     }
   }, [editable, editor]);
 
@@ -343,6 +610,8 @@ export function DocumentEditor({
     if (JSON.stringify(editor.getJSON()) !== JSON.stringify(normalizedContent)) {
       updateSlashSession(null);
       updateSelectedIndex(0);
+      updateInternalLinkSession(null);
+      updateInternalLinkSelectedIndex(0);
       editor
         .chain()
         .setContent(normalizedContent, { emitUpdate: false })
@@ -358,6 +627,45 @@ export function DocumentEditor({
     }
   }, [content, editor]);
 
+  useEffect(() => {
+    const storage = (editor.storage as unknown as Record<string, BlockTargetStorage>)[
+      BlockTarget.name
+    ]!;
+    const clearTarget = () => {
+      if (storage.targetBlockId === targetBlockId) {
+        storage.targetBlockId = null;
+        editor.commands.updateDecorations(BlockTarget.name);
+      }
+    };
+
+    if (targetBlockId === undefined) {
+      storage.targetBlockId = null;
+      editor.commands.updateDecorations(BlockTarget.name);
+      onBlockTargetMissingRef.current?.(false);
+      return undefined;
+    }
+
+    storage.targetBlockId = targetBlockId;
+    editor.commands.updateDecorations(BlockTarget.name);
+    const target = editor.view.dom.querySelector<HTMLElement>(
+      `[data-blockid="${CSS.escape(targetBlockId)}"]`,
+    );
+    if (target === null) {
+      onBlockTargetMissingRef.current?.(true);
+      return clearTarget;
+    }
+
+    onBlockTargetMissingRef.current?.(false);
+    target.scrollIntoView({ block: 'center' });
+    target.addEventListener('animationend', clearTarget, { once: true });
+    const fallback = globalThis.setTimeout(clearTarget, 1_600);
+    return () => {
+      globalThis.clearTimeout(fallback);
+      target.removeEventListener('animationend', clearTarget);
+      clearTarget();
+    };
+  }, [editor, targetBlockId]);
+
   const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
   const filteredItems = useMemo(
     () => filterSlashItems(currentSlashQuery ?? ''),
@@ -367,28 +675,60 @@ export function DocumentEditor({
     ? 0
     : Math.min(selectedIndex, filteredItems.length - 1);
   const slashMenuOpen = editable && slashSession !== null && currentSlashQuery !== null;
+  const currentInternalLinkQuery = internalLinkSession === null
+    ? null
+    : internalLinkQuery(editor, internalLinkSession);
+  const filteredInternalLinkItems = useMemo(
+    () => filterInternalLinkItems(internalLinkItems, currentInternalLinkQuery ?? ''),
+    [currentInternalLinkQuery, internalLinkItems],
+  );
+  const safeInternalLinkSelectedIndex = filteredInternalLinkItems.length === 0
+    ? 0
+    : Math.min(internalLinkSelectedIndex, filteredInternalLinkItems.length - 1);
+  const internalLinkMenuOpen = editable
+    && internalLinkSession !== null
+    && currentInternalLinkQuery !== null;
 
   useEffect(() => {
     const editorElement = editor.view.dom;
-    const selectedItem = slashMenuOpen ? filteredItems[safeSelectedIndex] : undefined;
-    if (!slashMenuOpen) {
+    const selectedSlashItem = slashMenuOpen ? filteredItems[safeSelectedIndex] : undefined;
+    const selectedInternalLinkItem = internalLinkMenuOpen
+      ? filteredInternalLinkItems[safeInternalLinkSelectedIndex]
+      : undefined;
+    if (!slashMenuOpen && !internalLinkMenuOpen) {
       editorElement.removeAttribute('aria-controls');
       editorElement.removeAttribute('aria-activedescendant');
       return;
     }
 
-    editorElement.setAttribute('aria-controls', 'slash-menu');
-    if (selectedItem === undefined) {
-      editorElement.removeAttribute('aria-activedescendant');
+    editorElement.setAttribute(
+      'aria-controls',
+      internalLinkMenuOpen ? 'internal-link-menu' : 'slash-menu',
+    );
+    if (selectedInternalLinkItem !== undefined) {
+      editorElement.setAttribute(
+        'aria-activedescendant',
+        `internal-link-item-${selectedInternalLinkItem.documentId}`,
+      );
+    } else if (selectedSlashItem !== undefined) {
+      editorElement.setAttribute('aria-activedescendant', `slash-item-${selectedSlashItem.id}`);
     } else {
-      editorElement.setAttribute('aria-activedescendant', `slash-item-${selectedItem.id}`);
+      editorElement.removeAttribute('aria-activedescendant');
     }
 
     return () => {
       editorElement.removeAttribute('aria-controls');
       editorElement.removeAttribute('aria-activedescendant');
     };
-  }, [editor, filteredItems, safeSelectedIndex, slashMenuOpen]);
+  }, [
+    editor,
+    filteredInternalLinkItems,
+    filteredItems,
+    internalLinkMenuOpen,
+    safeInternalLinkSelectedIndex,
+    safeSelectedIndex,
+    slashMenuOpen,
+  ]);
 
   const selectSlashItem = (item: SlashItem) => {
     const session = slashSessionRef.current;
@@ -398,6 +738,17 @@ export function DocumentEditor({
     if (runSlashCommand(editor, item.id, session)) {
       updateSlashSession(null);
       updateSelectedIndex(0);
+    }
+  };
+
+  const selectInternalLinkItem = (item: InternalLinkItem) => {
+    const session = internalLinkSessionRef.current;
+    if (session === null || composingRef.current || !editor.isEditable) {
+      return;
+    }
+    if (insertInternalLink(editor, item, session)) {
+      updateInternalLinkSession(null);
+      updateInternalLinkSelectedIndex(0);
     }
   };
 
@@ -412,8 +763,16 @@ export function DocumentEditor({
         <SlashMenu
           items={filteredItems}
           selectedIndex={safeSelectedIndex}
-          position={slashMenuPosition(editor, slashSession)}
+          position={menuPosition(editor, slashSession)}
           onSelect={selectSlashItem}
+        />
+      )}
+      {!internalLinkMenuOpen || internalLinkSession === null ? null : (
+        <InternalLinkMenu
+          items={filteredInternalLinkItems}
+          selectedIndex={safeInternalLinkSelectedIndex}
+          position={menuPosition(editor, internalLinkSession)}
+          onSelect={selectInternalLinkItem}
         />
       )}
     </div>

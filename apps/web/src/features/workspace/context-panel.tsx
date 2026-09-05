@@ -1,8 +1,14 @@
 import { CaretRight, LinkSimple, ListBullets, SlidersHorizontal } from '@phosphor-icons/react';
 import { useState } from 'react';
 
+import { BacklinksPanel } from '../documents/backlinks-panel';
+import type { BacklinksState } from '../documents/use-backlinks';
+
 interface ContextPanelProps {
   onCollapse: () => void;
+  documentId?: string | undefined;
+  backlinks?: BacklinksState | undefined;
+  onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
 }
 
 type ContextTab = 'Outline' | 'Backlinks' | 'Properties';
@@ -13,7 +19,19 @@ const tabIcons = {
   Properties: SlidersHorizontal,
 } as const;
 
-export function ContextPanel({ onCollapse }: ContextPanelProps) {
+const emptyBacklinks: BacklinksState = {
+  items: [],
+  isPending: false,
+  error: null,
+  retry: () => undefined,
+};
+
+export function ContextPanel({
+  onCollapse,
+  documentId,
+  backlinks = emptyBacklinks,
+  onOpenDocument,
+}: ContextPanelProps) {
   const [activeTab, setActiveTab] = useState<ContextTab>('Outline');
 
   return (
@@ -54,7 +72,13 @@ export function ContextPanel({ onCollapse }: ContextPanelProps) {
             <li>Next steps</li>
           </ol>
         )}
-        {activeTab === 'Backlinks' && <p>No linked pages yet.</p>}
+        {activeTab === 'Backlinks' && (
+          <BacklinksPanel
+            key={documentId ?? 'no-document'}
+            backlinks={backlinks}
+            onOpenDocument={onOpenDocument}
+          />
+        )}
         {activeTab === 'Properties' && <p>Add properties when this page needs structure.</p>}
       </div>
     </aside>

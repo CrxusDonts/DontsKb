@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { DocumentPage } from './document-page';
+import type { Backlink } from './use-backlinks';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
 import type { CreateDocumentInput, DocumentApi, DocumentSnapshot } from './use-document';
 
 const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
+const targetDocumentId = '11111111-1111-4111-8111-111111111111';
 
 function documentWithText(blockId: string, text: string): EditorDocument {
   return {
@@ -44,6 +46,7 @@ class TestDocumentApi implements DocumentApi {
   ];
   readonly updates: DocumentUpdate[] = [];
   readonly creates: CreateDocumentInput[] = [];
+  backlinks: readonly Backlink[] = [];
   conflictOnUpdate = false;
   getError: Error | undefined;
   updateError: Error | undefined;
@@ -75,6 +78,10 @@ class TestDocumentApi implements DocumentApi {
 
   async listDocumentTree(): Promise<readonly DocumentTreeItem[]> {
     return this.tree;
+  }
+
+  async listBacklinks(_documentId: string): Promise<readonly Backlink[]> {
+    return this.backlinks;
   }
 
   async moveDocument(input: Parameters<DocumentApi['moveDocument']>[0]): Promise<DocumentTreeItem> {
@@ -155,12 +162,14 @@ function renderPage({
   onOpenDocument,
   onCreatePage,
   saveDelayMs = 0,
+  targetBlockId,
 }: {
   api: DocumentApi;
   drafts: DraftRepository;
-  onOpenDocument?: (documentId: string) => void;
+  onOpenDocument?: (documentId: string, blockId?: string) => void;
   onCreatePage?: (parentId: string | null) => void;
   saveDelayMs?: number;
+  targetBlockId?: string;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
@@ -172,6 +181,7 @@ function renderPage({
         saveDelayMs={saveDelayMs}
         onOpenDocument={onOpenDocument}
         onCreatePage={onCreatePage}
+        targetBlockId={targetBlockId}
       />
     </QueryClientProvider>,
   );
@@ -219,6 +229,156 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('builds the [[ picker from the real page tree and creates a page-level link', async () => {
+    const user = userEvent.setup();
+    const api = new TestDocumentApi();
+    api.tree.push({
+      id: targetDocumentId,
+      workspaceId: 'workspace-1',
+      title: 'Architecture notes',
+      parentId: null,
+      sortOrder: 'c',
+      revision: 1,
+    });
+    renderPage({ api, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    await user.click(editor);
+    placeCursorAtEnd(editor);
+
+    await user.keyboard(' ');
+    await user.keyboard('[[');
+    await user.keyboard('[[');
+    await user.keyboard('Arch{Enter}');
+
+    const link = await screen.findByRole('link', { name: 'Architecture notes' });
+    expect(link).toHaveAttribute('href', `/documents/${targetDocumentId}`);
+    expect(link).not.toHaveAttribute('data-target-block-id');
+  });
+
+  it('flushes pending edits before opening an internal link with its block target', async () => {
+    const api = new TestDocumentApi();
+    api.document = documentSnapshot({
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'paragraph',
+          attrs: { blockId: 'source-block' },
+          content: [{
+            type: 'internalLink',
+            attrs: {
+              targetDocumentId,
+              targetBlockId: 'target-block',
+              label: 'Target page',
+            },
+          }],
+        }],
+      },
+    });
+    const drafts = new RecordingDraftRepository();
+    const events: string[] = [];
+    api.onUpdate = () => events.push('flush');
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      onOpenDocument: (documentId, blockId) => events.push(`navigate:${documentId}:${blockId}`),
+    });
+    await waitForEditorText('Target page');
+    await userEvent.clear(screen.getByRole('textbox', { name: '页面标题' }));
+    await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), 'Changed title');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(screen.getByRole('link', { name: 'Target page' }));
+
+    await waitFor(() => expect(events).toEqual([
+      'flush',
+      `navigate:${targetDocumentId}:target-block`,
+    ]));
+  });
+
+  it('flushes pending edits before opening a backlink source block', async () => {
+    const api = new TestDocumentApi();
+    api.backlinks = [{
+      sourceDocumentId: targetDocumentId,
+      sourceTitle: 'Architecture notes',
+      sourceBlockId: 'source-block',
+      targetBlockId: null,
+    }];
+    const drafts = new RecordingDraftRepository();
+    const events: string[] = [];
+    api.onUpdate = () => events.push('flush');
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      onOpenDocument: (documentId, blockId) => events.push(`navigate:${documentId}:${blockId}`),
+    });
+    await waitForEditorText('Server content');
+    await userEvent.clear(screen.getByRole('textbox', { name: '页面标题' }));
+    await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), 'Changed title');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Show backlinks' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Architecture notes' }));
+
+    await waitFor(() => expect(events).toEqual([
+      'flush',
+      `navigate:${targetDocumentId}:source-block`,
+    ]));
+  });
+
+  it('centers and flashes a route-owned block target, then removes the flash', async () => {
+    const api = new TestDocumentApi();
+    const scrollIntoView = vi.fn();
+    const cssEscape = vi.fn((value: string) => value);
+    Object.defineProperty(globalThis, 'CSS', {
+      configurable: true,
+      value: { escape: cssEscape },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    renderPage({
+      api,
+      drafts: new RecordingDraftRepository(),
+      targetBlockId: 'server-block',
+    });
+
+    await waitForEditorText('Server content');
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }));
+    const target = document.querySelector<HTMLElement>('[data-blockid="server-block"]');
+    if (target === null) {
+      throw new Error('Expected the requested block to be rendered');
+    }
+    expect(cssEscape).toHaveBeenCalledWith('server-block');
+    expect(scrollIntoView.mock.contexts[0]).toBe(target);
+    expect(target).toHaveClass('block-target-flash');
+
+    fireEvent.animationEnd(target);
+    expect(target).not.toHaveClass('block-target-flash');
+  });
+
+  it('keeps the editor usable when a route-owned block target no longer exists', async () => {
+    Object.defineProperty(globalThis, 'CSS', {
+      configurable: true,
+      value: { escape: (value: string) => value },
+    });
+    renderPage({
+      api: new TestDocumentApi(),
+      drafts: new RecordingDraftRepository(),
+      targetBlockId: 'deleted-block',
+    });
+
+    await waitForEditorText('Server content');
+    expect(await screen.findByText('目标块已不存在')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveAttribute(
+      'contenteditable',
+      'true',
+    );
+  });
+
   it('flushes a pending edit before page-tree navigation', async () => {
     const api = new TestDocumentApi();
     const drafts = new RecordingDraftRepository();

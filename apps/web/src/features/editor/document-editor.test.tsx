@@ -6,6 +6,16 @@ import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentEditor } from './document-editor';
+import type { InternalLinkItem } from './internal-link-items';
+
+const architectureId = '11111111-1111-4111-8111-111111111111';
+const roadmapId = '22222222-2222-4222-8222-222222222222';
+const archiveId = '33333333-3333-4333-8333-333333333333';
+const internalLinkItems: readonly InternalLinkItem[] = [
+  { documentId: architectureId, label: '架构' },
+  { documentId: roadmapId, label: 'Roadmap' },
+  { documentId: archiveId, label: 'Archive' },
+];
 
 function lastDocument(onChange: ReturnType<typeof vi.fn>): EditorDocument {
   const lastCall = onChange.mock.calls.at(-1) as [EditorDocument] | undefined;
@@ -41,6 +51,12 @@ function selectText(editor: HTMLElement, from: number, to = from): void {
 
 function placeCursor(editor: HTMLElement, offset: number): void {
   selectText(editor, offset);
+}
+
+async function typeInternalLinkTrigger(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  // In user-event keyboard syntax, `[[` emits one literal `[` key.
+  await user.keyboard('[[');
+  await user.keyboard('[[');
 }
 
 afterEach(() => {
@@ -358,5 +374,247 @@ describe('DocumentEditor', () => {
     unmount();
 
     await waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
+  });
+
+  it('replaces the complete [[ query with a canonical internal-link atom and trailing space', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={onChange}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    const editor = screen.getByRole('textbox');
+
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('架构{Enter}');
+
+    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.content).toEqual([
+      {
+        type: 'internalLink',
+        attrs: {
+          targetDocumentId: architectureId,
+          targetBlockId: null,
+          label: '架构',
+        },
+      },
+      { type: 'text', text: ' ' },
+    ]));
+    expect(editor).not.toHaveTextContent('[[架构');
+    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+  });
+
+  it('cycles internal-link results in both keyboard directions', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { unmount } = render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={onChange}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    let editor = screen.getByRole('textbox');
+
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('{ArrowDown}{Enter}');
+    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.content?.[0]?.attrs).toMatchObject({
+      targetDocumentId: roadmapId,
+    }));
+
+    unmount();
+    const secondChange = vi.fn();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-2')}
+        onChange={secondChange}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    editor = screen.getByRole('textbox');
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('{ArrowUp}{Enter}');
+
+    await waitFor(() => expect(lastDocument(secondChange).content?.[0]?.content?.[0]?.attrs).toMatchObject({
+      targetDocumentId: archiveId,
+    }));
+  });
+
+  it('closes an internal-link session on Escape, blur, or selection leaving its mapped range', async () => {
+    const user = userEvent.setup();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={vi.fn()}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    const editor = screen.getByRole('textbox');
+
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('Road');
+    expect(screen.getByRole('listbox', { name: 'Link to page' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+
+    await user.keyboard(' ');
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('Road');
+    expect(screen.getByRole('listbox', { name: 'Link to page' })).toBeVisible();
+    placeCursor(editor, 0);
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    });
+
+    placeCursor(editor, editor.textContent?.length ?? 0);
+    await user.keyboard(' ');
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('Road');
+    expect(screen.getByRole('listbox', { name: 'Link to page' })).toBeVisible();
+    fireEvent.blur(editor);
+    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the mapped internal-link query attached to pasted and in-range edits', async () => {
+    const user = userEvent.setup();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={vi.fn()}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    const editor = screen.getByRole('textbox');
+
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    fireEvent.paste(editor, {
+      clipboardData: {
+        files: [],
+        getData: (type: string) => type === 'text/plain' ? 'Road' : '',
+        items: [],
+        types: ['text/plain'],
+      },
+    });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.getByRole('option', { name: 'Roadmap' })).toBeVisible();
+
+    placeCursor(editor, 4);
+    await user.keyboard('x');
+    expect(editor).toHaveTextContent('[[Roxad');
+    expect(screen.getByRole('status')).toHaveTextContent('No matching pages');
+  });
+
+  it('shows an empty result and keeps focus when a link target is chosen by pointer', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={onChange}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    const editor = screen.getByRole('textbox');
+
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('unknown');
+    expect(screen.getByRole('status')).toHaveTextContent('No matching pages');
+    await user.keyboard('{Escape}');
+    await typeInternalLinkTrigger(user);
+    await user.keyboard('Road');
+    const option = screen.getByRole('option', { name: 'Roadmap' });
+    fireEvent.pointerDown(option);
+    expect(editor).toHaveFocus();
+    fireEvent.click(option);
+
+    await waitFor(() => expect(
+      lastDocument(onChange).content?.[0]?.content?.find((node) => node.type === 'internalLink')?.attrs,
+    ).toMatchObject({
+      targetDocumentId: roadmapId,
+      targetBlockId: null,
+    }));
+    expect(editor).toHaveFocus();
+  });
+
+  it('does not open or commit internal links during IME composition', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={onChange}
+        internalLinkItems={internalLinkItems}
+      />,
+    );
+    const editor = screen.getByRole('textbox');
+
+    fireEvent.compositionStart(editor);
+    fireEvent.keyDown(editor, { key: '[', isComposing: true });
+    fireEvent.keyDown(editor, { key: '[', isComposing: true });
+    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    fireEvent.compositionEnd(editor);
+
+    await user.click(editor);
+    await typeInternalLinkTrigger(user);
+    fireEvent.compositionStart(editor);
+    fireEvent.keyDown(editor, { key: 'Enter', isComposing: true });
+    expect(editor.querySelector('[data-internal-link]')).toBeNull();
+    fireEvent.compositionEnd(editor);
+  });
+
+  it('does not expose the internal-link picker in read-only mode', () => {
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={vi.fn()}
+        internalLinkItems={internalLinkItems}
+        editable={false}
+      />,
+    );
+    const editor = screen.getByRole('textbox');
+
+    fireEvent.keyDown(editor, { key: '[' });
+    fireEvent.keyDown(editor, { key: '[' });
+
+    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    expect(editor).toHaveAttribute('contenteditable', 'false');
+  });
+
+  it('opens a rendered internal link with its document and block target', async () => {
+    const onOpenInternalLink = vi.fn();
+    const content: EditorDocument = {
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'source-block' },
+        content: [{
+          type: 'internalLink',
+          attrs: {
+            targetDocumentId: architectureId,
+            targetBlockId: 'target-block',
+            label: '架构',
+          },
+        }],
+      }],
+    };
+    render(
+      <DocumentEditor
+        content={content}
+        onChange={vi.fn()}
+        onOpenInternalLink={onOpenInternalLink}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('link', { name: '架构' }));
+
+    expect(onOpenInternalLink).toHaveBeenCalledWith(architectureId, 'target-block');
   });
 });

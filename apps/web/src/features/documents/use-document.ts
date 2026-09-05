@@ -11,6 +11,7 @@ import {
   type DocumentUpdate,
   type DocumentUpdateResult,
 } from './save-controller';
+import type { Backlink, BacklinksApi } from './use-backlinks';
 
 export interface DocumentSnapshot {
   id: string;
@@ -34,7 +35,7 @@ export interface MoveDocumentInput {
   beforeDocumentId: string | null;
 }
 
-export interface DocumentApi extends DocumentSaveApi {
+export interface DocumentApi extends DocumentSaveApi, BacklinksApi {
   getDocument(documentId: string): Promise<DocumentSnapshot>;
   createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot>;
   listDocumentTree(): Promise<readonly DocumentTreeItem[]>;
@@ -148,6 +149,16 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
         throw requestError(error);
       }
       return data.items.map(toDocumentTreeItem);
+    },
+
+    async listBacklinks(documentId): Promise<readonly Backlink[]> {
+      const { data, error } = await apiClient.GET('/api/v1/documents/{id}/backlinks', {
+        params: { path: { id: documentId } },
+      });
+      if (data === undefined) {
+        throw requestError(error);
+      }
+      return data.items;
     },
 
     async moveDocument({ documentId, baseRevision, targetParentId, beforeDocumentId }) {

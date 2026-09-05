@@ -149,6 +149,7 @@
 
 .selection-toolbar,
 .slash-menu,
+.internal-link-menu,
 .block-menu {
   border: 1px solid var(--border-subtle);
   border-radius: 0.625rem;
@@ -184,7 +185,8 @@
   color: var(--text-primary);
 }
 
-.slash-menu {
+.slash-menu,
+.internal-link-menu {
   position: absolute;
   z-index: 20;
   inline-size: min(19rem, calc(100vw - var(--space-8)));
@@ -194,6 +196,7 @@
 }
 
 .slash-menu-label,
+.internal-link-menu-label,
 .block-menu-label {
   padding: var(--space-1) var(--space-2);
   color: var(--text-muted);
@@ -203,7 +206,8 @@
   text-transform: uppercase;
 }
 
-.slash-menu-item {
+.slash-menu-item,
+.internal-link-menu-item {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
   gap: var(--space-2);
@@ -220,11 +224,14 @@
 }
 
 .slash-menu-item:hover,
-.slash-menu-item[aria-selected='true'] {
+.slash-menu-item[aria-selected='true'],
+.internal-link-menu-item:hover,
+.internal-link-menu-item[aria-selected='true'] {
   background: var(--surface-hover);
 }
 
-.slash-menu-icon {
+.slash-menu-icon,
+.internal-link-menu-icon {
   display: inline-grid;
   inline-size: 2rem;
   block-size: 2rem;
@@ -235,22 +242,26 @@
 }
 
 .slash-menu-item-label,
-.slash-menu-item-description {
+.slash-menu-item-description,
+.internal-link-menu-item-label {
   display: block;
 }
 
-.slash-menu-item-label {
+.slash-menu-item-label,
+.internal-link-menu-item-label {
   font-size: 0.875rem;
   font-weight: 580;
 }
 
 .slash-menu-item-description,
-.slash-menu-empty {
+.slash-menu-empty,
+.internal-link-menu-empty {
   color: var(--text-muted);
   font-size: 0.75rem;
 }
 
-.slash-menu-empty {
+.slash-menu-empty,
+.internal-link-menu-empty {
   padding: var(--space-4) var(--space-2);
   text-align: center;
 }

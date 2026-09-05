@@ -1,12 +1,15 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { DocumentEditor } from '../editor/document-editor';
+import { createInternalLinkItems } from '../editor/internal-link-items';
 import { WorkspaceShell } from '../workspace/workspace-shell';
+import { useDocumentTree } from '../workspace/use-document-tree';
 import { ConflictDialog } from './conflict-dialog';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
+import { useBacklinks } from './use-backlinks';
 import {
   type DocumentApi,
   type DocumentSnapshot,
@@ -24,6 +27,7 @@ interface DocumentPageProps {
   onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
+  targetBlockId?: string | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -35,6 +39,7 @@ interface LoadedDocumentPageProps {
   onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy: boolean;
+  targetBlockId?: string | undefined;
 }
 
 function RecoveryDialog({
@@ -68,8 +73,15 @@ function LoadedDocumentPage({
   onOpenDocument,
   onCreatePage,
   createPageBusy,
+  targetBlockId,
 }: LoadedDocumentPageProps) {
   const queryClient = useQueryClient();
+  const documentTree = useDocumentTree(api, document.workspaceId);
+  const internalLinkItems = useMemo(
+    () => createInternalLinkItems(documentTree.items),
+    [documentTree.items],
+  );
+  const backlinks = useBacklinks(document.id, api);
   const [content, setContent] = useState<EditorDocument>(() => document.content);
   const [title, setTitle] = useState(() => document.title);
   const [draftCheckState, setDraftCheckState] = useState<'checking' | 'ready' | 'error'>('checking');
@@ -78,6 +90,7 @@ function LoadedDocumentPage({
   const [conflictDismissed, setConflictDismissed] = useState(false);
   const [conflictBusy, setConflictBusy] = useState(false);
   const [conflictActionError, setConflictActionError] = useState<string | undefined>();
+  const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [controller] = useState(() => new SaveController({
     documentId: document.id,
     revision: document.revision,
@@ -273,7 +286,14 @@ function LoadedDocumentPage({
           onChange={edit}
           editable={revisionConflictDraft === null}
           onCompositionChange={updateCompositionState}
+          internalLinkItems={internalLinkItems}
+          onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
+          targetBlockId={targetBlockId}
+          onBlockTargetMissing={setMissingBlockTarget}
         />
+        {!missingBlockTarget ? null : (
+          <p className="block-target-notice" role="status">目标块已不存在</p>
+        )}
         {saveState.status !== 'storage-error' ? null : (
           <div className="document-local-error" role="alert">
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>
@@ -298,6 +318,7 @@ function LoadedDocumentPage({
         onCreatePage={createPage}
         createPageBusy={createPageBusy}
         onDocumentTitleChange={rename}
+        backlinks={backlinks}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -330,6 +351,7 @@ export function DocumentPage({
   onOpenDocument,
   onCreatePage,
   createPageBusy = false,
+  targetBlockId,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const documentQuery = useDocument(documentId, api);
@@ -359,6 +381,7 @@ export function DocumentPage({
       onOpenDocument={onOpenDocument}
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
+      targetBlockId={targetBlockId}
     />
   );
 }

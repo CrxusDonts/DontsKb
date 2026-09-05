@@ -580,6 +580,86 @@ button:focus-visible,
   gap: var(--space-2);
 }
 
+.backlinks-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backlink-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  align-items: center;
+  inline-size: 100%;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: var(--space-2);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.backlink-item:hover,
+.backlink-item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.backlink-title,
+.backlink-snippet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.backlink-title {
+  font-weight: 580;
+}
+
+.backlink-snippet {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.backlinks-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.backlinks-error button {
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.375rem;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.block-target-notice {
+  margin-block: var(--space-3) 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.block-target-flash {
+  animation: block-target-flash 1.5s ease-out;
+}
+
+@keyframes block-target-flash {
+  from {
+    background: var(--surface-selected);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
 @media (max-width: 1439px) {
   .workspace-topbar {
     padding-inline-end: var(--space-10);

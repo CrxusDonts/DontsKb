@@ -2,6 +2,7 @@ import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Wa
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
+import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
 
 import { ContextPanel } from './context-panel';
@@ -15,7 +16,8 @@ interface WorkspaceShellProps {
   api?: DocumentApi | undefined;
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
-  onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
+  backlinks?: BacklinksState | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
@@ -69,6 +71,7 @@ export function WorkspaceShell({
   workspaceId,
   currentDocumentId,
   onOpenDocument,
+  backlinks,
   onCreatePage,
   createPageBusy = false,
   onDocumentTitleChange,
@@ -213,7 +216,12 @@ export function WorkspaceShell({
       </main>
 
       {contextOpen ? (
-        <ContextPanel onCollapse={collapseContext} />
+        <ContextPanel
+          onCollapse={collapseContext}
+          documentId={currentDocumentId}
+          backlinks={backlinks}
+          onOpenDocument={onOpenDocument}
+        />
       ) : (
         <button className="panel-reveal context-reveal" type="button" aria-label="Expand page context" onClick={expandContext}>
           <CaretLeft aria-hidden="true" size={18} weight="bold" />
