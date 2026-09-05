@@ -37,6 +37,8 @@ function databaseProbe(rejectCas = false) {
         return { rows: [[3]] };
       } else if (text.startsWith('delete from "document_links"')) {
         events.push('delete-links');
+      } else if (text.startsWith('delete from "document_asset_references"')) {
+        events.push('delete-asset-references');
       } else if (text.startsWith('insert into "document_search"')) {
         events.push('search');
       } else {
@@ -63,7 +65,17 @@ describe('Drizzle document tree write boundary', () => {
       };
     });
     expect(result).toMatchObject({ id, revision: 2, sortOrder: 'a1' });
-    expect(events).toEqual(['begin', 'lock', 'read', 'plan', 'cas', 'delete-links', 'search', 'commit']);
+    expect(events).toEqual([
+      'begin',
+      'lock',
+      'read',
+      'plan',
+      'cas',
+      'delete-asset-references',
+      'delete-links',
+      'search',
+      'commit',
+    ]);
   });
 
   it('rolls back the tree transaction on CAS conflict before touching projections', async () => {

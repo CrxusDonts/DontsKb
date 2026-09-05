@@ -209,7 +209,7 @@ describe('editor document contract', () => {
     })).toThrow(/blockId/);
   });
 
-  it.each(['image', 'attachment', 'callout'])(
+  it.each(['image', 'callout'])(
     'rejects the future %s node until an editor extension supports it',
     (type) => {
       expect(() => parseEditorDocument({

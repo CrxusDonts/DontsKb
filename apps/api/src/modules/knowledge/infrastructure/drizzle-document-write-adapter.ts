@@ -1,8 +1,9 @@
 import type { WorkspaceId } from '@dontskb/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { DatabaseClient } from '../../../db/client';
-import { documentLinks, documentSearch, documents } from '../../../db/schema';
+import { assets, documentAssetReferences, documentLinks, documentSearch, documents } from '../../../db/schema';
+import { AssetNotFoundError } from '../../assets/domain/asset';
 import type { DocumentTreeMutation, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
 import { RevisionConflictError } from '../domain/document';
 import { toDocument, toNewDocumentRow } from './document-mapper';
@@ -74,6 +75,39 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort {
           ));
         throw new RevisionConflictError(input.expectedRevision, current?.revision ?? input.expectedRevision);
       }
+    }
+
+    const assetReferences = input.assetReferences ?? [];
+    const referencedAssetIds = [...new Set(assetReferences.map(({ assetId }) => assetId))];
+    if (referencedAssetIds.length > 0) {
+      const visibleAssets = await transaction
+        .select({ id: assets.id })
+        .from(assets)
+        .where(and(
+          eq(assets.workspaceId, snapshot.workspaceId),
+          eq(assets.status, 'active'),
+          inArray(assets.id, referencedAssetIds),
+        ));
+      const visibleAssetIds = new Set(visibleAssets.map(({ id }) => id));
+      const missingAssetId = referencedAssetIds.find((assetId) => !visibleAssetIds.has(assetId));
+      if (missingAssetId !== undefined) throw new AssetNotFoundError(missingAssetId);
+    }
+
+    await transaction
+      .delete(documentAssetReferences)
+      .where(and(
+        eq(documentAssetReferences.documentId, snapshot.id),
+        eq(documentAssetReferences.workspaceId, snapshot.workspaceId),
+      ));
+
+    if (assetReferences.length > 0) {
+      await transaction.insert(documentAssetReferences).values(assetReferences.map((reference) => ({
+        workspaceId: snapshot.workspaceId,
+        documentId: snapshot.id,
+        blockId: reference.blockId,
+        assetId: reference.assetId,
+        createdAt,
+      })));
     }
 
     await transaction

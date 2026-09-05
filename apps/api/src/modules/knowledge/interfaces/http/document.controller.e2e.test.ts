@@ -11,6 +11,7 @@ import type { DocumentTreeMutation, DocumentWritePort } from '../../application/
 import type { Backlink, DocumentLinkRepository } from '../../domain/document-link-repository';
 import type { DocumentRepository } from '../../domain/document-repository';
 import { RevisionConflictError } from '../../domain/document';
+import { AssetNotFoundError } from '../../../assets/domain/asset';
 import { ACTOR_CONTEXT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT, KnowledgeModule } from '../../knowledge.module';
 
 const actor = {
@@ -22,6 +23,7 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
   private readonly documents = new Map<DocumentId, Document>();
   private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
   private treeWrite: Promise<unknown> = Promise.resolve();
+  rejectAssetReferences = false;
 
   async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
     const result = this.treeWrite.catch(() => undefined).then(async () => {
@@ -54,6 +56,10 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
     const expectedRevision = input.expectedRevision;
     const snapshot = document.snapshot();
     const current = this.documents.get(snapshot.id);
+
+    if (this.rejectAssetReferences && (input.assetReferences?.length ?? 0) > 0) {
+      throw new AssetNotFoundError(input.assetReferences![0]!.assetId);
+    }
 
     if (expectedRevision !== null && current?.snapshot().revision !== expectedRevision) {
       throw new RevisionConflictError(expectedRevision, current?.snapshot().revision ?? expectedRevision);
@@ -243,6 +249,42 @@ describe('DocumentController', () => {
       .expect(400)
       .expect('content-type', /application\/problem\+json/)
       .expect(({ body }) => expect(body.code).toBe('INVALID_REQUEST'));
+  });
+
+  it('returns stable asset not-found details without advancing a document revision', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'First page' })
+      .expect(201);
+    repository.rejectAssetReferences = true;
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/documents/${created.body.id}`)
+      .send({
+        baseRevision: 1,
+        content: {
+          type: 'doc',
+          content: [{
+            type: 'attachment',
+            attrs: {
+              blockId: 'attachment-block',
+              assetId: randomUUID(),
+              filename: 'missing.pdf',
+              mimeType: 'application/pdf',
+              size: 42,
+            },
+          }],
+        },
+      })
+      .expect(404)
+      .expect('content-type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body.code).toBe('ASSET_NOT_FOUND'));
+
+    repository.rejectAssetReferences = false;
+    await request(app.getHttpServer())
+      .get(`/api/v1/documents/${created.body.id}`)
+      .expect(200)
+      .expect(({ body }) => expect(body.revision).toBe(1));
   });
 
   it('rejects canonical JSON that the actual editor schema cannot load', async () => {

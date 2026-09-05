@@ -102,6 +102,22 @@ function createLinkedContent(sourceBlockId: string): EditorDocument {
   };
 }
 
+function createAttachmentContent(assetId: string, blockId: string): EditorDocument {
+  return {
+    type: 'doc',
+    content: [{
+      type: 'attachment',
+      attrs: {
+        blockId,
+        assetId,
+        filename: 'architecture.pdf',
+        mimeType: 'application/pdf',
+        size: 42,
+      },
+    }],
+  };
+}
+
 describe('DocumentService', () => {
   it.each([
     { before: 'a', parent: null, want: ['moving', 'a', 'b', 'c'] },
@@ -229,6 +245,24 @@ describe('DocumentService', () => {
       searchBlocks: [{ blockId: 'block-1', text: 'See Architecture' }],
     });
     expect(repository.saved[0]?.document.snapshot()).toEqual(created);
+  });
+
+  it('always prepares canonical asset references and searchable attachment filenames for document writes', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const assetId = '00000000-0000-4000-8000-000000000010';
+
+    await service.create(actor, {
+      id: 'doc-with-asset' as never,
+      title: 'Architecture',
+      content: createAttachmentContent(assetId, 'attachment-block'),
+      now: new Date('2026-09-05T00:00:00Z'),
+    });
+
+    expect(repository.saved[0]).toMatchObject({
+      assetReferences: [{ assetId, blockId: 'attachment-block' }],
+      searchBlocks: [{ blockId: 'attachment-block', text: 'architecture.pdf' }],
+    });
   });
 
   it('reports a missing document only within the actor workspace', async () => {

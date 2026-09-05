@@ -1,4 +1,4 @@
-import { extractInternalDocumentLinks, extractSearchBlocks, type EditorDocument } from '@dontskb/editor';
+import { extractAssetReferences, extractInternalDocumentLinks, extractSearchBlocks, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 
@@ -36,6 +36,7 @@ function prepareWrite(document: Document, expectedRevision: number | null): Docu
     document,
     expectedRevision,
     links: extractInternalDocumentLinks(snapshot.content),
+    assetReferences: extractAssetReferences(snapshot.content),
     searchBlocks: extractSearchBlocks(snapshot.content),
   };
 }

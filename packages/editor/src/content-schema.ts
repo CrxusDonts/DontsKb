@@ -2,6 +2,7 @@ import { getSchema } from '@tiptap/core';
 import { z } from 'zod';
 
 import { BLOCK_ID_NODE_TYPES } from './tiptap/block-id';
+import { parseAssetBlockAttributes } from './tiptap/asset-block';
 import { createEditorExtensions } from './tiptap/create-editor-extensions';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
 
@@ -52,6 +53,14 @@ function validateNodeTypes(node: EditorBlock, path: string): void {
   if (node.type === 'internalLink') {
     try {
       parseInternalLinkAttributes(node.attrs);
+    } catch (error) {
+      throw validationError(error instanceof Error ? error.message : `invalid attributes at ${path}`);
+    }
+  }
+
+  if (node.type === 'assetImage' || node.type === 'attachment') {
+    try {
+      parseAssetBlockAttributes(node.attrs);
     } catch (error) {
       throw validationError(error instanceof Error ? error.message : `invalid attributes at ${path}`);
     }
@@ -128,6 +137,13 @@ export function extractPlainText(document: EditorDocument): string {
   const textOf = (node: EditorBlock): string => {
     if (node.type === 'text') {
       return node.text ?? '';
+    }
+    if (node.type === 'assetImage') {
+      const alt = node.attrs?.alt;
+      return typeof alt === 'string' && alt.length > 0 ? alt : String(node.attrs?.filename ?? '');
+    }
+    if (node.type === 'attachment') {
+      return String(node.attrs?.filename ?? '');
     }
     return (node.content ?? []).map(textOf).join('');
   };

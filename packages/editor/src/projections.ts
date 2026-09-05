@@ -13,6 +13,7 @@ export interface SearchBlock {
 }
 
 const TEXTBLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock']);
+const ASSET_TEXT_TYPES = new Set(['assetImage', 'attachment']);
 
 function plainText(node: EditorBlock): string {
   if (node.type === 'text') {
@@ -23,6 +24,13 @@ function plainText(node: EditorBlock): string {
   }
   if (node.type === 'internalLink') {
     return parseInternalLinkAttributes(node.attrs).label;
+  }
+  if (node.type === 'assetImage') {
+    const alt = node.attrs?.alt;
+    return typeof alt === 'string' && alt.length > 0 ? alt : String(node.attrs?.filename ?? '');
+  }
+  if (node.type === 'attachment') {
+    return String(node.attrs?.filename ?? '');
   }
   return (node.content ?? []).map(plainText).join('');
 }
@@ -59,7 +67,7 @@ export function extractSearchBlocks(document: EditorDocument): SearchBlock[] {
   const blocks: SearchBlock[] = [];
 
   function visit(node: EditorBlock): void {
-    if (TEXTBLOCK_TYPES.has(node.type)) {
+    if (TEXTBLOCK_TYPES.has(node.type) || ASSET_TEXT_TYPES.has(node.type)) {
       const blockId = node.attrs?.blockId;
       const text = plainText(node);
       if (typeof blockId === 'string' && text.length > 0) {

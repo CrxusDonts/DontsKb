@@ -1,11 +1,12 @@
 import { createEmptyDocument } from '@dontskb/editor';
-import type { DocumentId, WorkspaceId } from '@dontskb/shared';
-import { eq } from 'drizzle-orm';
+import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
+import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../db/client';
-import { documentLinks, documentSearch } from '../../../db/schema';
+import { assets, documentAssetReferences, documentLinks, documentSearch, documents as documentRows, user, workspaces } from '../../../db/schema';
+import { AssetNotFoundError } from '../../assets/domain/asset';
 import { Document, RevisionConflictError } from '../domain/document';
 import { DrizzleDocumentLinkRepository } from './drizzle-document-link-repository';
 import { DrizzleDocumentRepository } from './drizzle-document-repository';
@@ -28,6 +29,109 @@ afterAll(async () => {
 });
 
 describe('DrizzleDocumentWriteAdapter', () => {
+  it('atomically validates and replaces same-workspace asset references after CAS', async () => {
+    const id = randomUUID() as DocumentId;
+    const workspaceId = randomUUID() as WorkspaceId;
+    const otherWorkspaceId = randomUUID() as WorkspaceId;
+    const userId = randomUUID() as UserId;
+    const validAssetId = randomUUID();
+    const foreignAssetId = randomUUID();
+    const missingAssetId = randomUUID();
+    const now = new Date('2026-09-05T00:00:00.000Z');
+    await client.db.insert(user).values({
+      id: userId,
+      name: 'Reference owner',
+      email: `reference-${userId}@example.test`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await client.db.insert(workspaces).values([
+      { id: workspaceId, name: 'Reference workspace', createdAt: now, updatedAt: now },
+      { id: otherWorkspaceId, name: 'Foreign workspace', createdAt: now, updatedAt: now },
+    ]);
+    await client.db.insert(assets).values([
+      {
+        id: validAssetId,
+        workspaceId,
+        uploadedBy: userId,
+        filename: 'valid.pdf',
+        mimeType: 'application/pdf',
+        size: 10,
+        sha256: 'a'.repeat(64),
+        storageKey: randomUUID(),
+        status: 'active',
+        createdAt: now,
+      },
+      {
+        id: foreignAssetId,
+        workspaceId: otherWorkspaceId,
+        uploadedBy: userId,
+        filename: 'foreign.pdf',
+        mimeType: 'application/pdf',
+        size: 10,
+        sha256: 'b'.repeat(64),
+        storageKey: randomUUID(),
+        status: 'active',
+        createdAt: now,
+      },
+    ]);
+
+    const created = Document.create({
+      id,
+      workspaceId,
+      title: 'Original title',
+      content: createEmptyDocument('original-block'),
+      now,
+    });
+    await writer.persist({
+      document: created,
+      expectedRevision: null,
+      links: [],
+      assetReferences: [{ assetId: validAssetId, blockId: 'original-block' }],
+      searchBlocks: [{ blockId: 'original-block', text: 'Original projection' }],
+    });
+    const before = (await documents.findById(workspaceId, id))!.snapshot();
+
+    for (const rejectedAssetId of [foreignAssetId, missingAssetId]) {
+      const update = Document.hydrate(before);
+      update.update({
+        title: 'Must roll back',
+        baseRevision: before.revision,
+        now: new Date('2026-09-05T00:01:00.000Z'),
+      });
+
+      await expect(writer.persist({
+        document: update,
+        expectedRevision: before.revision,
+        links: [],
+        assetReferences: [{ assetId: rejectedAssetId, blockId: 'replacement-block' }],
+        searchBlocks: [{ blockId: 'replacement-block', text: 'Must not commit' }],
+      })).rejects.toBeInstanceOf(AssetNotFoundError);
+
+      const after = (await documents.findById(workspaceId, id))!.snapshot();
+      expect(after.revision).toBe(before.revision);
+      expect(after.title).toBe(before.title);
+      await expect(client.db.select({
+        assetId: documentAssetReferences.assetId,
+        blockId: documentAssetReferences.blockId,
+      }).from(documentAssetReferences).where(and(
+        eq(documentAssetReferences.documentId, id),
+        eq(documentAssetReferences.workspaceId, workspaceId),
+      ))).resolves.toEqual([{ assetId: validAssetId, blockId: 'original-block' }]);
+      await expect(client.db.select({
+        bodyText: documentSearch.bodyText,
+      }).from(documentSearch).where(eq(documentSearch.documentId, id)))
+        .resolves.toEqual([{ bodyText: 'Original projection' }]);
+    }
+
+    await client.db.delete(documentRows).where(eq(documentRows.id, id));
+    await client.db.delete(assets).where(eq(assets.uploadedBy, userId));
+    await client.db.delete(workspaces).where(eq(workspaces.id, otherWorkspaceId));
+    await client.db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+    await client.db.delete(user).where(eq(user.id, userId));
+  });
+
   it('rejects a stale CAS before replacing the committed links', async () => {
     const id = randomUUID() as DocumentId;
     const workspaceId = randomUUID() as WorkspaceId;

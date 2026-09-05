@@ -148,3 +148,40 @@ export const documentSearch = pgTable('document_search', {
   index('document_search_title_trgm_idx').using('gin', table.title.op('gin_trgm_ops')),
   index('document_search_body_trgm_idx').using('gin', table.bodyText.op('gin_trgm_ops')),
 ]);
+
+export const assets = pgTable('assets', {
+  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  uploadedBy: uuid('uploaded_by').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  filename: text('filename').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256').notNull(),
+  storageKey: text('storage_key').notNull().unique(),
+  status: text('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  unique('assets_workspace_id_id_unique').on(table.workspaceId, table.id),
+  index('assets_workspace_created_at_idx').on(table.workspaceId, table.createdAt),
+]);
+
+export const documentAssetReferences = pgTable('document_asset_references', {
+  workspaceId: uuid('workspace_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  blockId: text('block_id').notNull(),
+  assetId: uuid('asset_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.documentId, table.blockId, table.assetId] }),
+  foreignKey({
+    columns: [table.workspaceId, table.documentId],
+    foreignColumns: [documents.workspaceId, documents.id],
+    name: 'document_asset_references_document_workspace_fk',
+  }).onDelete('cascade'),
+  foreignKey({
+    columns: [table.workspaceId, table.assetId],
+    foreignColumns: [assets.workspaceId, assets.id],
+    name: 'document_asset_references_asset_workspace_fk',
+  }).onDelete('restrict'),
+  index('document_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
+]);

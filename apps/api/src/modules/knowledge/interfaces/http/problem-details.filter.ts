@@ -1,10 +1,11 @@
 import { BadRequestException, Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 
 import { DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError } from '../../application/knowledge-errors';
+import { AssetNotFoundError } from '../../../assets/domain/asset';
 
-type KnowledgeHttpError = BadRequestException | DocumentNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
+type KnowledgeHttpError = AssetNotFoundError | BadRequestException | DocumentNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
 
-@Catch(BadRequestException, DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
+@Catch(AssetNotFoundError, BadRequestException, DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
 export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError> {
   catch(exception: KnowledgeHttpError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{
@@ -66,6 +67,17 @@ export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError>
         title: 'Invalid tag request',
         status: 400,
         code: 'INVALID_TAG_REQUEST',
+        detail: exception.message,
+      });
+      return;
+    }
+
+    if (exception instanceof AssetNotFoundError) {
+      response.status(404).type('application/problem+json').json({
+        type: 'https://dontskb.local/problems/asset-not-found',
+        title: 'Asset not found',
+        status: 404,
+        code: 'ASSET_NOT_FOUND',
         detail: exception.message,
       });
       return;

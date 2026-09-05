@@ -71,4 +71,20 @@ describe('block id repair', () => {
     });
     expect(source.attrs.blockId).toBe('source-list');
   });
+
+  it('repairs and duplicates canonical asset blocks with stable identities', () => {
+    const assetId = '00000000-0000-4000-8000-000000000010';
+    const imported = {
+      type: 'doc',
+      content: [{
+        type: 'attachment',
+        attrs: { assetId, filename: 'notes.pdf', mimeType: 'application/pdf', size: 42 },
+      }],
+    } as EditorDocument;
+    const repaired = repairMissingBlockIds(imported, () => 'attachment-block');
+
+    expect(repaired.content?.[0]?.attrs?.blockId).toBe('attachment-block');
+    expect(duplicateBlockWithFreshIds(repaired.content![0]!, () => 'attachment-copy').attrs?.blockId)
+      .toBe('attachment-copy');
+  });
 });

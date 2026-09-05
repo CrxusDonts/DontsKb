@@ -1,4 +1,4 @@
-import type { InternalDocumentLink, SearchBlock } from '@dontskb/editor';
+import type { AssetReference, InternalDocumentLink, SearchBlock } from '@dontskb/editor';
 import type { WorkspaceId } from '@dontskb/shared';
 
 import type { Document, DocumentSnapshot } from '../domain/document';
@@ -7,6 +7,7 @@ export type DocumentWrite = {
   document: Document;
   expectedRevision: number | null;
   links: readonly InternalDocumentLink[];
+  assetReferences?: readonly AssetReference[];
   searchBlocks: readonly SearchBlock[];
 };
 

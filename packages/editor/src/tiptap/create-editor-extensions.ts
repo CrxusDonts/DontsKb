@@ -8,6 +8,7 @@ import StarterKit from '@tiptap/starter-kit';
 import type { Extensions } from '@tiptap/core';
 
 import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
+import { AssetImage, Attachment } from './asset-block';
 import { InternalLink } from './internal-link';
 
 interface EditorExtensionOptions {
@@ -33,6 +34,8 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     TaskItem.configure({ nested: true }),
     CharacterCount,
     InternalLink,
+    AssetImage,
+    Attachment,
     UniqueID.configure({
       attributeName: 'blockId',
       types: [...BLOCK_ID_NODE_TYPES],
