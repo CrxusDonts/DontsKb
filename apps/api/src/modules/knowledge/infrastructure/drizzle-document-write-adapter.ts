@@ -50,7 +50,10 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort {
 
       await transaction
         .delete(documentLinks)
-        .where(eq(documentLinks.sourceDocumentId, snapshot.id));
+        .where(and(
+          eq(documentLinks.sourceDocumentId, snapshot.id),
+          eq(documentLinks.workspaceId, snapshot.workspaceId),
+        ));
 
       if (input.links.length > 0) {
         await transaction.insert(documentLinks).values(input.links.map((link) => ({

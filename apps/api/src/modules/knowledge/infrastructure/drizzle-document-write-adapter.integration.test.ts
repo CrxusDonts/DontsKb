@@ -1,5 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -26,7 +27,7 @@ afterAll(async () => {
 });
 
 describe('DrizzleDocumentWriteAdapter', () => {
-  it('rolls back both the document CAS and link replacement when a stale save loses the race', async () => {
+  it('rejects a stale CAS before replacing the committed links', async () => {
     const id = randomUUID() as DocumentId;
     const workspaceId = randomUUID() as WorkspaceId;
     const linkA = randomUUID() as DocumentId;
@@ -92,6 +93,120 @@ describe('DrizzleDocumentWriteAdapter', () => {
       targetBlockId: 'target-b',
     }]);
     await expect(links.listBacklinks(workspaceId, linkC)).resolves.toEqual([]);
+  });
+
+  it('keeps a differently scoped dirty projection when replacing links for a source document', async () => {
+    const id = randomUUID() as DocumentId;
+    const workspaceId = randomUUID() as WorkspaceId;
+    const dirtyWorkspaceId = randomUUID() as WorkspaceId;
+    const originalTargetId = randomUUID() as DocumentId;
+    const dirtyTargetId = randomUUID() as DocumentId;
+    const replacementTargetId = randomUUID() as DocumentId;
+    const created = Document.create({
+      id,
+      workspaceId,
+      title: 'Original title',
+      content: createEmptyDocument('original-block'),
+      now: new Date('2026-09-05T00:10:00.000Z'),
+    });
+    await writer.persist({
+      document: created,
+      expectedRevision: null,
+      links: [{ sourceBlockId: 'original-source', targetDocumentId: originalTargetId, targetBlockId: null }],
+      searchBlocks: [],
+    });
+    await client.db.insert(documentLinks).values({
+      workspaceId: dirtyWorkspaceId,
+      sourceDocumentId: id,
+      sourceBlockId: 'dirty-source',
+      targetDocumentId: dirtyTargetId,
+      targetBlockId: null,
+      createdAt: new Date('2026-09-05T00:10:30.000Z'),
+    });
+
+    const updated = Document.hydrate(created.snapshot());
+    updated.update({
+      title: 'Updated title',
+      baseRevision: 1,
+      now: new Date('2026-09-05T00:11:00.000Z'),
+    });
+    await writer.persist({
+      document: updated,
+      expectedRevision: 1,
+      links: [{ sourceBlockId: 'replacement-source', targetDocumentId: replacementTargetId, targetBlockId: null }],
+      searchBlocks: [],
+    });
+
+    const storedLinks = await client.db
+      .select({
+        workspaceId: documentLinks.workspaceId,
+        sourceBlockId: documentLinks.sourceBlockId,
+        targetDocumentId: documentLinks.targetDocumentId,
+      })
+      .from(documentLinks)
+      .where(eq(documentLinks.sourceDocumentId, id));
+    expect(storedLinks).toHaveLength(2);
+    expect(storedLinks).toEqual(expect.arrayContaining([
+      { workspaceId: dirtyWorkspaceId, sourceBlockId: 'dirty-source', targetDocumentId: dirtyTargetId },
+      { workspaceId, sourceBlockId: 'replacement-source', targetDocumentId: replacementTargetId },
+    ]));
+  });
+
+  it('rolls back a successful CAS update and link delete when the replacement insert violates uniqueness', async () => {
+    const id = randomUUID() as DocumentId;
+    const workspaceId = randomUUID() as WorkspaceId;
+    const originalTargetId = randomUUID() as DocumentId;
+    const duplicateTargetId = randomUUID() as DocumentId;
+    const originalContent = createEmptyDocument('original-block');
+    const created = Document.create({
+      id,
+      workspaceId,
+      title: 'Original title',
+      content: originalContent,
+      now: new Date('2026-09-05T00:20:00.000Z'),
+    });
+    await writer.persist({
+      document: created,
+      expectedRevision: null,
+      links: [{ sourceBlockId: 'original-source', targetDocumentId: originalTargetId, targetBlockId: null }],
+      searchBlocks: [],
+    });
+
+    const updated = Document.hydrate(created.snapshot());
+    updated.update({
+      title: 'Must roll back',
+      content: createEmptyDocument('updated-block'),
+      baseRevision: 1,
+      now: new Date('2026-09-05T00:21:00.000Z'),
+    });
+    const duplicateLink = {
+      sourceBlockId: 'duplicate-source',
+      targetDocumentId: duplicateTargetId,
+      targetBlockId: null,
+    };
+
+    await expect(writer.persist({
+      document: updated,
+      expectedRevision: 1,
+      links: [duplicateLink, duplicateLink],
+      searchBlocks: [],
+    })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'document_links_unique_source_target_block',
+    });
+
+    expect((await documents.findById(workspaceId, id))?.snapshot()).toMatchObject({
+      title: 'Original title',
+      content: originalContent,
+      revision: 1,
+    });
+    await expect(links.listBacklinks(workspaceId, originalTargetId)).resolves.toEqual([{
+      sourceDocumentId: id,
+      sourceTitle: 'Original title',
+      sourceBlockId: 'original-source',
+      targetBlockId: null,
+    }]);
+    await expect(links.listBacklinks(workspaceId, duplicateTargetId)).resolves.toEqual([]);
   });
 
   it('returns active same-workspace sources in updatedAt descending and id ascending order', async () => {
