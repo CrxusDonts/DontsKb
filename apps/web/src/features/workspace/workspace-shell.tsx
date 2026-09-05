@@ -248,12 +248,17 @@ export function WorkspaceShell({
           {onDocumentTitleChange === undefined ? (
             <h1>{documentTitle}</h1>
           ) : (
-            <input
+            <textarea
               className="document-title-input"
-              type="text"
               aria-label="页面标题"
+              rows={1}
               value={documentTitle}
-              onChange={(event) => onDocumentTitleChange(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.preventDefault();
+              }}
+              onChange={(event) => onDocumentTitleChange(
+                event.currentTarget.value.replace(/[\r\n]+/g, ' '),
+              )}
             />
           )}
           <p className="document-meta">A quiet place to collect what matters.</p>

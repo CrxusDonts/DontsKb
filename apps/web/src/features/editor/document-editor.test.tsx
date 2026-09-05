@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentEditor } from './document-editor';
+import type { AssetMetadata } from '../assets/asset-api';
 import type { InternalLinkItem } from './internal-link-items';
 
 const architectureId = '11111111-1111-4111-8111-111111111111';
@@ -24,6 +25,21 @@ function lastDocument(onChange: ReturnType<typeof vi.fn>): EditorDocument {
   }
   return lastCall[0];
 }
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
+const uploadedImage: AssetMetadata = {
+  id: '44444444-4444-4444-8444-444444444444',
+  filename: 'workspace.png',
+  mimeType: 'image/png',
+  size: 9,
+  sha256: 'image-sha',
+  createdAt: '2026-09-05T00:00:00.000Z',
+};
 
 function visibleBlockActions(): HTMLButtonElement {
   const button = screen.getByLabelText<HTMLButtonElement>('Block actions', { selector: 'button' });
@@ -64,6 +80,65 @@ afterEach(() => {
 });
 
 describe('DocumentEditor', () => {
+  it('selects an image from the slash menu and keeps editing at the mapped upload position', async () => {
+    const pending = deferred<AssetMetadata>();
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={onChange}
+        assetApi={{ upload: () => pending.promise }}
+      />,
+    );
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+
+    await user.click(editor);
+    await user.keyboard('/image{Enter}');
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"][data-asset-kind="image"]');
+    expect(picker).not.toBeNull();
+    await user.upload(picker!, new File(['png-bytes'], 'workspace.png', { type: 'image/png' }));
+
+    expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
+    await user.click(editor);
+    await user.keyboard('上传时继续写');
+    expect(JSON.stringify(lastDocument(onChange))).not.toContain('blob:');
+    pending.resolve(uploadedImage);
+
+    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.type).toBe('assetImage'));
+    expect(editor).toHaveTextContent('上传时继续写');
+    expect(editor).toHaveFocus();
+    expect(JSON.stringify(lastDocument(onChange))).not.toContain('blob:');
+  });
+
+  it('starts a pasted image upload and warns before leaving while file bytes are pending', async () => {
+    const pending = deferred<AssetMetadata>();
+    render(
+      <DocumentEditor
+        content={createEmptyDocument('block-1')}
+        onChange={vi.fn()}
+        assetApi={{ upload: () => pending.promise }}
+      />,
+    );
+    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    fireEvent.paste(editor, {
+      clipboardData: {
+        files: [new File(['png-bytes'], 'pasted.png', { type: 'image/png' })],
+        getData: () => '',
+        items: [],
+        types: ['Files'],
+      },
+    });
+
+    expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
+    const beforeUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(beforeUnload);
+    expect(beforeUnload.defaultPrevented).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: '移除上传' }));
+    expect(screen.queryByRole('status', { name: '图片上传状态' })).not.toBeInTheDocument();
+    pending.resolve(uploadedImage);
+  });
   it('opens slash commands and applies the highlighted block type from the keyboard', async () => {
     const user = userEvent.setup();
     render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />);

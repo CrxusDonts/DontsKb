@@ -7,7 +7,12 @@ import {
 import { Decoration, EditorContent, type Editor, Extension, useEditor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useApiClient } from '../../app/providers';
+import { createAssetApi, type AssetApi } from '../assets/asset-api';
+import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
+import { createAssetNodeViewExtensions } from '../assets/asset-node-view';
 import { BlockControls } from './block-controls';
+import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
 import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
 import { InternalLinkMenu } from './internal-link-menu';
 import { SelectionToolbar } from './selection-toolbar';
@@ -24,6 +29,8 @@ interface DocumentEditorProps {
   targetBlockId?: string | undefined;
   blockNavigationToken?: string | undefined;
   onBlockTargetMissing?: (missing: boolean) => void;
+  assetApi?: AssetApi | undefined;
+  onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
 }
 
 interface SlashSession {
@@ -183,7 +190,12 @@ function currentTextBlockId(editor: Editor): string | undefined {
   return undefined;
 }
 
-function runSlashCommand(editor: Editor, itemId: SlashItemId, session: SlashSession): boolean {
+function runSlashCommand(
+  editor: Editor,
+  itemId: SlashItemId,
+  session: SlashSession,
+  requestAsset: (kind: AssetUploadKind) => void,
+): boolean {
   if (!editor.isEditable || slashQuery(editor, session) === null) {
     return false;
   }
@@ -209,6 +221,11 @@ function runSlashCommand(editor: Editor, itemId: SlashItemId, session: SlashSess
       return chain.toggleBlockquote().run();
     case 'code-block':
       return chain.setNode('codeBlock', idAttributes).run();
+    case 'image':
+    case 'attachment':
+      if (!chain.run()) return false;
+      requestAsset(itemId);
+      return true;
     case 'divider': {
       if (!chain.run()) {
         return false;
@@ -273,7 +290,20 @@ export function DocumentEditor({
   targetBlockId,
   blockNavigationToken,
   onBlockTargetMissing,
+  assetApi,
+  onPendingUploadsChange,
 }: DocumentEditorProps) {
+  const apiClient = useApiClient();
+  const defaultAssetApi = useMemo(() => createAssetApi(apiClient), [apiClient]);
+  const [uploadController] = useState(() => new AssetUploadController(assetApi ?? defaultAssetApi));
+  const [editorExtensions] = useState(() => [
+    ...createEditorExtensions().filter((extension) => (
+      extension.name !== 'assetImage' && extension.name !== 'attachment'
+    )),
+    ...createAssetNodeViewExtensions(),
+    createAssetUploadExtension(uploadController),
+    BlockTarget,
+  ]);
   const [initialContent] = useState(() => normalizeDocument(content));
   const [slashSession, setSlashSession] = useState<SlashSession | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -291,11 +321,26 @@ export function DocumentEditor({
   const onOpenInternalLinkRef = useRef(onOpenInternalLink);
   const onBlockTargetMissingRef = useRef(onBlockTargetMissing);
   const lastNormalizationNotificationRef = useRef<EditorDocument | null>(null);
+  const imagePickerRef = useRef<HTMLInputElement | null>(null);
+  const attachmentPickerRef = useRef<HTMLInputElement | null>(null);
+  const onPendingUploadsChangeRef = useRef(onPendingUploadsChange);
   onChangeRef.current = onChange;
   onCompositionChangeRef.current = onCompositionChange;
   onOpenInternalLinkRef.current = onOpenInternalLink;
   onBlockTargetMissingRef.current = onBlockTargetMissing;
+  onPendingUploadsChangeRef.current = onPendingUploadsChange;
   internalLinkItemsRef.current = internalLinkItems;
+
+  const requestAsset = (kind: AssetUploadKind) => {
+    (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
+  };
+
+  const uploadFile = (file: File, kind: AssetUploadKind, position?: number) => {
+    const currentEditor = editorRef.current;
+    if (currentEditor === null || !currentEditor.isEditable) return;
+    startAssetUpload(currentEditor, uploadController, file, kind, position);
+    currentEditor.commands.focus();
+  };
 
   const updateSlashSession = (session: SlashSession | null) => {
     slashSessionRef.current = session;
@@ -319,7 +364,7 @@ export function DocumentEditor({
 
   const editor = useEditor({
     immediatelyRender: true,
-    extensions: [...createEditorExtensions(), BlockTarget],
+    extensions: editorExtensions,
     content: initialContent,
     editable,
     editorProps: {
@@ -419,7 +464,7 @@ export function DocumentEditor({
             event.preventDefault();
             const item = items[selectedIndexRef.current];
             if (item !== undefined) {
-              const result = runSlashCommand(currentEditor, item.id, currentSlashSession);
+              const result = runSlashCommand(currentEditor, item.id, currentSlashSession, requestAsset);
               if (result) {
                 updateSlashSession(null);
                 updateSelectedIndex(0);
@@ -532,6 +577,23 @@ export function DocumentEditor({
           return true;
         },
       },
+      handlePaste: (_view, event) => {
+        const image = [...(event.clipboardData?.files ?? [])]
+          .find((file) => file.type.startsWith('image/'));
+        if (image === undefined) return false;
+        event.preventDefault();
+        uploadFile(image, 'image');
+        return true;
+      },
+      handleDrop: (view, event) => {
+        const file = [...(event.dataTransfer?.files ?? [])][0];
+        if (file === undefined) return false;
+        const kind: AssetUploadKind = file.type.startsWith('image/') ? 'image' : 'attachment';
+        const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        event.preventDefault();
+        uploadFile(file, kind, position);
+        return true;
+      },
     },
     onCreate: ({ editor: createdEditor }) => {
       editorRef.current = createdEditor;
@@ -596,6 +658,25 @@ export function DocumentEditor({
     },
   });
   editorRef.current = editor;
+
+  useEffect(() => {
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!uploadController.hasUnfinishedUploads()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    const syncPendingState = () => {
+      onPendingUploadsChangeRef.current?.(uploadController.hasUnfinishedUploads());
+    };
+    const unsubscribe = uploadController.subscribe(syncPendingState);
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    syncPendingState();
+    return () => {
+      unsubscribe();
+      window.removeEventListener('beforeunload', warnBeforeUnload);
+      uploadController.dispose();
+    };
+  }, [uploadController]);
 
   useEffect(() => {
     editor.setEditable(editable, false);
@@ -739,7 +820,7 @@ export function DocumentEditor({
     if (session === null || composingRef.current || !editor.isEditable) {
       return;
     }
-    if (runSlashCommand(editor, item.id, session)) {
+    if (runSlashCommand(editor, item.id, session, requestAsset)) {
       updateSlashSession(null);
       updateSelectedIndex(0);
     }
@@ -758,6 +839,34 @@ export function DocumentEditor({
 
   return (
     <div className="document-editor" data-editable={editable}>
+      <input
+        ref={imagePickerRef}
+        className="asset-file-input"
+        data-asset-kind="image"
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) uploadFile(file, 'image');
+        }}
+      />
+      <input
+        ref={attachmentPickerRef}
+        className="asset-file-input"
+        data-asset-kind="attachment"
+        type="file"
+        accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) uploadFile(file, 'attachment');
+        }}
+      />
       <EditorContent editor={editor} />
       {editable ? (
         <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />

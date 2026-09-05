@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { DocumentEditor } from '../editor/document-editor';
+import type { AssetApi } from '../assets/asset-api';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { WorkspaceShell } from '../workspace/workspace-shell';
@@ -38,6 +39,7 @@ interface DocumentPageProps {
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
+  assetApi?: AssetApi | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -56,6 +58,7 @@ interface LoadedDocumentPageProps {
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
+  assetApi?: AssetApi | undefined;
 }
 
 function RecoveryDialog({
@@ -96,6 +99,7 @@ function LoadedDocumentPage({
   searchQuery,
   onSearchQueryChange,
   searchApi,
+  assetApi,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
@@ -114,6 +118,7 @@ function LoadedDocumentPage({
   const [conflictBusy, setConflictBusy] = useState(false);
   const [conflictActionError, setConflictActionError] = useState<string | undefined>();
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
+  const [hasPendingUploads, setHasPendingUploads] = useState(false);
   const [controller] = useState(() => new SaveController({
     documentId: document.id,
     revision: document.revision,
@@ -151,6 +156,12 @@ function LoadedDocumentPage({
   };
 
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
+    if (
+      hasPendingUploads
+      && !window.confirm('文件仍在上传，离开此页面将取消上传。确定要离开吗？')
+    ) {
+      return;
+    }
     try {
       await controller.flush();
     } finally {
@@ -159,6 +170,12 @@ function LoadedDocumentPage({
   };
 
   const createPage = async (parentId: string | null) => {
+    if (
+      hasPendingUploads
+      && !window.confirm('文件仍在上传，离开此页面将取消上传。确定要离开吗？')
+    ) {
+      return;
+    }
     try {
       await controller.flush();
     } finally {
@@ -327,6 +344,8 @@ function LoadedDocumentPage({
           targetBlockId={targetBlockId}
           blockNavigationToken={blockNavigationToken}
           onBlockTargetMissing={setMissingBlockTarget}
+          assetApi={assetApi}
+          onPendingUploadsChange={setHasPendingUploads}
         />
         {!missingBlockTarget ? null : (
           <p className="block-target-notice" role="status">目标块已不存在</p>
@@ -399,6 +418,7 @@ function DocumentPageEntry({
   searchQuery,
   onSearchQueryChange,
   searchApi,
+  assetApi,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const mutationPending = useDocumentMutationPending(documentId);
@@ -459,6 +479,7 @@ function DocumentPageEntry({
       searchQuery={searchQuery}
       onSearchQueryChange={onSearchQueryChange}
       searchApi={searchApi}
+      assetApi={assetApi}
     />
   );
 }

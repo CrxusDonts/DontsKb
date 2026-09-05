@@ -1,6 +1,5 @@
 import { Code, LinkSimple, TextB, TextItalic, TextStrikethrough } from '@phosphor-icons/react';
-import type { Editor } from '@tiptap/react';
-import { useEditorState } from '@tiptap/react';
+import { isTextSelection, type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 
 interface SelectionToolbarProps {
@@ -72,8 +71,12 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       aria-label="Text formatting"
       updateDelay={0}
       resizeDelay={0}
-      shouldShow={({ editor: currentEditor, from, to }) => (
-        currentEditor.isEditable && from < to && !isComposing()
+      shouldShow={({ editor: currentEditor, element, from, state, to, view }) => (
+        currentEditor.isEditable
+        && isTextSelection(state.selection)
+        && from < to
+        && (view.hasFocus() || element.contains(document.activeElement))
+        && !isComposing()
       )}
       options={{ placement: 'top', offset: 8 }}
     >

@@ -104,6 +104,22 @@ it('shows the current document and save status without adding dashboard chrome',
   expect(screen.getByLabelText('Save status')).toHaveTextContent('离线');
 });
 
+it('uses a multiline title textbox so a long mobile title remains readable', () => {
+  const rename = vi.fn();
+  const title = '这是一个在手机宽度下仍然需要完整显示的很长页面标题';
+  render(
+    <WorkspaceShell
+      editor={<div aria-label="Document editor" />}
+      documentTitle={title}
+      onDocumentTitleChange={rename}
+    />,
+  );
+
+  const titleEditor = screen.getByRole('textbox', { name: '页面标题' });
+  expect(titleEditor.tagName).toBe('TEXTAREA');
+  expect(titleEditor).toHaveValue(title);
+});
+
 it('wires the server page tree through the workspace shell', async () => {
   const openDocument = vi.fn();
   const snapshot = {

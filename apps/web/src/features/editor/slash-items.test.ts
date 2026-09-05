@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { filterSlashItems } from './slash-items';
 
 describe('slash command filtering', () => {
+  it('finds image and attachment entries by Chinese aliases', () => {
+    expect(filterSlashItems('图片').map((item) => item.id)).toEqual(['image']);
+    expect(filterSlashItems('附件').map((item) => item.id)).toEqual(['attachment']);
+  });
+
   it('finds commands by Chinese keywords and English aliases', () => {
     expect(filterSlashItems('代办').map((item) => item.id)).toContain('task-list');
     expect(filterSlashItems('code').map((item) => item.id)).toEqual(['code-block']);
@@ -14,7 +19,7 @@ describe('slash command filtering', () => {
   });
 
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(10);
+    expect(filterSlashItems('')).toHaveLength(12);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
 });

@@ -8,7 +8,9 @@ export type SlashItemId =
   | 'task-list'
   | 'quote'
   | 'code-block'
-  | 'divider';
+  | 'divider'
+  | 'image'
+  | 'attachment';
 
 export interface SlashItem {
   id: SlashItemId;
@@ -28,6 +30,8 @@ export const slashItems: readonly SlashItem[] = [
   { id: 'quote', label: 'Quote', description: 'Emphasize a quotation', keywords: ['quote', 'blockquote', '引用'] },
   { id: 'code-block', label: 'Code block', description: 'Monospace code block', keywords: ['code', 'code block', 'pre', '代码'] },
   { id: 'divider', label: 'Divider', description: 'Separate sections', keywords: ['divider', 'horizontal rule', 'hr', '分隔线'] },
+  { id: 'image', label: '图片', description: '上传并插入图片', keywords: ['image', 'picture', 'photo', '图片', '图像', '照片'] },
+  { id: 'attachment', label: '附件', description: '上传并插入文件', keywords: ['attachment', 'file', '附件', '文件'] },
 ];
 
 function normalize(value: string): string {

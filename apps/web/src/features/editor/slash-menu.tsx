@@ -1,4 +1,6 @@
 import {
+  File,
+  Image,
   CodeBlock,
   ListBullets,
   ListChecks,
@@ -32,6 +34,8 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
   quote: Quotes,
   'code-block': CodeBlock,
   divider: Minus,
+  image: Image,
+  attachment: File,
 };
 
 export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMenuProps) {

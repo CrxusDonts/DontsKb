@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocumentTreeItem } from '../workspace/document-tree';
+import type { AssetApi, AssetMetadata } from '../assets/asset-api';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { DocumentPage } from './document-page';
 import type { Backlink } from './use-backlinks';
@@ -227,6 +228,7 @@ function renderPage({
   searchQuery,
   onSearchQueryChange,
   searchApi,
+  assetApi,
 }: {
   api: DocumentApi;
   tagsApi?: DocumentTagsApi;
@@ -238,6 +240,7 @@ function renderPage({
   searchQuery?: string;
   onSearchQueryChange?: (query: string | undefined) => void;
   searchApi?: DocumentSearchApi;
+  assetApi?: AssetApi;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
@@ -254,6 +257,7 @@ function renderPage({
         searchQuery={searchQuery}
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
+        assetApi={assetApi}
       />
     </QueryClientProvider>,
   );
@@ -301,6 +305,38 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('warns before in-app navigation while an upload still owns unsaved file bytes', async () => {
+    let finishUpload!: (asset: AssetMetadata) => void;
+    const assetApi: AssetApi = {
+      upload: () => new Promise((resolve) => { finishUpload = resolve; }),
+    };
+    const onOpenDocument = vi.fn();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderPage({
+      api: new TestDocumentApi(),
+      drafts: new RecordingDraftRepository(),
+      assetApi,
+      onOpenDocument,
+    });
+    await waitForEditorText('Server content');
+    const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
+    await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
+    expect(screen.getByRole('status', { name: '图片上传状态' })).toBeVisible();
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Page two$/ }));
+
+    expect(confirm).toHaveBeenCalledWith('文件仍在上传，离开此页面将取消上传。确定要离开吗？');
+    expect(onOpenDocument).not.toHaveBeenCalled();
+    finishUpload({
+      id: '44444444-4444-4444-8444-444444444444',
+      filename: 'pending.png',
+      mimeType: 'image/png',
+      size: 3,
+      sha256: 'sha',
+      createdAt: '2026-09-05T00:00:00.000Z',
+    });
+  });
+
   it('reports a completed save after the application StrictMode effect replay', async () => {
     const api = new RevisionCheckingDocumentApi();
     const drafts = createDraftStore();
