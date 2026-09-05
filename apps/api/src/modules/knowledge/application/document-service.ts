@@ -1,4 +1,4 @@
-import { extractAssetReferences, extractInternalDocumentLinks, extractSearchBlocks, type EditorDocument } from '@dontskb/editor';
+import { extractAssetReferences, extractInternalDocumentLinks, extractSearchBlocks, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 
@@ -12,6 +12,7 @@ export type CreateDocumentInput = {
   id: DocumentId;
   title: string;
   content: EditorDocument;
+  contentSchemaVersion?: ContentSchemaVersion;
   parentId?: DocumentId | null;
   now: Date;
 };
@@ -21,6 +22,7 @@ export type UpdateDocumentInput = {
   now: Date;
   title?: string;
   content?: EditorDocument;
+  contentSchemaVersion?: ContentSchemaVersion;
 };
 
 export type MoveDocumentInput = {

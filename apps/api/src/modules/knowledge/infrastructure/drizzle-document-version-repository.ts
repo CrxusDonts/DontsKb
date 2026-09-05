@@ -1,4 +1,5 @@
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
+import { parseVersionedDocument, requireSupportedContentSchemaVersion } from '@dontskb/editor';
 import { and, desc, eq, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -10,13 +11,15 @@ import type { DocumentVersionPage, DocumentVersionRepository } from '../domain/d
 const cursorVersionIdSchema = z.uuid();
 
 function toVersion(row: typeof documentVersions.$inferSelect): DocumentVersion {
+  const contentSchemaVersion = requireSupportedContentSchemaVersion(row.contentSchemaVersion);
   return DocumentVersion.hydrate({
     ...row,
     id: row.id as DocumentVersionId,
     documentId: row.documentId as DocumentId,
     workspaceId: row.workspaceId as WorkspaceId,
     actorId: row.actorId as never,
-    contentSchemaVersion: 1,
+    content: parseVersionedDocument(row.content, contentSchemaVersion),
+    contentSchemaVersion,
     source: row.source as DocumentVersionSource,
     reason: row.reason as DocumentVersionReason,
   });

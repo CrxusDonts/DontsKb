@@ -105,4 +105,21 @@ describe('editor document projections', () => {
       text: 'Nested text',
     }]);
   });
+
+  it('projects callout content from the nested addressable text block without duplicating the container', () => {
+    const document = {
+      type: 'doc',
+      content: [{
+        type: 'callout',
+        attrs: { blockId: 'callout-block', kind: 'warning' },
+        content: [{
+          type: 'paragraph',
+          attrs: { blockId: 'callout-paragraph' },
+          content: [{ type: 'text', text: 'Read this', marks: [{ type: 'highlight' }] }],
+        }],
+      }],
+    } satisfies EditorDocument;
+
+    expect(extractSearchBlocks(document)).toEqual([{ blockId: 'callout-paragraph', text: 'Read this' }]);
+  });
 });

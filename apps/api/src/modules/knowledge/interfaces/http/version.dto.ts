@@ -1,4 +1,4 @@
-import type { EditorDocument } from '@dontskb/editor';
+import type { ContentSchemaVersion, EditorDocument } from '@dontskb/editor';
 import { BadRequestException } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -29,7 +29,7 @@ export class DocumentVersionMetadataDto {
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'uuid' }) documentId!: string;
   @ApiProperty({ type: Number, minimum: 1 }) revision!: number;
-  @ApiProperty({ type: Number, example: 1 }) contentSchemaVersion!: 1;
+  @ApiProperty({ type: Number, enum: [1, 2], example: 2 }) contentSchemaVersion!: ContentSchemaVersion;
   @ApiProperty({ type: String }) title!: string;
   @ApiProperty({ type: String, format: 'uuid' }) actorId!: string;
   @ApiProperty({ type: String, enum: ['web'] }) source!: 'web';

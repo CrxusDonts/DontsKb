@@ -87,4 +87,24 @@ describe('block id repair', () => {
     expect(duplicateBlockWithFreshIds(repaired.content![0]!, () => 'attachment-copy').attrs?.blockId)
       .toBe('attachment-copy');
   });
+
+  it('repairs and duplicates callout containers without replacing child ids', () => {
+    const imported = {
+      type: 'doc',
+      content: [{
+        type: 'callout',
+        attrs: { kind: 'note' },
+        content: [{ type: 'paragraph', attrs: { blockId: 'kept-child' } }],
+      }],
+    } as EditorDocument;
+    const repaired = repairMissingBlockIds(imported, () => 'callout-id');
+
+    expect(repaired.content?.[0]?.attrs).toEqual({ kind: 'note', blockId: 'callout-id' });
+    expect(repaired.content?.[0]?.content?.[0]?.attrs?.blockId).toBe('kept-child');
+    const duplicateIds = ['callout-copy', 'child-copy'];
+    const duplicate = duplicateBlockWithFreshIds(repaired.content![0]!, () => duplicateIds.shift() ?? 'unexpected');
+    expect(duplicate.attrs?.blockId).toBe('callout-copy');
+    expect(duplicate.content?.[0]?.attrs?.blockId).toBe('child-copy');
+    expect(repaired.content?.[0]?.content?.[0]?.attrs?.blockId).toBe('kept-child');
+  });
 });

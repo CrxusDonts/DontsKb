@@ -1,5 +1,10 @@
 import { createApiClient } from '@dontskb/api-client';
-import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
+import {
+  CURRENT_CONTENT_SCHEMA_VERSION,
+  parseVersionedDocument,
+  type ContentSchemaVersion,
+  type EditorDocument,
+} from '@dontskb/editor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
@@ -19,6 +24,7 @@ export interface DocumentSnapshot {
   workspaceId: string;
   title: string;
   content: EditorDocument;
+  contentSchemaVersion: ContentSchemaVersion;
   revision: number;
   updatedAt: string;
 }
@@ -64,6 +70,7 @@ function toDocumentSnapshot(document: {
   workspaceId: string;
   title: string;
   content: Record<string, unknown>;
+  contentSchemaVersion: number;
   revision: number;
   updatedAt: string;
 }): DocumentSnapshot {
@@ -71,7 +78,8 @@ function toDocumentSnapshot(document: {
     id: document.id,
     workspaceId: document.workspaceId,
     title: document.title,
-    content: parseEditorDocument(document.content),
+    content: parseVersionedDocument(document.content, document.contentSchemaVersion),
+    contentSchemaVersion: document.contentSchemaVersion as ContentSchemaVersion,
     revision: document.revision,
     updatedAt: document.updatedAt,
   };
@@ -120,6 +128,7 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
         body: {
           baseRevision,
           content,
+          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           ...(title === undefined ? {} : { title }),
         },
       });
@@ -137,6 +146,7 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
         body: {
           title,
           content,
+          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           ...(parentId === undefined ? {} : { parentId }),
         },
       });

@@ -69,6 +69,7 @@ function navigationDocument(id: string, title: string) {
     workspaceId: 'workspace-1',
     title,
     content: createEmptyDocument(`${id}-block`),
+    contentSchemaVersion: 1 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -351,6 +352,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
     workspaceId: 'workspace-1',
     title: 'Loaded from API',
     content: createEmptyDocument('block-test'),
+    contentSchemaVersion: 2 as const,
     revision: 3,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -398,6 +400,7 @@ it('creates below the requested parent, invalidates the tree, and then navigates
     workspaceId: 'workspace-1',
     title: 'Untitled',
     content: createEmptyDocument('created-block'),
+    contentSchemaVersion: 2 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };

@@ -1,5 +1,5 @@
 import { createApiClient } from '@dontskb/api-client';
-import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
+import { parseVersionedDocument, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -13,7 +13,7 @@ export interface DocumentVersionMetadata {
   id: string;
   documentId: string;
   revision: number;
-  contentSchemaVersion: number;
+  contentSchemaVersion: ContentSchemaVersion;
   title: string;
   actorId: string;
   source: 'web';
@@ -50,10 +50,15 @@ function toSnapshot(value: {
   workspaceId: string;
   title: string;
   content: Record<string, unknown>;
+  contentSchemaVersion: number;
   revision: number;
   updatedAt: string;
 }): DocumentSnapshot {
-  return { ...value, content: parseEditorDocument(value.content) };
+  return {
+    ...value,
+    content: parseVersionedDocument(value.content, value.contentSchemaVersion),
+    contentSchemaVersion: value.contentSchemaVersion as ContentSchemaVersion,
+  };
 }
 
 export function createDocumentVersionApi(apiClient: ApiClient): DocumentVersionApi {
@@ -73,7 +78,11 @@ export function createDocumentVersionApi(apiClient: ApiClient): DocumentVersionA
         params: { path: { id: documentId, versionId } },
       });
       if (data === undefined) throw requestError(error);
-      return { ...data, content: parseEditorDocument(data.content) };
+      return {
+        ...data,
+        content: parseVersionedDocument(data.content, data.contentSchemaVersion),
+        contentSchemaVersion: data.contentSchemaVersion as ContentSchemaVersion,
+      };
     },
     async checkpoint(documentId, baseRevision) {
       const { data, error, response } = await apiClient.POST('/api/v1/documents/{id}/versions', {

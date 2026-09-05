@@ -1,4 +1,4 @@
-import type { EditorDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 
 export class RevisionConflictError extends Error {
@@ -18,7 +18,7 @@ export type DocumentSnapshot = {
   parentId: DocumentId | null;
   sortOrder: string;
   content: EditorDocument;
-  contentSchemaVersion: 1;
+  contentSchemaVersion: ContentSchemaVersion;
   revision: number;
   status: 'active' | 'trashed';
   createdAt: Date;
@@ -43,6 +43,7 @@ type RenameDocumentProps = {
 
 type ReplaceDocumentContentProps = {
   content: EditorDocument;
+  contentSchemaVersion?: ContentSchemaVersion;
   baseRevision: number;
   now: Date;
 };
@@ -50,6 +51,7 @@ type ReplaceDocumentContentProps = {
 type UpdateDocumentProps = {
   title?: string;
   content?: EditorDocument;
+  contentSchemaVersion?: ContentSchemaVersion;
   baseRevision: number;
   now: Date;
 };
@@ -64,6 +66,7 @@ type MoveDocumentProps = {
 type RestoreDocumentProps = {
   title: string;
   content: EditorDocument;
+  contentSchemaVersion?: ContentSchemaVersion;
   baseRevision: number;
   now: Date;
 };
@@ -92,7 +95,7 @@ export class Document {
       parentId,
       sortOrder,
       content: cloneContent(content),
-      contentSchemaVersion: 1,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       revision: 1,
       status: 'active',
       createdAt: new Date(now),
@@ -108,11 +111,16 @@ export class Document {
     this.update({ title, baseRevision, now });
   }
 
-  replaceContent({ content, baseRevision, now }: ReplaceDocumentContentProps): void {
-    this.update({ content, baseRevision, now });
+  replaceContent({ content, contentSchemaVersion, baseRevision, now }: ReplaceDocumentContentProps): void {
+    this.update({
+      content,
+      ...(contentSchemaVersion === undefined ? {} : { contentSchemaVersion }),
+      baseRevision,
+      now,
+    });
   }
 
-  update({ title, content, baseRevision, now }: UpdateDocumentProps): void {
+  update({ title, content, contentSchemaVersion, baseRevision, now }: UpdateDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
     if (title === undefined && content === undefined) {
       throw new Error('Document update requires title or content.');
@@ -122,6 +130,7 @@ export class Document {
     }
     if (content !== undefined) {
       this.state.content = cloneContent(content);
+      this.state.contentSchemaVersion = contentSchemaVersion ?? CURRENT_CONTENT_SCHEMA_VERSION;
     }
     this.advanceRevision(now);
   }
@@ -133,10 +142,11 @@ export class Document {
     this.advanceRevision(now);
   }
 
-  restore({ title, content, baseRevision, now }: RestoreDocumentProps): void {
+  restore({ title, content, contentSchemaVersion, baseRevision, now }: RestoreDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
     this.state.title = title;
     this.state.content = cloneContent(content);
+    this.state.contentSchemaVersion = contentSchemaVersion ?? CURRENT_CONTENT_SCHEMA_VERSION;
     this.advanceRevision(now);
   }
 

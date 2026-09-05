@@ -83,7 +83,7 @@ export const documents = pgTable('documents', {
   parentId: uuid('parent_id'),
   sortOrder: text('sort_order').notNull().default('a0'),
   content: jsonb('content').$type<EditorDocument>().notNull(),
-  contentSchemaVersion: integer('content_schema_version').notNull().default(1),
+  contentSchemaVersion: integer('content_schema_version').notNull().default(2),
   revision: integer('revision').notNull(),
   status: text('status').notNull().default('active'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),

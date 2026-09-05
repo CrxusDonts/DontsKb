@@ -1,4 +1,4 @@
-import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
+import { parseVersionedDocument, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 
 import type { DocumentSnapshot } from './document';
@@ -11,7 +11,7 @@ export type DocumentVersionMetadata = {
   id: DocumentVersionId;
   documentId: DocumentId;
   revision: number;
-  contentSchemaVersion: 1;
+  contentSchemaVersion: ContentSchemaVersion;
   title: string;
   actorId: UserId;
   source: DocumentVersionSource;
@@ -87,5 +87,6 @@ export function hasSameVersionContent(
 ): boolean {
   return version.title === document.title
     && version.contentSchemaVersion === document.contentSchemaVersion
-    && JSON.stringify(parseEditorDocument(version.content)) === JSON.stringify(parseEditorDocument(document.content));
+    && JSON.stringify(parseVersionedDocument(version.content, version.contentSchemaVersion))
+      === JSON.stringify(parseVersionedDocument(document.content, document.contentSchemaVersion));
 }

@@ -14,6 +14,21 @@ function createStore() {
   return new DraftStore(databaseName);
 }
 
+async function seedStoredDraft(databaseName: string, draft: Record<string, unknown>): Promise<void> {
+  const database = new Dexie(databaseName);
+  database.version(1).stores({ drafts: 'documentId' });
+  await database.table('drafts').put(draft);
+  database.close();
+}
+
+async function readStoredDraft(databaseName: string, documentId: string): Promise<unknown> {
+  const database = new Dexie(databaseName);
+  database.version(1).stores({ drafts: 'documentId' });
+  const draft = await database.table('drafts').get(documentId);
+  database.close();
+  return draft;
+}
+
 afterEach(async () => {
   await Promise.all(databaseNames.splice(0).map((databaseName) => Dexie.delete(databaseName)));
 });
@@ -26,12 +41,76 @@ describe('DraftStore', () => {
       baseRevision: 3,
       draftRevision: 'draft-a',
       content: createEmptyDocument('block-a'),
+      contentSchemaVersion: 2,
       updatedAt: 1_725_000_000_000,
     };
 
     await store.put(draft);
 
-    expect(await store.get('doc-1')).toEqual(draft);
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 2 });
+  });
+
+  it('reopens a legacy versionless draft as version 1 content migrated to current version', async () => {
+    const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
+    databaseNames.push(databaseName);
+    const legacyDraft = {
+      documentId: 'doc-legacy',
+      baseRevision: 3,
+      draftRevision: 'draft-legacy',
+      content: createEmptyDocument('legacy-block'),
+      updatedAt: 1_725_000_000_000,
+    };
+    await seedStoredDraft(databaseName, legacyDraft);
+
+    await expect(new DraftStore(databaseName).get('doc-legacy')).resolves.toEqual({
+      ...legacyDraft,
+      contentSchemaVersion: 2,
+    });
+  });
+
+  it('retains a future-version draft verbatim when recovery reports it as unsupported', async () => {
+    const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
+    databaseNames.push(databaseName);
+    const futureDraft = {
+      documentId: 'doc-future',
+      baseRevision: 3,
+      draftRevision: 'draft-future',
+      content: { type: 'doc', content: [{ type: 'futureBlock', attrs: { blockId: 'future-block' } }] },
+      contentSchemaVersion: 999,
+      updatedAt: 1_725_000_000_000,
+    };
+    await seedStoredDraft(databaseName, futureDraft);
+    const store = new DraftStore(databaseName);
+
+    await expect(store.get('doc-future')).rejects.toThrow(/unsupported.*999/i);
+    await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
+  });
+
+  it('refuses to overwrite a retained future-version draft with a current edit', async () => {
+    const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
+    databaseNames.push(databaseName);
+    const futureDraft = {
+      documentId: 'doc-future',
+      baseRevision: 3,
+      draftRevision: 'draft-future',
+      content: { type: 'doc', content: [{ type: 'futureBlock', attrs: { blockId: 'future-block' } }] },
+      contentSchemaVersion: 999,
+      title: 'Future title',
+      updatedAt: 1_725_000_000_000,
+    };
+    await seedStoredDraft(databaseName, futureDraft);
+    const store = new DraftStore(databaseName);
+
+    await expect(store.put({
+      documentId: 'doc-future',
+      baseRevision: 3,
+      draftRevision: 'draft-current',
+      content: createEmptyDocument('current-block'),
+      contentSchemaVersion: 2,
+      title: 'Current title',
+      updatedAt: 1_725_000_000_001,
+    })).rejects.toThrow(/unsupported.*999/i);
+    await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
   });
 
   it('deletes only the acknowledged draft revision', async () => {
@@ -41,12 +120,14 @@ describe('DraftStore', () => {
       baseRevision: 3,
       draftRevision: 'draft-a',
       content: createEmptyDocument('block-a'),
+      contentSchemaVersion: 2,
       updatedAt: 1_725_000_000_000,
     };
     const newerDraft: DocumentDraft = {
       ...firstDraft,
       draftRevision: 'draft-b',
       content: createEmptyDocument('block-b'),
+      contentSchemaVersion: 2,
       updatedAt: 1_725_000_000_001,
     };
     await store.put(firstDraft);
@@ -70,8 +151,8 @@ describe('DraftStore', () => {
     await store.put(draft);
 
     expect(await store.rebase('doc-1', 'draft-a', 4)).toBe(false);
-    expect(await store.get('doc-1')).toEqual(draft);
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 2 });
     expect(await store.rebase('doc-1', 'draft-b', 4)).toBe(true);
-    expect(await store.get('doc-1')).toEqual({ ...draft, baseRevision: 4 });
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 2, baseRevision: 4 });
   });
 });

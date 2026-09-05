@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 
 import { createEmptyDocument, extractPlainText, parseEditorDocument, type EditorDocument } from './content-schema';
+import { parseVersionedDocument } from './content-version';
 import { createEditorExtensions } from './tiptap/create-editor-extensions';
 
 const targetDocumentId = '00000000-0000-4000-8000-000000000002';
@@ -212,22 +213,22 @@ describe('editor document contract', () => {
   it.each(['image', 'callout'])(
     'rejects the future %s node until an editor extension supports it',
     (type) => {
-      expect(() => parseEditorDocument({
+      expect(() => parseVersionedDocument({
         type: 'doc',
         content: [{ type, attrs: { blockId: `${type}-1` } }],
-      })).toThrow(/unknown node type/);
+      }, 1)).toThrow(/unknown node type/);
     },
   );
 
   it('rejects the future highlight mark until an editor extension supports it', () => {
-    expect(() => parseEditorDocument({
+    expect(() => parseVersionedDocument({
       type: 'doc',
       content: [{
         type: 'paragraph',
         attrs: { blockId: 'paragraph-1' },
         content: [{ type: 'text', text: 'Not highlighted yet', marks: [{ type: 'highlight' }] }],
       }],
-    })).toThrow(/unknown mark type/);
+    }, 1)).toThrow(/unknown mark type/);
   });
 
   it.each([

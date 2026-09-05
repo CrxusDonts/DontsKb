@@ -300,6 +300,11 @@ export interface components {
             content?: {
                 [key: string]: unknown;
             };
+            /**
+             * @example 2
+             * @enum {number}
+             */
+            contentSchemaVersion?: 1 | 2;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -315,8 +320,11 @@ export interface components {
             content: {
                 [key: string]: unknown;
             };
-            /** @example 1 */
-            contentSchemaVersion: number;
+            /**
+             * @example 2
+             * @enum {number}
+             */
+            contentSchemaVersion: 1 | 2;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -371,6 +379,11 @@ export interface components {
             content?: {
                 [key: string]: unknown;
             };
+            /**
+             * @example 2
+             * @enum {number}
+             */
+            contentSchemaVersion?: 1 | 2;
         };
         TagDto: {
             /** Format: uuid */
@@ -391,8 +404,11 @@ export interface components {
             /** Format: uuid */
             documentId: string;
             revision: number;
-            /** @example 1 */
-            contentSchemaVersion: number;
+            /**
+             * @example 2
+             * @enum {number}
+             */
+            contentSchemaVersion: 1 | 2;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -414,8 +430,11 @@ export interface components {
             /** Format: uuid */
             documentId: string;
             revision: number;
-            /** @example 1 */
-            contentSchemaVersion: number;
+            /**
+             * @example 2
+             * @enum {number}
+             */
+            contentSchemaVersion: 1 | 2;
             title: string;
             /** Format: uuid */
             actorId: string;

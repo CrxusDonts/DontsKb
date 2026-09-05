@@ -1,0 +1,71 @@
+import { createEmptyDocument } from '@dontskb/editor';
+import { describe, expect, it } from 'vitest';
+
+import { Document } from '../../domain/document';
+import { createDocumentInputSchema, updateDocumentInputSchema } from './document.dto';
+
+const version2Callout = {
+  type: 'doc',
+  content: [{
+    type: 'callout',
+    attrs: { blockId: 'callout-v2', kind: 'tip' },
+    content: [{
+      type: 'paragraph',
+      attrs: { blockId: 'callout-paragraph-v2' },
+      content: [{ type: 'text', text: 'Current', marks: [{ type: 'highlight' }] }],
+    }],
+  }],
+};
+
+describe('document content version boundary', () => {
+  it('validates declared version 1 content before migrating the write to version 2', () => {
+    const content = createEmptyDocument('legacy-input');
+
+    expect(createDocumentInputSchema.parse({ title: 'Legacy import', content, contentSchemaVersion: 1 }))
+      .toEqual({ title: 'Legacy import', content, contentSchemaVersion: 2 });
+  });
+
+  it('treats an absent incoming version as current version 2', () => {
+    expect(updateDocumentInputSchema.parse({ baseRevision: 1, content: version2Callout }))
+      .toEqual({ baseRevision: 1, content: version2Callout, contentSchemaVersion: 2 });
+  });
+
+  it('rejects content that is invalid for its declared or unsupported future version', () => {
+    expect(() => createDocumentInputSchema.parse({
+      title: 'Mislabeled',
+      content: version2Callout,
+      contentSchemaVersion: 1,
+    })).toThrow(/unknown node type.*callout/);
+    expect(() => createDocumentInputSchema.parse({
+      title: 'Future',
+      content: createEmptyDocument('future-input'),
+      contentSchemaVersion: 999,
+    })).toThrow(/Unsupported.*999/);
+  });
+
+  it('preserves stored version 1 on title-only mutations and advances content writes to version 2', () => {
+    const legacy = Document.hydrate({
+      id: 'document-1' as never,
+      workspaceId: 'workspace-1' as never,
+      title: 'Legacy',
+      parentId: null,
+      sortOrder: 'a0',
+      content: createEmptyDocument('legacy-block'),
+      contentSchemaVersion: 1,
+      revision: 1,
+      status: 'active',
+      createdAt: new Date('2026-09-05T00:00:00.000Z'),
+      updatedAt: new Date('2026-09-05T00:00:00.000Z'),
+    });
+
+    legacy.update({ title: 'Renamed', baseRevision: 1, now: new Date('2026-09-05T00:01:00.000Z') });
+    expect(legacy.snapshot().contentSchemaVersion).toBe(1);
+
+    legacy.update({
+      content: createEmptyDocument('current-block'),
+      baseRevision: 2,
+      now: new Date('2026-09-05T00:02:00.000Z'),
+    });
+    expect(legacy.snapshot().contentSchemaVersion).toBe(2);
+  });
+});

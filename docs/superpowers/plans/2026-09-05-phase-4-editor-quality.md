@@ -55,7 +55,7 @@ export function migrateEditorDocument(input: unknown, fromVersion: number): {
 // callout: attrs { blockId, kind }, content block+; highlight: mark with no custom color attr.
 ```
 
-- [ ] **Step1: Write failing fixtures and compatibility tests.** Cover version1 assets/internal links/nested lists, version2 callouts/highlight, future-version rejection, duplicate IDs, and restoring a version1 snapshot through the real transaction boundary.
+- [x] **Step1: Write failing fixtures and compatibility tests.** Cover version1 assets/internal links/nested lists, version2 callouts/highlight, future-version rejection, duplicate IDs, and restoring a version1 snapshot through the real transaction boundary.
 
 ```ts
 const upgraded = migrateEditorDocument(version1Fixture, 1);
@@ -67,8 +67,8 @@ expect(restored.contentSchemaVersion).toBe(2);
 expect(originalHistory.contentSchemaVersion).toBe(1);
 ```
 
-- [ ] **Step2: Run the new editor/API tests and record RED.** Use `pnpm --filter @dontskb/editor exec vitest run src/content-version.test.ts src/tiptap/callout.test.ts` and only the new API compatibility test files.
-- [ ] **Step3: Implement a version-aware schema registry and the single explicit migration.** Validate against the declared stored version before migrating, then validate the result against version2. Register callout as a block container with validated kind, preserve existing child IDs on wrap/unwrap, and add the callout container to addressable node types. Parse version1 with its original allowed node/mark set. Request DTOs may accept an optional declared content version; absent version on a new content write means current2, while title-only updates do not change it.
+- [x] **Step2: Run the new editor/API tests and record RED.** Use `pnpm --filter @dontskb/editor exec vitest run src/content-version.test.ts src/tiptap/callout.test.ts` and only the new API compatibility test files.
+- [x] **Step3: Implement a version-aware schema registry and the single explicit migration.** Validate against the declared stored version before migrating, then validate the result against version2. Register callout as a block container with validated kind, preserve existing child IDs on wrap/unwrap, and add the callout container to addressable node types. Parse version1 with its original allowed node/mark set. Request DTOs may accept an optional declared content version; absent version on a new content write means current2, while title-only updates do not change it.
 
 ```ts
 export function migrateEditorDocument(input: unknown, fromVersion: number) {
@@ -77,8 +77,8 @@ export function migrateEditorDocument(input: unknown, fromVersion: number) {
 }
 ```
 
-- [ ] **Step4: Run GREEN, affected editor/API/client/Web typechecks and the focused native history migration test.** Reopening a persisted version1 draft must not throw or regenerate IDs. A future-version draft must remain recoverable for export/diagnosis and must not be silently replaced with an empty document.
-- [ ] **Step5: Self-review and commit** `feat(editor): version content and add callout and highlight schema`.
+- [x] **Step4: Run GREEN, affected editor/API/client/Web typechecks and the focused native history migration test.** Reopening a persisted version1 draft must not throw or regenerate IDs. A future-version draft must remain recoverable for export/diagnosis and must not be silently replaced with an empty document.
+- [x] **Step5: Self-review and commit** `feat(editor): version content and add callout and highlight schema`.
 
 ## Task 2: Writing controls and contextual link/code experience
 

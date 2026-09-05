@@ -37,6 +37,7 @@ describe('createDocumentApi', () => {
 
     expect(requestedUrls).toEqual(['https://api.example.test/api/v1/documents/doc-1']);
     expect(document.content).toEqual(createEmptyDocument('block-1'));
+    expect(document.contentSchemaVersion).toBe(1);
   });
 
   it('maps a generated-client 409 response to the controller conflict boundary', async () => {
@@ -103,6 +104,7 @@ describe('createDocumentApi', () => {
     expect(requestBody).toEqual({
       title: 'Nested page',
       content: createEmptyDocument('block-1'),
+      contentSchemaVersion: 2,
       parentId: 'parent-1',
     });
   });
@@ -153,6 +155,7 @@ describe('createDocumentApi', () => {
       workspaceId: 'workspace-1',
       title: 'Moved server title',
       content: createEmptyDocument('moved-server-block'),
+      contentSchemaVersion: 1,
       updatedAt: '2026-09-05T00:01:00.000Z',
       parentId: 'parent-1',
       sortOrder: 'b0',

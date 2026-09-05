@@ -13,6 +13,7 @@ export const BLOCK_ID_NODE_TYPES = [
   'horizontalRule',
   'assetImage',
   'attachment',
+  'callout',
 ] as const;
 
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
