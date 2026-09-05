@@ -1,12 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { expect, it, vi } from 'vitest';
 
 import type { DocumentApi } from '../features/documents/use-document';
 import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
-import { createPage, DocumentWorkspace } from './app';
+import { createAppRouter, createPage, DocumentWorkspace } from './app';
 
 Object.defineProperty(window, 'matchMedia', {
   configurable: true,
@@ -99,4 +100,34 @@ it('creates below the requested parent, invalidates the tree, and then navigates
   });
   expect(queryClient.getQueryState(documentTreeQueryKey)?.isInvalidated).toBe(true);
   expect(navigate).toHaveBeenCalledWith('created-page');
+});
+
+it('navigates from the root workspace when a server page is clicked', async () => {
+  const user = userEvent.setup();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  queryClient.setQueryData(documentTreeQueryKey, [{
+    id: 'server-page',
+    workspaceId: 'workspace-1',
+    title: 'Server page',
+    parentId: null,
+    sortOrder: 'a',
+    revision: 1,
+  }]);
+  const history = createMemoryHistory({ initialEntries: ['/'] });
+  const appRouter = createAppRouter({
+    history,
+    sessionAuth: { hasSession: async () => true },
+  });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+
+  await user.click(await screen.findByRole('button', { name: 'Server page' }));
+
+  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/server-page'));
 });

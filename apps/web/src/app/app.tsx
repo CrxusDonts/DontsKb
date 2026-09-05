@@ -130,10 +130,15 @@ const workspaceRoute = createRoute({
 
 function WorkspaceRoute() {
   const { api, creating, createPage, error } = useCreatePage();
+  const navigate = useNavigate();
   return (
     <WorkspaceShell
       documentTitle="Workspace"
       api={api}
+      onOpenDocument={(documentId) => navigate({
+        to: '/documents/$documentId',
+        params: { documentId },
+      })}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
       editor={error === null

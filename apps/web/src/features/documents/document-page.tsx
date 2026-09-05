@@ -109,6 +109,14 @@ function LoadedDocumentPage({
     }
   };
 
+  const createPage = async (parentId: string | null) => {
+    try {
+      await controller.flush();
+    } finally {
+      onCreatePage?.(parentId);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     setDraftCheckState('checking');
@@ -287,7 +295,7 @@ function LoadedDocumentPage({
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
         onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
-        onCreatePage={onCreatePage}
+        onCreatePage={createPage}
         createPageBusy={createPageBusy}
         onDocumentTitleChange={rename}
       />

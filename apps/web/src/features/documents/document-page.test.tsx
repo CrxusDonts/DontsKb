@@ -153,11 +153,13 @@ function renderPage({
   api,
   drafts,
   onOpenDocument,
+  onCreatePage,
   saveDelayMs = 0,
 }: {
   api: DocumentApi;
   drafts: DraftRepository;
   onOpenDocument?: (documentId: string) => void;
+  onCreatePage?: (parentId: string | null) => void;
   saveDelayMs?: number;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -169,6 +171,7 @@ function renderPage({
         drafts={drafts}
         saveDelayMs={saveDelayMs}
         onOpenDocument={onOpenDocument}
+        onCreatePage={onCreatePage}
       />
     </QueryClientProvider>,
   );
@@ -257,6 +260,75 @@ describe('DocumentPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Page two' }));
 
     await waitFor(() => expect(openedDocuments).toEqual(['doc-2']));
+    await expect(drafts.get('doc-1')).resolves.toBeDefined();
+  });
+
+  it('waits for a pending edit to flush before creating and navigating to a new page', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const events: string[] = [];
+    let finishFlush!: () => void;
+    const flushGate = new Promise<void>((resolve) => {
+      finishFlush = resolve;
+    });
+    api.updateDocument = async (update) => {
+      api.updates.push(update);
+      events.push('flush-start');
+      await flushGate;
+      events.push('flush-complete');
+      return { revision: update.baseRevision + 1, content: serverContent };
+    };
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      onCreatePage: async () => {
+        events.push('create');
+        await Promise.resolve();
+        events.push('navigate');
+      },
+    });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Changed before create');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create new page' }));
+
+    expect(events).toEqual(['flush-start']);
+    finishFlush();
+    await waitFor(() => expect(events).toEqual(['flush-start', 'flush-complete', 'create', 'navigate']));
+  });
+
+  it('retains the draft and still creates and navigates after a flush failure', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const events: string[] = [];
+    api.updateDocument = async (update) => {
+      api.updates.push(update);
+      events.push('flush-failed');
+      throw new Error('network unavailable');
+    };
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      onCreatePage: async () => {
+        events.push(`create:${screen.getByLabelText('Save status').textContent}`);
+        await Promise.resolve();
+        events.push('navigate');
+      },
+    });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Draft survives create');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create new page' }));
+
+    await waitFor(() => expect(events).toEqual(['flush-failed', 'create:离线', 'navigate']));
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
   });
 
