@@ -27,7 +27,7 @@ describe('PostgresSearchAdapter result presentation', () => {
 
   it('selects the first block containing every non-contiguous FTS query term', () => {
     expect(selectSearchBlockPresentation([
-      { blockId: 'first-block', text: 'Architecture only' },
+      { blockId: 'first-block', text: 'Release planning only' },
       { blockId: 'fts-block', text: 'Architecture uses durable indexing patterns.' },
     ], 'Architecture uses durable indexing patterns.', 'architecture patterns')).toEqual({
       sourceBlockId: 'fts-block',
@@ -37,11 +37,11 @@ describe('PostgresSearchAdapter result presentation', () => {
 
   it('requires complete FTS lexemes instead of matching query terms inside larger words', () => {
     expect(selectSearchBlockPresentation([
-      { blockId: 'substring-lookalikes', text: 'Education dogma contains only misleading substrings.' },
-      { blockId: 'fts-block', text: 'A cat naps while the dog keeps watch.' },
-    ], 'Education dogma contains only misleading substrings.\nA cat naps while the dog keeps watch.', 'cat dog')).toEqual({
+      { blockId: 'substring-lookalikes', text: 'Education dogma seabird shellfish.' },
+      { blockId: 'fts-block', text: 'A cat met a dog near a bird and a fish.' },
+    ], 'Education dogma seabird shellfish.\nA cat met a dog near a bird and a fish.', 'cat dog bird fish')).toEqual({
       sourceBlockId: 'fts-block',
-      snippet: 'A cat naps while the dog keeps watch.',
+      snippet: 'A cat met a dog near a bird and a fish.',
     });
   });
 
@@ -55,8 +55,8 @@ describe('PostgresSearchAdapter result presentation', () => {
     });
   });
 
-  it('centers a fuzzy-match snippet on the closest token within 180 code points', () => {
-    const text = `${'😀'.repeat(220)} architecture ${'x'.repeat(80)}`;
+  it('centers a fuzzy-match snippet on the matching extent inside a long token', () => {
+    const text = `${'x'.repeat(220)}architecture${'y'.repeat(80)}`;
     const presentation = selectSearchBlockPresentation([
       { blockId: 'long-fuzzy-block', text },
     ], text, 'archtecture');
@@ -64,6 +64,28 @@ describe('PostgresSearchAdapter result presentation', () => {
     expect(presentation.sourceBlockId).toBe('long-fuzzy-block');
     expect(presentation.snippet).toContain('architecture');
     expect([...presentation.snippet]).toHaveLength(180);
+  });
+
+  it('matches the best continuous trigram extent inside a word and anchors the snippet there', () => {
+    const text = `${'😀'.repeat(220)} arxchitecture ${'x'.repeat(80)}`;
+    const presentation = selectSearchBlockPresentation([
+      { blockId: 'continuous-extent-block', text },
+    ], text, 'arch');
+
+    expect(presentation.sourceBlockId).toBe('continuous-extent-block');
+    expect(presentation.snippet).toContain('arxchitecture');
+    expect([...presentation.snippet]).toHaveLength(180);
+  });
+
+  it('keeps the first serialized block when it is an FTS match and a later block is exact', () => {
+    expect(selectSearchBlockPresentation([
+      { blockId: 'first-fts-block', text: 'Architecture uses durable indexing patterns.' },
+      { blockId: 'later-exact-block', text: 'Architecture patterns' },
+    ], 'Architecture uses durable indexing patterns.\nArchitecture patterns', 'architecture patterns'))
+      .toEqual({
+        sourceBlockId: 'first-fts-block',
+        snippet: 'Architecture uses durable indexing patterns.',
+      });
   });
 
   it('ignores malformed block JSON and returns a safe body fallback without a block id', () => {

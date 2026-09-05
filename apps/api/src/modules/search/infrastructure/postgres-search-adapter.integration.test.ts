@@ -232,17 +232,17 @@ describe('PostgresSearchAdapter', () => {
       title: 'Lexeme matching',
       updatedAt: new Date('2026-09-05T03:11:00.000Z'),
       blocks: [
-        { blockId: 'substring-lookalikes', text: 'Education dogma should not satisfy separate lexemes.' },
-        { blockId: 'fts-block', text: 'A cat naps while the dog keeps watch.' },
+        { blockId: 'substring-lookalikes', text: 'Education dogma seabird shellfish.' },
+        { blockId: 'fts-block', text: 'A cat met a dog near a bird and a fish.' },
       ],
     });
 
-    await expect(service.search(actor, { query: 'cat dog' })).resolves.toMatchObject({
+    await expect(service.search(actor, { query: 'cat dog bird fish' })).resolves.toMatchObject({
       items: [{
         documentId,
         matchedBy: 'body',
         sourceBlockId: 'fts-block',
-        snippet: 'A cat naps while the dog keeps watch.',
+        snippet: 'A cat met a dog near a bird and a fish.',
       }],
       nextCursor: null,
     });
@@ -252,7 +252,7 @@ describe('PostgresSearchAdapter', () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const actor = { userId: 'fuzzy-block-user' as never, workspaceId } satisfies ActorContext;
     await seedWorkspace(workspaceId, 'Fuzzy block workspace');
-    const matchingText = `${'😀'.repeat(220)} architecture ${'x'.repeat(80)}`;
+    const matchingText = `${'x'.repeat(220)}architecture${'y'.repeat(80)}`;
     const documentId = await seedDocument({
       workspaceId,
       title: 'Typo matching',
@@ -275,5 +275,56 @@ describe('PostgresSearchAdapter', () => {
       nextCursor: null,
     });
     expect([...(page.items[0]?.snippet ?? '')]).toHaveLength(180);
+  });
+
+  it('uses PostgreSQL word-similarity extent semantics for a low whole-word similarity match', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const actor = { userId: 'extent-match-user' as never, workspaceId } satisfies ActorContext;
+    await seedWorkspace(workspaceId, 'Extent matching workspace');
+    const matchingText = `${'😀'.repeat(220)} arxchitecture ${'x'.repeat(80)}`;
+    const documentId = await seedDocument({
+      workspaceId,
+      title: 'Continuous extent matching',
+      updatedAt: new Date('2026-09-05T03:13:00.000Z'),
+      blocks: [{ blockId: 'continuous-extent-block', text: matchingText }],
+    });
+
+    const page = await service.search(actor, { query: 'arch' });
+
+    expect(page).toMatchObject({
+      items: [{
+        documentId,
+        matchedBy: 'body',
+        sourceBlockId: 'continuous-extent-block',
+        snippet: expect.stringContaining('arxchitecture'),
+      }],
+      nextCursor: null,
+    });
+    expect([...(page.items[0]?.snippet ?? '')]).toHaveLength(180);
+  });
+
+  it('returns the earliest valid block even when a later block is an exact substring match', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const actor = { userId: 'ordered-block-user' as never, workspaceId } satisfies ActorContext;
+    await seedWorkspace(workspaceId, 'Ordered block workspace');
+    const documentId = await seedDocument({
+      workspaceId,
+      title: 'Serialized block ordering',
+      updatedAt: new Date('2026-09-05T03:14:00.000Z'),
+      blocks: [
+        { blockId: 'first-fts-block', text: 'Architecture uses durable indexing patterns.' },
+        { blockId: 'later-exact-block', text: 'Architecture patterns' },
+      ],
+    });
+
+    await expect(service.search(actor, { query: 'architecture patterns' })).resolves.toMatchObject({
+      items: [{
+        documentId,
+        matchedBy: 'body',
+        sourceBlockId: 'first-fts-block',
+        snippet: 'Architecture uses durable indexing patterns.',
+      }],
+      nextCursor: null,
+    });
   });
 });

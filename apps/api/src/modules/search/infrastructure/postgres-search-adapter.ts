@@ -38,42 +38,118 @@ type ComparableToken = {
 };
 
 type TextMatch = {
-  priority: number;
   start: number;
 };
 
 function tokenizeComparable(value: string): ComparableToken[] {
   const comparable = normalizeComparable(value);
-  return [...comparable.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((match) => ({
+  return [...comparable.matchAll(/[\p{L}\p{N}]+/gu)].map((match) => ({
     value: match[0],
     start: [...comparable.slice(0, match.index)].length,
   }));
 }
 
-function trigrams(value: string): Set<string> {
-  const result = new Set<string>();
+type PositionalTrigram = {
+  value: string;
+  start: number;
+};
+
+function orderedTrigrams(value: string): PositionalTrigram[] {
+  const result: PositionalTrigram[] = [];
   for (const token of tokenizeComparable(value)) {
     const padded = [...`  ${token.value} `];
     for (let index = 0; index <= padded.length - 3; index += 1) {
-      result.add(padded.slice(index, index + 3).join(''));
+      result.push({
+        value: padded.slice(index, index + 3).join(''),
+        start: token.start + Math.max(0, index - 2),
+      });
     }
   }
   return result;
 }
 
-function trigramSimilarity(left: string, right: string): number {
-  const leftTrigrams = trigrams(left);
-  const rightTrigrams = trigrams(right);
-  if (leftTrigrams.size === 0 || rightTrigrams.size === 0) {
-    return 0;
+function wordSimilarityExtent(query: string, text: string): { score: number; start: number } | null {
+  const queryTrigrams = new Set(orderedTrigrams(query).map((trigram) => trigram.value));
+  const textTrigrams = orderedTrigrams(text);
+  if (queryTrigrams.size === 0 || textTrigrams.length === 0) {
+    return null;
   }
-  let intersectionSize = 0;
-  for (const trigram of leftTrigrams) {
-    if (rightTrigrams.has(trigram)) {
-      intersectionSize += 1;
+
+  // Mirrors pg_trgm's iterate_word_similarity: query trigrams are unique,
+  // while text trigrams retain their order and duplicates inside the extent.
+  const lastPositions = new Map<string, number>();
+  let extentUniqueCount = 0;
+  let matchingUniqueCount = 0;
+  let lower = -1;
+  let best: { score: number; start: number } | null = null;
+
+  for (let upper = 0; upper < textTrigrams.length; upper += 1) {
+    const trigram = textTrigrams[upper]!;
+    const matchesQuery = queryTrigrams.has(trigram.value);
+
+    if (lower >= 0 || matchesQuery) {
+      if (!lastPositions.has(trigram.value)) {
+        extentUniqueCount += 1;
+        if (matchesQuery) {
+          matchingUniqueCount += 1;
+        }
+      }
+      lastPositions.set(trigram.value, upper);
+    }
+
+    if (!matchesQuery) {
+      continue;
+    }
+    if (lower === -1) {
+      lower = upper;
+      extentUniqueCount = 1;
+    }
+
+    const similarity = (common: number, extent: number): number => Math.fround(
+      common / (queryTrigrams.size + extent - common),
+    );
+    let currentScore = similarity(matchingUniqueCount, extentUniqueCount);
+    let temporaryMatchingCount = matchingUniqueCount;
+    let temporaryExtentCount = extentUniqueCount;
+    const previousLower = lower;
+
+    for (let candidateLower = lower; candidateLower <= upper; candidateLower += 1) {
+      const candidateScore = similarity(temporaryMatchingCount, temporaryExtentCount);
+      if (candidateScore > currentScore) {
+        currentScore = candidateScore;
+        lower = candidateLower;
+        matchingUniqueCount = temporaryMatchingCount;
+        extentUniqueCount = temporaryExtentCount;
+      }
+
+      const lowerTrigram = textTrigrams[candidateLower]!;
+      if (lastPositions.get(lowerTrigram.value) === candidateLower) {
+        temporaryExtentCount -= 1;
+        if (queryTrigrams.has(lowerTrigram.value)) {
+          temporaryMatchingCount -= 1;
+        }
+      }
+    }
+
+    if (best === null || currentScore > best.score) {
+      const firstMatchingTrigram = textTrigrams
+        .slice(lower, upper + 1)
+        .find((candidate) => queryTrigrams.has(candidate.value));
+      best = {
+        score: currentScore,
+        start: firstMatchingTrigram?.start ?? trigram.start,
+      };
+    }
+
+    for (let removed = previousLower; removed < lower; removed += 1) {
+      const removedTrigram = textTrigrams[removed]!;
+      if (lastPositions.get(removedTrigram.value) === removed) {
+        lastPositions.delete(removedTrigram.value);
+      }
     }
   }
-  return intersectionSize / (leftTrigrams.size + rightTrigrams.size - intersectionSize);
+
+  return best;
 }
 
 function findTextMatch(text: string, query: string): TextMatch | null {
@@ -82,7 +158,6 @@ function findTextMatch(text: string, query: string): TextMatch | null {
   const substringIndex = comparableText.indexOf(comparableQuery);
   if (substringIndex !== -1) {
     return {
-      priority: 3,
       start: [...comparableText.slice(0, substringIndex)].length,
     };
   }
@@ -95,24 +170,13 @@ function findTextMatch(text: string, query: string): TextMatch | null {
       const firstQueryToken = textTokens.find((token) => (
         queryTokens.some((queryToken) => queryToken.value === token.value)
       ));
-      return { priority: 2, start: firstQueryToken?.start ?? 0 };
+      return { start: firstQueryToken?.start ?? 0 };
     }
   }
 
-  let bestFuzzyMatch: { score: number; start: number } | null = null;
-  const minimumWindowSize = Math.max(1, queryTokens.length - 1);
-  const maximumWindowSize = Math.min(textTokens.length, queryTokens.length + 2);
-  for (let windowSize = minimumWindowSize; windowSize <= maximumWindowSize; windowSize += 1) {
-    for (let index = 0; index <= textTokens.length - windowSize; index += 1) {
-      const window = textTokens.slice(index, index + windowSize);
-      const score = trigramSimilarity(comparableQuery, window.map((token) => token.value).join(' '));
-      if (bestFuzzyMatch === null || score > bestFuzzyMatch.score) {
-        bestFuzzyMatch = { score, start: window[0]?.start ?? 0 };
-      }
-    }
-  }
+  const bestFuzzyMatch = wordSimilarityExtent(comparableQuery, comparableText);
   return bestFuzzyMatch !== null && bestFuzzyMatch.score >= fuzzyMatchThreshold
-    ? { priority: 1, start: bestFuzzyMatch.start }
+    ? { start: bestFuzzyMatch.start }
     : null;
 }
 
@@ -139,19 +203,14 @@ export function selectSearchBlockPresentation(
   const blocks = Array.isArray(serializedBlocks)
     ? serializedBlocks.filter(isSearchBlockRecord)
     : [];
-  const blockMatches = blocks
-    .map((block) => ({ block, match: findTextMatch(block.text, query) }))
-    .filter((candidate): candidate is { block: SearchBlockRecord; match: TextMatch } => (
-      candidate.match !== null
-    ));
-  const highestPriority = Math.max(...blockMatches.map(({ match }) => match.priority));
-  const matchingBlock = blockMatches.find(({ match }) => match.priority === highestPriority);
-
-  if (matchingBlock !== undefined) {
-    return {
-      sourceBlockId: matchingBlock.block.blockId,
-      snippet: snippetAroundMatch(matchingBlock.block.text, matchingBlock.match.start),
-    };
+  for (const block of blocks) {
+    const match = findTextMatch(block.text, query);
+    if (match !== null) {
+      return {
+        sourceBlockId: block.blockId,
+        snippet: snippetAroundMatch(block.text, match.start),
+      };
+    }
   }
   const bodyMatch = findTextMatch(bodyText, query);
   return {
