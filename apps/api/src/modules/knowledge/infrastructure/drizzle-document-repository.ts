@@ -19,6 +19,27 @@ export class DrizzleDocumentRepository implements DocumentRepository {
     return documentRow === undefined ? null : toDocument(documentRow);
   }
 
+  async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
+    const documentRows = await this.db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.workspaceId, workspaceId), eq(documents.status, 'active')));
+
+    return documentRows
+      .map(toDocument)
+      .sort((left, right) => {
+        const leftSortOrder = left.snapshot().sortOrder;
+        const rightSortOrder = right.snapshot().sortOrder;
+        if (leftSortOrder < rightSortOrder) {
+          return -1;
+        }
+        if (leftSortOrder > rightSortOrder) {
+          return 1;
+        }
+        return 0;
+      });
+  }
+
   async save(document: Document, expectedRevision: number | null): Promise<void> {
     const snapshot = document.snapshot();
 

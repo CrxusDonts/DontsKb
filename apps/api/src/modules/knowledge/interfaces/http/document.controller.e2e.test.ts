@@ -23,6 +23,13 @@ class InMemoryDocumentRepository implements DocumentRepository {
     return document?.snapshot().workspaceId === workspaceId ? document : null;
   }
 
+  async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
+    return [...this.documents.values()].filter((document) => {
+      const snapshot = document.snapshot();
+      return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
+    });
+  }
+
   async save(document: Document, expectedRevision: number | null): Promise<void> {
     const snapshot = document.snapshot();
     const current = this.documents.get(snapshot.id);

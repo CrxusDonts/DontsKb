@@ -87,6 +87,34 @@ describe('Document', () => {
     });
   });
 
+  it('moves without changing content or block identifiers', () => {
+    const parent = Document.create({
+      id: documentId,
+      workspaceId,
+      title: 'Parent',
+      content: createEmptyDocument('block-1'),
+      now: new Date('2026-09-05T00:00:00Z'),
+    });
+    const childId = 'doc-2' as never;
+    const before = parent.snapshot();
+    const moved = Document.hydrate(before);
+
+    moved.move({
+      parentId: childId,
+      sortOrder: 'a1V',
+      baseRevision: 1,
+      now: new Date('2026-09-05T00:01:00Z'),
+    });
+
+    expect(moved.snapshot()).toMatchObject({
+      parentId: childId,
+      sortOrder: 'a1V',
+      revision: 2,
+      content: before.content,
+    });
+    expect(moved.snapshot().content.content?.[0]?.attrs?.blockId).toBe('block-1');
+  });
+
   it('returns independent snapshots so callers cannot mutate aggregate content', () => {
     const document = Document.create({
       id: documentId,
