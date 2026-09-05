@@ -21,7 +21,7 @@
 - No automatic history purge or physical asset deletion in this release. Unreferenced assets may be marked as cleanup candidates but remain recoverable.
 - Preserve the quiet three-pane writing workspace, keyboard focus, undo history and stable blockId values.
 - Run focused RED/GREEN checks during implementation. Run affected package suites once at task completion. Do not rerun already reviewed Phase 2 wholesale.
-- No merge, push, publish, real user database overwrite or Docker-volume deletion. All runtime acceptance uses disposable fixtures.
+- Implementers must not merge, push, publish, overwrite real user databases or delete Docker volumes. The controller merges verified completed slices into local main as the user explicitly requested; no remote push is authorized. All runtime acceptance uses disposable fixtures.
 
 ## Implementation decisions
 
@@ -140,7 +140,7 @@ const node = { type: image ? 'assetImage' : 'attachment', attrs: {
 - `POST /api/v1/documents/:id/versions/:versionId/restore` body `{ baseRevision }` -> existing generated DocumentResponseDto with incremented revision.
 - Snapshot metadata `{ id, documentId, revision, contentSchemaVersion, title, actorId, source, reason, summary, createdAt }`; source currently server-assigned `web`; reason initial/interval/checkpoint/before-restore/restore. Snapshot retains complete title/content. No user-visible named versions yet.
 
-- [ ] **Step 1: Write RED tests** for changed-content five-minute policy, deduplication, current-revision checkpoint, immutable versions, foreign workspace denial and restore conflict. Include a real PostgreSQL transaction test that verifies restore refreshes links/search/assets and preserves pre-restore content.
+- [x] **Step 1: Write RED tests** for changed-content five-minute policy, deduplication, current-revision checkpoint, immutable versions, foreign workspace denial and restore conflict. Include a real PostgreSQL transaction test that verifies restore refreshes links/search/assets and preserves pre-restore content.
 
 ```ts
 expect(restored.revision).toBe(current.revision + 1);
@@ -151,9 +151,10 @@ expect(history.some(v => v.reason === 'before-restore')).toBe(true);
 expect(conflict.status).toBe(409);
 ```
 
-- [ ] **Step 2: Run version tests to record RED.** Use existing API/Web Vitest configurations; integration suite gets its own disposable schema/database.
-- [ ] **Step 3: Implement checkpoints in document-write transactions and explicit version commands.** Snapshot title/content/schema only when changed according to the above policy; no version pruning. Restore must verify selected version belongs to current document/workspace, atomically record current content, CAS-update through domain behavior, and regenerate all projections. Add a quiet history tab with timestamp/summary list, read-only selected version preview, explicit confirmation to restore, and visible conflict/error feedback. Flush pending edits before checkpoint/restore; on flush failure/conflict do not proceed. Refresh controller and query cache from the returned document rather than silently overwriting unsaved local input.
+- [x] **Step 2: Run version tests to record RED.** Use existing API/Web Vitest configurations; integration suite gets its own disposable schema/database.
+- [x] **Step 3: Implement checkpoints in document-write transactions and explicit version commands.** Snapshot title/content/schema only when changed according to the above policy; no version pruning. Restore must verify selected version belongs to current document/workspace, atomically record current content, CAS-update through domain behavior, and regenerate all projections. Add a quiet history tab with timestamp/summary list, read-only selected version preview, explicit confirmation to restore, and visible conflict/error feedback. Flush pending edits before checkpoint/restore; on flush failure/conflict do not proceed. Refresh controller and query cache from the returned document rather than silently overwriting unsaved local input.
 - If the current editor has unfinished uploads, disable restore with an explanation to finish or remove them first. Do not silently dispose transient file bytes while hydrating a historical snapshot. Cover this Task2/Task3 boundary with a focused UI test.
+- Preserve headings, lists, code and assets in the read-only version preview using the existing editor renderer, with a distinct accessible label and without editable controls/upload inputs. A compact scrollable preview is sufficient; no diff engine is required.
 
 ```ts
 // UI boundary, using the existing save controller lifecycle:
@@ -163,9 +164,9 @@ await controller.flush();
 // then hydrate the returned document and invalidate history/tree/backlink queries.
 ```
 
-- [ ] **Step 4: Run GREEN policy/controller/UI tests and real PostgreSQL restore tests.** Browser E2E creates checkpoint A, changes to B, previews A, restores A, reloads and verifies A plus retained B history. Include one stale-revision restore with no data loss. Do not rerun unrelated browser specs while iterating.
-- [ ] Verify the live outline updates after heading edits/restores, empty content has no fabricated headings, and selecting a heading uses its stable blockId.
-- [ ] **Step 5: Self-review and locally commit.** `git commit -m "feat(knowledge): add version history and safe restore"`.
+- [x] **Step 4: Run GREEN policy/controller/UI tests and real PostgreSQL restore tests.** Browser E2E creates checkpoint A, changes to B, previews A, restores A, reloads and verifies A plus retained B history. Include one stale-revision restore with no data loss. Do not rerun unrelated browser specs while iterating.
+- [x] Verify the live outline updates after heading edits/restores, empty content has no fabricated headings, and selecting a heading uses its stable blockId.
+- [x] **Step 5: Self-review and locally commit.** `git commit -m "feat(knowledge): add version history and safe restore"`.
 
 ## Task 4: Production deployment and recoverable backups
 
@@ -203,4 +204,4 @@ await assert.rejects(restoreInto(nonemptyTarget), /empty/i);
 - [ ] Run affected workspace checks/build/tests once after all tasks; regenerate OpenAPI and ensure no drift.
 - [ ] Run all browser specs on production Web/API artifacts with fresh PostgreSQL and asset directories.
 - [ ] Inspect real screenshots at desktop/mobile and exercise image upload, history restore and normal editing. Record remaining physical Safari/IME/performance acceptance honestly.
-- [ ] Run one whole-Phase-3 review, fix concrete issues in one bounded wave, and retain branch without merge/push unless separately authorized.
+- [ ] Run one whole-Phase-3 review and fix concrete issues in one bounded wave. The controller verifies and merges completed slices into local main, preserving unfinished work in its development worktree. Do not push remotely.
