@@ -10,6 +10,7 @@ import { Document, RevisionConflictError } from '../domain/document';
 import { DrizzleDocumentLinkRepository } from './drizzle-document-link-repository';
 import { DrizzleDocumentRepository } from './drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from './drizzle-document-write-adapter';
+import { expectPostgresConstraintViolation } from './postgres-constraint.test-support';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -202,15 +203,12 @@ describe('DrizzleDocumentWriteAdapter', () => {
       targetBlockId: null,
     };
 
-    await expect(writer.persist({
+    await expectPostgresConstraintViolation(writer.persist({
       document: updated,
       expectedRevision: 1,
       links: [duplicateLink, duplicateLink],
       searchBlocks: [],
-    })).rejects.toMatchObject({
-      code: '23505',
-      constraint: 'document_links_unique_source_target_block',
-    });
+    }), 'document_links_unique_source_target_block');
 
     expect((await documents.findById(workspaceId, id))?.snapshot()).toMatchObject({
       title: 'Original title',

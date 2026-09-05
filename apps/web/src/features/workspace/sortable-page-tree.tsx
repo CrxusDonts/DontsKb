@@ -185,7 +185,7 @@ export function SortablePageTree({
   const finishDrag = (event: DragEndEvent) => {
     const activeId = String(event.active.id);
     const overId = event.over === null ? null : String(event.over.id);
-    if (overId === null || activeId === overId) {
+    if (overId === null) {
       setHorizontalOffset(0);
       return;
     }

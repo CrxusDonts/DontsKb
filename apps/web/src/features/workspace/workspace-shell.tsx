@@ -20,6 +20,7 @@ interface WorkspaceShellProps {
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
+  onMoveDocument?: DocumentApi['moveDocument'] | undefined;
   backlinks?: BacklinksState | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
@@ -78,6 +79,7 @@ export function WorkspaceShell({
   workspaceId,
   currentDocumentId,
   onOpenDocument,
+  onMoveDocument,
   backlinks,
   tagsApi,
   onCreatePage,
@@ -209,6 +211,7 @@ export function WorkspaceShell({
           workspaceId={workspaceId}
           currentDocumentId={currentDocumentId}
           onOpenDocument={onOpenDocument}
+          onMoveDocument={onMoveDocument}
           onCreatePage={onCreatePage}
           createPageBusy={createPageBusy}
         />

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Document } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
 import { DocumentTreeCycleError } from '../domain/document-tree';
-import type { DocumentWritePort } from './document-write-port';
+import type { DocumentTreeMutation, DocumentWritePort } from './document-write-port';
 import { DocumentNotFoundError, RevisionConflictError } from './knowledge-errors';
 import { DocumentService } from './document-service';
 
@@ -18,6 +18,35 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
   readonly saved: Parameters<DocumentWritePort['persist']>[0][] = [];
   rejectNextSave = false;
   private readonly documents = new Map<DocumentId, Document>();
+  private readonly treeWrites = new Map<WorkspaceId, Promise<void>>();
+
+  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
+    const previous = this.treeWrites.get(workspaceId) ?? Promise.resolve();
+    const result = previous.then(async () => {
+      const before = new Map([...this.documents].filter(([, document]) => document.snapshot().workspaceId === workspaceId));
+      const savedBefore = new Set(this.saved);
+      try {
+        const change = mutation((await this.listActive(workspaceId)).map((document) => document.snapshot()));
+        for (const write of change.writes) {
+          await this.persist(write);
+        }
+        return change.document;
+      } catch (error) {
+        for (const [id, document] of this.documents) {
+          if (document.snapshot().workspaceId === workspaceId) this.documents.delete(id);
+        }
+        for (const [id, document] of before) this.documents.set(id, document);
+        for (let index = this.saved.length - 1; index >= 0; index -= 1) {
+          if (this.saved[index]!.document.snapshot().workspaceId === workspaceId && !savedBefore.has(this.saved[index]!)) {
+            this.saved.splice(index, 1);
+          }
+        }
+        throw error;
+      }
+    });
+    this.treeWrites.set(workspaceId, result.then(() => undefined, () => undefined));
+    return result;
+  }
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const document = this.documents.get(id);
@@ -40,6 +69,10 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
     if (this.rejectNextSave) {
       this.rejectNextSave = false;
       throw new RevisionConflictError(expectedRevision ?? 0, document.snapshot().revision);
+    }
+    const current = this.documents.get(document.snapshot().id)?.snapshot();
+    if (expectedRevision !== null && current?.revision !== expectedRevision) {
+      throw new RevisionConflictError(expectedRevision, current?.revision ?? expectedRevision);
     }
     this.saved.push(input);
     this.documents.set(document.snapshot().id, document);
@@ -70,6 +103,106 @@ function createLinkedContent(sourceBlockId: string): EditorDocument {
 }
 
 describe('DocumentService', () => {
+  it.each([
+    { before: 'a', parent: null, want: ['moving', 'a', 'b', 'c'] },
+    { before: 'b', parent: null, want: ['a', 'moving', 'b', 'c'] },
+    { before: 'c', parent: null, want: ['a', 'b', 'moving', 'c'] },
+    { before: null, parent: null, want: ['a', 'b', 'c', 'moving'] },
+    { before: 'b', parent: 'parent', want: ['a', 'moving', 'b', 'c'] },
+  ])('moves among legacy equal keys before $before under $parent', async ({ before, parent, want }) => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const now = new Date('2026-09-05T00:00:00Z');
+    for (const id of ['c', 'a', 'b', 'moving', ...(parent ? ['parent'] : [])]) {
+      repository.seed(Document.create({
+        id: id as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: id,
+        content: createEmptyDocument(`block-${id}`),
+        parentId: (['a', 'b', 'c'].includes(id) ? parent : null) as DocumentId | null,
+        sortOrder: 'a0',
+        now,
+      }));
+    }
+
+    await service.move(actor, 'moving' as DocumentId, {
+      baseRevision: 1,
+      targetParentId: parent as DocumentId | null,
+      beforeDocumentId: before as DocumentId | null,
+      now,
+    });
+
+    const siblings = (await service.listTree(actor)).filter((item) => item.parentId === parent);
+    expect(siblings.map(({ id }) => id)).toEqual(want);
+    expect(new Set(siblings.map(({ sortOrder }) => sortOrder)).size).toBe(siblings.length);
+  });
+
+  it('allocates distinct ordered keys for simultaneous creates in one workspace', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const firstService = createService(repository);
+    const secondService = createService(repository);
+    const now = new Date('2026-09-05T00:00:00Z');
+    const created = await Promise.all([firstService, secondService].map((service, index) => service.create(actor, {
+      id: `created-${index}` as DocumentId,
+      title: `Created ${index}`,
+      content: createEmptyDocument(`block-${index}`),
+      now,
+    })));
+
+    expect(created.map(({ sortOrder }) => sortOrder)).toEqual(['a0', 'a1']);
+  });
+
+  it('repairs legacy keys on create and rejects a stale save that would restore an old sibling key', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const now = new Date('2026-09-05T00:00:00Z');
+    for (const id of ['b', 'a']) {
+      repository.seed(Document.create({
+        id: id as DocumentId, workspaceId: actor.workspaceId, title: id,
+        content: createEmptyDocument(`block-${id}`), now,
+      }));
+    }
+    await service.create(actor, { id: 'c' as DocumentId, title: 'c', content: createEmptyDocument('block-c'), now });
+
+    const repaired = await service.get(actor, 'b' as DocumentId);
+    expect(repaired).toMatchObject({ revision: 2, sortOrder: 'a1', content: createEmptyDocument('block-b') });
+    await expect(service.update(actor, 'b' as DocumentId, { baseRevision: 1, title: 'Stale save', now })).rejects.toThrow(RevisionConflictError);
+    expect((await service.listTree(actor)).map(({ id, sortOrder }) => ({ id, sortOrder }))).toEqual([
+      { id: 'a', sortOrder: 'a0' }, { id: 'b', sortOrder: 'a1' }, { id: 'c', sortOrder: 'a2' },
+    ]);
+  });
+
+  it('serializes opposite concurrent moves so exactly one fails and every page stays reachable', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const services = [createService(repository), createService(repository)];
+    const now = new Date('2026-09-05T00:00:00Z');
+    for (const id of ['a', 'b']) {
+      repository.seed(Document.create({
+        id: id as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: id,
+        content: createEmptyDocument(`block-${id}`),
+        now,
+      }));
+    }
+
+    const results = await Promise.allSettled([
+      services[0]!.move(actor, 'a' as DocumentId, {
+        baseRevision: 1, targetParentId: 'b' as DocumentId, beforeDocumentId: null, now,
+      }),
+      services[1]!.move(actor, 'b' as DocumentId, {
+        baseRevision: 1, targetParentId: 'a' as DocumentId, beforeDocumentId: null, now,
+      }),
+    ]);
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    expect(rejected?.status === 'rejected' && rejected.reason).toBeInstanceOf(DocumentTreeCycleError);
+    const tree = await services[0]!.listTree(actor);
+    expect(tree.filter(({ parentId }) => parentId === null)).toHaveLength(1);
+    expect(tree.map(({ id }) => id)).toEqual(['b', 'a']);
+  });
+
   it('creates an active document in the actor workspace at revision 1', async () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);

@@ -62,6 +62,7 @@ export class SaveController {
   private pendingEdit: PendingEdit | undefined;
   private writeTail = Promise.resolve();
   private saveLoop: Promise<void> | undefined;
+  private revisionMutation: Promise<void> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private paused = false;
 
@@ -151,6 +152,69 @@ export class SaveController {
   }
 
   async flush(): Promise<void> {
+    while (this.revisionMutation !== undefined) {
+      await this.revisionMutation;
+    }
+    await this.flushPendingEdits();
+  }
+
+  // Moves share the document revision with content saves. Reserve this boundary
+  // before flushing so edits/navigation during the request cannot save an old revision.
+  mutateRevision<T extends DocumentUpdateResult>(mutate: (revision: number) => Promise<T>): Promise<T> {
+    this.clearTimer();
+    const previous = this.revisionMutation;
+    const mutation = Promise.resolve().then(async () => {
+      await previous;
+      await this.flushPendingEdits();
+      if (this.pendingEdit !== undefined || this.currentState.status !== 'saved') {
+        throw new Error('Save the current document before moving it.');
+      }
+      const result = await mutate(this.currentState.revision);
+      this.currentState = { ...this.currentState, revision: result.revision };
+      await this.rebasePendingDraft(result.revision);
+      this.emit();
+      return result;
+    });
+    const settled = mutation.then(() => undefined, () => undefined);
+    this.revisionMutation = settled;
+    return mutation.finally(() => {
+      if (this.revisionMutation === settled) {
+        this.revisionMutation = undefined;
+        if (this.pendingEdit?.draftProtected === true && this.currentState.status !== 'conflict') {
+          this.scheduleSave();
+        }
+      }
+    });
+  }
+
+  private async rebasePendingDraft(revision: number): Promise<void> {
+    while (this.pendingEdit !== undefined) {
+      const edit = this.pendingEdit;
+      edit.baseRevision = revision;
+      if (!await edit.persisted) {
+        if (this.pendingEdit !== edit) continue;
+        this.updateState('storage-error');
+        return;
+      }
+      try {
+        const rebased = await this.drafts.rebase(this.documentId, edit.draftRevision, revision);
+        if (this.pendingEdit !== edit) continue;
+        if (!rebased) {
+          edit.draftProtected = false;
+          edit.persisted = Promise.resolve(false);
+          this.updateState('storage-error');
+        }
+      } catch {
+        if (this.pendingEdit !== edit) continue;
+        edit.draftProtected = false;
+        edit.persisted = Promise.resolve(false);
+        this.updateState('storage-error');
+      }
+      return;
+    }
+  }
+
+  private async flushPendingEdits(): Promise<void> {
     this.clearTimer();
     if (this.currentState.status === 'conflict') {
       return;
@@ -277,7 +341,7 @@ export class SaveController {
 
   private scheduleSave(): void {
     this.clearTimer();
-    if (this.paused) {
+    if (this.paused || this.revisionMutation !== undefined) {
       return;
     }
     this.timer = setTimeout(() => {

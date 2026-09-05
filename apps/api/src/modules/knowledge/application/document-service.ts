@@ -4,9 +4,9 @@ import { generateKeyBetween } from 'fractional-indexing';
 
 import { Document, type DocumentSnapshot } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
-import { assertValidTreeMove, type DocumentTreeItem } from '../domain/document-tree';
+import { assertValidTreeMove, compareDocumentTreeOrder, normalizeSiblingOrder, type DocumentTreeItem } from '../domain/document-tree';
 import { DocumentNotFoundError, InvalidDocumentMoveError } from './knowledge-errors';
-import type { DocumentWritePort } from './document-write-port';
+import type { DocumentWrite, DocumentWritePort } from './document-write-port';
 
 export type CreateDocumentInput = {
   id: DocumentId;
@@ -30,14 +30,26 @@ export type MoveDocumentInput = {
   now: Date;
 };
 
-function compareSortOrder(left: DocumentTreeItem, right: DocumentTreeItem): number {
-  if (left.sortOrder < right.sortOrder) {
-    return -1;
-  }
-  if (left.sortOrder > right.sortOrder) {
-    return 1;
-  }
-  return 0;
+function prepareWrite(document: Document, expectedRevision: number | null): DocumentWrite {
+  const snapshot = document.snapshot();
+  return {
+    document,
+    expectedRevision,
+    links: extractInternalDocumentLinks(snapshot.content),
+    searchBlocks: extractSearchBlocks(snapshot.content),
+  };
+}
+
+function prepareSiblingRepairs(originals: readonly DocumentSnapshot[], ordered: readonly DocumentSnapshot[], now: Date): DocumentWrite[] {
+  const previousKeys = new Map(originals.map(({ id, sortOrder }) => [id, sortOrder]));
+  return ordered.flatMap((snapshot) => {
+    if (previousKeys.get(snapshot.id) === snapshot.sortOrder) {
+      return [];
+    }
+    const document = Document.hydrate(snapshot);
+    document.move({ parentId: snapshot.parentId, sortOrder: snapshot.sortOrder, baseRevision: snapshot.revision, now });
+    return [prepareWrite(document, snapshot.revision)];
+  });
 }
 
 function toTreeItem(snapshot: DocumentSnapshot): DocumentTreeItem {
@@ -52,21 +64,23 @@ export class DocumentService {
   ) {}
 
   async create(actor: ActorContext, input: CreateDocumentInput): Promise<DocumentSnapshot> {
-    const parentId = input.parentId ?? null;
-    if (parentId !== null) {
-      await this.requireDocument(actor, parentId);
-    }
-    const siblings = (await this.documents.listActive(actor.workspaceId))
-      .map((document) => document.snapshot())
-      .filter((document) => document.parentId === parentId)
-      .sort(compareSortOrder);
-    const document = Document.create({
-      ...input,
-      workspaceId: actor.workspaceId,
-      parentId,
-      sortOrder: generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null),
+    return this.writer.mutateTree(actor.workspaceId, (documents) => {
+      const parentId = input.parentId ?? null;
+      if (parentId !== null && !documents.some((document) => document.id === parentId)) {
+        throw new DocumentNotFoundError(parentId);
+      }
+      const siblings = normalizeSiblingOrder(documents.filter((document) => document.parentId === parentId));
+      const document = Document.create({
+        ...input,
+        workspaceId: actor.workspaceId,
+        parentId,
+        sortOrder: generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null),
+      });
+      return {
+        document: document.snapshot(),
+        writes: [...prepareSiblingRepairs(documents, siblings, input.now), prepareWrite(document, null)],
+      };
     });
-    return this.persist(document, null);
   }
 
   async get(actor: ActorContext, id: DocumentId): Promise<DocumentSnapshot> {
@@ -86,7 +100,7 @@ export class DocumentService {
       childrenByParent.set(parentId, children);
     }
     for (const children of childrenByParent.values()) {
-      children.sort(compareSortOrder);
+      children.sort(compareDocumentTreeOrder);
     }
 
     const tree: DocumentTreeItem[] = [];
@@ -121,51 +135,48 @@ export class DocumentService {
   }
 
   async move(actor: ActorContext, id: DocumentId, input: MoveDocumentInput): Promise<DocumentSnapshot> {
-    const activeDocuments = await this.documents.listActive(actor.workspaceId);
-    const documents = activeDocuments.map((document) => document.snapshot());
-    const current = documents.find((document) => document.id === id);
-    if (current === undefined) {
-      throw new DocumentNotFoundError(id);
-    }
-    if (input.targetParentId !== null && !documents.some((document) => document.id === input.targetParentId)) {
-      throw new DocumentNotFoundError(input.targetParentId);
-    }
-    assertValidTreeMove({
-      documentId: id,
-      targetParentId: input.targetParentId,
-      documents,
-    });
+    return this.writer.mutateTree(actor.workspaceId, (documents) => {
+      const current = documents.find((document) => document.id === id);
+      if (current === undefined) {
+        throw new DocumentNotFoundError(id);
+      }
+      if (input.targetParentId !== null && !documents.some((document) => document.id === input.targetParentId)) {
+        throw new DocumentNotFoundError(input.targetParentId);
+      }
+      assertValidTreeMove({
+        documentId: id,
+        targetParentId: input.targetParentId,
+        documents,
+      });
 
-    const targetSiblings = documents
-      .filter((document) => document.id !== id && document.parentId === input.targetParentId)
-      .sort(compareSortOrder);
-    const beforeIndex = input.beforeDocumentId === null
-      ? targetSiblings.length
-      : targetSiblings.findIndex((document) => document.id === input.beforeDocumentId);
-    if (beforeIndex === -1) {
-      throw new InvalidDocumentMoveError(input.beforeDocumentId!);
-    }
-    const previousKey = beforeIndex === 0 ? null : targetSiblings[beforeIndex - 1]?.sortOrder ?? null;
-    const nextKey = targetSiblings[beforeIndex]?.sortOrder ?? null;
-    const document = Document.hydrate(current);
-    document.move({
-      parentId: input.targetParentId,
-      sortOrder: generateKeyBetween(previousKey, nextKey),
-      baseRevision: input.baseRevision,
-      now: input.now,
-    });
+      const targetSiblings = normalizeSiblingOrder(documents
+        .filter((document) => document.id !== id && document.parentId === input.targetParentId));
+      const beforeIndex = input.beforeDocumentId === null
+        ? targetSiblings.length
+        : targetSiblings.findIndex((document) => document.id === input.beforeDocumentId);
+      if (beforeIndex === -1) {
+        throw new InvalidDocumentMoveError(input.beforeDocumentId!);
+      }
+      const previousKey = beforeIndex === 0 ? null : targetSiblings[beforeIndex - 1]?.sortOrder ?? null;
+      const nextKey = targetSiblings[beforeIndex]?.sortOrder ?? null;
+      const document = Document.hydrate(current);
+      document.move({
+        parentId: input.targetParentId,
+        sortOrder: generateKeyBetween(previousKey, nextKey),
+        baseRevision: input.baseRevision,
+        now: input.now,
+      });
 
-    return this.persist(document, input.baseRevision);
+      return {
+        document: document.snapshot(),
+        writes: [...prepareSiblingRepairs(documents, targetSiblings, input.now), prepareWrite(document, input.baseRevision)],
+      };
+    });
   }
 
   private async persist(document: Document, expectedRevision: number | null): Promise<DocumentSnapshot> {
     const snapshot = document.snapshot();
-    await this.writer.persist({
-      document,
-      expectedRevision,
-      links: extractInternalDocumentLinks(snapshot.content),
-      searchBlocks: extractSearchBlocks(snapshot.content),
-    });
+    await this.writer.persist(prepareWrite(document, expectedRevision));
     return snapshot;
   }
 

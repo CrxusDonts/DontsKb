@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Document } from '../../domain/document';
-import type { DocumentWritePort } from '../../application/document-write-port';
+import type { DocumentTreeMutation, DocumentWritePort } from '../../application/document-write-port';
 import type { Backlink, DocumentLinkRepository } from '../../domain/document-link-repository';
 import type { DocumentRepository } from '../../domain/document-repository';
 import { RevisionConflictError } from '../../domain/document';
@@ -21,6 +21,17 @@ const actor = {
 class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePort, DocumentLinkRepository {
   private readonly documents = new Map<DocumentId, Document>();
   private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
+  private treeWrite: Promise<unknown> = Promise.resolve();
+
+  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
+    const result = this.treeWrite.catch(() => undefined).then(async () => {
+      const change = mutation((await this.listActive(workspaceId)).map((document) => document.snapshot()));
+      for (const write of change.writes) await this.persist(write);
+      return change.document;
+    });
+    this.treeWrite = result;
+    return result;
+  }
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const document = this.documents.get(id);

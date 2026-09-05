@@ -9,6 +9,7 @@ import { Document } from '../domain/document';
 import { DrizzleDocumentRepository } from './drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from './drizzle-document-write-adapter';
 import { DrizzleTagRepository } from './drizzle-tag-repository';
+import { expectPostgresConstraintViolation } from './postgres-constraint.test-support';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -114,11 +115,11 @@ describe('DrizzleTagRepository', () => {
     });
     const duplicate = { name: 'Duplicate', normalizedName: 'duplicate' };
 
-    await expect(tags.replaceDocumentTags({
+    await expectPostgresConstraintViolation(tags.replaceDocumentTags({
       workspaceId,
       documentId,
       tags: [duplicate, duplicate],
-    })).rejects.toMatchObject({ code: '23505' });
+    }), 'document_tags_pkey');
 
     await expect(tags.listDocumentTags(workspaceId, documentId)).resolves.toEqual([
       expect.objectContaining({ name: 'Original', normalizedName: 'original' }),

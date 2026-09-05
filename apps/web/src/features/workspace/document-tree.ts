@@ -94,10 +94,12 @@ export function projectDocumentDrop(input: {
   const movingIds = new Set(items.slice(activeIndex, subtreeEnd).map((item) => item.id));
   const remaining = items.filter((item) => !movingIds.has(item.id));
   const remainingOverIndex = remaining.findIndex((item) => item.id === overId);
-  if (remainingOverIndex < 0) {
+  if (activeId !== overId && remainingOverIndex < 0) {
     return null;
   }
-  const insertionIndex = activeIndex < overIndex ? remainingOverIndex + 1 : remainingOverIndex;
+  const insertionIndex = activeId === overId
+    ? activeIndex
+    : activeIndex < overIndex ? remainingOverIndex + 1 : remainingOverIndex;
   const previous = remaining[insertionIndex - 1];
   const next = remaining[insertionIndex];
   const dragDepth = Math.round(horizontalOffset / indentationWidth);
@@ -140,6 +142,11 @@ export function projectDocumentDrop(input: {
       beforeDocumentId = candidate.id;
       break;
     }
+  }
+
+  const currentNextSibling = items.slice(subtreeEnd).find((item) => item.parentId === active.parentId);
+  if (targetParentId === active.parentId && beforeDocumentId === (currentNextSibling?.id ?? null)) {
+    return null;
   }
 
   return { targetParentId, beforeDocumentId };

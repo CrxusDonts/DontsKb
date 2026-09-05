@@ -2,9 +2,26 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
 import { Document } from './document';
-import { assertValidTreeMove, DocumentTreeCycleError } from './document-tree';
+import { assertValidTreeMove, DocumentTreeCycleError, normalizeSiblingOrder } from './document-tree';
 
 const workspaceId = 'ws-1' as never;
+
+describe('normalizeSiblingOrder', () => {
+  it('repairs duplicate legacy keys deterministically without mutating the source snapshots', () => {
+    const siblings = [snapshot('c', null), snapshot('a', null), snapshot('b', null)];
+    expect(normalizeSiblingOrder(siblings).map(({ id, sortOrder }) => ({ id, sortOrder }))).toEqual([
+      { id: 'a', sortOrder: 'a0' },
+      { id: 'b', sortOrder: 'a1' },
+      { id: 'c', sortOrder: 'a2' },
+    ]);
+    expect(siblings.map(({ sortOrder }) => sortOrder)).toEqual(['a0', 'a0', 'a0']);
+  });
+
+  it('preserves distinct keys and native case-sensitive order', () => {
+    const siblings = [{ ...snapshot('lower', null), sortOrder: 'aa' }, { ...snapshot('upper', null), sortOrder: 'aZ' }];
+    expect(normalizeSiblingOrder(siblings).map(({ sortOrder }) => sortOrder)).toEqual(['aZ', 'aa']);
+  });
+});
 
 function snapshot(id: string, parentId: string | null) {
   return Document.create({

@@ -22,6 +22,7 @@ interface DocumentEditorProps {
   internalLinkItems?: readonly InternalLinkItem[];
   onOpenInternalLink?: (documentId: string, blockId?: string) => void;
   targetBlockId?: string | undefined;
+  blockNavigationToken?: string | undefined;
   onBlockTargetMissing?: (missing: boolean) => void;
 }
 
@@ -270,6 +271,7 @@ export function DocumentEditor({
   internalLinkItems = emptyInternalLinkItems,
   onOpenInternalLink,
   targetBlockId,
+  blockNavigationToken,
   onBlockTargetMissing,
 }: DocumentEditorProps) {
   const [initialContent] = useState(() => normalizeDocument(content));
@@ -638,15 +640,13 @@ export function DocumentEditor({
       }
     };
 
+    storage.targetBlockId = null;
+    editor.commands.updateDecorations(BlockTarget.name);
     if (targetBlockId === undefined) {
-      storage.targetBlockId = null;
-      editor.commands.updateDecorations(BlockTarget.name);
       onBlockTargetMissingRef.current?.(false);
       return undefined;
     }
 
-    storage.targetBlockId = targetBlockId;
-    editor.commands.updateDecorations(BlockTarget.name);
     const target = editor.view.dom.querySelector<HTMLElement>(
       `[data-blockid="${CSS.escape(targetBlockId)}"]`,
     );
@@ -656,6 +656,10 @@ export function DocumentEditor({
     }
 
     onBlockTargetMissingRef.current?.(false);
+    // Commit removal before reapplying the same animation during a repeated navigation.
+    void target.offsetWidth;
+    storage.targetBlockId = targetBlockId;
+    editor.commands.updateDecorations(BlockTarget.name);
     target.scrollIntoView({ block: 'center' });
     target.addEventListener('animationend', clearTarget, { once: true });
     const fallback = globalThis.setTimeout(clearTarget, 1_600);
@@ -664,7 +668,7 @@ export function DocumentEditor({
       target.removeEventListener('animationend', clearTarget);
       clearTarget();
     };
-  }, [editor, targetBlockId]);
+  }, [editor, targetBlockId, blockNavigationToken]);
 
   const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
   const filteredItems = useMemo(

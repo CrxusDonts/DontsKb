@@ -5,6 +5,7 @@ import {
   type DocumentApi,
   DocumentMoveConflictError,
   type MoveDocumentInput,
+  type DocumentSnapshot,
 } from '../documents/use-document';
 import type { DocumentTreeItem } from './document-tree';
 
@@ -14,7 +15,7 @@ export interface DocumentTreeMoveRequest extends MoveDocumentInput {
   optimisticItems: readonly DocumentTreeItem[];
 }
 
-export function useDocumentTree(api: DocumentApi, workspaceId?: string) {
+export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordinateMove?: DocumentApi['moveDocument']) {
   const queryClient = useQueryClient();
   const [moveError, setMoveError] = useState<string | null>(null);
   const treeQuery = useQuery({
@@ -26,7 +27,7 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string) {
   });
   const moveMutation = useMutation({
     mutationFn: ({ optimisticItems: _optimisticItems, ...input }: DocumentTreeMoveRequest) => (
-      api.moveDocument(input)
+      coordinateMove === undefined ? api.moveDocument(input) : coordinateMove(input)
     ),
     onMutate: async ({ optimisticItems }) => {
       setMoveError(null);
@@ -45,6 +46,20 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string) {
       setMoveError(error instanceof DocumentMoveConflictError
         ? '页面位置已变化，请重试'
         : '无法移动页面，请重试');
+    },
+    onSuccess: (moved) => {
+      queryClient.setQueryData<DocumentSnapshot>(['document', moved.id], (cached) => (
+        cached === undefined || cached.revision > moved.revision
+          ? cached
+          : { ...cached, revision: moved.revision }
+      ));
+      queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, (items) => (
+        items?.map((item) => item.id !== moved.id
+          ? item
+          : item.revision > moved.revision
+            ? { ...moved, revision: item.revision, title: item.title }
+            : moved)
+      ));
     },
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });

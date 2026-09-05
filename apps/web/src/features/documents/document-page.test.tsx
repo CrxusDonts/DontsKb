@@ -10,7 +10,7 @@ import { DocumentPage } from './document-page';
 import type { Backlink } from './use-backlinks';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { DocumentConflictError, type DocumentUpdate } from './save-controller';
-import type { CreateDocumentInput, DocumentApi, DocumentSnapshot } from './use-document';
+import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput } from './use-document';
 import type { DocumentTag, DocumentTagsApi } from './use-document-tags';
 
 const serverContent = documentWithText('server-block', 'Server content');
@@ -93,6 +93,62 @@ class TestDocumentApi implements DocumentApi {
     }
     return { ...current, parentId: input.targetParentId, revision: input.baseRevision + 1 };
   }
+}
+
+class RevisionCheckingDocumentApi extends TestDocumentApi {
+  readonly moves: MoveDocumentInput[] = [];
+  readonly events: string[] = [];
+  waitForMove: Promise<void> | undefined;
+
+  constructor() {
+    super();
+    this.tree = [this.tree[1]!, this.tree[0]!].map((item, index) => ({ ...item, sortOrder: `a${index}` }));
+  }
+
+  override async updateDocument(update: DocumentUpdate) {
+    this.updates.push(update);
+    this.events.push(`save:${update.baseRevision}`);
+    if (update.baseRevision !== this.document.revision) throw new DocumentConflictError();
+    this.document = {
+      ...this.document,
+      content: update.content,
+      title: update.title ?? this.document.title,
+      revision: this.document.revision + 1,
+    };
+    this.tree = this.tree.map((item) => item.id === update.documentId
+      ? { ...item, title: this.document.title, revision: this.document.revision }
+      : item);
+    return { revision: this.document.revision, content: this.document.content };
+  }
+
+  override async moveDocument(input: MoveDocumentInput) {
+    this.moves.push(input);
+    this.events.push(`move:${input.baseRevision}`);
+    await this.waitForMove;
+    if (input.baseRevision !== this.document.revision) throw new DocumentMoveConflictError();
+    this.document = { ...this.document, revision: this.document.revision + 1 };
+    const moved = {
+      ...this.tree.find((item) => item.id === input.documentId)!,
+      parentId: input.targetParentId,
+      sortOrder: 'Zz',
+      revision: this.document.revision,
+    };
+    this.tree = this.tree.map((item) => item.id === input.documentId ? moved : item);
+    return moved;
+  }
+}
+
+async function moveCurrentPageUp(title = 'Today') {
+  const handle = await screen.findByRole('button', { name: `移动页面：${title}` });
+  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  rows.forEach((row, index) => {
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32));
+  });
+  handle.focus();
+  fireEvent.keyDown(handle, { code: 'Space' });
+  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  fireEvent.keyDown(handle, { code: 'ArrowUp' });
+  fireEvent.keyDown(handle, { code: 'Space' });
 }
 
 function createDraftStore() {
@@ -243,6 +299,82 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('continues editing the current page after its real tree move without a false revision conflict', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const { queryClient } = renderPage({ api, drafts });
+    await waitForEditorText('Server content');
+
+    await moveCurrentPageUp();
+    await waitFor(() => expect(api.document.revision).toBe(4));
+    await waitFor(() => expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 4 }));
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'After move' } });
+
+    await waitFor(() => expect(api.document.title).toBe('After move'));
+    expect(api.events).toEqual(['move:3', 'save:4']);
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 5, title: 'After move' });
+    expect(screen.queryByRole('dialog', { name: '保存发生冲突' })).not.toBeInTheDocument();
+    await expect(drafts.get('doc-1')).resolves.toBeUndefined();
+  });
+
+  it('flushes a pending rename before the first move and publishes save acknowledgements to the tree', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const { queryClient } = renderPage({ api, drafts, saveDelayMs: 60_000 });
+    await waitForEditorText('Server content');
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Renamed before move' } });
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toMatchObject({ title: 'Renamed before move' }));
+
+    await moveCurrentPageUp();
+
+    await waitFor(() => expect(api.events).toEqual(['save:3', 'move:4']));
+    await waitFor(() => expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 5 }));
+    expect(await screen.findByRole('button', { name: 'Renamed before move' })).toBeVisible();
+    expect(queryClient.getQueryData<readonly DocumentTreeItem[]>(['document-tree'])?.find((item) => item.id === 'doc-1'))
+      .toMatchObject({ title: 'Renamed before move', revision: 5 });
+  });
+
+  it('updates the tree after autosave so the first later move uses the acknowledged revision', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const { queryClient } = renderPage({ api, drafts: new RecordingDraftRepository() });
+    await waitForEditorText('Server content');
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Saved title' } });
+    await waitFor(() => expect(api.document.revision).toBe(4));
+    expect(await screen.findByRole('button', { name: 'Saved title' })).toBeVisible();
+    expect(queryClient.getQueryData<readonly DocumentTreeItem[]>(['document-tree'])?.find((item) => item.id === 'doc-1'))
+      .toMatchObject({ title: 'Saved title', revision: 4 });
+
+    await moveCurrentPageUp('Saved title');
+
+    await waitFor(() => expect(api.document.revision).toBe(5));
+    expect(api.events).toEqual(['save:3', 'move:4']);
+  });
+
+  it('retains and rebases edits typed while a move is pending before flushing the next navigation', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    let finishMove!: () => void;
+    api.waitForMove = new Promise<void>((resolve) => { finishMove = resolve; });
+    const drafts = new RecordingDraftRepository();
+    const opened: string[] = [];
+    renderPage({ api, drafts, saveDelayMs: 60_000, onOpenDocument: (id) => opened.push(id) });
+    await waitForEditorText('Server content');
+    await moveCurrentPageUp();
+    await waitFor(() => expect(api.moves).toHaveLength(1));
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Typed during move' } });
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toMatchObject({ title: 'Typed during move', baseRevision: 3 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Page two' }));
+    expect(opened).toEqual([]);
+    expect(api.updates).toHaveLength(0);
+
+    await act(async () => finishMove());
+
+    await waitFor(() => expect(opened).toEqual(['doc-2']));
+    expect(api.events).toEqual(['move:3', 'save:4']);
+    expect(api.document.title).toBe('Typed during move');
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Typed during move');
+    await expect(drafts.get('doc-1')).resolves.toBeUndefined();
+  });
+
   it('loads document tags only after the Properties panel is opened', async () => {
     const api = new TestDocumentApi();
     const tagsApi = {

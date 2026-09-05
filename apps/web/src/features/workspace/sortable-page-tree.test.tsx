@@ -1,6 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -112,6 +112,61 @@ it('moves a focused page with the dnd-kit keyboard sensor', async () => {
     targetParentId: null,
     beforeDocumentId: 'alpha',
   })));
+});
+
+it.each([
+  { parentId: null, offset: 18, targetParentId: 'alpha' },
+  { parentId: 'alpha', offset: -18, targetParentId: null },
+])('moves a page horizontally on its own row from $parentId to $targetParentId with the pointer sensor', async ({
+  parentId, offset, targetParentId,
+}) => {
+  const alpha = treeItem('alpha', 'workspace-1', 'a');
+  const beta = { ...treeItem('beta', 'workspace-1', 'b'), parentId };
+  const moveDocument = vi.fn(async () => undefined);
+  render(<SortablePageTree items={[alpha, beta]} onMoveDocument={moveDocument} />);
+  const handle = screen.getByRole('button', { name: '移动页面：beta' });
+  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
+  vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
+
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 100, clientY: 48 });
+  fireEvent.pointerMove(document, { pointerId: 1, clientX: 100 + offset, clientY: 48 });
+  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  fireEvent.pointerMove(document, { pointerId: 1, clientX: 100 + offset, clientY: 48 });
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerUp(document, { pointerId: 1 });
+    expect(moveDocument).toHaveBeenCalledWith(expect.objectContaining({
+      documentId: 'beta',
+      targetParentId,
+      beforeDocumentId: null,
+      optimisticItems: expect.arrayContaining([expect.objectContaining({ id: 'beta', parentId: targetParentId })]),
+    }));
+  } finally {
+    // The pointer sensor defers removing its document-wide click suppression after a drop.
+    await act(async () => vi.runOnlyPendingTimersAsync());
+    vi.useRealTimers();
+  }
+});
+
+it('does not send a move when a keyboard drop keeps the parent and sibling position', async () => {
+  const moveDocument = vi.fn(async () => undefined);
+  render(<SortablePageTree
+    items={[treeItem('alpha', 'workspace-1', 'a'), treeItem('beta', 'workspace-1', 'b')]}
+    onMoveDocument={moveDocument}
+  />);
+  const handle = screen.getByRole('button', { name: '移动页面：beta' });
+  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
+  vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
+  handle.focus();
+
+  fireEvent.keyDown(handle, { code: 'Space' });
+  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  fireEvent.keyDown(handle, { code: 'Space' });
+
+  await waitFor(() => expect(handle).not.toHaveAttribute('aria-pressed', 'true'));
+  expect(moveDocument).not.toHaveBeenCalled();
 });
 
 function MoveHarness({ api, optimisticItems }: { api: DocumentApi; optimisticItems: readonly DocumentTreeItem[] }) {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -27,7 +27,7 @@ Object.defineProperty(window, 'matchMedia', {
 
 Object.defineProperty(Element.prototype, 'scrollIntoView', {
   configurable: true,
-  value: vi.fn(),
+  value: () => undefined,
 });
 
 afterEach(() => {
@@ -393,4 +393,85 @@ it('clears q without inventing a block for a document-level search result', asyn
 
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/document-level-result'));
   expect(appRouter.state.location.search).toEqual({});
+});
+
+it.each(['search result', 'backlink'] as const)('recenters and flashes the same block for each explicit %s navigation without resetting to the top', async (entryPoint) => {
+  const user = userEvent.setup();
+  const documentId = `repeated-${entryPoint.replace(' ', '-')}`;
+  const targetBlockId = 'repeated-target';
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  queryClient.setQueryData(['document', documentId], {
+    id: documentId,
+    workspaceId: 'workspace-1',
+    title: 'Architecture notes',
+    content: longDocument(targetBlockId),
+    revision: 1,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  });
+  queryClient.setQueryData(documentTreeQueryKey, []);
+  queryClient.setQueryData(backlinksQueryKey(documentId), [{
+    sourceDocumentId: documentId,
+    sourceTitle: 'Architecture backlink',
+    sourceBlockId: targetBlockId,
+    targetBlockId: 'long-block-0',
+  }]);
+  queryClient.setQueryData(documentSearchQueryKey('architecture', null), {
+    items: [{
+      documentId,
+      title: 'Architecture notes',
+      snippet: 'Architecture context',
+      sourceBlockId: targetBlockId,
+      matchedBy: 'body',
+      score: 8,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    }],
+    nextCursor: null,
+  });
+  const history = createMemoryHistory({ initialEntries: [`/documents/${documentId}`] });
+  const appRouter = createAppRouter({ history, sessionAuth: { hasSession: async () => true } });
+  const scrollTo = vi.spyOn(window, 'scrollTo');
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
+  const editor = await screen.findByRole('textbox', { name: 'Document editor' });
+  const target = editor.querySelector<HTMLElement>(`[data-blockid="${targetBlockId}"]`)!;
+  const scrollTarget = vi.spyOn(target, 'scrollIntoView');
+  scrollTarget.mockClear();
+
+  const openTarget = async () => {
+    if (entryPoint === 'search result') {
+      await user.click(screen.getByRole('button', { name: 'Search pages' }));
+      const search = await screen.findByRole('combobox', { name: '搜索页面' });
+      const queryReplaced = waitForQueryNavigation(appRouter);
+      await act(async () => {
+        fireEvent.change(search, { target: { value: 'architecture' } });
+      });
+      await queryReplaced;
+      const result = await screen.findByRole('option', { name: /Architecture notes/ });
+      expect(screen.getByRole('textbox', { name: 'Document editor' })).toBe(editor);
+      expect(editor.querySelector(`[data-blockid="${targetBlockId}"]`)).toBe(target);
+      expect(target).not.toHaveClass('block-target-flash');
+      scrollTo.mockClear();
+      await act(async () => { fireEvent.click(result); });
+    } else {
+      await user.click(screen.getByRole('tab', { name: 'Show backlinks' }));
+      scrollTo.mockClear();
+      const backlink = await screen.findByRole('button', { name: 'Architecture backlink' });
+      await act(async () => { fireEvent.click(backlink); });
+    }
+  };
+
+  await openTarget();
+  await waitFor(() => expect(target).toHaveClass('block-target-flash'));
+  expect(scrollTarget).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
+  expect.soft(scrollTo).not.toHaveBeenCalled();
+  fireEvent.animationEnd(target);
+  expect(target).not.toHaveClass('block-target-flash');
+
+  await openTarget();
+  await waitFor(() => expect(scrollTarget).toHaveBeenCalledTimes(2));
+  expect(scrollTarget).toHaveBeenLastCalledWith({ block: 'center' });
+  expect(target).toHaveClass('block-target-flash');
+  expect(screen.getByRole('textbox', { name: 'Document editor' })).toBe(editor);
+  expect(scrollTo).not.toHaveBeenCalled();
 });

@@ -6,7 +6,8 @@ import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { WorkspaceShell } from '../workspace/workspace-shell';
-import { useDocumentTree } from '../workspace/use-document-tree';
+import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
+import type { DocumentTreeItem } from '../workspace/document-tree';
 import { ConflictDialog } from './conflict-dialog';
 import { DraftStore, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
@@ -15,6 +16,7 @@ import type { DocumentTagsApi } from './use-document-tags';
 import {
   type DocumentApi,
   type DocumentSnapshot,
+  type MoveDocumentInput,
   useDocument,
   useDocumentApi,
 } from './use-document';
@@ -31,6 +33,7 @@ interface DocumentPageProps {
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
   targetBlockId?: string | undefined;
+  blockNavigationToken?: string | undefined;
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
@@ -47,6 +50,7 @@ interface LoadedDocumentPageProps {
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy: boolean;
   targetBlockId?: string | undefined;
+  blockNavigationToken?: string | undefined;
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
@@ -85,6 +89,7 @@ function LoadedDocumentPage({
   onCreatePage,
   createPageBusy,
   targetBlockId,
+  blockNavigationToken,
   searchQuery,
   onSearchQueryChange,
   searchApi,
@@ -122,11 +127,24 @@ function LoadedDocumentPage({
               ...(savedTitle === undefined ? {} : { title: savedTitle }),
             }
       ));
+      queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, (items) => (
+        items?.map((item) => item.id !== document.id
+          ? item
+          : { ...item, revision, ...(savedTitle === undefined ? {} : { title: savedTitle }) })
+      ));
     },
   }));
   const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
   const getSnapshot = useCallback(() => controller.state(), [controller]);
   const saveState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  const moveDocument = async (input: MoveDocumentInput) => {
+    if (input.documentId === document.id) {
+      return controller.mutateRevision((baseRevision) => api.moveDocument({ ...input, baseRevision }));
+    }
+    await controller.flush();
+    return api.moveDocument(input);
+  };
 
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
     try {
@@ -303,6 +321,7 @@ function LoadedDocumentPage({
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
           targetBlockId={targetBlockId}
+          blockNavigationToken={blockNavigationToken}
           onBlockTargetMissing={setMissingBlockTarget}
         />
         {!missingBlockTarget ? null : (
@@ -326,6 +345,7 @@ function LoadedDocumentPage({
         workspaceId={document.workspaceId}
         currentDocumentId={document.id}
         onOpenDocument={openDocument}
+        onMoveDocument={moveDocument}
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
         onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
@@ -371,6 +391,7 @@ export function DocumentPage({
   onCreatePage,
   createPageBusy = false,
   targetBlockId,
+  blockNavigationToken,
   searchQuery,
   onSearchQueryChange,
   searchApi,
@@ -423,6 +444,7 @@ export function DocumentPage({
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
       targetBlockId={targetBlockId}
+      blockNavigationToken={blockNavigationToken}
       searchQuery={searchQuery}
       onSearchQueryChange={onSearchQueryChange}
       searchApi={searchApi}

@@ -17,6 +17,7 @@ interface PageTreeProps {
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onMoveDocument?: DocumentApi['moveDocument'] | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
 }
@@ -26,13 +27,15 @@ function ConnectedPageTree({
   workspaceId,
   currentDocumentId,
   onOpenDocument,
+  onMoveDocument,
 }: {
   api: DocumentApi;
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onMoveDocument?: DocumentApi['moveDocument'] | undefined;
 }) {
-  const tree = useDocumentTree(api, workspaceId);
+  const tree = useDocumentTree(api, workspaceId, onMoveDocument);
   if (tree.isPending) {
     return <p className="page-tree-status" role="status">正在加载页面…</p>;
   }
@@ -59,6 +62,7 @@ export function PageTree({
   workspaceId,
   currentDocumentId,
   onOpenDocument,
+  onMoveDocument,
   onCreatePage,
   createPageBusy = false,
 }: PageTreeProps) {
@@ -101,6 +105,7 @@ export function PageTree({
               workspaceId={workspaceId}
               currentDocumentId={currentDocumentId}
               onOpenDocument={onOpenDocument}
+              onMoveDocument={onMoveDocument}
             />
           )}
       </div>

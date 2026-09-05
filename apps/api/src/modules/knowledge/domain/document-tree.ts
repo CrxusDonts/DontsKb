@@ -1,10 +1,27 @@
 import type { DocumentId } from '@dontskb/shared';
+import { generateNKeysBetween } from 'fractional-indexing';
 
 import type { DocumentSnapshot } from './document';
 
 export type DocumentTreeItem = Pick<DocumentSnapshot,
   'id' | 'workspaceId' | 'title' | 'parentId' | 'sortOrder' | 'revision' | 'status' | 'updatedAt'
 >;
+
+export function compareDocumentTreeOrder(left: DocumentTreeItem, right: DocumentTreeItem): number {
+  if (left.sortOrder !== right.sortOrder) {
+    return left.sortOrder < right.sortOrder ? -1 : 1;
+  }
+  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+}
+
+export function normalizeSiblingOrder<T extends DocumentTreeItem>(siblings: readonly T[]): T[] {
+  const ordered = [...siblings].sort(compareDocumentTreeOrder);
+  if (!ordered.some((item, index) => index > 0 && item.sortOrder === ordered[index - 1]!.sortOrder)) {
+    return ordered;
+  }
+  const keys = generateNKeysBetween(null, null, ordered.length);
+  return ordered.map((item, index) => ({ ...item, sortOrder: keys[index]! }));
+}
 
 export class DocumentTreeCycleError extends Error {
   constructor() {

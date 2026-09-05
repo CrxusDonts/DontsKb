@@ -181,3 +181,70 @@ Task 10 source/test/documentation changes were reviewed against the actual UI na
 Remaining Phase 2 verification is concrete: restore a healthy runtime, provision an explicitly disposable empty PostgreSQL database, apply migrations 0000–0005, run all 17 integration tests, bootstrap an isolated test owner, run smoke, and execute both browser specs. Any resulting application failure needs its own exact RED and minimal reviewed repair.
 
 Only the design's Phase 3 product work is deferred: complete image/attachment flows, document history and restore, and production operations with backup/restore verification. This checkpoint adds no other feature deferral.
+
+## Final review fix round
+
+Date: 2026-09-05. Review/fix base: `5871061db4d725494c8ae9cd0bbc344a350090f3`. Commit message: `fix: close phase 2 integration gaps`.
+
+This round addresses the six Important findings from the whole-branch review. It does not change the plan, controller progress, Phase 3 scope, or the already ledgered Minor findings. Resolve the immutable commit that introduces this final-fix report section, avoiding a self-referential hash in its own contents:
+
+```bash
+git log -1 --format=%H -G '^## Final review fix round$' -- docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md
+```
+
+### Corrections and meaningful RED/GREEN
+
+| Finding | Reproduced RED before implementation | Correction and GREEN evidence |
+| --- | --- | --- |
+| 1 — move/save revisions | Four real DocumentPage + SaveController + PageTree + keyboard-drag composition tests failed: editing after a move left the server title `Today`; pending rename did not flush before move; autosave left the old tree title; navigation completed while a move was pending. | `SaveController.mutateRevision` reserves a shared revision boundary, flushes first, waits through the move, applies its acknowledgement, and rebases newer persisted drafts. Move acknowledgements update the document cache without reverting a newer save; save acknowledgements update tree title/revision. Composition and controller tests: 44 passed, including draft-rebase races, storage retry at the new revision, and refusing a move after a failed pre-move flush. |
+| 2 — duplicate legacy sort keys | Legacy before/after/reparent cases threw `generateKeyBetween`'s `>=` error; simultaneous creates returned `['a0', 'a0']`. | Migration 0002 deterministically backfills duplicate sibling groups by binary key and UUID order. The service normalizes remaining legacy duplicates before allocation. Serialized creation allocates distinct ordered keys. Domain/service tests cover insertion positions, reparenting, concurrent creates, preservation of content, and stale saves after repair. The new PostgreSQL upgrade test is collected but NOT RUN. |
+| 3 — concurrent cycles | Simultaneous A → B and B → A moves both fulfilled. The new Drizzle boundary tests initially failed because the atomic port was absent. | `DocumentWritePort.mutateTree` keeps workspace locking, a fresh active-tree read, cycle validation, key allocation, CAS, and projection writes inside one Drizzle transaction. A workspace advisory transaction lock serializes tree mutations; ordinary document writes use the same lock. The in-memory port models serialized writes and rollback. The opposite-move regression now has one success, one cycle rejection, and both pages reachable from one root. Real Drizzle with a driver probe confirms lock → read → plan → CAS → projections → commit, and CAS failure → rollback. The two-pool PostgreSQL race tests remain NOT RUN. |
+| 4 — same-row indentation | Same-row projections returned null, and real PointerSensor drops emitted zero moves for indentation/outdent. | The tree calculates the final parent and next sibling before deciding no-op. Same-row indentation, reverse outdent, unchanged drops, and existing keyboard sorting pass; tree/projection files: 16 passed. |
+| 5 — repeated block navigation | Real Router tests for repeated identical search-result and backlink destinations centered only once instead of twice; Router also issued a top reset. | Explicit block navigation receives a new history-state token and disables Router scroll reset. A q-only history replacement retains that token and the editor instance. The editor observes the token, centers again, and restarts the flash, including same-frame repeats. The five focused Web files passed 76 tests. An isolated Chromium/CSS probe separately demonstrated why a layout read is needed to restart an already-running animation. |
+| 6 — PostgreSQL rollback assertions | A real Drizzle query failure wrapped SQLSTATE in `cause`; the old top-level matcher failed before the following assertions. | Both rollback integration tests use the tested `DrizzleQueryError.cause.code` and `cause.constraint` matcher. The tag association primary-key name comes from migration 0004: `document_tags_pkey`. A real Drizzle transaction with a stub PostgreSQL driver reached `begin → update → constraint-error → rollback → outside-read` and its restored-value assertion. Wrong code, wrong constraint, and unexpected success all fail the matcher. Four probe tests passed; actual PostgreSQL rollback remains NOT RUN. |
+
+The first focused TypeScript check also caught test-only return-type incompatibility and unsupported role-query options. Those were corrected without weakening the assertions; the subsequent full forced check passed.
+
+The legacy fallback intentionally advances the revisions of siblings whose stored sort keys it repairs. If an already-open editor holds one of those pre-repair revisions, its next save can receive a recoverable CAS conflict. This protects repaired ordering and content from stale whole-document writes. Migration 0002 repairs normal upgrades, and new concurrent creates cannot introduce the duplicates again. This bounded legacy-state residual is retained; it does not affect the ordinary current-page move/save regression now covered above.
+
+### Fresh final-fix verification
+
+After all production/test changes, the following fresh commands each exited 0:
+
+```text
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run check --force
+Tasks: 5 successful, 5 total; Cached: 0 cached, 5 total
+
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run test --force
+Tasks: 5 successful, 5 total; Cached: 0 cached, 5 total
+
+CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
+Tasks: 4 successful, 4 total; Cached: 0 cached, 4 total
+```
+
+| Final-fix package/check | Fresh result |
+| --- | --- |
+| Editor | 4 files / 30 passed |
+| API client | 1 file / 5 passed |
+| API non-integration | 18 passed files, 1 skipped file / 132 passed, 7 original environment-gated authentication tests skipped |
+| API production Node artifact | 1 passed, 0 failed; served liveness |
+| Web | 23 files / 164 passed |
+| Shared | No test files; configured `--passWithNoTests`, exit 0 |
+| Executed tests reported by runners | 332 passed, 7 skipped |
+| OpenAPI generation and drift | `corepack pnpm --filter @dontskb/api openapi:generate` and `git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/schema.d.ts`: exit 0; both files byte-identical to the review base |
+| Browser collection | `corepack pnpm --filter @dontskb/web exec playwright test --list`: 2 tests in 2 files |
+| E2E strict typecheck | Both specs pass separate `tsc --noEmit --strict` with the repository's strict flags and installed Node type root; Web's regular tsconfig still excludes E2E files |
+| PostgreSQL collection | `corepack pnpm --filter @dontskb/api exec vitest list --config vitest.integration.config.ts --experimental.preParse`: exit 0, 6 suites / 20 tests |
+| Patch hygiene | `git diff --check` passed; changes are limited to the six findings, their regression tests, and this report |
+
+The updated PostgreSQL collector adds `document-tree-migration.integration.test.ts` (1 upgrade test) and `drizzle-document-tree-concurrency.integration.test.ts` (2 tests: concurrent creates and opposite moves) to the previous 4 suites / 17 tests. Collection and TypeScript compilation are not PostgreSQL execution.
+
+Existing React `act(...)` warnings in the two direct-query Router tests, Dexie disposal notices in three draft tests, jsdom setup advisories, and the Vite chunk-size advisory remained visible. Final Web output: CSS 24.21 kB (gzip 4.65 kB), JS 1,278.04 kB (gzip 393.33 kB); API bundle: 876.2 kB. No thresholds were raised and no dependency manifest or lockfile was changed.
+
+### Runtime boundary after the fixes
+
+`DATABASE_URL` was absent in the final-fix environment. No PostgreSQL integration test, migration, database provisioning/reset, Docker lifecycle command, smoke run, or business browser E2E was executed in this round. The prior real-stack failures remain unresolved runtime evidence; this commit does not claim Phase 2 runtime acceptance.
+
+The isolated headless Chromium probe rendered one paragraph and loaded the project's actual `workspace.css`, with no React application, API, database, or Docker. Same-frame class remove/add reused the running animation (`250.7 ms → 260.2 ms`, same animation object); forcing layout between removal and addition produced a new animation (`260.9 ms → 0 ms`). Its first sandbox launch failed at the macOS MachPort rendezvous permission check; the ordinary escalated launch succeeded. This proves the CSS restart mechanism only. Actual Router navigation composition is covered by the in-process Router tests, and the full business flow still requires its real-stack run.
+
+Next runtime acceptance remains: apply migrations 0000–0005 to an explicitly disposable PostgreSQL database, run all **20** integration tests, bootstrap the isolated test owner, run smoke, and execute both unchanged business Playwright specs. Previously ledgered Minor items and Phase 3 features remain outside this fix round. No branch was merged or pushed, and no worktree was removed.

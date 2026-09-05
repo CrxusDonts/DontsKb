@@ -146,6 +146,71 @@ afterEach(async () => {
 });
 
 describe('SaveController', () => {
+  it('preserves the newest draft when editing races with a move acknowledgement rebase', async () => {
+    const api = new RecordingDocumentApi({ revision: 4 });
+    const drafts = new PausingRebaseDraftStore();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
+    const response = deferredResponse();
+    const moving = controller.mutateRevision(() => response.promise);
+    await vi.advanceTimersByTimeAsync(0);
+    await editAndPersist(controller, documentB);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(api.updates).toEqual([]);
+
+    response.resolve({ revision: 4 });
+    await drafts.rebaseStarted.promise;
+    await editAndPersist(controller, documentC);
+    drafts.resumeRebase.resolve();
+    await moving;
+
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentC, baseRevision: 4 });
+    await controller.flush();
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 4, content: documentC }]);
+    expect(controller.state()).toEqual({ status: 'saved', revision: 5 });
+    expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('keeps a draft whose move acknowledgement cannot be rebased and retries storage at the new revision', async () => {
+    const api = new RecordingDocumentApi({ revision: 4 });
+    const drafts = new MemoryDraftStore();
+    const rebase = vi.spyOn(drafts, 'rebase').mockRejectedValueOnce(new Error('storage unavailable'));
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
+    const response = deferredResponse();
+    const moving = controller.mutateRevision(() => response.promise);
+    await vi.advanceTimersByTimeAsync(0);
+    await editAndPersist(controller, documentB);
+    response.resolve({ revision: 4 });
+    await moving;
+
+    expect(controller.state()).toEqual({ status: 'storage-error', revision: 4 });
+    expect(controller.hasUnprotectedChanges()).toBe(true);
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentB, baseRevision: 3 });
+    await controller.flush();
+    expect(api.updates).toEqual([]);
+
+    rebase.mockRestore();
+    await controller.retryDraftStorage();
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentB, baseRevision: 4 });
+    await controller.flush();
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 4, content: documentB }]);
+  });
+
+  it('does not move after a failed pre-move flush and preserves the draft', async () => {
+    const drafts = new MemoryDraftStore();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api: new OfflineDocumentApi(), drafts });
+    await editAndPersist(controller, documentA);
+    let moved = false;
+
+    await expect(controller.mutateRevision(async () => {
+      moved = true;
+      return { revision: 4 };
+    })).rejects.toThrow('Save the current document before moving it.');
+
+    expect(moved).toBe(false);
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentA, baseRevision: 3 });
+    expect(controller.state()).toEqual({ status: 'offline', revision: 3 });
+  });
+
   it('does not start the idle timer until the draft write is durable', async () => {
     const api = new RecordingDocumentApi({ revision: 3 });
     const storedDrafts = new MemoryDraftStore();

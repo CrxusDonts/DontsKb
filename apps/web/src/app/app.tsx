@@ -5,6 +5,7 @@ import {
   createRouter,
   redirect,
   type RouterHistory,
+  useLocation,
   useNavigate,
 } from '@tanstack/react-router';
 import { createEmptyDocument } from '@dontskb/editor';
@@ -28,6 +29,7 @@ interface DocumentWorkspaceProps {
   onCreatePage?: (parentId: string | null) => void;
   createPageBusy?: boolean;
   targetBlockId?: string | undefined;
+  blockNavigationToken?: string | undefined;
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
@@ -41,6 +43,7 @@ export function DocumentWorkspace({
   onCreatePage,
   createPageBusy,
   targetBlockId,
+  blockNavigationToken,
   searchQuery,
   onSearchQueryChange,
   searchApi,
@@ -54,6 +57,7 @@ export function DocumentWorkspace({
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
       targetBlockId={targetBlockId}
+      blockNavigationToken={blockNavigationToken}
       searchQuery={searchQuery}
       onSearchQueryChange={onSearchQueryChange}
       searchApi={searchApi}
@@ -165,6 +169,8 @@ function WorkspaceRoute() {
         to: '/documents/$documentId',
         params: { documentId },
         search: blockId === undefined ? {} : { block: blockId },
+        state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
+        resetScroll: blockId === undefined,
       })}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
@@ -191,6 +197,7 @@ const documentRoute = createRoute({
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
   const { block, q } = documentRoute.useSearch();
+  const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
   const { api, creating, createPage } = useCreatePage();
   const navigate = useNavigate();
 
@@ -199,6 +206,7 @@ function DocumentRoute() {
       documentId={documentId}
       api={api}
       targetBlockId={block}
+      blockNavigationToken={blockNavigationToken}
       searchQuery={q}
       onSearchQueryChange={(query) => {
         void navigate({
@@ -209,6 +217,7 @@ function DocumentRoute() {
             ...(query === undefined ? {} : { q: query }),
           },
           replace: true,
+          state: (state) => state,
           resetScroll: false,
         });
       }}
@@ -217,6 +226,8 @@ function DocumentRoute() {
           to: '/documents/$documentId',
           params: { documentId: nextDocumentId },
           search: blockId === undefined ? {} : { block: blockId },
+          state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
+          resetScroll: blockId === undefined,
         });
       }}
       onCreatePage={(parentId) => void createPage(parentId)}
@@ -261,6 +272,10 @@ export function createAppRouter({
 export const router = createAppRouter();
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    blockNavigationToken?: string | undefined;
+  }
+
   interface Register {
     router: typeof router;
   }
