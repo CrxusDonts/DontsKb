@@ -36,3 +36,23 @@ Status: in progress. Branch `codex/phase-3-assets-and-operations`, based on veri
 The first real authenticated multipart upload against the built API, PostgreSQL and temporary file directory returned201. Download returned200 with identical bytes and SHA-256, canonical attachment JSON was saved and read back, and an unauthenticated download returned401. The same probe exposed incorrect UTF-8 multipart filename decoding (`实栈附件.txt` persisted as mojibake); the Task1 implementer is correcting this HTTP-adapter issue with a Chinese-filename regression before completion.
 
 Task1 implementation was committed as `658b8b45`, including the filename correction. A rebuilt-API retest passed the exact Chinese filename assertion plus the upload/download/hash/reference/auth checks. The implementer's verification passed API167 tests plus production-artifact smoke, PostgreSQL22 integration tests, editor40 tests, API-client5 tests and the relevant typechecks. The7 database-gated auth tests were skipped in that package run; earlier native auth acceptance and these authenticated runtime probes remain separate evidence. Task-scoped independent review is pending; frontend upload UI and version/backup tasks are not complete.
+
+Task1 review and fix round1 are now complete at `41fc089a`: both asset renderers preserve `data-blockid`, and multipart normalization handles the additional real failing filename `好.txt`. Focused renderer2/controller12 regressions and typechecks passed; scoped independent re-review approved both corrections. The rebuilt API passed the exact `好.txt` filename, bytes/hash, reference-save and anonymous-denial probe. Task2 frontend upload implementation is in progress.
+
+## Database and asset restore preflight
+
+An actual custom-format dump of the disposable native database and a copy of its immutable asset directory were restored into a fresh database and directory. Source and destination counts and deterministic row digests matched for documents(10), document-links(1), document-tags(2), tags(2), search(10), assets(4), and document-asset-references(3). Every restored asset file matched its database SHA-256 and byte size (4/4).
+
+This is a controlled toolchain/data-shape preflight, not completion of the production backup workflow: API maintenance coordination, the manifest/validation scripts, version-history coverage and Docker deployment still belong to the remaining Phase3 work.
+
+## Editor release gates after this phase
+
+Phase3 acceptance must not be confused with the complete Notion-quality release gate. A source inventory at `41fc089a` confirms these specific follow-ups, beyond the assets/history/operations tasks already underway:
+
+- `create-editor-extensions.ts` and schema tests still intentionally omit callout and highlight; the code block has no language/copy UI. Add these with canonical schema, projections and exchange fixtures.
+- `selection-toolbar.tsx` uses a browser prompt for links. Replace it with a keyboard-accessible contextual link interaction and verify selection/focus restoration and dismissal.
+- `block-controls.tsx` currently exposes conversion, duplicate, delete and a single add-after action. Complete the approved insert-before/after, copy-block-link and keyboard block operations; verify contiguous multi-block selection and nested drag/undo in an actual browser rather than assuming the drag-handle dependency proves them.
+- The editor package has schema validation and stable-ID tests but no Markdown exchange/conversion or explicit content-version migration module. Add the migration/export escape hatch before declaring the content model portable.
+- Existing tests cover slash/internal-link composition guards, not physical Chinese IME behavior. Rich HTML/Markdown/list paste fixtures, genuine Chrome/Safari input/undo, and a calibrated 500-block input/selection/scroll budget remain release acceptance work.
+
+This inventory is a bounded release checklist, not a second review of completed Phase2 or an instruction to widen the in-flight Task2 implementation.
