@@ -20,6 +20,7 @@ describe('asset block nodes', () => {
       dom: ['img', {
         src: `/api/v1/assets/${assetId}/content`,
         alt: 'System diagram',
+        'data-blockid': 'image-block',
         'data-asset-id': assetId,
         'data-filename': 'diagram.png',
       }],
@@ -35,6 +36,7 @@ describe('asset block nodes', () => {
       },
       dom: ['a', {
         href: `/api/v1/assets/${assetId}/content`,
+        'data-blockid': 'attachment-block',
         'data-asset-id': assetId,
         download: 'architecture.pdf',
       }, 'architecture.pdf'],

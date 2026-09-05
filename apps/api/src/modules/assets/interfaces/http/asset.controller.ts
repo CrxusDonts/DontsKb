@@ -32,7 +32,6 @@ function toHttpAsset(asset: AssetMetadata): AssetResponseDto {
 
 export function normalizeMultipartFilename(filename: string): string {
   if ([...filename].some((character) => character.codePointAt(0)! > 0xff)) return filename;
-  if (!/[\u0080-\u009fÃÂâ]/.test(filename)) return filename;
 
   try {
     const bytes = Uint8Array.from(filename, (character) => character.charCodeAt(0));

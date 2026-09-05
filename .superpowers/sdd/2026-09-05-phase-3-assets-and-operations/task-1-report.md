@@ -5,7 +5,7 @@
 - Added the pure TypeScript asset model, upload policy, stable errors, repository port and binary storage port.
 - Added `AssetService` with a server-generated asset id and independent storage key, 20 MiB service-side enforcement, allowed MIME/signature validation, SHA-256 hashing, binary-first persistence and workspace-scoped metadata/content reads.
 - Added bounded multipart upload (`file` only, one file, 20 MiB), authenticated metadata/content endpoints, RFC 9457 asset errors, `nosniff`, and attachment disposition for non-images.
-- Normalized UTF-8 multipart filenames at the HTTP adapter boundary only when Busboy's Latin-1 decoding produces a reversible mojibake candidate; already decoded Unicode and genuine Latin-1 names remain unchanged.
+- Normalized UTF-8 multipart filenames at the HTTP adapter boundary by strictly decoding Busboy's Latin-1 byte view when valid; already decoded Unicode and invalid-UTF-8 Latin-1 names remain unchanged.
 - Added local filesystem storage rooted at `ASSET_STORAGE_PATH` (default `./data/assets`) with UUID-only keys and non-overwriting writes.
 - Added Drizzle asset persistence, `assets` and `document_asset_references` schema, migration `0006_assets.sql`, journal entry and generated full snapshot metadata.
 - Added canonical Tiptap `assetImage` and `attachment` block atoms with validated metadata-only attributes; `blob:` preview URLs and upload state are rejected as unknown canonical attributes.
@@ -50,3 +50,24 @@
 - Markdown conversion remains intentionally out of scope because no conversion library exists. Attachment filenames are nevertheless included in shared plain-text/search projections.
 - Filesystem and PostgreSQL cannot share one transaction: a database failure after a successful binary write can leave an unreferenced recoverable file. No physical deletion/garbage collector was added, consistent with the release policy.
 - Signature checks cover the approved formats but are not antivirus scanning, consistent with the implementation decision. Shared API/Vite processes were not restarted.
+
+## Scoped fix round 1 (base `59508833`)
+
+### Implemented
+
+- Preserved validated `blockId` values as explicit `data-blockid` attributes in both `AssetImage` and `Attachment` renderer output so block navigation can locate projected asset search results. No raw node-attribute merging was introduced.
+- Replaced the incomplete mojibake-character gate with a general strict UTF-8 decode of Multer/Busboy's Latin-1 byte view. ASCII remains identical, already-decoded Unicode is preserved, and invalid UTF-8 falls back to the original Latin-1 filename.
+- Added real renderer assertions for both asset block IDs and controller coverage for the exact `好.txt` filename through both the normalization helper and a real multipart upload, alongside existing `实栈附件.png`, already-decoded Unicode and Latin-1 cases.
+
+### RED evidence
+
+- `pnpm --filter @dontskb/editor exec vitest run src/tiptap/asset-block.test.ts` — 2/2 failed because both rendered nodes omitted their expected `data-blockid`.
+- `pnpm --filter @dontskb/api exec vitest run src/modules/assets/interfaces/http/asset.controller.e2e.test.ts` — 2 failed, 10 passed: both the helper and real multipart upload returned `å¥½.txt` instead of `好.txt`.
+
+### GREEN and verification
+
+- `pnpm --filter @dontskb/editor exec vitest run src/tiptap/asset-block.test.ts` — 2/2 passed.
+- `pnpm --filter @dontskb/api exec vitest run src/modules/assets/interfaces/http/asset.controller.e2e.test.ts` — 12/12 passed.
+- `pnpm --filter @dontskb/editor check` and `pnpm --filter @dontskb/api check` — passed.
+- `pnpm --filter @dontskb/api build` — TypeScript build and the single requested API server bundle passed (`dist/server.mjs`, 902.9 KiB).
+- Per scoped-fix instruction, no database or broader package suite was rerun, and shared API/Vite processes were not restarted.

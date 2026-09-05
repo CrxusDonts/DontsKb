@@ -37,10 +37,11 @@ export const AssetImage = Node.create({
   },
 
   renderHTML({ node }) {
-    const { assetId, filename, alt } = parseAssetBlockAttributes(node.attrs);
+    const { blockId, assetId, filename, alt } = parseAssetBlockAttributes(node.attrs);
     return ['img', {
       src: `/api/v1/assets/${assetId}/content`,
       alt: alt ?? filename,
+      'data-blockid': blockId,
       'data-asset-id': assetId,
       'data-filename': filename,
     }];
@@ -59,11 +60,12 @@ export const Attachment = Node.create({
   },
 
   renderHTML({ node }) {
-    const { assetId, filename } = parseAssetBlockAttributes(node.attrs);
+    const { blockId, assetId, filename } = parseAssetBlockAttributes(node.attrs);
     return [
       'a',
       {
         href: `/api/v1/assets/${assetId}/content`,
+        'data-blockid': blockId,
         'data-asset-id': assetId,
         download: filename,
       },

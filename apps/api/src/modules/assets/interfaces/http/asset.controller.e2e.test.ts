@@ -76,8 +76,21 @@ describe('AssetController', () => {
     ['已经解码.png', '已经解码.png'],
     ['café.txt', 'café.txt'],
     ['cafÃ©.txt', 'café.txt'],
+    ['å¥½.txt', '好.txt'],
   ])('normalizes a multipart filename only when Latin-1 carries UTF-8 bytes: %s', (received, expected) => {
     expect(normalizeMultipartFilename(received)).toBe(expected);
+  });
+
+  it('restores a browser UTF-8 filename without mojibake marker characters', async () => {
+    const upload = await request(app.getHttpServer())
+      .post('/api/v1/assets')
+      .attach('file', Buffer.from('plain notes'), {
+        filename: '好.txt',
+        contentType: 'text/plain',
+      });
+
+    expect(upload.status).toBe(201);
+    expect(upload.body.filename).toBe('好.txt');
   });
 
   it('uploads metadata and downloads authenticated binary content without exposing storage keys', async () => {
