@@ -126,4 +126,4 @@ JWT 包含 `sub`（用户 UUID）、`sid`（登录会话 UUID）、`jti`、`iat`
 - [OWASP REST JWT 校验和撤销说明](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)
 - [OWASP 浏览器存储风险](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage)
 
-高层方案已获确认；本书面细化方案待用户审阅。运行时代码尚未切换为 JWT。
+高层方案与本书面细化方案均已获用户确认；用户明确授权开发完成后合并到本地 main。实施与验证进度记录在配套计划和检查点报告中。

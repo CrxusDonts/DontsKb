@@ -8,7 +8,17 @@
     "check": "turbo run check",
     "test": "turbo run test",
     "dev": "turbo run dev --parallel",
-    "test:e2e": "pnpm --filter @dontskb/web test:e2e"
+    "test:unit": "turbo run test",
+    "test:integration": "node scripts/test-database.mjs integration",
+    "test:auth": "node scripts/test-database.mjs auth",
+    "test:backup": "node --test tests/operations/backup.test.mjs",
+    "test:restore": "node scripts/restore-smoke.mjs",
+    "test:tooling": "node --test tests/tooling/*.test.mjs",
+    "test:artifact": "pnpm --filter @dontskb/api test:artifact",
+    "test:e2e": "pnpm --filter @dontskb/web test:e2e",
+    "test:e2e:chromium": "E2E_BROWSER=chromium pnpm --filter @dontskb/web test:e2e",
+    "test:e2e:webkit": "E2E_BROWSER=webkit pnpm --filter @dontskb/web test:e2e",
+    "verify": "corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact && corepack pnpm test:backup && corepack pnpm test:tooling"
   },
   "devDependencies": {
     "turbo": "2.10.12",

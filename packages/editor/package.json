@@ -11,8 +11,8 @@
   },
   "scripts": {
     "build": "tsc --build",
-    "check": "tsc --noEmit",
-    "test": "vitest run src"
+    "check": "tsc --noEmit && tsc --project tsconfig.test.json",
+    "test": "vitest run tests/unit"
   },
   "dependencies": {
     "@tiptap/core": "3.31.3",

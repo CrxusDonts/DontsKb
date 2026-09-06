@@ -1,0 +1,36 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { LocalAssetStorage } from '../../../../../src/modules/assets/infrastructure/local-asset-storage';
+
+describe('LocalAssetStorage', () => {
+  const temporaryDirectories: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  });
+
+  it('persists and reads exact binary bytes beneath the configured root', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dontskb-assets-'));
+    temporaryDirectories.push(directory);
+    const storage = new LocalAssetStorage(directory);
+    const key = '00000000-0000-4000-8000-000000000011';
+    const bytes = Uint8Array.from([0, 1, 2, 254, 255]);
+
+    await storage.put(key, bytes);
+
+    await expect(storage.read(key)).resolves.toEqual(bytes);
+    await expect(readFile(join(directory, key))).resolves.toEqual(Buffer.from(bytes));
+  });
+
+  it('rejects keys that could escape the configured root', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dontskb-assets-'));
+    temporaryDirectories.push(directory);
+    const storage = new LocalAssetStorage(directory);
+
+    await expect(storage.put('../../../../../src/modules/assets/outside', Uint8Array.of(1))).rejects.toThrow(/storage key/i);
+  });
+});

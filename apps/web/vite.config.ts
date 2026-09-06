@@ -13,8 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
+    include: ['tests/unit/**/*.test.{ts,tsx}'],
     globals: true,
-    setupFiles: './src/test/setup.ts',
+    setupFiles: './tests/support/setup.ts',
   },
 });

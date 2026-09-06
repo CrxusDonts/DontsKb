@@ -1,37 +1,41 @@
 # Production operations
 
-This guide covers the self-hosted HTTPS Compose topology and the matching native and containerized backup/restore commands. The backup is one coordinated PostgreSQL-and-files snapshot; it is not a workspace export format.
+This guide covers the shared HTTP Compose topology for test and production and the matching native and containerized backup/restore commands. The backup is one coordinated PostgreSQL-and-files snapshot; it is not a workspace export format.
 
-## Production HTTPS deployment
+## One HTTP deployment for test and production
 
 Requirements:
 
 - Docker Engine with Compose
-- A DNS name pointing to the host
-- inbound TCP 80/443 and UDP 443 for Caddy
+- Your own Cloudflare public entry (DNS/proxy or Tunnel, configured outside this project)
+- one HTTP origin port reachable by that entry
 - a host directory for backups
-- enough free space for PostgreSQL, immutable assets, Caddy state, and backups
+- enough free space for PostgreSQL, immutable assets, and backups
 
-Copy `.env.production.example` to an untracked `.env.production`, replace every placeholder, and restrict the file to its owner. `APP_ORIGIN` must be the public HTTPS origin for `SITE_ADDRESS`. URL-encode special characters in `POSTGRES_PASSWORD` when placing the same password in `DATABASE_URL`.
+Copy `.env.production.example` to an untracked `.env.production`, replace every placeholder, and restrict the file to its owner. `APP_ORIGIN` is the browser-facing origin (for example `https://kb.example.com`), not the internal HTTP address. URL-encode special characters in `POSTGRES_PASSWORD` when placing the same password in `DATABASE_URL`. Changing PostgreSQL user/database/password requires updating `DATABASE_URL` too. Auth secret, database password/URL and public origin are required; missing or empty values fail before startup. PostgreSQL initialization credentials do not change users/passwords in an existing volume.
 
 ```bash
 cp .env.production.example .env.production
 chmod 600 .env.production
-docker compose --env-file .env.production -f compose.production.yaml config --quiet
-docker compose --env-file .env.production -f compose.production.yaml up -d --build
-docker compose --env-file .env.production -f compose.production.yaml ps
+docker compose --env-file .env.production -f compose.yaml config --quiet
+docker compose --env-file .env.production -f compose.yaml up -d --build
+docker compose --env-file .env.production -f compose.yaml ps
 ```
 
-The production file publishes only Caddy on 80/443. PostgreSQL has no host port. PostgreSQL and the on-demand operations container share an internal-only network; API bridges that network to the edge network. PostgreSQL data, uploaded assets, and Caddy certificates/configuration use separate persistent volumes. The API runs with `NODE_ENV=production`, so authentication cookies remain Secure. Caddy obtains and renews HTTPS certificates for the configured site address.
+`compose.yaml` publishes only Caddy's HTTP entry. The default binds `127.0.0.1:8080`; the production template chooses `0.0.0.0:80`. Choose the binding appropriate to your proxy/Tunnel and firewall. PostgreSQL has no host port; API and Web are also internal. PostgreSQL and operations share an internal network; API bridges it to the edge network. PostgreSQL and assets use independent persistent volumes. Both environments run the same images with `NODE_ENV=production`; the project does not acquire certificates, redirect to HTTPS, or expose port 443.
+
+Cloudflare terminates public HTTPS. An HTTP connection from Cloudflare to a publicly reachable origin is not encrypted: secure that leg with your existing tunnel/private transport or another trusted ingress arrangement. Do not expose an unprotected origin or assume public HTTPS encrypts the origin leg. This repository does not configure your Cloudflare account. See [Cloudflare's origin transport explanation](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/flexible/).
 
 Bootstrap the single owner only after the first successful migration and API startup. The command prompts for the password without echoing it:
 
 ```bash
-docker compose --env-file .env.production -f compose.production.yaml run --rm migrate \
+docker compose --env-file .env.production -f compose.yaml run --rm migrate \
   corepack pnpm --filter @dontskb/api user:bootstrap --email owner@example.com
 ```
 
-The default `compose.yaml` is deliberately different: it is a local HTTP stack and runs the built API with `NODE_ENV=development` so WebKit can retain the non-Secure local session cookie. `compose.production.yaml` never inherits that setting.
+For a separate test stack, copy `.env.test.example` to `.env.test` and use the same commands with `--env-file .env.test`. Set an unused port and matching `APP_ORIGIN`. Distinct `COMPOSE_PROJECT_NAME` values isolate containers, networks and data volumes. Never reuse the production project name for a disposable test. The legacy default project `dontskb` and production project `dontskb-production` retain their existing database/asset volume names; no volume deletion is required. Old Caddy certificate volumes may remain unused and are not automatically removed.
+
+For native hot-reload development only, add `-f compose.dev.yaml` and start `postgres`; it publishes `127.0.0.1:54329`. Do not use that overlay to expose production PostgreSQL.
 
 ## Backup format
 
@@ -51,10 +55,10 @@ Create the host backup directory configured by `BACKUP_DIRECTORY` before the fir
 
 ```bash
 backup_name=dontskb-2026-09-05T011000Z
-docker compose --env-file .env.production -f compose.production.yaml stop api
-docker compose --env-file .env.production -f compose.production.yaml --profile operations run --rm operations \
+docker compose --env-file .env.production -f compose.yaml stop api
+docker compose --env-file .env.production -f compose.yaml --profile operations run --rm operations \
   node scripts/backup.mjs --output "/backups/$backup_name"
-docker compose --env-file .env.production -f compose.production.yaml start api
+docker compose --env-file .env.production -f compose.yaml start api
 ```
 
 If backup fails, keep the failed diagnostic, restart API explicitly, and investigate before opening another maintenance window. Connection credentials are passed to PostgreSQL tools through their process environment; scripts do not print the connection URL or place its password in child-process arguments.
@@ -80,15 +84,15 @@ For a Compose disaster-recovery rehearsal, use a new project name so it receives
 
 ```bash
 recovery_project=dontskb-recovery-20260905
-docker compose --env-file .env.production -p "$recovery_project" -f compose.production.yaml up -d postgres
-docker compose --env-file .env.production -p "$recovery_project" -f compose.production.yaml --profile operations run --rm operations \
+docker compose --env-file .env.production -p "$recovery_project" -f compose.yaml up -d postgres
+docker compose --env-file .env.production -p "$recovery_project" -f compose.yaml --profile operations run --rm operations \
   node scripts/restore.mjs --input /backups/dontskb-2026-09-05T011000Z
 ```
 
-Only after restore succeeds should you start migrations/API/Web/Caddy for that recovery project. The restored migration ledger makes already-applied migrations no-ops; any newer application migrations can then run normally.
+Only after restore succeeds should you start migrations/API/Web/Caddy for that recovery project. Choose a free `HTTP_PORT` and matching browser-facing `APP_ORIGIN` before starting Caddy, so the recovery stack does not collide with production. The restored migration ledger makes already-applied migrations no-ops; any newer application migrations can then run normally.
 
 ```bash
-docker compose --env-file .env.production -p "$recovery_project" -f compose.production.yaml up -d migrate api web caddy
+docker compose --env-file .env.production -p "$recovery_project" -f compose.yaml up -d migrate api web caddy
 ```
 
 For a native restore, create a new empty database and leave the asset target absent or empty. Do not point this command at the active database or asset directory.

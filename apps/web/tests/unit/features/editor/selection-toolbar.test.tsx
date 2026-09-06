@@ -1,0 +1,88 @@
+import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
+import { Editor, EditorContent } from '@tiptap/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { SelectionToolbar } from '../../../../src/features/editor/selection-toolbar';
+
+let editor: Editor | undefined;
+
+function renderToolbar(content: EditorDocument) {
+  editor = new Editor({ extensions: createEditorExtensions(), content });
+  render(
+    <div>
+      <button type="button">侧栏操作</button>
+      <EditorContent editor={editor} />
+      <SelectionToolbar editor={editor} isComposing={() => false} />
+    </div>,
+  );
+  return editor;
+}
+
+afterEach(() => {
+  editor?.destroy();
+  editor = undefined;
+});
+
+describe('SelectionToolbar', () => {
+  it('does not show text formatting for a selected image node', async () => {
+    const currentEditor = renderToolbar({
+      type: 'doc',
+      content: [{
+        type: 'assetImage',
+        attrs: {
+          blockId: 'image-block',
+          assetId: '11111111-1111-4111-8111-111111111111',
+          filename: 'diagram.png',
+          mimeType: 'image/png',
+          size: 8,
+          alt: '',
+        },
+      }],
+    });
+
+    currentEditor.commands.focus();
+    currentEditor.commands.setNodeSelection(0);
+
+    await waitFor(() => expect(screen.queryByLabelText('Text formatting')).not.toBeInTheDocument());
+  });
+
+  it('does not show a stale text toolbar while focus remains in the sidebar', async () => {
+    const currentEditor = renderToolbar({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'paragraph-block' },
+        content: [{ type: 'text', text: 'Selected text' }],
+      }],
+    });
+    screen.getByRole('button', { name: '侧栏操作' }).focus();
+
+    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
+
+    await waitFor(() => expect(screen.queryByLabelText('Text formatting')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '侧栏操作' })).toHaveFocus();
+  });
+
+  it('keeps a valid text selection and editor focus when applying bold', async () => {
+    const currentEditor = renderToolbar({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'paragraph-block' },
+        content: [{ type: 'text', text: 'Selected text' }],
+      }],
+    });
+    currentEditor.commands.focus();
+    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
+    await waitFor(() => expect(screen.getByLabelText('Text formatting')).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bold' }));
+
+    expect(currentEditor.isFocused).toBe(true);
+    expect(currentEditor.state.selection.from).toBe(1);
+    expect(currentEditor.state.selection.to).toBe(9);
+    expect(currentEditor.getHTML()).toContain('<strong>Selected</strong>');
+  });
+});

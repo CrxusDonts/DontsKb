@@ -4,16 +4,18 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: dontskb
-      POSTGRES_PASSWORD: dontskb
-      POSTGRES_DB: dontskb
+      POSTGRES_USER: ${POSTGRES_USER:-dontskb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-dontskb}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dontskb -d dontskb"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 2s
       timeout: 2s
       retries: 20
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks: [backend]
 
   migrate:
     build:
@@ -22,24 +24,23 @@ services:
       target: migrate
     command: ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
     environment:
-      DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
+    networks: [backend]
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
-      # This stack is explicitly local HTTP. Development mode keeps auth cookies
-      # usable without weakening the HTTPS/Secure defaults in production.
-      NODE_ENV: development
+      NODE_ENV: production
       PORT: "3000"
-      DATABASE_URL: postgres://dontskb:dontskb@postgres:5432/dontskb
-      APP_ORIGIN: http://localhost:8080
-      BETTER_AUTH_SECRET: dontskb-local-compose-only-2026-change-before-any-shared-use-9ac7f4ed
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       ASSET_STORAGE_PATH: /data/assets/files
     depends_on:
       postgres:
@@ -53,24 +54,66 @@ services:
       retries: 30
     volumes:
       - asset-data:/data/assets
+    restart: unless-stopped
+    networks: [backend, edge]
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [edge]
 
   caddy:
     build:
       context: .
       dockerfile: ops/Dockerfile
     ports:
-      - "8080:8080"
+      - "${HTTP_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
       web:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [edge]
+
+  operations:
+    profiles: ["operations"]
+    build:
+      context: .
+      dockerfile: ops/backup.Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      ASSET_STORAGE_PATH: /data/assets/files
+      RESTORE_DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      RESTORE_ASSET_STORAGE_PATH: /data/assets/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    volumes:
+      - asset-data:/data/assets
+      - type: bind
+        source: ${BACKUP_DIRECTORY:-./backups}
+        target: /backups
+    networks: [backend]
 
 volumes:
   postgres-data:
   asset-data:
+
+networks:
+  backend:
+    internal: true
+  edge:

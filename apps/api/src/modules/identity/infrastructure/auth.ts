@@ -42,6 +42,8 @@ export function createAuth(
     appOrigin: process.env.APP_ORIGIN,
   });
   const secret = process.env.BETTER_AUTH_SECRET ?? (isProduction ? undefined : DEVELOPMENT_SECRET);
+  // Cookie security follows the browser-facing origin, including TLS termination at a proxy.
+  const useSecureCookies = new URL(appOrigin).protocol === 'https:';
 
   if (secret === undefined) {
     throw new Error('BETTER_AUTH_SECRET is required in production.');
@@ -68,11 +70,11 @@ export function createAuth(
       autoSignIn: false,
     },
     advanced: {
-      useSecureCookies: isProduction,
+      useSecureCookies,
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: 'lax',
-        secure: isProduction,
+        secure: useSecureCookies,
       },
       database: {
         generateId: 'uuid',

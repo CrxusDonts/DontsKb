@@ -1,0 +1,111 @@
+# 测试与运行环境
+
+测试与业务源码分开存放；本文件是当前操作入口。历史阶段计划/报告保留当时的文件路径与验证记录，不作为现行执行指令。
+
+## 测试目录
+
+```text
+apps/api/
+  src/                  业务源码与数据库迁移
+  tests/
+    unit/               领域、应用、适配器的快速测试，按模块镜像目录
+    http/               进程内 Nest HTTP 行为与 OpenAPI 契约，不是全栈 E2E
+    integration/        真实 PostgreSQL 与认证集成
+    artifact/           构建产物启动验证
+    support/            测试辅助代码
+apps/web/
+  src/
+  tests/unit/           组件、交互、状态与客户端逻辑
+  tests/e2e/            真实浏览器访问完整服务
+  tests/support/        浏览器模拟环境与公共准备
+packages/*/
+  src/
+  tests/unit/           包契约与实现行为
+  tests/fixtures/       仅测试使用的样本（按需建立）
+tests/tooling/          测试入口、浏览器选择、Compose 与目录边界
+tests/operations/       备份/恢复脚本验证
+scripts/                可执行的开发/运维工具，不混放测试文件
+```
+
+API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建只编译 `src/`。Web 同时检查业务和测试类型，但只打包应用入口。`packages/shared` 目前无测试，不为凑数量添加空测试。
+
+## 常用命令
+
+要求 Node.js >=22.22、Corepack、仓库固定的 pnpm 11.25.0。
+
+| 命令 | 范围与前提 |
+| --- | --- |
+| `corepack pnpm test` / `test:unit` | 快速包级测试，含进程内 HTTP；不需要数据库或 Docker |
+| `corepack pnpm check` | 业务与测试类型检查 |
+| `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
+| `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
+| `corepack pnpm test:artifact` | 构建并实际启动 Node API 产物，验证存活接口 |
+| `corepack pnpm test:backup` | 本机备份格式、校验和恢复安全边界；无需 Docker |
+| `corepack pnpm test:tooling` | 包含真实 Compose 配置解析；需要 Docker CLI/Compose，不需要引擎运行 |
+| `corepack pnpm test:restore` | 真实 dump/restore；需要两个专用数据库、PG 工具及全部 `SMOKE_*` 环境变量 |
+| `corepack pnpm test:e2e:chromium` / `test:e2e:webkit` | 已运行的完整服务、隔离测试账号和对应 Playwright 浏览器 |
+| `corepack pnpm verify` | 快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
+
+日常可以只运行一个文件：
+
+```bash
+corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/editor/document-editor.test.tsx
+```
+
+阶段验收应绕过 Turbo 缓存，再分别执行外部服务测试；缓存命中不是本次实际重跑：
+
+```bash
+corepack pnpm exec turbo run test check build --force
+corepack pnpm test:artifact
+corepack pnpm test:backup
+corepack pnpm test:tooling
+```
+
+## 数据库和浏览器隔离
+
+先创建专用测试库，再迁移。以下命令不会创建或删除数据库：
+
+```bash
+DATABASE_URL="${TEST_DATABASE_URL:?请设置专用测试库}" corepack pnpm --filter @dontskb/api db:migrate
+corepack pnpm test:integration
+```
+
+认证测试也使用专用、已迁移的库，建议与集成测试分开。根入口只接受 `TEST_DATABASE_URL`，不会回退到可能指向生产的 `DATABASE_URL`。不要绕过根入口把日常开发/生产库交给测试。
+
+浏览器测试通过界面创建数据；重跑应使用新的隔离 Compose 项目与账号。Playwright 不会替你启动服务器。先安装所需浏览器，设置 `E2E_BASE_URL`、`E2E_EMAIL`、`E2E_PASSWORD` 后执行；`E2E_BROWSER=all` 可运行两个引擎。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。这些引擎测试不替代真实中文输入法与写作体验验收。
+
+真实备份恢复及仅含枚举的空库保护测试见[运维说明](operations.md)。后者使用**尚未迁移的空库**，明确设置 `BACKUP_TEST_DATABASE_URL` 后运行 `node --test tests/operations/backup-postgres.test.mjs`，不会自动删除该库。
+
+## 同一套 HTTP Docker
+
+```bash
+# 本地整套运行，显式使用仅限本机的测试模板，入口 http://localhost:8080
+docker compose --env-file .env.test.example up -d --build
+
+# 测试环境：先复制模板并修改端口、项目名和凭据
+cp .env.test.example .env.test
+docker compose --env-file .env.test config --quiet
+docker compose --env-file .env.test up -d --build
+
+# 生产环境：替换所有占位值，公开 HTTPS 由 Cloudflare 提供
+cp .env.production.example .env.production
+chmod 600 .env.production
+docker compose --env-file .env.production config --quiet
+docker compose --env-file .env.production up -d --build
+```
+
+两个环境共用构建文件、服务拓扑和生产运行模式；通过环境变量区分公开地址、HTTP 监听地址/端口、数据库凭据、认证密钥、备份目录和 Compose 项目名。独立项目名隔离 PostgreSQL 与附件卷。默认凭据仅限本机测试，不能直接用于共享/生产环境。Cloudflare 到源站的 HTTP 链路不是自动加密的，接入方式和防火墙由部署侧负责。
+
+本机热更新只启动数据库：`docker compose --env-file .env.test.example -f compose.yaml -f compose.dev.yaml up -d postgres`，数据库端口仅绑定 `127.0.0.1:54329`。完整栈不暴露数据库/API/Web 宿主机端口。模板使用 `dontskb-test` 项目；如需继续使用原 `dontskb` 项目的数据卷，明确添加 `-p dontskb`，不要误把新项目的空库当成数据丢失。缺少认证密钥、数据库密码/连接或公开源时，统一配置会拒绝启动，不再隐式使用本地默认密钥。
+
+不自动重启 Docker Desktop，不删除已有容器、数据卷、附件或测试数据库。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
+
+## 本次清理原则
+
+- 测试、辅助工具、内容版本样本全部移出业务源码；HTTP 模拟测试不再命名为全栈 E2E。
+- Compose 附件卷断言合并到统一环境配置测试；备份格式测试不再依赖 Docker CLI。
+- 删除只匹配 SQL 字符串的中间态测试；迁移回填测试改为执行真实迁移中的回填语句并验证结果，不再复制一份 SQL 自测。
+- 删除 API client 仅检查函数存在的重复断言，保留通过包名调用客户端并检查实际请求/响应的测试。
+- 保留版本 1 历史数据、未来版本保护、事务并发、恢复检查点和编辑草稿等有效回归。修正恢复检查点用例中落后的内容版本样本，不削弱去重断言。
+
+认证切换到 JWT 是已确定的后续变更；本批测试/环境整理本身不表示 JWT 已上线。该切换须覆盖续期、持久登录、注销、附件鉴权及跨客户端协议。

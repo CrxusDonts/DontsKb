@@ -30,7 +30,7 @@ corepack pnpm install
 开发环境有意使用覆盖配置：只有这份 Compose 配置会将 PostgreSQL 暴露到宿主机的 `54329` 端口。
 
 ```bash
-docker compose -f compose.yaml -f compose.dev.yaml up -d postgres
+docker compose --env-file .env.test.example -f compose.yaml -f compose.dev.yaml up -d postgres
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --filter @dontskb/api db:migrate
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb APP_ORIGIN=http://localhost:5173 BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026 corepack pnpm dev
@@ -78,22 +78,22 @@ validation_db="dontskb-validation-$(date +%Y%m%d%H%M%S)"
 docker run -d --name "$validation_db" --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=dontskb -e POSTGRES_PASSWORD=dontskb -e POSTGRES_DB=dontskb -p 127.0.0.1:54330:5432 postgres:17-alpine
 docker exec "$validation_db" pg_isready -U dontskb -d dontskb
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --filter @dontskb/api db:migrate
-DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --filter @dontskb/api test:integration
+TEST_DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm test:integration
 ```
 
 等待 `pg_isready` 报告数据库已接受连接后，再执行迁移。该实例仅在内存中存储一次性测试数据，停止后数据即丢失，不会影响现有的 Compose 数据卷。
 
 ## 接近生产环境的本地部署
 
-默认部署仅通过 Caddy 在 `http://localhost:8080` 提供对外访问；PostgreSQL、迁移服务、API 和 Web 均位于 Compose 内部网络。Caddy 提供同源的 Web、`/api/*` 和 `/health/*` 入口，因此 Better Auth Cookie 和 API 请求使用与浏览器访问地址相同的源。Compose 会等待 PostgreSQL 健康检查通过且迁移成功后，再启动 API。本地 HTTP 部署明确使用开发环境的 Cookie 行为；独立的生产部署仍然仅支持 HTTPS，并使用带 Secure 属性的 Cookie。
+测试和生产共用 `compose.yaml`，均运行生产构建产物。默认仅通过 Caddy 在 `http://localhost:8080` 提供入口，PostgreSQL、API 和 Web 不直接暴露宿主机端口。Compose 等待 PostgreSQL 健康且迁移成功后再启动 API。项目只提供 HTTP，不维护证书，外部 HTTPS 交给 Cloudflare；通过环境文件区分项目名、端口、公开访问地址和凭据。详见[测试与环境说明](docs/testing-and-environments.md)。
 
 ```bash
-docker compose up -d --build
+docker compose --env-file .env.test.example up -d --build
 bash scripts/smoke.sh
-docker compose run --rm migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
+docker compose --env-file .env.test.example run --rm migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 ```
 
-Compose 中的密钥仅供本地使用。将此配置用于共享环境或面向互联网的环境前，请先替换密钥。
+测试模板中的密钥仅供本地使用。将此配置用于共享环境或面向互联网的环境前，请先替换密钥。
 
 ## 真实服务环境下的浏览器验收
 
@@ -101,9 +101,9 @@ Compose 中的密钥仅供本地使用。将此配置用于共享环境或面向
 
 ```bash
 acceptance_project="dontskb-acceptance-$(date +%Y%m%d%H%M%S)"
-docker compose -p "$acceptance_project" up -d --build
+docker compose --env-file .env.test.example -p "$acceptance_project" up -d --build
 bash scripts/smoke.sh
-docker compose -p "$acceptance_project" run --rm -e NODE_ENV=test -e E2E_PASSWORD=dontskb-local-test migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local --password-env E2E_PASSWORD
+docker compose --env-file .env.test.example -p "$acceptance_project" run --rm -e NODE_ENV=test -e E2E_PASSWORD=dontskb-local-test migrate corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local --password-env E2E_PASSWORD
 E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web test:e2e
 ```
 
@@ -114,21 +114,21 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --fi
 仅运行第二阶段的契约测试：
 
 ```bash
-E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test e2e/knowledge-organization.spec.ts
+E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/knowledge-organization.spec.ts
 ```
 
 可通过 `E2E_BASE_URL` 覆盖默认入口 `http://localhost:8080`。[第二阶段检查点报告](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) 分别说明了已验证的包级检查、真实 PostgreSQL、浏览器与部署验证证据，以及环境限制。
 
 ## 生产部署与恢复
 
-HTTPS 部署使用 `compose.production.yaml`，需明确配置公开访问源、站点地址、数据库凭据、身份验证密钥，以及宿主机备份目录。该配置仅暴露 Caddy，将 PostgreSQL 和按需启动的运维容器置于内部网络，并持久化保存 PostgreSQL 数据、上传资源和 Caddy 状态。
+生产和测试使用相同的 `compose.yaml`，分别参考 `.env.production.example` 和 `.env.test.example`。生产必须替换数据库凭据、身份验证密钥和备份目录，并将 `APP_ORIGIN` 配为浏览器实际访问地址。仅暴露 Caddy 的 HTTP 端口，持久化保存 PostgreSQL 数据和上传资源。Cloudflare 回源链路的安全由部署侧负责。
 
 备份使用同一套 Node 脚本，可在本机直接运行，也可通过 Compose 的 `operations` 配置组运行：
 
 ```bash
 node scripts/backup.mjs --output /new/backup/directory
 node scripts/restore.mjs --input /existing/backup/directory
-node --test scripts/backup.test.mjs
+corepack pnpm test:backup
 ```
 
-备份需要设置 `DATABASE_URL` 和 `ASSET_STORAGE_PATH`。恢复需要设置 `RESTORE_DATABASE_URL` 和 `RESTORE_ASSET_STORAGE_PATH`；仅允许恢复到空目标，不会删除或覆盖用户数据。可通过 `PG_BIN_DIR` 指定兼容的 PostgreSQL 17 客户端工具目录。关于 HTTPS 部署、协调维护窗口、容器命令、空目标恢复，以及可执行的真实 PostgreSQL 恢复冒烟测试，请参阅[生产运维文档](docs/operations.md)。
+备份需要设置 `DATABASE_URL` 和 `ASSET_STORAGE_PATH`。恢复需要设置 `RESTORE_DATABASE_URL` 和 `RESTORE_ASSET_STORAGE_PATH`；仅允许恢复到空目标，不会删除或覆盖用户数据。可通过 `PG_BIN_DIR` 指定兼容的 PostgreSQL 17 客户端工具目录。关于部署、协调维护窗口、容器命令、空目标恢复，以及可执行的真实 PostgreSQL 恢复冒烟测试，请参阅[生产运维文档](docs/operations.md)。

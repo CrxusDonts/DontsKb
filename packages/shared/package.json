@@ -12,6 +12,6 @@
   "scripts": {
     "build": "tsc --build",
     "check": "tsc --noEmit",
-    "test": "vitest run src --passWithNoTests"
+    "test": "vitest run tests --passWithNoTests"
   }
 }
