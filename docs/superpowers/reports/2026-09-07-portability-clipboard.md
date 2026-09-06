@@ -21,6 +21,8 @@
 
 - 最终真实导出 Chromium 1/1（9.6 秒）、WebKit 1/1（9.3 秒）；验证等待当前保存、ZIP 中最后一次编辑/相对内链/精确附件字节、Blob URL 归零、导出后 undo、375px 菜单边界。菜单键盘与鼠标焦点回归 3/3。
 
+- 合入期间主分支新增的 `4db65513` 宽屏导航修复后，无缓存 test/check/build 再跑 14/14 tasks、793 tests 通过；header-syntax-layout 在 Chromium/WebKit 各 7/7 通过。
+
 ## 范围限制
 
 导出包含已保存的当前内容与其引用资源，不含版本历史、未提交草稿、认证会话或未引用附件，不能用于完整服务恢复。Markdown 的不可表达格式与块级定位会记录告警。测试使用专用 PostgreSQL、本机 MinIO 和自动化 Chromium/WebKit；不等同于真机中文输入法、Safari 应用人工验收或独立的真实 R2 全流程验收。部署结果以本次提交对应 GitHub Actions 和公网健康检查为准。
