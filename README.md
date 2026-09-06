@@ -121,24 +121,24 @@ sequenceDiagram
 
 ```bash
 corepack pnpm install
-docker compose --env-file .env.test.example -f compose.yaml -f compose.dev.yaml up -d postgres
+cp .env.example .env
+# 在 .env 中填写两个独立随机密钥，不要提交此文件。
+chmod 600 .env
+corepack pnpm dev:db
 ```
 
-开发覆盖配置将 PostgreSQL 映射到宿主机 `54329` 端口。等待数据库接受连接后，在同一终端设置环境变量并启动应用：
+`dev:db` 固定使用独立的 `dontskb-dev` 项目，只启动 PostgreSQL，端口绑定 `127.0.0.1:54329`。等待数据库接受连接后，执行一次迁移与所有者初始化，再启动应用：
 
 ```bash
-export DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb
-export APP_ORIGIN=http://localhost:5173
-export BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026
-export JWT_SECRET=dontskb-local-jwt-development-secret-2026
-export ASSET_STORAGE_PATH="$HOME/.local/share/dontskb-dev/assets"
-
+set -a
+source .env
+set +a
 corepack pnpm --filter @dontskb/api db:migrate
 corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 corepack pnpm dev
 ```
 
-打开 <http://localhost:5173>。Vite 将 `/api` 代理到本机 `3000` 端口；`APP_ORIGIN` 必须与浏览器实际访问的源一致。使用本机 PostgreSQL 时，先创建专用空数据库，再将 `DATABASE_URL` 改为对应连接地址，其余步骤相同。
+打开 <http://localhost:5173>。`dev` 自动读取根目录 `.env`，本机前后端均热更新，附件默认存于忽略提交的 `.data/assets`。Vite 将 `/api` 代理到本机 `3000` 端口；`APP_ORIGIN` 必须与浏览器实际访问的源一致。使用本机 PostgreSQL 时，先创建专用空数据库，再将 `.env` 中 `DATABASE_URL` 改为对应连接地址，其余步骤相同。开发环境不需要常驻 migrate/API/Web 容器。
 
 | 环境变量 | 用途 |
 | --- | --- |
@@ -152,7 +152,7 @@ corepack pnpm dev
 
 ### 数据库与内容升级
 
-数据库迁移位于 `apps/api/src/db/migrations/`，当前包含 `0000`–`0009`。`db:migrate` 只应用尚未执行的迁移，升级不需要重置数据卷。迁移 `0005` 会创建 `pg_trgm` 扩展，数据库角色需要相应权限；`0009` 增加认证会话与刷新凭据表，保留原用户、密码和业务数据。原 Cookie 用户升级后需重新登录一次。
+数据库迁移位于 `apps/api/src/db/migrations/`，当前仅有 `0000_init.sql`，一次建立完整表结构、索引、约束、搜索投影及认证会话，并创建 `pg_trgm` 扩展，数据库角色需要相应权限。此前未发布的 `0000`–`0009` 已压成这份基线，旧开发库需要重建，旧链备份不能直接用于新基线。未来结构变更继续新增增量迁移，不再重写已发布基线；重复运行迁移不会重置业务数据。
 
 数据库结构版本与正文格式版本分别管理。旧版正文和历史快照仍可读取；新建正文、正文写入和历史恢复使用当前格式。仅修改标题或页面位置不会重写正文版本。旧版无版本字段的本地草稿按版本 1 处理；遇到当前客户端无法读取的较新草稿时，会保留原始数据并阻止编辑，避免覆盖。
 
@@ -346,7 +346,7 @@ erDiagram
 
 ### 数据模型：认证会话
 
-JWT 会话复用已有用户与密码记录，迁移 `0009` 新增 `auth_sessions` 和 `auth_refresh_tokens`。一个会话关联历次轮换凭据的摘要，旧凭据的使用记录用于检测重放。
+JWT 会话关联用户与密码记录，初始迁移包含 `auth_sessions` 和 `auth_refresh_tokens`。一个会话关联历次轮换凭据的摘要，旧凭据的使用记录用于检测重放。
 
 ```mermaid
 erDiagram
@@ -469,7 +469,7 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm test
 | 真实浏览器 | Chromium 和 WebKit 各 8 项通过；另外验证浏览器进程重启后的登录恢复与退出保持 |
 | 真实备份恢复 | 数据库迁移至 `0009`，恢复后的业务数据及附件与源端一致，再次向非空目标恢复被拒绝 |
 
-这些是报告对应代码和隔离环境的验收记录。Docker 完整运行、真实中文输入法和长文档性能仍是独立待验收项；现有 React `act`、前端包体积和测试环境提示也仍有记录。
+以上是旧迁移链阶段的历史记录，不代表当前基线。本次空库初始化、完整 Docker 和清理结果见[开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md)。真实中文输入法和长文档性能仍是独立待验收项；现有 React `act`、前端包体积和测试环境提示也仍有记录。
 
 ## 生产部署与数据恢复
 
