@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { signInThroughUi } from './support/auth';
 
 const pngBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -18,17 +19,8 @@ async function expectNotToOverlap(first: Locator, second: Locator) {
   ).toBe(true);
 }
 
-test('uploads, saves, reloads and downloads editor assets through the real stack', async ({ page }) => {
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
-  if (email === undefined || password === undefined) {
-    throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
-  }
-
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+test('uploads, saves, reloads and downloads editor assets through the real stack', async ({ page }, testInfo) => {
+  await signInThroughUi(page, testInfo);
   await page.getByRole('button', { name: 'Create new page' }).click();
 
   const longTitle = '资产上传验证：这是一个在三百七十五像素宽度下仍能完整阅读的长页面标题';
@@ -92,9 +84,18 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await expect(page.getByRole('status', { name: '图片上传状态' })).toHaveText(/上传中/);
   await editor.locator('p').last().click();
   await editor.pressSequentially('上传时仍可继续编辑');
+  const loadedImage = page.waitForResponse((response) => (
+    /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'GET'
+      && response.status() === 200
+  ));
   releaseImageUpload();
   const image = editor.locator('figure.asset-image img');
   await expect(image).toBeVisible();
+  const imageResponse = await loadedImage;
+  expect(imageResponse.request().headers()['authorization']).toMatch(/^Bearer \S+$/);
+  expect(imageResponse.request().headers()['cookie']).toBeUndefined();
+  expect(await imageResponse.body()).toEqual(pngBytes);
   await page.getByRole('textbox', { name: '图片说明' }).fill('一像素验证图');
 
   await editor.locator('p').last().click();
@@ -111,7 +112,15 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await expect(editor.getByRole('group', { name: '附件 round-trip.txt' })).toBeVisible();
   await expect(saveStatus).toHaveText(/已保存/);
 
+  const reloadedImage = page.waitForResponse((response) => (
+    /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'GET'
+      && response.status() === 200
+  ));
   await page.reload();
+  const reloadedImageResponse = await reloadedImage;
+  expect(reloadedImageResponse.request().headers()['authorization']).toMatch(/^Bearer \S+$/);
+  expect(reloadedImageResponse.request().headers()['cookie']).toBeUndefined();
   await expect(title).toHaveValue(longTitle);
   await expect(editor).toContainText('上传时仍可继续编辑');
   await expect(page.getByRole('textbox', { name: '图片说明' })).toHaveValue('一像素验证图');
@@ -122,8 +131,17 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   expect(dimensions).toEqual({ width: 1, height: 1 });
 
   const downloadPromise = page.waitForEvent('download');
-  await editor.getByRole('link', { name: '下载 round-trip.txt' }).click();
-  const download = await downloadPromise;
+  const attachmentResponsePromise = page.waitForResponse((response) => (
+    /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'GET'
+      && response.status() === 200
+      && response.headers()['content-type']?.startsWith('text/plain') === true
+  ));
+  await editor.getByRole('button', { name: '下载 round-trip.txt', exact: true }).click();
+  const [download, attachmentResponse] = await Promise.all([downloadPromise, attachmentResponsePromise]);
+  expect(attachmentResponse.request().headers()['authorization']).toMatch(/^Bearer \S+$/);
+  expect(attachmentResponse.request().headers()['cookie']).toBeUndefined();
+  expect(await attachmentResponse.body()).toEqual(attachmentBytes);
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));

@@ -1,15 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { bearerHeaders, signInThroughUi } from './support/auth';
 
-test('creates, edits and reloads a 500-block Chinese document larger than 100 KiB', async ({ page }) => {
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
-  if (email === undefined || password === undefined) throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL('/');
+test('creates, edits and reloads a 500-block Chinese document larger than 100 KiB', async ({ page }, testInfo) => {
+  const { accessToken } = await signInThroughUi(page, testInfo);
 
   const body = {
     title: `长文档检查 ${randomUUID()}`,
@@ -19,7 +13,10 @@ test('creates, edits and reloads a 500-block Chinese document larger than 100 Ki
     })) },
   };
   expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(100 * 1024);
-  const response = await page.request.post('/api/v1/documents', { data: body });
+  const response = await page.request.post('/api/v1/documents', {
+    headers: bearerHeaders(accessToken),
+    data: body,
+  });
   expect(response.status()).toBe(201);
   const document = await response.json() as { id: string };
   await page.goto(`/documents/${document.id}`);

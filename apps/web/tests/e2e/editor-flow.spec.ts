@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
 
 const responsiveViewports = [
   { width: 1280, height: 800 },
@@ -19,24 +20,10 @@ async function expectCompleteRectanglesNotToOverlap(first: Locator, second: Loca
     .toBe(true);
 }
 
-test('writes and restores a document through the real stack', async ({ page }) => {
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
-  if (email === undefined || password === undefined) {
-    throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
-  }
+test('writes and restores a document through the real stack', async ({ page }, testInfo) => {
   expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
 
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  const signedIn = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === '/api/auth/sign-in/email'
-      && response.request().method() === 'POST'
-      && response.status() === 200
-  ));
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await signedIn;
+  await signInThroughUi(page, testInfo);
 
   await page.getByRole('button', { name: 'Create new page' }).click();
   await page.getByRole('textbox', { name: '页面标题' }).fill('DontsKb 第一篇笔记');
@@ -47,11 +34,13 @@ test('writes and restores a document through the real stack', async ({ page }) =
   await expect(page.getByRole('option', { name: /Code block/ })).toBeVisible();
   await editor.press('Enter');
 
-  const saveResponse = page.waitForResponse((response) => (
-    response.request().method() === 'PATCH'
-      && response.url().includes('/api/v1/documents/')
-      && response.status() === 200
-  ));
+  const saveResponse = page.waitForResponse(async (response) => {
+    if (response.request().method() !== 'PATCH'
+      || !response.url().includes('/api/v1/documents/')
+      || response.status() !== 200) return false;
+    const saved = await response.json() as { content?: unknown };
+    return JSON.stringify(saved.content).includes('const ready = true;');
+  });
   await editor.pressSequentially('const ready = true;');
   await saveResponse;
   const code = editor.locator('pre > code');
@@ -79,6 +68,7 @@ test('writes and restores a document through the real stack', async ({ page }) =
     .toHaveText('const ready = true;');
 
   await page.goto('/');
+  await expectAuthenticatedWorkspace(page);
   await page.reload();
   await page.getByRole('list', { name: 'Workspace pages', exact: true })
     .getByRole('button', { name: 'DontsKb 第一篇笔记', exact: true }).click();

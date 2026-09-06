@@ -24,7 +24,7 @@ try {
     app,
     new DocumentBuilder().setTitle('DontsKb API').setVersion('1.0.0')
       .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
-      .addBearerAuth({ type: 'http', scheme: 'bearer', description: 'Opaque refresh credential; use only for refresh and logout.' }, 'refreshToken')
+      .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'Opaque refresh credential; use only for refresh and logout.' }, 'refreshToken')
       .addSecurityRequirements('bearer').build(),
   );
   for (const path of ['/api/v1/auth/login', '/health/live', '/health/ready']) {

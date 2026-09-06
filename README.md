@@ -33,12 +33,12 @@ corepack pnpm install
 docker compose --env-file .env.test.example -f compose.yaml -f compose.dev.yaml up -d postgres
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --filter @dontskb/api db:migrate
 DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
-DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb APP_ORIGIN=http://localhost:5173 BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026 corepack pnpm dev
+DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb APP_ORIGIN=http://localhost:5173 BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026 JWT_SECRET=dontskb-local-jwt-development-secret-2026 corepack pnpm dev
 ```
 
 常规的用户初始化命令会交互式提示输入密码，且不会回显。两个开发服务都启动后，打开 `http://localhost:5173`。`APP_ORIGIN` 必须与浏览器访问地址的源一致；Vite 会将 `/api` 代理到本机 3000 端口的 API。每个需要访问数据库的命令和 API 进程都必须设置 `DATABASE_URL`。
 
-迁移 `0000`–`0005` 均为增量迁移，涵盖页面树、链接、标签和搜索投影。迁移 `0005` 会启用 `pg_trgm`，因此数据库角色必须有权创建该扩展。它会为已有文本回填页面级搜索数据；已有页面在编辑器下次保存后，才会获得精确的内容块定位信息。重复运行迁移命令只会执行尚未应用的迁移。升级时不要重置数据卷。
+迁移 `0000`–`0009` 均为增量迁移，涵盖页面树、链接、标签、搜索投影、资源引用、文档历史和可撤销认证会话。迁移 `0005` 会启用 `pg_trgm`，因此数据库角色必须有权创建该扩展。它会为已有文本回填页面级搜索数据；已有页面在编辑器下次保存后，才会获得精确的内容块定位信息。重复运行迁移命令只会执行尚未应用的迁移。升级时不要重置数据卷。
 
 ### 使用本机 PostgreSQL
 
@@ -48,6 +48,7 @@ DATABASE_URL=postgres://dontskb:dontskb@localhost:54329/dontskb APP_ORIGIN=http:
 export DATABASE_URL=postgres://dontskb:dontskb@127.0.0.1:5432/dontskb
 export APP_ORIGIN=http://localhost:5173
 export BETTER_AUTH_SECRET=dontskb-local-development-only-secret-2026
+export JWT_SECRET=dontskb-local-jwt-development-secret-2026
 corepack pnpm --filter @dontskb/api db:migrate
 corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
 corepack pnpm dev
@@ -71,7 +72,7 @@ CI=true TURBO_FORCE=true corepack pnpm exec turbo run test --force
 CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
 ```
 
-请在空的一次性数据库上运行 PostgreSQL 集成测试。六组测试分别覆盖数据仓储与页面树行为、旧版页面树迁移、页面树并发写入、原子写入与反向链接、标签，以及搜索。测试会插入测试数据，因此不得使用日常数据库。例如，可在未占用的端口上启动独立的 PostgreSQL 17 实例：
+请在空的一次性数据库上运行 PostgreSQL 集成测试。它们覆盖数据仓储与页面树行为、增量迁移、并发写入、链接、标签、搜索、历史恢复和认证会话。测试会插入测试数据，因此不得使用日常数据库。例如，可在未占用的端口上启动独立的 PostgreSQL 17 实例：
 
 ```bash
 validation_db="dontskb-validation-$(date +%Y%m%d%H%M%S)"
@@ -97,7 +98,7 @@ docker compose --env-file .env.test.example run --rm migrate corepack pnpm --fil
 
 ## 真实服务环境下的浏览器验收
 
-浏览器验收需使用全新的一次性 Compose 项目，并确保 8080 端口可用。两份测试都会创建固定名称的页面，并有意拒绝存在歧义的重名页面；每次重新完整运行时，请使用新的项目名称。Playwright 不会启动服务。下方的测试专用密码仅用于此隔离环境中的本地所有者账号。
+浏览器验收需使用全新的一次性 Compose 项目，并确保 8080 端口可用。完整套件会创建业务页面和资源；失败后重新完整运行时，请使用新的项目名、数据库与资源卷。Chromium 与 WebKit 应分别连接独立环境，不能让两个引擎共用同一业务夹具。Playwright 不会启动服务。下方的测试专用密码仅用于此隔离环境中的本地所有者账号。
 
 ```bash
 acceptance_project="dontskb-acceptance-$(date +%Y%m%d%H%M%S)"
@@ -109,7 +110,9 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --fi
 
 通过环境变量传入密码时，必须设置 `NODE_ENV=test`；常规初始化应使用交互式命令。对于相同的邮箱和工作区，用户初始化操作是幂等的，但不会修改已有密码。初始化完成后，该命令会拒绝设置其他所有者。使用已有测试所有者账号时，请提供其原始密码。
 
-编辑器测试覆盖代码块编辑、已保存内容的重新加载、从页面树重新打开页面，以及响应式控件互不重叠。知识组织测试使用真实的 Better Auth 登录，并完全通过界面完成页面创建、嵌套、指针拖拽、标签管理、`[[` 链接插入、反向链接，以及标题、标签和中文正文搜索。它会检查内容块 ID 的持久化、HTTP 保存与移动请求成功、重新加载后的页面树缩进与顺序、内容块滚动与高亮，以及平板和手机端控件。测试不会通过 API 预置业务数据。
+编辑器测试覆盖代码块编辑、已保存内容的重新加载、从页面树重新打开页面，以及响应式控件互不重叠。知识组织测试使用真实的 `/api/v1/auth/login` 界面登录，并完全通过界面完成页面创建、嵌套、指针拖拽、标签管理、`[[` 链接插入、反向链接，以及标题、标签和中文正文搜索。它会检查内容块 ID 的持久化、HTTP 保存与移动请求成功、浏览器 Back/Forward 离开检查点、重新加载后的页面树缩进与顺序、内容块滚动与高亮，以及平板和手机端控件。资源与历史测试还验证实际浏览器下载、受保护图片的 Authorization 请求及原始字节。持久登录用例只把轮换刷新凭据放入 localStorage，关闭旧 context 后以零 Cookie 恢复，随后验证退出立即撤销旧 JWT 且再次重开仍为退出状态。
+
+E2E 辅助只在登录真实返回 429 时按 `Retry-After` 有界等待；不会重试 401、5xx 或业务写入。需要直接调用 API 的测试从同源受保护业务请求临时取得内存访问 JWT，并显式发送 Bearer，不把访问 JWT 写入 storage、产品全局变量或报告。
 
 仅运行第二阶段的契约测试：
 
@@ -117,11 +120,11 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --fi
 E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/knowledge-organization.spec.ts
 ```
 
-可通过 `E2E_BASE_URL` 覆盖默认入口 `http://localhost:8080`。[第二阶段检查点报告](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) 分别说明了已验证的包级检查、真实 PostgreSQL、浏览器与部署验证证据，以及环境限制。
+可通过 `E2E_BASE_URL` 覆盖默认入口 `http://localhost:8080`。[JWT 认证发布报告](docs/superpowers/reports/2026-09-06-jwt-authentication.md) 汇总当前包级、真实 PostgreSQL、浏览器、备份与部署边界；早期知识组织证据仍保留在[第二阶段检查点报告](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md)中。
 
 ## 生产部署与恢复
 
-生产和测试使用相同的 `compose.yaml`，分别参考 `.env.production.example` 和 `.env.test.example`。生产必须替换数据库凭据、身份验证密钥和备份目录，并将 `APP_ORIGIN` 配为浏览器实际访问地址。仅暴露 Caddy 的 HTTP 端口，持久化保存 PostgreSQL 数据和上传资源。Cloudflare 回源链路的安全由部署侧负责。
+生产和测试使用相同的 `compose.yaml`，分别参考 `.env.production.example` 和 `.env.test.example`。生产必须替换数据库凭据、相互独立且至少 32 字节的 `BETTER_AUTH_SECRET`/`JWT_SECRET`、备份目录，并将 `APP_ORIGIN` 配为浏览器实际访问地址。访问 JWT 仅在浏览器内存保留 15 分钟；localStorage 只保存最长 30 天、使用即轮换且可撤销的刷新凭据。仅暴露 Caddy 的 HTTP 端口，持久化保存 PostgreSQL 数据和上传资源。Cloudflare 回源链路的安全由部署侧负责。
 
 备份使用同一套 Node 脚本，可在本机直接运行，也可通过 Compose 的 `operations` 配置组运行：
 

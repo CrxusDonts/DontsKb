@@ -12,7 +12,7 @@ Requirements:
 - a host directory for backups
 - enough free space for PostgreSQL, immutable assets, and backups
 
-Copy `.env.production.example` to an untracked `.env.production`, replace every placeholder, and restrict the file to its owner. `APP_ORIGIN` is the browser-facing origin (for example `https://kb.example.com`), not the internal HTTP address. URL-encode special characters in `POSTGRES_PASSWORD` when placing the same password in `DATABASE_URL`. Changing PostgreSQL user/database/password requires updating `DATABASE_URL` too. Auth secret, database password/URL and public origin are required; missing or empty values fail before startup. PostgreSQL initialization credentials do not change users/passwords in an existing volume.
+Copy `.env.production.example` to an untracked `.env.production`, replace every placeholder, and restrict the file to its owner. `APP_ORIGIN` is the browser-facing origin (for example `https://kb.example.com`), not the internal HTTP address. URL-encode special characters in `POSTGRES_PASSWORD` when placing the same password in `DATABASE_URL`. Changing PostgreSQL user/database/password requires updating `DATABASE_URL` too. The separate `BETTER_AUTH_SECRET` and `JWT_SECRET`, database password/URL and public origin are required; missing or empty values fail before startup. PostgreSQL initialization credentials do not change users/passwords in an existing volume.
 
 ```bash
 cp .env.production.example .env.production
@@ -32,6 +32,14 @@ Bootstrap the single owner only after the first successful migration and API sta
 docker compose --env-file .env.production -f compose.yaml run --rm migrate \
   corepack pnpm --filter @dontskb/api user:bootstrap --email owner@example.com
 ```
+
+## Authentication lifecycle
+
+Web and future clients authenticate business requests with `Authorization: Bearer <access JWT>`; authentication cookies do not authorize API access. Access JWTs live for 15 minutes and are kept only in browser memory. The browser persists only the rotating refresh credential and its fixed 30-day expiry, then obtains a new access JWT when the page or browser starts. Logout revokes the current database-backed session, so its still-unexpired access JWTs stop authorizing requests immediately. A network failure during logout can only prove local sign-out; the UI reports that the server-side session may still need revocation.
+
+Keep `BETTER_AUTH_SECRET` and `JWT_SECRET` separate and at least 32 bytes. `BETTER_AUTH_SECRET` remains part of owner credential/bootstrap compatibility; `JWT_SECRET` signs access tokens. Changing `JWT_SECRET` invalidates existing access JWTs, but a still-valid refresh session can issue a token under the new key. Refresh sessions and token digests are database data and are included in normal database backups; plaintext refresh credentials and deployment secrets are not in the backup, logs, URLs, or manifest. Preserve deployment secrets separately from backups.
+
+All auth responses are `Cache-Control: no-store`. Do not configure a proxy to cache authentication responses or log request Authorization headers. Public TLS remains the responsibility of the configured Cloudflare/ingress path described above.
 
 For a separate test stack, copy `.env.test.example` to `.env.test` and use the same commands with `--env-file .env.test`. Set an unused port and matching `APP_ORIGIN`. Distinct `COMPOSE_PROJECT_NAME` values isolate containers, networks and data volumes. Never reuse the production project name for a disposable test. The legacy default project `dontskb` and production project `dontskb-production` retain their existing database/asset volume names; no volume deletion is required. Old Caddy certificate volumes may remain unused and are not automatically removed.
 

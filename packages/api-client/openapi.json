@@ -1120,7 +1120,7 @@
       },
       "refreshToken": {
         "scheme": "bearer",
-        "bearerFormat": "JWT",
+        "bearerFormat": "opaque",
         "type": "http",
         "description": "Opaque refresh credential; use only for refresh and logout."
       }

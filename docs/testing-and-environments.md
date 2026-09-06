@@ -17,6 +17,7 @@ apps/web/
   src/
   tests/unit/           组件、交互、状态与客户端逻辑
   tests/e2e/            真实浏览器访问完整服务
+    support/             仅 E2E 使用的登录与限流调度辅助
   tests/support/        浏览器模拟环境与公共准备
 packages/*/
   src/
@@ -72,7 +73,9 @@ corepack pnpm test:integration
 
 认证测试也使用专用、已迁移的库，建议与集成测试分开。根入口只接受 `TEST_DATABASE_URL`，不会回退到可能指向生产的 `DATABASE_URL`。不要绕过根入口把日常开发/生产库交给测试。
 
-浏览器测试通过界面创建数据；重跑应使用新的隔离 Compose 项目与账号。Playwright 不会替你启动服务器。先安装所需浏览器，设置 `E2E_BASE_URL`、`E2E_EMAIL`、`E2E_PASSWORD` 后执行；`E2E_BROWSER=all` 可运行两个引擎。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。这些引擎测试不替代真实中文输入法与写作体验验收。
+浏览器测试通过界面创建数据；每个引擎使用独立的新数据库、资源目录和账号状态，固定名称业务用例失败后也要换新环境再完整重跑，不能清空或复用受污染的库。Playwright 不会替你启动服务器。先安装所需浏览器，设置 `E2E_BASE_URL`、`E2E_EMAIL`、`E2E_PASSWORD` 后执行；`E2E_BROWSER=all` 只适合两个项目确实指向各自隔离后端的编排环境，否则应分别运行 Chromium 与 WebKit 命令。
+
+E2E 通过真实 `/api/v1/auth/login` 界面登录，不注入 Cookie。共享辅助只在真实返回 429 时按 `Retry-After` 做最多两次、总计 125 秒的测试调度等待；401、5xx 和业务写入都不重试，也不修改生产限流。测试需要直接调用 API 时，从同源、已授权的浏览器业务请求临时取得访问 JWT，并对每次 `page.request` 显式设置 Bearer；JWT 不写入 storage、测试报告或产品全局变量。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。浏览器引擎自动化能证明持久登录、布局与资源字节，但不能替代物理中文输入法和人工写作体验验收。
 
 真实备份恢复及仅含枚举的空库保护测试见[运维说明](operations.md)。后者使用**尚未迁移的空库**，明确设置 `BACKUP_TEST_DATABASE_URL` 后运行 `node --test tests/operations/backup-postgres.test.mjs`，不会自动删除该库。
 
@@ -94,7 +97,7 @@ docker compose --env-file .env.production config --quiet
 docker compose --env-file .env.production up -d --build
 ```
 
-两个环境共用构建文件、服务拓扑和生产运行模式；通过环境变量区分公开地址、HTTP 监听地址/端口、数据库凭据、认证密钥、备份目录和 Compose 项目名。独立项目名隔离 PostgreSQL 与附件卷。默认凭据仅限本机测试，不能直接用于共享/生产环境。Cloudflare 到源站的 HTTP 链路不是自动加密的，接入方式和防火墙由部署侧负责。
+两个环境共用构建文件、服务拓扑和生产运行模式；通过环境变量区分公开地址、HTTP 监听地址/端口、数据库凭据、`BETTER_AUTH_SECRET`、独立的 `JWT_SECRET`、备份目录和 Compose 项目名。独立项目名隔离 PostgreSQL 与附件卷。默认凭据仅限本机测试，不能直接用于共享/生产环境。Cloudflare 到源站的 HTTP 链路不是自动加密的，接入方式和防火墙由部署侧负责。
 
 本机热更新只启动数据库：`docker compose --env-file .env.test.example -f compose.yaml -f compose.dev.yaml up -d postgres`，数据库端口仅绑定 `127.0.0.1:54329`。完整栈不暴露数据库/API/Web 宿主机端口。模板使用 `dontskb-test` 项目；如需继续使用原 `dontskb` 项目的数据卷，明确添加 `-p dontskb`，不要误把新项目的空库当成数据丢失。缺少认证密钥、数据库密码/连接或公开源时，统一配置会拒绝启动，不再隐式使用本地默认密钥。
 
@@ -108,4 +111,4 @@ docker compose --env-file .env.production up -d --build
 - 删除 API client 仅检查函数存在的重复断言，保留通过包名调用客户端并检查实际请求/响应的测试。
 - 保留版本 1 历史数据、未来版本保护、事务并发、恢复检查点和编辑草稿等有效回归。修正恢复检查点用例中落后的内容版本样本，不削弱去重断言。
 
-认证切换到 JWT 是已确定的后续变更；本批测试/环境整理本身不表示 JWT 已上线。该切换须覆盖续期、持久登录、注销、附件鉴权及跨客户端协议。
+JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访问 JWT，浏览器仅持久化轮换刷新凭据，退出撤销当前服务端会话，图片与附件通过统一鉴权 fetch 加载。测试环境整理时的旧 Cookie 认证结果仅是历史证据；当前发布状态与实际验收见 [JWT 认证报告](superpowers/reports/2026-09-06-jwt-authentication.md)。

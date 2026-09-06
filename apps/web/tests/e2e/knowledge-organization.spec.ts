@@ -1,16 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { bearerHeaders, expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
 
 const desktopViewport = { width: 1600, height: 1000 };
 
 test.use({ viewport: desktopViewport });
 
 function savedDocument(page: Page, documentId: string, finalText: string) {
-  return page.waitForResponse((response) => (
-    response.request().method() === 'PATCH'
-      && new URL(response.url()).pathname === `/api/v1/documents/${documentId}`
-      && response.request().postData()?.includes(finalText) === true
-      && response.status() === 200
-  ));
+  return page.waitForResponse(async (response) => {
+    if (response.request().method() !== 'PATCH'
+      || new URL(response.url()).pathname !== `/api/v1/documents/${documentId}`
+      || response.status() !== 200) return false;
+    const saved = await response.json() as { title?: string; content?: unknown };
+    return saved.title === finalText || JSON.stringify(saved.content).includes(finalText);
+  });
 }
 
 async function createPage(page: Page, title: string, parentId: string | null) {
@@ -95,40 +97,27 @@ async function searchAndJump(
   await expectBlockJump(page, documentId, blockId, blockText);
 }
 
-async function latestVersionSnapshot(page: Page, documentId: string) {
-  const listed = await page.request.get(`/api/v1/documents/${documentId}/versions?limit=20`);
+async function latestVersionSnapshot(page: Page, documentId: string, accessToken: string) {
+  const headers = bearerHeaders(accessToken);
+  const listed = await page.request.get(`/api/v1/documents/${documentId}/versions?limit=20`, { headers });
   expect(listed.ok()).toBe(true);
   const pageBody = await listed.json() as { items: Array<{ id: string; revision: number }> };
   expect(pageBody.items.length).toBeGreaterThan(0);
   const version = pageBody.items[0]!;
-  const fetched = await page.request.get(`/api/v1/documents/${documentId}/versions/${version.id}`);
+  const fetched = await page.request.get(`/api/v1/documents/${documentId}/versions/${version.id}`, { headers });
   expect(fetched.ok()).toBe(true);
   return fetched.json() as Promise<{ revision: number; content: Record<string, unknown> }>;
 }
 
-test('persists the page tree, tags, links, backlinks, and all three search jumps through the real stack', async ({ page }) => {
+test('persists the page tree, tags, links, backlinks, and all three search jumps through the real stack', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
-  if (email === undefined || password === undefined) {
-    throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
-  }
   expect(page.viewportSize()).toEqual(desktopViewport);
   const runId = Date.now().toString(36);
   const chineseBody = `星河孤帆云海${runId}`;
   const architectureText = `Architecture：${chineseBody}`;
   const sourceText = '知识库与 TypeScript 的来源：Architecture';
 
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  const signedIn = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === '/api/auth/sign-in/email'
-      && response.request().method() === 'POST'
-      && response.status() === 200
-  ));
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await signedIn;
+  await signInThroughUi(page, testInfo);
   await expect(page).toHaveURL('/');
 
   const tree = page.getByRole('list', { name: 'Workspace pages', exact: true });
@@ -188,6 +177,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await expect(page.getByLabel('Save status', { exact: true })).toHaveText('已保存');
 
   await page.goto('/');
+  await expectAuthenticatedWorkspace(page);
   await page.reload();
   await architectureRow.click();
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
@@ -218,7 +208,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await page.mouse.up();
   const moveResponse = await moved;
   expect(moveResponse.status()).toBe(200);
-  expect(moveResponse.request().postDataJSON()).toMatchObject({ targetParentId: null, beforeDocumentId: architectureId });
+  expect(await moveResponse.json()).toMatchObject({ parentId: null });
   await expect.poll(() => rowIndentation(notesRow)).toBe(rootIndent);
   await page.reload();
   await expect(architectureRow).toBeVisible();
@@ -255,29 +245,15 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   }
 });
 
-test('checkpoints autosaved pages on browser Back and Forward without rolling back the live revision', async ({ page }) => {
+test('checkpoints autosaved pages on browser Back and Forward without rolling back the live revision', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
-  if (email === undefined || password === undefined) {
-    throw new Error('E2E_EMAIL and E2E_PASSWORD are required.');
-  }
   const runId = Date.now().toString(36);
   const titleA = `Traversal A ${runId}`;
   const titleB = `Traversal B ${runId}`;
   const bodyB = `saved-before-back-${runId}`;
   const bodyC = `saved-before-forward-${runId}`;
 
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  const signedIn = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === '/api/auth/sign-in/email'
-      && response.request().method() === 'POST'
-      && response.status() === 200
-  ));
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await signedIn;
+  const { accessToken } = await signInThroughUi(page, testInfo);
 
   const documentA = await createPage(page, titleA, null);
   await savedDocument(page, documentA, titleA);
@@ -289,33 +265,46 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await editor.pressSequentially(bodyB);
   await savedB;
 
+  const checkpointedB = page.waitForResponse((response) => (
+    response.request().method() === 'POST'
+      && new URL(response.url()).pathname === `/api/v1/documents/${documentB}/versions`
+      && response.status() === 201
+  ), { timeout: 10_000 });
   await page.evaluate(() => window.history.back());
+  await checkpointedB;
   await expect(page).toHaveURL(`/documents/${documentA}`);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleA);
-  const versionB = await latestVersionSnapshot(page, documentB);
+  const versionB = await latestVersionSnapshot(page, documentB, accessToken);
   expect(JSON.stringify(versionB.content)).toContain(bodyB);
 
   const savedC = savedDocument(page, documentA, bodyC);
   await editor.click();
   await editor.pressSequentially(bodyC);
   await savedC;
+  const checkpointedA = page.waitForResponse((response) => (
+    response.request().method() === 'POST'
+      && new URL(response.url()).pathname === `/api/v1/documents/${documentA}/versions`
+      && response.status() === 201
+  ), { timeout: 10_000 });
   await page.evaluate(() => window.history.forward());
+  await checkpointedA;
   await expect(page).toHaveURL(`/documents/${documentB}`);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleB);
-  const versionC = await latestVersionSnapshot(page, documentA);
+  const versionC = await latestVersionSnapshot(page, documentA, accessToken);
   expect(JSON.stringify(versionC.content)).toContain(bodyC);
 
-  const liveBeforeEditResponse = await page.request.get(`/api/v1/documents/${documentB}`);
+  const liveBeforeEditResponse = await page.request.get(`/api/v1/documents/${documentB}`, {
+    headers: bearerHeaders(accessToken),
+  });
   expect(liveBeforeEditResponse.ok()).toBe(true);
   const liveBeforeEdit = await liveBeforeEditResponse.json() as { revision: number };
   const finalTitle = `Traversal B after Forward ${runId}`;
-  const savedAfterForward = page.waitForResponse((response) => (
-    response.request().method() === 'PATCH'
-      && new URL(response.url()).pathname === `/api/v1/documents/${documentB}`
-      && response.request().postData()?.includes(finalTitle) === true
-  ));
+  const savedAfterForward = savedDocument(page, documentB, finalTitle);
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill(finalTitle);
   const finalSaveResponse = await savedAfterForward;
   expect(finalSaveResponse.status()).toBe(200);
-  expect(finalSaveResponse.request().postDataJSON()).toMatchObject({ baseRevision: liveBeforeEdit.revision });
+  expect(await finalSaveResponse.json()).toMatchObject({
+    title: finalTitle,
+    revision: liveBeforeEdit.revision + 1,
+  });
 });
