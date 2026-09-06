@@ -373,6 +373,44 @@
   color: #8b3d35;
 }
 
+.code-block-view-switch {
+  display: flex;
+  gap: 0.125rem;
+  margin-inline-start: auto;
+  padding: 0.125rem;
+  border-radius: 0.4rem;
+  background: var(--surface-hover);
+}
+
+.code-block-view-switch button[aria-pressed='true'] {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.mermaid-preview {
+  overflow: auto;
+  padding: var(--space-4);
+  text-align: center;
+  background: var(--surface-raised);
+}
+
+.mermaid-preview img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  margin-inline: auto;
+}
+
+.mermaid-message {
+  padding: var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.mermaid-error {
+  color: #8b3d35;
+}
+
 .document-editor-content .callout {
   overflow: hidden;
   border: 1px solid var(--border-subtle);

@@ -9,6 +9,7 @@ import type { DocumentTagsApi } from '../../../src/features/documents/use-docume
 import type { DocumentApi } from '../../../src/features/documents/use-document';
 import { AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
+import { mermaidContent } from './mermaid-content';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -41,7 +42,7 @@ const treeApi: DocumentApi = {
 };
 function Fixture() {
   const parameters = new URLSearchParams(location.search);
-  const [content, setContent] = useState(parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
+  const [content, setContent] = useState(parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}

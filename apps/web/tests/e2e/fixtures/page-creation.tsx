@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { createEmptyDocument } from '@dontskb/editor';
+import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { createAppRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
@@ -11,9 +11,15 @@ import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const outlineMode = new URLSearchParams(location.search).has('outline');
+const outlineContent: EditorDocument = { type: 'doc', content: Array.from({ length: 45 }, (_, index) => [
+  { type: 'heading' as const, attrs: { blockId: `section-${index}`, level: 2 }, content: [{ type: 'text' as const, text: `章节 ${index + 1}` }] },
+  ...Array.from({ length: 6 }, (_, paragraph) => ({ type: 'paragraph' as const,
+    attrs: { blockId: `paragraph-${index}-${paragraph}` }, content: [{ type: 'text' as const, text: '用于验证大纲定位、面板独立滚动和重复跳转的正文。' }] })),
+]).flat() };
 const parent: DocumentSnapshot = {
   id: 'fixture-parent', workspaceId: 'fixture-workspace', title: '原页面', revision: 1,
-  updatedAt: new Date().toISOString(), contentSchemaVersion: 2, content: createEmptyDocument('fixture-parent-block'),
+  updatedAt: new Date().toISOString(), contentSchemaVersion: 2, content: outlineMode ? outlineContent : createEmptyDocument('fixture-parent-block'),
 };
 const documents = new Map([[parent.id, parent]]);
 const tree: DocumentTreeItem[] = [{ ...parent, parentId: null, sortOrder: 'a' }];
@@ -41,7 +47,7 @@ const versions: DocumentVersionApi = {
   list: async () => ({ items: [], nextCursor: null }),
   get: async () => { throw new Error('Not used by this fixture'); },
   restore: async () => { throw new Error('Not used by this fixture'); },
-  checkpoint: async (documentId, revision) => ({
+  checkpoint: async (documentId, revision) => outlineMode ? new Promise<never>(() => undefined) : ({
     id: crypto.randomUUID(), documentId, revision, contentSchemaVersion: 2,
     title: documents.get(documentId)!.title, actorId: 'fixture', source: 'web',
     reason: 'checkpoint', summary: '', createdAt: new Date().toISOString(),

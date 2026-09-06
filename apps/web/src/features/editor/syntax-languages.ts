@@ -5,6 +5,7 @@ import javascript from 'highlight.js/lib/languages/javascript';
 import json from 'highlight.js/lib/languages/json';
 import markdown from 'highlight.js/lib/languages/markdown';
 import python from 'highlight.js/lib/languages/python';
+import plaintext from 'highlight.js/lib/languages/plaintext';
 import sql from 'highlight.js/lib/languages/sql';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
@@ -27,6 +28,7 @@ export const syntaxLanguages: readonly SyntaxLanguage[] = [
   { value: 'html', label: 'HTML' },
   { value: 'css', label: 'CSS' },
   { value: 'markdown', label: 'Markdown' },
+  { value: 'mermaid', label: 'Mermaid' },
 ];
 
 export const codeLowlight = createLowlight({
@@ -36,6 +38,7 @@ export const codeLowlight = createLowlight({
   javascript,
   json,
   markdown,
+  mermaid: plaintext,
   python,
   sql,
   typescript,

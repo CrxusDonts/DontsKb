@@ -179,9 +179,26 @@ button:focus-visible,
 .workspace-shell.is-resizing * { cursor: col-resize !important; user-select: none; }
 
 .context-panel {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
   border-width: 0 0 0 1px;
   padding: var(--space-4) var(--space-3);
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.context-panel > .panel-heading,
+.context-panel > .context-tabs { flex: 0 0 auto; }
+
+.context-reveal {
+  position: sticky;
+  inset-block-start: var(--space-4);
+  align-self: start;
+  justify-self: center;
+  margin-block-start: var(--space-4);
 }
 
 .panel-heading,
@@ -904,6 +921,10 @@ button:focus-visible,
 }
 
 .context-content {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   color: var(--text-secondary);
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -1386,6 +1407,7 @@ button:focus-visible,
 
   .context-reveal {
     inset: var(--space-4) var(--space-3) auto auto;
+    margin-block-start: 0;
   }
 }
 

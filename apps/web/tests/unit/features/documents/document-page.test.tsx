@@ -694,6 +694,25 @@ describe('DocumentPage', () => {
     expect(link).not.toHaveAttribute('data-target-block-id');
   });
 
+  it('jumps within the current page without waiting for a departure checkpoint', async () => {
+    const api = new TestDocumentApi();
+    api.document = documentSnapshot({ content: { type: 'doc', content: [
+      { type: 'heading', attrs: { blockId: 'outline-heading', level: 2 }, content: [{ type: 'text', text: '当前页标题' }] },
+      { type: 'paragraph', attrs: { blockId: 'outline-body' }, content: [{ type: 'text', text: '正文' }] },
+    ] } });
+    const versionApi = new TestVersionApi();
+    const checkpoint = vi.fn(() => new Promise<never>(() => undefined));
+    versionApi.checkpoint = checkpoint;
+    const open = vi.fn();
+    renderPage({ api, versionApi, drafts: new RecordingDraftRepository(), onOpenDocument: open });
+    await waitForEditorText('当前页标题');
+    await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('doc-1', 'outline-heading'));
+    expect(checkpoint).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
   it('flushes pending edits before opening an internal link with its block target', async () => {
     const api = new TestDocumentApi();
     api.document = documentSnapshot({

@@ -71,10 +71,12 @@ corepack pnpm test:tooling
 
 ```bash
 E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=chromium \
-  corepack pnpm --filter @dontskb/web exec playwright test editor-controls-layout.spec.ts editor-block-states.spec.ts page-creation-layout.spec.ts sidebar-layout.spec.ts
+  corepack pnpm --filter @dontskb/web exec playwright test editor-controls-layout.spec.ts editor-block-states.spec.ts page-creation-layout.spec.ts sidebar-layout.spec.ts mermaid-layout.spec.ts outline-layout.spec.ts
 ```
 
 该专项覆盖桌面、窄屏和横屏的块操作区域、菜单边界与滚动、键盘焦点、复制/撤销及侧栏关闭；也检查长页面名的单行省略、悬停与聚焦提示、提示关闭及正文标题随宽度换行；块状态检查覆盖嵌套文字块空白提示、代码横向滚动、图片显示、附件失败布局及只读状态。附件字节边界使用内存样本，组件与 Blob 生命周期沿用真实实现；不替代真实保存、附件上传或物理触屏/输入法验收。
+
+`mermaid-layout.spec.ts` 使用真实 Mermaid 渲染库和内存正文，覆盖中文流程图、时序图、源码切换、真实键盘编辑及撤销重做、语法错误恢复、只读与窄屏显示。`outline-layout.spec.ts` 使用真实路由和内存 API 的长文档，验证详情吸顶、独立滚动、收起入口，以及检查点请求悬挂时仍可立即、重复定位到标题；手机跳转后收起详情浮层。这些夹具不会写入日常数据库。
 
 侧栏专项覆盖鼠标拖拽调宽、持久化、键盘微调、取消与重置，以及深层树在隐藏滚动条后的横向/纵向滚动、固定顶部入口和窄屏边界。
 

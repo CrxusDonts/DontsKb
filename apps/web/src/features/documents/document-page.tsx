@@ -205,6 +205,12 @@ function LoadedDocumentPage({
   }, [checkpointBeforeDeparture, onDepartureCheckpointChange]);
 
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
+    // Outline/search jumps within this editor do not leave the document. Keep
+    // them usable while autosave, uploads or checkpoint requests are pending.
+    if (nextDocumentId === document.id && blockId !== undefined) {
+      onOpenDocument?.(nextDocumentId, blockId);
+      return;
+    }
     if (
       hasPendingUploads
       && !window.confirm(pendingUploadNavigationMessage)
