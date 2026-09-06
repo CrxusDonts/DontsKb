@@ -48,7 +48,8 @@ export default defineConfig({
   use: {
     baseURL,
     ignoreHTTPSErrors,
-    trace: 'retain-on-failure',
+    trace: 'off',
+    screenshot: 'only-on-failure',
   },
   projects,
 });

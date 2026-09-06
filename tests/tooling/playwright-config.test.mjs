@@ -41,6 +41,9 @@ process.stdout.write(JSON.stringify({
   baseURL: config.use.baseURL,
   ignoreHTTPSErrors: config.use.ignoreHTTPSErrors,
   projects: config.projects.map((project) => project.name),
+  trace: config.use.trace,
+  screenshot: config.use.screenshot,
+  projectTraces: config.projects.map((project) => project.use.trace ?? config.use.trace),
 }));`,
   ], {
     cwd: repositoryRoot,
@@ -82,6 +85,13 @@ test('keeps the localhost HTTP base URL and TLS verification defaults', async ()
   assert.equal(configuration.baseURL, 'http://localhost:8080');
   assert.equal(configuration.ignoreHTTPSErrors, false);
   assert.deepEqual(configuration.projects, ['chromium']);
+});
+
+test('disables credential-bearing traces for every selected browser and retains screenshots on failure', async () => {
+  const configuration = await loadConfig({ E2E_BROWSER: 'all' });
+  assert.equal(configuration.trace, 'off');
+  assert.deepEqual(configuration.projectTraces, ['off', 'off']);
+  assert.equal(configuration.screenshot, 'only-on-failure');
 });
 
 test('allows TLS errors only through the explicit flag for a local test URL', async () => {

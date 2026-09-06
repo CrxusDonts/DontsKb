@@ -77,6 +77,8 @@ corepack pnpm test:integration
 
 E2E 通过真实 `/api/v1/auth/login` 界面登录，不注入 Cookie。共享辅助只在真实返回 429 时按 `Retry-After` 做最多两次、总计 125 秒的测试调度等待；401、5xx 和业务写入都不重试，也不修改生产限流。测试需要直接调用 API 时，从同源、已授权的浏览器业务请求临时取得访问 JWT，并对每次 `page.request` 显式设置 Bearer；JWT 不写入 storage、测试报告或产品全局变量。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。浏览器引擎自动化能证明持久登录、布局与资源字节，但不能替代物理中文输入法和人工写作体验验收。
 
+认证 E2E 明确关闭 Playwright trace：trace/HAR 的网络记录会保留完整请求头，包括 Bearer 凭据，不能作为失败产物保存，也不要添加环境变量或命令行 opt-in 重新启用。失败时保留 `screenshot: 'only-on-failure'`、Playwright 的无凭据错误上下文和已脱敏的服务端 method/path/status 记录；分享旧诊断产物前必须将它视为可能含凭据的敏感文件。
+
 真实备份恢复及仅含枚举的空库保护测试见[运维说明](operations.md)。后者使用**尚未迁移的空库**，明确设置 `BACKUP_TEST_DATABASE_URL` 后运行 `node --test tests/operations/backup-postgres.test.mjs`，不会自动删除该库。
 
 ## 同一套 HTTP Docker

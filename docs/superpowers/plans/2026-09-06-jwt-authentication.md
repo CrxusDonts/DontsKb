@@ -87,6 +87,7 @@ expect(JSON.parse(storage.getItem('dontskb:auth:refresh:v1')!)).not.toHaveProper
 - Modify `apps/web/tests/e2e/{editor-flow,knowledge-organization,assets-flow,version-history,recovery-flow,long-document}.spec.ts` login route waits to new endpoint; add `auth-persistence.spec.ts` and shared E2E helper only where repetition warrants it.
 - Modify `docs/operations.md`, `docs/testing-and-environments.md`, `README.md`, report `docs/superpowers/reports/2026-09-06-jwt-authentication.md`; update stale plan/spec status and hygiene checkpoint as chronology.
 - Documentation-only cleanup from Task 1 review: `apps/api/scripts/generate-openapi.ts` and generated `packages/api-client/openapi.json` refresh security scheme must say `bearerFormat: 'opaque'`, not Swagger's JWT default. Regenerate and check both access/refresh scheme metadata; runtime credential format stays unchanged.
+- Review-driven diagnostic safety: disable network-bearing traces in `apps/web/playwright.config.ts`, cover resolved engine configurations in `tests/tooling/playwright-config.test.mjs`, and document credential-free failure diagnostics; authenticated JWTs must not be retained in trace/HAR artifacts.
 - If acceptance discovers a product defect, return to the owning implementer for a focused fix and re-review; do not paper over failures in E2E.
 
 **Interfaces:** Uses finalized routes, `dontskb:auth:refresh:v1` persistence and logout UI. No Cookie seed. Test user through existing native/Compose bootstrap workflow with explicit secret config.
