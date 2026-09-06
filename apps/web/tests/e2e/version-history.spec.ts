@@ -150,7 +150,7 @@ test('previews and safely restores an immutable document version', async ({ page
   await expect(title).toHaveValue(versionATitle);
   await expect(editor).toContainText('Content A');
   await expect(editor.getByRole('img', { name: '历史一像素图', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
+  await page.getByRole('button', { name: '关闭页面详情面板', exact: true }).click();
   await expect(page.getByRole('button', { name: '展开页面详情', exact: true })).toBeVisible();
   await downloadProtectedAttachment(
     page,

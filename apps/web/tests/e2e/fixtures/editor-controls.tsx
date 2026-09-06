@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
+import { SessionBoundary } from '../../../src/features/auth/logout-button';
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import type { DocumentTagsApi } from '../../../src/features/documents/use-document-tags';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
@@ -52,5 +53,5 @@ function Fixture() {
     documentContent={content} />;
 }
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>,
+  <QueryClientProvider client={new QueryClient()}><SessionBoundary session={{ hasSession: async () => true, logout: async () => ({ remoteRevoked: true }) }}><Fixture /></SessionBoundary></QueryClientProvider>,
 );

@@ -110,7 +110,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await page.getByRole('button', { name: '创建检查点' }).click();
   await checkpointResponse;
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(titleText);
-  await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
+  await page.getByRole('button', { name: '关闭页面详情面板', exact: true }).click();
 
   const firstParagraph = editor.locator('p').filter({ hasText: '链接文字' });
   await firstParagraph.selectText();

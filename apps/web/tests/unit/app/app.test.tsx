@@ -275,6 +275,7 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
   await startPendingImage();
+  await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
   await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBeVisible();
   expect(uploads.signals[0]?.aborted).toBe(false);

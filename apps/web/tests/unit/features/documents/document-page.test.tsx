@@ -924,6 +924,22 @@ describe('DocumentPage', () => {
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
   });
 
+  it('retries a failed server save from the visible status notice and clears only the confirmed draft', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    api.updateError = new Error('network unavailable');
+    renderPage({ api, drafts });
+    await waitForEditorText('Server content');
+    await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), ' offline edit');
+    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步'));
+    expect(screen.getByText('修改已保存在本机，暂未同步到服务器。请检查网络后重试。')).toBeVisible();
+    await expect(drafts.get('doc-1')).resolves.toBeDefined();
+    api.updateError = undefined;
+    await userEvent.click(screen.getByRole('button', { name: '重试保存' }));
+    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
+    await expect(drafts.get('doc-1')).resolves.toBeUndefined();
+  });
+
   it('waits for a pending edit to flush before creating and navigating to a new page', async () => {
     const api = new TestDocumentApi();
     const drafts = new RecordingDraftRepository();
@@ -989,7 +1005,7 @@ describe('DocumentPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
 
-    await waitFor(() => expect(events).toEqual(['flush-failed', 'create:离线', 'navigate']));
+    await waitFor(() => expect(events).toEqual(['flush-failed', 'create:尚未同步', 'navigate']));
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
   });
 

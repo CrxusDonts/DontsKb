@@ -154,7 +154,7 @@ it('shows the current document and save status without adding dashboard chrome',
   );
 
   expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
-  expect(screen.getByLabelText('保存状态')).toHaveTextContent('离线');
+  expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {

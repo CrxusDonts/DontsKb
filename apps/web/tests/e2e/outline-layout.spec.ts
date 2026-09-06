@@ -10,7 +10,7 @@ test('desktop details remain pinned and the long outline scrolls independently',
   await page.getByRole('textbox', { name: '正文编辑器', exact: true }).hover();
   await page.mouse.wheel(0, 3500);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(1000);
-  const header = panel.getByRole('button', { name: '收起页面详情' });
+  const header = panel.getByRole('button', { name: '关闭页面详情面板' });
   await expect(header).toBeInViewport();
   expect((await panel.boundingBox())!.height).toBeLessThanOrEqual(901);
   const before = await page.evaluate(() => scrollY);

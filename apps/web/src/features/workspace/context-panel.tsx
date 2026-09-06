@@ -12,6 +12,7 @@ export type ContextTab = 'Outline' | 'Backlinks' | 'Properties' | 'History';
 
 interface ContextPanelProps {
   onCollapse: () => void;
+  activeBlockId?: string | undefined;
   documentId?: string | undefined;
   backlinks?: BacklinksState | undefined;
   tagsApi?: DocumentTagsApi | undefined;
@@ -40,6 +41,7 @@ const emptyBacklinks: BacklinksState = {
 
 export function ContextPanel({
   onCollapse,
+  activeBlockId,
   documentId,
   backlinks = emptyBacklinks,
   tagsApi,
@@ -63,7 +65,7 @@ export function ContextPanel({
     <aside aria-label="页面详情" className="context-panel workspace-panel">
       <div className="panel-heading">
         <span className="panel-title">页面详情</span>
-        <button className="icon-button" type="button" aria-label="收起页面详情" onClick={onCollapse}>
+        <button className="icon-button" type="button" aria-label="关闭页面详情面板" onClick={onCollapse}>
           <CaretRight aria-hidden="true" size={18} weight="bold" />
         </button>
       </div>
@@ -114,6 +116,8 @@ export function ContextPanel({
                   <li key={entry.blockId} data-level={entry.level}>
                     <button
                       type="button"
+                      title={entry.title}
+                      aria-current={activeBlockId === entry.blockId ? 'location' : undefined}
                       onClick={() => documentId === undefined ? undefined : onOpenDocument?.(documentId, entry.blockId)}
                     >
                       {entry.title}

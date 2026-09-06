@@ -12,6 +12,7 @@ import { useDocumentTree } from './use-document-tree';
 
 interface PageTreeProps {
   resizeHandle?: ReactNode;
+  footer?: ReactNode;
   onCollapse: () => void;
   onSearch?: (() => void) | undefined;
   api?: DocumentApi | undefined;
@@ -65,6 +66,7 @@ function ConnectedPageTree({
 
 export function PageTree({
   resizeHandle,
+  footer,
   onCollapse,
   onSearch,
   api,
@@ -130,6 +132,7 @@ export function PageTree({
             )}
         </div>
       </div>
+      {footer}
       {resizeHandle}
     </nav>
   );

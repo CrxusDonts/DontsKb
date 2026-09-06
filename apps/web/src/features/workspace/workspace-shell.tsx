@@ -1,5 +1,5 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
+import { ListBullets, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
@@ -8,10 +8,12 @@ import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
-import { LogoutButton } from '../auth/logout-button';
+import { AccountMenu } from '../auth/logout-button';
 
 import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
+import { DocumentBreadcrumbs } from './document-breadcrumbs';
+import { useActiveHeading } from './use-active-heading';
 import { usePageTreeResize } from './use-page-tree-resize';
 
 interface WorkspaceShellProps {
@@ -19,6 +21,7 @@ interface WorkspaceShellProps {
   documentTitle?: string | undefined;
   saveStatus?: SaveStatus | undefined;
   onSaveStatusClick?: (() => void) | undefined;
+  saveStatusDescription?: string | undefined;
   api?: DocumentApi | undefined;
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
@@ -74,7 +77,7 @@ const saveStatusDetails = {
   saved: { label: '已保存', Icon: Check },
   dirty: { label: '保存中', Icon: SpinnerGap },
   saving: { label: '保存中', Icon: SpinnerGap },
-  offline: { label: '离线', Icon: CloudSlash },
+  offline: { label: '尚未同步', Icon: CloudSlash },
   conflict: { label: '冲突', Icon: Warning },
   'storage-error': { label: '本地保存失败', Icon: Warning },
 } as const;
@@ -84,6 +87,7 @@ export function WorkspaceShell({
   documentTitle = '未命名页面',
   saveStatus = 'saved',
   onSaveStatusClick,
+  saveStatusDescription,
   api,
   workspaceId,
   currentDocumentId,
@@ -115,6 +119,7 @@ export function WorkspaceShell({
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
+  const activeBlockId = useActiveHeading(shellRef, currentDocumentId);
   const restorePanelFocus = useRef<MobilePanel>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
 
@@ -129,7 +134,7 @@ export function WorkspaceShell({
       )?.focus({ preventScroll: true });
       restorePanelFocus.current = null;
     }
-  }, [overlayPanel]);
+  }, [overlayPanel, pagesCollapsed, contextCollapsed]);
 
   useEffect(() => {
     if (!overlayPanel) return;
@@ -142,7 +147,7 @@ export function WorkspaceShell({
       dismiss();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && shellRef.current?.querySelector('.workspace-main')?.contains(event.target)) dismiss();
+      if (event.target instanceof Element && !event.target.closest('.context-reveal') && shellRef.current?.querySelector('.workspace-main')?.contains(event.target)) dismiss();
     };
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -212,6 +217,7 @@ export function WorkspaceShell({
       return;
     }
 
+    restorePanelFocus.current = 'pages';
     setPagesCollapsed(true);
   };
 
@@ -236,6 +242,7 @@ export function WorkspaceShell({
       return;
     }
 
+    restorePanelFocus.current = 'context';
     setContextCollapsed(true);
   };
 
@@ -267,6 +274,7 @@ export function WorkspaceShell({
       {pagesOpen ? (
         <PageTree
           resizeHandle={pageTreeResize.handle}
+          footer={<AccountMenu />}
           onCollapse={collapsePages}
           onSearch={() => {
             setSearchMounted(true);
@@ -282,19 +290,16 @@ export function WorkspaceShell({
           createPageError={createPageError}
         />
       ) : (
-        <button className="panel-reveal pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}>
+        <div className="workspace-rail"><button className="panel-reveal pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
-        </button>
+        </button><AccountMenu compact /></div>
       )}
 
       <main className="workspace-main">
         <header className="workspace-topbar">
-          <div className="breadcrumbs" aria-label="当前位置">
-            <span>工作区</span>
-            <span aria-hidden="true">/</span>
-            <span>{documentTitle}</span>
-          </div>
-          <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite">
+          <DocumentBreadcrumbs title={documentTitle} api={api} currentId={currentDocumentId}
+            workspaceId={workspaceId} onOpen={openFromPanel} />
+          <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
             {onSaveStatusClick === undefined ? (
               <>
                 <SaveIcon aria-hidden="true" size={15} weight="bold" />
@@ -307,9 +312,20 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
-          <LogoutButton />
+          <button className="icon-button context-reveal" type="button"
+            aria-label={contextOpen ? '收起页面详情' : '展开页面详情'} title="页面详情"
+            aria-expanded={contextOpen} onClick={contextOpen ? collapseContext : expandContext}>
+            <ListBullets size={19} aria-hidden="true" />
+          </button>
         </header>
 
+        {saveStatusDescription && (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') &&
+          <div className={`save-notice save-notice-${saveStatus}`} role="status">
+            <span>{saveStatusDescription}</span>
+            {onSaveStatusClick && <button type="button" onClick={onSaveStatusClick}>
+              {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
+            </button>}
+          </div>}
         <article className="writing-canvas">
           {onDocumentTitleChange === undefined ? (
             <h1>{documentTitle}</h1>
@@ -335,6 +351,7 @@ export function WorkspaceShell({
       {contextOpen ? (
         <ContextPanel
           onCollapse={collapseContext}
+          activeBlockId={activeBlockId}
           documentId={currentDocumentId}
           backlinks={backlinks}
           tagsApi={tagsApi}
@@ -344,11 +361,7 @@ export function WorkspaceShell({
           activeTab={activeContextTab}
           onActiveTabChange={onActiveContextTabChange}
         />
-      ) : (
-        <button className="panel-reveal context-reveal" type="button" aria-label="展开页面详情" onClick={expandContext}>
-          <CaretLeft aria-hidden="true" size={18} weight="bold" />
-        </button>
-      )}
+      ) : null}
 
       {!searchMounted ? null : (
         <SearchDialog

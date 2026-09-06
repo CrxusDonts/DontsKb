@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ZoomableImage } from '../media/image-viewer';
 import { renderMermaid } from './mermaid-renderer';
 
 type Preview = { source: string; url: string } | { source: string; error: true };
@@ -27,7 +28,7 @@ export function MermaidPreview({ source }: { source: string }) {
 
   // An SVG image cannot execute diagram scripts or affect the surrounding page.
   return <div className="mermaid-preview">
-    <img src={preview.url} alt="Mermaid 图表" draggable={false}
+    <ZoomableImage key={preview.url} src={preview.url} alt="Mermaid 图表"
       onError={() => setPreview({ source, error: true })} />
   </div>;
 }

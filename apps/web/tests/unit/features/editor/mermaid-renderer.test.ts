@@ -15,6 +15,12 @@ describe('Mermaid measuring lifecycle', () => {
     await expect(renderMermaid('flowchart LR; A-->B')).resolves.toBe('<svg/>');
     expect(surface?.isConnected).toBe(false);
   });
+  it('preserves the diagram dimensions for readable native image zoom', async () => {
+    engine.render.mockResolvedValue({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1800 900" />' });
+    const svg = new DOMParser().parseFromString(await renderMermaid('flowchart LR; A-->B'), 'image/svg+xml').documentElement;
+    expect(svg.getAttribute('width')).toBe('1800');
+    expect(svg.getAttribute('height')).toBe('900');
+  });
   it('cleans up failed renders so invalid diagrams do not leave error DOM in the page', async () => {
     let surface: Element | undefined;
     engine.render.mockImplementation(async (_id, _source, container) => {

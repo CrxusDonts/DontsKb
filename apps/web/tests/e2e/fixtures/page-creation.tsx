@@ -23,6 +23,14 @@ const parent: DocumentSnapshot = {
 };
 const documents = new Map([[parent.id, parent]]);
 const tree: DocumentTreeItem[] = [{ ...parent, parentId: null, sortOrder: 'a' }];
+if (new URLSearchParams(location.search).has('breadcrumbs')) {
+  tree[0]!.parentId = 'ancestor-2';
+  for (let index = 0; index < 3; index++) {
+    const ancestor = { ...parent, id: `ancestor-${index}`, title: `上级页面 ${index + 1}` };
+    documents.set(ancestor.id, ancestor);
+    tree.push({ ...ancestor, parentId: index === 0 ? null : `ancestor-${index - 1}`, sortOrder: String(index) });
+  }
+}
 let failCreate = new URLSearchParams(location.search).has('fail-create');
 const api: DocumentApi = {
   getDocument: async id => { await delay(600); return documents.get(id)!; },

@@ -477,7 +477,15 @@ function LoadedDocumentPage({
         onMoveDocument={moveDocument}
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
-        onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
+        onSaveStatusClick={hasConflict ? () => setConflictDismissed(false)
+          : saveState.status === 'storage-error' ? () => void controller.retryDraftStorage()
+          : saveState.status === 'offline' ? () => void controller.flush() : undefined}
+        saveStatusDescription={hasConflict ? '服务器上有更新版本，请选择如何保留修改。'
+          : saveState.status === 'storage-error' ? '本地草稿保存失败，修改仍在当前页面中，请重试后再离开。'
+          : saveState.status === 'offline' ? (controller.hasUnprotectedChanges()
+            ? '修改尚未完整保存，请保持页面打开并重试。'
+            : '修改已保存在本机，暂未同步到服务器。请检查网络后重试。')
+          : saveState.status === 'saved' ? '修改已保存到服务器。' : '正在保存修改…'}
         onCreatePage={onCreatePage === undefined ? undefined : createPage}
         createPageBusy={createPageBusy || preparingCreation}
         createPageError={createPageError}

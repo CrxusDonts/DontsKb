@@ -9,6 +9,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
+import { ZoomableImage } from '../media/image-viewer';
 import { useAssetContent, useProtectedImage } from './asset-content';
 
 export function formatAssetSize(bytes: number): string {
@@ -31,14 +32,13 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
     >
       {image.url === undefined ? image.error === undefined ? <p role="status">正在加载图片…</p> : (
         <p role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
-      ) : <img
+      ) : <ZoomableImage
         key={image.version}
         crossOrigin="anonymous"
         referrerPolicy="no-referrer"
         src={image.url}
         onError={() => image.onError(image.version)}
         alt={alt.length > 0 ? alt : asset.filename}
-        draggable={false}
       />}
       {editor.isEditable ? (
         <label className="asset-image-caption">

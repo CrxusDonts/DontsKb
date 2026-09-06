@@ -6,7 +6,9 @@
   --surface-selected: #e3e0d8;
   --text-primary: #292824;
   --text-secondary: #706d66;
-  --text-muted: #969188;
+  --text-muted: #716c63;
+  --status-warning: #835b25;
+  --status-danger: #963e35;
   --border-subtle: #dedad1;
   --border-strong: #c9c4b9;
   --accent: #565f4b;

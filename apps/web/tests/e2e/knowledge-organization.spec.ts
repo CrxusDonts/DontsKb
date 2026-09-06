@@ -243,7 +243,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
     await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
     await page.getByRole('tab', { name: '属性', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '添加标签', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
+    await page.getByRole('button', { name: '关闭页面详情面板', exact: true }).click();
     if (viewport.width < 720) {
       await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
     }

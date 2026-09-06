@@ -1,4 +1,5 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { UserCircle, CaretUp } from '@phosphor-icons/react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
@@ -56,4 +57,41 @@ export function LogoutButton() {
   const context = useContext(LogoutContext);
   if (context === null) return null;
   return <button className="save-status-trigger" type="button" disabled={context.busy} onClick={() => void context.logout()}>{context.busy ? '正在退出…' : '退出登录'}</button>;
+}
+
+
+export function AccountMenu({ compact = false }: { compact?: boolean }) {
+  const context = useContext(LogoutContext);
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus({ preventScroll: true });
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [open]);
+  if (!context) return null;
+  return <div className={`account-menu${compact ? ' account-menu-compact' : ''}`} ref={root}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && !event.nativeEvent.isComposing && open) {
+        event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus({ preventScroll: true });
+      }
+    }}>
+    <button ref={trigger} className="account-trigger" type="button" aria-label="账号菜单"
+      title="账号菜单" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
+      onClick={() => setOpen(value => !value)}>
+      <UserCircle size={24} aria-hidden="true" />
+      {!compact && <><span>我的账号</span><CaretUp size={14} aria-hidden="true" /></>}
+    </button>
+    {open && <div className="account-popover" id={id} role="dialog" aria-label="账号">
+      <strong>我的账号</strong><p>当前已登录 · 私有工作区</p>
+      <LogoutButton />
+    </div>}
+  </div>;
 }

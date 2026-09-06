@@ -138,7 +138,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await page.getByRole('button', { name: '确认恢复' }).click();
   await expect(title).toHaveValue(titleA);
   await expect(editor.getByRole('img', { name: '私有历史图片' })).toBeVisible();
-  await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
+  await page.getByRole('button', { name: '关闭页面详情面板', exact: true }).click();
   await downloadBytes(page, editor.getByRole('button', { name: `下载 ${attachmentName}`, exact: true }), attachmentName);
 
   await Promise.all(pendingFacts);
@@ -170,6 +170,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   });
   await editor.getByRole('button', { name: `下载 ${attachmentName}`, exact: true }).click();
   await expect.poll(() => pendingDownload).toBe(true);
+  await page.getByRole('button', { name: '账号菜单' }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
   releaseDownload();

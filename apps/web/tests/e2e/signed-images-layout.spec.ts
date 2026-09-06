@@ -36,7 +36,14 @@ for (const readonly of [false, true]) {
       await page.reload();
       await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1);
       expect(grants).toBe(3);
-      await page.getByRole('button', { name: '退出图片预览' }).click();
+      await page.getByRole('button', { name: '放大查看：私有图片' }).click();
+      const viewer = page.getByRole('dialog', { name: '私有图片', exact: true });
+      await expect(viewer.getByRole('img', { name: '私有图片' })).toBeVisible();
+      expect(grants).toBe(3);
+      expect(requests.every(request => !request.authorized && !request.cookie && !request.referrer)).toBe(true);
+      // Simulate a remote sign-out while the modal makes background controls inert.
+      await page.getByRole('button', { name: '退出图片预览', includeHidden: true }).evaluate(button => (button as HTMLButtonElement).click());
+      await expect(viewer).toHaveCount(0);
       await expect(image).toHaveCount(0);
     } finally {
       server.closeAllConnections();

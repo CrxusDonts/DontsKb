@@ -37,6 +37,14 @@ export async function renderMermaid(source: string): Promise<string> {
   document.body.append(container);
   try {
     const { svg } = await mermaid.render(`mermaid-${crypto.randomUUID()}`, source, container);
+    // Percentage SVG dimensions fall back to 300×150 as an <img>, making zoom unreadable.
+    const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+    const box = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+    if (root.localName === 'svg' && box?.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0) {
+      root.setAttribute('width', String(box[2]));
+      root.setAttribute('height', String(box[3]));
+      return new XMLSerializer().serializeToString(root);
+    }
     return svg;
   } finally {
     container.remove();
