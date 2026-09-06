@@ -110,7 +110,20 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
   if (!['listItem', 'taskItem'].includes(first.type.name)) return null;
   // schema-list expects a text selection inside the items, including when the
   // UI currently holds a NodeRangeSelection around the entire sibling items.
-  const selectedState = EditorState.create({ schema: state.schema, doc: state.doc, selection: TextSelection.create(state.doc, range.from + 2, range.to - 2) });
+  // The last item may end in another list, so fixed offsets can resolve to a
+  // non-inline wrapper. Search the selected items for real textblock endpoints.
+  let anchor: number | undefined;
+  let head: number | undefined;
+  state.doc.nodesBetween(range.from, range.to, (node, pos) => {
+    if (node.inlineContent) {
+      anchor ??= pos + 1;
+      head = pos + 1 + node.content.size;
+      return false;
+    }
+    return true;
+  });
+  if (anchor === undefined || head === undefined) return null;
+  const selectedState = EditorState.create({ schema: state.schema, doc: state.doc, selection: TextSelection.create(state.doc, anchor, head) });
   const command = operation.kind === 'indent' ? sinkListItem(first.type) : liftListItem(first.type);
   let transformed: Transaction | null = null;
   command(selectedState, next => { transformed = next; });

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { Editor, type CanCommands, type JSONContent } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { redoDepth, undoDepth } from '@tiptap/pm/history';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEditorExtensions } from '../../../src/tiptap/create-editor-extensions';
 import * as publicApi from '../../../src/index';
 
@@ -15,6 +16,23 @@ function ids() { const result: string[] = []; editor.state.doc.descendants(node 
 function select(from: string, to = from) { editor.commands.setNodeSelection(pos(from)); if (to !== from) editor.commands.selectAdjacentBlock('down', true); }
 
 describe('block commands', () => {
+  it('uses inline selection endpoints when the last selected item ends in a nested list', () => {
+    setup([{ type: 'bulletList', attrs: { blockId: 'list' }, content: [item('a'), item('b'), { ...item('c'), content: [p('c-text'), { type: 'bulletList', attrs: { blockId: 'nested' }, content: [item('d')] }] }] }, p('end')]);
+    const before = editor.getJSON(); select('b', 'c');
+    const create = vi.spyOn(TextSelection, 'create');
+    try {
+      expect(editor.commands.indentSelectedBlocks()).toBe(true);
+      for (const [doc, anchor, head = anchor] of create.mock.calls) {
+        expect(doc.resolve(anchor).parent.inlineContent).toBe(true);
+        expect(doc.resolve(head).parent.inlineContent).toBe(true);
+      }
+      expect(create).toHaveBeenCalled();
+      expect(() => editor.state.doc.check()).not.toThrow();
+      expect(ids()).toEqual(expect.arrayContaining(['a', 'b', 'c', 'd', 'nested']));
+      expect(editor.commands.undo()).toBe(true);
+      expect(editor.getJSON()).toEqual(before);
+    } finally { create.mockRestore(); }
+  });
   it.each(['before', 'after'] as const)('inserts a new sibling %s without touching existing IDs, undoing once', side => {
     setup([p('a'), p('b')]); const before = (editor.getJSON() as JSONContent); select('a');
     expect(editor.commands.insertSiblingBlock(side)).toBe(true);

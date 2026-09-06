@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import type { Editor } from '@tiptap/react';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { supportedMarkdown, unsupportedMarkdown, richHtml, paragraphRoundtripCases, codeSpanRoundtripCases } from '../../../../packages/editor/tests/fixtures/markdown/samples';
+import { expectCaretAtParagraphEnd } from './support/editor-selection';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 import { prepareNativeClipboard, writeNativeClipboard } from './support/clipboard';
@@ -34,13 +35,20 @@ test('runs the standalone codec in the browser without executable Markdown HTML'
       const imported = fromMarkdown(exported.markdown);
       return { value, code, content: imported.content, warnings: exported.warnings };
     });
-    return { first, roundtrip, degraded, literalRoundtrips };
+    const conflictingCode = ['[`label`](https://example.test)', '**`label`**', '*`label`*', '~~`label`~~'].map(source => fromMarkdown(`# Heading\n\n${source}\n\n- **ordinary**`));
+    return { first, roundtrip, degraded, literalRoundtrips, conflictingCode };
   }, { supported: supportedMarkdown, unsupported: unsupportedMarkdown, paragraphCases: paragraphRoundtripCases, codeCases: codeSpanRoundtripCases });
   expect(result.first.contentSchemaVersion).toBe(2);
   expect(result.first.content.content?.map((node: EditorBlock) => node.type)).toEqual(['heading','paragraph','orderedList','bulletList','taskList','blockquote','horizontalRule','codeBlock','paragraph']);
   expect(result.roundtrip.content.content?.map((node: EditorBlock) => node.type)).toEqual(result.first.content.content?.map((node: EditorBlock) => node.type));
   expect(result.degraded.warnings.map((warning: {code: string}) => warning.code)).toEqual(expect.arrayContaining(['UNSUPPORTED_BLOCK','EXTERNAL_IMAGE','LOSSY_FORMAT']));
   expect(JSON.stringify(result.degraded.content)).toContain('<script>alert(1)</script>');
+  for (const imported of result.conflictingCode) {
+    expect(imported.content.content?.map((node: EditorBlock) => node.type)).toEqual(['heading', 'paragraph', 'bulletList']);
+    expect(imported.content.content?.[1]?.content).toEqual([{ type: 'text', text: 'label', marks: [{ type: 'code' }] }]);
+    expect(imported.content.content?.[2]?.content?.[0]?.content?.[0]?.content).toEqual([{ type: 'text', text: 'ordinary', marks: [{ type: 'bold' }] }]);
+    expect(imported.warnings.map((warning: { code: string }) => warning.code)).toEqual(['LOSSY_FORMAT']);
+  }
   for (const item of result.literalRoundtrips) {
     expect(item.content.content?.map((node: EditorBlock) => node.type)).toEqual(['paragraph']);
     const inline = item.content.content?.[0]?.content ?? [];
@@ -161,17 +169,21 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
     return e.state.selection.from === 0 && e.state.selection.to === e.state.doc.content.size;
   })).toBe(true);
   await page.keyboard.press('ControlOrMeta+c');
-  // Select the destination paragraph natively, then collapse to its end. WebKit
-  // can retain AllSelection after a single click following document-wide copy.
+  // Select and collapse natively, then wait for both DOM and PM to observe it.
   await tail.click({ clickCount: 3 });
   await expect.poll(() => editor.evaluate(el => {
     const e = (el as HTMLElement & { editor: Editor }).editor;
     return e.state.doc.textBetween(e.state.selection.from, e.state.selection.to);
   })).toBe('Paste here');
   await page.keyboard.press('ArrowRight');
-  await expect.poll(() => editor.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.state.selection.$from.parent.textContent)).toBe('Paste here');
-  await page.keyboard.press('End'); await page.keyboard.press('Enter');
+  await expectCaretAtParagraphEnd(editor, ids[7]!, 'Paste here');
+  await page.keyboard.press('End');
+  await expectCaretAtParagraphEnd(editor, ids[7]!, 'Paste here');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ControlOrMeta+v');
+  const pasteHere = editor.locator('p').filter({ hasText: /^Paste here$/ });
+  await expect(pasteHere).toHaveCount(2);
+  for (const text of ['Own warning', 'Done task', 'Todo task']) await expect(editor.locator('p').filter({ hasText: new RegExp(`^${text}$`) })).toHaveCount(2);
   const callouts = editor.getByRole('group', { name: '提示块' });
   await expect(callouts).toHaveCount(2);
   await expect(callouts.nth(1)).toHaveAttribute('data-callout-kind', 'warning');
@@ -179,6 +191,8 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   expect(await editor.locator('ul[data-type="taskList"] > li').evaluateAll(items => items.map(item => item.getAttribute('data-checked')))).toEqual(['true', 'false', 'true', 'false']);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(callouts).toHaveCount(1);
+  await expect(pasteHere).toHaveCount(1);
+  for (const text of ['Own warning', 'Done task', 'Todo task']) await expect(editor.locator('p').filter({ hasText: new RegExp(`^${text}$`) })).toHaveCount(1);
   await expect(editor.locator('ul[data-type="taskList"] > li')).toHaveCount(2);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(callouts).toHaveCount(2);
@@ -186,6 +200,9 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   const saved = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ content: EditorDocument; contentSchemaVersion: number }>();
   const collectIds = (node: EditorBlock): unknown[] => [node.attrs?.blockId, ...(node.content ?? []).flatMap(collectIds)].filter(Boolean);
   const savedIds = collectIds(saved.content);
+  const collectText = (node: EditorBlock): string[] => [node.text ?? '', ...(node.content ?? []).flatMap(collectText)].filter(Boolean);
+  expect(collectText(saved.content)).toEqual(['Own warning', 'Done task', 'Todo task', 'Paste here', 'Own warning', 'Done task', 'Todo task', 'Paste here']);
+  expect(saved.content.content?.filter(node => node.type === 'paragraph' && node.content?.map(child => child.text ?? '').join('') === 'Paste here')).toHaveLength(2);
   expect(saved.contentSchemaVersion).toBe(2);
   for (const id of ids) expect(savedIds.filter(savedId => savedId === id)).toHaveLength(1);
   expect(new Set(savedIds).size).toBe(savedIds.length);
@@ -194,6 +211,7 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   await page.reload();
   await expect(callouts).toHaveCount(2);
   await expect(editor.locator('ul[data-type="taskList"] > li')).toHaveCount(4);
+  await expect(pasteHere).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath('internal-clipboard-saved.png') });
   await writeFile(testInfo.outputPath('internal-canonical-content.json'), JSON.stringify(saved, null, 2));
 });

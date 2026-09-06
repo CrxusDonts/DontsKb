@@ -67,7 +67,7 @@ expect(restored.contentSchemaVersion).toBe(2);
 expect(originalHistory.contentSchemaVersion).toBe(1);
 ```
 
-- [x] **Step2: Run the new editor/API tests and record RED.** Use `pnpm --filter @dontskb/editor exec vitest run src/content-version.test.ts src/tiptap/callout.test.ts` and only the new API compatibility test files.
+- [x] **Step2: Run the new editor/API tests and record RED.** Use `corepack pnpm --filter @dontskb/editor exec vitest run tests/unit/content-version.test.ts tests/unit/tiptap/callout.test.ts` and only the new API compatibility test files.
 - [x] **Step3: Implement a version-aware schema registry and the single explicit migration.** Validate against the declared stored version before migrating, then validate the result against version2. Register callout as a block container with validated kind, preserve existing child IDs on wrap/unwrap, and add the callout container to addressable node types. Parse version1 with its original allowed node/mark set. Request DTOs may accept an optional declared content version; absent version on a new content write means current2, while title-only updates do not change it.
 
 ```ts
@@ -97,7 +97,7 @@ export function normalizeSafeLink(value: string): string | null;
 // Code block node name/attrs remain codeBlock { blockId, language }; highlighting is presentation only.
 ```
 
-- [ ] **Step1: Write RED interactions** for opening the link editor from selected text, editing/removing a link, Esc/cancel, invalid URL feedback, selecting/copying code language, callout wrap/unwrap, and highlight. Verify focus, content and stable IDs, not just button presence.
+- [x] **Step1: Write RED interactions** for opening the link editor from selected text, editing/removing a link, Esc/cancel, invalid URL feedback, selecting/copying code language, callout wrap/unwrap, and highlight. Verify focus, content and stable IDs, not just button presence.
 
 ```ts
 await user.click(screen.getByRole('button', { name: '添加链接' }));
@@ -109,8 +109,8 @@ expect(editor.getJSON().content[0].attrs.blockId).toBe(originalBlockId);
 expect(normalizeSafeLink('javascript:alert(1)')).toBeNull();
 ```
 
-- [ ] **Step2: Run the new focused Web/editor tests and record RED.** Do not modify the active document merely by opening a toolbar or selecting a language menu.
-- [ ] **Step3: Implement the contextual controls.** Replace the existing browser URL prompt with an accessible popover: labeled input, validation, Enter apply, Esc cancel and predictable focus return. Keep a mapped selection bookmark while focus is in the input; do not apply to a stale numeric range. Use a Web code-node view with controls outside its editable `pre > code`, preserve `data-blockid`, expose language selection and clipboard success/error state. Keep code input literal; Tab/Shift+Tab indent/outdent and an explicit Escape/Mod+Enter path prevents keyboard trapping. Add Chinese aliases and clear categories to slash items.
+- [x] **Step2: Run the new focused Web/editor tests and record RED.** Do not modify the active document merely by opening a toolbar or selecting a language menu.
+- [x] **Step3: Implement the contextual controls.** Replace the existing browser URL prompt with an accessible popover: labeled input, validation, Enter apply, Esc cancel and predictable focus return. Keep a mapped selection bookmark while focus is in the input; do not apply to a stale numeric range. Use a Web code-node view with controls outside its editable `pre > code`, preserve `data-blockid`, expose language selection and clipboard success/error state. Keep code input literal; Tab/Shift+Tab indent/outdent and an explicit Escape/Mod+Enter path prevents keyboard trapping. Add Chinese aliases and clear categories to slash items.
 
 ```ts
 // Successful link submission, with a bookmark mapped by intervening transactions:
@@ -121,8 +121,8 @@ editor.chain().focus().setLink({ href: normalizedHref }).run();
 await navigator.clipboard.writeText(node.textContent);
 ```
 
-- [ ] **Step4: Run GREEN and actual-browser writing-controls E2E.** Type Java/TypeScript code, change language, copy exact bytes, undo ordinary edits, save/reload, format a link and cancel its popup without content changes. Check callout/highlight rendering and the code controls at375px. Run affected package suites once.
-- [ ] **Step5: Self-review and commit** `feat(web): polish link code and callout editing`.
+- [x] **Step4: Run GREEN and actual-browser writing-controls E2E.** Type Java/TypeScript code, change language, copy exact bytes, undo ordinary edits, save/reload, format a link and cancel its popup without content changes. Check callout/highlight rendering and the code controls at375px. Run affected package suites once.
+- [x] **Step5: Self-review and commit** `feat(web): polish link code and callout editing`.
 
 ## Task 3: Complete block commands and contiguous range editing
 
@@ -149,7 +149,7 @@ export function blockLink(documentId: string, blockId: string, origin: string): 
 // Contiguous selection is represented in editor state, never in saved JSON.
 ```
 
-- [ ] **Step1: Write RED tests** for insert-before/after, copy block link, moving/indenting/outdenting selected blocks, contiguous Shift-selection and nested drag. Verify order, hierarchy, selection, every existing ID and undo/redo.
+- [x] **Step1: Write RED tests** for insert-before/after, copy block link, moving/indenting/outdenting selected blocks, contiguous Shift-selection and nested drag. Verify order, hierarchy, selection, every existing ID and undo/redo.
 
 ```ts
 editor.commands.moveSelectedBlocks('up');
@@ -159,8 +159,8 @@ expect(editor.getJSON()).toEqual(beforeMove);
 expect(blockLink('doc-id', 'block-id', 'https://kb.example')).toBe('https://kb.example/documents/doc-id?block=block-id');
 ```
 
-- [ ] **Step2: Run focused block-command/range tests and record RED.** Seed fixtures with top-level paragraphs, nested bullet/task lists, callout content and an asset atom.
-- [ ] **Step3: Implement commands as single editor transactions.** Reuse ProseMirror replace/lift/wrap operations and actual schema constraints; do not serialize the entire document and recreate the editor for a move. Preserve IDs for existing nodes, generate IDs only for genuinely new wrappers/blocks, and keep selection mapped. Add menu before/after/copy-link actions with roving keyboard navigation. Provide Mod+Shift+ArrowUp/Down for block movement, Tab/Shift+Tab for list nesting outside code blocks, and Shift range extension without overriding native text selection until block-selection mode is active. Drag handles must move the current selected range and display the destination hierarchy.
+- [x] **Step2: Run focused block-command/range tests and record RED.** Seed fixtures with top-level paragraphs, nested bullet/task lists, callout content and an asset atom.
+- [x] **Step3: Implement commands as single editor transactions.** Reuse ProseMirror replace/lift/wrap operations and actual schema constraints; do not serialize the entire document and recreate the editor for a move. Preserve IDs for existing nodes, generate IDs only for genuinely new wrappers/blocks, and keep selection mapped. Add menu before/after/copy-link actions with roving keyboard navigation. Provide Mod+Shift+ArrowUp/Down for block movement, Tab/Shift+Tab for list nesting outside code blocks, and Shift range extension without overriding native text selection until block-selection mode is active. Drag handles must move the current selected range and display the destination hierarchy.
 
 ```ts
 // Every successful block transform closes as one undoable transaction.
@@ -169,8 +169,8 @@ if (next !== null) editor.view.dispatch(next.scrollIntoView());
 // transformSelectedBlocks(state, operation): Transaction | null is implemented in block-commands.ts.
 ```
 
-- [ ] **Step4: Run GREEN and real pointer/keyboard E2E.** Drag a nested list item across parents, drag a contiguous pair, then undo/redo and save/reload. Compare canonical order/hierarchy/IDs from the API, not only the rendered text. Copy a block link and reopen it through the existing target navigation. Run the affected editor/Web suites once.
-- [ ] **Step5: Self-review and commit** `feat(editor): complete block commands and range interactions`.
+- [x] **Step4: Run GREEN and real pointer/keyboard E2E.** Drag a nested list item across parents, drag a contiguous pair, then undo/redo and save/reload. Compare canonical order/hierarchy/IDs from the API, not only the rendered text. Copy a block link and reopen it through the existing target navigation. Run the affected editor/Web suites once.
+- [x] **Step5: Self-review and commit** `feat(editor): complete block commands and range interactions`.
 
 ## Task 4: Markdown conversion and predictable clipboard behavior
 
@@ -191,7 +191,7 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
 export function fromMarkdown(markdown: string): { content: EditorDocument; contentSchemaVersion: 2; warnings: ConversionWarning[] };
 ```
 
-- [ ] **Step1: Write RED fixtures** for headings, emphasis, links, fenced code, ordered/bullet/task lists, nested quotes/callouts, horizontal rules, image/attachment link rendering and internal links. Plain Markdown import generates fresh block IDs; it must not pretend to preserve IDs unavailable in the exchange text. Preserve all supported visible content and report lossy formats explicitly.
+- [x] **Step1: Write RED fixtures** for headings, emphasis, links, fenced code, ordered/bullet/task lists, nested quotes/callouts, horizontal rules, image/attachment link rendering and internal links. Plain Markdown import generates fresh block IDs; it must not pretend to preserve IDs unavailable in the exchange text. Preserve all supported visible content and report lossy formats explicitly.
 
 ```ts
 const imported = fromMarkdown('# Title\n\n- [x] done\n\n```java\nclass Note {}\n```');
@@ -201,8 +201,8 @@ expect(fromMarkdown('| a | b |\n|---|---|\n| 1 | 2 |').warnings.some((warning) =
 expect(toMarkdown(assetFixture, exportContext).markdown).not.toContain('blob:');
 ```
 
-- [ ] **Step2: Run codec/clipboard tests and record RED.** Add actual clipboard samples for a web paragraph/list/link with irrelevant styles, a script/event attribute, a selected-text URL paste, multiline Markdown and a paste into a code block.
-- [ ] **Step3: Implement a standalone MarkdownManager adapter and explicit handlers.** Use ordinary CommonMark/GFM for supported text/list/code structures. Callouts serialize as quoted text with a readable kind label; highlight serializes as its text, with `LOSSY_FORMAT` warnings for presentation not represented by standard Markdown. Assets use supplied safe export URLs and never disk paths; internal links use the supplied mapping. Unresolved/external images on import become readable link/alt content with warnings, never automatic network uploads. Unsupported tables preserve cell text as paragraphs plus a warning. Raw HTML in Markdown is treated as literal/readable content, not inserted as executable markup. Normalize/validate all resulting JSON and URLs before insertion.
+- [x] **Step2: Run codec/clipboard tests and record RED.** Add actual clipboard samples for a web paragraph/list/link with irrelevant styles, a script/event attribute, a selected-text URL paste, multiline Markdown and a paste into a code block.
+- [x] **Step3: Implement a standalone MarkdownManager adapter and explicit handlers.** Use ordinary CommonMark/GFM for supported text/list/code structures. Callouts serialize as quoted text with a readable kind label; highlight serializes as its text, with `LOSSY_FORMAT` warnings for presentation not represented by standard Markdown. Assets use supplied safe export URLs and never disk paths; internal links use the supplied mapping. Unresolved/external images on import become readable link/alt content with warnings, never automatic network uploads. Unsupported tables preserve cell text as paragraphs plus a warning. Raw HTML in Markdown is treated as literal/readable content, not inserted as executable markup. Normalize/validate all resulting JSON and URLs before insertion.
 
 ```ts
 const converted = fromMarkdown(clipboardText);
@@ -211,10 +211,12 @@ editor.chain().focus().insertContent(converted.content.content).run();
 // A safe URL pasted over selected text applies a link mark to that selection instead of replacing its label.
 ```
 
-- [ ] **Step4: Run GREEN, codec fixtures in Node and browser, and actual clipboard E2E.** HTML paste must preserve useful structure while stripping scripts/event/style attributes and unsafe link schemes; it must not introduce remote image nodes. Markdown/code/list paste, undo, save/reload and stable IDs of pre-existing blocks must hold. Composition events must not trigger conversion mid-IME. Run affected suites once.
-- [ ] **Step5: Self-review and commit** `feat(editor): add tested markdown conversion and structured paste`.
+- [x] **Step4: Run GREEN, codec fixtures in Node and browser, and actual clipboard E2E.** HTML paste must preserve useful structure while stripping scripts/event/style attributes and unsafe link schemes; it must not introduce remote image nodes. Markdown/code/list paste, undo, save/reload and stable IDs of pre-existing blocks must hold. Composition events must not trigger conversion mid-IME. Run affected suites once.
+- [x] **Step5: Self-review and commit** `feat(editor): add tested markdown conversion and structured paste`.
 
 ## Final acceptance and remaining release work
+
+2026-09-06 status: Tasks 2–4 implementation and their focused verification/commits are complete on the development branch. The final bundled review fixes are being verified; local-main integration and controller acceptance on the final fix commit are still pending. See [the phase report](../reports/2026-09-05-phase-4-editor-quality.md) for the distinction between pre-fix evidence and final verification. The previously recorded 500-block run passed at `0d1d70a2`; it does not establish final-fix performance or physical IME acceptance.
 
 - [ ] Run the combined editor/Web/API checks and actual browser flows once after all tasks; regenerate the OpenAPI contract and check for drift.
 - [ ] Repeat the500-ordinary-block input/selection/scroll probe over three warmed runs on the reference machine. Record viewport, sample counts and competing workload. Use initial local observations (input p95≈23ms, selection≈10ms, scroll rAF≈26ms) to set a concrete budget before optimization; proposed local gates are input/selection p95≤50ms and scroll frame-interval p95≤33ms. Do not present rAF timing as actual paint or IME latency.

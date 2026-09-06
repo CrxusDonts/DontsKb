@@ -14,7 +14,7 @@
 
 能力、直传申请、确认、批量读取响应使用 `Cache-Control: no-store`。local 模式不提供直传申请，返回 `409 ASSET_DIRECT_UPLOAD_UNAVAILABLE`；批量读取返回同源受保护路径，由客户端携带 JWT 获取。s3 模式返回短期 S3 GET 地址。
 
-直传 PUT 发送原始文件字节，并原样使用返回的 `Content-Type` 和 `If-None-Match: *`。两者均被签名；不要向对象存储发送应用 JWT 或 Cookie。重复 PUT 得到 412 时，应尝试 complete 以确认先前上传结果，不能将 412 直接视为上传成功。
+申请中的 `size` 是 1–20971520 的整数（最多 20 MiB）。直传 PUT 发送原始文件字节，并原样使用返回的 `Content-Type` 和 `If-None-Match: *`。两者均被签名；不要向对象存储发送应用 JWT 或 Cookie。重复 PUT 得到 412 时，应尝试 complete 以确认先前上传结果，不能将 412 直接视为上传成功。
 
 complete 先检查申请的工作区、申请用户与期限，再核对 HEAD 大小/类型，并按 ETag 条件读取实际字节。读取累计限制为 20 MiB；服务端继续校验文件内容签名、UTF-8、JSON 和禁用的活动内容，计算 SHA-256。通过验证后才在数据库事务内写入 active 资产，并标记申请 completed。并发完成和过期清理共享申请行锁，pending 资产不能被正文引用或获取读取地址。
 
@@ -34,6 +34,6 @@ Web 上传先获取存储能力：local 保留 multipart；s3 依次申请直传
 
 端点必须为 HTTPS origin；只有明确 `NODE_ENV=test` 或 `development` 时允许 HTTP loopback。`ASSET_UPLOAD_URL_TTL_SECONDS` 默认 600、`ASSET_READ_URL_TTL_SECONDS` 默认 300，均限制为 60–3600 的整数。短期 GET 地址在签名到期前仍有效，退出不会立即撤销已签发的 S3 地址。
 
-后端 `AssetService.cleanupExpiredUploads(): Promise<number>` 仅处理过期至少 60 秒的 pending 申请，单批最多 100 条，返回实际提交删除的申请数。该调用执行删除，没有 dry-run 语义；CLI 和预览入口由后续运维工具接入，不能用空删除回调来模拟预览，因为仓储仍会删除申请记录。completed 资产不参与该清理。
+后端 `AssetService.cleanupExpiredUploads(): Promise<number>` 仅处理过期至少 60 秒的 pending 申请，单批最多 100 条，返回实际提交删除的申请数。该调用执行删除，没有 dry-run 语义。已提供 `corepack pnpm --filter @dontskb/api assets:cleanup --dry-run` 与 `--execute`，省略参数也只预览；预览通过独立只读查询计数，执行重新加锁选择目标，不能用空删除回调模拟预览。completed 资产不参与清理；容器入口和维护窗口见[运维手册](operations.md#explicit-expired-upload-cleanup)。
 
 实际 S3 协议测试通过根 `corepack pnpm test:integration` 运行，需专用 `TEST_DATABASE_URL` 及独立 S3 prefix。未配置 s3 时该套件明确跳过。当前本地 SigV4 服务验证不等于真实 R2 的部署验收；真实 R2 的 CORS、签名和条件写兼容性需另行联调。

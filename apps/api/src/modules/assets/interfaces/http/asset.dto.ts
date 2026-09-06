@@ -53,7 +53,7 @@ export class InitiateAssetUploadDto {
   filename!: string;
   @ApiProperty({ type: String, maxLength: 255 })
   mimeType!: string;
-  @ApiProperty({ type: Number, minimum: 1, maximum: 20971520 })
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 20971520 })
   size!: number;
 }
 

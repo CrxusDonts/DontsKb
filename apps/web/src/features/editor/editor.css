@@ -194,21 +194,34 @@
   list-style: none;
 }
 
-.document-editor-content ul[data-type='taskList'] li {
+.document-editor-content ul[data-type='taskList'] > li {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   padding-inline-start: 0;
 }
 
-.document-editor-content ul[data-type='taskList'] label {
+.document-editor-content ul[data-type='taskList'] > li > div {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.document-editor-content ul[data-type='taskList'] > li > div > p:first-child {
+  margin-block-start: 0;
+}
+
+.document-editor-content ul[data-type='taskList'] > li > div > p:last-child {
+  margin-block-end: 0;
+}
+
+.document-editor-content ul[data-type='taskList'] > li > label {
   display: inline-grid;
   flex: 0 0 auto;
   block-size: 1.7em;
   place-items: center;
 }
 
-.document-editor-content ul[data-type='taskList'] input {
+.document-editor-content ul[data-type='taskList'] > li > label > input {
   inline-size: 1rem;
   block-size: 1rem;
   margin: 0;
@@ -300,6 +313,9 @@
 
 .code-block-toolbar,
 .callout-toolbar {
+  /* Keep noneditable controls outside WebKit's native document selection. */
+  -webkit-user-select: none;
+  user-select: none;
   display: flex;
   align-items: center;
   justify-content: space-between;

@@ -7,6 +7,15 @@ import { supportedMarkdown, unsupportedMarkdown, paragraphRoundtripCases, codeSp
 const context = { assetHref: (id: string) => `https://export.test/assets/${id}`, documentHref: (id: string, block: string | null) => `https://export.test/${id}${block ? `#${block}` : ''}` };
 const nodes = (node: EditorBlock): EditorBlock[] => [node, ...(node.content ?? []).flatMap(nodes)];
 describe('standalone markdown codec', () => {
+  it.each(['[`label`](https://example.test)', '**`label`**', '*`label`*', '~~`label`~~'])('keeps code and reports incompatible Markdown marks: %s', source => {
+    const result = fromMarkdown(`# Heading\n\n${source}\n\n- **ordinary**`);
+    expect(parseEditorDocument(result.content)).toEqual(result.content);
+    expect(result.content.content?.map(node => node.type)).toEqual(['heading', 'paragraph', 'bulletList']);
+    expect(nodes(result.content).find(node => node.text === 'label')?.marks).toEqual([{ type: 'code' }]);
+    expect(nodes(result.content).find(node => node.text === 'ordinary')?.marks).toEqual([{ type: 'bold' }]);
+    expect(extractPlainText(result.content)).toContain('label');
+    expect(result.warnings).toEqual([{ code: 'LOSSY_FORMAT', path: 'document.content[1].content[0].marks', message: 'Inline code excludes other formatting; code and text are preserved.' }]);
+  });
   it('imports standard structures and marks with fresh valid version 2 block identities', () => {
     const result = fromMarkdown(supportedMarkdown);
     expect(result.contentSchemaVersion).toBe(2);

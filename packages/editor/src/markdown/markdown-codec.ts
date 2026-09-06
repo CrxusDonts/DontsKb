@@ -19,8 +19,14 @@ function safeExchangeHref(value: string): string | null {
   return /^(?:https?:|mailto:)/i.test(value) ? normalizeSafeLink(value) : null;
 }
 
-function normalizeLinks(node: EditorBlock, warnings: ConversionWarning[], path: string): EditorBlock {
-  const marks = node.marks?.flatMap((mark, index) => {
+function normalizeImportedContent(node: EditorBlock, warnings: ConversionWarning[], path: string): EditorBlock {
+  // Canonical inline code excludes every other mark. Prefer its literal text
+  // semantics when Markdown nests it inside a link or presentation mark.
+  const code = node.marks?.find(mark => mark.type === 'code');
+  if (code && node.marks!.some(mark => mark.type !== 'code')) {
+    warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Inline code excludes other formatting; code and text are preserved.' });
+  }
+  const marks = code ? [code] : node.marks?.flatMap((mark, index) => {
     if (mark.type !== 'link') return [mark];
     const value = String(mark.attrs?.href ?? '');
     const href = /^(?:https?:|mailto:)/i.test(value) ? normalizeSafeLink(value) : null;
@@ -30,7 +36,7 @@ function normalizeLinks(node: EditorBlock, warnings: ConversionWarning[], path: 
     }
     return [{ ...mark, attrs: { ...mark.attrs, href } }];
   });
-  let children = node.content?.map((child, i) => normalizeLinks(child, warnings, `${path}.content[${i}]`));
+  let children = node.content?.map((child, i) => normalizeImportedContent(child, warnings, `${path}.content[${i}]`));
   if (children && ['doc', 'blockquote', 'listItem', 'taskItem'].includes(node.type)) {
     children = children.map(child => ['text', 'hardBreak'].includes(child.type) ? { type: 'paragraph', content: [child] } : child);
   }
@@ -41,7 +47,7 @@ export function fromMarkdown(markdown: string): { content: EditorDocument; conte
   const warnings: ConversionWarning[] = [];
   const parsed = createMarkdownManager(warnings).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
-  const normalized = normalizeLinks(parsed, warnings, 'document') as EditorDocument;
+  const normalized = normalizeImportedContent(parsed, warnings, 'document') as EditorDocument;
   return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 2, warnings };
 }
 

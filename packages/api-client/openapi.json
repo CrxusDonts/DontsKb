@@ -1549,7 +1549,7 @@
             "maxLength": 255
           },
           "size": {
-            "type": "number",
+            "type": "integer",
             "minimum": 1,
             "maximum": 20971520
           }
