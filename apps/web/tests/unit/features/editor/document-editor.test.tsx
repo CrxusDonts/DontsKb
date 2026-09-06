@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { Editor } from '@tiptap/react';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
@@ -328,6 +328,29 @@ describe('DocumentEditor', () => {
     expect(editor).not.toHaveTextContent('x');
     expect(editor.querySelector('p')).toHaveAttribute('data-blockid', generatedId);
     expect(lastDocument(onChange).content?.[0]?.attrs?.blockId).toBe(generatedId);
+  });
+
+  it('preserves paste undo when parent state returns parsed content containing marks', async () => {
+    const initial: EditorDocument = { type: 'doc', content: [
+      { type: 'paragraph', attrs: { blockId: 'linked' }, content: [{ type: 'text', text: 'link', marks: [{ type: 'link', attrs: { href: 'https://example.test' } }] }] },
+      { type: 'codeBlock', attrs: { blockId: 'code', language: 'java' }, content: [{ type: 'text', text: 'old code' }] },
+    ] };
+    function ControlledEditor() {
+      const [content, setContent] = useState(initial);
+      return <DocumentEditor content={content} onChange={setContent} />;
+    }
+    render(<ControlledEditor />);
+    const element = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = (element as HTMLElement & { editor: Editor }).editor;
+    editor.commands.setTextSelection({ from: 7, to: 15 });
+    fireEvent.paste(element, { clipboardData: {
+      files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? '# literal\n- item' : '',
+    } });
+    await waitFor(() => expect(element.querySelector('pre > code')).toHaveTextContent('# literal'));
+    fireEvent.keyDown(element, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(element.querySelector('pre > code')).toHaveTextContent('old code'));
+    expect(element.querySelector('[data-blockid="linked"] a')).toHaveTextContent('link');
+    expect(element.querySelector('[data-blockid="code"]')).not.toBeNull();
   });
 
   it('keeps external synchronization out of undo history', async () => {

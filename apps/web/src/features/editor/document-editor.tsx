@@ -12,6 +12,7 @@ import { createAssetApi, type AssetApi } from '../assets/asset-api';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { createAssetNodeViewExtensions } from '../assets/asset-node-view';
 import { BlockControls } from './block-controls';
+import { ClipboardExtension } from './clipboard-extension';
 import { createCalloutNodeViewExtension } from './callout-node-view';
 import { createCodeBlockNodeViewExtension } from './code-block-node-view';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
@@ -313,6 +314,7 @@ export function DocumentEditor({
     )),
     ...createAssetNodeViewExtensions(),
     createAssetUploadExtension(uploadController),
+    ClipboardExtension,
     BlockTarget,
   ]);
   const [initialContent] = useState(() => normalizeDocument(content));
@@ -703,7 +705,9 @@ export function DocumentEditor({
 
   useEffect(() => {
     const normalizedContent = normalizeDocument(content);
-    if (JSON.stringify(editor.getJSON()) !== JSON.stringify(normalizedContent)) {
+    // Parsed JSON may reorder text/marks keys or omit default attributes. Compare
+    // ProseMirror content so a local echo cannot replace the document and map undo away.
+    if (!editor.state.doc.eq(editor.schema.nodeFromJSON(normalizedContent))) {
       updateSlashSession(null);
       updateSelectedIndex(0);
       updateInternalLinkSession(null);

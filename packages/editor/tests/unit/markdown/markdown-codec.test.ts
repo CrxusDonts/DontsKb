@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { extractPlainText, parseEditorDocument, type EditorBlock, type EditorDocument } from '../../../src/content-schema';
+import { repairMissingBlockIds } from '../../../src/tiptap/block-id';
+import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
+import { supportedMarkdown, unsupportedMarkdown } from '../../fixtures/markdown/samples';
+
+const context = { assetHref: (id: string) => `https://export.test/assets/${id}`, documentHref: (id: string, block: string | null) => `https://export.test/${id}${block ? `#${block}` : ''}` };
+const nodes = (node: EditorBlock): EditorBlock[] => [node, ...(node.content ?? []).flatMap(nodes)];
+describe('standalone markdown codec', () => {
+  it('imports standard structures and marks with fresh valid version 2 block identities', () => {
+    const result = fromMarkdown(supportedMarkdown);
+    expect(result.contentSchemaVersion).toBe(2);
+    expect(result.content.content?.map(n => n.type)).toEqual(['heading','paragraph','orderedList','bulletList','taskList','blockquote','horizontalRule','codeBlock','paragraph']);
+    expect(nodes(result.content).find(n => n.type === 'orderedList')?.attrs?.start).toBe(3);
+    expect(nodes(result.content).filter(n => n.type === 'taskItem').map(n => n.attrs?.checked)).toEqual([true,false]);
+    expect(nodes(result.content).flatMap(n => n.marks ?? []).map(n => n.type)).toEqual(expect.arrayContaining(['bold','italic','strike','code','link']));
+    expect(parseEditorDocument(result.content)).toEqual(result.content);
+    const ids = nodes(result.content).flatMap(n => n.attrs?.blockId ? [n.attrs.blockId] : []);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(nodes(fromMarkdown(supportedMarkdown).content).some(n => ids.some(id => id === n.attrs?.blockId))).toBe(false);
+    expect(extractPlainText(fromMarkdown(toMarkdown(result.content, context).markdown).content)).toBe(extractPlainText(result.content));
+  });
+  it('preserves unsupported table cells, external image labels and literal raw HTML with warnings', () => {
+    const result = fromMarkdown(unsupportedMarkdown);
+    const text = extractPlainText(result.content);
+    for (const value of ['a','b','1','2','remote','<script>alert(1)</script>','<span onclick="evil()">visible</span>']) expect(text).toContain(value);
+    expect(result.warnings.map(w => w.code)).toEqual(expect.arrayContaining(['UNSUPPORTED_BLOCK','EXTERNAL_IMAGE','LOSSY_FORMAT']));
+    expect(nodes(result.content).some(n => n.type === 'assetImage')).toBe(false);
+    expect(result.warnings.every(w => w.path.length > 0 && w.message.length > 0)).toBe(true);
+  });
+  it('exports every custom node and lossy mark using safe supplied URLs without mutating content', () => {
+    const id = '00000000-0000-4000-8000-000000000010';
+    const content = repairMissingBlockIds({ type:'doc',content:[
+      {type:'callout',attrs:{kind:'warning'},content:[{type:'blockquote',content:[{type:'paragraph',content:[{type:'text',text:'notice',marks:[{type:'highlight'},{type:'underline'}]}]}]}]},
+      {type:'assetImage',attrs:{assetId:id,filename:'photo.png',mimeType:'image/png',size:7,alt:'photo'}},
+      {type:'attachment',attrs:{assetId:id,filename:'file.pdf',mimeType:'application/pdf',size:7,alt:null}},
+      {type:'paragraph',content:[{type:'internalLink',attrs:{targetDocumentId:id,targetBlockId:'block',label:'target'}}]},
+      {type:'codeBlock',attrs:{language:'md'},content:[{type:'text',text:'```\ncontent\n```'}]},
+    ]} as EditorDocument);
+    const before = JSON.stringify(content);
+    const result = toMarkdown(content,context);
+    expect(extractPlainText(fromMarkdown(result.markdown).content)).toContain('[warning]'); expect(result.markdown).toContain('notice');
+    expect(result.markdown).toContain(`![photo](https://export.test/assets/${id})`);
+    expect(result.markdown).toContain(`[file.pdf](https://export.test/assets/${id})`);
+    expect(result.markdown).toContain(`[target](https://export.test/${id}#block)`);
+    expect(result.warnings.filter(w => w.code === 'LOSSY_FORMAT').length).toBeGreaterThanOrEqual(3);
+    expect(extractPlainText(fromMarkdown(result.markdown).content)).toContain('```\ncontent\n```');
+    expect(JSON.stringify(content)).toBe(before);
+    const unsafe = toMarkdown(content,{assetHref:()=>'blob:private',documentHref:()=>'/private/user/file'});
+    expect(unsafe.markdown).not.toMatch(/blob:|\/private\/user/);
+    expect(unsafe.markdown).toContain('photo');
+  });
+  it('removes unsafe imported links while preserving labels and ordinary empty content', () => {
+    const content = fromMarkdown('[label](javascript:alert%281%29)').content;
+    expect(extractPlainText(content)).toBe('label');
+    expect(nodes(content).flatMap(n=>n.marks ?? [])).toEqual([]);
+    expect(parseEditorDocument(fromMarkdown('').content).content?.[0]?.type).toBe('paragraph');
+  });
+  it('supports trusted portable export references and rejects filesystem and unsafe URL forms', () => {
+    const document = repairMissingBlockIds({ type: 'doc', content: [{ type: 'attachment', attrs: {
+      assetId: '00000000-0000-4000-8000-000000000010', filename: 'file.pdf', mimeType: 'application/pdf', size: 1,
+    } }] } as EditorDocument);
+    for (const href of ['./assets/file.pdf', '../assets/file.pdf', '#asset']) {
+      expect(toMarkdown(document, { ...context, assetHref: () => href }).markdown).toBe(`[file.pdf](${href})`);
+    }
+    for (const href of ['/private/file.pdf', '//host/path', 'C:\\private\\file.pdf', 'javascript:alert(1)', 'data:text/plain,x', 'file:///private/file.pdf', 'blob:private', './bad\npath']) {
+      const result = toMarkdown(document, { ...context, assetHref: () => href });
+      expect(result.markdown).toBe('file.pdf');
+      expect(result.warnings.map(w => w.code)).toContain('LOSSY_FORMAT');
+    }
+    const imported = fromMarkdown('[relative](./note.md)');
+    expect(extractPlainText(imported.content)).toBe('relative');
+    expect(nodes(imported.content).flatMap(n => n.marks ?? [])).toEqual([]);
+    expect(imported.warnings.map(w => w.code)).toContain('LOSSY_FORMAT');
+  });
+  it('keeps inline HTML literal and image alt text readable inside nested list paragraphs', () => {
+    const result = fromMarkdown('- before <em>literal</em> ![alt](https://example.test/img.png) after');
+    expect(extractPlainText(result.content)).toContain('before <em>literal</em> alt after');
+    expect(nodes(result.content).some(n => n.type === 'assetImage')).toBe(false);
+    expect(nodes(result.content).flatMap(n => n.marks ?? []).some(m => m.type === 'italic')).toBe(false);
+    expect(result.warnings.map(w => w.code)).toEqual(expect.arrayContaining(['LOSSY_FORMAT','EXTERNAL_IMAGE']));
+  });
+
+  it('preserves standard link titles and does not reinterpret bare relative destinations as hosts', () => {
+    const source = fromMarkdown('[title](https://example.test "a title")');
+    const exported = toMarkdown(source.content, context);
+    const roundtrip = fromMarkdown(exported.markdown);
+    expect(nodes(roundtrip.content).flatMap(n => n.marks ?? []).find(m => m.type === 'link')?.attrs?.title).toBe('a title');
+    const relative = fromMarkdown('[relative](notes/page.md)');
+    expect(nodes(relative.content).flatMap(n => n.marks ?? [])).toEqual([]);
+    expect(relative.warnings.map(w => w.code)).toContain('LOSSY_FORMAT');
+  });
+
+});

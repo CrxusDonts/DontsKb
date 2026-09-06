@@ -54,6 +54,8 @@ API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建
 corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/editor/document-editor.test.tsx
 ```
 
+Markdown 转换样本位于 `packages/editor/tests/fixtures/markdown/`。`clipboard-flow.spec.ts` 同时在隔离浏览器页面运行独立转换器，并通过真实系统剪贴板验证网页、Markdown、选区 URL、代码块、undo/redo 和保存重载。`support/clipboard.ts` 用真实按钮点击写入测试样本，再按 Cmd/Ctrl+V；Chromium 授予剪贴板权限，WebKit 使用受信任用户激活，不 mock `navigator.clipboard`。这些测试会覆盖系统剪贴板为测试样本；不读取或记录用户原有剪贴板内容。物理中文输入法验收仍需单独执行。
+
 阶段验收应绕过 Turbo 缓存，再分别执行外部服务测试；缓存命中不是本次实际重跑：
 
 ```bash

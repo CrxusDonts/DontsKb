@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { signInThroughUi } from './support/auth';
+import { expectNativeClipboard, prepareNativeClipboard } from './support/clipboard';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 
 const originalCode = 'val answer = 42';
@@ -22,7 +23,7 @@ async function expectContainedInViewport(locator: Locator, width: number) {
   expect(box!.x + box!.width).toBeLessThanOrEqual(width);
 }
 
-test('edits links, code, highlights and callouts while preserving a read-only checkpoint', async ({ browserName, page }, testInfo) => {
+test('edits links, code, highlights and callouts while preserving a read-only checkpoint', async ({ page }, testInfo) => {
   const runId = Date.now().toString(36);
   const titleText = `Writing controls ${runId}`;
   const { accessToken } = await signInThroughUi(page, testInfo);
@@ -132,29 +133,10 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   expect(await keyword.evaluate((element) => getComputedStyle(element).color))
     .not.toBe(await code.evaluate((element) => getComputedStyle(element).color));
 
-  if (browserName === 'chromium') {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
-      origin: new URL(page.url()).origin,
-    });
-  } else {
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: {
-          writeText: async (value: string) => {
-            document.documentElement.dataset.copiedCode = value;
-          },
-        },
-      });
-    });
-  }
+  await prepareNativeClipboard(page);
   await codeBlock.getByRole('button', { name: '复制代码' }).click();
   await expect(codeBlock.getByRole('status')).toHaveText('已复制');
-  if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(typescriptCode);
-  } else {
-    await expect(page.locator('html')).toHaveAttribute('data-copied-code', typescriptCode);
-  }
+  await expectNativeClipboard(page, typescriptCode);
 
   await editor.getByRole('group', { name: '提示块' })
     .getByRole('combobox', { name: '提示类型' }).selectOption('tip');
