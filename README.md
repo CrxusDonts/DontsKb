@@ -27,7 +27,7 @@ DontsKb 是一个面向个人、支持自托管的知识工作区。它以块编
 - 当前提供 Web 端；CLI、原生移动端、Agent 接入和多人协作尚未提供。
 - 本地草稿用于保护未保存修改，尚不构成完整的离线工作区；冲突需要用户选择，不会自动合并结构化正文。
 - Markdown 转换、Markdown 加附件的工作区导出，以及页面回收站操作仍属后续工作。现有备份用于完整恢复服务。
-- 最新 JWT 验收已覆盖真实 PostgreSQL、Chromium / WebKit、浏览器进程重启后的登录恢复，以及本机备份恢复。Docker 镜像构建及完整 Compose / Caddy 运行、真实中文输入法和经校准的长文档性能验收仍待完成。
+- JWT 阶段已覆盖真实 PostgreSQL、Chromium / WebKit、浏览器进程重启后的登录恢复及旧基线备份恢复。本次新初始基线已通过空库迁移、Docker 镜像构建、完整 Compose / Caddy 健康启动和 Chromium 全流程；新基线真实备份恢复、物理中文输入法及经校准的长文档性能仍待单独验收。
 
 阶段细节见文末的进展与验收记录。
 
@@ -62,7 +62,7 @@ docker compose --env-file .env.test.example run --rm migrate corepack pnpm --fil
 
 默认配置只将 Caddy 暴露到宿主机，数据库、API 和 Web 通过 Compose 网络通信。Compose 会等待 PostgreSQL 健康检查通过和迁移成功，再启动 API；数据库与附件分别保存在持久化数据卷中。
 
-此模板使用本地 HTTP 和仅限本机的测试密钥。测试和生产共用 `compose.yaml`，通过环境文件区分；公网 HTTPS 由 Cloudflare 提供，项目不维护证书。生产需替换全部测试凭据，并保护回源链路。模板默认项目名为 `dontskb-test`；若沿用原 `dontskb` 项目的数据卷，应明确添加 `-p dontskb`，不要把新项目空库误认为数据丢失。
+此模板使用本地 HTTP 和仅限本机的测试密钥。测试和生产共用 `compose.yaml`，通过环境文件区分；公网 HTTPS 由 Cloudflare 提供，项目不维护证书。生产需替换全部测试凭据，并保护回源链路。完整测试栈默认项目名为 `dontskb-test`，日常热更新数据库另用 `dontskb-dev`。旧开发卷已在用户授权的无数据重置中清理；今后切换项目出现空库时，应先核对项目名，不擅自删除持久卷。
 
 ## 开始使用
 
