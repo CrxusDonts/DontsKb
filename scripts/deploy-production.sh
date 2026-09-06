@@ -76,6 +76,9 @@ health_origin=${DEPLOY_HEALTH_ORIGIN:-http://127.0.0.1:80}
 for path in /health/live /health/ready /; do
   curl --fail --silent --show-error --max-time 15 "$health_origin$path" >/dev/null
 done
+# Keep failed deployments available for inspection; remove only the stopped
+# Compose migration container after all local health checks have passed.
+"$compose" rm --force migrate
 printf '%s\n' "$revision" > "$root/deployed-commit.tmp"
 mv "$root/deployed-commit.tmp" "$root/deployed-commit"
 printf 'Production deployment verified: %s\n' "$revision"

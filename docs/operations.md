@@ -41,6 +41,22 @@ GitHub concurrency and the server's `flock` serialize deployments; running
 deployments are not cancelled by subsequent pushes. The workflow pins its actions
 to commit SHAs and uses the repository's Corepack/pnpm version.
 
+Verification has separately timed dependency installation, tests, type checks,
+build, artifact tests, backup tests, and tooling tests. Actions caches the pnpm
+store (not `node_modules`) by OS, architecture, Node/pnpm versions, and lockfile;
+installation always runs with `--frozen-lockfile`, including on cache hits.
+Turbo build results in `.turbo/cache` use the same compatibility boundaries plus
+the commit SHA, with prior commits under the same lockfile as restore candidates.
+Turbo then checks each task's source/dependency hash before reusing its outputs;
+the shared `tsconfig.base.json`, `NODE_ENV`, and `VITE_*` build variables participate
+in hashing. Changes to other build-time inputs must be reflected in `turbo.json`.
+Tests and type checks disable both cache reads and writes. Artifact tests execute
+the API built or restored by the build step without another redundant build;
+the standalone `test:artifact` command still builds first for local use.
+Cold or missing caches run normally. The first successful run populates caches;
+compare subsequent step timings to measure the benefit. These Actions caches do
+not replace the server's Docker cache or skip backups, migrations, or health checks.
+
 The currently provisioned Ubuntu host keeps this application under
 `/home/ubuntu/dontskb`:
 
@@ -100,6 +116,11 @@ application images while the current API is running, stops the API, and creates
 a coordinated backup with the **existing** operations image before building its
 replacement. It then runs migrations and waits for the updated Compose services
 and local HTTP health checks; Actions also checks the public Tunnel endpoint.
+After the local checks pass, it removes the stopped Compose `migrate` container
+without removing volumes or images. Failed migration, startup, or local health
+checks skip this cleanup. The separate `compose run --rm` migration command
+still removes its temporary container; its output remains in the deployment log.
+The next `compose up` recreates the migration service as needed.
 
 A build failure leaves the existing API running. A backup/operations-build
 failure before migration restarts the previous API container. Once migration

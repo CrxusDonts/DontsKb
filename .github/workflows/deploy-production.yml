@@ -22,18 +22,43 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
         with:
           node-version: '22.23.1'
-      - name: Install the locked workspace dependencies
+      - name: Prepare the pinned package manager
+        id: pnpm
         run: |
           corepack enable
-          corepack pnpm install --frozen-lockfile
-      - name: Verify the release
-        run: |
-          corepack pnpm exec turbo run test check build --force
-          corepack pnpm test:artifact
-          corepack pnpm test:backup
-          corepack pnpm test:tooling
+          echo "store=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          echo "version=$(corepack pnpm --version)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-
+      - name: Install the locked workspace dependencies
+        run: corepack pnpm install --frozen-lockfile
+      - name: Cache Turbo build results
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo/cache
+          key: turbo-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            turbo-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Run unit and HTTP tests without caching
+        run: 'corepack pnpm exec turbo run test --cache=local:'
+      - name: Check types without caching
+        run: 'corepack pnpm exec turbo run check --cache=local:'
+      - name: Build the release with local caching
+        run: corepack pnpm exec turbo run build --cache=local:rw
+      - name: Test the built API artifact
+        run: corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs
+      - name: Test backup and restore safeguards
+        run: corepack pnpm test:backup
+      - name: Test repository and deployment tooling
+        run: corepack pnpm test:tooling
 
   deploy:
     needs: verify

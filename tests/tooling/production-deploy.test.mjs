@@ -23,7 +23,7 @@ case "$*" in
 esac
 `);
   await executable(join(bin, 'flock'), 'exit 0');
-  await executable(join(bin, 'curl'), 'printf "http-check\\n" >> "$COMMAND_LOG"');
+  await executable(join(bin, 'curl'), 'printf "http-check\\n" >> "$COMMAND_LOG"; [ "$FAIL_STAGE" != health ]');
   await executable(join(bin, 'docker'), 'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"');
   await executable(join(root, 'compose'), `
 printf 'compose %s\\n' "$*" >> "$COMMAND_LOG"
@@ -36,6 +36,7 @@ case "$*" in
   "build migrate api web caddy") [ "$FAIL_STAGE" != build ] ;;
   *"scripts/backup.mjs"*) [ "$FAIL_STAGE" != backup ] ;;
   "run --rm --no-deps migrate") [ "$FAIL_STAGE" != migration ] ;;
+  "up -d --no-build --wait --wait-timeout 180") [ "$FAIL_STAGE" != startup ] ;;
 esac
 `);
   const result = spawnSync('bash', [script, sha], {
@@ -54,8 +55,18 @@ test('production deployment backs up stopped writers before migrating and record
   assert.ok(steps.indexOf('stop api') < steps.indexOf('scripts/backup.mjs'));
   assert.ok(steps.indexOf('scripts/backup.mjs') < steps.indexOf('run --rm --no-deps migrate'));
   assert.ok(steps.indexOf('run --rm --no-deps migrate') < steps.indexOf('up -d --no-build'));
+  assert.ok(steps.indexOf('compose rm --force migrate') > steps.lastIndexOf('http-check'));
   assert.equal(await readFile(join(result.root, 'deployed-commit'), 'utf8'), `${revision}\n`);
 });
+
+for (const stage of ['migration', 'startup', 'health']) {
+  test(`a ${stage} failure preserves the Compose migration container for inspection`, async (t) => {
+    const result = await runDeploy(t, stage);
+    assert.notEqual(result.status, 0);
+    assert.ok(!result.commands.includes('compose rm'));
+    await assert.rejects(readFile(join(result.root, 'deployed-commit')), { code: 'ENOENT' });
+  });
+}
 
 test('a failed image build leaves the existing API running', async (t) => {
   const result = await runDeploy(t, 'build');
