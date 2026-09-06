@@ -121,7 +121,9 @@ sequenceDiagram
 
 ```bash
 corepack pnpm install
-cp .env.example .env
+if [ ! -e .env ]; then
+  cp .env.example .env
+fi
 # 在 .env 中填写两个独立随机密钥，不要提交此文件。
 chmod 600 .env
 corepack pnpm dev:db
@@ -146,7 +148,7 @@ corepack pnpm dev
 | `APP_ORIGIN` | 浏览器访问的完整源，包含协议、主机和必要的端口 |
 | `BETTER_AUTH_SECRET` | 所有者初始化和既有密码兼容使用的密钥；部署时与 `JWT_SECRET` 分开配置至少 32 字节的随机值 |
 | `JWT_SECRET` | 访问 JWT 签名密钥，显式配置至少 32 字节，与上项分开 |
-| `ASSET_STORAGE_PATH` | 上传文件的持久化目录；本机开发建议显式设置绝对路径 |
+| `ASSET_STORAGE_PATH` | 上传文件的持久化目录；模板的 `../../.data/assets` 相对于 `apps/api`，也可指定绝对路径；不是可随意清理的构建缓存 |
 
 用户初始化对相同邮箱和工作区可重复执行，但不会重置已有密码；已初始化后会拒绝设置其他所有者。应用不开放自行注册。
 
@@ -389,7 +391,7 @@ erDiagram
 corepack pnpm verify
 ```
 
-`verify` 依次运行包级测试、类型检查、构建、Node 产物启动、备份逻辑和工具配置检查。工具配置检查需要 Docker CLI 与 Compose，但不需要容器引擎运行。真实数据库、浏览器和备份恢复演练另行执行。
+`verify` 依次运行包级测试、类型检查、构建、Node 产物启动、备份逻辑和工具配置检查。工具配置检查需要 Docker CLI 与 Compose，但不需要容器引擎运行。`test:docker`、真实数据库、浏览器和备份恢复演练另行执行。
 
 | 单独执行 | 范围 |
 | --- | --- |
@@ -397,6 +399,7 @@ corepack pnpm verify
 | `corepack pnpm check` / `corepack pnpm build` | 类型检查 / 构建 |
 | `corepack pnpm test:artifact` | 构建并启动实际 Node API 产物 |
 | `corepack pnpm test:backup` / `corepack pnpm test:tooling` | 备份逻辑 / 测试入口、目录及 Compose 配置 |
+| `corepack pnpm test:docker` | Docker 引擎和已构建的 `MIGRATION_TEST_IMAGE`；验证非 root 迁移工具完全断网可用 |
 | `corepack pnpm test:integration` / `corepack pnpm test:auth` | 分别使用专用 PostgreSQL 数据库执行集成 / 认证测试 |
 | `corepack pnpm test:e2e:chromium` / `corepack pnpm test:e2e:webkit` | 分别访问独立环境执行浏览器验收 |
 | `corepack pnpm test:restore` | 使用两份专用数据库、附件目录和 PG 工具执行真实恢复演练 |
@@ -409,7 +412,7 @@ CI=true TURBO_FORCE=true env -u DATABASE_URL corepack pnpm exec turbo run test -
 CI=true TURBO_FORCE=true corepack pnpm exec turbo run build --force
 ```
 
-普通测试不依赖数据库；上方强制测试示例额外移除 `DATABASE_URL`。真实数据库测试通过根入口显式读取 `TEST_DATABASE_URL`，不会回退到日常数据库，也不会自动创建或删除测试库。完整目录和执行入口见[测试与环境说明](docs/testing-and-environments.md)。
+普通测试不依赖数据库；上方强制测试示例额外移除 `DATABASE_URL`。真实数据库测试通过根入口显式读取 `TEST_DATABASE_URL`，不会回退到日常数据库。作为入口的专用测试库需手动创建并迁移；初始结构回归还会创建、迁移并删除它自己随机命名的临时数据库，需要测试角色具备 CREATEDB 权限，不会删除作为入口的测试库或其他数据库。完整目录和执行入口见[测试与环境说明](docs/testing-and-environments.md)。
 
 修改 API 契约后，重新生成 OpenAPI 和客户端类型，并检查生成差异：
 
@@ -434,7 +437,18 @@ DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm --
 TEST_DATABASE_URL=postgres://dontskb:dontskb@localhost:54330/dontskb corepack pnpm test:integration
 ```
 
-测试涵盖页面树与并发写入、标签、搜索、资源引用、历史恢复及内容版本兼容。认证集成还需在另一份全新迁移的专用库设置 `TEST_DATABASE_URL` 并执行 `corepack pnpm test:auth`；常规无数据库测试通过不代表这些用例已执行。
+测试涵盖空库初始化、写入后重复迁移的幂等性、页面树与并发写入、标签、搜索、资源引用、历史恢复及内容版本兼容。上方容器初始化的测试角色满足 CREATEDB 要求；使用自建 PostgreSQL 时需另行确认测试权限，不要将其照搬到生产角色。认证集成还需在另一份全新迁移的专用库设置 `TEST_DATABASE_URL` 并执行 `corepack pnpm test:auth`；常规无数据库测试通过不代表这些用例已执行。
+
+### 迁移镜像断网验证
+
+先在仓库根目录构建迁移镜像，再指定该镜像运行测试：
+
+```bash
+docker build --target migrate -f apps/api/Dockerfile -t dontskb-migrate-check .
+MIGRATION_TEST_IMAGE=dontskb-migrate-check corepack pnpm test:docker
+```
+
+构建需要下载依赖；测试阶段以 `--network none` 运行临时容器，确认非 root 用户能使用构建时缓存的固定版本 pnpm 和 Drizzle，结束后清理自己创建的容器。此测试不连接数据库，不等同于真实迁移或完整 Compose 启动验收。
 
 ### 浏览器验收
 
@@ -460,16 +474,17 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm test
 
 ### 已记录的验收结果
 
-[2026-09-06 JWT 发布报告](docs/superpowers/reports/2026-09-06-jwt-authentication.md) 记录了本地 `main` 集成前后的验证：
+[2026-09-06 开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md) 记录了当前 `0000_init.sql` 基线的验收及本地 `main` 集成后复验：
 
 | 验证层次 | 已记录结果 |
 | --- | --- |
 | 主分支无缓存验证 | 531 个常规测试，所有类型检查与构建通过；产物、备份逻辑和工具配置检查另行通过 |
-| 真实 PostgreSQL | 业务集成 31 项、认证集成 12 项通过，使用独立数据库 |
-| 真实浏览器 | Chromium 和 WebKit 各 8 项通过；另外验证浏览器进程重启后的登录恢复与退出保持 |
-| 真实备份恢复 | 数据库迁移至 `0009`，恢复后的业务数据及附件与源端一致，再次向非空目标恢复被拒绝 |
+| 真实 PostgreSQL | 业务集成 29 项、认证集成 12 项通过，包含空库初始化与重复迁移验证 |
+| 完整 Docker | API/Web/migrate/Caddy 镜像实际构建；空库迁移成功，常驻服务全部健康，HTTP readiness 与首页通过 |
+| 迁移镜像断网 | 非 root 用户运行固定版本迁移工具通过，1 项 |
+| 真实浏览器 | Docker 完整栈上的 Chromium 8 项通过，覆盖编辑、附件、持久登录、知识组织、草稿与历史恢复 |
 
-以上是旧迁移链阶段的历史记录，不代表当前基线。本次空库初始化、完整 Docker 和清理结果见[开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md)。真实中文输入法和长文档性能仍是独立待验收项；现有 React `act`、前端包体积和测试环境提示也仍有记录。
+这些是报告所对应代码与隔离环境的记录，不代表每次文档更新都重跑测试。新基线尚未重跑 WebKit 和真实 dump/restore；旧阶段的双浏览器、浏览器进程重启及备份恢复证据保留在[JWT 发布报告](docs/superpowers/reports/2026-09-06-jwt-authentication.md)，不替代新基线验收。物理中文输入法和经校准的长文档性能仍待独立验收；现有 React `act`、前端包体积和测试环境提示也仍有记录。
 
 ## 生产部署与数据恢复
 
@@ -513,6 +528,7 @@ node scripts/restore.mjs --input /existing/backup/directory
 | [编码代理协作指南](AGENTS.md) | 项目职责、实现边界、验证命令、数据保护与交付约定 |
 | [生产运维手册](docs/operations.md) | HTTP 部署、Cloudflare 公网入口、备份格式、维护窗口与恢复演练 |
 | [测试与环境说明](docs/testing-and-environments.md) | 独立测试目录、隔离数据库/浏览器、统一 Docker 配置与安全诊断 |
+| [开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md) | 当前初始迁移基线、完整 Docker 与 Chromium 验收、本地 main 复验及限制 |
 | [JWT 认证发布报告](docs/superpowers/reports/2026-09-06-jwt-authentication.md) | 持久登录、会话撤销、双浏览器与本地 main 集成证据及限制 |
 | [产品与架构设计](docs/superpowers/specs/2026-09-05-dontskb-product-architecture-design.md) | 产品方向、系统边界和设计约束，包含尚未实现的目标 |
 | [第二阶段：知识组织](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) | 页面树、标签、内部链接、反向链接与搜索验收 |
