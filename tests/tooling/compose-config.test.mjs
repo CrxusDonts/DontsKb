@@ -45,12 +45,22 @@ test('one stack exposes only the chosen HTTP entry and isolates test and product
   assert.notEqual(local.volumes['asset-data'].name, production.volumes['asset-data'].name);
 });
 
-test('the optional development overlay exposes only the local PostgreSQL development port', async () => {
-  const config = await configuration({}, ['compose.yaml', 'compose.dev.yaml']);
+test('native development runs only persistent loopback infrastructure with stable database volume identity', async () => {
+  const config = await configuration({ COMPOSE_PROJECT_NAME: 'dontskb-dev', MINIO_ROOT_USER: 'config-only-user',
+    MINIO_ROOT_PASSWORD: 'config-only-secret' }, ['compose.dev.yaml']);
+  assert.deepEqual(Object.keys(config.services).sort(), ['minio', 'postgres']);
   assert.equal(config.networks.backend.internal ?? false, false);
   assert.equal(config.services.postgres.ports.length, 1);
   assert.equal(config.services.postgres.ports[0].published, '54329');
   assert.equal(config.services.postgres.ports[0].host_ip, '127.0.0.1');
+  assert.equal(config.volumes['postgres-data'].name, 'dontskb-dev_postgres-data');
+  assert.equal(config.volumes['minio-data'].name, 'dontskb-dev_minio-data');
+  assert.ok(config.services.minio.volumes.some(volume => volume.type === 'volume' && volume.target === '/data'));
+  assert.equal(config.services.minio.tmpfs, undefined);
+  for (const port of config.services.minio.ports) assert.equal(port.host_ip, '127.0.0.1');
+  assert.deepEqual(config.services.minio.ports.map(port => port.published).sort(), ['59020', '59021']);
+  assert.ok(config.services.minio.healthcheck.test.length > 0);
+  assert.equal(config.services.minio.environment.MINIO_API_CORS_ALLOW_ORIGIN, 'http://localhost:5173');
 });
 
 test('shared deployment refuses empty auth, database and public-origin configuration', async () => {

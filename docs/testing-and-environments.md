@@ -110,7 +110,11 @@ docker compose --env-file .env.production up -d --build
 
 两个环境共用构建文件、服务拓扑和生产运行模式；通过环境变量区分公开地址、HTTP 监听地址/端口、数据库凭据、`BETTER_AUTH_SECRET`、独立的 `JWT_SECRET`、备份目录和 Compose 项目名。独立项目名隔离 PostgreSQL 与附件卷。默认凭据仅限本机测试，不能直接用于共享/生产环境。Cloudflare 到源站的 HTTP 链路不是自动加密的，接入方式和防火墙由部署侧负责。
 
-本机热更新使用 `corepack pnpm dev:db`，固定 `dontskb-dev` 项目并且只启动 PostgreSQL，端口仅绑定 `127.0.0.1:54329`。复制 `.env.example` 为 `.env` 并替换两个认证密钥后，执行一次迁移/所有者初始化，再运行 `corepack pnpm dev`；该命令自动读取根目录 `.env`，启动本机 API 3000 和 Web 5173，附件位于忽略提交的 `.data/assets`。只有开发覆盖配置允许宿主机访问数据库；完整栈保留内部数据库网络，不暴露数据库/API/Web 宿主机端口。完整栈中的 migrate 成功后退出（Exit 0）是正常状态，不是常驻服务。缺少认证密钥、数据库密码/连接或公开源时，统一配置会拒绝启动。
+本机热更新先运行 `corepack pnpm dev:infra`：根 `.env` 提供本地 PostgreSQL 和 MinIO 配置，独立的 `compose.dev.yaml` 固定在 `dontskb-dev` 项目中启动两项持久化基础设施，等待就绪后幂等初始化本地私有 Bucket。PostgreSQL 绑定 `127.0.0.1:54329`；MinIO S3 API / 控制台默认绑定本机 `59020` / `59021`。复制 `.env.example` 为 `.env`，填写两个独立认证密钥及 MinIO 随机密码，保持 `POSTGRES_*` 与 `DATABASE_URL` 一致；首次执行迁移和所有者初始化后，再运行 `corepack pnpm dev` 启动本机 API 3000 和 Web 5173。
+
+`dev:infra:status` 查看状态，`dev:infra:stop` 停止基础设施并保留数据卷，`dev:db` 保留为只启动 PostgreSQL 的兼容入口。本地基础设施配置不再是完整部署的覆盖文件；不要组合 `compose.yaml` 与 `compose.dev.yaml`。完整栈继续使用 `compose.yaml`，不暴露数据库/API/Web 宿主机端口。完整栈中的 migrate 成功后退出（Exit 0）是正常状态。
+
+附件默认仍为 local。运行 MinIO 不代表应用已启用 S3；需要在独立空测试库的服务环境中显式设置 `ASSET_STORAGE_DRIVER=s3` 和本机 S3 参数，见 [README](../README.md#本地开发)。浏览器测试继续使用独立数据库与前缀，不通过切换日常数据库的 driver 来隔离测试；MinIO 的 CORS 必须包含实际测试 Web 源。HTTP loopback endpoint 只供本机 development/test API 使用，不能替代生产 HTTPS 要求。
 
 常规启动不删除已有数据。此次用户明确确认没有历史数据并授权重启/清理后，旧 DontsKb 开发容器、测试卷及临时数据库已重建；此授权不适用于其他项目或未来生产数据。后续验收结束可以清理本次明确创建的一次性项目/数据库，不使用全局 prune。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
 

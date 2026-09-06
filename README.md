@@ -123,20 +123,22 @@ sequenceDiagram
 - Node.js **22.22 或更新版本**，以及 Corepack。
 - pnpm 版本由根目录 `package.json` 固定，使用 `corepack pnpm` 执行仓库命令。
 - PostgreSQL **17**，可使用本机安装或 Docker 容器。
+- 使用下方 `dev:infra` 管理 PostgreSQL 和 MinIO 时，需要 Docker 引擎与 Compose。
 
-安装依赖并启动开发数据库：
+安装依赖并启动本地基础设施：
 
 ```bash
 corepack pnpm install
 if [ ! -e .env ]; then
   cp .env.example .env
 fi
-# 在 .env 中填写两个独立随机密钥，不要提交此文件。
+# 在 .env 中填写 BETTER_AUTH_SECRET、JWT_SECRET 和独立的 MINIO_ROOT_PASSWORD。
+# 不要提交此文件；POSTGRES_* 必须与 DATABASE_URL 一致。
 chmod 600 .env
-corepack pnpm dev:db
+corepack pnpm dev:infra
 ```
 
-`dev:db` 固定使用独立的 `dontskb-dev` 项目，只启动 PostgreSQL，端口绑定 `127.0.0.1:54329`。等待数据库接受连接后，执行一次迁移与所有者初始化，再启动应用：
+`dev:infra` 使用独立的 `compose.dev.yaml`，在固定的 `dontskb-dev` 项目中一起启动 PostgreSQL 和 MinIO，等待就绪并幂等初始化私有 Bucket。数据库、对象存储使用各自的持久化卷；Web/API 继续在本机热更新。首次启动后执行一次迁移与所有者初始化，再启动应用：
 
 ```bash
 set -a
@@ -148,6 +150,45 @@ corepack pnpm dev
 ```
 
 打开 <http://localhost:5173>。`dev` 自动读取根目录 `.env`，本机前后端均热更新，附件默认存于忽略提交的 `.data/assets`。Vite 将 `/api` 代理到本机 `3000` 端口；`APP_ORIGIN` 必须与浏览器实际访问的源一致。使用本机 PostgreSQL 时，先创建专用空数据库，再将 `.env` 中 `DATABASE_URL` 改为对应连接地址，其余步骤相同。开发环境不需要常驻 migrate/API/Web 容器。
+
+日常在一个终端启动基础设施，再运行前后端热更新：
+
+```bash
+corepack pnpm dev:infra          # PostgreSQL + MinIO + 本地 Bucket 检查
+corepack pnpm dev                # Web + API 热更新
+```
+
+在另一个终端查看或停止基础设施（保留数据卷）：
+
+```bash
+corepack pnpm dev:infra:status
+corepack pnpm dev:infra:stop
+```
+
+`dev:db` 保留为只启动 PostgreSQL 的兼容入口，也使用根 `.env` 和同一个开发项目。`compose.dev.yaml` 是独立的本地基础设施配置，不能再与 `compose.yaml` 合并；完整部署继续使用 `compose.yaml`。
+
+已有开发环境应对照 `.env.example` 补齐 `POSTGRES_*` 和 `MINIO_*`，保留原有密钥与数据。已有 PostgreSQL 卷不会因修改 `POSTGRES_PASSWORD` 而自动修改库内密码，连接配置应匹配现有数据库。即使只运行 `dev:db`，Compose 也会解析整个配置文件，因此仍需填写必填的 MinIO 用户名和密码。
+
+| 本地服务 | 默认地址 | 数据 |
+| --- | --- | --- |
+| PostgreSQL | `127.0.0.1:54329` | `dontskb-dev_postgres-data` 卷 |
+| MinIO S3 API | `http://127.0.0.1:59020` | `dontskb-dev_minio-data` 卷 |
+| MinIO 控制台 | `http://localhost:59021` | 使用根 `.env` 的 `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` 登录 |
+
+MinIO 仅绑定本机地址；镜像通过 digest 固定，用于本机 S3 联调。`MINIO_BUCKET` 默认 `dontskb-local`，允许的浏览器源由 `MINIO_CORS_ALLOW_ORIGIN` 设置（多个源用逗号分隔）。修改端口或 Bucket 时，同步应用的 S3 配置。初始化脚本只检查/创建本机 Bucket，已有对象和访问策略保持不变，不会使用应用的远程 `S3_ENDPOINT`。
+
+启动 MinIO **不会自动切换应用存储或迁移附件**。全新空环境要验证 S3 直传，在根 `.env` 中设置：
+
+```dotenv
+ASSET_STORAGE_DRIVER=s3
+S3_ENDPOINT=http://127.0.0.1:59020
+S3_REGION=us-east-1
+S3_BUCKET=dontskb-local
+S3_PREFIX=dev
+S3_FORCE_PATH_STYLE=true
+```
+
+再将 `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` 填为本机 MinIO 的用户名/密码后启动或重启 `dev`。这些管理员凭据只用于本机开发，不能用于共享或生产环境；`.env` 中填写实际值，不使用 `${变量}` 占位，因为原生 Node 环境文件不做变量展开。已有数据的切换流程见下方说明和运维手册。MinIO 协议测试通过不等于真实 R2 验收通过。
 
 | 环境变量 | 用途 |
 | --- | --- |

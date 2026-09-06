@@ -52,15 +52,15 @@ DontsKb 是自托管、单用户、单工作区的 Web 知识库。当前采用 
 
 ## 开发与验证
 
-使用 Node.js 22.22 或更新版本、Corepack 和仓库 `package.json` 固定的 pnpm。使用 `corepack pnpm`，不要切换包管理器、引入额外锁文件或修改全局配置来绕过依赖问题。首次开发按 README 创建私有根 `.env`、填写两个独立认证密钥并执行迁移和所有者初始化；不要覆盖已有 `.env`。完成初始化后的日常入口：
+使用 Node.js 22.22 或更新版本、Corepack 和仓库 `package.json` 固定的 pnpm。使用 `corepack pnpm`，不要切换包管理器、引入额外锁文件或修改全局配置来绕过依赖问题。首次开发按 README 创建私有根 `.env`、填写两个独立认证密钥及独立的 MinIO 密码，并执行迁移和所有者初始化；不要覆盖已有 `.env`。完成初始化后的日常入口：
 
 ```bash
 corepack pnpm install
-corepack pnpm dev:db
+corepack pnpm dev:infra
 corepack pnpm dev
 ```
 
-`dev:db` 固定使用 `dontskb-dev` Compose 项目，只运行 PostgreSQL。`dev` 自动读取根 `.env`，在本机启动 Web/API 热更新；此自动读取不适用于单独的迁移和所有者初始化命令。开发附件默认位于忽略提交的 `.data/assets`（配置路径相对于 `apps/api`），不得当成构建缓存清理。开发环境无需常驻 migrate/API/Web 容器。
+`dev:infra` 使用独立的 `compose.dev.yaml`，在固定 `dontskb-dev` Compose 项目中运行 PostgreSQL 和 MinIO，等待健康检查后幂等初始化本地私有 Bucket；`dev:db` 保留为只启动 PostgreSQL 的兼容入口。基础设施配置读取根 `.env`，不再与部署用 `compose.yaml` 合并。`dev` 自动读取根 `.env`，在本机启动 Web/API 热更新；此自动读取不适用于单独的迁移和所有者初始化命令。开发附件默认位于忽略提交的 `.data/assets`（配置路径相对于 `apps/api`），不得当成构建缓存清理。开发环境无需常驻 migrate/API/Web 容器。
 
 测试放在拥有该功能的应用或包的 `tests/` 下，测试辅助和 fixtures 同样不进入 `src/`。API 区分 `unit`、`http`、`integration`、`artifact` 和 `support`；Web 区分 `unit`、`e2e` 和 `support`。复用已有测试入口与辅助。
 
