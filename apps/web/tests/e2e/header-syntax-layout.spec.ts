@@ -3,7 +3,7 @@ import { syntaxSamples } from './fixtures/syntax-content';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses in-memory editor fixtures.');
 
-for (const viewport of [{ width: 1600, height: 900 }, { width: 833, height: 790 }, { width: 375, height: 812 }, { width: 667, height: 375 }]) {
+for (const viewport of [{ width: 3310, height: 1000 }, { width: 1600, height: 900 }, { width: 833, height: 790 }, { width: 375, height: 812 }, { width: 667, height: 375 }]) {
   test(`sticky header covers the entire writing column at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -23,6 +23,19 @@ for (const viewport of [{ width: 1600, height: 900 }, { width: 833, height: 790 
         return Math.abs(bar.top) < 1 && Math.abs(bar.x - column.x) < 1 && Math.abs(bar.width - column.width) < 1
           && [bar.x + 8, bar.right - 8].every(x => Boolean(document.elementFromPoint(x, bar.top + bar.height / 2)?.closest('.workspace-topbar')));
       })).toBe(true);
+      if (viewport.width >= 720) {
+        await expect.poll(() => page.evaluate(() => {
+          const main = document.querySelector('.workspace-main')!;
+          const column = main.getBoundingClientRect();
+          const gutter = Number.parseFloat(getComputedStyle(main).paddingLeft);
+          const breadcrumb = document.querySelector('.workspace-topbar .breadcrumbs')!.getBoundingClientRect();
+          const details = document.querySelector('.workspace-topbar .context-reveal')!.getBoundingClientRect();
+          const canvas = document.querySelector('.writing-canvas')!.getBoundingClientRect();
+          return Math.abs(breadcrumb.left - column.left - gutter) < 1
+            && Math.abs(column.right - details.right - gutter) < 1
+            && canvas.width <= 893;
+        })).toBe(true);
+      }
       await expect(header.getByRole('button', { name: /页面详情/ })).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }

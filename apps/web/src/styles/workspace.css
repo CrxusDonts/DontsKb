@@ -467,7 +467,6 @@ button:focus-visible,
   justify-content: space-between;
   gap: var(--space-4);
   inline-size: calc(100% - 2 * var(--workspace-gutter));
-  max-inline-size: 820px;
   min-block-size: 2.25rem;
   margin-inline: auto;
   color: var(--text-secondary);
