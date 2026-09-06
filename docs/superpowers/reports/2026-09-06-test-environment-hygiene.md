@@ -1,6 +1,6 @@
 # 测试与环境整理检查点
 
-基线：`40fbcbb4`。工作分支：`codex/test-environment-hygiene`。本检查点未提交、未合并；主工作区用户修改的 README、缓存目录和原环境盘点文档保持不动。
+历史检查点基线：`40fbcbb4`。工作分支：`codex/test-environment-hygiene`。记录本检查点时尚未提交、合并；其后整理提交 `b8e1a242` 随 JWT 功能提交 `bfca1b91` 一并合入本地 main。下文计数仍保留当时证据；主工作区 README、缓存目录和原盘点文档的最终保留位置见 [JWT 发布报告](2026-09-06-jwt-authentication.md)。
 
 ## 已落实
 

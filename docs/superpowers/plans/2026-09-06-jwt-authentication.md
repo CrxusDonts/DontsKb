@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-09-06-jwt-authentication-design.md`
 
-**Status (2026-09-06):** Tasks 1–3 are implemented and real-service acceptance is complete. The browser-history defect found by Task 3 was fixed and independently reviewed in `1655f2fc`; final whole-branch review, local-main integration and post-merge verification remain controller-owned.
+**Status (2026-09-06):** Tasks 1–3, independent whole-branch review and scoped final-fix review are complete. The browser-history defect found by Task 3 was fixed and independently reviewed in `1655f2fc`; final implementation `bfca1b91` is merged into local main with user changes preserved. Post-merge forced test/check/build (531 tests), artifact2, backup7 and tooling17 passed. No remote push; Docker runtime remains unverified. See the release report for full evidence and limits.
 
 ## Global Constraints
 

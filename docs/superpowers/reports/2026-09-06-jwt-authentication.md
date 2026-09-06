@@ -1,6 +1,6 @@
 # JWT 认证与持久登录发布报告
 
-状态：实现与独立真实服务验收完成；最终凭据诊断修正已完成实现，仍待独立复审。本地 `main` 合并、冲突处理和合并后复验仍由控制器执行。本报告不把尚未执行的复审、主分支集成或容器运行写成已通过。
+状态：实现、独立审查、真实服务验收和本地 `main` 集成均已完成。功能提交 `bfca1b91` 已从 `40fbcbb4` 快进合并，合并后的无缓存测试、类型、构建、产物、备份逻辑与配置检查全部通过；未推送远端。Docker 容器运行仍未验证。
 
 ## 已交付边界
 
@@ -17,8 +17,8 @@
 
 | 引擎 | 环境 | 最终结果 |
 | --- | --- | --- |
-| Chromium | `http://localhost:5184`；`dontskb_jwt_chromium_retry4_20260906`；独立 `chromium-retry4-assets` | 8/8，1.7 分钟，退出码 0 |
-| WebKit | `http://localhost:5185`；`dontskb_jwt_webkit_20260906`；独立资源目录 | 8/8，1.8 分钟，退出码 0 |
+| Chromium | `http://localhost:5184`；`dontskb_jwt_chromium_retry5_20260906`；独立 `chromium-retry5-assets` | 8/8，1.6 分钟，退出码 0 |
+| WebKit | `http://localhost:5185`；`dontskb_jwt_webkit_retry1_20260906`；独立 `webkit-retry1-assets` | 8/8，1.8 分钟，退出码 0 |
 
 最终套件覆盖正常编辑/保存/重载、500 段且超过 100 KiB 的中文文档、离线草稿与冲突副本、页面树/标签/链接/反向链接/搜索、浏览器 Back/Forward 离开检查点，以及当前/历史/恢复后受保护图片和附件。图片响应逐字节比较并检查 Bearer、无 Cookie；附件还比较下载文件名和完整字节。
 
@@ -50,12 +50,30 @@ Task 3 审查随后发现默认 `trace: 'retain-on-failure'` 会把网络请求�
 
 聚焦回归使用安装中的 Playwright `expect` 和合成 access/refresh/cookie 标记，覆盖合法状态及七类强制断言失败；初次因 helper 尚不存在而 RED，修正后 8/8 GREEN。原生 client 回归通过本机临时 HTTP server 验证 JSON、multipart、Bearer/no-Cookie、状态和 JSON 响应，并覆盖跨源/非 API 目标、重定向、畸形 JSON 与真实闭端口失败；有效 RED 为 client helper 缺失，修正后 6/6 GREEN。两组聚焦合计 14/14，Web check 通过。随后把 access JWT 哨兵放入 origin 字段，确认旧 helper 以“refresh storage 缺失”错误失败，再恢复为对完整 origins 安全序列化后只断言布尔结果；14/14 与 Web check 再次通过，JSON 序列化异常同样只报告静态错误。
 
-控制器在全新独立数据库和资源目录上验证 native transport 完整调用链：Chromium 8/8（1.6 分钟）和 WebKit 8/8（1.8 分钟）均退出 0，日志分别为 `chromium-safe-diagnostics.log`、`webkit-safe-diagnostics.log`。并行强制 `test/check/build` 为 14/14 任务、0 缓存、22.763 秒；API 212、Web 258、editor 57、api-client 4，共 531 个测试通过，所有 check/build 通过，日志为 `full-verify-safe-diagnostics.log`。完整 origins 扫描是其后的断言范围恢复，只改变测试失败判定，未改变 transport 或业务步骤，因此按控制器裁定只重跑聚焦 14/14 和 Web check。该修正未改产品协议；最终独立复审仍待补录。
+控制器在全新独立数据库和资源目录上验证 native transport 完整调用链：Chromium 8/8（1.6 分钟）和 WebKit 8/8（1.8 分钟）均退出 0，日志分别为 `chromium-safe-diagnostics.log`、`webkit-safe-diagnostics.log`。并行强制 `test/check/build` 为 14/14 任务、0 缓存、22.763 秒；API 212、Web 258、editor 57、api-client 4，共 531 个测试通过，所有 check/build 通过，日志为 `full-verify-safe-diagnostics.log`。完整 origins 扫描是其后的断言范围恢复，只改变测试失败判定，未改变 transport 或业务步骤，因此先重跑聚焦 14/14 和 Web check，随后固定提交及合并后均执行无缓存全量检查。该修正未改产品协议；最终独立复审判定两项凭据诊断问题均已解决，无新增 Critical/Important，允许本地合并。
+
+## 本地 main 集成与最终复验
+
+`codex/test-environment-hygiene` 的功能提交 `bfca1b91` 已快进合并到本地 `main`，没有 pull、push 或远端操作。保留开发工作区、其他编辑器工作区、专用数据库和附件。重复生产 Compose/证书配置及无效中间态测试的删除可从 Git 历史恢复，未删除业务数据。
+
+主工作区原有 README 重写单独保存后恢复；冲突按用户新版章节、图表和 ER 图为基础，仅同步 JWT、HTTP Docker、迁移与测试路径。README 仍是未提交修改，不混入功能或收尾提交。原稿备份在 `/private/tmp/dontskb-main-jwt-merge.wJF2jQ/README.before-merge.md`，保留 stash `68b5d56b5e29d015767a861b15688fa3040f184d`；旧未跟踪测试盘点文档移至同目录 `testing-and-environments.untracked-original.md`，可恢复。原 `.pnpm-store/` 保留在原处。
+
+在实际主工作区先执行 Node 22 / pnpm 11.25.0 的 frozen-lockfile 安装，然后运行：
+
+| 合并后验证 | 结果 |
+| --- | --- |
+| `turbo run test check build --force` | 14/14 任务、0 缓存、22.964 秒；API 212 + Web 258 + editor 57 + client 4 = 531 测试 |
+| `test:artifact` | 2/2；实际 Node 产物启动及缺失 JWT 配置拒绝 |
+| `test:backup` | 7/7 |
+| `test:tooling` | 17/17，包含 Compose 配置及测试目录边界 |
+
+以上命令整体退出码为 0，日志保留在 `/private/tmp/dontskb-jwt-acceptance.Iu6bXn/main-{install,verify,artifact,backup,tooling}.log`。真实 PostgreSQL、双浏览器和备份恢复使用前述隔离环境验收，不把合并后快测冒充外部服务重跑。合并未改变已验收的产品代码；最后收尾仅更新发布状态和保留说明。
 
 ## 保留限制
 
 - Docker `/_ping` 在 3 秒内超时；本次只验证 Compose 静态配置，没有容器引擎、镜像构建或完整 Caddy 栈运行声明，也未重启 Docker。
 - Chromium/WebKit 自动化和持久进程探针不等于物理 Safari、真实中文输入法或人工长时间写作体验；这些仍需人工验收。
+- 375 px 手机宽度下“退出登录”文字会换行；实际操作返回 204 且无横向溢出，独立审查允许作为非阻断外观问题延后。前述 act/chunk/jsdom 警告基线同样保留，未屏蔽或宣称输出完全干净。
 - localStorage 中刷新凭据可被同源 XSS 读取，必须继续维持富文本、链接、上传和 CSP/注入边界。多 API 实例还需要共享登录限流状态。
 - 若服务端已经轮换刷新凭据但响应永久丢失，客户端重用旧凭据会按设计撤销会话并要求重新登录；不能恢复旧 token 绕过重放保护。
-- 专用数据库、资源目录、可用失败日志与工具记录均按诊断要求保留；修正前的 Playwright trace 可能含 Authorization，必须视为敏感文件且不能分享。默认 `test-results` 会被后续运行覆盖，最早两轮只有会话/工具证据，并非每一次失败 trace 都单独归档。没有删除、重置或覆盖日常数据。分支独立审查、本地 main 冲突处理与合并后验证仍是最终发布门禁。
+- 专用数据库、资源目录、可用失败日志与工具记录均按诊断要求保留；修正前的 Playwright trace 可能含 Authorization，必须视为敏感文件且不能分享。默认 `test-results` 会被后续运行覆盖，最早两轮只有会话/工具证据，并非每一次失败 trace 都单独归档。没有删除、重置或覆盖日常数据。分支独立审查、本地 main 冲突处理与合并后验证门禁均已完成；本次不代表尚未完成的第四阶段编辑体验已交付。
