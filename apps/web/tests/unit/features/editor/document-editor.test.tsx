@@ -663,6 +663,59 @@ describe('DocumentEditor', () => {
     expect(editor).toHaveAttribute('contenteditable', 'false');
   });
 
+  it('wraps the current paragraph as a callout from its Chinese slash alias', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DocumentEditor content={createEmptyDocument('callout-child')} onChange={onChange} />);
+    const editor = screen.getByRole('textbox');
+
+    await user.click(editor);
+    await user.keyboard('/提示块{Enter}');
+
+    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.type).toBe('callout'));
+    const callout = lastDocument(onChange).content?.[0];
+    expect(callout?.attrs).toMatchObject({ kind: 'note', blockId: expect.any(String) });
+    expect(callout?.attrs?.blockId).not.toBe('callout-child');
+    expect(callout?.content?.[0]?.attrs?.blockId).toBe('callout-child');
+  });
+
+  it('renders callouts and unknown code languages in read-only history content', async () => {
+    const content: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'callout',
+          attrs: { blockId: 'history-callout', kind: 'warning' },
+          content: [{
+            type: 'paragraph',
+            attrs: { blockId: 'history-callout-child' },
+            content: [{ type: 'text', text: '历史提示' }],
+          }],
+        },
+        {
+          type: 'codeBlock',
+          attrs: { blockId: 'history-code', language: 'kotlin' },
+          content: [{ type: 'text', text: 'val answer = 42' }],
+        },
+      ],
+    };
+    const onChange = vi.fn();
+    render(<DocumentEditor content={content} onChange={onChange} editable={false} />);
+
+    expect(await screen.findByRole('group', { name: '提示块' })).toHaveAttribute(
+      'data-blockid',
+      'history-callout',
+    );
+    expect(screen.getByText('警告')).toBeVisible();
+    const codeBlock = await screen.findByRole('group', { name: '代码块' });
+    expect(codeBlock).toHaveAttribute('data-blockid', 'history-code');
+    expect(screen.getByText('kotlin（未启用高亮）')).toBeVisible();
+    expect(codeBlock.querySelector('pre code')?.textContent).toBe('val answer = 42');
+    expect(screen.queryByRole('combobox', { name: '代码语言' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '移除提示框' })).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('opens a rendered internal link with its document and block target', async () => {
     const onOpenInternalLink = vi.fn();
     const content: EditorDocument = {

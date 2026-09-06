@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LinkPopover } from './link-popover';
+import { LinkPopover } from '../../../../src/features/editor/link-popover';
 
 const content: EditorDocument = {
   type: 'doc',

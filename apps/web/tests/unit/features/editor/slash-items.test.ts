@@ -11,6 +11,14 @@ describe('slash command filtering', () => {
   it('finds commands by Chinese keywords and English aliases', () => {
     expect(filterSlashItems('代办').map((item) => item.id)).toContain('task-list');
     expect(filterSlashItems('code').map((item) => item.id)).toEqual(['code-block']);
+    expect(filterSlashItems('提示块').map((item) => item.id)).toEqual(['callout']);
+    expect(filterSlashItems('警告').map((item) => item.id)).toEqual(['callout']);
+  });
+
+  it('assigns every command to a visible category', () => {
+    expect(new Set(filterSlashItems('').map((item) => item.category))).toEqual(
+      new Set(['text', 'list', 'advanced', 'media']),
+    );
   });
 
   it('matches non-contiguous fuzzy queries while keeping the command order stable', () => {
@@ -19,7 +27,7 @@ describe('slash command filtering', () => {
   });
 
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(12);
+    expect(filterSlashItems('')).toHaveLength(13);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
 });

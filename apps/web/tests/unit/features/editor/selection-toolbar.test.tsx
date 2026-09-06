@@ -109,4 +109,27 @@ describe('SelectionToolbar', () => {
     expect(currentEditor.isFocused).toBe(true);
     expect(currentEditor.getJSON().content?.[0]?.attrs?.blockId).toBe('link-paragraph');
   });
+
+  it('highlights selected text while preserving focus, selection and block identity', async () => {
+    const currentEditor = renderToolbar({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'highlight-paragraph' },
+        content: [{ type: 'text', text: 'Selected text' }],
+      }],
+    });
+    currentEditor.commands.focus();
+    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
+    await waitFor(() => expect(screen.getByLabelText('Text formatting')).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Highlight' }));
+
+    expect(currentEditor.isFocused).toBe(true);
+    expect(currentEditor.state.selection).toMatchObject({ from: 1, to: 9 });
+    expect(currentEditor.getJSON().content?.[0]).toMatchObject({
+      attrs: { blockId: 'highlight-paragraph' },
+      content: [{ text: 'Selected', marks: [{ type: 'highlight' }] }, { text: ' text' }],
+    });
+  });
 });

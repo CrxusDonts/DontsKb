@@ -2,6 +2,7 @@ import {
   File,
   Image,
   CodeBlock,
+  Lightbulb,
   ListBullets,
   ListChecks,
   ListNumbers,
@@ -12,9 +13,9 @@ import {
   TextHTwo,
   TextT,
 } from '@phosphor-icons/react';
-import type { ComponentType } from 'react';
+import { Fragment, type ComponentType } from 'react';
 
-import type { SlashItem, SlashItemId } from './slash-items';
+import { slashItemCategoryLabels, type SlashItem, type SlashItemId } from './slash-items';
 
 interface SlashMenuProps {
   items: SlashItem[];
@@ -32,6 +33,7 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
   'ordered-list': ListNumbers,
   'task-list': ListChecks,
   quote: Quotes,
+  callout: Lightbulb,
   'code-block': CodeBlock,
   divider: Minus,
   image: Image,
@@ -48,28 +50,31 @@ export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMen
       aria-activedescendant={items[selectedIndex] === undefined ? undefined : `slash-item-${items[selectedIndex].id}`}
       style={{ left: position.left, top: position.top }}
     >
-      <div className="slash-menu-label">Basic blocks</div>
       {items.length === 0 ? (
         <div className="slash-menu-empty" role="status">No matching blocks</div>
       ) : items.map((item, index) => {
         const Icon = icons[item.id];
         return (
-          <button
-            className="slash-menu-item"
-            id={`slash-item-${item.id}`}
-            key={item.id}
-            type="button"
-            role="option"
-            aria-selected={index === selectedIndex}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => onSelect(item)}
-          >
-            <span className="slash-menu-icon"><Icon aria-hidden size={18} /></span>
-            <span>
-              <span className="slash-menu-item-label">{item.label}</span>
-              <span className="slash-menu-item-description">{item.description}</span>
-            </span>
-          </button>
+          <Fragment key={item.id}>
+            {items[index - 1]?.category === item.category ? null : (
+              <div className="slash-menu-label">{slashItemCategoryLabels[item.category]}</div>
+            )}
+            <button
+              className="slash-menu-item"
+              id={`slash-item-${item.id}`}
+              type="button"
+              role="option"
+              aria-selected={index === selectedIndex}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => onSelect(item)}
+            >
+              <span className="slash-menu-icon"><Icon aria-hidden size={18} /></span>
+              <span>
+                <span className="slash-menu-item-label">{item.label}</span>
+                <span className="slash-menu-item-description">{item.description}</span>
+              </span>
+            </button>
+          </Fragment>
         );
       })}
     </div>

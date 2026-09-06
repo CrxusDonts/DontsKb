@@ -1,4 +1,11 @@
-import { Code, LinkSimple, TextB, TextItalic, TextStrikethrough } from '@phosphor-icons/react';
+import {
+  Code,
+  Highlighter,
+  LinkSimple,
+  TextB,
+  TextItalic,
+  TextStrikethrough,
+} from '@phosphor-icons/react';
 import { isTextSelection, type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { useState } from 'react';
@@ -41,6 +48,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       italic: currentEditor.isActive('italic'),
       strike: currentEditor.isActive('strike'),
       code: currentEditor.isActive('code'),
+      highlight: currentEditor.isActive('highlight'),
       link: currentEditor.isActive('link'),
     }),
   });
@@ -96,6 +104,13 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         onSelect={() => runFormatCommand(() => editor.chain().focus().toggleCode().run())}
       >
         <Code aria-hidden size={17} />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Highlight"
+        active={active.highlight}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().toggleHighlight().run())}
+      >
+        <Highlighter aria-hidden size={17} />
       </ToolbarButton>
       <div className="selection-toolbar-link">
         <button

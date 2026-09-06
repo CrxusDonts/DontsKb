@@ -12,6 +12,8 @@ import { createAssetApi, type AssetApi } from '../assets/asset-api';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { createAssetNodeViewExtensions } from '../assets/asset-node-view';
 import { BlockControls } from './block-controls';
+import { createCalloutNodeViewExtension } from './callout-node-view';
+import { createCodeBlockNodeViewExtension } from './code-block-node-view';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
 import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
 import { InternalLinkMenu } from './internal-link-menu';
@@ -220,6 +222,8 @@ function runSlashCommand(
       return chain.toggleTaskList().run();
     case 'quote':
       return chain.toggleBlockquote().run();
+    case 'callout':
+      return chain.wrapIn('callout', { kind: 'note' }).run();
     case 'code-block':
       return chain.setNode('codeBlock', idAttributes).run();
     case 'image':
@@ -299,7 +303,10 @@ export function DocumentEditor({
   const defaultAssetApi = useMemo(() => createAssetApi(apiClient), [apiClient]);
   const [uploadController] = useState(() => new AssetUploadController(assetApi ?? defaultAssetApi));
   const [editorExtensions] = useState(() => [
-    ...createEditorExtensions().filter((extension) => (
+    ...createEditorExtensions({
+      callout: createCalloutNodeViewExtension(),
+      codeBlock: createCodeBlockNodeViewExtension(),
+    }).filter((extension) => (
       extension.name !== 'assetImage' && extension.name !== 'attachment'
     )),
     ...createAssetNodeViewExtensions(),
@@ -601,7 +608,9 @@ export function DocumentEditor({
       editorRef.current = createdEditor;
     },
     onUpdate: ({ editor: updatedEditor }) => {
-      onChangeRef.current(parseEditorDocument(updatedEditor.getJSON()));
+      if (updatedEditor.isEditable) {
+        onChangeRef.current(parseEditorDocument(updatedEditor.getJSON()));
+      }
     },
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
       const documentChanged = transaction.docChanged

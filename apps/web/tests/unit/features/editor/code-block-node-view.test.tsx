@@ -1,10 +1,10 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
 import { Editor, EditorContent } from '@tiptap/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createCodeBlockNodeViewExtension } from './code-block-node-view';
+import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/code-block-node-view';
 
 const codeText = 'const ready: boolean = true;\nconsole.log(ready);';
 const content: EditorDocument = {
@@ -37,7 +37,7 @@ afterEach(() => {
 describe('code block node view', () => {
   it('changes language without touching literal code or its stable block id', async () => {
     const currentEditor = createEditor();
-    const codeBlock = screen.getByRole('group', { name: '代码块' });
+    const codeBlock = await screen.findByRole('group', { name: '代码块' });
     expect(codeBlock).toHaveAttribute('data-blockid', 'code-block-stable');
     const beforeOpening = currentEditor.getJSON();
 
@@ -58,7 +58,7 @@ describe('code block node view', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     createEditor();
 
-    await userEvent.click(screen.getByRole('button', { name: '复制代码' }));
+    await userEvent.click(await screen.findByRole('button', { name: '复制代码' }));
 
     expect(writeText).toHaveBeenCalledWith(codeText);
     expect(screen.getByRole('status')).toHaveTextContent('已复制');
@@ -69,15 +69,15 @@ describe('code block node view', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const currentEditor = createEditor();
 
-    await userEvent.click(screen.getByRole('button', { name: '复制代码' }));
+    await userEvent.click(await screen.findByRole('button', { name: '复制代码' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('复制失败，请手动选择代码');
-    expect(currentEditor.getText()).toBe(codeText);
+    expect(currentEditor.state.doc.firstChild?.textContent).toBe(codeText);
   });
 
-  it('highlights registered languages while leaving unknown languages readable', () => {
+  it('highlights registered languages while leaving unknown languages readable', async () => {
     createEditor();
-    expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const');
+    await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
     editor?.destroy();
     editor = undefined;
     document.body.innerHTML = '';
@@ -86,20 +86,22 @@ describe('code block node view', () => {
       ...content,
       content: [{ ...content.content![0]!, attrs: { blockId: 'unknown-code', language: 'kotlin' } }],
     });
-    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('kotlin');
+    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveValue('kotlin');
     expect(screen.getByText('kotlin（未启用高亮）')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '代码块' })).toHaveTextContent(codeText);
+    expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent)
+      .toBe(codeText);
   });
 
-  it('indents, outdents and offers explicit keyboard exits from code', () => {
+  it('indents, outdents and offers explicit keyboard exits from code', async () => {
     const currentEditor = createEditor();
+    await screen.findByRole('group', { name: '代码块' });
     currentEditor.commands.setTextSelection(1);
 
     expect(currentEditor.commands.keyboardShortcut('Tab')).toBe(true);
-    expect(currentEditor.getText()).toBe(`    ${codeText}`);
+    expect(currentEditor.state.doc.firstChild?.textContent).toBe(`    ${codeText}`);
     expect(currentEditor.commands.keyboardShortcut('Shift-Tab')).toBe(true);
-    expect(currentEditor.getText()).toBe(codeText);
-    expect(currentEditor.commands.keyboardShortcut('Mod-Enter')).toBe(true);
+    expect(currentEditor.state.doc.firstChild?.textContent).toBe(codeText);
+    fireEvent.keyDown(currentEditor.view.dom, { key: 'Enter', ctrlKey: true });
     expect(currentEditor.state.selection.$from.parent.type.name).toBe('paragraph');
   });
 
@@ -107,10 +109,9 @@ describe('code block node view', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const currentEditor = createEditor(false);
+    expect(await screen.findByText('TypeScript')).toBeVisible();
     const before = currentEditor.getJSON();
-
     expect(screen.queryByRole('combobox', { name: '代码语言' })).not.toBeInTheDocument();
-    expect(screen.getByText('TypeScript')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: '复制代码' }));
 
     expect(writeText).toHaveBeenCalledWith(codeText);

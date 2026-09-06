@@ -72,14 +72,14 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
       closeAndFocus();
       return;
     }
-    editor.chain().setLink({ href }).run();
+    editor.chain().focus().setLink({ href }).run();
     editor.view.focus();
     onOpenChange(false);
   };
 
   const removeLink = () => {
     if (restoreSelection()) {
-      editor.chain().unsetLink().run();
+      editor.chain().focus().unsetLink().run();
       editor.view.focus();
     } else {
       editor.view.focus();

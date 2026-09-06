@@ -69,6 +69,8 @@ const CodeBlockWithNodeView = CodeBlockLowlight
     tabSize: 4,
   })
   .extend({
+    priority: 1_000,
+
     addKeyboardShortcuts() {
       return {
         ...this.parent?.(),
