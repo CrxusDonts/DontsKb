@@ -64,6 +64,40 @@ function waitForQueryNavigation(router: ReturnType<typeof createAppRouter>) {
   });
 }
 
+function useNativeWindowPopStateOrdering() {
+  // Native Window traversal invokes listeners in registration order and drains
+  // microtasks between them. jsdom instead prioritizes capture listeners.
+  const listeners = new Set<EventListenerOrEventListenerObject>();
+  const add = window.addEventListener.bind(window);
+  const remove = window.removeEventListener.bind(window);
+  const dispatch = (event: PopStateEvent) => {
+    let stopped = false;
+    Object.defineProperty(event, 'stopImmediatePropagation', { value: () => { stopped = true; } });
+    void (async () => {
+      for (const listener of [...listeners]) {
+        if (stopped) break;
+        if (!listeners.has(listener)) continue;
+        if (typeof listener === 'function') listener.call(window, event);
+        else listener.handleEvent(event);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    })();
+  };
+  add('popstate', dispatch);
+  vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+    if (type === 'popstate') listeners.add(listener);
+    else add(type, listener, options);
+  });
+  vi.spyOn(window, 'removeEventListener').mockImplementation((type, listener, options) => {
+    if (type === 'popstate') listeners.delete(listener);
+    else remove(type, listener, options);
+  });
+  return () => {
+    listeners.clear();
+    remove('popstate', dispatch);
+  };
+}
+
 function navigationDocument(id: string, title: string) {
   return {
     id,
@@ -75,6 +109,28 @@ function navigationDocument(id: string, title: string) {
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
 }
+
+it('keeps traversal registration local to each router and releases guards on cleanup and history disposal', () => {
+  const first = createAppRouter({ history: createMemoryHistory() });
+  const second = createAppRouter({ history: createMemoryHistory() });
+  const departures: string[] = [];
+  const unregisterFirst = first.options.context.registerHistoryGuard(() => departures.push('first'));
+  const unregisterSecond = second.options.context.registerHistoryGuard(() => departures.push('second'));
+  try {
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    expect(departures).toEqual(['first', 'second']);
+    first.history.destroy();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    expect(departures).toEqual(['first', 'second', 'second']);
+    unregisterFirst();
+    unregisterSecond();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    expect(departures).toEqual(['first', 'second', 'second']);
+  } finally {
+    first.history.destroy();
+    second.history.destroy();
+  }
+});
 
 function seedNavigationDocuments(queryClient: QueryClient) {
   const first = navigationDocument('history-a', 'History A');
@@ -230,24 +286,28 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   expect(queryClient.getQueryData(['document', 'history-a'])).toBeUndefined();
 });
 
-it('blocks browser back and forward while an upload owns file bytes, then disposes accepted uploads', async () => {
+it('blocks browser back and forward while an upload owns file bytes, then disposes accepted uploads', async (context) => {
+  context.onTestFinished(useNativeWindowPopStateOrdering());
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   seedNavigationDocuments(queryClient);
   window.history.replaceState(null, '', '/documents/history-a');
-  const history = createBrowserHistory();
-  browserHistoryForCleanup = history;
-  history.push('/documents/history-b');
-  history.flush();
   const uploads = deferredAssetApi();
   const versions = recordingVersionApi();
   const appRouter = createAppRouter({
-    history,
+    history: () => {
+      const history = createBrowserHistory();
+      history.push('/documents/history-b');
+      history.flush();
+      return history;
+    },
     assetApi: uploads.api,
     versionApi: versions.api,
     sessionAuth: { hasSession: async () => true },
   });
+  const history = appRouter.history;
+  browserHistoryForCleanup = history;
   const confirm = vi.spyOn(window, 'confirm');
   const rendered = render(
     <QueryClientProvider client={queryClient}>
@@ -329,30 +389,34 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
   expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
 });
 
-it('checkpoints saved changes before browser Back and Forward without rolling the live revision backward', async () => {
+it('checkpoints saved changes before browser Back and Forward without rolling the live revision backward', async (context) => {
+  context.onTestFinished(useNativeWindowPopStateOrdering());
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   window.history.replaceState(null, '', '/documents/history-a');
-  const history = createBrowserHistory();
-  browserHistoryForCleanup = history;
-  history.push('/documents/history-b');
-  history.flush();
   const documents = mutableNavigationApi();
   const versions = recordingVersionApi();
   const appRouter = createAppRouter({
-    history,
+    history: createBrowserHistory,
     documentApi: documents.api,
     versionApi: versions.api,
     sessionAuth: { hasSession: async () => true },
   });
+  const history = appRouter.history;
+  browserHistoryForCleanup = history;
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
 
+  await screen.findByRole('textbox', { name: '页面标题' });
+  await act(async () => {
+    await appRouter.navigate({ to: '/documents/$documentId', params: { documentId: 'history-b' } });
+  });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(title).toHaveValue('History B'));
   fireEvent.change(title, { target: { value: 'History B saved before Back' } });
   await waitFor(() => expect(documents.documents.get('history-b')?.revision).toBe(2));
 

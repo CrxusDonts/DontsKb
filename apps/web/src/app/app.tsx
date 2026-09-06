@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  createBrowserHistory,
   redirect,
   type RouterHistory,
   useLocation,
@@ -87,6 +88,7 @@ type SessionAuth = Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, '
 
 interface RouterContext {
   sessionAuth: SessionAuth;
+  registerHistoryGuard: (guard: (event: PopStateEvent) => void) => () => void;
   assetApi?: AssetApi | undefined;
   documentApi?: DocumentApi | undefined;
   versionApi?: DocumentVersionApi | undefined;
@@ -127,10 +129,12 @@ function useDocumentHistoryDepartureGuard({
   hasPendingUploads,
   currentPathname,
   getCheckpoint,
+  registerHistoryGuard,
 }: {
   hasPendingUploads: boolean;
   currentPathname: string;
   getCheckpoint: () => (() => Promise<void>) | undefined;
+  registerHistoryGuard: RouterContext['registerHistoryGuard'];
 }) {
   const currentIndexRef = useRef(historyIndex(window.history.state));
 
@@ -189,9 +193,8 @@ function useDocumentHistoryDepartureGuard({
       window.history.go(rollback);
     };
 
-    window.addEventListener('popstate', guardHistoryTraversal, { capture: true });
-    return () => window.removeEventListener('popstate', guardHistoryTraversal, { capture: true });
-  }, [currentPathname, getCheckpoint, hasPendingUploads]);
+    return registerHistoryGuard(guardHistoryTraversal);
+  }, [currentPathname, getCheckpoint, hasPendingUploads, registerHistoryGuard]);
 }
 
 export async function createPage({
@@ -307,7 +310,7 @@ function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
   const { block, q } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
-  const { assetApi, documentApi, versionApi } = documentRoute.useRouteContext();
+  const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
   const { api, creating, createPage } = useCreatePage(documentApi);
   const navigate = useNavigate();
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
@@ -326,6 +329,7 @@ function DocumentRoute() {
     hasPendingUploads,
     currentPathname: `/documents/${documentId}`,
     getCheckpoint: getDepartureCheckpoint,
+    registerHistoryGuard,
   });
 
   return (
@@ -393,21 +397,41 @@ export function createAppRouter({
   documentApi,
   versionApi,
 }: {
-  history?: RouterHistory;
+  // Browser history must be constructed after our traversal dispatcher.
+  history?: RouterHistory | (() => RouterHistory);
   sessionAuth?: SessionAuth;
   assetApi?: AssetApi;
   documentApi?: DocumentApi;
   versionApi?: DocumentVersionApi;
 } = {}) {
+  let historyGuard: ((event: PopStateEvent) => void) | undefined;
+  const dispatchHistoryGuard = (event: PopStateEvent) => historyGuard?.(event);
+  // Native Window popstate listeners run in registration order, with a
+  // microtask checkpoint between callbacks. Register before TanStack can
+  // start loading a route and unmount the departing document.
+  window.addEventListener('popstate', dispatchHistoryGuard, { capture: true });
+  const routerHistory = typeof history === 'function' ? history() : history ?? createBrowserHistory();
+  const destroyHistory = routerHistory.destroy;
+  routerHistory.destroy = () => {
+    historyGuard = undefined;
+    window.removeEventListener('popstate', dispatchHistoryGuard, { capture: true });
+    destroyHistory();
+  };
   return createRouter({
     routeTree,
     context: {
       sessionAuth,
+      registerHistoryGuard: (guard) => {
+        historyGuard = guard;
+        return () => {
+          if (historyGuard === guard) historyGuard = undefined;
+        };
+      },
       ...(assetApi === undefined ? {} : { assetApi }),
       ...(documentApi === undefined ? {} : { documentApi }),
       ...(versionApi === undefined ? {} : { versionApi }),
     },
-    ...(history === undefined ? {} : { history }),
+    history: routerHistory,
   });
 }
 
