@@ -7,12 +7,15 @@ import {
   type RouterHistory,
   useLocation,
   useNavigate,
+  useRouter,
 } from '@tanstack/react-router';
 import { createEmptyDocument } from '@dontskb/editor';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { hasAuthenticatedSession } from '../features/auth/auth-client';
+import { authSession } from '../features/auth/auth-client';
+import type { AuthSession } from '../features/auth/auth-session';
+import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import { LoginPage } from '../features/auth/login-page';
 import type { AssetApi } from '../features/assets/asset-api';
 import { pendingUploadNavigationMessage } from '../features/assets/pending-upload-warning';
@@ -80,9 +83,7 @@ export function DocumentWorkspace({
   );
 }
 
-interface SessionAuth {
-  hasSession(): Promise<boolean>;
-}
+type SessionAuth = Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
 
 interface RouterContext {
   sessionAuth: SessionAuth;
@@ -91,7 +92,20 @@ interface RouterContext {
   versionApi?: DocumentVersionApi | undefined;
 }
 
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: SessionRoot,
+  errorComponent: SessionError,
+});
+
+function SessionRoot() {
+  const { sessionAuth } = rootRoute.useRouteContext();
+  return <SessionBoundary session={sessionAuth}><Outlet /></SessionBoundary>;
+}
+
+function SessionError({ error }: { error: Error }) {
+  const appRouter = useRouter();
+  return <main className="login-page"><section className="login-panel"><p role="alert">{error.message}</p><button type="button" onClick={() => void appRouter.invalidate()}>重试</button><a href="/login">返回登录</a></section></main>;
+}
 
 function requireSession({ context, location }: { context: RouterContext; location: { href: string } }) {
   return context.sessionAuth.hasSession().then((hasSession) => {
@@ -299,6 +313,12 @@ function DocumentRoute() {
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
   const departureCheckpointRef = useRef<(() => Promise<void>) | undefined>(undefined);
   const getDepartureCheckpoint = useCallback(() => departureCheckpointRef.current, []);
+  const registerLogoutDeparture = useLogoutDeparture();
+  useEffect(() => registerLogoutDeparture(async () => {
+    if (hasPendingUploads && !window.confirm(pendingUploadNavigationMessage)) return false;
+    await departureCheckpointRef.current?.();
+    return true;
+  }), [hasPendingUploads, registerLogoutDeparture]);
   const registerDepartureCheckpoint = useCallback((checkpoint: (() => Promise<void>) | undefined) => {
     departureCheckpointRef.current = checkpoint;
   }, []);
@@ -368,7 +388,7 @@ const routeTree = rootRoute.addChildren([workspaceRoute, documentRoute, loginRou
 
 export function createAppRouter({
   history,
-  sessionAuth = { hasSession: hasAuthenticatedSession },
+  sessionAuth = authSession,
   assetApi,
   documentApi,
   versionApi,

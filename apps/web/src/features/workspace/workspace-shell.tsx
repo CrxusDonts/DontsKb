@@ -8,6 +8,7 @@ import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
+import { LogoutButton } from '../auth/logout-button';
 
 import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
@@ -252,6 +253,7 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
+          <LogoutButton />
         </header>
 
         <article className="writing-canvas">

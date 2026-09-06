@@ -1,10 +1,27 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
 import { Editor, EditorContent } from '@tiptap/react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAssetNodeViewExtensions } from '../../../../src/features/assets/asset-node-view';
+import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
+
+let fail = false;
+const blobs = new Map<string, Blob>();
+const signals: AbortSignal[] = [];
+let logoutMedia = () => {};
+const contentClient = createAssetContent({
+  fetch: async (_input, init) => {
+    if (init?.signal) signals.push(init.signal);
+    return new Response('exact bytes', { status: fail ? 503 : 200 });
+  },
+  createObjectURL: (blob) => { const url = `blob:asset-${blobs.size}`; blobs.set(url, blob); return url; },
+  revokeObjectURL: (url) => { blobs.delete(url); },
+  subscribe: (listener) => { logoutMedia = () => listener('signed-out'); return () => {}; },
+});
+
+beforeEach(() => { fail = false; blobs.clear(); signals.length = 0; });
 
 function extensions() {
   return [
@@ -18,8 +35,9 @@ function extensions() {
 let editor: Editor | undefined;
 
 afterEach(() => {
-  editor?.destroy();
+  act(() => editor?.destroy());
   editor = undefined;
+  vi.restoreAllMocks();
 });
 
 describe('asset node views', () => {
@@ -39,22 +57,25 @@ describe('asset node views', () => {
       }],
     };
     editor = new Editor({ extensions: extensions(), content });
-    render(<EditorContent editor={editor} />);
+    const mounted = render(<AssetContentProvider value={contentClient}><EditorContent editor={editor} /></AssetContentProvider>);
 
     const figure = screen.getByRole('figure');
     expect(figure).toHaveAttribute('data-blockid', 'image-block');
-    expect(screen.getByRole('img')).toHaveAttribute(
+    expect(await screen.findByRole('img')).toHaveAttribute(
       'src',
-      '/api/v1/assets/11111111-1111-4111-8111-111111111111/content',
+      'blob:asset-0',
     );
 
     await userEvent.type(screen.getByRole('textbox', { name: '图片说明' }), '系统结构图');
 
     expect(editor.getJSON().content?.[0]?.attrs?.alt).toBe('系统结构图');
     expect(screen.getByRole('img')).toHaveAttribute('alt', '系统结构图');
+    mounted.unmount();
+    expect(blobs.size).toBe(0);
+    expect(signals[0]?.aborted).toBe(true);
   });
 
-  it('renders attachment metadata and an explicit download action without exposing storage paths', () => {
+  it('downloads original filename and bytes without navigating to a raw API link', async () => {
     const content: EditorDocument = {
       type: 'doc',
       content: [{
@@ -70,15 +91,55 @@ describe('asset node views', () => {
       }],
     };
     editor = new Editor({ extensions: extensions(), content });
-    render(<EditorContent editor={editor} />);
+    render(<AssetContentProvider value={contentClient}><EditorContent editor={editor} /></AssetContentProvider>);
 
     const attachment = screen.getByRole('group', { name: '附件 notes.txt' });
     expect(attachment).toHaveAttribute('data-blockid', 'attachment-block');
     expect(attachment).toHaveTextContent('2 KB');
-    expect(screen.getByRole('link', { name: '下载 notes.txt' })).toHaveAttribute(
-      'href',
-      '/api/v1/assets/22222222-2222-4222-8222-222222222222/content',
-    );
+    let downloaded: { filename: string; bytes: Promise<string> } | undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded = { filename: this.download, bytes: blobs.get(this.href)!.text() };
+    });
+    await userEvent.click(screen.getByRole('button', { name: '下载 notes.txt' }));
+    await waitFor(() => expect(downloaded?.filename).toBe('notes.txt'));
+    expect(await downloaded!.bytes).toBe('exact bytes');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    await waitFor(() => expect(blobs.size).toBe(0));
     expect(attachment.textContent).not.toContain('/var/');
+  });
+
+  it('offers image retry after failure and removes private media on logout', async () => {
+    fail = true;
+    editor = new Editor({ extensions: extensions(), editable: false, content: {
+      type: 'doc', content: [{ type: 'assetImage', attrs: { blockId: 'image', assetId: '11111111-1111-4111-8111-111111111111', filename: 'diagram.png', mimeType: 'image/png', size: 10, alt: 'diagram' } }],
+    } });
+    render(<AssetContentProvider value={contentClient}><EditorContent editor={editor} /></AssetContentProvider>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('重试');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByRole('img')).toHaveAttribute('src', 'blob:asset-0');
+    act(() => logoutMedia());
+    await waitFor(() => expect(screen.queryByRole('img')).not.toBeInTheDocument());
+    expect(blobs.size).toBe(0);
+  });
+  it('aborts an unmounted image load and never creates an object URL for its late response', async () => {
+    let finish = (_response: Response) => {};
+    let signal: AbortSignal | null | undefined;
+    const delayed = createAssetContent({
+      fetch: async (_input, init) => { signal = init?.signal; return new Promise<Response>((resolve) => { finish = resolve; }); },
+      createObjectURL: (blob) => { blobs.set('blob:late', blob); return 'blob:late'; },
+      revokeObjectURL: (url) => { blobs.delete(url); },
+      subscribe: () => () => {},
+    });
+    editor = new Editor({ extensions: extensions(), content: {
+      type: 'doc', content: [{ type: 'assetImage', attrs: { blockId: 'image', assetId: '11111111-1111-4111-8111-111111111111', filename: 'diagram.png', mimeType: 'image/png', size: 10, alt: '' } }],
+    } });
+    const mounted = render(<AssetContentProvider value={delayed}><EditorContent editor={editor} /></AssetContentProvider>);
+    expect(screen.getByRole('status')).toHaveTextContent('正在加载');
+    mounted.unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => { finish(new Response('late image')); });
+    expect(blobs.size).toBe(0);
   });
 });

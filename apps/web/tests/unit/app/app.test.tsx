@@ -12,6 +12,7 @@ import { backlinksQueryKey } from '../../../src/features/documents/use-backlinks
 import { documentSearchQueryKey } from '../../../src/features/search/use-document-search';
 import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
 import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
+import { createAuthSession } from '../../../src/features/auth/auth-session';
 
 Object.defineProperty(window, 'matchMedia', {
   configurable: true,
@@ -190,6 +191,44 @@ async function startPendingImage() {
   await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
   expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
 }
+
+it('keeps an uploading document open when logout is declined and checkpoints before an accepted logout', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+  seedNavigationDocuments(queryClient);
+  const uploads = deferredAssetApi();
+  const versions = recordingVersionApi();
+  const documents = mutableNavigationApi();
+  const storage = new Map<string, string>();
+  const session = createAuthSession({
+    storage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => { storage.set(key, value); }, removeItem: (key) => { storage.delete(key); } },
+    now: Date.now, apiOrigin: 'https://kb.test', lock: async (run) => run(),
+    fetch: async (input) => {
+      if (String(input).endsWith('/logout')) {
+        expect(versions.checkpoints).toEqual([{ documentId: 'history-a', baseRevision: 1 }]);
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ tokenType: 'Bearer', accessToken: 'access', expiresIn: 900, refreshToken: 'refresh', refreshExpiresAt: '2099-01-01T00:00:00Z' });
+    },
+  });
+  await session.signIn('owner@example.test', 'password');
+  const appRouter = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ['/documents/history-a'] }),
+    sessionAuth: session, assetApi: uploads.api, versionApi: versions.api, documentApi: documents.api,
+  });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
+  await startPendingImage();
+  await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeVisible();
+  expect(uploads.signals[0]?.aborted).toBe(false);
+  expect(await session.hasSession()).toBe(true);
+  confirm.mockReturnValue(true);
+  await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(await session.hasSession()).toBe(false);
+  expect(uploads.signals[0]?.aborted).toBe(true);
+  expect(queryClient.getQueryData(['document', 'history-a'])).toBeUndefined();
+});
 
 it('blocks browser back and forward while an upload owns file bytes, then disposes accepted uploads', async () => {
   const queryClient = new QueryClient({
