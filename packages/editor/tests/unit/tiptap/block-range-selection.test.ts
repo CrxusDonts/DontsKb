@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { Editor, type JSONContent } from '@tiptap/core';
+import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEditorExtensions } from '../../../src/tiptap/create-editor-extensions';
 import * as api from '../../../src/index';
@@ -50,6 +51,23 @@ describe('contiguous block selection', () => {
     expect((editor.getJSON() as JSONContent).content?.map(node => node.attrs?.blockId)).toEqual(['right', 'end']);
     expect((editor.getJSON() as JSONContent).content?.[0]?.content?.map(node => node.attrs?.blockId)).toEqual(['a', 'b']);
     editor.commands.undo(); expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('keeps an active range unchanged through nested chained capability checks', () => {
+    setup();
+    editor.commands.setNodeSelection(3);
+    editor.commands.selectAdjacentBlock('down', true);
+    const before = editor.getJSON();
+    const selection = editor.state.selection.toJSON();
+    editor.commands.command(({ can }) => {
+      expect(can().chain().moveSelectedBlocks('up').insertSiblingBlock('after').run()).toBe(true);
+      expect(can().selectAdjacentBlock('up', true)).toBe(true);
+      return true;
+    });
+    expect(editor.getJSON()).toEqual(before);
+    expect(editor.state.selection.toJSON()).toEqual(selection);
+    expect(undoDepth(editor.state)).toBe(0);
+    expect(redoDepth(editor.state)).toBe(0);
   });
 
 });

@@ -137,7 +137,15 @@ declare module '@tiptap/core' {
 function transformCommand(operation: BlockOperation): Command {
   return ({ state, tr, dispatch, editor }) => {
     if (!editor.isEditable || editor.view.composing) return false;
-    const next = transformSelectedBlocks(state, operation);
+    // Nested can() shares its enclosing command's chainable state/tr. A dry
+    // run must see pending chain edits without writing into that transaction.
+    const transformState = dispatch ? state : EditorState.create({
+      schema: state.schema,
+      doc: state.doc,
+      selection: state.selection,
+      storedMarks: state.storedMarks,
+    });
+    const next = transformSelectedBlocks(transformState, operation);
     if (!next) return false;
     if (dispatch) {
       if (next !== tr) for (const step of next.steps) tr.step(step);

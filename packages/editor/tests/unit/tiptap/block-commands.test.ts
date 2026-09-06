@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { Editor, type JSONContent } from '@tiptap/core';
+import { Editor, type CanCommands, type JSONContent } from '@tiptap/core';
+import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEditorExtensions } from '../../../src/tiptap/create-editor-extensions';
 import * as publicApi from '../../../src/index';
@@ -82,5 +83,100 @@ describe('block commands', () => {
   it('creates an encoded link to the existing block navigation route', () => {
     expect(publicApi.blockLink('doc-id', 'block-id', 'https://kb.example')).toBe('https://kb.example/documents/doc-id?block=block-id');
     expect(publicApi.blockLink('a/b', 'x y', 'https://kb.example/')).toBe('https://kb.example/documents/a%2Fb?block=x+y');
+  });
+});
+
+const capabilities: { name: string; list: boolean; check: (can: CanCommands) => boolean }[] = [
+  { name: 'insert', list: false, check: can => can.insertSiblingBlock('after') },
+  { name: 'move', list: false, check: can => can.moveSelectedBlocks('up') },
+  { name: 'indent', list: true, check: can => can.indentSelectedBlocks() },
+  { name: 'outdent', list: true, check: can => can.outdentSelectedBlocks() },
+];
+
+describe('non-dispatching block capabilities', () => {
+  it.each(capabilities)('$name leaves its caller document, selection and undo/redo history untouched', ({ list, check }) => {
+    setup(list
+      ? [{ type: 'bulletList', attrs: { blockId: 'list' }, content: [item('a'), item('b')] }, p('end')]
+      : [p('a'), p('b')]);
+    const beforeTyping = editor.getJSON();
+    editor.commands.insertContent('typed');
+    select('b');
+    const before = editor.getJSON();
+    const selection = editor.state.selection.toJSON();
+    expect(undoDepth(editor.state)).toBe(1);
+    expect(redoDepth(editor.state)).toBe(0);
+
+    expect(editor.commands.command(({ can }) => {
+      expect(check(can())).toBe(true);
+      return true;
+    })).toBe(true);
+    expect(editor.getJSON()).toEqual(before);
+    expect(editor.state.selection.toJSON()).toEqual(selection);
+    expect(undoDepth(editor.state)).toBe(1);
+    expect(redoDepth(editor.state)).toBe(0);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(beforeTyping);
+
+    // Query again with an existing redo branch, which must remain available.
+    select('b');
+    const undoneSelection = editor.state.selection.toJSON();
+    editor.commands.command(({ can }) => {
+      expect(check(can())).toBe(true);
+      return true;
+    });
+    expect(editor.getJSON()).toEqual(beforeTyping);
+    expect(editor.state.selection.toJSON()).toEqual(undoneSelection);
+    expect(undoDepth(editor.state)).toBe(0);
+    expect(redoDepth(editor.state)).toBe(1);
+    editor.commands.redo();
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('returns false for invalid contexts without mutating the enclosing transaction', () => {
+    setup([p('a'), p('b')]);
+    select('a');
+    const before = editor.getJSON();
+    const selection = editor.state.selection.toJSON();
+    editor.commands.command(({ can }) => {
+      expect(can().moveSelectedBlocks('up')).toBe(false);
+      expect(can().indentSelectedBlocks()).toBe(false);
+      expect(can().outdentSelectedBlocks()).toBe(false);
+      return true;
+    });
+    expect(editor.getJSON()).toEqual(before);
+    expect(editor.state.selection.toJSON()).toEqual(selection);
+    expect(undoDepth(editor.state)).toBe(0);
+    expect(redoDepth(editor.state)).toBe(0);
+    editor.setEditable(false);
+    editor.commands.command(({ can }) => {
+      expect(can().insertSiblingBlock('after')).toBe(false);
+      return true;
+    });
+    expect(editor.getJSON()).toEqual(before);
+    expect(editor.state.selection.toJSON()).toEqual(selection);
+    expect(undoDepth(editor.state)).toBe(0);
+  });
+
+  it('queries the current chained state and preserves real preceding and following commands', () => {
+    setup([p('a'), p('b')]);
+    const before = editor.getJSON();
+    const result = editor.chain()
+      .setTextSelection(pos('b') + 1)
+      .insertSiblingBlock('before')
+      .command(({ can }) => {
+        expect(can().insertSiblingBlock('after')).toBe(true);
+        expect(can().moveSelectedBlocks('up')).toBe(true);
+        return true;
+      })
+      .moveSelectedBlocks('up')
+      .run();
+    expect(result).toBe(true);
+    const content = (editor.getJSON() as JSONContent).content!;
+    expect(content).toHaveLength(3);
+    expect(content.slice(1).map(node => node.attrs?.blockId)).toEqual(['a', 'b']);
+    expect(content[0]?.attrs?.blockId).not.toBe('a');
+    expect(content[0]?.attrs?.blockId).not.toBe('b');
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
   });
 });
