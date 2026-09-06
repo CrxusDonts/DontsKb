@@ -17,11 +17,13 @@ describe('LocalAssetStorage', () => {
     const directory = await mkdtemp(join(tmpdir(), 'dontskb-assets-'));
     temporaryDirectories.push(directory);
     const storage = new LocalAssetStorage(directory);
-    const key = '00000000-0000-4000-8000-000000000011';
+    const key = 'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
     const bytes = Uint8Array.from([0, 1, 2, 254, 255]);
 
     await storage.put(key, bytes);
 
+    await expect(storage.read(key)).resolves.toEqual(bytes);
+    await expect(storage.put(key, Uint8Array.of(9))).rejects.toThrow();
     await expect(storage.read(key)).resolves.toEqual(bytes);
     await expect(readFile(join(directory, key))).resolves.toEqual(Buffer.from(bytes));
   });

@@ -10,6 +10,17 @@ import type { AssetMetadata } from '../../../../src/features/assets/asset-api';
 import type { InternalLinkItem } from '../../../../src/features/editor/internal-link-items';
 
 const architectureId = '11111111-1111-4111-8111-111111111111';
+
+it('restores the empty writing hint when draft checking unlocks the editor without emitting edits', async () => {
+  const content = createEmptyDocument('unlock-block');
+  const onChange = vi.fn();
+  const { rerender } = render(<DocumentEditor content={content} onChange={onChange} editable={false} />);
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  expect(editor.querySelector('[data-placeholder]')).toBeNull();
+  rerender(<DocumentEditor content={content} onChange={onChange} editable />);
+  await waitFor(() => expect(editor.querySelector('p')).toHaveAttribute('data-placeholder', '输入 /打开命令菜单…'));
+  expect(onChange).not.toHaveBeenCalled();
+});
 const roadmapId = '22222222-2222-4222-8222-222222222222';
 const archiveId = '33333333-3333-4333-8333-333333333333';
 const internalLinkItems: readonly InternalLinkItem[] = [

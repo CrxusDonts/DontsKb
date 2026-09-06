@@ -46,7 +46,7 @@ DontsKb 是自托管、单用户、单工作区的 Web 知识库。当前采用 
 
 - 当前公开认证为 `/api/v1/auth/*`：业务请求使用访问 JWT，刷新和退出使用 opaque 刷新凭据，均通过 Bearer 请求头传递。不要恢复 Cookie 授权路径；Better Auth 只保留所有者初始化与密码兼容职责。
 - 访问 JWT 仅驻留内存；localStorage 仅持久化刷新凭据及到期时间。保留固定会话期限、刷新轮换、重放撤销、每次业务访问的会话及成员关系检查，以及跨标签页的 Web Locks 协调。
-- 业务请求、附件授权申请和 local 内容读取复用统一 authenticated fetch；应用 JWT/刷新凭据禁止放进 URL。S3 字节请求使用后端批准的短期预签名对象授权，独立 fetch 且不携带应用 Authorization/Cookie；签名不得持久化或写入日志。保留退出时的请求取消、私有界面清理和 Blob URL 释放；网络失败时区分本机退出与远端撤销。
+- 业务请求、附件授权申请和 local 内容读取复用统一 authenticated fetch；应用 JWT/刷新凭据禁止放进 URL。S3 字节请求使用后端批准的限时预签名对象授权：跨源图片通过 `crossOrigin="anonymous"`、`referrerPolicy="no-referrer"` 原生加载，local 图片与同源授权地址保留受控 fetch/Blob，上传与附件下载使用独立 fetch，不携带应用 Authorization/Cookie。签名不得持久化或写入日志；图片加载失败最多自动刷新一次授权。保留退出时的请求取消、私有图片清理和 Blob URL 释放；网络失败时区分本机退出与远端撤销。
 - 保留资源类型、大小、内容签名、文件路径和工作区访问校验。附件原始文件保持不可变，引用及历史恢复不得绕过资源归属检查。
 - 不打印或提交真实密码、签名密钥、JWT、刷新凭据、完整 Authorization 头或浏览器存储原值。认证 E2E 保持 trace/HAR 关闭，复用 `apps/web/tests/e2e/support/` 中的凭据安全断言与原生 HTTP 测试客户端；不要用可能回显凭据的 Playwright 请求诊断替代它们。
 
@@ -60,7 +60,7 @@ corepack pnpm dev:infra
 corepack pnpm dev
 ```
 
-`dev:infra` 使用独立的 `compose.dev.yaml`，在固定 `dontskb-dev` Compose 项目中运行 PostgreSQL 和 MinIO，等待健康检查后幂等初始化本地私有 Bucket；`dev:db` 保留为只启动 PostgreSQL 的兼容入口。基础设施配置读取根 `.env`，不再与部署用 `compose.yaml` 合并。`dev` 自动读取根 `.env`，在本机启动 Web/API 热更新；此自动读取不适用于单独的迁移和所有者初始化命令。开发附件默认位于忽略提交的 `.data/assets`（配置路径相对于 `apps/api`），不得当成构建缓存清理。开发环境无需常驻 migrate/API/Web 容器。
+`dev:infra` 使用独立的 `compose.dev.yaml`，在固定 `dontskb-dev` Compose 项目中运行 PostgreSQL 和 MinIO，等待健康检查后幂等初始化本地私有 Bucket；`dev:db` 保留为只启动 PostgreSQL 的兼容入口。基础设施配置读取根 `.env`，不再与部署用 `compose.yaml` 合并。`dev` 自动读取根 `.env`，在本机启动 Web/API 热更新；此自动读取不适用于单独的迁移和所有者初始化命令。开发模板默认使用本机 MinIO 的 S3 存储，`S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` 需填写与 MinIO 一致的实际凭据，Node 环境文件不会展开变量引用。显式选择 local 时附件位于忽略提交的 `.data/assets`（配置路径相对于 `apps/api`），不得当成构建缓存清理。开发环境无需常驻 migrate/API/Web 容器。
 
 测试放在拥有该功能的应用或包的 `tests/` 下，测试辅助和 fixtures 同样不进入 `src/`。API 区分 `unit`、`http`、`integration`、`artifact` 和 `support`；Web 区分 `unit`、`e2e` 和 `support`。复用已有测试入口与辅助。
 

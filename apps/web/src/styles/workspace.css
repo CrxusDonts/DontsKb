@@ -118,7 +118,7 @@ button:focus-visible,
 
 .workspace-shell {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr) 288px;
+  grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr) 288px;
   min-block-size: 100vh;
   overflow: clip;
   transition: grid-template-columns var(--motion-standard) ease;
@@ -129,7 +129,7 @@ button:focus-visible,
 }
 
 .workspace-shell.context-collapsed {
-  grid-template-columns: 248px minmax(0, 1fr) 48px;
+  grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr) 48px;
 }
 
 .workspace-shell.pages-collapsed.context-collapsed {
@@ -144,9 +144,39 @@ button:focus-visible,
 }
 
 .page-tree {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
   border-width: 0 1px 0 0;
   padding: var(--space-4) var(--space-3);
 }
+
+.page-tree > .panel-heading,
+.page-tree > .panel-actions,
+.page-tree > .page-create-actions,
+.page-tree .tree-section-label { flex: 0 0 auto; }
+.page-tree .tree-section { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
+.page-tree-scroll { min-block-size: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding-block-end: var(--space-2); }
+.page-tree-scroll::-webkit-scrollbar { display: none; }
+.page-tree-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.page-tree-resizer {
+  position: absolute;
+  z-index: 4;
+  inset: 0 -4px 0 auto;
+  inline-size: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.page-tree-resizer::after { content: ''; position: absolute; inset: 0 3px; background: transparent; }
+.page-tree-resizer:hover::after,
+.page-tree-resizer:focus-visible::after,
+.is-resizing .page-tree-resizer::after { background: var(--accent); }
+.page-tree-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.workspace-shell.is-resizing { transition: none; }
+.workspace-shell.is-resizing * { cursor: col-resize !important; user-select: none; }
 
 .context-panel {
   border-width: 0 0 0 1px;
@@ -293,6 +323,7 @@ button:focus-visible,
 }
 
 .page-collapse-button,
+.page-add-child,
 .page-drag-handle {
   display: inline-grid;
   flex: 0 0 auto;
@@ -308,7 +339,9 @@ button:focus-visible,
 }
 
 .page-collapse-button:hover,
+.page-add-child:hover,
 .page-drag-handle:hover,
+.page-add-child:focus-visible,
 .page-drag-handle:focus-visible {
   background: var(--surface-hover);
   color: var(--text-primary);
@@ -317,6 +350,12 @@ button:focus-visible,
 .page-collapse-spacer {
   flex: 0 0 1.75rem;
 }
+
+.page-add-child { opacity: 0; transition: opacity var(--motion-fast) ease; }
+.sortable-page-row-content:hover .page-add-child,
+.sortable-page-row-content:focus-within .page-add-child,
+.page-link[aria-current='page'] + .page-add-child { opacity: 1; }
+.page-add-child:disabled { cursor: default; color: var(--text-muted); }
 
 .page-drag-handle {
   opacity: 0;
@@ -330,6 +369,12 @@ button:focus-visible,
   opacity: 1;
 }
 
+@media (hover: none), (max-width: 719px) {
+  .page-tree { --page-tree-row-min: 268px; }
+  .page-add-child, .page-drag-handle, .page-collapse-button { inline-size: 2.75rem; block-size: 2.75rem; }
+  .page-add-child, .page-drag-handle { opacity: 1; }
+}
+
 .page-link {
   flex: 1 1 auto;
   gap: var(--space-2);
@@ -339,10 +384,31 @@ button:focus-visible,
   font-size: 0.875rem;
 }
 
+.page-link svg {
+  flex: 0 0 auto;
+}
+
 .page-link span {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.page-name-tooltip {
+  z-index: 100;
+  max-inline-size: min(22rem, calc(100vw - 16px));
+  max-block-size: calc(100dvh - 16px);
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.375rem;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-overlay);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .page-tree-status,
@@ -463,7 +529,8 @@ button:focus-visible,
   min-inline-size: 0;
   min-block-size: 1.1em;
   border: 0;
-  padding: 0;
+  /* Leave room for glyph descenders outside the tight title line box. */
+  padding: 2px 0;
   background: transparent;
   color: var(--text-primary);
   font: inherit;
@@ -1289,7 +1356,7 @@ button:focus-visible,
 
   .workspace-shell,
   .workspace-shell.context-collapsed {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr);
   }
 
   .workspace-shell.pages-collapsed,

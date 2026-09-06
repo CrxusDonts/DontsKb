@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import type { AssetStorage } from '../domain/asset-storage';
 
-const storageKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isAssetStorageKey } from '../domain/asset-storage-key';
 
 export class LocalAssetStorage implements AssetStorage {
   private readonly root: string;
@@ -14,7 +14,7 @@ export class LocalAssetStorage implements AssetStorage {
 
   async put(key: string, bytes: Uint8Array): Promise<void> {
     const path = this.pathFor(key);
-    await mkdir(this.root, { recursive: true });
+    await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes, { flag: 'wx' });
   }
 
@@ -23,7 +23,7 @@ export class LocalAssetStorage implements AssetStorage {
   }
 
   private pathFor(key: string): string {
-    if (!storageKeyPattern.test(key)) throw new Error('Invalid asset storage key.');
+    if (!isAssetStorageKey(key)) throw new Error('Invalid asset storage key.');
     return join(this.root, key);
   }
 }

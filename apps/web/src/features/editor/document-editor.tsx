@@ -694,7 +694,12 @@ export function DocumentEditor({
   }, [uploadController]);
 
   useEffect(() => {
+    const changed = editor.isEditable !== editable;
     editor.setEditable(editable, false);
+    if (changed && editable) {
+      // Refresh selection decorations after a read-only draft check without changing content.
+      editor.view.dispatch(editor.state.tr.setSelection(editor.state.selection));
+    }
     if (!editable) {
       updateSlashSession(null);
       updateSelectedIndex(0);

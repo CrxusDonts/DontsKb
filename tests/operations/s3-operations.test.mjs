@@ -2,6 +2,19 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { openArchiveStorage, parseArchiveStorageConfig } from '../../scripts/s3-operations.mjs';
+import { isAssetStorageKey } from '../../scripts/asset-storage-key.mjs';
+
+test('archive key validation accepts the hierarchy and rejects legacy paths, traversal and invalid dates', () => {
+  const root = 'workspaces/20000000-0000-4000-8000-000000000001/assets/2026/09/07/50000000-0000-4000-8000-000000000001';
+  for (const ext of ['png', 'jpg', 'gif', 'webp', 'pdf', 'txt', 'md', 'csv', 'json', 'zip']) {
+    assert.equal(isAssetStorageKey(`${root}/original.${ext}`), true);
+  }
+  for (const key of ['50000000-0000-4000-8000-000000000001', `${root}/../original.png`,
+    `${root}/original.png\n`, `${root}/original.svg`, `${root}/original.png?x=1`,
+    `${root.replace('/09/07/', '/02/30/')}/original.png`, `${root.replaceAll('/', '\\')}/original.png`]) {
+    assert.equal(isAssetStorageKey(key), false);
+  }
+});
 
 const config = { NODE_ENV: 'test', ASSET_STORAGE_DRIVER: 's3', S3_ENDPOINT: 'http://127.0.0.1:1234', S3_REGION: 'auto',
   S3_BUCKET: 'private', S3_PREFIX: 'test/prefix', S3_ACCESS_KEY_ID: 'synthetic-access', S3_SECRET_ACCESS_KEY: 'synthetic-secret', S3_FORCE_PATH_STYLE: 'true' };
@@ -39,7 +52,7 @@ test('archive SDK uses exact keys, create-only PUT, byte reads and sanitized err
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const storage = await openArchiveStorage({ ...config, S3_ENDPOINT: `http://127.0.0.1:${server.address().port}` });
   t.after(() => storage.close());
-  const key = '50000000-0000-4000-8000-000000000001';
+  const key = 'workspaces/20000000-0000-4000-8000-000000000001/assets/2026/09/07/50000000-0000-4000-8000-000000000001/original.txt';
   await storage.assertEmpty();
   await storage.put(key, bytes, 'text/plain');
   await assert.rejects(storage.put(key, bytes), /S3 archive operation failed/);

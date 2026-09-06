@@ -145,6 +145,8 @@ function LoadedDocumentPage({
   const [conflictActionError, setConflictActionError] = useState<string | undefined>();
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
+  const [preparingCreation, setPreparingCreation] = useState(false);
+  const creationInProgress = useRef(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [controller] = useState(() => new SaveController({
     documentId: document.id,
@@ -217,16 +219,21 @@ function LoadedDocumentPage({
   };
 
   const createPage = async (parentId: string | null) => {
+    if (creationInProgress.current || createPageBusy) return;
     if (
       hasPendingUploads
       && !window.confirm(pendingUploadNavigationMessage)
     ) {
       return;
     }
+    creationInProgress.current = true;
+    setPreparingCreation(true);
     try {
       await checkpointBeforeDeparture();
     } finally {
       onCreatePage?.(parentId);
+      creationInProgress.current = false;
+      setPreparingCreation(false);
     }
   };
 
@@ -286,7 +293,7 @@ function LoadedDocumentPage({
     : undefined;
 
   const edit = (nextContent: EditorDocument) => {
-    if (unsupportedDraftError !== undefined) return;
+    if (draftCheckState !== 'ready' || recoveryDraft !== null || restoreBusy) return;
     setContent(nextContent);
     void controller.edit(nextContent, title);
   };
@@ -300,7 +307,7 @@ function LoadedDocumentPage({
   };
 
   const rename = (nextTitle: string) => {
-    if (unsupportedDraftError !== undefined) return;
+    if (draftCheckState !== 'ready' || recoveryDraft !== null || restoreBusy) return;
     setTitle(nextTitle);
     void controller.edit(content, nextTitle);
   };
@@ -403,7 +410,7 @@ function LoadedDocumentPage({
   const hasConflict = saveState.status === 'conflict' || revisionConflictDraft !== null;
   const conflictOpen = hasConflict && !conflictDismissed;
   let editor;
-  if (draftCheckState === 'checking' || regularRecoveryDraft !== null) {
+  if (regularRecoveryDraft !== null) {
     editor = <p className="document-loading" role="status">正在检查本地草稿…</p>;
   } else if (draftCheckState === 'error') {
     editor = (
@@ -426,7 +433,7 @@ function LoadedDocumentPage({
           documentId={document.id}
           content={content}
           onChange={edit}
-          editable={revisionConflictDraft === null && !restoreBusy}
+          editable={draftCheckState === 'ready' && revisionConflictDraft === null && !restoreBusy}
           onCompositionChange={updateCompositionState}
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
@@ -439,6 +446,7 @@ function LoadedDocumentPage({
             onPendingUploadsChange?.(pending);
           }}
         />
+        {draftCheckState === 'checking' ? <span className="sr-only" role="status">正在检查本地草稿…</span> : null}
         {!missingBlockTarget ? null : (
           <p className="block-target-notice" role="status">目标块已不存在</p>
         )}
@@ -464,8 +472,8 @@ function LoadedDocumentPage({
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
         onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
-        onCreatePage={createPage}
-        createPageBusy={createPageBusy}
+        onCreatePage={onCreatePage === undefined ? undefined : createPage}
+        createPageBusy={createPageBusy || preparingCreation}
         createPageError={createPageError}
         onDocumentTitleChange={rename}
         backlinks={backlinks}
@@ -474,7 +482,7 @@ function LoadedDocumentPage({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         documentContent={content}
-        documentEditingDisabled={restoreBusy || unsupportedDraftError !== undefined}
+        documentEditingDisabled={draftCheckState !== 'ready' || recoveryDraft !== null || restoreBusy}
         history={(
           <VersionHistory
             documentId={document.id}

@@ -53,7 +53,9 @@ export async function createBackup({
         const bytes = await assetStorage.read(asset.storageKey);
         assertAssetBytes(bytes, asset);
         assetMimeTypes.set(`assets/${asset.storageKey}`, asset.mimeType);
-        await writeFile(path.join(destination, 'assets', asset.storageKey), bytes, { flag: 'wx' });
+        const assetPath = path.join(destination, 'assets', asset.storageKey);
+        await mkdir(path.dirname(assetPath), { recursive: true });
+        await writeFile(assetPath, bytes, { flag: 'wx' });
       }
     } else {
       await copyRegularFiles(path.resolve(assetStoragePath), path.join(destination, 'assets'));

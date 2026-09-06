@@ -16,7 +16,7 @@ for (const kind of ['callout', 'codeBlock'] as const) {
     test(`${kind} toolbar lets all selection collapse by ${action}, then input paste undo and save`, async ({ page }, testInfo) => {
       const { accessToken } = await signInThroughUi(page, testInfo);
       const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-      await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
+      await page.getByRole('button', { name: '新建页面', exact: true }).click();
       await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
       const id = new URL(page.url()).pathname.split('/').at(-1)!;
       await page.getByRole('textbox', { name: '页面标题' }).fill(`Selection ${randomUUID()}`);
@@ -63,7 +63,7 @@ for (const kind of ['callout', 'codeBlock'] as const) {
 test('task item aligns its first line and preserves nested ordinary list and callout layout', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Task layout ${randomUUID()}`);

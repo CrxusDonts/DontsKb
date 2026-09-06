@@ -45,15 +45,16 @@ describeWithDatabase('DrizzleAssetRepository', () => {
   });
 
   it('persists immutable metadata and scopes lookup by workspace', async () => {
+    const id = randomUUID();
     const asset = {
-      id: randomUUID(),
+      id,
       workspaceId,
       uploadedBy: userId,
       filename: 'notes.pdf',
       mimeType: 'application/pdf',
       size: 42,
       sha256: 'a'.repeat(64),
-      storageKey: randomUUID(),
+      storageKey: `workspaces/${workspaceId}/assets/2026/09/05/${id}/original.pdf`,
       status: 'active',
       createdAt: new Date('2026-09-05T00:01:00.000Z'),
     } satisfies Asset;

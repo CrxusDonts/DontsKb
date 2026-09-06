@@ -20,6 +20,20 @@ const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
 const targetDocumentId = '11111111-1111-4111-8111-111111111111';
 
+it('keeps the server canvas mounted but read-only while checking local drafts', async () => {
+  const pendingDraft = deferred<DocumentDraft | undefined>();
+  const drafts = new DraftStore(`canvas-check-${crypto.randomUUID()}`);
+  vi.spyOn(drafts, 'get').mockReturnValue(pendingDraft.promise);
+  renderPage({ api: new TestDocumentApi(), drafts });
+  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+  expect(editor).toHaveTextContent('Server content');
+  expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+  await act(async () => pendingDraft.resolve(undefined));
+  await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
@@ -471,6 +485,7 @@ describe('DocumentPage', () => {
     );
     await waitForEditorText('Server content');
 
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toBeEnabled());
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Saved after replay' } });
 
     await waitFor(() => expect(api.document.title).toBe('Saved after replay'));
@@ -596,6 +611,7 @@ describe('DocumentPage', () => {
     await userEvent.type(tagInput, 'Pending{Enter}');
     expect(await screen.findByText('Pending')).toBeVisible();
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' while tags save');
@@ -664,6 +680,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts: new RecordingDraftRepository() });
     await waitForEditorText('Server content');
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await user.click(editor);
     placeCursorAtEnd(editor);
 
@@ -919,7 +936,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Changed before create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '新建顶层页面' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
 
     expect(events).toEqual(['flush-start']);
     finishFlush();
@@ -951,7 +968,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Draft survives create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '新建顶层页面' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
 
     await waitFor(() => expect(events).toEqual(['flush-failed', 'create:离线', 'navigate']));
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
@@ -1048,6 +1065,7 @@ describe('DocumentPage', () => {
     const { queryClient } = renderPage({ api, drafts });
     await waitForEditorText('Server content');
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
 
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
@@ -1067,9 +1085,10 @@ describe('DocumentPage', () => {
     const drafts = new RecordingDraftRepository();
     renderPage({ api, drafts, saveDelayMs: 800 });
     await waitForEditorText('Server content');
-    vi.useFakeTimers();
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+    vi.useFakeTimers();
     const paragraph = editor.querySelector('p');
     if (paragraph === null) {
       throw new Error('Expected an editable paragraph');
@@ -1110,6 +1129,7 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
@@ -1137,6 +1157,7 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
@@ -1161,6 +1182,7 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
@@ -1192,6 +1214,7 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' unsafe');

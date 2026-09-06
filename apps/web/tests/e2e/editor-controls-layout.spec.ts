@@ -2,6 +2,86 @@ import { expect, test } from '@playwright/test';
 
 // Run against a Vite dev server; this fixture never signs in or writes daily data.
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite source fixture (E2E_LAYOUT_FIXTURE=true).');
+for (const width of [1440, 375]) {
+  test(`long page names use a stable row and a dismissible tooltip at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?long-title');
+    if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
+    const row = page.locator('[data-page-id="fixture"]');
+    const name = row.locator('.page-link span');
+    await expect(name).toContainText('测试长一些的页面名字');
+    await expect(name).toHaveCSS('white-space', 'nowrap');
+    expect(await name.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    const link = row.locator('.page-link');
+    const before = await name.boundingBox();
+    await link.hover();
+    const tooltip = page.getByRole('tooltip');
+    await expect(tooltip).toHaveText(await name.innerText());
+    await expect(tooltip).toBeVisible();
+    expect(await name.boundingBox()).toEqual(before);
+    const bounds = (await tooltip.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await tooltip.hover();
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toHaveCount(0);
+    await expect(row).toBeVisible();
+    await page.keyboard.press('Tab');
+    await link.focus();
+    await expect(link).toBeFocused();
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(tooltip).toHaveCount(0);
+    await page.mouse.move(width - 10, 600);
+    if (width < 720) await page.getByRole('button', { name: '收起页面列表' }).click();
+    const title = page.getByRole('textbox', { name: '页面标题' });
+    for (const nextWidth of [width, 833, 375]) {
+      await page.setViewportSize({ width: nextWidth, height: 812 });
+      await expect.poll(() => title.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+}
+
+test('short page names do not show a redundant tooltip', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html');
+  const link = page.locator('.page-link');
+  await link.hover();
+  // Wait beyond the intentional hover delay before asserting absence.
+  await page.waitForTimeout(450);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
+for (const width of [1440, 375]) {
+  test(`empty fenced code block does not overlay its toolbar with a paragraph hint at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?empty');
+    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+    await expect(editor.locator('p')).toHaveText('');
+    await editor.locator('p').click();
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('```');
+    await page.keyboard.press('Enter');
+    const codeBlock = editor.getByRole('group', { name: '代码块', exact: true });
+    await expect(codeBlock).toBeVisible();
+    // Decorations live on the React node-view wrapper, outside the toolbar.
+    await expect.poll(() => editor.locator('[data-placeholder]').evaluateAll(elements =>
+      elements.filter(el => el.contains(document.querySelector('.code-block-toolbar')))
+        .some(el => !['none', 'normal', '""'].includes(getComputedStyle(el, '::before').content)),
+    )).toBe(false);
+    await page.keyboard.type('const answer = 42;');
+    await expect(codeBlock.locator('code')).toHaveText('const answer = 42;');
+    await page.keyboard.press('Escape');
+    // exitCode inserts a paragraph before the editor's existing trailing paragraph.
+    const paragraph = editor.locator('p[data-placeholder]');
+    await expect(paragraph).toHaveText('');
+    await expect.poll(() => paragraph.evaluate(el => getComputedStyle(el, '::before').content))
+      .toContain('输入 /');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 833, height: 790 }, { width: 375, height: 812 }, { width: 667, height: 375 }]) {
   test(`block controls and menu remain usable at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -89,15 +169,14 @@ for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
     if (width < 720) await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
-    await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
+    await page.getByRole('button', { name: '新建页面', exact: true }).click();
     await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('工作区顶层');
-    await page.getByRole('button', { name: '新建子页面', exact: true }).click();
+    await page.getByRole('button', { name: '在「交互检查」下新建子页面', exact: true }).click();
     await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('当前页面下');
     await page.getByRole('button', { name: '折叠工作区页面', exact: true }).click();
     await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: '展开工作区页面', exact: true }).click();
-    // This in-memory fixture has an empty list, so it has no layout box.
-    await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toBeVisible();
     if (width < 720) await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
     const outline = page.getByRole('tab', { name: '大纲', exact: true });
     await outline.click();

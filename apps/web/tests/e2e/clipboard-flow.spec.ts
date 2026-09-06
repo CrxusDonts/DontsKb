@@ -61,7 +61,7 @@ test('runs the standalone codec in the browser without executable Markdown HTML'
 test('pastes native HTML, Markdown, selected URL and literal code, undoing and saving stable version 2 blocks', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Clipboard ${randomUUID()}`);
@@ -141,7 +141,7 @@ test('pastes native HTML, Markdown, selected URL and literal code, undoing and s
 test('native internal copy preserves callout and checked tasks with fresh pasted block identities', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Internal clipboard ${randomUUID()}`);

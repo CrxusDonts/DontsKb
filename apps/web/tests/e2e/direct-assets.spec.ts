@@ -82,7 +82,7 @@ test('direct private assets survive editing, reload, history restore and logout 
     }
     })().catch(() => { requestInspectionFailed = true; }));
   });
-  await page.getByRole('button', { name: '新建顶层页面' }).click();
+  await page.getByRole('button', { name: '新建页面' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });
@@ -120,7 +120,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await page.reload();
   await expect(editor.locator('figure.asset-image img')).toBeVisible();
   await expect(editor).toContainText('确认上传期间继续编辑');
-  expect(await editor.locator('figure.asset-image img').evaluate((image) => ({ width: (image as HTMLImageElement).naturalWidth, height: (image as HTMLImageElement).naturalHeight, blob: (image as HTMLImageElement).src.startsWith('blob:') }))).toEqual({ width: 1, height: 1, blob: true });
+  expect(await editor.locator('figure.asset-image img').evaluate((image) => ({ width: (image as HTMLImageElement).naturalWidth, height: (image as HTMLImageElement).naturalHeight, signed: new URL((image as HTMLImageElement).src).searchParams.has('X-Amz-Signature') }))).toEqual({ width: 1, height: 1, signed: true });
   await downloadBytes(page, editor.getByRole('button', { name: `下载 ${attachmentName}`, exact: true }), attachmentName);
 
   await openHistory(page);
@@ -173,7 +173,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
   releaseDownload();
-  await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
+  await expect(page.locator('figure.asset-image img')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { activeAssetBlobCount: () => number }).activeAssetBlobCount())).toBe(0);
   expect(lateDownloads).toBe(0);
 });
@@ -197,7 +197,7 @@ test('reacquires after an injected genuinely expired S3 signature returns a real
   expect(actuallyExpired).toBe(true);
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建顶层页面' }).click();
+  await page.getByRole('button', { name: '新建页面' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });

@@ -15,7 +15,8 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CaretDown, CaretRight, DotsSixVertical, FileText } from '@phosphor-icons/react';
+import { CaretDown, CaretRight, DotsSixVertical, Plus } from '@phosphor-icons/react';
+import { PageNameButton } from './page-name-button';
 import { useMemo, useState } from 'react';
 
 import {
@@ -31,6 +32,8 @@ interface SortablePageTreeProps {
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
   onMoveDocument: (input: DocumentTreeMoveRequest) => Promise<void>;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
+  createPageBusy?: boolean | undefined;
 }
 
 function compareTreeItems(left: DocumentTreeItem, right: DocumentTreeItem): number {
@@ -91,6 +94,8 @@ function SortablePageRow({
   currentDocumentId,
   onOpenDocument,
   onToggle,
+  onCreatePage,
+  createPageBusy,
 }: {
   item: DocumentTreeNode;
   hasChildren: boolean;
@@ -98,6 +103,8 @@ function SortablePageRow({
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
   onToggle: (documentId: string) => void;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
+  createPageBusy?: boolean | undefined;
 }) {
   const {
     attributes,
@@ -111,8 +118,9 @@ function SortablePageRow({
   return (
     <li
       ref={setNodeRef}
+      data-page-id={item.id}
       className={`sortable-page-row${isDragging ? ' is-dragging' : ''}`}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      style={{ transform: CSS.Transform.toString(transform), transition, minInlineSize: `calc(var(--page-tree-row-min, 220px) + ${item.depth} * 18px)` }}
     >
       <div className="sortable-page-row-content">
         {hasChildren ? (
@@ -128,16 +136,16 @@ function SortablePageRow({
               : <CaretDown aria-hidden="true" size={12} weight="bold" />}
           </button>
         ) : <span className="page-collapse-spacer" aria-hidden="true" />}
-        <button
-          type="button"
-          className="page-link"
-          aria-current={item.id === currentDocumentId ? 'page' : undefined}
-          style={{ paddingInlineStart: `calc(var(--space-2) + ${item.depth} * 18px)` }}
-          onClick={() => onOpenDocument?.(item.id)}
-        >
-          <FileText aria-hidden="true" size={16} />
-          <span>{title}</span>
-        </button>
+        <PageNameButton title={title} depth={item.depth} current={item.id === currentDocumentId}
+          onOpen={() => { void onOpenDocument?.(item.id); }} />
+        {onCreatePage === undefined ? null : (
+          <button type="button" className="page-add-child"
+            aria-label={`在「${title}」下新建子页面`} title="新建子页面"
+            disabled={createPageBusy}
+            onClick={() => { if (collapsed) onToggle(item.id); onCreatePage(item.id); }}>
+            <Plus aria-hidden="true" size={16} />
+          </button>
+        )}
         <button
           type="button"
           className="page-drag-handle"
@@ -157,6 +165,8 @@ export function SortablePageTree({
   currentDocumentId,
   onOpenDocument,
   onMoveDocument,
+  onCreatePage,
+  createPageBusy,
 }: SortablePageTreeProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [horizontalOffset, setHorizontalOffset] = useState(0);
@@ -236,6 +246,8 @@ export function SortablePageTree({
               currentDocumentId={currentDocumentId}
               onOpenDocument={onOpenDocument}
               onToggle={toggle}
+              onCreatePage={onCreatePage}
+              createPageBusy={createPageBusy}
             />
           ))}
         </ul>

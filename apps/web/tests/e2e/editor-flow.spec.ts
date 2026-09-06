@@ -25,7 +25,7 @@ test('writes and restores a document through the real stack', async ({ page }, t
 
   await signInThroughUi(page, testInfo);
 
-  await page.getByRole('button', { name: '新建顶层页面' }).click();
+  await page.getByRole('button', { name: '新建页面' }).click();
   await page.getByRole('textbox', { name: '页面标题' }).fill('DontsKb 第一篇笔记');
 
   const editor = page.getByRole('textbox', { name: '正文编辑器' });

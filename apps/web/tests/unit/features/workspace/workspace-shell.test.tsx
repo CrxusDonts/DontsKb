@@ -36,6 +36,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('adjusts the sidebar with the keyboard and restores its saved width', async () => {
+  const { unmount } = render(<WorkspaceShell editor={<div />} />);
+  const separator = screen.getByRole('separator', { name: '调整页面列表宽度' });
+  expect(separator).toHaveAttribute('aria-valuenow', '248');
+  fireEvent.keyDown(separator, { key: 'ArrowRight' });
+  expect(separator).toHaveAttribute('aria-valuenow', '258');
+  expect(localStorage.getItem('dontskb:page-tree-width')).toBe('258');
+  unmount();
+  render(<WorkspaceShell editor={<div />} />);
+  const restored = screen.getByRole('separator', { name: '调整页面列表宽度' });
+  expect(restored).toHaveAttribute('aria-valuenow', '258');
+  fireEvent.keyDown(restored, { key: 'Home' });
+  fireEvent.keyDown(restored, { key: 'ArrowLeft' });
+  expect(restored).toHaveAttribute('aria-valuenow', '220');
+  fireEvent.doubleClick(restored);
+  expect(restored).toHaveAttribute('aria-valuenow', '248');
+});
+
+it('ignores invalid saved widths and hides the resize handle on narrow screens', () => {
+  localStorage.setItem('dontskb:page-tree-width', '99999');
+  const { unmount } = render(<WorkspaceShell editor={<div />} />);
+  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '248');
+  unmount();
+  mockViewport(375);
+  render(<WorkspaceShell editor={<div />} />);
+  fireEvent.click(screen.getByRole('button', { name: '展开页面列表' }));
+  expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+});
+
 it('keeps writing space central while both context panels can collapse', async () => {
   render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 

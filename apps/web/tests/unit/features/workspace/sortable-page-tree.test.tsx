@@ -84,8 +84,8 @@ it('renders only current-workspace server pages with active navigation and named
 
   await userEvent.click(within(pages).getByRole('button', { name: 'alpha' }));
   expect(openDocument).toHaveBeenCalledWith('alpha');
-  await userEvent.click(screen.getByRole('button', { name: '新建子页面' }));
-  expect(createPage).toHaveBeenCalledWith('beta');
+  await userEvent.click(within(pages).getByRole('button', { name: '在「alpha」下新建子页面' }));
+  expect(createPage).toHaveBeenCalledWith('alpha');
 });
 
 it('moves a focused page with the dnd-kit keyboard sensor', async () => {

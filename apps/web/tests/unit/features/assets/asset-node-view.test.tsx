@@ -1,6 +1,6 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
 import { Editor, EditorContent } from '@tiptap/react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,6 +41,36 @@ afterEach(() => {
 });
 
 describe('asset node views', () => {
+  it.each([true, false])('displays signed images, bounds automatic retries and clears them on logout (editable=%s)', async editable => {
+    let serial = 0;
+    const imageSource = vi.fn<(assetId: string, signal: AbortSignal, refresh?: boolean) => Promise<string>>(async () => `https://storage.test/image?grant=${++serial}`);
+    let logout = () => {};
+    const createObjectURL = vi.fn(() => 'blob:unexpected');
+    const client = createAssetContent({
+      access: { imageSource, load: vi.fn() }, fetch: vi.fn(), createObjectURL, revokeObjectURL: vi.fn(),
+      subscribe: listener => { logout = () => listener('signed-out'); return () => {}; },
+    });
+    editor = new Editor({ extensions: extensions(), editable, content: {
+      type: 'doc', content: [{ type: 'assetImage', attrs: { blockId: 'image', assetId: '11111111-1111-4111-8111-111111111111', filename: 'diagram.png', mimeType: 'image/png', size: 10, alt: 'diagram' } }],
+    } });
+    render(<AssetContentProvider value={client}><EditorContent editor={editor} /></AssetContentProvider>);
+    const first = await screen.findByRole('img');
+    expect(first).toHaveAttribute('src', 'https://storage.test/image?grant=1');
+    expect(first).toHaveAttribute('crossorigin', 'anonymous');
+    expect(first).toHaveAttribute('referrerpolicy', 'no-referrer');
+    fireEvent.error(first);
+    await waitFor(() => expect(screen.getByRole('img')).toHaveAttribute('src', 'https://storage.test/image?grant=2'));
+    expect(imageSource.mock.calls[1]?.[2]).toBe(true);
+    fireEvent.error(screen.getByRole('img'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载图片');
+    expect(imageSource).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByRole('img')).toHaveAttribute('src', 'https://storage.test/image?grant=3');
+    expect(JSON.stringify(editor.getJSON())).not.toContain('storage.test');
+    expect(createObjectURL).not.toHaveBeenCalled();
+    act(logout);
+    await waitFor(() => expect(screen.queryByRole('img')).not.toBeInTheDocument());
+  });
   it('renders a protected image with its block id and persists the editable description as alt', async () => {
     const content: EditorDocument = {
       type: 'doc',

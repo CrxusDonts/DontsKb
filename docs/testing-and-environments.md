@@ -67,14 +67,20 @@ corepack pnpm test:tooling
 
 ## 数据库和浏览器隔离
 
-编辑器布局专项使用真实 Web 组件和内存正文，不登录、不连接数据库。先启动 Vite 开发服务，再运行下列命令；将 `E2E_BROWSER` 换为 `webkit` 可验证另一引擎。此夹具仅由开发服务器提供，常规完整栈 E2E 默认跳过该文件。
+编辑器布局专项使用真实 Web 组件和内存正文，不登录、不连接数据库。先启动 Vite 开发服务，再运行下列命令；将 `E2E_BROWSER` 换为 `webkit` 可验证另一引擎，`all` 同时运行两种引擎。此夹具仅由开发服务器提供，常规完整栈 E2E 默认跳过这些文件。
 
 ```bash
 E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=chromium \
-  corepack pnpm --filter @dontskb/web exec playwright test editor-controls-layout.spec.ts
+  corepack pnpm --filter @dontskb/web exec playwright test editor-controls-layout.spec.ts editor-block-states.spec.ts page-creation-layout.spec.ts sidebar-layout.spec.ts
 ```
 
-该专项覆盖桌面、窄屏和横屏的块操作区域、菜单边界与滚动、键盘焦点、复制/撤销及侧栏关闭，不替代真实保存、附件上传或物理触屏/输入法验收。
+该专项覆盖桌面、窄屏和横屏的块操作区域、菜单边界与滚动、键盘焦点、复制/撤销及侧栏关闭；也检查长页面名的单行省略、悬停与聚焦提示、提示关闭及正文标题随宽度换行；块状态检查覆盖嵌套文字块空白提示、代码横向滚动、图片显示、附件失败布局及只读状态。附件字节边界使用内存样本，组件与 Blob 生命周期沿用真实实现；不替代真实保存、附件上传或物理触屏/输入法验收。
+
+侧栏专项覆盖鼠标拖拽调宽、持久化、键盘微调、取消与重置，以及深层树在隐藏滚动条后的横向/纵向滚动、固定顶部入口和窄屏边界。
+
+创建页面专项在隔离浏览器上下文使用内存 API 和真实路由、查询缓存及页面组件，覆盖缓慢后续读取时的画布连续性、页面行内子页面入口与失败重试，不会创建日常数据库中的页面。
+
+`signed-images-layout.spec.ts` 使用相同的 `E2E_LAYOUT_FIXTURE=true` 开关：真实图片组件请求临时跨源 HTTP 服务，验证直接 URL 展示、同 URL 重新授权后的原生重载、刷新、只读预览和退出清理，并检查 Cookie/Authorization/Referer 未发送。授权响应使用合成数据，不替代 `direct-assets.spec.ts` 的真实 S3 签名端到端验收。
 
 先创建专用测试库，再迁移。迁移命令不会创建或删除数据库；集成套件中的初始结构回归会创建、迁移并删除它自己随机命名的数据库，因此测试角色还需要 CREATEDB 权限：
 
@@ -123,7 +129,7 @@ docker compose --env-file .env.production up -d --build
 
 `dev:infra:status` 查看状态，`dev:infra:stop` 停止基础设施并保留数据卷，`dev:db` 保留为只启动 PostgreSQL 的兼容入口。本地基础设施配置不再是完整部署的覆盖文件；不要组合 `compose.yaml` 与 `compose.dev.yaml`。完整栈继续使用 `compose.yaml`，不暴露数据库/API/Web 宿主机端口。完整栈中的 migrate 成功后退出（Exit 0）是正常状态。
 
-附件默认仍为 local。运行 MinIO 不代表应用已启用 S3；需要在独立空测试库的服务环境中显式设置 `ASSET_STORAGE_DRIVER=s3` 和本机 S3 参数，见 [README](../README.md#本地开发)。浏览器测试继续使用独立数据库与前缀，不通过切换日常数据库的 driver 来隔离测试；MinIO 的 CORS 必须包含实际测试 Web 源。HTTP loopback endpoint 只供本机 development/test API 使用，不能替代生产 HTTPS 要求。
+开发模板默认通过 MinIO 使用 S3；未设置 driver 时 API 仍回退 local。运行 MinIO 不会修改已有应用配置；需要在独立空测试库的服务环境中显式设置 `ASSET_STORAGE_DRIVER=s3` 和本机 S3 参数，见 [README](../README.md#本地开发)。浏览器测试继续使用独立数据库与前缀，不通过切换日常数据库的 driver 来隔离测试；MinIO 的 CORS 必须包含实际测试 Web 源。HTTP loopback endpoint 只供本机 development/test API 使用，不能替代生产 HTTPS 要求。
 
 常规启动不删除已有数据。此次用户明确确认没有历史数据并授权重启/清理后，旧 DontsKb 开发容器、测试卷及临时数据库已重建；此授权不适用于其他项目或未来生产数据。后续验收结束可以清理本次明确创建的一次性项目/数据库，不使用全局 prune。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
 

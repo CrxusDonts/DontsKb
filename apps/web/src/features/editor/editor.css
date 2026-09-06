@@ -52,6 +52,21 @@
   gap: 0.125rem;
 }
 
+.asset-attachment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.asset-attachment > button {
+  white-space: nowrap;
+}
+
+.asset-attachment > [role='alert'] {
+  grid-column: 1 / -1;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
 .asset-upload-copy strong,
 .asset-attachment-copy strong {
   overflow: hidden;
@@ -414,9 +429,19 @@
   background: var(--surface-selected);
 }
 
-.document-editor-content .is-empty::before {
-  float: left;
-  block-size: 0;
+/* Node-view wrappers also receive is-empty; a text hint would cover their toolbar. */
+.document-editor-content :is(p, h1, h2, h3).is-empty {
+  position: relative;
+}
+
+.document-editor-content :is(p, h1, h2, h3).is-empty::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--text-muted);
   content: attr(data-placeholder);
   pointer-events: none;

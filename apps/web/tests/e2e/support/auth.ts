@@ -22,7 +22,7 @@ function retryAfterMilliseconds(value: string | undefined): number | null {
 }
 
 export async function expectAuthenticatedWorkspace(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: '新建顶层页面', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '新建页面', exact: true })).toBeVisible();
 }
 
 export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{ accessToken: string }> {

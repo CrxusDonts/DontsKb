@@ -134,8 +134,8 @@ describe('document version persistence', () => {
     await client.db.insert(user).values({ id: userId, name: 'Version owner', email: `${userId}@example.test`, emailVerified: true, createdAt: t0, updatedAt: t0 });
     await client.db.insert(workspaces).values({ id: workspaceId, name: 'Versions', createdAt: t0, updatedAt: t0 });
     await client.db.insert(assets).values([
-      { id: assetA, workspaceId, uploadedBy: userId, filename: 'A.pdf', mimeType: 'application/pdf', size: 10, sha256: 'a'.repeat(64), storageKey: randomUUID(), status: 'active', createdAt: t0 },
-      { id: assetC, workspaceId, uploadedBy: userId, filename: 'C.pdf', mimeType: 'application/pdf', size: 10, sha256: 'c'.repeat(64), storageKey: randomUUID(), status: 'active', createdAt: t0 },
+      { id: assetA, workspaceId, uploadedBy: userId, filename: 'A.pdf', mimeType: 'application/pdf', size: 10, sha256: 'a'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/${t0.toISOString().slice(0, 10).replaceAll("-", "/")}/${assetA}/original.pdf`, status: 'active', createdAt: t0 },
+      { id: assetC, workspaceId, uploadedBy: userId, filename: 'C.pdf', mimeType: 'application/pdf', size: 10, sha256: 'c'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/${t0.toISOString().slice(0, 10).replaceAll("-", "/")}/${assetC}/original.pdf`, status: 'active', createdAt: t0 },
     ]);
 
     const parent = Document.create({ id: parentId, workspaceId, title: 'Parent', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'parent-block' } }] }, now: t0 });

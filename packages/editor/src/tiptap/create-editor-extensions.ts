@@ -42,7 +42,8 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     Placeholder.configure({
       placeholder: '输入 /打开命令菜单…',
       showOnlyCurrent: true,
-      includeChildren: false,
+      // Lists, quotes and callouts contain editable paragraphs below the top level.
+      includeChildren: true,
     }),
     Link.configure({
       openOnClick: false,

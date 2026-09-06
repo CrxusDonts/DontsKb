@@ -28,6 +28,45 @@ function fixture() {
 const signal = () => new AbortController().signal;
 
 describe('asset access lifetime', () => {
+  it('returns a direct image URL without fetching bytes and refreshes failed or expired grants', async () => {
+    const f = fixture();
+    const first = await f.access.imageSource(assetId, signal());
+    expect(first).toBe('https://storage.test/object?grant=1');
+    expect(await f.access.imageSource(assetId, signal())).toBe(first);
+    expect(f.authenticated).toHaveBeenCalledOnce();
+    expect(f.raw).not.toHaveBeenCalled();
+    expect(f.localFetch).not.toHaveBeenCalled();
+    expect(await f.access.imageSource(assetId, signal(), true)).toBe('https://storage.test/object?grant=2');
+    f.advance(60_000);
+    expect(await f.access.imageSource(assetId, signal())).toBe('https://storage.test/object?grant=3');
+    f.emit('signed-out');
+    await expect(f.access.imageSource(assetId, signal())).rejects.toMatchObject({ name: 'AbortError' });
+    f.access.dispose();
+  });
+  it('keeps local and same-origin image bytes behind credential-controlled fetch', async () => {
+    const f = fixture(); f.setLocal();
+    const local = await f.access.imageSource(assetId, signal());
+    expect(typeof local).not.toBe('string');
+    expect(await (local as Blob).text()).toBe('local original bytes');
+    expect(f.raw).not.toHaveBeenCalled();
+    f.access.dispose();
+    const sameOrigin = fixture();
+    sameOrigin.authenticated.mockResolvedValueOnce(json({ assets: [{ id: assetId, url: 'https://app.test/object?grant=synthetic', expiresAt: '2099-01-01T00:00:00Z' }] }));
+    expect(await (await sameOrigin.access.imageSource(assetId, signal()) as Blob).text()).toBe('exact original bytes');
+    expect(sameOrigin.raw.mock.calls[0]?.[1]?.credentials).toBe('omit');
+    sameOrigin.access.dispose();
+  });
+  it('does not create a Blob URL for a signed image but retains Blob downloads', async () => {
+    const f = fixture();
+    const createObjectURL = vi.fn(() => 'blob:download');
+    const content = createAssetContent({ access: f.access, fetch: f.localFetch, createObjectURL, revokeObjectURL: vi.fn(), subscribe: () => () => {} });
+    expect((await content.loadImage(assetId, signal())).url).toBe('https://storage.test/object?grant=1');
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(f.raw).not.toHaveBeenCalled();
+    expect((await content.load(assetId, signal())).url).toBe('blob:download');
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    f.access.dispose();
+  });
   it('deduplicates grants, preserves original bytes, omits credentials and refreshes before expiry', async () => {
     const f = fixture();
     const blobs = await Promise.all([f.access.load(assetId, signal()), f.access.load(assetId, signal())]);
@@ -105,23 +144,24 @@ describe('asset access lifetime', () => {
     expect(f.raw).not.toHaveBeenCalled();
     f.access.dispose();
   });
-  it('fences late grants across logout/login and never restores a Blob URL', async () => {
+  it.each(['load', 'loadImage'] as const)('fences late %s grants across logout/login', async method => {
     const f = fixture();
     let finish!: (response: Response) => void;
     f.authenticated.mockImplementationOnce(async () => new Promise((resolve) => { finish = resolve; }));
     const createObjectURL = vi.fn(() => 'blob:private');
     const content = createAssetContent({ access: f.access, fetch: f.localFetch, createObjectURL, revokeObjectURL: vi.fn(), subscribe: () => () => {} });
-    const pending = content.load(assetId, signal());
+    const pending = content[method](assetId, signal());
     const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     await vi.waitFor(() => expect(finish).toBeDefined());
     f.emit('signed-out');
     await rejected;
-    await expect(content.load(assetId, signal())).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(content[method](assetId, signal())).rejects.toMatchObject({ name: 'AbortError' });
     f.emit('signed-in');
     finish(json({ assets: [{ id: assetId, url: 'https://storage.test/old', expiresAt: '2099-01-01T00:00:00Z' }] }));
-    await content.load(assetId, signal());
+    const resource = await content[method](assetId, signal());
+    expect(resource.url.includes('/old')).toBe(false);
     expect(f.authenticated).toHaveBeenCalledTimes(2);
-    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(createObjectURL).toHaveBeenCalledTimes(method === 'load' ? 1 : 0);
     expect(String(f.raw.mock.calls[0]?.[0]).includes('/old')).toBe(false);
     f.access.dispose();
   });

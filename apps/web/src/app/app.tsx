@@ -216,6 +216,7 @@ export async function createPage({
     content: createEmptyDocument(crypto.randomUUID()),
     parentId,
   });
+  queryClient.setQueryData(['document', document.id], document);
   await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
   await navigate(document.id);
 }

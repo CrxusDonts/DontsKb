@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import type { DocumentTagsApi } from '../../../src/features/documents/use-document-tags';
+import type { DocumentApi } from '../../../src/features/documents/use-document';
+import { AssetContentProvider } from '../../../src/features/assets/asset-content';
+import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -17,17 +20,34 @@ const initialContent: EditorDocument = {
     { type: 'paragraph', attrs: { blockId: 'last' }, content: [{ type: 'text', text: 'Last paragraph' }] },
   ],
 };
+const emptyContent: EditorDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'empty' } }] };
 const tagsApi: DocumentTagsApi = {
   listWorkspaceTags: async () => [], listDocumentTags: async () => [], replaceDocumentTags: async () => [],
 };
+const unusedApiMethod = async (): Promise<never> => { throw new Error('Not used by the layout fixture'); };
+const fixtureTitle = new URLSearchParams(location.search).has('long-title')
+  ? '测试长一些的页面名字与连续英文abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz'
+  : '交互检查';
+const treeApi: DocumentApi = {
+  getDocument: unusedApiMethod, createDocument: unusedApiMethod, updateDocument: unusedApiMethod,
+  moveDocument: unusedApiMethod, listBacklinks: async () => [],
+  listDocumentTree: async () => new URLSearchParams(location.search).has('deep-tree')
+    ? Array.from({ length: 40 }, (_, index) => ({
+      id: `tree-${index}`, title: `第 ${index + 1} 层页面的完整标题`, workspaceId: 'fixture-workspace',
+      parentId: index > 0 && index < 9 ? `tree-${index - 1}` : null,
+      revision: 1, sortOrder: String(index).padStart(2, '0'),
+    }))
+    : [{ id: 'fixture', title: fixtureTitle, workspaceId: 'fixture-workspace', parentId: null, revision: 1, sortOrder: 'a' }],
+};
 function Fixture() {
-  const [content, setContent] = useState(initialContent);
-  const [title, setTitle] = useState('交互检查');
+  const parameters = new URLSearchParams(location.search);
+  const [content, setContent] = useState(parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
+  const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}
-    currentDocumentId="fixture" tagsApi={tagsApi}
+    currentDocumentId="fixture" tagsApi={tagsApi} api={treeApi}
     onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
-    editor={<>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor documentId="fixture" content={content} onChange={setContent} /></>}
+    editor={<AssetContentProvider value={fixtureAssetContent}>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor documentId="fixture" content={content} onChange={setContent} editable={!parameters.has('readonly')} /></AssetContentProvider>}
     documentContent={content} />;
 }
 createRoot(document.getElementById('root')!).render(

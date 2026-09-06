@@ -145,10 +145,11 @@ describe('AssetController', () => {
 
   it('returns 404 rather than leaking an asset from another workspace', async () => {
     const foreignId = randomUUID();
-    const storageKey = randomUUID();
+    const foreignWorkspaceId = randomUUID() as WorkspaceId;
+    const storageKey = `workspaces/${foreignWorkspaceId}/assets/2026/09/07/${foreignId}/original.pdf`;
     repository.assets.set(foreignId, {
       id: foreignId,
-      workspaceId: randomUUID() as WorkspaceId,
+      workspaceId: foreignWorkspaceId,
       uploadedBy: actor.userId,
       filename: 'foreign.pdf',
       mimeType: 'application/pdf',

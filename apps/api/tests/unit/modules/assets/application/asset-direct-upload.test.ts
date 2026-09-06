@@ -8,11 +8,11 @@ import type { AssetUpload } from '../../../../../src/modules/assets/domain/asset
 
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 const bytes = new TextEncoder().encode('hello');
-function setup() {
+function setup(initialNow = new Date('2026-09-06T00:00:00Z')) {
   const active = new Map<string, Asset>();
   const pending = new Map<string, AssetUpload>();
   const files = new Map<string, Uint8Array>();
-  let now = new Date('2026-09-06T00:00:00Z');
+  let now = initialNow;
   const repository = {
     async save(asset: Asset) { active.set(asset.id, asset); },
     async findById(workspaceId: string, id: string) { const asset = active.get(id); return asset?.workspaceId === workspaceId ? asset : null; },
@@ -44,10 +44,30 @@ function setup() {
   };
   const service = new AssetService(repository, storage, { uploads, now: () => now });
   const initiate = () => service.initiateUpload(actor, { filename: 'hello.txt', mimeType: 'text/plain', size: bytes.length });
-  return { service, storage, pending, files, active, initiate, advance: () => { now = new Date(now.getTime() + 700_000); } };
+  return { service, storage, pending, files, active, initiate, advance: (milliseconds = 700_000) => { now = new Date(now.getTime() + milliseconds); } };
 }
 
 describe('direct upload lifecycle', () => {
+  it('keeps the workspace/date/asset key fixed from grant through activation and read access', async () => {
+    const { service, storage, initiate, pending, files, active, advance } = setup(new Date('2026-09-06T23:59:00Z'));
+    const signedKeys: string[] = [];
+    storage.direct.signUpload = async (key?: string) => {
+      signedKeys.push(key!);
+      return { url: 'https://s3.example.test/upload', headers: { 'Content-Type': 'text/plain', 'If-None-Match': '*' } };
+    };
+    storage.direct.signRead = async (key?: string) => { signedKeys.push(key!); return 'https://s3.example.test/read'; };
+    const grant = await initiate();
+    const key = `workspaces/${actor.workspaceId}/assets/2026/09/06/${grant.assetId}/original.txt`;
+    expect(pending.get(grant.assetId)!.storageKey).toBe(key);
+    files.set(key, bytes);
+    advance(120_000);
+    await service.completeUpload(actor, grant.assetId);
+    await service.access(actor, [grant.assetId]);
+    expect(active.get(grant.assetId)!.storageKey).toBe(key);
+    expect(signedKeys).toEqual([key, key]);
+    const second = await initiate();
+    expect(pending.get(second.assetId)!.storageKey).not.toBe(key);
+  });
   it('validates metadata before registering an upload', async () => {
     const { service, pending } = setup();
     await expect(service.initiateUpload(actor, { filename: 'bad.html', mimeType: 'text/plain', size: 5 })).rejects.toBeInstanceOf(UnsupportedAssetTypeError);
@@ -77,7 +97,7 @@ describe('direct upload lifecycle', () => {
     expect(active.size).toBe(1);
   });
   it('rejects actual bytes that differ from matching HEAD metadata', async () => {
-    const { service, storage, initiate, pending, files, active } = setup();
+    const { service, storage, initiate, pending, files, active, advance } = setup(new Date('2026-09-06T23:59:00Z'));
     const grant = await initiate();
     files.set(pending.get(grant.assetId)!.storageKey, new TextEncoder().encode('more bytes'));
     storage.direct.inspect = async () => ({ size: 5, mimeType: 'text/plain', etag: 'etag' });

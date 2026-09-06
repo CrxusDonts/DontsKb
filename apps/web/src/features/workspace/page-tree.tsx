@@ -4,13 +4,14 @@ import {
   MagnifyingGlass,
   Plus,
 } from '@phosphor-icons/react';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 
 import type { DocumentApi } from '../documents/use-document';
 import { SortablePageTree } from './sortable-page-tree';
 import { useDocumentTree } from './use-document-tree';
 
 interface PageTreeProps {
+  resizeHandle?: ReactNode;
   onCollapse: () => void;
   onSearch?: (() => void) | undefined;
   api?: DocumentApi | undefined;
@@ -29,12 +30,16 @@ function ConnectedPageTree({
   currentDocumentId,
   onOpenDocument,
   onMoveDocument,
+  onCreatePage,
+  createPageBusy,
 }: {
   api: DocumentApi;
   workspaceId?: string | undefined;
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
   onMoveDocument?: DocumentApi['moveDocument'] | undefined;
+  onCreatePage?: ((parentId: string | null) => void) | undefined;
+  createPageBusy?: boolean | undefined;
 }) {
   const tree = useDocumentTree(api, workspaceId, onMoveDocument);
   if (tree.isPending) {
@@ -50,6 +55,8 @@ function ConnectedPageTree({
         currentDocumentId={currentDocumentId}
         onOpenDocument={onOpenDocument}
         onMoveDocument={tree.moveDocument}
+        onCreatePage={onCreatePage}
+        createPageBusy={createPageBusy}
       />
       {tree.moveError === null ? null : <p className="page-tree-error" role="alert">{tree.moveError}</p>}
     </>
@@ -57,6 +64,7 @@ function ConnectedPageTree({
 }
 
 export function PageTree({
+  resizeHandle,
   onCollapse,
   onSearch,
   api,
@@ -89,23 +97,15 @@ export function PageTree({
         <button
           className="utility-button"
           type="button"
-          aria-label="新建顶层页面"
+          aria-label="新建页面"
           disabled={createPageBusy || onCreatePage === undefined}
           title="在工作区顶层创建页面"
           onClick={() => onCreatePage?.(null)}
         >
           <Plus aria-hidden="true" size={18} weight="bold" />
-          <span>新建顶层页面</span>
+          <span>{createPageBusy ? '正在创建…' : '新建页面'}</span>
         </button>
-        {currentDocumentId === undefined ? null : (
-          <button className="utility-button" type="button" aria-label="新建子页面"
-            title="在当前页面下创建子页面" disabled={createPageBusy || onCreatePage === undefined}
-            onClick={() => onCreatePage?.(currentDocumentId)}>
-            <Plus aria-hidden="true" size={18} />
-            <span>新建子页面</span>
-          </button>
-        )}
-        {createPageBusy ? <span className="page-tree-status" role="status">正在创建页面…</span> : null}
+        {createPageBusy ? <span className="sr-only" role="status">正在创建页面…</span> : null}
         {createPageError ? <p className="page-tree-error" role="alert">{createPageError}</p> : null}
       </div>
 
@@ -114,7 +114,7 @@ export function PageTree({
           <CaretDown aria-hidden="true" size={14} weight="bold" style={{ transform: expanded ? undefined : 'rotate(-90deg)' }} />
           <span>工作区</span>
         </button>
-        <div id={listId} hidden={!expanded}>
+        <div id={listId} hidden={!expanded} className="page-tree-scroll" role="region" aria-label="页面树滚动区域" tabIndex={0}>
           {api === undefined
             ? <ul className="page-list" aria-label="工作区页面" />
             : (
@@ -124,10 +124,13 @@ export function PageTree({
                 currentDocumentId={currentDocumentId}
                 onOpenDocument={onOpenDocument}
                 onMoveDocument={onMoveDocument}
+                onCreatePage={onCreatePage}
+                createPageBusy={createPageBusy}
               />
             )}
         </div>
       </div>
+      {resizeHandle}
     </nav>
   );
 }

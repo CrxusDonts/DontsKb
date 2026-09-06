@@ -57,7 +57,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor }: NodeViewPr
         {copyStatus === 'copied' ? <span className="sr-only" role="status">已复制</span> : null}
         {copyStatus === 'failed' ? <span className="code-block-copy-error" role="alert">复制失败，请手动选择代码</span> : null}
       </div>
-      <pre><NodeViewContent<'code'> as="code" /></pre>
+      <pre><NodeViewContent<'code'> as="code" style={{ whiteSpace: 'pre' }} /></pre>
     </NodeViewWrapper>
   );
 }

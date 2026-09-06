@@ -142,6 +142,7 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
 
 async function moveB() {
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   const handle = await screen.findByRole('button', { name: '移动页面：Page B' });
   const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) => vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32)));
@@ -185,6 +186,7 @@ it.each([
   const f = fixture({ cachedB });
   if (visitedB) {
     await screen.findByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
     await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
@@ -231,6 +233,7 @@ it('releases a failed move gate so an uncached target can load and save normally
 
   await act(async () => f.releaseMove.resolve());
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   await renameAndFlush(f, 'B after failed move', 'Page A');
 
   expect(f.patches.find((patch) => patch.id === f.b)?.baseRevision).toBe(1);
@@ -258,6 +261,7 @@ it('does not replace a newer complete saved snapshot with a delayed older move r
 it('cancels an older in-flight document GET so it cannot overwrite the acknowledged move snapshot', async () => {
   const f = fixture({ cachedB: false, holdFirstBGet: true });
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   const oldFetch = f.queryClient.fetchQuery({ queryKey: ['document', f.b], queryFn: () => f.api.getDocument(f.b) })
     .then(() => false, (error: unknown) => isCancelledError(error));
   await f.getStarted.promise;
@@ -271,6 +275,7 @@ it('cancels an older in-flight document GET so it cannot overwrite the acknowled
   expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])).toMatchObject({ revision: 2, content: body(f.blockB, 'Body B v1') });
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   await renameAndFlush(f, 'B after late GET', 'Page A');
   expect(f.patches.find((patch) => patch.id === f.b)?.baseRevision).toBe(2);
 });
@@ -278,6 +283,7 @@ it('cancels an older in-flight document GET so it cannot overwrite the acknowled
 it('preserves the currently mounted editor and its IndexedDB draft through its own pending move', async () => {
   const f = fixture();
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });

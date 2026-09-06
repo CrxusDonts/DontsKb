@@ -20,7 +20,7 @@ const actor = {
 } satisfies ActorContext;
 const otherWorkspaceId = '00000000-0000-4000-8000-000000000003' as WorkspaceId;
 const assetId = '00000000-0000-4000-8000-000000000010';
-const storageKey = '00000000-0000-4000-8000-000000000011';
+const storageKey = `workspaces/${actor.workspaceId}/assets/2026/09/05/${assetId}/original.png`;
 const now = new Date('2026-09-05T00:00:00.000Z');
 const pngBytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -59,7 +59,7 @@ class FakeAssetStorage implements AssetStorage {
 function createService() {
   const repository = new FakeAssetRepository();
   const storage = new FakeAssetStorage();
-  const generated = [assetId, storageKey];
+  const generated = [assetId];
   const service = new AssetService(repository, storage, {
     createId: () => generated.shift() ?? 'unexpected-id',
     now: () => now,

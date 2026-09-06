@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { isAssetStorageKey } from './asset-storage-key.mjs';
 
 export const FORMAT_VERSION = 1;
 
@@ -376,7 +377,7 @@ export async function readActiveAssets(options) {
   if (!Array.isArray(inventory)) throw new Error('Invalid active asset inventory.');
   const keys = new Set();
   for (const asset of inventory) {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(asset.storageKey)
+    if (!isAssetStorageKey(asset.storageKey)
       || keys.has(asset.storageKey) || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > 20971520
       || !/^[a-f0-9]{64}$/.test(asset.sha256) || typeof asset.mimeType !== 'string'
       || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(asset.mimeType)) {

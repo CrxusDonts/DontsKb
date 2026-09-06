@@ -22,7 +22,7 @@ async function expectNotToOverlap(first: Locator, second: Locator) {
 
 test('uploads, saves, reloads and downloads editor assets through the real stack', async ({ page }, testInfo) => {
   await signInThroughUi(page, testInfo);
-  await page.getByRole('button', { name: '新建顶层页面' }).click();
+  await page.getByRole('button', { name: '新建页面' }).click();
 
   const longTitle = `资产上传验证：这是一个在三百七十五像素宽度下仍能完整阅读的长页面标题 ${Date.now().toString(36)}`;
   const title = page.getByRole('textbox', { name: '页面标题' });

@@ -16,7 +16,20 @@ describe('S3 bounded response handling', () => {
     const storage = new S3AssetStorage({ driver: 's3', endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, region: 'us-east-1', bucket: 'test', accessKeyId: 'local-test', secretAccessKey: 'local-test', prefix: 'isolated', forcePathStyle: true, uploadTtlSeconds: 600, readTtlSeconds: 300 });
     dispose.push(() => storage.close()); return storage;
   }
-  const key = '00000000-0000-4000-8000-000000000001';
+  const key = 'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
+  it('signs the exact nested path for PUT and GET and rejects old or unsafe keys', async () => {
+    const storage = await setup((_request, response) => response.end());
+    const now = new Date('2026-09-07T00:00:00Z');
+    const expires = new Date(now.getTime() + 300_000);
+    const upload = await storage.signUpload(key, 'text/plain', expires, now);
+    const read = await storage.signRead(key, expires, now);
+    expect(new URL(upload.url).pathname).toBe(`/test/isolated/${key}`);
+    expect(new URL(read).pathname).toBe(`/test/isolated/${key}`);
+    for (const invalid of ['00000000-0000-4000-8000-000000000011', `${key}/../escape`, `${key}\n`]) {
+      await expect(storage.signRead(invalid, expires, now)).rejects.toThrow(/storage key/i);
+      await expect(storage.put(invalid, Uint8Array.of(1))).rejects.toThrow(/storage key/i);
+    }
+  });
   it('counts actual stream bytes despite a small HEAD and keeps conditional GET ETag', async () => {
     let conditional = '';
     const storage = await setup((request, response) => {

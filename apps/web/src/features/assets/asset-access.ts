@@ -125,6 +125,19 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
         return { value: data.directUpload, expiresAt: Infinity };
       });
     },
+    async imageSource(assetId: string, callerSignal: AbortSignal, refresh = false): Promise<string | Blob> {
+      const signal = scope(callerSignal);
+      if (refresh) grants.invalidate(assetId);
+      const grant = await access(assetId, signal);
+      signal.throwIfAborted();
+      let url: URL;
+      try { url = new URL(grant.url, deps.origin); } catch { throw new Error('无法加载文件，请重试。'); }
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('无法加载文件，请重试。');
+      // Native anonymous images omit credentials only across origins. Keep local
+      // endpoints and other same-origin grants on the controlled fetch path.
+      if (url.origin === deps.origin) return this.load(assetId, signal);
+      return url.href;
+    },
     async load(assetId: string, callerSignal: AbortSignal): Promise<Blob> {
       const signal = scope(callerSignal);
       for (let attempt = 0; attempt < 2; attempt++) {

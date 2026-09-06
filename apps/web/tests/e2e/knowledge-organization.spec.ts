@@ -25,7 +25,13 @@ async function createPage(page: Page, title: string, parentId: string | null) {
       && new URL(response.url()).pathname === '/api/v1/documents'
       && response.status() === 201
   ));
-  await page.getByRole('button', { name: parentId === null ? '新建顶层页面' : '新建子页面', exact: true }).click();
+  if (parentId === null) {
+    await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  } else {
+    const parent = page.locator(`[data-page-id="${parentId}"]`);
+    await parent.hover();
+    await parent.getByRole('button', { name: /下新建子页面$/ }).click();
+  }
   const response = await created;
   const document = await response.json() as { id: string; parentId: string | null };
   expect(document.parentId).toBe(parentId);

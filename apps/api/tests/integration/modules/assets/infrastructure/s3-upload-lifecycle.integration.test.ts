@@ -1,3 +1,4 @@
+import { createAssetStorageKey, isAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -67,7 +68,8 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     const [row] = await client.db.select().from(assetUploads).where(eq(assetUploads.id, grant.assetId));
     if (!row) throw new Error('Upload intent was not persisted.');
     keys.add(row.storageKey);
-    expect(/^[0-9a-f-]{36}$/.test(row.storageKey)).toBe(true);
+    expect(isAssetStorageKey(row.storageKey)).toBe(true);
+    expect(row.storageKey).toContain(`/assets/${row.createdAt.toISOString().slice(0, 10).replaceAll('-', '/')}/${row.id}/original.`);
     return { grant, row };
   }
   async function put(grant: Awaited<ReturnType<AssetService['initiateUpload']>>, body: Uint8Array = bytes) {
@@ -95,6 +97,7 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     const first = await service.completeUpload(actor, grant.assetId);
     expect(first.sha256).toBe('2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
     const access = await service.access(actor, [first.id, first.id]); expect(access.assets.length).toBe(1);
+    expect(new URL(access.assets[0]!.url).searchParams.get('X-Amz-Expires')).toBe('86400');
     const read = await safeFetch(access.assets[0]!.url); expect(read.status).toBe(200);
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(bytes);
     expect((await service.download(actor, first.id)).bytes).toEqual(bytes);
@@ -123,7 +126,7 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
   });
 
   it('rejects expired signed PUT and GET requests at the actual S3 server', async () => {
-    const key = randomUUID(); keys.add(key); await storage.put(key, bytes, 'text/plain');
+    const key = createAssetStorageKey({ workspaceId: actor.workspaceId, assetId: randomUUID(), createdAt: new Date(), mimeType: 'text/plain' }); keys.add(key); await storage.put(key, bytes, 'text/plain');
     const old = new Date(Date.now() - 120_000); const expiry = new Date(old.getTime() + 60_000);
     const get = await safeFetch(await storage.signRead(key, expiry, old)); expect(get.status).toBe(403); await get.arrayBuffer();
     const upload = await storage.signUpload(key, 'text/plain', expiry, old);

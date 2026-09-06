@@ -24,15 +24,15 @@ complete 先检查申请的工作区、申请用户与期限，再核对 HEAD �
 
 Web 上传先获取存储能力：local 保留 multipart；s3 依次申请直传、以独立 fetch PUT 原始 File、完成确认。完成确认也属于“上传中”，期间可继续编辑，离开保护和取消操作覆盖整个流程。失败后的用户重试申请新 key；PUT 412 仅触发确认，确认失败不会插入正文。
 
-图片、附件下载和只读历史预览共用读取地址缓存与 Blob URL。相同资源的并发申请去重，缓存仅驻留内存，最迟在签名到期前 10 秒失效；缓存最多保留 256 项。仅服务端返回的精确同源相对 `/api/v1/assets/:id/content` 路径交给鉴权 fetch，其余 HTTP(S) 地址使用独立 fetch，`credentials: omit`，不携带应用 Authorization，拒绝重定向。
+图片、附件下载和只读历史预览共用读取授权缓存。S3 图片（含历史预览）直接使用跨源 GET 签名 URL，`<img crossorigin="anonymous" referrerpolicy="no-referrer">` 不携带应用凭据；存储端须允许页面 origin 的 CORS。local 图片和同源授权地址仍经受控 fetch 转成 Blob URL；上传预览也继续使用 Blob。附件下载保持 fetch + Blob，以保留原始文件名。相同资源的并发申请去重，缓存仅驻留内存，最迟在签名到期前 10 秒失效；缓存最多保留 256 项。仅服务端返回的精确同源相对 `/api/v1/assets/:id/content` 路径交给鉴权 fetch，附件下载及同源非 local 授权地址的字节请求使用独立 fetch，`credentials: omit`，不携带应用 Authorization，拒绝重定向。跨源图片由浏览器原生加载。
 
-读取遇到传输失败或失效签名时，最多重新申请一次；401 或取消不重试。退出会清除能力和读取缓存、取消当前认证代次的请求并释放 Blob URL，晚到响应不能填回缓存或重现图片。Web 图片临时 HTML 不写裸资源 src，正文仍只保留稳定资产元数据。
+fetch 读取遇到传输失败或失效签名时，最多重新申请一次；401 或取消不重试。原生图片加载失败时丢弃授权缓存并最多自动重试一次；仍失败则显示手动重试入口。浏览器图片 error 事件不提供 HTTP 状态，重新申请授权若失败即停止。即使两次签发返回同一 URL，也会重新创建图片节点以触发加载。退出会清除能力和读取缓存、取消当前认证代次的请求、移除图片 src 并释放 Blob URL，晚到响应不能填回缓存或重现图片。Web 图片临时 HTML 不写裸资源 src，正文仍只保留稳定资产元数据。
 
 ## 后端存储配置
 
-`ASSET_STORAGE_DRIVER` 接受 `local` 或 `s3`，未配置时保持 local。local 继续使用 `ASSET_STORAGE_PATH`。s3 必须配置 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY_ID` 和 `S3_SECRET_ACCESS_KEY`，缺项拒绝启动，不回退 local。可选 `S3_PREFIX` 为相对路径，`S3_FORCE_PATH_STYLE` 严格接受 `true`/`false`（默认 false）。数据库存储键保持 UUID；只有适配器拼接 prefix，不保存桶名、端点或签名地址。
+`ASSET_STORAGE_DRIVER` 接受 `local` 或 `s3`，未配置时保持 local。local 继续使用 `ASSET_STORAGE_PATH`。s3 必须配置 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY_ID` 和 `S3_SECRET_ACCESS_KEY`，缺项拒绝启动，不回退 local。可选 `S3_PREFIX` 为相对路径，`S3_FORCE_PATH_STYLE` 严格接受 `true`/`false`（默认 false）。数据库存储键为 `workspaces/<workspaceId>/assets/YYYY/MM/DD/<assetId>/original.<ext>`；日期取申请上传时的 UTC 日期，扩展名取校验后的 MIME 类型，上传完成后不重新生成路径。multipart 上传采用相同规则。原始文件名仍保存在元数据中，正文继续通过 `assetId` 引用资源。只有 S3 适配器拼接 prefix，不保存桶名、端点或签名地址。开发阶段不兼容旧的纯 UUID 存储键，不执行自动迁移或清理。
 
-端点必须为 HTTPS origin；只有明确 `NODE_ENV=test` 或 `development` 时允许 HTTP loopback。`ASSET_UPLOAD_URL_TTL_SECONDS` 默认 600、`ASSET_READ_URL_TTL_SECONDS` 默认 300，均限制为 60–3600 的整数。短期 GET 地址在签名到期前仍有效，退出不会立即撤销已签发的 S3 地址。
+端点必须为 HTTPS origin；只有明确 `NODE_ENV=test` 或 `development` 时允许 HTTP loopback。`ASSET_UPLOAD_URL_TTL_SECONDS` 默认 600（10 分钟），范围 60–3600 秒；`ASSET_READ_URL_TTL_SECONDS` 默认 86400（24 小时），范围 60–86400 秒，均要求整数。短期 GET 地址在签名到期前仍有效，退出不会立即撤销已签发的 S3 地址。
 
 后端 `AssetService.cleanupExpiredUploads(): Promise<number>` 仅处理过期至少 60 秒的 pending 申请，单批最多 100 条，返回实际提交删除的申请数。该调用执行删除，没有 dry-run 语义。已提供 `corepack pnpm --filter @dontskb/api assets:cleanup --dry-run` 与 `--execute`，省略参数也只预览；预览通过独立只读查询计数，执行重新加锁选择目标，不能用空删除回调模拟预览。completed 资产不参与清理；容器入口和维护窗口见[运维手册](operations.md#explicit-expired-upload-cleanup)。
 

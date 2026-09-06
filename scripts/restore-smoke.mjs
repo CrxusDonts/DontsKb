@@ -21,7 +21,7 @@ const IDS = {
   sourceDocument: '30000000-0000-4000-8000-000000000001',
   targetDocument: '30000000-0000-4000-8000-000000000002',
   asset: '40000000-0000-4000-8000-000000000001',
-  storageKey: '50000000-0000-4000-8000-000000000001',
+  storageKey: 'workspaces/20000000-0000-4000-8000-000000000001/assets/2026/09/05/40000000-0000-4000-8000-000000000001/original.txt',
   tag: '60000000-0000-4000-8000-000000000001',
   initialVersion: '70000000-0000-4000-8000-000000000001',
   checkpointVersion: '70000000-0000-4000-8000-000000000002',
@@ -191,6 +191,7 @@ async function main() {
 
   await mkdir(sourceAssetPath, { recursive: true });
   const sourceAsset = path.join(sourceAssetPath, IDS.storageKey);
+  await mkdir(path.dirname(sourceAsset), { recursive: true });
   await writeFile(sourceAsset, 'DontsKb backup restore asset\n', { flag: 'wx' });
   const assetSha256 = await hashFile(sourceAsset);
   const assetSize = (await readFile(sourceAsset)).byteLength;

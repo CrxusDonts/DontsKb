@@ -1,5 +1,6 @@
 // Archive-only S3 adapter. API upload lifecycle remains in the assets module.
 // Restore uses RESTORE_S3_* exclusively so source configuration cannot select a target.
+import { isAssetStorageKey } from './asset-storage-key.mjs';
 export function parseArchiveStorageConfig(environment, { restore = false } = {}) {
   const prefix = restore ? 'RESTORE_' : '';
   const driver = environment[`${prefix}ASSET_STORAGE_DRIVER`] ?? 'local';
@@ -40,7 +41,7 @@ export async function openArchiveStorage(environment, options) {
     try { return await operation(); } catch { throw new Error('S3 archive operation failed; check connectivity, permissions, object integrity and conditional-create support using signature-safe diagnostics.'); }
   };
   const object = (key) => {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) throw new Error('Invalid S3 archive asset key.');
+    if (!isAssetStorageKey(key)) throw new Error('Invalid S3 archive asset key.');
     return { Bucket: config.bucket, Key: config.prefix ? `${config.prefix}/${key}` : key };
   };
   const send = (command) => client.send(command, { abortSignal: AbortSignal.timeout(30_000) });

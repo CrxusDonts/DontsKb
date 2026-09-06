@@ -242,6 +242,7 @@ function mutableNavigationApi() {
 
 async function startPendingImage() {
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
   expect(picker).not.toBeNull();
   await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
@@ -491,6 +492,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
 
   expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API');
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   await user.click(editor);
   await user.keyboard('/');
 
@@ -513,7 +515,9 @@ it('creates below the requested parent, invalidates the tree, and then navigates
   } as Pick<DocumentApi, 'createDocument'>;
   const queryClient = new QueryClient();
   queryClient.setQueryData(documentTreeQueryKey, []);
-  const navigate = vi.fn(async () => undefined);
+  const navigate = vi.fn(async (documentId: string) => {
+    expect(queryClient.getQueryData(['document', documentId])).toEqual(document);
+  });
 
   await createPage({
     api,
@@ -829,6 +833,7 @@ it.each(['search result', 'backlink'] as const)('recenters and flashes the same 
   const scrollTo = vi.spyOn(window, 'scrollTo');
   render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   const target = editor.querySelector<HTMLElement>(`[data-blockid="${targetBlockId}"]`)!;
   const scrollTarget = vi.spyOn(target, 'scrollIntoView');
   scrollTarget.mockClear();

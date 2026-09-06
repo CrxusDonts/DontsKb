@@ -11,12 +11,12 @@ export function parseAssetStorageConfig(env: Record<string, string | undefined>)
     if (!value) throw new Error(`${name} is required for S3 asset storage.`);
     return value;
   };
-  const ttl = (name: string, fallback: number) => {
+  const ttl = (name: string, fallback: number, maximum: number) => {
     const value = env[name] === undefined ? fallback : Number(env[name]);
-    if (!Number.isInteger(value) || value < 60 || value > 3600) throw new Error(`${name} must be an integer between 60 and 3600.`);
+    if (!Number.isInteger(value) || value < 60 || value > maximum) throw new Error(`${name} must be an integer between 60 and ${maximum}.`);
     return value;
   };
-  const common = { uploadTtlSeconds: ttl('ASSET_UPLOAD_URL_TTL_SECONDS', 600), readTtlSeconds: ttl('ASSET_READ_URL_TTL_SECONDS', 300) };
+  const common = { uploadTtlSeconds: ttl('ASSET_UPLOAD_URL_TTL_SECONDS', 600, 3600), readTtlSeconds: ttl('ASSET_READ_URL_TTL_SECONDS', 86400, 86400) };
   const driver = env.ASSET_STORAGE_DRIVER ?? 'local';
   if (driver === 'local') return { ...common, driver, path: env.ASSET_STORAGE_PATH ?? './data/assets' };
   if (driver !== 's3') throw new Error('ASSET_STORAGE_DRIVER must be local or s3.');

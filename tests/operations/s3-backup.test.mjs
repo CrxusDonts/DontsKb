@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createBackup } from '../../scripts/backup.mjs';
 import { restoreBackup } from '../../scripts/restore.mjs';
 
-const key = '50000000-0000-4000-8000-000000000001';
+const key = 'workspaces/20000000-0000-4000-8000-000000000001/assets/2026/09/07/50000000-0000-4000-8000-000000000001/original.txt';
 const bytes = Buffer.from('immutable history bytes');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
 const databaseUrl = 'postgresql://test:test@localhost/test';
@@ -37,7 +37,8 @@ async function fixture(t) {
 test('S3 backup uses active database inventory, excludes pending/unrelated bytes and verifies source hash', async (t) => {
   const f = await fixture(t);
   const manifest = await createBackup({ ...f, databaseUrl, assetStorage: f.storage });
-  assert.deepEqual(await readdir(path.join(f.outputDirectory, 'assets')), [key]);
+  assert.deepEqual(manifest.files.filter(file => file.path.startsWith('assets/')).map(file => file.path), [`assets/${key}`]);
+  assert.deepEqual(await readFile(path.join(f.outputDirectory, 'assets', key)), bytes);
   assert.equal(manifest.files.find((file) => file.path === `assets/${key}`).sha256, sha256);
   assert.equal(manifest.files.find((file) => file.path === `assets/${key}`).mimeType, 'text/plain');
   f.objects.set(key, Buffer.from('corrupted history bytes'));

@@ -5,7 +5,7 @@ import type { AssetStorage, DirectAssetStorage } from '../domain/asset-storage';
 import { AssetStorageError } from '../domain/asset-upload';
 import type { S3AssetStorageConfig } from './asset-storage-config';
 
-const keyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isAssetStorageKey } from '../domain/asset-storage-key';
 
 export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
   readonly direct = this;
@@ -22,7 +22,7 @@ export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
   onModuleDestroy(): void { this.close(); }
 
   private object(key: string) {
-    if (!keyPattern.test(key)) throw new InvalidAssetContentError('Invalid asset storage key.');
+    if (!isAssetStorageKey(key)) throw new InvalidAssetContentError('Invalid asset storage key.');
     return { Bucket: this.config.bucket, Key: this.config.prefix ? `${this.config.prefix}/${key}` : key };
   }
 

@@ -66,7 +66,7 @@ test('previews and safely restores an immutable document version', async ({ page
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
-  await page.getByRole('button', { name: '新建顶层页面' }).click();
+  await page.getByRole('button', { name: '新建页面' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });

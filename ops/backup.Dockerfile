@@ -24,6 +24,6 @@ RUN apk add --no-cache postgresql17-client \
 WORKDIR /app
 COPY --from=build /prod/api/node_modules node_modules
 COPY --from=build /app/apps/api/dist/cleanup-uploads.mjs scripts/cleanup-uploads.mjs
-COPY --chown=node:node scripts/backup-format.mjs scripts/backup.mjs scripts/restore.mjs scripts/s3-operations.mjs ./scripts/
+COPY --chown=node:node scripts/backup-format.mjs scripts/backup.mjs scripts/restore.mjs scripts/s3-operations.mjs scripts/asset-storage-key.mjs ./scripts/
 USER node
 CMD ["node", "--version"]

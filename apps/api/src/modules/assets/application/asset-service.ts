@@ -6,6 +6,7 @@ import type { ActorContext } from '@dontskb/shared';
 import { AssetNotFoundError, InvalidAssetContentError, toAssetMetadata, validateAssetUpload, validateAssetUploadMetadata, type Asset, type AssetMetadata } from '../domain/asset';
 import type { AssetRepository } from '../domain/asset-repository';
 import type { AssetStorage } from '../domain/asset-storage';
+import { createAssetStorageKey } from '../domain/asset-storage-key';
 import { DirectUploadUnavailableError, type AssetUploadRepository } from '../domain/asset-upload';
 
 type AssetServiceOptions = {
@@ -36,7 +37,8 @@ export class AssetService {
   }): Promise<AssetMetadata> {
     const validated = validateAssetUpload(input);
     const id = this.createId();
-    const storageKey = this.createId();
+    const now = this.now();
+    const storageKey = createAssetStorageKey({ workspaceId: actor.workspaceId, assetId: id, createdAt: now, mimeType: validated.mimeType });
     const asset = {
       id,
       workspaceId: actor.workspaceId,
@@ -47,7 +49,7 @@ export class AssetService {
       sha256: createHash('sha256').update(input.bytes).digest('hex'),
       storageKey,
       status: 'active',
-      createdAt: this.now(),
+      createdAt: now,
     } satisfies Asset;
 
     await this.storage.put(storageKey, input.bytes, validated.mimeType);
@@ -64,8 +66,10 @@ export class AssetService {
     if (!direct || !uploads) throw new DirectUploadUnavailableError();
     const now = this.now();
     const expiresAt = new Date(now.getTime() + (this.options.uploadTtlSeconds ?? 600) * 1000);
-    const upload = { id: this.createId(), workspaceId: actor.workspaceId, uploadedBy: actor.userId,
-      ...validated, storageKey: this.createId(), expectedSize: input.size, createdAt: now, expiresAt };
+    const id = this.createId();
+    const upload = { id, workspaceId: actor.workspaceId, uploadedBy: actor.userId,
+      ...validated, storageKey: createAssetStorageKey({ workspaceId: actor.workspaceId, assetId: id, createdAt: now, mimeType: validated.mimeType }),
+      expectedSize: input.size, createdAt: now, expiresAt };
     const signed = await direct.signUpload(upload.storageKey, upload.mimeType, expiresAt, now);
     await uploads.create(upload);
     return { assetId: upload.id, uploadUrl: signed.url, method: 'PUT' as const, headers: signed.headers, expiresAt: expiresAt.toISOString() };
@@ -96,7 +100,7 @@ export class AssetService {
     if (ids.length > 100) throw new InvalidAssetContentError('At most 100 asset IDs are allowed.');
     const assets = await Promise.all([...new Set(ids)].map((id) => this.requireAsset(actor, id)));
     const now = this.now();
-    const expiresAt = new Date(now.getTime() + (this.options.readTtlSeconds ?? 300) * 1000);
+    const expiresAt = new Date(now.getTime() + (this.options.readTtlSeconds ?? 86400) * 1000);
     return { assets: await Promise.all(assets.map(async (asset) => ({
       id: asset.id,
       url: this.storage.direct ? await this.storage.direct.signRead(asset.storageKey, expiresAt, now) : `/api/v1/assets/${asset.id}/content`,

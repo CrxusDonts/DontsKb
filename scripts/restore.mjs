@@ -19,6 +19,7 @@ import {
 } from './backup-format.mjs';
 
 import { openArchiveStorage } from './s3-operations.mjs';
+import { isAssetStorageKey } from './asset-storage-key.mjs';
 
 function requiredEnvironment(name, environment) {
   const value = environment[name];
@@ -38,10 +39,10 @@ export async function restoreBackup({
   const manifest = await verifyBackup(source);
   await assertDatabaseEmpty({ databaseUrl, pgBinDirectory });
   if (assetStorage) {
-    // Validate every logical key before touching either target (including legacy archives).
+    // Validate every logical key before touching either target.
     for (const file of manifest.files.filter((file) => file.path.startsWith('assets/'))) {
-      if (!/^assets\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(file.path)) {
-        throw new Error('S3 restore requires canonical UUID asset storage keys.');
+      if (!isAssetStorageKey(file.path.slice('assets/'.length))) {
+        throw new Error('S3 restore requires canonical workspace/date/asset storage keys.');
       }
     }
     await assetStorage.assertEmpty();

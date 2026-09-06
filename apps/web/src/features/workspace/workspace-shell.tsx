@@ -1,6 +1,6 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
@@ -12,6 +12,7 @@ import { LogoutButton } from '../auth/logout-button';
 
 import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
+import { usePageTreeResize } from './use-page-tree-resize';
 
 interface WorkspaceShellProps {
   editor: ReactNode;
@@ -112,6 +113,7 @@ export function WorkspaceShell({
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
   const isNarrowViewport = useMediaQuery(narrowViewportQuery);
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
+  const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
   const restorePanelFocus = useRef<MobilePanel>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
@@ -259,10 +261,12 @@ export function WorkspaceShell({
   return (
     <div
       ref={shellRef}
-      className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}`}
+      className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
+      style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
     >
       {pagesOpen ? (
         <PageTree
+          resizeHandle={pageTreeResize.handle}
           onCollapse={collapsePages}
           onSearch={() => {
             setSearchMounted(true);

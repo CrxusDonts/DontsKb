@@ -32,7 +32,11 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
       {image.url === undefined ? image.error === undefined ? <p role="status">正在加载图片…</p> : (
         <p role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
       ) : <img
+        key={image.version}
+        crossOrigin="anonymous"
+        referrerPolicy="no-referrer"
         src={image.url}
+        onError={() => image.onError(image.version)}
         alt={alt.length > 0 ? alt : asset.filename}
         draggable={false}
       />}
