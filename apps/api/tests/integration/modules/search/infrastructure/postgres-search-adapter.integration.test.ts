@@ -1,8 +1,6 @@
 import { createEmptyDocument, type SearchBlock } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
-import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
@@ -62,47 +60,6 @@ async function seedDocument(input: {
 }
 
 describe('PostgresSearchAdapter', () => {
-  it('extracts each Tiptap text node exactly once for migration backfill', async () => {
-    const tiptapDocument = {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          attrs: { blockId: 'paragraph-1' },
-          content: [{ type: 'text', text: 'First paragraph' }],
-        },
-        {
-          type: 'bulletList',
-          attrs: { blockId: 'list-1' },
-          content: [{
-            type: 'listItem',
-            attrs: { blockId: 'item-1' },
-            content: [{
-              type: 'paragraph',
-              attrs: { blockId: 'paragraph-2' },
-              content: [{ type: 'text', text: 'Nested list item' }],
-            }],
-          }],
-        },
-      ],
-    };
-    await client.db.transaction(async (transaction) => {
-      // Shadow application tables on this transaction only; never rerun DDL over live tables.
-      await transaction.execute(sql`create temporary table documents (like public.documents including defaults) on commit drop`);
-      await transaction.execute(sql`create temporary table document_search (like public.document_search including defaults including generated) on commit drop`);
-      await transaction.execute(sql`
-        insert into documents (id, workspace_id, title, content, status, revision, created_at, updated_at)
-        values (${randomUUID()}::uuid, ${randomUUID()}::uuid, 'Legacy content', ${JSON.stringify(tiptapDocument)}::jsonb, 'active', 1, now(), now())
-      `);
-      const migration = readFileSync(new URL('../../../../../src/db/migrations/0005_document_search.sql', import.meta.url), 'utf8');
-      const backfill = migration.split('--> statement-breakpoint').find(statement => /^\s*INSERT INTO "document_search"/.test(statement));
-      if (backfill === undefined) throw new Error('Search migration is missing its backfill statement.');
-      await transaction.execute(sql.raw(backfill));
-      const result = await transaction.execute<{ body_text: string }>(sql`select body_text from document_search`);
-      expect(result.rows).toEqual([{ body_text: 'First paragraph\nNested list item' }]);
-    });
-  });
-
   it('ranks title, tag, and body bands and paginates without duplicates or workspace leaks', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const otherWorkspaceId = randomUUID() as WorkspaceId;

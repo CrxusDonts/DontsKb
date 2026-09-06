@@ -146,7 +146,8 @@ describe('TagController', () => {
 
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    // Own one ready loopback listener per fixture instead of reopening a port for each request.
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => {

@@ -43,6 +43,7 @@ API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建
 | `corepack pnpm test:artifact` | 构建并实际启动 Node API 产物，验证存活接口 |
 | `corepack pnpm test:backup` | 本机备份格式、校验和恢复安全边界；无需 Docker |
 | `corepack pnpm test:tooling` | 包含真实 Compose 配置解析；需要 Docker CLI/Compose，不需要引擎运行 |
+| `corepack pnpm test:docker` | 设置 `MIGRATION_TEST_IMAGE` 为已构建的迁移镜像；验证普通用户在完全断网时能运行固定版本迁移工具，需要 Docker 引擎 |
 | `corepack pnpm test:restore` | 真实 dump/restore；需要两个专用数据库、PG 工具及全部 `SMOKE_*` 环境变量 |
 | `corepack pnpm test:e2e:chromium` / `test:e2e:webkit` | 已运行的完整服务、隔离测试账号和对应 Playwright 浏览器 |
 | `corepack pnpm verify` | 快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
@@ -64,7 +65,7 @@ corepack pnpm test:tooling
 
 ## 数据库和浏览器隔离
 
-先创建专用测试库，再迁移。以下命令不会创建或删除数据库：
+先创建专用测试库，再迁移。迁移命令不会创建或删除数据库；集成套件中的初始结构回归会创建、迁移并删除它自己随机命名的数据库，因此测试角色还需要 CREATEDB 权限：
 
 ```bash
 DATABASE_URL="${TEST_DATABASE_URL:?请设置专用测试库}" corepack pnpm --filter @dontskb/api db:migrate
@@ -103,15 +104,19 @@ docker compose --env-file .env.production up -d --build
 
 两个环境共用构建文件、服务拓扑和生产运行模式；通过环境变量区分公开地址、HTTP 监听地址/端口、数据库凭据、`BETTER_AUTH_SECRET`、独立的 `JWT_SECRET`、备份目录和 Compose 项目名。独立项目名隔离 PostgreSQL 与附件卷。默认凭据仅限本机测试，不能直接用于共享/生产环境。Cloudflare 到源站的 HTTP 链路不是自动加密的，接入方式和防火墙由部署侧负责。
 
-本机热更新只启动数据库：`docker compose --env-file .env.test.example -f compose.yaml -f compose.dev.yaml up -d postgres`，数据库端口仅绑定 `127.0.0.1:54329`。完整栈不暴露数据库/API/Web 宿主机端口。模板使用 `dontskb-test` 项目；如需继续使用原 `dontskb` 项目的数据卷，明确添加 `-p dontskb`，不要误把新项目的空库当成数据丢失。缺少认证密钥、数据库密码/连接或公开源时，统一配置会拒绝启动，不再隐式使用本地默认密钥。
+本机热更新使用 `corepack pnpm dev:db`，固定 `dontskb-dev` 项目并且只启动 PostgreSQL，端口仅绑定 `127.0.0.1:54329`。复制 `.env.example` 为 `.env` 并替换两个认证密钥后，执行一次迁移/所有者初始化，再运行 `corepack pnpm dev`；该命令自动读取根目录 `.env`，启动本机 API 3000 和 Web 5173，附件位于忽略提交的 `.data/assets`。只有开发覆盖配置允许宿主机访问数据库；完整栈保留内部数据库网络，不暴露数据库/API/Web 宿主机端口。完整栈中的 migrate 成功后退出（Exit 0）是正常状态，不是常驻服务。缺少认证密钥、数据库密码/连接或公开源时，统一配置会拒绝启动。
 
-不自动重启 Docker Desktop，不删除已有容器、数据卷、附件或测试数据库。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
+常规启动不删除已有数据。此次用户明确确认没有历史数据并授权重启/清理后，旧 DontsKb 开发容器、测试卷及临时数据库已重建；此授权不适用于其他项目或未来生产数据。后续验收结束可以清理本次明确创建的一次性项目/数据库，不使用全局 prune。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
+
+## 数据库基线
+
+当前只有 `0000_init.sql` 和对应 Drizzle 初始快照，一次建立 16 张表、约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
 
 ## 本次清理原则
 
 - 测试、辅助工具、内容版本样本全部移出业务源码；HTTP 模拟测试不再命名为全栈 E2E。
 - Compose 附件卷断言合并到统一环境配置测试；备份格式测试不再依赖 Docker CLI。
-- 删除只匹配 SQL 字符串的中间态测试；迁移回填测试改为执行真实迁移中的回填语句并验证结果，不再复制一份 SQL 自测。
+- 删除旧链专用的页面树/搜索回填及版本默认值迁移测试，由真实空库初始化和幂等性测试替代；保留当前业务的搜索行为与历史内容兼容性测试。
 - 删除 API client 仅检查函数存在的重复断言，保留通过包名调用客户端并检查实际请求/响应的测试。
 - 保留版本 1 历史数据、未来版本保护、事务并发、恢复检查点和编辑草稿等有效回归。修正恢复检查点用例中落后的内容版本样本，不削弱去重断言。
 

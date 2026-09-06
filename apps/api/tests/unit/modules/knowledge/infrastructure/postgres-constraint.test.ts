@@ -56,6 +56,6 @@ describe('PostgreSQL rollback assertion contract', () => {
   });
 
   it('fails if the operation unexpectedly succeeds', async () => {
-    await expect(expectPostgresConstraintViolation(Promise.resolve(), 'document_tags_pkey')).rejects.toThrow();
+    await expect(expectPostgresConstraintViolation(Promise.resolve(), 'document_tags_document_id_tag_id_pk')).rejects.toThrow();
   });
 });

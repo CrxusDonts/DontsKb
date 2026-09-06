@@ -41,9 +41,15 @@ Keep `BETTER_AUTH_SECRET` and `JWT_SECRET` separate and at least 32 bytes. `BETT
 
 All auth responses are `Cache-Control: no-store`. Do not configure a proxy to cache authentication responses or log request Authorization headers. Public TLS remains the responsibility of the configured Cloudflare/ingress path described above.
 
-For a separate test stack, copy `.env.test.example` to `.env.test` and use the same commands with `--env-file .env.test`. Set an unused port and matching `APP_ORIGIN`. Distinct `COMPOSE_PROJECT_NAME` values isolate containers, networks and data volumes. Never reuse the production project name for a disposable test. The legacy default project `dontskb` and production project `dontskb-production` retain their existing database/asset volume names; no volume deletion is required. Old Caddy certificate volumes may remain unused and are not automatically removed.
+For a separate test stack, copy `.env.test.example` to `.env.test` and use the same commands with `--env-file .env.test`. Set an unused port and matching `APP_ORIGIN`. Distinct `COMPOSE_PROJECT_NAME` values isolate containers, networks and data volumes. Never reuse the production project name for a disposable test. Normal startup preserves persistent volumes. The explicitly approved pre-release local reset is not authorization to delete future production data or unrelated projects.
 
-For native hot-reload development only, add `-f compose.dev.yaml` and start `postgres`; it publishes `127.0.0.1:54329`. Do not use that overlay to expose production PostgreSQL.
+For native hot-reload development, run `corepack pnpm dev:db`: it uses the separate `dontskb-dev` project and only starts PostgreSQL at `127.0.0.1:54329`. Copy `.env.example` to `.env`, replace both independent secrets, migrate/bootstrap once, then run `corepack pnpm dev`. This reads the root environment file and starts native API/Web hot reload; assets default to ignored `.data/assets`. Only the development overlay makes the database network non-internal for host access. Do not use that overlay in production.
+
+The migration container is a one-shot job; a successful exit is expected. Its pinned package manager is cached at build time in `/opt/corepack`, readable by the non-root runtime user. It must not download tooling during deployment. After building, `MIGRATION_TEST_IMAGE=<your-migrate-image> corepack pnpm test:docker` checks this with networking disabled.
+
+## Initial schema baseline
+
+The pre-release migration chain `0000`–`0009` has been consolidated into `0000_init.sql`, which initializes the complete current schema and `pg_trgm`. Old development databases must be recreated; they and their backups are not upgrade-compatible with the new baseline. Only restore backups made from this baseline or its subsequent migrations. Future changes add incremental migrations without rewriting the published baseline. Re-running migrations on a current database preserves data. The initial-schema integration test creates and drops its own randomly named database and requires a test role with CREATEDB permission.
 
 ## Backup format
 

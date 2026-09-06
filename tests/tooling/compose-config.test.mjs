@@ -18,6 +18,7 @@ test('one stack exposes only the chosen HTTP entry and isolates test and product
   const production = await configuration({ COMPOSE_PROJECT_NAME: 'dontskb-production-fixture', HTTP_PORT: '80', HTTP_BIND_ADDRESS: '0.0.0.0', APP_ORIGIN: 'https://kb.example.test', POSTGRES_PASSWORD: 'config-only-password', DATABASE_URL: 'postgres://dontskb:config-only-password@postgres:5432/dontskb', BETTER_AUTH_SECRET: 'config-only-auth-secret-not-for-deployment' });
   assert.deepEqual(Object.keys(local.services).sort(), Object.keys(production.services).sort());
   for (const config of [local, production]) {
+    assert.equal(config.networks.backend.internal, true);
     assert.equal(config.services.api.environment.NODE_ENV, 'production');
     assert.equal(config.services.api.environment.ASSET_STORAGE_PATH, config.services.operations.environment.ASSET_STORAGE_PATH);
     assert.equal(config.services.api.environment.ASSET_STORAGE_PATH, config.services.operations.environment.RESTORE_ASSET_STORAGE_PATH);
@@ -30,6 +31,7 @@ test('one stack exposes only the chosen HTTP entry and isolates test and product
     assert.equal(config.services.web.ports, undefined);
     assert.equal(config.services.caddy.ports.length, 1);
     assert.equal(config.services.caddy.ports[0].target, 8080);
+    assert.deepEqual(config.services.caddy.healthcheck.test, ['CMD', 'wget', '--spider', '--quiet', 'http://127.0.0.1:2019/config/']);
     assert.equal(config.services.api.depends_on.migrate.condition, 'service_completed_successfully');
     assert.equal(config.services.api.depends_on.postgres.condition, 'service_healthy');
     assert.equal(config.volumes['caddy-data'], undefined);
@@ -45,6 +47,7 @@ test('one stack exposes only the chosen HTTP entry and isolates test and product
 
 test('the optional development overlay exposes only the local PostgreSQL development port', async () => {
   const config = await configuration({}, ['compose.yaml', 'compose.dev.yaml']);
+  assert.equal(config.networks.backend.internal ?? false, false);
   assert.equal(config.services.postgres.ports.length, 1);
   assert.equal(config.services.postgres.ports[0].published, '54329');
   assert.equal(config.services.postgres.ports[0].host_ip, '127.0.0.1');

@@ -119,7 +119,7 @@ describe('DrizzleTagRepository', () => {
       workspaceId,
       documentId,
       tags: [duplicate, duplicate],
-    }), 'document_tags_pkey');
+    }), 'document_tags_document_id_tag_id_pk');
 
     await expect(tags.listDocumentTags(workspaceId, documentId)).resolves.toEqual([
       expect.objectContaining({ name: 'Original', normalizedName: 'original' }),

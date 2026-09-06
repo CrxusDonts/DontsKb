@@ -1,8 +1,6 @@
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
-import { eq, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
@@ -105,35 +103,4 @@ describe('content schema version compatibility', () => {
       ]));
   });
 
-  it('changes only the default to schema version 2 without rewriting existing rows', async () => {
-    const result = await client.db.execute(sql<{ column_default: string }>`
-      select column_default
-      from information_schema.columns
-      where table_schema = 'public'
-        and table_name = 'documents'
-        and column_name = 'content_schema_version'
-    `);
-
-    expect(result.rows[0]?.column_default).toBe('2');
-    await client.db.transaction(async (transaction) => {
-      await transaction.execute(sql`create temporary table migration_documents (
-        id integer primary key,
-        content_schema_version integer not null default 1
-      ) on commit drop`);
-      await transaction.execute(sql`insert into migration_documents (id) values (1)`);
-      const migration = readFileSync(
-        new URL('../../../../../src/db/migrations/0008_content_schema_version_default.sql', import.meta.url),
-        'utf8',
-      ).replace('"documents"', 'migration_documents');
-      await transaction.execute(sql.raw(migration));
-      await transaction.execute(sql`insert into migration_documents (id) values (2)`);
-      const rows = await transaction.execute(sql<{ id: number; content_schema_version: number }>`
-        select id, content_schema_version from migration_documents order by id
-      `);
-      expect(rows.rows).toEqual([
-        { id: 1, content_schema_version: 1 },
-        { id: 2, content_schema_version: 2 },
-      ]);
-    });
-  });
 });
