@@ -420,6 +420,7 @@ function LoadedDocumentPage({
     editor = (
       <>
         <DocumentEditor
+          documentId={document.id}
           content={content}
           onChange={edit}
           editable={revisionConflictDraft === null && !restoreBusy}

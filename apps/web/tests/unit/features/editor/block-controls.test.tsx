@@ -51,6 +51,7 @@ describe('nested block actions', () => {
     render(
       <BlockActionsMenu
         canConvert={blockSupportsTypeConversion(listItem)}
+        onInsert={vi.fn()} onCopyLink={vi.fn()} onMove={vi.fn()} onIndent={vi.fn()} onOutdent={vi.fn()} onClose={vi.fn()}
         onConvert={vi.fn()}
         onDuplicate={onDuplicate}
         onDelete={onDelete}
@@ -62,5 +63,18 @@ describe('nested block actions', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Delete block' }));
     expect(onDuplicate).toHaveBeenCalledOnce();
     expect(onDelete).toHaveBeenCalledOnce();
+  });
+});
+
+describe('block menu navigation', () => {
+  it('focuses the first action, roves with arrows/Home/End and closes on Escape', async () => {
+    const user = userEvent.setup();
+    const close = vi.fn();
+    render(<BlockActionsMenu canConvert={false} onConvert={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onInsert={vi.fn()} onCopyLink={vi.fn()} onMove={vi.fn()} onIndent={vi.fn()} onOutdent={vi.fn()} onClose={close} />);
+    expect(screen.getByRole('menuitem', { name: 'Insert block before' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: 'Insert block after' })).toHaveFocus();
+    await user.keyboard('{End}'); expect(screen.getByRole('menuitem', { name: 'Delete block' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: 'Insert block before' })).toHaveFocus();
+    await user.keyboard('{Escape}'); expect(close).toHaveBeenCalledOnce();
   });
 });

@@ -692,3 +692,39 @@
     inset-inline: auto 0;
   }
 }
+
+.document-editor-content .ProseMirror-selectednoderange {
+  border-radius: 4px;
+  background-color: var(--selection-background, #e8eef5);
+}
+
+.document-editor-content.ProseMirror-noderangeselection ::selection {
+  background: transparent;
+}
+
+.block-drop-indicator {
+  position: fixed;
+  z-index: 100;
+  border-top: 2px solid #6581a0;
+  color: #47637e;
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: right;
+  background: color-mix(in srgb, var(--color-surface, white) 90%, transparent);
+}
+
+.block-action-status {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  background: var(--color-surface, white);
+  border: 1px solid #e5e5e5;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.block-menu { max-height: min(420px, 65vh); overflow-y: auto; }

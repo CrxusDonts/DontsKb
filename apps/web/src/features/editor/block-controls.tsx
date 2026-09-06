@@ -1,9 +1,11 @@
 import { DotsSixVertical, Plus, Trash } from '@phosphor-icons/react';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { createBlockId, duplicateBlockWithFreshIds } from '@dontskb/editor';
+import { blockLink, duplicateBlockWithFreshIds, isNodeRangeSelection, NodeRangeSelection, type BlockDirection } from '@dontskb/editor';
+import { blockMenuIndex } from './block-menu-keyboard';
+import { useBlockDrag } from './block-drag';
 
 type ProseMirrorNode = Editor['state']['doc'];
 
@@ -14,11 +16,18 @@ interface BlockTarget {
 
 interface BlockControlsProps {
   editor: Editor;
+  documentId?: string | undefined;
   isComposing: () => boolean;
 }
 
 interface BlockActionsMenuProps {
   canConvert: boolean;
+  onInsert: (side: 'before' | 'after') => void;
+  onCopyLink: (() => void) | undefined;
+  onMove: (direction: BlockDirection) => void;
+  onIndent: () => void;
+  onOutdent: () => void;
+  onClose: () => void;
   onConvert: (type: 'paragraph' | 'heading', level?: 1 | 2 | 3) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -55,30 +64,33 @@ export function blockSupportsTypeConversion(node: ProseMirrorNode): boolean {
   return node.isTextblock;
 }
 
-function createSiblingNode(editor: Editor, target: BlockTarget): ProseMirrorNode | null {
-  if (target.node.type.name === 'listItem') {
-    const paragraph = editor.schema.nodes.paragraph?.create({ blockId: createBlockId() });
-    return paragraph === undefined
-      ? null
-      : editor.schema.nodes.listItem?.create({ blockId: createBlockId() }, paragraph) ?? null;
-  }
-  if (target.node.type.name === 'taskItem') {
-    const paragraph = editor.schema.nodes.paragraph?.create({ blockId: createBlockId() });
-    return paragraph === undefined
-      ? null
-      : editor.schema.nodes.taskItem?.create({ checked: false, blockId: createBlockId() }, paragraph) ?? null;
-  }
-  return editor.schema.nodes.paragraph?.create({ blockId: createBlockId() }) ?? null;
-}
-
 export function BlockActionsMenu({
   canConvert,
+  onInsert, onCopyLink, onMove, onIndent, onOutdent, onClose,
   onConvert,
   onDuplicate,
   onDelete,
 }: BlockActionsMenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const items = ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    items?.forEach((item, index) => { item.tabIndex = index === 0 ? 0 : -1; });
+    items?.[0]?.focus();
+  }, []);
   return (
-    <div className="block-menu" role="menu" aria-label="Block actions menu">
+    <div ref={ref} className="block-menu" role="menu" aria-label="Block actions menu" onKeyDown={event => {
+      if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); onClose(); return; }
+      const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+      const next = blockMenuIndex(event.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length);
+      if (next !== null) { event.preventDefault(); items.forEach((item, index) => { item.tabIndex = index === next ? 0 : -1; }); items[next]?.focus(); }
+    }}>
+      <button type="button" role="menuitem" onClick={() => onInsert('before')}>Insert block before</button>
+      <button type="button" role="menuitem" onClick={() => onInsert('after')}>Insert block after</button>
+      {onCopyLink ? <button type="button" role="menuitem" onClick={onCopyLink}>Copy block link</button> : null}
+      <button type="button" role="menuitem" onClick={() => onMove('up')}>Move blocks up</button>
+      <button type="button" role="menuitem" onClick={() => onMove('down')}>Move blocks down</button>
+      <button type="button" role="menuitem" onClick={onIndent}>Indent blocks</button>
+      <button type="button" role="menuitem" onClick={onOutdent}>Outdent blocks</button>
       {canConvert ? (
         <>
           <div className="block-menu-label">Turn into</div>
@@ -98,15 +110,29 @@ export function BlockActionsMenu({
   );
 }
 
-export function BlockControls({ editor, isComposing }: BlockControlsProps) {
+export function BlockControls({ editor, documentId, isComposing }: BlockControlsProps) {
   const targetRef = useRef<BlockTarget | null>(null);
+  const gripRef = useRef<HTMLButtonElement>(null);
+  const [message, setMessage] = useState('');
+  const startDrag = useBlockDrag(editor, targetRef, isComposing);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTarget, setMenuTarget] = useState<BlockTarget | null>(null);
 
-  const closeMenu = () => {
+  const closeMenu = useCallback(() => {
+    if (menuOpen) editor.view.dispatch(editor.state.tr.setMeta('lockDragHandle', false));
     setMenuOpen(false);
     setMenuTarget(null);
-  };
+  }, [editor, menuOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      const controls = gripRef.current?.closest('.block-controls');
+      if (event.target instanceof Node && !controls?.contains(event.target)) closeMenu();
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    return () => document.removeEventListener('pointerdown', dismissOutside, true);
+  }, [closeMenu, menuOpen]);
 
   const selectTarget = (): BlockTarget | null => {
     const target = currentTarget(editor, targetRef.current);
@@ -138,23 +164,34 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
     closeMenu();
   };
 
-  const addBlock = () => {
-    if (!editor.isEditable || isComposing()) {
-      return;
-    }
+  const selectRange = () => {
     const target = currentTarget(editor, targetRef.current);
-    if (target === null) {
-      return;
+    if (!target) return false;
+    const selection = editor.state.selection;
+    if (!(isNodeRangeSelection(selection) && target.pos >= selection.from && target.pos < selection.to)) {
+      editor.view.dispatch(editor.state.tr.setSelection(NodeRangeSelection.create(editor.state.doc, target.pos, target.pos + target.node.nodeSize, editor.state.doc.resolve(target.pos).depth)));
     }
-    const sibling = createSiblingNode(editor, target);
-    if (sibling === null) {
-      return;
-    }
-    const insertAt = target.pos + target.node.nodeSize;
-    editor.view.dispatch(editor.state.tr.insert(insertAt, sibling));
-    editor.commands.setTextSelection(insertAt + (sibling.isTextblock ? 1 : 2));
-    editor.commands.focus();
+    return true;
+  };
+
+  const runAction = (action: () => boolean) => {
+    if (!editor.isEditable || isComposing() || !selectRange()) return;
+    const changed = action();
+    closeMenu();
+    editor.view.focus();
+    setMessage(changed ? '' : '此位置无法执行该操作');
     targetRef.current = null;
+  };
+  const addBlock = () => runAction(() => editor.commands.insertSiblingBlock('after'));
+  const copyLink = async () => {
+    const target = currentTarget(editor, targetRef.current);
+    if (!target || !documentId) return;
+    try {
+      await navigator.clipboard.writeText(blockLink(documentId, target.node.attrs.blockId as string, window.location.origin));
+      closeMenu();
+      gripRef.current?.focus();
+      setMessage('块链接已复制');
+    } catch { setMessage('无法复制链接，请检查浏览器剪贴板权限'); }
   };
 
   const duplicateBlock = () => {
@@ -204,6 +241,7 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
     }
     targetRef.current = target;
     setMenuTarget(target);
+    editor.view.dispatch(editor.state.tr.setMeta('lockDragHandle', true));
     setMenuOpen(true);
   };
 
@@ -212,6 +250,7 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
       editor={editor}
       className="block-drag-handle"
       nested
+      onElementDragStart={startDrag}
       onNodeChange={({ node, pos }) => {
         targetRef.current = node === null ? null : { node, pos };
         if (node === null) {
@@ -219,11 +258,12 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
         }
       }}
     >
-      <div className="block-controls" onPointerDown={(event) => event.preventDefault()}>
+      <div className="block-controls">
         <button className="block-control-button" type="button" aria-label="Add block" onClick={addBlock}>
           <Plus aria-hidden size={16} weight="bold" />
         </button>
         <button
+          ref={gripRef}
           className="block-control-button block-grip"
           type="button"
           aria-label="Block actions"
@@ -233,8 +273,15 @@ export function BlockControls({ editor, isComposing }: BlockControlsProps) {
         >
           <DotsSixVertical aria-hidden size={18} weight="bold" />
         </button>
+        {message ? <span className="block-action-status" role="status">{message}</span> : null}
         {menuOpen ? (
           <BlockActionsMenu
+            onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
+            onCopyLink={documentId ? () => void copyLink() : undefined}
+            onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
+            onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
+            onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}
+            onClose={() => { closeMenu(); gripRef.current?.focus(); }}
             canConvert={menuTarget !== null && blockSupportsTypeConversion(menuTarget.node)}
             onConvert={convertTo}
             onDuplicate={duplicateBlock}

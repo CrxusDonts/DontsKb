@@ -14,6 +14,8 @@ import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
 import { AssetImage, Attachment } from './asset-block';
 import { Callout } from './callout';
 import { InternalLink } from './internal-link';
+import { BlockCommands } from './block-commands';
+import { BlockRangeSelection } from './block-range-selection';
 
 interface EditorExtensionOptions {
   createId?: () => string;
@@ -52,6 +54,8 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     TaskList,
     TaskItem.configure({ nested: true }),
     CharacterCount,
+    BlockCommands,
+    BlockRangeSelection,
     InternalLink,
     AssetImage,
     Attachment,

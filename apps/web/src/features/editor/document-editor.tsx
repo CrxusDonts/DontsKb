@@ -22,6 +22,7 @@ import { filterSlashItems, type SlashItem, type SlashItemId } from './slash-item
 import { SlashMenu } from './slash-menu';
 
 interface DocumentEditorProps {
+  documentId?: string | undefined;
   content: EditorDocument;
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
@@ -286,6 +287,7 @@ function menuPosition(
 }
 
 export function DocumentEditor({
+  documentId,
   content,
   onChange,
   editable = true,
@@ -886,7 +888,7 @@ export function DocumentEditor({
       {editable ? (
         <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />
       ) : null}
-      {editable ? <BlockControls editor={editor} isComposing={() => composingRef.current} /> : null}
+      {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={() => composingRef.current} /> : null}
       {!slashMenuOpen || slashSession === null ? null : (
         <SlashMenu
           items={filteredItems}

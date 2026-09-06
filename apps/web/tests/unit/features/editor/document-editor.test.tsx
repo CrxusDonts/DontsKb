@@ -256,6 +256,30 @@ describe('DocumentEditor', () => {
     expect(lastDocument(onChange).content?.[0]?.attrs?.blockId).toBe('block-1');
   });
 
+  it('dismisses the block menu when clicking outside and resumes editing', async () => {
+    const user = userEvent.setup();
+    render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />);
+    await user.click(visibleBlockActions());
+    expect(screen.getByRole('menu', { name: 'Block actions menu' })).toBeVisible();
+    await user.click(screen.getByRole('textbox', { name: 'Document editor' }));
+    expect(screen.queryByRole('menu', { name: 'Block actions menu' })).not.toBeInTheDocument();
+    await user.keyboard('continued');
+    expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveTextContent('continued');
+  });
+
+  it.each(['before', 'after'] as const)('inserts a sibling %s from the block menu with a new ID', async side => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={onChange} />);
+    await user.click(visibleBlockActions());
+    await user.click(screen.getByRole('menuitem', { name: `Insert block ${side}` }));
+    const content = lastDocument(onChange).content!;
+    expect(content).toHaveLength(2);
+    expect(content[side === 'before' ? 1 : 0]?.attrs?.blockId).toBe('block-1');
+    expect(content[side === 'before' ? 0 : 1]?.attrs?.blockId).not.toBe('block-1');
+    expect(screen.queryByRole('menu', { name: 'Block actions menu' })).not.toBeInTheDocument();
+  });
+
   it('does not emit an update when external content is synchronized', async () => {
     const onChange = vi.fn();
     const { rerender } = render(

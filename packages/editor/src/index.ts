@@ -42,3 +42,6 @@ export {
   parseInternalLinkAttributes,
   type InternalLinkAttributes,
 } from './tiptap/internal-link';
+
+export { blockLink, transformSelectedBlocks, moveSelectedBlocksTo, type BlockDirection, type BlockOperation } from './tiptap/block-commands';
+export { selectedBlockRange, NodeRangeSelection, isNodeRangeSelection } from './tiptap/block-range-selection';
