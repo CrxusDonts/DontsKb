@@ -26,20 +26,14 @@ afterEach(() => {
 describe('Better Auth environment configuration', () => {
   const database = {} as DatabaseClient;
 
-  it.each([
-    ['http://localhost:8080', false],
-    ['https://kb.example.test', true],
-  ] as const)('sets browser Cookie security from public origin %s, not the HTTP origin server', (origin, secure) => {
+  it.each(['http://localhost:8080', 'https://kb.example.test'])('preserves the internal bootstrap origin %s', (origin) => {
     setEnvironment('NODE_ENV', 'production');
     setEnvironment('APP_ORIGIN', origin);
     setEnvironment('BETTER_AUTH_SECRET', 'test-secret-with-at-least-32-characters');
 
     const auth = createAuth(database);
     expect(auth.options.baseURL).toBe(origin);
-    expect(auth.options.advanced?.useSecureCookies).toBe(secure);
-    expect(auth.options.advanced?.defaultCookieAttributes).toMatchObject({
-      secure, httpOnly: true, sameSite: 'lax',
-    });
+    expect(auth.options.emailAndPassword?.disableSignUp).toBe(true);
   });
 
   it('requires APP_ORIGIN in production', () => {

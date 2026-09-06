@@ -65,11 +65,10 @@ describe('configureHttpApplication JSON body limit', () => {
       }));
   });
 
-  it('keeps the Better Auth handler ahead of the application JSON parser', async () => {
+  it('does not expose the legacy Better Auth runtime handler', async () => {
     await request(app.getHttpServer())
       .post('/api/auth/probe')
-      .set('Content-Type', 'application/json')
-      .send('{not-json')
-      .expect(204);
+      .send({})
+      .expect(404);
   });
 });

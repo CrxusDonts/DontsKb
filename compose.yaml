@@ -41,6 +41,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       ASSET_STORAGE_PATH: /data/assets/files
     depends_on:
       postgres:

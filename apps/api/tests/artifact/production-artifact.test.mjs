@@ -32,6 +32,7 @@ test('the production artifact starts with Node and serves liveness', async () =>
       ...process.env,
       APP_ORIGIN: `http://127.0.0.1:${port}`,
       BETTER_AUTH_SECRET: 'dontskb-production-artifact-contract-secret',
+      JWT_SECRET: 'dontskb-production-artifact-jwt-contract-secret',
       DATABASE_URL: 'postgres://dontskb:dontskb@127.0.0.1:1/dontskb',
       NODE_ENV: 'production',
       PORT: String(port),
@@ -64,5 +65,25 @@ test('the production artifact starts with Node and serves liveness', async () =>
     if (child.exitCode === null) {
       await once(child, 'exit');
     }
+  }
+});
+
+test('the built server fails closed without an explicit JWT secret in every runtime environment', async () => {
+  for (const nodeEnv of ['development', 'production']) {
+    const child = spawn(process.execPath, [artifact], {
+      cwd: apiDirectory,
+      env: { ...process.env, APP_ORIGIN: 'http://localhost:3000', JWT_SECRET: '', NODE_ENV: nodeEnv, DATABASE_URL: 'postgres://dontskb@127.0.0.1:1/unused' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', chunk => { output += chunk.toString(); });
+    child.stderr.on('data', chunk => { output += chunk.toString(); });
+    const timer = setTimeout(() => child.kill('SIGTERM'), 5000);
+    try {
+      const [code, signal] = await once(child, 'exit');
+      assert.notEqual(code, 0);
+      assert.equal(signal, null, `startup should reject missing JWT config promptly: ${output}`);
+      assert.match(output, /JWT_SECRET must be explicitly configured/);
+    } finally { clearTimeout(timer); }
   }
 });

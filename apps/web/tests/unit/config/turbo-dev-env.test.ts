@@ -7,6 +7,7 @@ const workspaceRoot = resolve(import.meta.dirname, '../../../../..');
 const expectedEnvironment = {
   APP_ORIGIN: 'http://127.0.0.1:45173',
   BETTER_AUTH_SECRET: 'turbo-dev-env-contract-secret',
+  JWT_SECRET: 'turbo-dev-jwt-env-contract-at-least-32-bytes',
   DATABASE_URL: 'postgres://contract:contract@127.0.0.1:45432/contract',
 };
 

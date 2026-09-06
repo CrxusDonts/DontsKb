@@ -29,6 +29,22 @@ export const session = pgTable('session', {
   index('session_user_id_idx').on(table.userId),
 ]);
 
+export const authSessions = pgTable('auth_sessions', {
+  id: uuid('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, (table) => [index('auth_sessions_user_id_idx').on(table.userId)]);
+
+export const authRefreshTokens = pgTable('auth_refresh_tokens', {
+  id: uuid('id').primaryKey(),
+  sessionId: uuid('session_id').notNull().references(() => authSessions.id, { onDelete: 'cascade' }),
+  digest: text('digest').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+}, (table) => [index('auth_refresh_tokens_session_id_idx').on(table.sessionId)]);
+
 export const account = pgTable('account', {
   id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
   issuer: text('issuer').notNull(),

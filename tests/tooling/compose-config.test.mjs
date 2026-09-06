@@ -51,7 +51,7 @@ test('the optional development overlay exposes only the local PostgreSQL develop
 });
 
 test('shared deployment refuses empty auth, database and public-origin configuration', async () => {
-  for (const key of ['BETTER_AUTH_SECRET', 'POSTGRES_PASSWORD', 'DATABASE_URL', 'APP_ORIGIN']) {
+  for (const key of ['BETTER_AUTH_SECRET', 'JWT_SECRET', 'POSTGRES_PASSWORD', 'DATABASE_URL', 'APP_ORIGIN']) {
     await assert.rejects(configuration({ [key]: '' }), error => {
       assert.match(error.stderr, new RegExp(`${key}.*required`));
       return true;
