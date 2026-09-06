@@ -107,7 +107,7 @@ function SortablePageRow({
     transition,
     isDragging,
   } = useSortable({ id: item.id });
-  const title = item.title || 'Untitled';
+  const title = item.title || '未命名页面';
   return (
     <li
       ref={setNodeRef}
@@ -226,7 +226,7 @@ export function SortablePageTree({
       onDragEnd={finishDrag}
     >
       <SortableContext items={flattened.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-        <ul className="page-list" aria-label="Workspace pages">
+        <ul className="page-list" aria-label="工作区页面">
           {flattened.map((item) => (
             <SortablePageRow
               key={item.id}

@@ -37,71 +37,95 @@ afterEach(() => {
 });
 
 it('keeps writing space central while both context panels can collapse', async () => {
-  render(<WorkspaceShell editor={<div aria-label="Document editor" />} />);
+  render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.getByRole('navigation', { name: 'Pages' })).toBeVisible();
-  expect(screen.getByLabelText('Document editor')).toBeVisible();
-  expect(screen.getByRole('complementary', { name: 'Page context' })).toBeVisible();
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
+  expect(screen.getByLabelText('正文编辑器')).toBeVisible();
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Collapse pages' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Collapse page context' }));
+  await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
+  await userEvent.click(screen.getByRole('button', { name: '收起页面详情' }));
 
-  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Document editor')).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('正文编辑器')).toBeVisible();
 });
 
 it('keeps narrow overlays mutually exclusive and preserves the editor after closure', async () => {
   mockViewport(719);
   const user = userEvent.setup();
 
-  render(<WorkspaceShell editor={<div aria-label="Document editor" />} />);
+  render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole('button', { name: 'Expand pages' }));
-  expect(screen.getByRole('navigation', { name: 'Pages' })).toBeVisible();
-  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '展开页面列表' }));
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole('button', { name: 'Expand page context' }));
-  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: 'Page context' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '展开页面详情' }));
+  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
 
-  await user.click(screen.getByRole('button', { name: 'Collapse page context' }));
-  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Document editor')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '收起页面详情' }));
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('正文编辑器')).toBeVisible();
 });
 
 it('keeps the medium context overlay closed until explicitly opened', async () => {
   mockViewport(1280);
   const user = userEvent.setup();
 
-  render(<WorkspaceShell editor={<div aria-label="Document editor" />} />);
+  render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Expand page context' })).toBeVisible();
-  expect(screen.getByLabelText('Save status')).toBeVisible();
-  expect(screen.getByLabelText('Document editor')).toBeVisible();
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '展开页面详情' })).toBeVisible();
+  expect(screen.getByLabelText('保存状态')).toBeVisible();
+  expect(screen.getByLabelText('正文编辑器')).toBeVisible();
 
-  await user.click(screen.getByRole('button', { name: 'Expand page context' }));
-  expect(screen.getByRole('complementary', { name: 'Page context' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '展开页面详情' }));
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
 
-  await user.click(screen.getByRole('button', { name: 'Collapse page context' }));
-  expect(screen.queryByRole('complementary', { name: 'Page context' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '收起页面详情' }));
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+});
+
+it('dismisses a narrow panel with Escape and restores its reveal button, or by clicking the writing area', async () => {
+  mockViewport(375);
+  const user = userEvent.setup();
+  render(<WorkspaceShell editor={<button>Writing area</button>} />);
+  await user.click(screen.getByRole('button', { name: '展开页面列表' }));
+  expect(screen.getByRole('button', { name: '收起页面列表' })).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '展开页面列表' })).toHaveFocus();
+  await user.click(screen.getByRole('button', { name: '展开页面详情' }));
+  await user.click(screen.getByRole('button', { name: 'Writing area' }));
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Writing area' })).toHaveFocus();
+});
+
+it('does not dismiss the panel for a composing Escape', async () => {
+  mockViewport(375);
+  const user = userEvent.setup();
+  render(<WorkspaceShell editor={<div />} />);
+  await user.click(screen.getByRole('button', { name: '展开页面列表' }));
+  fireEvent.keyDown(window, { key: 'Escape', isComposing: true });
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
 });
 
 it('shows the current document and save status without adding dashboard chrome', () => {
   render(
     <WorkspaceShell
-      editor={<div aria-label="Document editor" />}
+      editor={<div aria-label="正文编辑器" />}
       documentTitle="Recovered notes"
       saveStatus="offline"
     />,
   );
 
   expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
-  expect(screen.getByLabelText('Save status')).toHaveTextContent('离线');
+  expect(screen.getByLabelText('保存状态')).toHaveTextContent('离线');
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {
@@ -109,7 +133,7 @@ it('uses a multiline title textbox so a long mobile title remains readable', () 
   const title = '这是一个在手机宽度下仍然需要完整显示的很长页面标题';
   render(
     <WorkspaceShell
-      editor={<div aria-label="Document editor" />}
+      editor={<div aria-label="正文编辑器" />}
       documentTitle={title}
       onDocumentTitleChange={rename}
     />,
@@ -120,7 +144,8 @@ it('uses a multiline title textbox so a long mobile title remains readable', () 
   expect(titleEditor).toHaveValue(title);
 });
 
-it('wires the server page tree through the workspace shell', async () => {
+it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow screens', async (width) => {
+  mockViewport(width);
   const openDocument = vi.fn();
   const snapshot = {
     id: 'doc-1',
@@ -158,7 +183,7 @@ it('wires the server page tree through the workspace shell', async () => {
   render(
     <QueryClientProvider client={queryClient}>
       <WorkspaceShell
-        editor={<div aria-label="Document editor" />}
+        editor={<div aria-label="正文编辑器" />}
         api={api}
         workspaceId="workspace-1"
         currentDocumentId="doc-1"
@@ -167,21 +192,24 @@ it('wires the server page tree through the workspace shell', async () => {
     </QueryClientProvider>,
   );
 
+  if (width === 375) await userEvent.click(screen.getByRole('button', { name: '展开页面列表' }));
   const page = await screen.findByRole('button', { name: 'Server page' });
   expect(page).toHaveAttribute('aria-current', 'page');
   await userEvent.click(page);
-  expect(openDocument).toHaveBeenCalledWith('doc-1');
+  expect(openDocument).toHaveBeenCalledWith('doc-1', undefined);
+  if (width === 375) expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  else expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
 });
 
 it('opens the workspace search dialog from the real sidebar action', async () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <WorkspaceShell editor={<div aria-label="Document editor" />} />
+      <WorkspaceShell editor={<div aria-label="正文编辑器" />} />
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: 'Search pages' }));
+  await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
 
   expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
   expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
@@ -191,7 +219,7 @@ it('opens the real workspace palette with Cmd/Ctrl+K before it has mounted', () 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <WorkspaceShell editor={<div aria-label="Document editor" />} />
+      <WorkspaceShell editor={<div aria-label="正文编辑器" />} />
     </QueryClientProvider>,
   );
 
@@ -206,10 +234,10 @@ it('restores the real sidebar search trigger after Escape closes the dialog', as
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <WorkspaceShell editor={<div aria-label="Document editor" />} />
+      <WorkspaceShell editor={<div aria-label="正文编辑器" />} />
     </QueryClientProvider>,
   );
-  const trigger = screen.getByRole('button', { name: 'Search pages' });
+  const trigger = screen.getByRole('button', { name: '搜索页面' });
 
   await userEvent.click(trigger);
   expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();

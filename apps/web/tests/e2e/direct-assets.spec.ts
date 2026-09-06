@@ -8,7 +8,7 @@ const textBytes = Buffer.from('私有附件 original bytes\n', 'utf8');
 const isSigned = (url: string) => new URL(url).searchParams.has('X-Amz-Signature');
 
 async function chooseFile(page: Page, command: string, name: string, mimeType: string, buffer: Buffer) {
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await editor.locator('p').last().click();
   await editor.pressSequentially(command);
   const chooser = page.waitForEvent('filechooser');
@@ -26,8 +26,8 @@ async function downloadBytes(page: Page, button: Locator, filename: string) {
   expect(Buffer.concat(chunks)).toEqual(textBytes);
 }
 async function openHistory(page: Page) {
-  if (!await page.getByRole('tab', { name: 'Show history' }).isVisible()) await page.getByRole('button', { name: 'Expand page context' }).click();
-  await page.getByRole('tab', { name: 'Show history' }).click();
+  if (!await page.getByRole('tab', { name: '历史' }).isVisible()) await page.getByRole('button', { name: '展开页面详情' }).click();
+  await page.getByRole('tab', { name: '历史' }).click();
 }
 
 test('direct private assets survive editing, reload, history restore and logout with isolated S3 transport', async ({ page }, testInfo) => {
@@ -82,13 +82,13 @@ test('direct private assets survive editing, reload, history restore and logout 
     }
     })().catch(() => { requestInspectionFailed = true; }));
   });
-  await page.getByRole('button', { name: 'Create new page' }).click();
+  await page.getByRole('button', { name: '新建顶层页面' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await title.fill(titleA);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
 
   let finish!: () => void;
   const gate = new Promise<void>((resolve) => { finish = resolve; });
@@ -110,7 +110,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await page.getByRole('textbox', { name: '图片说明' }).fill('私有历史图片');
   await chooseFile(page, '/attachment', attachmentName, 'text/plain', textBytes);
   await expect(editor.getByRole('group', { name: `附件 ${attachmentName}`, exact: true })).toBeVisible();
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const saved = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ content: { content: Array<{ type: string; attrs?: { assetId?: string } }> } }>();
   expect(JSON.stringify(saved).includes('X-Amz-')).toBe(false);
   const imageId = saved.content.content.find((node) => node.type === 'assetImage')?.attrs?.assetId;
@@ -128,7 +128,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(titleA);
   await title.fill(titleB);
   await editor.fill('替换当前内容');
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   await page.getByRole('list', { name: '版本记录' }).getByRole('button').filter({ hasText: titleA }).first().click();
   const preview = page.getByLabel('版本预览');
   await expect(preview.getByRole('textbox', { name: '历史版本只读预览' })).toHaveAttribute('contenteditable', 'false');
@@ -138,7 +138,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await page.getByRole('button', { name: '确认恢复' }).click();
   await expect(title).toHaveValue(titleA);
   await expect(editor.getByRole('img', { name: '私有历史图片' })).toBeVisible();
-  await page.getByRole('button', { name: 'Collapse page context', exact: true }).click();
+  await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
   await downloadBytes(page, editor.getByRole('button', { name: `下载 ${attachmentName}`, exact: true }), attachmentName);
 
   await Promise.all(pendingFacts);
@@ -171,7 +171,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await editor.getByRole('button', { name: `下载 ${attachmentName}`, exact: true }).click();
   await expect.poll(() => pendingDownload).toBe(true);
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
   releaseDownload();
   await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { activeAssetBlobCount: () => number }).activeAssetBlobCount())).toBe(0);
@@ -197,12 +197,12 @@ test('reacquires after an injected genuinely expired S3 signature returns a real
   expect(actuallyExpired).toBe(true);
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: 'Create new page' }).click();
+  await page.getByRole('button', { name: '新建顶层页面' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });
   await title.fill(`Expired grant ${randomUUID().slice(0, 8)}`);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const current = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ revision: number }>();
   const updated = await api.patch(`/api/v1/documents/${documentId}`, { data: {
     baseRevision: current.revision, contentSchemaVersion: 2,

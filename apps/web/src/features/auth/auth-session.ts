@@ -16,7 +16,7 @@ interface TokenPair extends RefreshCredential {
 }
 export interface LogoutResult { remoteRevoked: boolean }
 export type AuthSession = ReturnType<typeof createAuthSession>;
-const unsupportedLocksMessage = 'Web Locks is unavailable. Use a current browser with HTTPS (or localhost) to sign in safely.';
+const unsupportedLocksMessage = '当前浏览器无法安全协调登录状态，请使用新版浏览器并通过 HTTPS 或 localhost 访问。';
 
 function tokenPair(value: unknown): TokenPair {
   const pair = value as Partial<TokenPair> | null;
@@ -25,7 +25,7 @@ function tokenPair(value: unknown): TokenPair {
     || typeof pair.expiresIn !== 'number' || pair.expiresIn <= 0
     || typeof pair.refreshToken !== 'string' || !pair.refreshToken
     || typeof pair.refreshExpiresAt !== 'string' || !Number.isFinite(Date.parse(pair.refreshExpiresAt))) {
-    throw new Error('Invalid authentication response. Please try again.');
+    throw new Error('登录响应无效，请重试。');
   }
   return pair as TokenPair;
 }
@@ -94,7 +94,7 @@ export function createAuthSession(deps: AuthDependencies) {
         }
         return null;
       });
-      if (!response.ok) throw new Error('Unable to restore your session. Check your connection and retry.');
+      if (!response.ok) throw new Error('无法恢复登录状态，请检查网络连接后重试。');
       const pair = tokenPair(await response.json());
       return commit(() => {
         if (blocked || epoch !== generation || readRefresh(deps.storage)?.refreshToken !== credential.refreshToken) return null;
@@ -111,11 +111,11 @@ export function createAuthSession(deps: AuthDependencies) {
       if (deps.lock === undefined) return { error: unsupportedLocksMessage };
       const epoch = ++generation;
       return locked(async () => {
-        if (epoch !== generation) return { error: 'Sign in was cancelled. Please try again.' };
+        if (epoch !== generation) return { error: '登录已取消，请重试。' };
         const previousCredential = await commit(() => readRefresh(deps.storage)?.refreshToken);
-        if (epoch !== generation) return { error: 'Sign in was cancelled. Please try again.' };
+        if (epoch !== generation) return { error: '登录已取消，请重试。' };
         const response = await endpoint('login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
-        if (!response.ok) return { error: response.status === 401 ? 'Email or password is incorrect.' : response.status === 429 ? 'Too many sign-in attempts. Please wait and try again.' : 'Unable to sign in. Please try again.' };
+        if (!response.ok) return { error: response.status === 401 ? '邮箱或密码不正确。' : response.status === 429 ? '登录尝试过于频繁，请稍后重试。' : '无法登录，请重试。' };
         const pair = tokenPair(await response.json());
         const accepted = await commit(() => {
           if (epoch !== generation || readRefresh(deps.storage)?.refreshToken !== previousCredential) return false;
@@ -124,7 +124,7 @@ export function createAuthSession(deps: AuthDependencies) {
         });
         if (!accepted) {
           void revoke(pair.refreshToken);
-          return { error: 'Sign in was cancelled. Please try again.' };
+          return { error: '登录已取消，请重试。' };
         }
         return { error: null };
       });

@@ -61,11 +61,11 @@ test('runs the standalone codec in the browser without executable Markdown HTML'
 test('pastes native HTML, Markdown, selected URL and literal code, undoing and saving stable version 2 blocks', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Clipboard ${randomUUID()}`);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const ids = { paragraph: randomUUID(), code: randomUUID(), tail: randomUUID() };
   const current = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ revision: number }>();
   expect((await api.patch(`/api/v1/documents/${documentId}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content: { type: 'doc', content: [
@@ -74,7 +74,7 @@ test('pastes native HTML, Markdown, selected URL and literal code, undoing and s
     { type: 'paragraph', attrs: { blockId: ids.tail }, content: [{ type: 'text', text: '末尾' }] },
   ] } } })).ok()).toBe(true);
   await page.reload();
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const paragraph = editor.locator(`[data-blockid="${ids.paragraph}"]`);
   await expect(paragraph).toHaveText('链接文字');
   await writeNativeClipboard(page, 'https://example.test/selected');
@@ -119,7 +119,7 @@ test('pastes native HTML, Markdown, selected URL and literal code, undoing and s
   await expect(editor).toContainText('远程图');
   expect(await editor.innerHTML()).not.toMatch(/<script|onclick=|onerror=|javascript:|<img/);
   expect(remoteRequests).toBe(0);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const saved = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ content: EditorDocument; contentSchemaVersion: number }>();
   expect(saved.contentSchemaVersion).toBe(2);
   const blocks = (node: EditorBlock): EditorBlock[] => [node, ...(node.content ?? []).flatMap(blocks)];
@@ -141,11 +141,11 @@ test('pastes native HTML, Markdown, selected URL and literal code, undoing and s
 test('native internal copy preserves callout and checked tasks with fresh pasted block identities', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Internal clipboard ${randomUUID()}`);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const ids = Array.from({ length: 8 }, () => randomUUID());
   const current = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ revision: number }>();
   const content: EditorDocument = { type: 'doc', content: [
@@ -158,7 +158,7 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   ] };
   expect((await api.patch(`/api/v1/documents/${documentId}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
   await page.reload();
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const tail = editor.locator(`[data-blockid="${ids[7]}"]`);
   await expect(tail).toHaveText('Paste here');
   await prepareNativeClipboard(page);
@@ -196,7 +196,7 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   await expect(editor.locator('ul[data-type="taskList"] > li')).toHaveCount(2);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(callouts).toHaveCount(2);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const saved = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ content: EditorDocument; contentSchemaVersion: number }>();
   const collectIds = (node: EditorBlock): unknown[] => [node.attrs?.blockId, ...(node.content ?? []).flatMap(collectIds)].filter(Boolean);
   const savedIds = collectIds(saved.content);

@@ -25,13 +25,13 @@ async function createPage(page: Page, title: string, parentId: string | null) {
       && new URL(response.url()).pathname === '/api/v1/documents'
       && response.status() === 201
   ));
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: parentId === null ? '新建顶层页面' : '新建子页面', exact: true }).click();
   const response = await created;
   const document = await response.json() as { id: string; parentId: string | null };
   expect(document.parentId).toBe(parentId);
   await expect(page).toHaveURL(new RegExp(`/documents/${document.id}$`));
   const titleEditor = page.getByRole('textbox', { name: '页面标题', exact: true });
-  await expect(titleEditor).toHaveValue('Untitled');
+  await expect(titleEditor).toHaveValue('未命名页面');
   await titleEditor.fill(title);
   return document.id;
 }
@@ -60,7 +60,7 @@ async function expectBlockJump(page: Page, documentId: string, blockId: string, 
       && url.searchParams.get('block') === blockId
       && !url.searchParams.has('q')
   ));
-  const block = page.getByRole('textbox', { name: 'Document editor', exact: true })
+  const block = page.getByRole('textbox', { name: '正文编辑器', exact: true })
     .locator('[data-blockid]').filter({ hasText: text });
   await expect(block).toHaveCount(1);
   await expect(block).toHaveAttribute('data-blockid', blockId);
@@ -85,7 +85,7 @@ async function searchAndJump(
   blockText: string,
 ) {
   await page.goto('/');
-  await expect(page.getByRole('list', { name: 'Workspace pages', exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: '搜索知识库', exact: true });
   const input = dialog.getByRole('combobox', { name: '搜索页面', exact: true });
@@ -123,7 +123,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await signInThroughUi(page, testInfo);
   await expect(page).toHaveURL('/');
 
-  const tree = page.getByRole('list', { name: 'Workspace pages', exact: true });
+  const tree = page.getByRole('list', { name: '工作区页面', exact: true });
   const architectureRow = tree.getByRole('button', { name: 'Architecture', exact: true });
   const notesRow = tree.getByRole('button', { name: 'TypeScript notes', exact: true });
   // Fixed titles are the acceptance contract. Use a fresh disposable test
@@ -132,7 +132,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await expect(notesRow).toHaveCount(0);
 
   const architectureId = await createPage(page, 'Architecture', null);
-  const editor = page.getByRole('textbox', { name: 'Document editor', exact: true });
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await editor.click();
   await typePadding(editor, 100);
   await editor.pressSequentially(architectureText);
@@ -143,10 +143,10 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   const architectureSaved = savedDocument(page, architectureId, architectureEnd);
   await editor.pressSequentially(architectureEnd);
   await architectureSaved;
-  await expect(page.getByLabel('Save status', { exact: true })).toHaveText('已保存');
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
 
   const notesId = await createPage(page, 'TypeScript notes', architectureId);
-  await page.getByRole('tab', { name: 'Show properties', exact: true }).click();
+  await page.getByRole('tab', { name: '属性', exact: true }).click();
   const tagInput = page.getByRole('combobox', { name: '添加标签', exact: true });
   for (const tag of ['TypeScript', '知识库']) {
     await tagInput.fill(tag);
@@ -164,7 +164,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await typePadding(editor, 300);
   await editor.pressSequentially('知识库与 TypeScript 的来源：');
   await editor.pressSequentially('[[Architecture');
-  const linkPicker = page.getByRole('listbox', { name: 'Link to page', exact: true });
+  const linkPicker = page.getByRole('listbox', { name: '链接到页面', exact: true });
   await expect(linkPicker.getByRole('option', { name: 'Architecture', exact: true })).toBeVisible();
   await editor.press('Enter');
   await expect(linkPicker).toBeHidden();
@@ -177,7 +177,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   const notesSaved = savedDocument(page, notesId, notesEnd);
   await editor.pressSequentially(notesEnd);
   await notesSaved;
-  await expect(page.getByLabel('Save status', { exact: true })).toHaveText('已保存');
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
 
   await page.goto('/');
   await expectAuthenticatedWorkspace(page);
@@ -188,7 +188,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await notesRow.click();
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('TypeScript notes');
   await expect(editor.getByRole('link', { name: 'Architecture', exact: true })).toHaveAttribute('href', `/documents/${architectureId}`);
-  await page.getByRole('tab', { name: 'Show properties', exact: true }).click();
+  await page.getByRole('tab', { name: '属性', exact: true }).click();
   await expect(page.getByRole('button', { name: '移除标签：TypeScript', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: '移除标签：知识库', exact: true })).toBeEnabled();
 
@@ -222,8 +222,8 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
 
   await architectureRow.click();
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
-  await page.getByRole('tab', { name: 'Show backlinks', exact: true }).click();
-  await page.getByRole('list', { name: 'Backlinks', exact: true })
+  await page.getByRole('tab', { name: '反向链接', exact: true }).click();
+  await page.getByRole('list', { name: '反向链接', exact: true })
     .getByRole('button', { name: 'TypeScript notes', exact: true }).click();
   await expectBlockJump(page, notesId, sourceBlockId, sourceText);
 
@@ -234,14 +234,14 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await page.goto(`/documents/${notesId}`);
   for (const viewport of [{ width: 768, height: 768 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(viewport);
-    await page.getByRole('button', { name: 'Expand page context', exact: true }).click();
-    await page.getByRole('tab', { name: 'Show properties', exact: true }).click();
+    await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+    await page.getByRole('tab', { name: '属性', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '添加标签', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Collapse page context', exact: true }).click();
+    await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
     if (viewport.width < 720) {
-      await page.getByRole('button', { name: 'Expand pages', exact: true }).click();
+      await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
     }
-    await page.getByRole('button', { name: 'Search pages', exact: true }).click();
+    await page.getByRole('button', { name: '搜索页面', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '搜索页面', exact: true })).toBeFocused();
     await page.getByRole('button', { name: '关闭搜索', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
@@ -263,7 +263,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await savedDocument(page, documentA, titleA);
   const documentB = await createPage(page, titleB, documentA);
   await savedDocument(page, documentB, titleB);
-  const editor = page.getByRole('textbox', { name: 'Document editor', exact: true });
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const savedB = savedDocument(page, documentB, bodyB);
   await editor.click();
   await editor.pressSequentially(bodyB);

@@ -178,7 +178,7 @@ class TestVersionApi implements DocumentVersionApi {
 
 async function moveCurrentPageUp(title = 'Today') {
   const handle = await screen.findByRole('button', { name: `移动页面：${title}` });
-  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) => {
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32));
   });
@@ -315,7 +315,7 @@ async function seedDraft(drafts: DraftStore, draft: Partial<DocumentDraft> = {})
 }
 
 async function waitForEditorText(text: string) {
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveTextContent(text));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent(text));
 }
 
 function placeCursorAtEnd(editor: HTMLElement) {
@@ -351,13 +351,13 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts: new RecordingDraftRepository() });
 
     expect(await screen.findByRole('status')).toHaveTextContent('正在加载文档');
-    await userEvent.click(screen.getByRole('tab', { name: 'Show backlinks' }));
-    expect(screen.getByRole('tab', { name: 'Show backlinks' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+    expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
 
     pendingDocument.resolve(api.document);
 
     expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('Today');
-    expect(screen.getByRole('tab', { name: 'Show backlinks' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('keeps the live revision after a deduplicated checkpoint returns older immutable metadata', async () => {
@@ -372,7 +372,7 @@ describe('DocumentPage', () => {
     renderPage({ api, versionApi, drafts: new RecordingDraftRepository() });
     await waitForEditorText('Server content');
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: '创建检查点' }));
     await waitFor(() => expect(versionApi.checkpoints).toEqual([2]));
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'After checkpoint' } });
@@ -389,24 +389,24 @@ describe('DocumentPage', () => {
     versionApi.restoreWait = new Promise<void>((resolve) => { finishRestore = resolve; });
     const { queryClient } = renderPage({ api, versionApi, drafts: new RecordingDraftRepository() });
     await waitForEditorText('Server content');
-    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     await userEvent.click(await screen.findByRole('button', { name: '恢复此版本' }));
     await userEvent.click(screen.getByRole('button', { name: '确认恢复' }));
 
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
-    expect(screen.getAllByRole('textbox', { name: 'Document editor' }).at(-1)).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)).toHaveAttribute('contenteditable', 'false');
     expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
 
     await act(async () => finishRestore());
     await waitFor(() => expect(
-      screen.getAllByRole('textbox', { name: 'Document editor' })
+      screen.getAllByRole('textbox', { name: '正文编辑器' })
         .find((editor) => editor.getAttribute('contenteditable') === 'true'),
     ).toHaveTextContent('Historical heading'));
     expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Historical title');
     expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ title: 'Historical title', revision: 4, content: versionApi.content });
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show outline' }));
+    await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
     expect(screen.getByRole('button', { name: 'Historical heading' })).toBeVisible();
   });
 
@@ -419,7 +419,7 @@ describe('DocumentPage', () => {
     const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
     await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
     expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
@@ -475,7 +475,7 @@ describe('DocumentPage', () => {
 
     await waitFor(() => expect(api.document.title).toBe('Saved after replay'));
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeUndefined());
-    await waitFor(() => expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存'));
+    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
   });
 
   it('continues editing the current page after its real tree move without a false revision conflict', async () => {
@@ -569,7 +569,7 @@ describe('DocumentPage', () => {
     expect(tagsApi.listDocumentTags).not.toHaveBeenCalled();
     expect(tagsApi.listWorkspaceTags).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    await userEvent.click(screen.getByRole('tab', { name: '属性' }));
 
     expect(await screen.findByText('TypeScript')).toBeVisible();
     expect(tagsApi.listDocumentTags).toHaveBeenCalledWith('doc-1');
@@ -590,12 +590,12 @@ describe('DocumentPage', () => {
     } satisfies DocumentTagsApi;
     renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
     await waitForEditorText('Server content');
-    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     const tagInput = await screen.findByRole('combobox', { name: '添加标签' });
 
     await userEvent.type(tagInput, 'Pending{Enter}');
     expect(await screen.findByText('Pending')).toBeVisible();
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' while tags save');
@@ -604,8 +604,8 @@ describe('DocumentPage', () => {
     await waitFor(() => expect(api.updates).toHaveLength(1));
     expect(tagsApi.replaceDocumentTags).toHaveBeenCalledWith('doc-1', ['Pending']);
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show outline' }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
+    await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(await screen.findByText('Pending')).toBeVisible();
     const reopenedInput = screen.getByRole('combobox', { name: '添加标签' });
     expect(reopenedInput).toHaveAttribute('aria-busy', 'true');
@@ -633,14 +633,14 @@ describe('DocumentPage', () => {
     } satisfies DocumentTagsApi;
     renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
     await waitForEditorText('Server content');
-    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    await userEvent.click(screen.getByRole('tab', { name: '属性' }));
 
     const input = await screen.findByRole('combobox', { name: '添加标签' });
     await userEvent.type(input, 'Optimistic{Enter}');
     expect(await screen.findByText('Optimistic')).toBeVisible();
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show outline' }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Show properties' }));
+    await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
+    await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(await screen.findByText('Optimistic')).toBeVisible();
 
     await act(async () => failTagSave(new Error('network unavailable')));
@@ -663,7 +663,7 @@ describe('DocumentPage', () => {
     });
     renderPage({ api, drafts: new RecordingDraftRepository() });
     await waitForEditorText('Server content');
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await user.click(editor);
     placeCursorAtEnd(editor);
 
@@ -740,7 +740,7 @@ describe('DocumentPage', () => {
     await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), 'Changed title');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show backlinks' }));
+    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Architecture notes' }));
 
     await waitFor(() => expect(events).toEqual([
@@ -838,7 +838,7 @@ describe('DocumentPage', () => {
 
     await waitForEditorText('Server content');
     expect(await screen.findByText('目标块已不存在')).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveAttribute(
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute(
       'contenteditable',
       'true',
     );
@@ -919,7 +919,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Changed before create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create new page' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建顶层页面' }));
 
     expect(events).toEqual(['flush-start']);
     finishFlush();
@@ -940,7 +940,7 @@ describe('DocumentPage', () => {
       drafts,
       saveDelayMs: 60_000,
       onCreatePage: async () => {
-        events.push(`create:${screen.getByLabelText('Save status').textContent}`);
+        events.push(`create:${screen.getByLabelText('保存状态').textContent}`);
         await Promise.resolve();
         events.push('navigate');
       },
@@ -951,7 +951,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Draft survives create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create new page' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建顶层页面' }));
 
     await waitFor(() => expect(events).toEqual(['flush-failed', 'create:离线', 'navigate']));
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
@@ -964,7 +964,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts });
 
     expect(await screen.findByRole('dialog', { name: '发现本地草稿' })).toBeVisible();
-    expect(screen.queryByRole('textbox', { name: 'Document editor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
 
@@ -979,12 +979,12 @@ describe('DocumentPage', () => {
 
     expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '恢复草稿' })).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
 
     await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
 
     expect(screen.queryByRole('dialog', { name: '草稿版本冲突' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Save status')).toHaveTextContent('冲突');
+    expect(screen.getByLabelText('保存状态')).toHaveTextContent('冲突');
     expect(await drafts.get('doc-1')).toMatchObject({ baseRevision: 2, content: localContent });
 
     await userEvent.click(screen.getByRole('button', { name: '冲突' }));
@@ -1018,12 +1018,12 @@ describe('DocumentPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('草稿原始数据仍保留在本机');
     expect(screen.getByRole('button', { name: '重试读取草稿' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '继续编辑' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Document editor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
     await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), ' unsafe edit');
     expect(api.updates).toEqual([]);
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
     expect(screen.getByText('请先升级 DontsKb 并恢复较新版本的本地草稿。')).toBeVisible();
@@ -1047,13 +1047,13 @@ describe('DocumentPage', () => {
     const drafts = createDraftStore();
     const { queryClient } = renderPage({ api, drafts });
     await waitForEditorText('Server content');
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
 
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local');
 
-    await waitFor(() => expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存'));
+    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
     expect(editor).toHaveTextContent('Server content local');
     expect(api.updates.at(-1)?.baseRevision).toBe(3);
     expect(queryClient.getQueryData<DocumentSnapshot>(['document', 'doc-1'])).toMatchObject({
@@ -1069,7 +1069,7 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
     vi.useFakeTimers();
 
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     const paragraph = editor.querySelector('p');
     if (paragraph === null) {
       throw new Error('Expected an editable paragraph');
@@ -1109,7 +1109,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts, onOpenDocument: (documentId) => openedDocuments.push(documentId) });
     await waitForEditorText('Server content');
 
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
@@ -1117,7 +1117,7 @@ describe('DocumentPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
     expect(screen.queryByRole('dialog', { name: '保存冲突' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Save status')).toHaveTextContent('冲突');
+    expect(screen.getByLabelText('保存状态')).toHaveTextContent('冲突');
     expect(await drafts.get('doc-1')).toMatchObject({ baseRevision: 3 });
 
     await userEvent.click(screen.getByRole('button', { name: '冲突' }));
@@ -1136,7 +1136,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts });
     await waitForEditorText('Server content');
 
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
@@ -1149,7 +1149,7 @@ describe('DocumentPage', () => {
     await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
 
     await waitForEditorText('Remote winner');
-    expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存');
+    expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存');
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
 
@@ -1160,7 +1160,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts });
     await waitForEditorText('Server content');
 
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
@@ -1171,7 +1171,7 @@ describe('DocumentPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('无法加载服务器版本，请重试');
     expect(editor).toHaveTextContent('Server content local conflict');
-    expect(screen.getByLabelText('Save status')).toHaveTextContent('冲突');
+    expect(screen.getByLabelText('保存状态')).toHaveTextContent('冲突');
     expect(await drafts.get('doc-1')).toBeDefined();
 
     api.getError = undefined;
@@ -1191,7 +1191,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts });
     await waitForEditorText('Server content');
 
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await userEvent.click(editor);
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' unsafe');
@@ -1204,7 +1204,7 @@ describe('DocumentPage', () => {
 
     drafts.failPut = false;
     await userEvent.click(screen.getByRole('button', { name: '重试保存草稿' }));
-    await waitFor(() => expect(screen.getByLabelText('Save status')).toHaveTextContent('已保存'));
+    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
     expect(api.updates).toHaveLength(1);
     expect(await drafts.get('doc-1')).toBeUndefined();
     const savedBeforeUnload = new Event('beforeunload', { cancelable: true });

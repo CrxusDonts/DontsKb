@@ -35,6 +35,7 @@ interface DocumentWorkspaceProps {
   onOpenDocument?: (documentId: string, blockId?: string) => void;
   onCreatePage?: (parentId: string | null) => void;
   createPageBusy?: boolean;
+  createPageError?: string | null | undefined;
   targetBlockId?: string | undefined;
   blockNavigationToken?: string | undefined;
   searchQuery?: string | undefined;
@@ -53,6 +54,7 @@ export function DocumentWorkspace({
   onOpenDocument,
   onCreatePage,
   createPageBusy,
+  createPageError,
   targetBlockId,
   blockNavigationToken,
   searchQuery,
@@ -71,6 +73,7 @@ export function DocumentWorkspace({
       onOpenDocument={onOpenDocument}
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
+      createPageError={createPageError}
       targetBlockId={targetBlockId}
       blockNavigationToken={blockNavigationToken}
       searchQuery={searchQuery}
@@ -209,7 +212,7 @@ export async function createPage({
   navigate: (documentId: string) => Promise<void>;
 }) {
   const document = await api.createDocument({
-    title: 'Untitled',
+    title: '未命名页面',
     content: createEmptyDocument(crypto.randomUUID()),
     parentId,
   });
@@ -240,7 +243,7 @@ function useCreatePage(providedApi?: DocumentApi) {
         },
       });
     } catch {
-      setError('Unable to create a new page.');
+      setError('创建页面失败，请重试。');
     } finally {
       setCreating(false);
     }
@@ -266,7 +269,7 @@ function WorkspaceRoute() {
   const navigate = useNavigate();
   return (
     <WorkspaceShell
-      documentTitle="Workspace"
+      documentTitle="工作区"
       api={api}
       searchQuery={q}
       onSearchQueryChange={(query) => {
@@ -286,6 +289,7 @@ function WorkspaceRoute() {
       })}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
+      createPageError={error}
       editor={error === null
         ? <p className="document-loading">选择左侧的新建按钮开始写作。</p>
         : <p role="alert">{error}</p>}
@@ -311,7 +315,7 @@ function DocumentRoute() {
   const { block, q } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
   const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
-  const { api, creating, createPage } = useCreatePage(documentApi);
+  const { api, creating, createPage, error } = useCreatePage(documentApi);
   const navigate = useNavigate();
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
   const departureCheckpointRef = useRef<(() => Promise<void>) | undefined>(undefined);
@@ -363,6 +367,7 @@ function DocumentRoute() {
       }}
       onCreatePage={(parentId) => void createPage(parentId)}
       createPageBusy={creating}
+      createPageError={error}
       assetApi={assetApi}
       onPendingUploadsChange={setHasPendingUploads}
       versionApi={versionApi}

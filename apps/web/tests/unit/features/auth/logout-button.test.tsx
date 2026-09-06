@@ -44,6 +44,6 @@ describe('logout lifecycle', () => {
     expect(queryClient.getQueryData(['private'])).toBeUndefined();
     expect(data.get('draft')).toBe('unsaved text');
     await act(async () => { session.handleStorageChange(); });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '登录' })).toBeInTheDocument());
   });
 });

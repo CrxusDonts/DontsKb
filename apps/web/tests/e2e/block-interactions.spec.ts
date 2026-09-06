@@ -8,7 +8,7 @@ import { createCredentialSafeApiClient } from './support/credential-safe-api-cli
 
 async function clickText(page: Page, block: Locator, text: string) {
   await block.click({ position: { x: 25, y: 10 } });
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   // A native pointer-up and its selectionchange arrive separately. Wait for
   // Tiptap to consume that event; never set selection or expose a test global.
   await expect.poll(() => editor.evaluate(el => (
@@ -20,7 +20,7 @@ async function hoverHandle(page: Page, block: Locator) {
   const box = await block.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.move(box!.x + 30, box!.y + Math.min(box!.height / 2, 16));
-  const grip = page.getByRole('button', { name: 'Block actions', exact: true });
+  const grip = page.getByRole('button', { name: '块操作', exact: true });
   await expect(grip).toBeVisible();
   return grip;
 }
@@ -37,9 +37,9 @@ async function dragBlock(page: Page, from: Locator, to: Locator, side: 'before' 
   const y = side === 'before' ? target!.y + 3 : target!.y + target!.height - 3;
   await page.mouse.move(x, y, { steps: 16 });
   await page.mouse.move(x + 1, y, { steps: 2 });
-  await expect(page.getByRole('status', { name: 'Block drop destination' })).toBeVisible();
+  await expect(page.getByRole('status', { name: '块放置位置' })).toBeVisible();
   if (screenshot) {
-    await expect(page.getByRole('status', { name: 'Block drop destination' })).toHaveText('无序列表内');
+    await expect(page.getByRole('status', { name: '块放置位置' })).toHaveText('无序列表内');
     await page.screenshot({ path: screenshot });
   }
   await page.mouse.up();
@@ -49,11 +49,11 @@ test('moves nested items and contiguous blocks through pointer and keyboard, wit
   const { accessToken } = await signInThroughUi(page, testInfo);
   if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Block interactions ${randomUUID().slice(0, 8)}`);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const id = Object.fromEntries(['a', 'b', 'c', 'left', 'right', 'one', 'two', 'three', 'four', 'oneP', 'twoP', 'threeP', 'fourP', 'callout', 'calloutP', 'end'].map(key => [key, randomUUID()]));
   const p = (key: string, text: string) => ({ type: 'paragraph', attrs: { blockId: id[key]! }, content: [{ type: 'text', text }] });
   const item = (key: string, text: string) => ({ type: 'listItem', attrs: { blockId: id[key]! }, content: [p(`${key}P`, text)] });
@@ -67,7 +67,7 @@ test('moves nested items and contiguous blocks through pointer and keyboard, wit
   const current = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ revision: number }>();
   expect((await api.patch(`/api/v1/documents/${documentId}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
   await page.reload();
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const block = (key: string) => editor.locator(`[data-blockid="${id[key]}"]`);
   await expect(block('a')).toBeVisible();
 
@@ -107,11 +107,11 @@ test('moves nested items and contiguous blocks through pointer and keyboard, wit
 
   const grip = await hoverHandle(page, block('b'));
   await grip.click();
-  await expect(page.getByRole('menuitem', { name: 'Insert block before' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: '在上方插入块' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Insert block after' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: '在下方插入块' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Copy block link' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: '复制块链接' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status').filter({ hasText: '块链接已复制' })).toBeVisible();
   // Read clipboard through a genuine browser paste, supported in both engines.
@@ -124,7 +124,7 @@ test('moves nested items and contiguous blocks through pointer and keyboard, wit
   await expect(clipboard).toHaveValue(link);
   await clipboard.evaluate(element => element.remove());
 
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const saved = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ content: EditorDocument; contentSchemaVersion: number }>();
   expect(saved.contentSchemaVersion).toBe(2);
   expect(saved.content.content?.map(node => node.attrs?.blockId)).toEqual([id.a, id.b, id.c, id.left, id.right, id.callout, id.end]);

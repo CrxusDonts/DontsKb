@@ -65,7 +65,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
     <BubbleMenu
       editor={editor}
       className="selection-toolbar"
-      aria-label="Text formatting"
+      aria-label="文字格式"
       updateDelay={0}
       resizeDelay={0}
       shouldShow={({ editor: currentEditor, element, from, state, to, view }) => (
@@ -78,35 +78,35 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       options={{ placement: 'top', offset: 8 }}
     >
       <ToolbarButton
-        label="Bold"
+        label="加粗"
         active={active.bold}
         onSelect={() => runFormatCommand(() => editor.chain().focus().toggleBold().run())}
       >
         <TextB aria-hidden size={17} weight="bold" />
       </ToolbarButton>
       <ToolbarButton
-        label="Italic"
+        label="斜体"
         active={active.italic}
         onSelect={() => runFormatCommand(() => editor.chain().focus().toggleItalic().run())}
       >
         <TextItalic aria-hidden size={17} />
       </ToolbarButton>
       <ToolbarButton
-        label="Strike"
+        label="删除线"
         active={active.strike}
         onSelect={() => runFormatCommand(() => editor.chain().focus().toggleStrike().run())}
       >
         <TextStrikethrough aria-hidden size={17} />
       </ToolbarButton>
       <ToolbarButton
-        label="Inline code"
+        label="行内代码"
         active={active.code}
         onSelect={() => runFormatCommand(() => editor.chain().focus().toggleCode().run())}
       >
         <Code aria-hidden size={17} />
       </ToolbarButton>
       <ToolbarButton
-        label="Highlight"
+        label="高亮"
         active={active.highlight}
         onSelect={() => runFormatCommand(() => editor.chain().focus().toggleHighlight().run())}
       >

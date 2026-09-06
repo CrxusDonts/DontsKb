@@ -19,14 +19,14 @@ test('creates, edits and reloads a 500-block Chinese document larger than 100 Ki
   expect(response.status()).toBe(201);
   const document = await response.json() as { id: string };
   await page.goto(`/documents/${document.id}`);
-  const editor = page.getByRole('textbox', { name: 'Document editor', exact: true });
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(editor.locator('p')).toHaveCount(500);
   const first = editor.locator('p').first();
   await first.click();
   await page.keyboard.press('Home');
   await page.keyboard.type('long-document-save-check ');
   await expect(first).toContainText('long-document-save-check');
-  await expect(page.getByLabel('Save status', { exact: true })).toHaveText('已保存');
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
   await page.reload();
   await expect(editor.locator('p')).toHaveCount(500);
   await expect(editor.locator('p').first()).toContainText('long-document-save-check');

@@ -62,8 +62,8 @@ describe('persistent authentication', () => {
     f.fail();
     await expect(createAuthSession(f.dependencies).hasSession()).rejects.toThrow();
     expect(f.storage.getItem(key)).toBe(saved);
-    await expect(createAuthSession({ ...f.dependencies, lock: undefined }).hasSession()).rejects.toThrow(/Web Locks/);
-    expect((await createAuthSession({ ...f.dependencies, lock: undefined }).signIn('owner@example.test', 'password')).error).toMatch(/Web Locks/);
+    await expect(createAuthSession({ ...f.dependencies, lock: undefined }).hasSession()).rejects.toThrow(/无法安全协调登录状态/);
+    expect((await createAuthSession({ ...f.dependencies, lock: undefined }).signIn('owner@example.test', 'password')).error).toMatch(/无法安全协调登录状态/);
   });
   it('does not resurrect from refresh response arriving after logout', async () => {
     const f = fixture();

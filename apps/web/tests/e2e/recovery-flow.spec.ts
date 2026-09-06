@@ -19,11 +19,11 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   const url = `/documents/${document.id}`;
   const endpoint = `/api/v1/documents/${document.id}`;
   await page.goto(url);
-  await expect(page.getByRole('textbox', { name: 'Document editor', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
 
   await context.setOffline(true);
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill('离线保留的标题');
-  await expect(page.getByLabel('Save status', { exact: true })).toHaveText('离线');
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('离线');
   await page.close();
   await context.setOffline(false);
 
@@ -31,7 +31,7 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   await recovered.goto(url);
   await expect(recovered.getByRole('dialog', { name: '发现本地草稿', exact: true })).toBeVisible();
   await recovered.getByRole('button', { name: '恢复草稿', exact: true }).click();
-  await expect(recovered.getByLabel('Save status', { exact: true })).toHaveText('已保存');
+  await expect(recovered.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
   await expect(recovered.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('离线保留的标题');
   expect((await (await api.get(endpoint)).json<{ title: string }>()).title).toBe('离线保留的标题');
 
@@ -39,7 +39,7 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   await second.goto(url);
   await expect(second.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('离线保留的标题');
   await recovered.getByRole('textbox', { name: '页面标题', exact: true }).fill('标签页一已确认版本');
-  await expect(recovered.getByLabel('Save status', { exact: true })).toHaveText('已保存');
+  await expect(recovered.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
 
   await second.getByRole('textbox', { name: '页面标题', exact: true }).fill('标签页二保留的冲突版本');
   await expect(second.getByRole('dialog', { name: '保存冲突', exact: true })).toBeVisible();

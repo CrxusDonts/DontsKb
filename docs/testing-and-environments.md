@@ -67,6 +67,15 @@ corepack pnpm test:tooling
 
 ## 数据库和浏览器隔离
 
+编辑器布局专项使用真实 Web 组件和内存正文，不登录、不连接数据库。先启动 Vite 开发服务，再运行下列命令；将 `E2E_BROWSER` 换为 `webkit` 可验证另一引擎。此夹具仅由开发服务器提供，常规完整栈 E2E 默认跳过该文件。
+
+```bash
+E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=chromium \
+  corepack pnpm --filter @dontskb/web exec playwright test editor-controls-layout.spec.ts
+```
+
+该专项覆盖桌面、窄屏和横屏的块操作区域、菜单边界与滚动、键盘焦点、复制/撤销及侧栏关闭，不替代真实保存、附件上传或物理触屏/输入法验收。
+
 先创建专用测试库，再迁移。迁移命令不会创建或删除数据库；集成套件中的初始结构回归会创建、迁移并删除它自己随机命名的数据库，因此测试角色还需要 CREATEDB 权限：
 
 ```bash

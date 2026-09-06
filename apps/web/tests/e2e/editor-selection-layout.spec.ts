@@ -16,18 +16,18 @@ for (const kind of ['callout', 'codeBlock'] as const) {
     test(`${kind} toolbar lets all selection collapse by ${action}, then input paste undo and save`, async ({ page }, testInfo) => {
       const { accessToken } = await signInThroughUi(page, testInfo);
       const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-      await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+      await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
       await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
       const id = new URL(page.url()).pathname.split('/').at(-1)!;
       await page.getByRole('textbox', { name: '页面标题' }).fill(`Selection ${randomUUID()}`);
-      await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+      await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
       const tail = paragraph('Destination');
       const block = kind === 'callout' ? callout() : { type: 'codeBlock', attrs: { blockId: randomUUID(), language: 'java' }, content: [{ type: 'text', text: 'class Note {}' }] };
       const content: EditorDocument = { type: 'doc', content: [block, tail] };
       const current = await (await api.get(`/api/v1/documents/${id}`)).json<{ revision: number }>();
       expect((await api.patch(`/api/v1/documents/${id}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
       await page.reload();
-      const editor = page.getByRole('textbox', { name: 'Document editor' });
+      const editor = page.getByRole('textbox', { name: '正文编辑器' });
       const destination = editor.locator(`[data-blockid="${tail.attrs!.blockId}"]`);
       await expect(destination).toHaveText('Destination');
       await writeNativeClipboard(page, ' pasted');
@@ -48,7 +48,7 @@ for (const kind of ['callout', 'codeBlock'] as const) {
       await expect(destination).toHaveText('Destination');
       await page.keyboard.press('ControlOrMeta+Shift+z');
       await expect(destination).toHaveText('Destination pasted');
-      await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+      await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
       const saved = await (await api.get(`/api/v1/documents/${id}`)).json<{ content: EditorDocument }>();
       expect(saved.content.content?.[0]).toEqual(block);
       expect(saved.content.content?.[1]?.attrs?.blockId).toBe(tail.attrs!.blockId);
@@ -63,16 +63,16 @@ for (const kind of ['callout', 'codeBlock'] as const) {
 test('task item aligns its first line and preserves nested ordinary list and callout layout', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Task layout ${randomUUID()}`);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const current = await (await api.get(`/api/v1/documents/${id}`)).json<{ revision: number }>();
   const content: EditorDocument = { type: 'doc', content: [{ type: 'taskList', attrs: { blockId: randomUUID() }, content: [{ type: 'taskItem', attrs: { blockId: randomUUID(), checked: true }, content: [paragraph('Task first line'), { type: 'bulletList', attrs: { blockId: randomUUID() }, content: [{ type: 'listItem', attrs: { blockId: randomUUID() }, content: [paragraph('Nested ordinary list')] }] }, callout(), paragraph('Task last line')] }] }, paragraph('End') ] };
   expect((await api.patch(`/api/v1/documents/${id}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
   await page.reload();
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const item = editor.locator('ul[data-type="taskList"] > li');
   await expect(item).toContainText('Task first line');
   const layout = await item.evaluate(el => {

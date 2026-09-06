@@ -241,7 +241,7 @@ function mutableNavigationApi() {
 }
 
 async function startPendingImage() {
-  await screen.findByRole('textbox', { name: 'Document editor' });
+  await screen.findByRole('textbox', { name: '正文编辑器' });
   const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
   expect(picker).not.toBeNull();
   await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
@@ -275,12 +275,12 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
   await startPendingImage();
   await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
-  expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBeVisible();
   expect(uploads.signals[0]?.aborted).toBe(false);
   expect(await session.hasSession()).toBe(true);
   confirm.mockReturnValue(true);
   await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
-  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
   expect(await session.hasSession()).toBe(false);
   expect(uploads.signals[0]?.aborted).toBe(true);
   expect(queryClient.getQueryData(['document', 'history-a'])).toBeUndefined();
@@ -490,18 +490,18 @@ it('mounts the interactive document editor in the workspace writing slot', async
   );
 
   expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API');
-  const editor = await screen.findByRole('textbox', { name: 'Document editor' });
+  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   await user.click(editor);
   await user.keyboard('/');
 
-  expect(screen.getByRole('listbox', { name: 'Insert block' })).toBeVisible();
+  expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
 });
 
 it('creates below the requested parent, invalidates the tree, and then navigates', async () => {
   const document = {
     id: 'created-page',
     workspaceId: 'workspace-1',
-    title: 'Untitled',
+    title: '未命名页面',
     content: createEmptyDocument('created-block'),
     contentSchemaVersion: 2 as const,
     revision: 1,
@@ -523,7 +523,7 @@ it('creates below the requested parent, invalidates the tree, and then navigates
   });
 
   expect(createDocument).toHaveBeenCalledWith({
-    title: 'Untitled',
+    title: '未命名页面',
     content: expect.objectContaining({ type: 'doc' }),
     parentId: 'parent-page',
   });
@@ -828,14 +828,14 @@ it.each(['search result', 'backlink'] as const)('recenters and flashes the same 
   const appRouter = createAppRouter({ history, sessionAuth: { hasSession: async () => true } });
   const scrollTo = vi.spyOn(window, 'scrollTo');
   render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
-  const editor = await screen.findByRole('textbox', { name: 'Document editor' });
+  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   const target = editor.querySelector<HTMLElement>(`[data-blockid="${targetBlockId}"]`)!;
   const scrollTarget = vi.spyOn(target, 'scrollIntoView');
   scrollTarget.mockClear();
 
   const openTarget = async () => {
     if (entryPoint === 'search result') {
-      await user.click(screen.getByRole('button', { name: 'Search pages' }));
+      await user.click(screen.getByRole('button', { name: '搜索页面' }));
       const search = await screen.findByRole('combobox', { name: '搜索页面' });
       const queryReplaced = waitForQueryNavigation(appRouter);
       await act(async () => {
@@ -843,13 +843,13 @@ it.each(['search result', 'backlink'] as const)('recenters and flashes the same 
       });
       await queryReplaced;
       const result = await screen.findByRole('option', { name: /Architecture notes/ });
-      expect(screen.getByRole('textbox', { name: 'Document editor' })).toBe(editor);
+      expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
       expect(editor.querySelector(`[data-blockid="${targetBlockId}"]`)).toBe(target);
       expect(target).not.toHaveClass('block-target-flash');
       scrollTo.mockClear();
       await act(async () => { fireEvent.click(result); });
     } else {
-      await user.click(screen.getByRole('tab', { name: 'Show backlinks' }));
+      await user.click(screen.getByRole('tab', { name: '反向链接' }));
       scrollTo.mockClear();
       const backlink = await screen.findByRole('button', { name: 'Architecture backlink' });
       await act(async () => { fireEvent.click(backlink); });
@@ -867,6 +867,6 @@ it.each(['search result', 'backlink'] as const)('recenters and flashes the same 
   await waitFor(() => expect(scrollTarget).toHaveBeenCalledTimes(2));
   expect(scrollTarget).toHaveBeenLastCalledWith({ block: 'center' });
   expect(target).toHaveClass('block-target-flash');
-  expect(screen.getByRole('textbox', { name: 'Document editor' })).toBe(editor);
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
   expect(scrollTo).not.toHaveBeenCalled();
 });

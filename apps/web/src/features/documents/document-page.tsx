@@ -43,6 +43,7 @@ interface DocumentPageProps {
   onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
+  createPageError?: string | null | undefined;
   targetBlockId?: string | undefined;
   blockNavigationToken?: string | undefined;
   searchQuery?: string | undefined;
@@ -65,6 +66,7 @@ interface LoadedDocumentPageProps {
   onOpenDocument?: ((documentId: string, blockId?: string) => void) | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy: boolean;
+  createPageError?: string | null | undefined;
   targetBlockId?: string | undefined;
   blockNavigationToken?: string | undefined;
   searchQuery?: string | undefined;
@@ -111,6 +113,7 @@ function LoadedDocumentPage({
   onOpenDocument,
   onCreatePage,
   createPageBusy,
+  createPageError,
   targetBlockId,
   blockNavigationToken,
   searchQuery,
@@ -463,6 +466,7 @@ function LoadedDocumentPage({
         onSaveStatusClick={hasConflict ? () => setConflictDismissed(false) : undefined}
         onCreatePage={createPage}
         createPageBusy={createPageBusy}
+        createPageError={createPageError}
         onDocumentTitleChange={rename}
         backlinks={backlinks}
         tagsApi={tagsApi}
@@ -517,6 +521,7 @@ function DocumentPageEntry({
   onOpenDocument,
   onCreatePage,
   createPageBusy = false,
+  createPageError,
   targetBlockId,
   blockNavigationToken,
   searchQuery,
@@ -587,6 +592,7 @@ function DocumentPageEntry({
       onOpenDocument={onOpenDocument}
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
+      createPageError={createPageError}
       targetBlockId={targetBlockId}
       blockNavigationToken={blockNavigationToken}
       searchQuery={searchQuery}

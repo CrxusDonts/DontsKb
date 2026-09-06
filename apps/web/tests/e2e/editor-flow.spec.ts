@@ -25,13 +25,13 @@ test('writes and restores a document through the real stack', async ({ page }, t
 
   await signInThroughUi(page, testInfo);
 
-  await page.getByRole('button', { name: 'Create new page' }).click();
+  await page.getByRole('button', { name: '新建顶层页面' }).click();
   await page.getByRole('textbox', { name: '页面标题' }).fill('DontsKb 第一篇笔记');
 
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await editor.click();
   await editor.pressSequentially('/code');
-  await expect(page.getByRole('option', { name: /Code block/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /代码块/ })).toBeVisible();
   await editor.press('Enter');
 
   const saveResponse = page.waitForResponse(async (response) => {
@@ -46,10 +46,10 @@ test('writes and restores a document through the real stack', async ({ page }, t
   const code = editor.locator('pre > code');
   await expect(code).toHaveText('const ready = true;');
 
-  const saveStatus = page.getByLabel('Save status');
+  const saveStatus = page.getByLabel('保存状态');
   await expect(saveStatus).toHaveText(/已保存/);
-  const pagesReveal = page.getByRole('button', { name: 'Expand pages' });
-  const contextReveal = page.getByRole('button', { name: 'Expand page context' });
+  const pagesReveal = page.getByRole('button', { name: '展开页面列表' });
+  const contextReveal = page.getByRole('button', { name: '展开页面详情' });
   for (const viewport of responsiveViewports) {
     await page.setViewportSize(viewport);
     await expect(contextReveal).toBeVisible();
@@ -64,19 +64,19 @@ test('writes and restores a document through the real stack', async ({ page }, t
 
   await page.reload();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
-  await expect(page.getByRole('textbox', { name: 'Document editor' }).locator('pre > code'))
+  await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code'))
     .toHaveText('const ready = true;');
 
   await page.goto('/');
   await expectAuthenticatedWorkspace(page);
   await page.reload();
-  await page.getByRole('list', { name: 'Workspace pages', exact: true })
+  await page.getByRole('list', { name: '工作区页面', exact: true })
     .getByRole('button', { name: 'DontsKb 第一篇笔记', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
-  await expect(page.getByRole('textbox', { name: 'Document editor' }).locator('pre > code'))
+  await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code'))
     .toHaveText('const ready = true;');
 
-  await page.getByRole('button', { name: 'Collapse pages' }).click();
-  await expect(page.getByRole('navigation', { name: 'Pages' })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Expand pages' })).toBeVisible();
+  await page.getByRole('button', { name: '收起页面列表' }).click();
+  await expect(page.getByRole('navigation', { name: '页面列表' })).toBeHidden();
+  await expect(page.getByRole('button', { name: '展开页面列表' })).toBeVisible();
 });

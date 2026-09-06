@@ -1,6 +1,6 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { CaretLeft, CaretRight, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
@@ -27,6 +27,7 @@ interface WorkspaceShellProps {
   tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
+  createPageError?: string | null | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
@@ -79,7 +80,7 @@ const saveStatusDetails = {
 
 export function WorkspaceShell({
   editor,
-  documentTitle = 'Today',
+  documentTitle = '未命名页面',
   saveStatus = 'saved',
   onSaveStatusClick,
   api,
@@ -91,6 +92,7 @@ export function WorkspaceShell({
   tagsApi,
   onCreatePage,
   createPageBusy = false,
+  createPageError,
   onDocumentTitleChange,
   searchQuery,
   onSearchQueryChange,
@@ -110,6 +112,43 @@ export function WorkspaceShell({
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
   const isNarrowViewport = useMediaQuery(narrowViewportQuery);
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const restorePanelFocus = useRef<MobilePanel>(null);
+  const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
+
+  useLayoutEffect(() => {
+    if (overlayPanel) {
+      shellRef.current?.querySelector<HTMLButtonElement>(
+        overlayPanel === 'pages' ? '.page-tree .panel-heading button' : '.context-panel .panel-heading button',
+      )?.focus({ preventScroll: true });
+    } else if (restorePanelFocus.current) {
+      shellRef.current?.querySelector<HTMLButtonElement>(
+        restorePanelFocus.current === 'pages' ? '.pages-reveal' : '.context-reveal',
+      )?.focus({ preventScroll: true });
+      restorePanelFocus.current = null;
+    }
+  }, [overlayPanel]);
+
+  useEffect(() => {
+    if (!overlayPanel) return;
+    const dismiss = () => { setMobilePanel(null); setMediumContextOpen(false); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented
+        || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
+      event.preventDefault();
+      restorePanelFocus.current = overlayPanel;
+      dismiss();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && shellRef.current?.querySelector('.workspace-main')?.contains(event.target)) dismiss();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [overlayPanel]);
 
   useEffect(() => {
     globalThis.localStorage?.setItem(pageTreePreferenceKey, String(pagesCollapsed));
@@ -166,6 +205,7 @@ export function WorkspaceShell({
 
   const collapsePages = () => {
     if (isNarrowViewport) {
+      restorePanelFocus.current = 'pages';
       setMobilePanel(null);
       return;
     }
@@ -184,10 +224,12 @@ export function WorkspaceShell({
 
   const collapseContext = () => {
     if (isNarrowViewport) {
+      restorePanelFocus.current = 'context';
       setMobilePanel(null);
       return;
     }
     if (isMediumViewport) {
+      restorePanelFocus.current = 'context';
       setMediumContextOpen(false);
       return;
     }
@@ -208,8 +250,15 @@ export function WorkspaceShell({
     setContextCollapsed(false);
   };
 
+  const openFromPanel = onOpenDocument === undefined ? undefined : async (documentId: string, blockId?: string) => {
+    await onOpenDocument(documentId, blockId);
+    setMobilePanel(null);
+    setMediumContextOpen(false);
+  };
+
   return (
     <div
+      ref={shellRef}
       className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}`}
     >
       {pagesOpen ? (
@@ -222,25 +271,26 @@ export function WorkspaceShell({
           api={api}
           workspaceId={workspaceId}
           currentDocumentId={currentDocumentId}
-          onOpenDocument={onOpenDocument}
+          onOpenDocument={openFromPanel}
           onMoveDocument={onMoveDocument}
           onCreatePage={onCreatePage}
           createPageBusy={createPageBusy}
+          createPageError={createPageError}
         />
       ) : (
-        <button className="panel-reveal pages-reveal" type="button" aria-label="Expand pages" onClick={expandPages}>
+        <button className="panel-reveal pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
         </button>
       )}
 
       <main className="workspace-main">
         <header className="workspace-topbar">
-          <div className="breadcrumbs" aria-label="Document location">
-            <span>Workspace</span>
+          <div className="breadcrumbs" aria-label="当前位置">
+            <span>工作区</span>
             <span aria-hidden="true">/</span>
             <span>{documentTitle}</span>
           </div>
-          <div className={`save-status save-status-${saveStatus}`} aria-label="Save status" aria-live="polite">
+          <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite">
             {onSaveStatusClick === undefined ? (
               <>
                 <SaveIcon aria-hidden="true" size={15} weight="bold" />
@@ -257,7 +307,6 @@ export function WorkspaceShell({
         </header>
 
         <article className="writing-canvas">
-          <div className="document-kicker">Private knowledge base</div>
           {onDocumentTitleChange === undefined ? (
             <h1>{documentTitle}</h1>
           ) : (
@@ -275,7 +324,6 @@ export function WorkspaceShell({
               )}
             />
           )}
-          <p className="document-meta">A quiet place to collect what matters.</p>
           <div className="editor-slot">{editor}</div>
         </article>
       </main>
@@ -286,14 +334,14 @@ export function WorkspaceShell({
           documentId={currentDocumentId}
           backlinks={backlinks}
           tagsApi={tagsApi}
-          onOpenDocument={onOpenDocument}
+          onOpenDocument={openFromPanel}
           content={documentContent}
           history={history}
           activeTab={activeContextTab}
           onActiveTabChange={onActiveContextTabChange}
         />
       ) : (
-        <button className="panel-reveal context-reveal" type="button" aria-label="Expand page context" onClick={expandContext}>
+        <button className="panel-reveal context-reveal" type="button" aria-label="展开页面详情" onClick={expandContext}>
           <CaretLeft aria-hidden="true" size={18} weight="bold" />
         </button>
       )}

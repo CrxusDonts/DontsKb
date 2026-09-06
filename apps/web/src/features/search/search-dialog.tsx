@@ -184,7 +184,7 @@ export function SearchDialog({
       >
         <header className="search-dialog-heading">
           <div>
-            <div className="search-dialog-kicker">Workspace search</div>
+            <div className="search-dialog-kicker">工作区搜索</div>
             <h2 id={titleId}>搜索知识库</h2>
           </div>
           <button

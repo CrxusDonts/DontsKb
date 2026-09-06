@@ -19,10 +19,10 @@ test('restores from refresh-only storage and remains logged out after reopening'
   const titleText = `持久登录验证 ${runId}`;
   const bodyText = `refresh-only reopen ${runId}`;
 
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill(titleText);
-  await page.getByRole('textbox', { name: 'Document editor', exact: true }).fill(bodyText);
-  await expect(page.getByLabel('Save status', { exact: true })).toHaveText('已保存');
+  await page.getByRole('textbox', { name: '正文编辑器', exact: true }).fill(bodyText);
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
   const privatePageUrl = page.url();
   const origin = new URL(privatePageUrl).origin;
 
@@ -46,7 +46,7 @@ test('restores from refresh-only storage and remains logged out after reopening'
     const refreshResponse = await refreshed;
     expectBearerWithoutCookie(refreshResponse.request().headers());
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleText);
-    await expect(reopenedPage.getByRole('textbox', { name: 'Document editor', exact: true })).toContainText(bodyText);
+    await expect(reopenedPage.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText(bodyText);
 
     const loggedOut = reopenedPage.waitForResponse((response) => (
       new URL(response.url()).pathname === '/api/v1/auth/logout'
@@ -56,9 +56,9 @@ test('restores from refresh-only storage and remains logged out after reopening'
     await reopenedPage.getByRole('button', { name: '退出登录', exact: true }).click();
     const logoutResponse = await loggedOut;
     expectBearerWithoutCookie(logoutResponse.request().headers());
-    await expect(reopenedPage.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+    await expect(reopenedPage.getByRole('heading', { name: '欢迎回来', exact: true })).toBeVisible();
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveCount(0);
-    await expect(reopenedPage.getByRole('textbox', { name: 'Document editor', exact: true })).toHaveCount(0);
+    await expect(reopenedPage.getByRole('textbox', { name: '正文编辑器', exact: true })).toHaveCount(0);
     expectRefreshStorageValueCleared(
       await reopenedPage.evaluate(key => localStorage.getItem(key), refreshStorageKey),
     );
@@ -78,9 +78,9 @@ test('restores from refresh-only storage and remains logged out after reopening'
     try {
       const loggedOutPage = await reopenedLoggedOut.newPage();
       await loggedOutPage.goto(privatePageUrl);
-      await expect(loggedOutPage.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+      await expect(loggedOutPage.getByRole('heading', { name: '欢迎回来', exact: true })).toBeVisible();
       await expect(loggedOutPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveCount(0);
-      await expect(loggedOutPage.getByRole('textbox', { name: 'Document editor', exact: true })).toHaveCount(0);
+      await expect(loggedOutPage.getByRole('textbox', { name: '正文编辑器', exact: true })).toHaveCount(0);
       expectRefreshStorageValueCleared(
         await loggedOutPage.evaluate(key => localStorage.getItem(key), refreshStorageKey),
       );

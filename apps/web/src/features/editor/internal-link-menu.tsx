@@ -20,15 +20,15 @@ export function InternalLinkMenu({
       id="internal-link-menu"
       className="internal-link-menu"
       role="listbox"
-      aria-label="Link to page"
+      aria-label="链接到页面"
       aria-activedescendant={items[selectedIndex] === undefined
         ? undefined
         : `internal-link-item-${items[selectedIndex].documentId}`}
       style={{ left: position.left, top: position.top }}
     >
-      <div className="internal-link-menu-label">Link to page</div>
+      <div className="internal-link-menu-label">链接到页面</div>
       {items.length === 0 ? (
-        <div className="internal-link-menu-empty" role="status">No matching pages</div>
+        <div className="internal-link-menu-empty" role="status">没有找到匹配的页面</div>
       ) : items.map((item, index) => (
         <button
           className="internal-link-menu-item"

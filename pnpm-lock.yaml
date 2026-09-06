@@ -128,6 +128,9 @@ importers:
       '@dontskb/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@floating-ui/dom':
+        specifier: 1.8.0
+        version: 1.8.0
       '@phosphor-icons/react':
         specifier: 2.1.10
         version: 2.1.10(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

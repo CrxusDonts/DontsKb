@@ -640,10 +640,14 @@
 }
 
 .block-menu {
-  position: absolute;
+  position: fixed;
   z-index: 30;
-  inset: calc(100% + var(--space-1)) auto auto 1.9rem;
+  inset: 0 auto auto 0;
   inline-size: 12rem;
+  max-inline-size: calc(100vw - 1rem);
+  max-block-size: min(26rem, calc(100dvh - 1rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-2);
 }
 
@@ -661,6 +665,12 @@
   cursor: pointer;
   font-size: 0.8125rem;
   text-align: left;
+}
+
+@media (max-width: 719px) {
+  .block-add { display: none; }
+  .block-grip { inline-size: 2.75rem; block-size: 2.75rem; }
+  .block-menu button { min-block-size: 2.75rem; }
 }
 
 .block-menu button:hover,

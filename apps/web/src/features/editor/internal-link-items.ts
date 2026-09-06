@@ -29,7 +29,7 @@ function fuzzyIncludes(haystack: string, needle: string): boolean {
 export function createInternalLinkItems(items: readonly DocumentTreeItem[]): InternalLinkItem[] {
   return items.map((item) => ({
     documentId: item.id,
-    label: item.title || 'Untitled',
+    label: item.title || '未命名页面',
   }));
 }
 

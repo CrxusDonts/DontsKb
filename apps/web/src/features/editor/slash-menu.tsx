@@ -46,12 +46,12 @@ export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMen
       id="slash-menu"
       className="slash-menu"
       role="listbox"
-      aria-label="Insert block"
+      aria-label="插入块"
       aria-activedescendant={items[selectedIndex] === undefined ? undefined : `slash-item-${items[selectedIndex].id}`}
       style={{ left: position.left, top: position.top }}
     >
       {items.length === 0 ? (
-        <div className="slash-menu-empty" role="status">No matching blocks</div>
+        <div className="slash-menu-empty" role="status">没有找到匹配的内容块</div>
       ) : items.map((item, index) => {
         const Icon = icons[item.id];
         return (

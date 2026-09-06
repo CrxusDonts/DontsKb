@@ -11,6 +11,7 @@ describe('slash command filtering', () => {
   it('finds commands by Chinese keywords and English aliases', () => {
     expect(filterSlashItems('代办').map((item) => item.id)).toContain('task-list');
     expect(filterSlashItems('code').map((item) => item.id)).toEqual(['code-block']);
+    expect(filterSlashItems('bulleted list').map((item) => item.id)).toEqual(['bullet-list']);
     expect(filterSlashItems('提示块').map((item) => item.id)).toEqual(['callout']);
     expect(filterSlashItems('警告').map((item) => item.id)).toEqual(['callout']);
   });

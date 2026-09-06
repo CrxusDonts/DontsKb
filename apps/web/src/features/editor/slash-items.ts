@@ -31,17 +31,17 @@ export const slashItemCategoryLabels: Record<SlashItemCategory, string> = {
 };
 
 export const slashItems: readonly SlashItem[] = [
-  { id: 'paragraph', label: 'Text', description: 'Plain paragraph', keywords: ['paragraph', 'text', 'p', '正文', '文本'], category: 'text' },
-  { id: 'heading-1', label: 'Heading 1', description: 'Large section heading', keywords: ['heading 1', 'h1', 'title', '标题1', '一级标题'], category: 'text' },
-  { id: 'heading-2', label: 'Heading 2', description: 'Medium section heading', keywords: ['heading 2', 'h2', 'subtitle', '标题2', '二级标题'], category: 'text' },
-  { id: 'heading-3', label: 'Heading 3', description: 'Small section heading', keywords: ['heading 3', 'h3', '标题3', '三级标题'], category: 'text' },
-  { id: 'bullet-list', label: 'Bulleted list', description: 'Unordered list', keywords: ['bullet list', 'unordered list', 'ul', '项目符号', '无序列表'], category: 'list' },
-  { id: 'ordered-list', label: 'Numbered list', description: 'Ordered list', keywords: ['ordered list', 'numbered list', 'ol', '编号列表', '有序列表'], category: 'list' },
-  { id: 'task-list', label: 'Task list', description: 'Track work with checkboxes', keywords: ['task list', 'todo', 'checklist', '代办', '待办', '任务'], category: 'list' },
-  { id: 'quote', label: 'Quote', description: 'Emphasize a quotation', keywords: ['quote', 'blockquote', '引用', '引语'], category: 'advanced' },
-  { id: 'callout', label: 'Callout', description: 'Emphasize a note or warning', keywords: ['callout', 'note', 'tip', 'warning', '提示', '提示块', '备注', '警告'], category: 'advanced' },
-  { id: 'code-block', label: 'Code block', description: 'Monospace code block', keywords: ['code', 'code block', 'pre', '代码', '代码块'], category: 'advanced' },
-  { id: 'divider', label: 'Divider', description: 'Separate sections', keywords: ['divider', 'horizontal rule', 'hr', '分隔线'], category: 'advanced' },
+  { id: 'paragraph', label: '正文', description: '普通段落', keywords: ['paragraph', 'text', 'p', '正文', '文本'], category: 'text' },
+  { id: 'heading-1', label: '一级标题', description: '用于主要章节', keywords: ['heading 1', 'h1', 'title', '标题1', '一级标题'], category: 'text' },
+  { id: 'heading-2', label: '二级标题', description: '用于章节内的小节', keywords: ['heading 2', 'h2', 'subtitle', '标题2', '二级标题'], category: 'text' },
+  { id: 'heading-3', label: '三级标题', description: '用于更细的段落层级', keywords: ['heading 3', 'h3', '标题3', '三级标题'], category: 'text' },
+  { id: 'bullet-list', label: '无序列表', description: '使用项目符号排列内容', keywords: ['bullet list', 'bulleted list', 'unordered list', 'ul', '项目符号', '无序列表'], category: 'list' },
+  { id: 'ordered-list', label: '有序列表', description: '按顺序排列内容', keywords: ['ordered list', 'numbered list', 'ol', '编号列表', '有序列表'], category: 'list' },
+  { id: 'task-list', label: '待办列表', description: '用复选框记录待办事项', keywords: ['task list', 'todo', 'checklist', '代办', '待办', '任务'], category: 'list' },
+  { id: 'quote', label: '引用', description: '引用一段文字', keywords: ['quote', 'blockquote', '引用', '引语'], category: 'advanced' },
+  { id: 'callout', label: '提示块', description: '突出提示或注意事项', keywords: ['callout', 'note', 'tip', 'warning', '提示', '提示块', '备注', '警告'], category: 'advanced' },
+  { id: 'code-block', label: '代码块', description: '使用等宽字体编写代码', keywords: ['code', 'code block', 'pre', '代码', '代码块'], category: 'advanced' },
+  { id: 'divider', label: '分隔线', description: '分隔不同内容', keywords: ['divider', 'horizontal rule', 'hr', '分隔线'], category: 'advanced' },
   { id: 'image', label: '图片', description: '上传并插入图片', keywords: ['image', 'picture', 'photo', '图片', '图像', '照片'], category: 'media' },
   { id: 'attachment', label: '附件', description: '上传并插入文件', keywords: ['attachment', 'file', '附件', '文件'], category: 'media' },
 ];

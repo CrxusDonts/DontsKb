@@ -13,6 +13,28 @@ const content: EditorDocument = {
 };
 
 describe('ContextPanel outline and history', () => {
+  it('uses one tab stop, arrow/Home/End navigation, and connects the selected tab to its panel', async () => {
+    const user = userEvent.setup();
+    render(<ContextPanel onCollapse={() => undefined} />);
+    const outline = screen.getByRole('tab', { name: '大纲' });
+    await user.click(outline);
+    await user.keyboard('{ArrowRight}');
+    const backlinks = screen.getByRole('tab', { name: '反向链接' });
+    expect(backlinks).toHaveFocus();
+    expect(backlinks).toHaveAttribute('aria-selected', 'true');
+    expect(outline).toHaveAttribute('tabindex', '-1');
+    const panel = screen.getByRole('tabpanel', { name: '反向链接' });
+    expect(backlinks).toHaveAttribute('aria-controls', panel.id);
+    expect(panel).toHaveAttribute('aria-labelledby', backlinks.id);
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: '历史' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(outline).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: '历史' })).toHaveFocus();
+    await user.keyboard('{Home}{Tab}');
+    expect(screen.getByRole('tabpanel', { name: '大纲' })).toHaveFocus();
+  });
   it('navigates to a live heading by its stable block identity', async () => {
     const open = vi.fn();
     render(<ContextPanel onCollapse={() => undefined} documentId="doc-1" content={content} onOpenDocument={open} />);
@@ -32,9 +54,9 @@ describe('ContextPanel outline and history', () => {
         history={<div>Historical snapshots</div>}
       />,
     );
-    expect(screen.getByText('此页面还没有标题。')).toBeVisible();
+    expect(screen.getByText('正文中还没有标题块。')).toBeVisible();
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Show history' }));
+    await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     expect(screen.getByText('Historical snapshots')).toBeVisible();
   });
 });

@@ -292,7 +292,7 @@ export function DocumentEditor({
   content,
   onChange,
   editable = true,
-  ariaLabel = 'Document editor',
+  ariaLabel = '正文编辑器',
   onCompositionChange,
   internalLinkItems = emptyInternalLinkItems,
   onOpenInternalLink,

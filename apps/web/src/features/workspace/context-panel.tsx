@@ -1,6 +1,6 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { CaretRight, ClockCounterClockwise, LinkSimple, ListBullets, SlidersHorizontal } from '@phosphor-icons/react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import { TagEditor } from '../documents/tag-editor';
@@ -28,6 +28,8 @@ const tabIcons = {
   Properties: SlidersHorizontal,
   History: ClockCounterClockwise,
 } as const;
+const tabLabels: Record<ContextTab, string> = { Outline: '大纲', Backlinks: '反向链接', Properties: '属性', History: '历史' };
+const contextTabs = Object.keys(tabIcons) as ContextTab[];
 
 const emptyBacklinks: BacklinksState = {
   items: [],
@@ -50,18 +52,24 @@ export function ContextPanel({
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
   const activeTab = controlledActiveTab ?? localActiveTab;
   const outline = useMemo(() => content === undefined ? [] : deriveDocumentOutline(content), [content]);
+  const tabsId = useId();
+  const tabRefs = useRef<Partial<Record<ContextTab, HTMLButtonElement | null>>>({});
+  const selectTab = (tab: ContextTab) => {
+    setLocalActiveTab(tab);
+    onActiveTabChange?.(tab);
+  };
 
   return (
-    <aside aria-label="Page context" className="context-panel workspace-panel">
+    <aside aria-label="页面详情" className="context-panel workspace-panel">
       <div className="panel-heading">
-        <span className="panel-title">Page context</span>
-        <button className="icon-button" type="button" aria-label="Collapse page context" onClick={onCollapse}>
+        <span className="panel-title">页面详情</span>
+        <button className="icon-button" type="button" aria-label="收起页面详情" onClick={onCollapse}>
           <CaretRight aria-hidden="true" size={18} weight="bold" />
         </button>
       </div>
 
-      <div className="context-tabs" role="tablist" aria-label="Page context sections">
-        {(Object.keys(tabIcons) as ContextTab[]).map((tab) => {
+      <div className="context-tabs" role="tablist" aria-label="页面详情分类">
+        {contextTabs.map((tab, index) => {
           const Icon = tabIcons[tab];
           const isActive = activeTab === tab;
 
@@ -71,24 +79,35 @@ export function ContextPanel({
               className="context-tab"
               type="button"
               role="tab"
+              id={`${tabsId}-${tab}`}
+              ref={element => { tabRefs.current[tab] = element; }}
               aria-selected={isActive}
-              aria-label={`Show ${tab.toLowerCase()}`}
-              onClick={() => {
-                setLocalActiveTab(tab);
-                onActiveTabChange?.(tab);
+              aria-controls={isActive ? `${tabsId}-panel` : undefined}
+              tabIndex={isActive ? 0 : -1}
+              onClick={() => selectTab(tab)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+                const next = event.key === 'ArrowRight' ? (index + 1) % contextTabs.length
+                  : event.key === 'ArrowLeft' ? (index - 1 + contextTabs.length) % contextTabs.length
+                  : event.key === 'Home' ? 0 : event.key === 'End' ? contextTabs.length - 1 : null;
+                if (next === null) return;
+                event.preventDefault();
+                const target = contextTabs[next]!;
+                selectTab(target);
+                tabRefs.current[target]?.focus();
               }}
             >
               <Icon aria-hidden="true" size={16} />
-              <span>{tab}</span>
+              <span>{tabLabels[tab]}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="context-content" role="tabpanel" aria-label={`${activeTab} panel`}>
+      <div className="context-content" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0}>
         {activeTab === 'Outline' && (
           outline.length === 0
-            ? <p className="context-empty">此页面还没有标题。</p>
+            ? <p className="context-empty">正文中还没有标题块。</p>
             : (
               <ol className="outline-list">
                 {outline.map((entry) => (

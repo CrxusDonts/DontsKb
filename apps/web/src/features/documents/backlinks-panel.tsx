@@ -24,7 +24,7 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
   }
 
   return (
-    <ul className="backlinks-list" aria-label="Backlinks">
+    <ul className="backlinks-list" aria-label="反向链接">
       {backlinks.items.map((backlink) => (
         <li key={`${backlink.sourceDocumentId}:${backlink.sourceBlockId}:${backlink.targetBlockId ?? ''}`}>
           <button

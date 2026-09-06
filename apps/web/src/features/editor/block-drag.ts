@@ -40,7 +40,7 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
     const marker = document.createElement('div');
     marker.className = 'block-drop-indicator';
     marker.setAttribute('role', 'status');
-    marker.setAttribute('aria-label', 'Block drop destination');
+    marker.setAttribute('aria-label', '块放置位置');
     marker.hidden = true;
     document.body.append(marker);
     const clear = () => { active.current = null; marker.hidden = true; };

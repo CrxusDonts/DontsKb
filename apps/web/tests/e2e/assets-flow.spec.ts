@@ -22,17 +22,17 @@ async function expectNotToOverlap(first: Locator, second: Locator) {
 
 test('uploads, saves, reloads and downloads editor assets through the real stack', async ({ page }, testInfo) => {
   await signInThroughUi(page, testInfo);
-  await page.getByRole('button', { name: 'Create new page' }).click();
+  await page.getByRole('button', { name: '新建顶层页面' }).click();
 
   const longTitle = `资产上传验证：这是一个在三百七十五像素宽度下仍能完整阅读的长页面标题 ${Date.now().toString(36)}`;
   const title = page.getByRole('textbox', { name: '页面标题' });
   await title.fill(longTitle);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
 
   await page.setViewportSize({ width: 375, height: 812 });
-  const saveStatus = page.getByLabel('Save status');
-  const pagesButton = page.getByRole('button', { name: 'Expand pages' });
-  const contextButton = page.getByRole('button', { name: 'Expand page context' });
+  const saveStatus = page.getByLabel('保存状态');
+  const pagesButton = page.getByRole('button', { name: '展开页面列表' });
+  const contextButton = page.getByRole('button', { name: '展开页面详情' });
   await expect(pagesButton).toBeVisible();
   await expect(contextButton).toBeVisible();
   await expectNotToOverlap(saveStatus, pagesButton);
@@ -73,7 +73,7 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
     await route.continue();
   });
 
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await editor.click();
   await editor.pressSequentially('/image');
   await expect(page.getByRole('option', { name: /图片/ })).toBeVisible();

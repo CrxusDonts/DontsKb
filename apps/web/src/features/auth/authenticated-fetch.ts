@@ -116,7 +116,7 @@ export function createAuthenticatedFetch(deps: { fetch: typeof fetch; session: A
     try {
       const send = async (token: string | null) => {
         signal.throwIfAborted();
-        if (token === null) throw new Error('Your session has ended. Please sign in again.');
+        if (token === null) throw new Error('登录状态已失效，请重新登录。');
         const headers = new Headers(request.headers);
         headers.set('Authorization', `Bearer ${token}`);
         return deps.fetch(new Request(request.clone(), { headers, signal }));

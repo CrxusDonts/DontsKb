@@ -58,9 +58,9 @@ describe('nested block actions', () => {
       />,
     );
 
-    expect(screen.queryByRole('menuitem', { name: 'Heading 2' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Duplicate block' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Delete block' }));
+    expect(screen.queryByRole('menuitem', { name: '二级标题' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: '复制块' }));
+    await user.click(screen.getByRole('menuitem', { name: '删除块' }));
     expect(onDuplicate).toHaveBeenCalledOnce();
     expect(onDelete).toHaveBeenCalledOnce();
   });
@@ -71,10 +71,10 @@ describe('block menu navigation', () => {
     const user = userEvent.setup();
     const close = vi.fn();
     render(<BlockActionsMenu canConvert={false} onConvert={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onInsert={vi.fn()} onCopyLink={vi.fn()} onMove={vi.fn()} onIndent={vi.fn()} onOutdent={vi.fn()} onClose={close} />);
-    expect(screen.getByRole('menuitem', { name: 'Insert block before' })).toHaveFocus();
-    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: 'Insert block after' })).toHaveFocus();
-    await user.keyboard('{End}'); expect(screen.getByRole('menuitem', { name: 'Delete block' })).toHaveFocus();
-    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: 'Insert block before' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: '在下方插入块' })).toHaveFocus();
+    await user.keyboard('{End}'); expect(screen.getByRole('menuitem', { name: '删除块' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
     await user.keyboard('{Escape}'); expect(close).toHaveBeenCalledOnce();
   });
 });

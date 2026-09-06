@@ -22,7 +22,7 @@ function retryAfterMilliseconds(value: string | undefined): number | null {
 }
 
 export async function expectAuthenticatedWorkspace(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: 'Create new page', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '新建顶层页面', exact: true })).toBeVisible();
 }
 
 export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{ accessToken: string }> {
@@ -45,14 +45,14 @@ export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{
   try {
     let remainingWaitMs = loginRateLimitBudgetMs;
     for (let attempt = 1; attempt <= maximumRateLimitRetries + 1; attempt += 1) {
-      await page.getByLabel('Email', { exact: true }).fill(email);
-      await page.getByLabel('Password', { exact: true }).fill(password);
+      await page.getByLabel('邮箱', { exact: true }).fill(email);
+      await page.getByLabel('密码', { exact: true }).fill(password);
       const responsePromise = page.waitForResponse((response) => (
         new URL(response.url()).pathname === loginPath
           && response.request().method() === 'POST'
       ));
       await test.step(`Submit login request (attempt ${attempt})`, async () => {
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+        await page.getByRole('button', { name: '登录', exact: true }).click();
       });
       const response = await responsePromise;
 
@@ -77,7 +77,7 @@ export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{
         await page.waitForTimeout(waitMs);
       });
       remainingWaitMs -= waitMs;
-      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: '登录', exact: true })).toBeEnabled();
     }
   } finally {
     page.off('request', captureAuthorizedBusinessRequest);

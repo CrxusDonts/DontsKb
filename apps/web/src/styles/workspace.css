@@ -23,7 +23,7 @@ button:focus-visible,
 [type='email']:focus-visible,
 [type='password']:focus-visible,
 [type='text']:focus-visible,
-[contenteditable]:focus-visible {
+[contenteditable]:not(.document-editor-content):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -208,7 +208,23 @@ button:focus-visible,
 .panel-actions {
   justify-content: space-between;
   gap: var(--space-2);
-  margin-block: var(--space-4) var(--space-5);
+  margin-block: var(--space-4) var(--space-2);
+}
+
+.page-create-actions {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-end: var(--space-5);
+}
+
+.page-create-actions .utility-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+@media (pointer: coarse) {
+  .page-create-actions .utility-button,
+  .panel-actions .utility-button { min-block-size: 2.75rem; }
 }
 
 .utility-button {
@@ -354,6 +370,7 @@ button:focus-visible,
 }
 
 .workspace-main {
+  isolation: isolate;
   min-inline-size: 0;
   padding: var(--space-4) clamp(var(--space-4), 2.5vw, var(--space-8));
 }
@@ -417,6 +434,7 @@ button:focus-visible,
   background: transparent;
   color: inherit;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .save-status-trigger:hover {
@@ -424,22 +442,16 @@ button:focus-visible,
 }
 
 .writing-canvas {
-  inline-size: min(100%, 820px);
+  /* Keep the 69px block controls inside the writing area, including beside panels. */
+  inline-size: min(100%, 892px);
   min-inline-size: 0;
-  margin: clamp(var(--space-8), 8vh, 5rem) auto var(--space-10);
+  padding-inline-start: 4.5rem;
+  margin: clamp(var(--space-6), 5vh, 3rem) auto var(--space-10);
 }
 
-.document-kicker {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-.writing-canvas h1,
+.writing-canvas > h1,
 .document-title-input {
-  margin: var(--space-3) 0 0;
+  margin: 0 0 var(--space-6);
   font-size: clamp(2rem, 4vw, 2.75rem);
   line-height: 1.1;
   letter-spacing: -0.04em;
@@ -472,12 +484,6 @@ button:focus-visible,
 .document-title-input:disabled {
   cursor: wait;
   opacity: 0.72;
-}
-
-.document-meta {
-  margin: var(--space-3) 0 var(--space-8);
-  color: var(--text-secondary);
-  line-height: 1.5;
 }
 
 .editor-slot {
@@ -807,19 +813,22 @@ button:focus-visible,
 
 .context-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
   gap: var(--space-1);
+  overflow-x: auto;
   margin-block: var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
-  padding-block-end: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-2);
 }
 
 .context-tab {
+  flex-direction: column;
   justify-content: center;
   gap: var(--space-1);
-  min-block-size: 2rem;
+  min-block-size: 3rem;
   padding-inline: var(--space-1);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .context-tab[aria-selected='true'] {
@@ -1339,9 +1348,9 @@ button:focus-visible,
   }
 
   .writing-canvas {
-    margin-block-start: var(--space-10);
+    padding-inline-start: 3rem;
+    margin-block-start: var(--space-6);
   }
-
   .page-drag-handle {
     opacity: 1;
   }

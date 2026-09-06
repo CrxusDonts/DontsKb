@@ -45,7 +45,7 @@ describe('SelectionToolbar', () => {
     currentEditor.commands.focus();
     currentEditor.commands.setNodeSelection(0);
 
-    await waitFor(() => expect(screen.queryByLabelText('Text formatting')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('文字格式')).not.toBeInTheDocument());
   });
 
   it('does not show a stale text toolbar while focus remains in the sidebar', async () => {
@@ -61,7 +61,7 @@ describe('SelectionToolbar', () => {
 
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
 
-    await waitFor(() => expect(screen.queryByLabelText('Text formatting')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('文字格式')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: '侧栏操作' })).toHaveFocus();
   });
 
@@ -76,9 +76,9 @@ describe('SelectionToolbar', () => {
     });
     currentEditor.commands.focus();
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
-    await waitFor(() => expect(screen.getByLabelText('Text formatting')).toBeVisible());
+    await waitFor(() => expect(screen.getByLabelText('文字格式')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    await userEvent.click(screen.getByRole('button', { name: '加粗' }));
 
     expect(currentEditor.isFocused).toBe(true);
     expect(currentEditor.state.selection.from).toBe(1);
@@ -97,7 +97,7 @@ describe('SelectionToolbar', () => {
     });
     currentEditor.view.focus();
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
-    await waitFor(() => expect(screen.getByLabelText('Text formatting')).toBeVisible());
+    await waitFor(() => expect(screen.getByLabelText('文字格式')).toBeVisible());
 
     await userEvent.click(screen.getByRole('button', { name: '添加链接' }));
     const input = screen.getByRole('textbox', { name: '链接地址' });
@@ -121,9 +121,9 @@ describe('SelectionToolbar', () => {
     });
     currentEditor.commands.focus();
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
-    await waitFor(() => expect(screen.getByLabelText('Text formatting')).toBeVisible());
+    await waitFor(() => expect(screen.getByLabelText('文字格式')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Highlight' }));
+    await userEvent.click(screen.getByRole('button', { name: '高亮' }));
 
     expect(currentEditor.isFocused).toBe(true);
     expect(currentEditor.state.selection).toMatchObject({ from: 1, to: 9 });

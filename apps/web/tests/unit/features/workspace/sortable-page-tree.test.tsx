@@ -76,7 +76,7 @@ it('renders only current-workspace server pages with active navigation and named
     />,
   );
 
-  const pages = await screen.findByRole('list', { name: 'Workspace pages' });
+  const pages = await screen.findByRole('list', { name: '工作区页面' });
   expect(within(pages).getByRole('button', { name: 'alpha' })).toBeVisible();
   expect(within(pages).getByRole('button', { name: 'beta' })).toHaveAttribute('aria-current', 'page');
   expect(within(pages).queryByText('foreign')).not.toBeInTheDocument();
@@ -84,7 +84,7 @@ it('renders only current-workspace server pages with active navigation and named
 
   await userEvent.click(within(pages).getByRole('button', { name: 'alpha' }));
   expect(openDocument).toHaveBeenCalledWith('alpha');
-  await userEvent.click(screen.getByRole('button', { name: 'Create new page' }));
+  await userEvent.click(screen.getByRole('button', { name: '新建子页面' }));
   expect(createPage).toHaveBeenCalledWith('beta');
 });
 
@@ -99,7 +99,7 @@ it('moves a focused page with the dnd-kit keyboard sensor', async () => {
     />,
   );
   const handle = screen.getByRole('button', { name: '移动页面：beta' });
-  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
   handle.focus();
@@ -127,7 +127,7 @@ it.each([
   const moveDocument = vi.fn(async () => undefined);
   render(<SortablePageTree items={[alpha, beta]} onMoveDocument={moveDocument} />);
   const handle = screen.getByRole('button', { name: '移动页面：beta' });
-  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
 
@@ -158,7 +158,7 @@ it('does not send a move when a keyboard drop keeps the parent and sibling posit
     onMoveDocument={moveDocument}
   />);
   const handle = screen.getByRole('button', { name: '移动页面：beta' });
-  const rows = screen.getByRole('list', { name: 'Workspace pages' }).querySelectorAll('li');
+  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
   handle.focus();

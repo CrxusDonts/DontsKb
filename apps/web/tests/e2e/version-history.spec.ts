@@ -16,9 +16,9 @@ const attachmentBytes = Buffer.from('DontsKb historical attachment\n', 'utf8');
 type UploadedAsset = { id: string; filename: string; mimeType: string; size: number };
 
 async function openHistory(page: Page) {
-  const historyTab = page.getByRole('tab', { name: 'Show history' });
+  const historyTab = page.getByRole('tab', { name: '历史' });
   if (!await historyTab.isVisible()) {
-    await page.getByRole('button', { name: 'Expand page context' }).click();
+    await page.getByRole('button', { name: '展开页面详情' }).click();
   }
   await expect(historyTab).toBeVisible();
   await historyTab.click();
@@ -66,14 +66,14 @@ test('previews and safely restores an immutable document version', async ({ page
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
-  await page.getByRole('button', { name: 'Create new page' }).click();
+  await page.getByRole('button', { name: '新建顶层页面' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await title.fill(versionATitle);
   await editor.fill('Content A');
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
 
   const [imageAsset, attachmentAsset] = await Promise.all([
     uploadAsset(api, { name: 'historical.png', mimeType: 'image/png', buffer: pngBytes }),
@@ -118,7 +118,7 @@ test('previews and safely restores an immutable document version', async ({ page
 
   await title.fill(versionBTitle);
   await editor.fill('Content B');
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
 
   const versionA = page.getByRole('list', { name: '版本记录' })
     .getByRole('button')
@@ -150,8 +150,8 @@ test('previews and safely restores an immutable document version', async ({ page
   await expect(title).toHaveValue(versionATitle);
   await expect(editor).toContainText('Content A');
   await expect(editor.getByRole('img', { name: '历史一像素图', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Collapse page context', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Expand page context', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
+  await expect(page.getByRole('button', { name: '展开页面详情', exact: true })).toBeVisible();
   await downloadProtectedAttachment(
     page,
     editor.getByRole('button', { name: '下载 historical.txt', exact: true }),

@@ -42,7 +42,7 @@ const uploadedImage: AssetMetadata = {
 };
 
 function visibleBlockActions(): HTMLButtonElement {
-  const button = screen.getByLabelText<HTMLButtonElement>('Block actions', { selector: 'button' });
+  const button = screen.getByLabelText<HTMLButtonElement>('块操作', { selector: 'button' });
   const dragHandle = button.closest<HTMLElement>('.block-drag-handle');
   if (dragHandle === null) {
     throw new Error('Expected the block controls to be rendered by DragHandle');
@@ -91,7 +91,7 @@ describe('DocumentEditor', () => {
         assetApi={{ upload: () => pending.promise }}
       />,
     );
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
 
     await user.click(editor);
     await user.keyboard('/image{Enter}');
@@ -120,7 +120,7 @@ describe('DocumentEditor', () => {
         assetApi={{ upload: () => pending.promise }}
       />,
     );
-    const editor = screen.getByRole('textbox', { name: 'Document editor' });
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     fireEvent.paste(editor, {
       clipboardData: {
         files: [new File(['png-bytes'], 'pasted.png', { type: 'image/png' })],
@@ -147,7 +147,7 @@ describe('DocumentEditor', () => {
     await user.click(editor);
     await user.keyboard('/head{ArrowDown}{Enter}');
 
-    expect(screen.queryByRole('listbox', { name: 'Insert block' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
     expect(editor.querySelector('h2')).not.toBeNull();
   });
 
@@ -182,7 +182,7 @@ describe('DocumentEditor', () => {
     fireEvent.compositionEnd(editor, { data: '代办' });
 
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
-    expect(screen.getByRole('option', { name: /Task list/ })).toBeVisible();
+    expect(screen.getByRole('option', { name: /待办列表/ })).toBeVisible();
 
     // ProseMirror ignores the keydown paired with compositionend; the next Enter is the command.
     fireEvent.keyDown(editor, { key: 'Enter' });
@@ -207,7 +207,7 @@ describe('DocumentEditor', () => {
     });
 
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
-    expect(screen.getByRole('option', { name: /Code block/ })).toBeVisible();
+    expect(screen.getByRole('option', { name: /代码块/ })).toBeVisible();
     expect(editor).toHaveTextContent('/code');
   });
 
@@ -222,7 +222,7 @@ describe('DocumentEditor', () => {
     await user.keyboard('3');
 
     expect(editor).toHaveTextContent('/h3ead');
-    expect(screen.getByRole('status')).toHaveTextContent('No matching blocks');
+    expect(screen.getByRole('status')).toHaveTextContent('没有找到匹配的内容块');
   });
 
   it('closes the slash session when the external document replaces its range', async () => {
@@ -233,14 +233,14 @@ describe('DocumentEditor', () => {
     const editor = screen.getByRole('textbox');
     await user.click(editor);
     await user.keyboard('/head');
-    expect(screen.getByRole('listbox', { name: 'Insert block' })).toBeVisible();
+    expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
 
     rerender(
       <DocumentEditor content={createEmptyDocument('replacement-block')} onChange={vi.fn()} />,
     );
 
     await waitFor(() => {
-      expect(screen.queryByRole('listbox', { name: 'Insert block' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
     });
   });
 
@@ -250,7 +250,7 @@ describe('DocumentEditor', () => {
     render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={onChange} />);
 
     await user.click(visibleBlockActions());
-    await user.click(screen.getByRole('menuitem', { name: 'Heading 2' }));
+    await user.click(screen.getByRole('menuitem', { name: '二级标题' }));
 
     await waitFor(() => expect(lastDocument(onChange).content?.[0]?.type).toBe('heading'));
     expect(lastDocument(onChange).content?.[0]?.attrs?.blockId).toBe('block-1');
@@ -260,11 +260,11 @@ describe('DocumentEditor', () => {
     const user = userEvent.setup();
     render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />);
     await user.click(visibleBlockActions());
-    expect(screen.getByRole('menu', { name: 'Block actions menu' })).toBeVisible();
-    await user.click(screen.getByRole('textbox', { name: 'Document editor' }));
-    expect(screen.queryByRole('menu', { name: 'Block actions menu' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: '块操作菜单' })).toBeVisible();
+    await user.click(screen.getByRole('textbox', { name: '正文编辑器' }));
+    expect(screen.queryByRole('menu', { name: '块操作菜单' })).not.toBeInTheDocument();
     await user.keyboard('continued');
-    expect(screen.getByRole('textbox', { name: 'Document editor' })).toHaveTextContent('continued');
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('continued');
   });
 
   it.each(['before', 'after'] as const)('inserts a sibling %s from the block menu with a new ID', async side => {
@@ -272,12 +272,12 @@ describe('DocumentEditor', () => {
     const onChange = vi.fn();
     render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={onChange} />);
     await user.click(visibleBlockActions());
-    await user.click(screen.getByRole('menuitem', { name: `Insert block ${side}` }));
+    await user.click(screen.getByRole('menuitem', { name: side === 'before' ? '在上方插入块' : '在下方插入块' }));
     const content = lastDocument(onChange).content!;
     expect(content).toHaveLength(2);
     expect(content[side === 'before' ? 1 : 0]?.attrs?.blockId).toBe('block-1');
     expect(content[side === 'before' ? 0 : 1]?.attrs?.blockId).not.toBe('block-1');
-    expect(screen.queryByRole('menu', { name: 'Block actions menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu', { name: '块操作菜单' })).not.toBeInTheDocument();
   });
 
   it('does not emit an update when external content is synchronized', async () => {
@@ -340,7 +340,7 @@ describe('DocumentEditor', () => {
       return <DocumentEditor content={content} onChange={setContent} />;
     }
     render(<ControlledEditor />);
-    const element = screen.getByRole('textbox', { name: 'Document editor' });
+    const element = screen.getByRole('textbox', { name: '正文编辑器' });
     const editor = (element as HTMLElement & { editor: Editor }).editor;
     editor.commands.setTextSelection({ from: 7, to: 15 });
     fireEvent.paste(element, { clipboardData: {
@@ -414,7 +414,7 @@ describe('DocumentEditor', () => {
     fireEvent.compositionStart(editor);
     fireEvent.keyDown(editor, { key: '/', isComposing: true });
 
-    expect(screen.queryByRole('listbox', { name: 'Insert block' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
     expect(onCompositionChange).toHaveBeenLastCalledWith(true);
 
     fireEvent.compositionEnd(editor);
@@ -431,14 +431,14 @@ describe('DocumentEditor', () => {
     const editor = screen.getByRole('textbox');
     await user.click(editor);
     await user.keyboard('/');
-    expect(screen.getByRole('listbox', { name: 'Insert block' })).toBeVisible();
+    expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
 
     rerender(<DocumentEditor content={content} onChange={onChange} editable={false} />);
 
     expect(editor).toHaveAttribute('contenteditable', 'false');
-    expect(screen.queryByRole('listbox', { name: 'Insert block' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
     expect(document.querySelector('.selection-toolbar')).toBeNull();
-    expect(screen.queryByLabelText('Block actions')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('块操作')).not.toBeInTheDocument();
   });
 
   it('closes an active formatting menu and rejects formatting after switching to read only', async () => {
@@ -474,7 +474,7 @@ describe('DocumentEditor', () => {
     render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={onChange} />);
 
     await user.click(visibleBlockActions());
-    await user.click(screen.getByRole('menuitem', { name: 'Duplicate block' }));
+    await user.click(screen.getByRole('menuitem', { name: '复制块' }));
 
     await waitFor(() => expect(lastDocument(onChange).content).toHaveLength(2));
     const duplicatedId = lastDocument(onChange).content?.[1]?.attrs?.blockId;
@@ -482,7 +482,7 @@ describe('DocumentEditor', () => {
     expect(duplicatedId).not.toBe('block-1');
 
     await user.click(visibleBlockActions());
-    await user.click(screen.getByRole('menuitem', { name: 'Delete block' }));
+    await user.click(screen.getByRole('menuitem', { name: '删除块' }));
 
     await waitFor(() => expect(lastDocument(onChange).content).toHaveLength(1));
   });
@@ -526,7 +526,7 @@ describe('DocumentEditor', () => {
       { type: 'text', text: ' ' },
     ]));
     expect(editor).not.toHaveTextContent('[[架构');
-    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
   });
 
   it('cycles internal-link results in both keyboard directions', async () => {
@@ -581,26 +581,26 @@ describe('DocumentEditor', () => {
     await user.click(editor);
     await typeInternalLinkTrigger(user);
     await user.keyboard('Road');
-    expect(screen.getByRole('listbox', { name: 'Link to page' })).toBeVisible();
+    expect(screen.getByRole('listbox', { name: '链接到页面' })).toBeVisible();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
 
     await user.keyboard(' ');
     await typeInternalLinkTrigger(user);
     await user.keyboard('Road');
-    expect(screen.getByRole('listbox', { name: 'Link to page' })).toBeVisible();
+    expect(screen.getByRole('listbox', { name: '链接到页面' })).toBeVisible();
     placeCursor(editor, 0);
     await waitFor(() => {
-      expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
     });
 
     placeCursor(editor, editor.textContent?.length ?? 0);
     await user.keyboard(' ');
     await typeInternalLinkTrigger(user);
     await user.keyboard('Road');
-    expect(screen.getByRole('listbox', { name: 'Link to page' })).toBeVisible();
+    expect(screen.getByRole('listbox', { name: '链接到页面' })).toBeVisible();
     fireEvent.blur(editor);
-    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
   });
 
   it('keeps the mapped internal-link query attached to pasted and in-range edits', async () => {
@@ -630,7 +630,7 @@ describe('DocumentEditor', () => {
     placeCursor(editor, 4);
     await user.keyboard('x');
     expect(editor).toHaveTextContent('[[Roxad');
-    expect(screen.getByRole('status')).toHaveTextContent('No matching pages');
+    expect(screen.getByRole('status')).toHaveTextContent('没有找到匹配的页面');
   });
 
   it('shows an empty result and keeps focus when a link target is chosen by pointer', async () => {
@@ -648,7 +648,7 @@ describe('DocumentEditor', () => {
     await user.click(editor);
     await typeInternalLinkTrigger(user);
     await user.keyboard('unknown');
-    expect(screen.getByRole('status')).toHaveTextContent('No matching pages');
+    expect(screen.getByRole('status')).toHaveTextContent('没有找到匹配的页面');
     await user.keyboard('{Escape}');
     await typeInternalLinkTrigger(user);
     await user.keyboard('Road');
@@ -681,7 +681,7 @@ describe('DocumentEditor', () => {
     fireEvent.compositionStart(editor);
     fireEvent.keyDown(editor, { key: '[', isComposing: true });
     fireEvent.keyDown(editor, { key: '[', isComposing: true });
-    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
     fireEvent.compositionEnd(editor);
 
     await user.click(editor);
@@ -706,7 +706,7 @@ describe('DocumentEditor', () => {
     fireEvent.keyDown(editor, { key: '[' });
     fireEvent.keyDown(editor, { key: '[' });
 
-    expect(screen.queryByRole('listbox', { name: 'Link to page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
     expect(editor).toHaveAttribute('contenteditable', 'false');
   });
 

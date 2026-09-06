@@ -9,9 +9,9 @@ const originalCode = 'val answer = 42';
 const typescriptCode = 'const answer: number = 42;\nconsole.log(answer);';
 
 async function openHistory(page: Page) {
-  const historyTab = page.getByRole('tab', { name: 'Show history' });
+  const historyTab = page.getByRole('tab', { name: '历史' });
   if (!await historyTab.isVisible()) {
-    await page.getByRole('button', { name: 'Expand page context' }).click();
+    await page.getByRole('button', { name: '展开页面详情' }).click();
   }
   await historyTab.click();
 }
@@ -29,12 +29,12 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });
   await title.fill(titleText);
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
 
   const currentResponse = await api.get(`/api/v1/documents/${documentId}`);
   expect(currentResponse.ok()).toBe(true);
@@ -82,7 +82,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   expect(seeded.ok()).toBe(true);
   await page.reload();
 
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const codeBlock = editor.getByRole('group', { name: '代码块' }).first();
   const code = codeBlock.locator('pre > code');
   const unknownCodeBlock = editor.getByRole('group', { name: '代码块' }).nth(1);
@@ -110,7 +110,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await page.getByRole('button', { name: '创建检查点' }).click();
   await checkpointResponse;
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(titleText);
-  await page.getByRole('button', { name: 'Collapse page context', exact: true }).click();
+  await page.getByRole('button', { name: '收起页面详情', exact: true }).click();
 
   const firstParagraph = editor.locator('p').filter({ hasText: '链接文字' });
   await firstParagraph.selectText();
@@ -141,10 +141,10 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await editor.getByRole('group', { name: '提示块' })
     .getByRole('combobox', { name: '提示类型' }).selectOption('tip');
   await highlightParagraph.selectText();
-  await page.getByRole('button', { name: 'Highlight' }).click();
+  await page.getByRole('button', { name: '高亮' }).click();
   await expect(highlightParagraph.locator('mark')).toHaveText('重点文本');
 
-  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   await page.reload();
   await expect(editor.locator('p').filter({ hasText: '链接文字' }).getByRole('link'))
     .toHaveAttribute('href', 'https://example.test/notes');
@@ -184,7 +184,7 @@ test('keeps code input, undo, indentation and keyboard exit continuous', async (
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
-  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await page.getByRole('button', { name: '新建顶层页面', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const currentResponse = await api.get(`/api/v1/documents/${documentId}`);
@@ -207,7 +207,7 @@ test('keeps code input, undo, indentation and keyboard exit continuous', async (
   expect(seeded.ok()).toBe(true);
   await page.reload();
 
-  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const code = editor.getByRole('group', { name: '代码块' }).locator('pre > code');
   await code.click();
   await page.keyboard.press('End');

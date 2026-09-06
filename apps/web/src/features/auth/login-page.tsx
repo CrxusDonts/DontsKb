@@ -70,7 +70,7 @@ export function LoginPage({
         onAuthenticated(destination);
       }
     } catch {
-      setError('Unable to sign in. Check your connection and try again.');
+      setError('无法登录，请检查网络连接后重试。');
     } finally {
       setIsSubmitting(false);
     }
@@ -80,11 +80,11 @@ export function LoginPage({
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-title">
         <p className="login-wordmark">DontsKb</p>
-        <h1 id="login-title">Welcome back</h1>
-        <p className="login-intro">Sign in to continue to your private workspace.</p>
+        <h1 id="login-title">欢迎回来</h1>
+        <p className="login-intro">登录以继续使用你的私人知识库。</p>
         <form className="login-form" onSubmit={(event) => void handleSubmit(event)}>
           <div className="login-field">
-            <label htmlFor="login-email">Email</label>
+            <label htmlFor="login-email">邮箱</label>
             <input
               id="login-email"
               name="email"
@@ -96,7 +96,7 @@ export function LoginPage({
             />
           </div>
           <div className="login-field">
-            <label htmlFor="login-password">Password</label>
+            <label htmlFor="login-password">密码</label>
             <input
               ref={passwordInput}
               id="login-password"
@@ -113,7 +113,7 @@ export function LoginPage({
             {error}
           </p>
           <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
+            {isSubmitting ? '正在登录…' : '登录'}
           </button>
         </form>
       </section>
