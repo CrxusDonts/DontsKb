@@ -135,3 +135,9 @@ corepack pnpm test:backup
 ```
 
 备份需要设置 `DATABASE_URL` 和 `ASSET_STORAGE_PATH`。恢复需要设置 `RESTORE_DATABASE_URL` 和 `RESTORE_ASSET_STORAGE_PATH`；仅允许恢复到空目标，不会删除或覆盖用户数据。可通过 `PG_BIN_DIR` 指定兼容的 PostgreSQL 17 客户端工具目录。关于部署、协调维护窗口、容器命令、空目标恢复，以及可执行的真实 PostgreSQL 恢复冒烟测试，请参阅[生产运维文档](docs/operations.md)。
+
+## 项目文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [编码代理协作指南](AGENTS.md) | 项目职责、实现边界、验证命令、数据保护与交付约定 |
