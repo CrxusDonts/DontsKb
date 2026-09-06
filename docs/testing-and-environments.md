@@ -80,6 +80,8 @@ corepack pnpm test:integration
 
 E2E 通过真实 `/api/v1/auth/login` 界面登录，不注入 Cookie。共享辅助只在真实返回 429 时按 `Retry-After` 做最多两次、总计 125 秒的测试调度等待；401、5xx 和业务写入都不重试，也不修改生产限流。测试需要直接调用 API 时，从同源、已授权的浏览器业务请求临时取得访问 JWT，并交给测试专用原生 Node fetch client；client 固定 HTTP(S) origin，只接受同源 `/api/` 目标，逐请求显式发送 Bearer、不发送 Cookie、拒绝重定向，并把 transport/JSON 失败替换成不含原始 cause 的静态诊断。不得用 Playwright `page.request` 携带凭据，因为它的失败 step 可能回显 Authorization。JWT 不写入 storage、测试报告或产品全局变量。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。浏览器引擎自动化能证明持久登录、布局与资源字节，但不能替代物理中文输入法和人工写作体验验收。
 
+`assets-flow.spec.ts` 专用于 local 模式，验证 multipart 上传与受保护内容读取；`direct-assets.spec.ts` 专用于 s3 模式。两者应分别在隔离的 Chromium/WebKit 环境运行，不能用一种模式的跳过代替另一种模式的验收。
+
 `direct-assets.spec.ts` 在 s3 浏览器环境验证真实 PUT/GET、签名请求头、凭据隔离、服务端 SHA-256、下载字节、历史预览/恢复和退出取消；local 环境明确跳过直传用例。WebKit 可能不提供 File PUT 的 `postDataBuffer`，此时载荷证据使用后端 SHA-256 与下载原始字节，仍验证真实请求头。可选 `E2E_EXPIRED_ASSET_GRANT_PATH` 指向私有 JSON 夹具 `{ assetId, asset: { filename, mimeType, size }, url }`：资产必须已激活且属于该隔离环境，url 必须是真正过期的该 PNG 的 S3 GET 签名。该用例只替换一次读取授权响应，真实 S3 返回 403 后客户端重新向后端申请；这属于注入真实过期签名的故障验证，不能称为浏览器等待完整 TTL。夹具含短期能力信息，禁止提交或附加到报告；trace/HAR 保持关闭。
 
 认证 E2E 明确关闭 Playwright trace：trace/HAR 的网络记录会保留完整请求头，包括 Bearer 凭据，不能作为失败产物保存，也不要添加环境变量或命令行 opt-in 重新启用。失败时保留 `screenshot: 'only-on-failure'`、Playwright 的无凭据错误上下文和已脱敏的服务端 method/path/status 记录；分享旧诊断产物前必须将它视为可能含凭据的敏感文件。
@@ -114,7 +116,7 @@ docker compose --env-file .env.production up -d --build
 
 ## 数据库基线
 
-当前只有 `0000_init.sql` 和对应 Drizzle 初始快照，一次建立 16 张表、约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
+当前基线为 `0000_init.sql`；后续 `0001_asset_uploads.sql` 增加持久化上传申请。迁移与快照以 `apps/api/src/db/migrations/` 为准，包含约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
 
 ## 本次清理原则
 
@@ -125,3 +127,11 @@ docker compose --env-file .env.production up -d --build
 - 保留版本 1 历史数据、未来版本保护、事务并发、恢复检查点和编辑草稿等有效回归。修正恢复检查点用例中落后的内容版本样本，不削弱去重断言。
 
 JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访问 JWT，浏览器仅持久化轮换刷新凭据，退出撤销当前服务端会话，图片与附件通过统一鉴权 fetch 加载。测试环境整理时的旧 Cookie 认证结果仅是历史证据；当前发布状态与实际验收见 [JWT 认证报告](superpowers/reports/2026-09-06-jwt-authentication.md)。
+
+## S3 运维验证
+
+`corepack pnpm test:backup` 包含便携归档兼容、active 清单与校验、非空目标、部分恢复失败、S3 配置及条件写入的快速测试。内置 HTTP 夹具验证 SDK 传输边界，不代表真实 SigV4 或 R2 验收。
+
+真实运维 smoke 位于 `tests/operations/s3-restore-smoke.mjs`。准备已迁移且无业务数据的专用源数据库、完全空的目标数据库、两个空且互不包含的 S3 前缀，以及可写的新备份路径。脚本会保留所有夹具及失败目标，不创建、清空或删除数据库。除源和目标外还使用目标前缀去掉尾部 `/` 后追加 `-partial` 的独立兄弟前缀验证部分失败，也必须为空。完整变量与镜像调用见[运维手册](operations.md#s3-restore-smoke)。
+
+该 smoke 在实际运维镜像中验证 active 与只存在历史中的附件、未完成/无关对象排除、真实 `pg_dump`/`pg_restore`、恢复后字节及迁移账本、非空拒绝和条件写入；执行真实清理 CLI，比较只读预览前后状态，持有 PostgreSQL 行锁验证 execute 跳过，并验证精确删除与幂等重试。真实 R2 的 CORS、签名请求头、权限与条件写入仍需独立部署验收。

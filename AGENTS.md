@@ -46,7 +46,7 @@ DontsKb 是自托管、单用户、单工作区的 Web 知识库。当前采用 
 
 - 当前公开认证为 `/api/v1/auth/*`：业务请求使用访问 JWT，刷新和退出使用 opaque 刷新凭据，均通过 Bearer 请求头传递。不要恢复 Cookie 授权路径；Better Auth 只保留所有者初始化与密码兼容职责。
 - 访问 JWT 仅驻留内存；localStorage 仅持久化刷新凭据及到期时间。保留固定会话期限、刷新轮换、重放撤销、每次业务访问的会话及成员关系检查，以及跨标签页的 Web Locks 协调。
-- 业务请求和受保护图片/附件复用统一 authenticated fetch；禁止把凭据放进资源 URL。保留退出时的请求取消、私有界面清理和 Blob URL 释放；网络失败时区分本机退出与远端撤销。
+- 业务请求、附件授权申请和 local 内容读取复用统一 authenticated fetch；应用 JWT/刷新凭据禁止放进 URL。S3 字节请求使用后端批准的短期预签名对象授权，独立 fetch 且不携带应用 Authorization/Cookie；签名不得持久化或写入日志。保留退出时的请求取消、私有界面清理和 Blob URL 释放；网络失败时区分本机退出与远端撤销。
 - 保留资源类型、大小、内容签名、文件路径和工作区访问校验。附件原始文件保持不可变，引用及历史恢复不得绕过资源归属检查。
 - 不打印或提交真实密码、签名密钥、JWT、刷新凭据、完整 Authorization 头或浏览器存储原值。认证 E2E 保持 trace/HAR 关闭，复用 `apps/web/tests/e2e/support/` 中的凭据安全断言与原生 HTTP 测试客户端；不要用可能回显凭据的 Playwright 请求诊断替代它们。
 
@@ -103,7 +103,7 @@ corepack pnpm test:tooling
 - 测试与生产共用 `compose.yaml`，分别使用 `.env.test.example` / `.env.production.example` 所示环境配置。Compose 提供 HTTP 入口，Cloudflare 公网 HTTPS 与回源保护由部署侧管理；不要重新引入重复的生产 Compose 或证书管理配置。
 - 日常热更新数据库使用 `compose.dev.yaml`，端口绑定 `127.0.0.1:54329`。已有卷由 Compose 项目名区分，切换项目出现空库时先检查项目名，不能据此重置数据。
 - 不把例示密码用于共享环境，不提交 `.env` 或真实凭据。不要为解决当前任务而擅自重启 Docker Desktop、删除已有容器/卷、清理用户附件或测试数据库；复用当前会话明确授权的范围。
-- 备份前暂停所有 API 写入，联合备份 PostgreSQL 与附件。恢复仅接受空数据库及空或不存在的附件目录，恢复前不运行迁移/bootstrap；具体顺序依运维手册执行。
+- 备份前暂停所有 API 写入，联合备份 PostgreSQL 与附件。恢复仅接受空数据库及空或不存在的附件目录（S3 使用空目标前缀和条件创建，禁止覆盖），恢复前不运行迁移/bootstrap；具体顺序依运维手册执行。
 
 ## 交付与文档
 

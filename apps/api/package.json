@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm build:types && pnpm bundle:server",
+    "build": "pnpm build:types && pnpm bundle:server && pnpm bundle:cleanup",
     "build:types": "tsc --build",
     "bundle:server": "esbuild dist/main.js --bundle --platform=node --format=esm --target=node22 --external:@aws-sdk/* --external:@nestjs/* --external:better-auth --external:drizzle-orm --external:express --external:pg --external:reflect-metadata --external:rxjs --external:zod --alias:@dontskb/editor=../../packages/editor/src/index.ts --alias:@dontskb/shared=../../packages/shared/src/index.ts --outfile=dist/server.mjs",
     "check": "tsc --noEmit && tsc --project tsconfig.test.json",
@@ -17,7 +17,9 @@
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "user:bootstrap": "tsx --tsconfig tsconfig.json scripts/bootstrap-user.ts",
-    "openapi:generate": "tsx --tsconfig tsconfig.json scripts/generate-openapi.ts && openapi-typescript ../../packages/api-client/openapi.json -o ../../packages/api-client/src/schema.d.ts"
+    "openapi:generate": "tsx --tsconfig tsconfig.json scripts/generate-openapi.ts && openapi-typescript ../../packages/api-client/openapi.json -o ../../packages/api-client/src/schema.d.ts",
+    "bundle:cleanup": "esbuild dist/scripts/cleanup-uploads.js --bundle --platform=node --format=esm --target=node22 --external:@aws-sdk/* --external:@nestjs/* --external:better-auth --external:drizzle-orm --external:express --external:pg --external:reflect-metadata --external:rxjs --external:zod --alias:@dontskb/editor=../../packages/editor/src/index.ts --alias:@dontskb/shared=../../packages/shared/src/index.ts --outfile=dist/cleanup-uploads.mjs",
+    "assets:cleanup": "tsx --tsconfig tsconfig.json src/scripts/cleanup-uploads.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1127.0",

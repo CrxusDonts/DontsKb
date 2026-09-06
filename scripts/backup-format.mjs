@@ -149,7 +149,7 @@ function postgresExecutable(name, pgBinDirectory) {
   return pgBinDirectory ? path.join(pgBinDirectory, name) : name;
 }
 
-async function queryPostgres({ databaseUrl, pgBinDirectory, query }) {
+export async function queryPostgres({ databaseUrl, pgBinDirectory, query }) {
   const connection = postgresEnvironment(databaseUrl);
   return runProcess(postgresExecutable('psql', pgBinDirectory), [
     '--no-psqlrc',
@@ -244,7 +244,7 @@ async function describeFile(rootDirectory, relativePath) {
   };
 }
 
-export async function createManifest({ rootDirectory, createdAt = new Date(), migrations }) {
+export async function createManifest({ rootDirectory, createdAt = new Date(), migrations, assetMimeTypes = new Map() }) {
   const files = [
     ...await listRegularFiles(rootDirectory, 'assets'),
     'database.dump',
@@ -253,7 +253,10 @@ export async function createManifest({ rootDirectory, createdAt = new Date(), mi
     formatVersion: FORMAT_VERSION,
     createdAt: createdAt.toISOString(),
     migrations,
-    files: await Promise.all(files.map((relativePath) => describeFile(rootDirectory, relativePath))),
+    files: await Promise.all(files.map(async (relativePath) => ({
+      ...await describeFile(rootDirectory, relativePath),
+      ...(assetMimeTypes.has(relativePath) ? { mimeType: assetMimeTypes.get(relativePath) } : {}),
+    }))),
   };
 }
 
@@ -296,6 +299,10 @@ function validateManifest(manifest) {
   for (const file of manifest.files) {
     if (!isPlainObject(file)) throw new Error('Backup manifest has an invalid file entry.');
     validateRelativePath(file.path);
+    if (file.mimeType !== undefined && (!file.path.startsWith('assets/')
+      || typeof file.mimeType !== 'string' || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(file.mimeType))) {
+      throw new Error('Invalid optional asset MIME type in backup manifest.');
+    }
     if (paths.has(file.path)) throw new Error(`Duplicate backup path in manifest: ${file.path}`);
     paths.add(file.path);
     if (!Number.isSafeInteger(file.size) || file.size < 0 || !/^[a-f0-9]{64}$/u.test(file.sha256)) {
@@ -353,4 +360,36 @@ export async function copyRegularFiles(sourceDirectory, destinationDirectory) {
 
 export function pgTool(name, pgBinDirectory) {
   return postgresExecutable(name, pgBinDirectory);
+}
+
+// Inventory all active metadata, not just current document references: immutable history
+// may be the only remaining reference. Pending upload objects are intentionally excluded.
+export async function readActiveAssets(options) {
+  const { stdout } = await queryPostgres({ ...options, query: `
+    SELECT coalesce(json_agg(row ORDER BY row."storageKey"), '[]'::json)::text FROM (
+      SELECT storage_key AS "storageKey", size, sha256, mime_type AS "mimeType"
+      FROM assets WHERE status = 'active'
+    ) row
+  ` });
+  let inventory;
+  try { inventory = JSON.parse(stdout); } catch { throw new Error('Invalid active asset inventory.'); }
+  if (!Array.isArray(inventory)) throw new Error('Invalid active asset inventory.');
+  const keys = new Set();
+  for (const asset of inventory) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(asset.storageKey)
+      || keys.has(asset.storageKey) || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > 20971520
+      || !/^[a-f0-9]{64}$/.test(asset.sha256) || typeof asset.mimeType !== 'string'
+      || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(asset.mimeType)) {
+      throw new Error('Invalid active asset inventory.');
+    }
+    keys.add(asset.storageKey);
+  }
+  return inventory;
+}
+
+export function assertAssetBytes(bytes, asset) {
+  if (!bytes || bytes.byteLength !== asset.size) throw new Error('Asset size does not match database or manifest.');
+  if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
+    throw new Error('Asset checksum does not match database or manifest.');
+  }
 }

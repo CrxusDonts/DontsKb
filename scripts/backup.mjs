@@ -6,6 +6,8 @@ import path from 'node:path';
 
 import {
   copyRegularFiles,
+  readActiveAssets,
+  assertAssetBytes,
   createManifest,
   parseDirectoryArgument,
   pgTool,
@@ -13,6 +15,8 @@ import {
   readMigrationLedger,
   runProcess,
 } from './backup-format.mjs';
+
+import { openArchiveStorage } from './s3-operations.mjs';
 
 function requiredEnvironment(name, environment) {
   const value = environment[name];
@@ -24,6 +28,7 @@ export async function createBackup({
   outputDirectory,
   databaseUrl,
   assetStoragePath,
+  assetStorage,
   pgBinDirectory,
   createdAt = new Date(),
 }) {
@@ -41,11 +46,23 @@ export async function createBackup({
       env: connection.environment,
       sensitiveValues: connection.sensitiveValues,
     });
-    await copyRegularFiles(path.resolve(assetStoragePath), path.join(destination, 'assets'));
+    const assetMimeTypes = new Map();
+    if (assetStorage) {
+      const inventory = await readActiveAssets({ databaseUrl, pgBinDirectory });
+      for (const asset of inventory) {
+        const bytes = await assetStorage.read(asset.storageKey);
+        assertAssetBytes(bytes, asset);
+        assetMimeTypes.set(`assets/${asset.storageKey}`, asset.mimeType);
+        await writeFile(path.join(destination, 'assets', asset.storageKey), bytes, { flag: 'wx' });
+      }
+    } else {
+      await copyRegularFiles(path.resolve(assetStoragePath), path.join(destination, 'assets'));
+    }
     const manifest = await createManifest({
       rootDirectory: destination,
       createdAt,
       migrations,
+      assetMimeTypes,
     });
     await writeFile(path.join(destination, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, {
       flag: 'wx',
@@ -59,13 +76,17 @@ export async function createBackup({
 
 export async function main(arguments_ = process.argv.slice(2), environment = process.env) {
   const outputDirectory = parseDirectoryArgument(arguments_, '--output');
-  const manifest = await createBackup({
-    outputDirectory,
-    databaseUrl: requiredEnvironment('DATABASE_URL', environment),
-    assetStoragePath: requiredEnvironment('ASSET_STORAGE_PATH', environment),
-    pgBinDirectory: environment.PG_BIN_DIR,
-  });
-  process.stdout.write(`Backup created at ${outputDirectory} (${manifest.files.length} files).\n`);
+  const storage = await openArchiveStorage(environment);
+  try {
+    const manifest = await createBackup({
+      outputDirectory,
+      databaseUrl: requiredEnvironment('DATABASE_URL', environment),
+      assetStoragePath: storage ? undefined : requiredEnvironment('ASSET_STORAGE_PATH', environment),
+      assetStorage: storage,
+      pgBinDirectory: environment.PG_BIN_DIR,
+    });
+    process.stdout.write(`Backup created at ${outputDirectory} (${manifest.files.length} files).\n`);
+  } finally { storage?.close(); }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

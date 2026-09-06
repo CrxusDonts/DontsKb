@@ -56,14 +56,14 @@ The pre-release migration chain `0000`–`0009` has been consolidated into `0000
 Each new backup directory contains:
 
 - `database.dump`: PostgreSQL custom-format dump
-- `assets/`: the complete immutable asset tree
+- `assets/`: the complete immutable local asset tree, or exactly the active database asset inventory for S3 (including assets referenced only by historical snapshots)
 - `manifest.json`: format version 1, UTC creation timestamp, Drizzle migration ledger, and SHA-256/byte size for the dump and every asset file
 
-Restore verifies the manifest version, safe relative paths, complete file list, byte sizes, and every checksum before changing the destination. It rejects missing or extra asset files, symbolic links, a nonempty PostgreSQL target, and a nonempty asset target. It uses `pg_restore` without `--clean` and never drops or overwrites user data. A failed database restore may leave a partially populated destination; create another empty destination instead of retrying against it.
+Restore verifies the manifest version, safe relative paths, complete file list, byte sizes, and every checksum before changing the destination. It rejects missing or extra asset files, symbolic links, a nonempty PostgreSQL target, and a nonempty asset directory or S3 prefix. It uses single-transaction `pg_restore` without `--clean` and never drops or overwrites user data. A failed database restore may leave a partially populated destination; create another empty destination instead of retrying against it.
 
 ## Coordinated production backup
 
-Use a maintenance window. Stop every API writer for this deployment while leaving PostgreSQL available, then snapshot the database and assets, and restart API. Web/CLI/mobile/Agent clients must not bypass the public API, so stopping the deployment's API provides the exclusive-writer boundary. Do not run migrations, bootstrap, asset cleanup, or garbage collection during the window. Binary asset files are immutable in this release.
+Use a maintenance window. Stop every API writer for this deployment while leaving PostgreSQL available, then snapshot the database and assets, and restart API. Web/CLI/mobile/Agent clients must not bypass the public API, so stopping the deployment's API provides the exclusive-writer boundary. Do not run migrations, bootstrap, asset cleanup, or garbage collection during the window. Binary asset files are immutable. For S3, also stop out-of-band bucket writers and keep the maintenance window exclusive: in-flight signed uploads can still create pending objects until expiry, but cannot overwrite active objects and are excluded from backup. Do not complete uploads during the window. Pending intents remain in the database dump; their bytes are deliberately omitted, so recovery never treats an unvalidated object as an active attachment.
 
 Create the host backup directory configured by `BACKUP_DIRECTORY` before the first run. Choose a new backup name; the command refuses an existing output directory.
 
@@ -92,7 +92,7 @@ Apply the same maintenance window to native deployment: stop the API writers, ke
 
 ## Restore into an empty destination
 
-Never run migrations or owner bootstrap in the destination before restore. Start only a fresh PostgreSQL database and prepare an absent or empty asset directory. Restore checks both targets and refuses to continue if either contains data.
+Never run migrations or owner bootstrap in the destination before restore. For S3, explicitly configure every `RESTORE_S3_*` target field and `RESTORE_ASSET_STORAGE_DRIVER=s3`; restore never inherits the source bucket credentials or prefix. Use an empty recovery prefix, not a parent of the source/partial-failure prefix. Before starting the recovered API, set its normal `S3_*` values to that verified recovery target. Start only a fresh PostgreSQL database and prepare an absent or empty asset directory. Restore checks both targets and refuses to continue if either contains data.
 
 For a Compose disaster-recovery rehearsal, use a new project name so it receives fresh PostgreSQL and asset volumes. The recovery environment file must point `DATABASE_URL` at that project's `postgres` service and may otherwise be copied from the production template.
 
@@ -138,3 +138,79 @@ node scripts/restore-smoke.mjs
 ```
 
 The smoke test does not create or delete databases. This makes its destructive boundary explicit and leaves failed fixtures available for diagnosis.
+
+
+## Private S3 / R2 storage
+
+`ASSET_STORAGE_DRIVER=local` remains the default for local development and credential-free regression. Selecting `s3` requires `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`; an incomplete configuration fails startup. For R2 use its account S3 API HTTPS origin and region `auto`. No Worker, public bucket, `r2.dev` access or public custom domain is required. Keep the bucket private and restrict service credentials to the intended bucket. Backups need object reads; restores additionally need prefix listing and conditional object creation; intentional cleanup needs exact-key deletion. Never give these service credentials to the browser.
+
+`S3_PREFIX` is optional and contains safe relative segments (letters, numbers, `_`, `-`, and interior dots); one trailing slash is normalized. Empty prefix addresses the whole bucket and requires the whole target bucket empty for restore. Use separate prefixes for independent environments. Database `storage_key` values are stable UUIDs; bucket/endpoint/prefix are never embedded in content or metadata. `S3_FORCE_PATH_STYLE` is exactly `true` or `false` (default false). HTTP endpoints are accepted only on loopback with explicit `NODE_ENV=test|development`; Compose production mode always requires HTTPS. Operations joins the outbound edge network as well as the private database network so it can reach S3; PostgreSQL remains internal.
+
+Changing the driver or prefix does not migrate or delete existing local data. For a nonempty environment, use an explicit maintenance-window backup and restore into a new empty database/storage target, verify recovery, then change routing/configuration. Do not merely switch the driver on an existing database. Version 1 archives remain portable: original local callers and CLI options work unchanged, S3 archives can restore to local, and local archives with canonical UUID keys can restore to S3. Old archives with non-UUID relative filenames remain local-compatible and are rejected before mutation when targeting S3.
+
+Configure bucket CORS for the exact browser-facing `APP_ORIGIN`. A representative rule is:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://kb.example.com"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type", "If-None-Match"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 300
+  }
+]
+```
+
+Use the actual local browser origin in a separate local-S3 test environment. CORS is browser permission, not object authorization. PUT grants sign both `Content-Type` and `If-None-Match: *`; a repeat PUT must fail without replacing original bytes. The browser uses `credentials: omit` and never sends application JWT/refresh credentials or cookies to S3. Completion performs an additional backend HEAD/conditional GET and validates the actual bytes, content signature, UTF-8/JSON and server-computed SHA-256 before activation; this validation read is expected backend traffic.
+
+Upload grants expire after `ASSET_UPLOAD_URL_TTL_SECONDS=600`; GET grants after `ASSET_READ_URL_TTL_SECONDS=300`. Both accept integers 60–3600. Already-issued GET grants can remain usable until expiry after logout; logout prevents new grants, cancels requests and clears private Blob URLs. Do not persist grants in documents/database, diagnostics, analytics, screenshots of developer tools, trace or HAR. Log method, status, safe application error code and duration only; never full URL/query, Authorization or raw SDK/request errors.
+
+## S3 backup and guarded recovery
+
+The existing `node scripts/backup.mjs --output <new-directory>` uses normal `ASSET_STORAGE_DRIVER` / `S3_*`. The existing restore command uses `RESTORE_DATABASE_URL` and **independent** `RESTORE_ASSET_STORAGE_DRIVER` / `RESTORE_S3_ENDPOINT`, `RESTORE_S3_REGION`, `RESTORE_S3_BUCKET`, `RESTORE_S3_ACCESS_KEY_ID`, `RESTORE_S3_SECRET_ACCESS_KEY`, `RESTORE_S3_PREFIX`, `RESTORE_S3_FORCE_PATH_STYLE`. No `ASSET_STORAGE_PATH` is needed in S3 mode. Native commands require `corepack pnpm install` and PostgreSQL 17 clients; the operations image contains the pinned runtime SDK, the database clients and the standalone cleanup bundle, runs as the `node` user and downloads no dependencies at runtime.
+
+For Compose recovery use a private recovery environment file and a fresh project/database. Set the normal S3 fields to the recovery target before starting its API, and set matching `RESTORE_S3_*` explicitly for the restore job. Compose maps that recovery file's `DATABASE_URL` to the restore process `RESTORE_DATABASE_URL`. Start only PostgreSQL, run restore, then start migrate/API/Web/Caddy after validation. Keep API writers and any bucket administration stopped throughout recovery.
+
+S3 backup reads every active asset row, including assets whose only reference is immutable history, and validates each object's size and SHA-256 against metadata before publishing `manifest.json`. Pending and unrelated bucket objects are excluded. The portable version 1 manifest stores relative `assets/<UUID>` paths, byte sizes, hashes and the migration ledger. New S3 backups also include optional per-asset `mimeType` metadata to preserve Content-Type on restore; old archives without this field remain valid and S3 writes use `application/octet-stream` while database MIME metadata is preserved. The manifest stores no bucket identity or credentials.
+
+Restore validates the complete archive before any writes, rejects a nonempty database or prefix, uploads each object with `If-None-Match: *`, reads it back to verify size/hash, restores PostgreSQL, and checks its migration ledger and active metadata against the archive. Database and S3 do not share a transaction. Any failed S3/database operation exits unsuccessfully and may retain partial objects/database state; no automatic cleanup or overwrite occurs. Keep the failed target for investigation and use a fresh empty database and prefix for the next attempt. The empty-prefix check is followed by conditional writes to protect against a race; exclusive maintenance still applies to unrelated concurrent writes. Never retry by enabling overwrite or deleting an unreviewed prefix.
+
+## Explicit expired-upload cleanup
+
+Cleanup is manual, not a scheduled background job. Native entry:
+
+```bash
+# Load the appropriate private environment yourself; this command does not read root .env automatically.
+corepack pnpm --filter @dontskb/api assets:cleanup --dry-run
+corepack pnpm --filter @dontskb/api assets:cleanup --execute
+```
+
+Operations-image entry:
+
+```bash
+docker compose --env-file .env.production -f compose.yaml --profile operations run --rm operations \
+  node scripts/cleanup-uploads.mjs --dry-run
+docker compose --env-file .env.production -f compose.yaml --profile operations run --rm operations \
+  node scripts/cleanup-uploads.mjs --execute
+```
+
+No arguments also means dry-run. It returns only the eligible count for one batch (maximum 100), not a total backlog count or object URLs. Eligibility is `pending` with `expires_at <= now - 60 seconds`. Dry-run only selects rows and never sends S3 mutation requests. `--execute` independently reselects rows under `FOR UPDATE SKIP LOCKED`, holds the lock across exact recorded object deletion, then retires the intent transactionally. It never trusts a previous preview, deletes by wildcard, or selects active/completed uploads. Completion holding the lock is skipped; cleanup winning prevents later completion. A failure rolls back intent deletion, so retry is safe even if the object was already deleted. Repeat deliberate execute invocations to drain more than one batch. Local mode refuses cleanup; it does not attempt local file garbage collection. Do not run cleanup during backup/recovery maintenance.
+
+## S3 restore smoke
+
+Use `node tests/operations/s3-restore-smoke.mjs` only against dedicated disposable environments. Required variables:
+
+- `SMOKE_SOURCE_DATABASE_URL`: migrated database containing no business data.
+- `SMOKE_DESTINATION_DATABASE_URL`: completely empty database, no migrations/bootstrap.
+- `SMOKE_BACKUP_PATH`: new archive directory whose parent is writable.
+- `SMOKE_CLEANUP_SCRIPT`: absolute path to the built cleanup bundle (`/app/scripts/cleanup-uploads.mjs` in the operations image).
+- Explicit source `ASSET_STORAGE_DRIVER=s3` and `S3_*`, plus destination `RESTORE_ASSET_STORAGE_DRIVER=s3` and `RESTORE_S3_*` as above. Both prefixes must be empty and disjoint; the destination's sibling `-partial` prefix must also be empty.
+
+The fixture creates active/current and history-only assets, pending/expired/unrelated objects, and one intentionally retained partial target. It runs the actual cleanup bundle in dry-run and execute modes with a concurrent PostgreSQL row lock, verifies conditional writes and exact bytes, and restores the database plus objects. It retains data for inspection; rerun in fresh dedicated databases and prefixes. Do not clear daily data to rerun it.
+
+For an operations-image run, mount this test file read-only under `/app/tests/operations/s3-restore-smoke.mjs`, mount an isolated writable `/backups` directory, and pass a private `--env-file`. Container database hostnames must be reachable from that container. For HTTP local S3 only, keep `NODE_ENV=test` and a loopback endpoint; an isolated test-container loopback TCP relay can forward to the host. Do not weaken production endpoint validation to accommodate test networking.
+
+## Real R2 acceptance still required
+
+Local MinIO/PostgreSQL and browser evidence does not establish R2 deployment acceptance. Before deployment, verify with a private R2 bucket: exact-origin CORS preflight; real signed raw PUT/GET; signed Content-Type and If-None-Match with altered/missing header rejection; second PUT refusal and original byte preservation; expired grants; completion byte/hash/content validation; no application credentials in object requests; historical download/restore; cleanup grace and locks; and a complete backup into an independently empty recovery prefix/database. Keep diagnostic artifacts signature-safe. Real R2 credentials have not yet been supplied for this implementation.

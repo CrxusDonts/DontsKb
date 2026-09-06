@@ -1,3 +1,4 @@
+import { UPLOAD_CLEANUP_GRACE_MS } from './cleanup-uploads';
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { ActorContext } from '@dontskb/shared';
@@ -108,7 +109,7 @@ export class AssetService {
     const uploads = this.options.uploads;
     if (!direct || !uploads) throw new DirectUploadUnavailableError();
     // Wait beyond signature expiry; never delete an object while its PUT grant is valid.
-    const cutoff = new Date(this.now().getTime() - 60_000);
+    const cutoff = new Date(this.now().getTime() - UPLOAD_CLEANUP_GRACE_MS);
     return uploads.cleanupExpired(cutoff, (key) => direct.remove(key));
   }
 

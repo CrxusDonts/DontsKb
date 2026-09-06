@@ -29,7 +29,7 @@ DontsKb 是一个面向个人、支持自托管的知识工作区。它以块编
 - 当前提供 Web 端；CLI、原生移动端、Agent 接入和多人协作尚未提供。
 - 本地草稿用于保护未保存修改，尚不构成完整的离线工作区；冲突需要用户选择，不会自动合并结构化正文。
 - 已提供独立 Markdown 转换接口和结构化粘贴；Markdown 加附件的工作区导出与页面回收站操作仍属后续工作。现有备份用于完整恢复服务。
-- JWT 阶段已覆盖真实 PostgreSQL、Chromium / WebKit、浏览器进程重启后的登录恢复及旧基线备份恢复。本次新初始基线已通过空库迁移、Docker 镜像构建、完整 Compose / Caddy 健康启动和 Chromium 全流程；新基线真实备份恢复、物理中文输入法及经校准的长文档性能仍待单独验收。
+- JWT 阶段已覆盖真实 PostgreSQL、Chromium / WebKit、浏览器进程重启后的登录恢复及旧基线备份恢复。本次新初始基线已通过空库迁移、Docker 镜像构建、完整 Compose / Caddy 健康启动和 Chromium 全流程；新基线真实备份恢复证据按[运维手册](docs/operations.md)单独验证；物理中文输入法及经校准的长文档性能仍待单独验收。
 
 阶段细节见文末的进展与验收记录。
 
@@ -62,7 +62,7 @@ docker compose --env-file .env.test.example run --rm migrate corepack pnpm --fil
 
 初始化命令会提示输入密码，输入时不回显。完成后访问 <http://localhost:8080>，使用刚创建的邮箱和密码登录。服务尚未就绪时，等待启动完成后再运行冒烟检查。
 
-默认配置只将 Caddy 暴露到宿主机，数据库、API 和 Web 通过 Compose 网络通信。Compose 会等待 PostgreSQL 健康检查通过和迁移成功，再启动 API；数据库与附件分别保存在持久化数据卷中。
+默认配置只将 Caddy 暴露到宿主机，数据库、API 和 Web 通过 Compose 网络通信。Compose 会等待 PostgreSQL 健康检查通过和迁移成功，再启动 API；数据库使用持久化数据卷；附件可选择 local 持久化卷或私有 S3 Bucket。
 
 此模板使用本地 HTTP 和仅限本机的测试密钥。测试和生产共用 `compose.yaml`，通过环境文件区分；公网 HTTPS 由 Cloudflare 提供，项目不维护证书。生产需替换全部测试凭据，并保护回源链路。完整测试栈默认项目名为 `dontskb-test`，日常热更新数据库另用 `dontskb-dev`。旧开发卷已在用户授权的无数据重置中清理；今后切换项目出现空库时，应先核对项目名，不擅自删除持久卷。
 
@@ -154,6 +154,7 @@ corepack pnpm dev
 | `APP_ORIGIN` | 浏览器访问的完整源，包含协议、主机和必要的端口 |
 | `BETTER_AUTH_SECRET` | 所有者初始化和既有密码兼容使用的密钥；部署时与 `JWT_SECRET` 分开配置至少 32 字节的随机值 |
 | `JWT_SECRET` | 访问 JWT 签名密钥，显式配置至少 32 字节，与上项分开 |
+| `ASSET_STORAGE_DRIVER` | `local`（默认）或 `s3`；S3 配置、CORS、清理及恢复步骤见[运维手册](docs/operations.md#private-s3--r2-storage) |
 | `ASSET_STORAGE_PATH` | 上传文件的持久化目录；模板的 `../../.data/assets` 相对于 `apps/api`，也可指定绝对路径；不是可随意清理的构建缓存 |
 
 用户初始化对相同邮箱和工作区可重复执行，但不会重置已有密码；已初始化后会拒绝设置其他所有者。应用不开放自行注册。
@@ -183,7 +184,7 @@ flowchart TB
         Static["Web 容器<br/>静态资源"]
         API["NestJS API<br/>身份验证 · 知识<br/>搜索 · 资源"]
         DB[("PostgreSQL<br/>正文 · 关系 · 搜索 · 历史<br/>资源元数据 · 认证会话")]
-        Assets[("附件存储<br/>图片与文件原始内容")]
+        Assets[("local 附件卷<br/>图片与文件原始内容")]
 
         Caddy -->|"页面与静态资源请求"| Static
         Caddy -->|"/api/* · /health/*"| API
@@ -191,6 +192,9 @@ flowchart TB
         API -->|"资源文件读写"| Assets
     end
 
+    S3[("私有 S3 / R2 Bucket<br/>不可变原始字节")]
+    API -->|"s3 模式 · 授权签名 / 完成校验读取"| S3
+    Web -->|"短期 PUT / GET 对象授权 · 无应用 JWT/Cookie"| S3
     CF["Cloudflare<br/>公网 HTTPS 入口"]
     Web -->|"公网同源请求 · HTTPS"| CF
     CF -->|"HTTP 回源 · 部署侧保护链路"| Caddy
@@ -312,7 +316,7 @@ erDiagram
 
 ### 数据模型：附件与版本历史
 
-附件文件保存在文件系统中，数据库记录资源元数据及页面中的引用位置；历史版本保存独立的正文快照。
+附件原始字节保存在 local 文件系统或私有 S3 对象存储中；数据库保存稳定 UUID 逻辑键，环境前缀只由存储配置决定。上传申请保存在 `asset_uploads`，完成内容校验后才能成为 active 附件；历史版本保存独立的正文快照。
 
 ```mermaid
 erDiagram
@@ -330,7 +334,7 @@ erDiagram
         uuid id PK
         uuid workspace_id FK
         uuid uploaded_by FK "上传用户"
-        text storage_key UK "文件存储位置"
+        text storage_key UK "UUID 逻辑键，不含环境前缀"
         text sha256 "文件校验值"
     }
     document_asset_references {

@@ -61,3 +61,19 @@ test('shared deployment refuses empty auth, database and public-origin configura
     });
   }
 });
+
+test('S3 driver config reaches API and operations with isolated explicit restore target and outbound access', async () => {
+  const config = await configuration({ ASSET_STORAGE_DRIVER: 's3', S3_ENDPOINT: 'https://s3.example.test', S3_REGION: 'auto', S3_BUCKET: 'private',
+    S3_ACCESS_KEY_ID: 'synthetic-access', S3_SECRET_ACCESS_KEY: 'synthetic-secret', S3_PREFIX: 'source',
+    RESTORE_ASSET_STORAGE_DRIVER: 's3', RESTORE_S3_ENDPOINT: 'https://s3.example.test', RESTORE_S3_REGION: 'auto', RESTORE_S3_BUCKET: 'private',
+    RESTORE_S3_ACCESS_KEY_ID: 'synthetic-restore-access', RESTORE_S3_SECRET_ACCESS_KEY: 'synthetic-restore-secret', RESTORE_S3_PREFIX: 'destination' });
+  for (const service of [config.services.api, config.services.operations]) {
+    assert.equal(service.environment.ASSET_STORAGE_DRIVER, 's3');
+    assert.equal(service.environment.S3_PREFIX, 'source');
+    assert.equal(service.environment.S3_ENDPOINT, 'https://s3.example.test');
+    assert.ok(Object.hasOwn(service.networks, 'edge'));
+  }
+  assert.equal(config.services.operations.environment.RESTORE_S3_PREFIX, 'destination');
+  assert.equal(config.services.operations.environment.RESTORE_S3_ACCESS_KEY_ID, 'synthetic-restore-access');
+  assert.equal(config.services.api.environment.RESTORE_S3_PREFIX, undefined);
+});

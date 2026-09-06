@@ -1,11 +1,29 @@
-FROM node:22-alpine
+FROM node:22-alpine AS build
 
+WORKDIR /app
+ENV COREPACK_HOME=/opt/corepack
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/editor/package.json packages/editor/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+RUN corepack pnpm install --frozen-lockfile
+COPY apps/api apps/api
+COPY packages/editor packages/editor
+COPY packages/shared packages/shared
+RUN corepack pnpm --filter @dontskb/api build:types \
+  && corepack pnpm --filter @dontskb/api bundle:cleanup \
+  && corepack pnpm --filter @dontskb/api deploy --prod --legacy /prod/api
+
+FROM node:22-alpine
 RUN apk add --no-cache postgresql17-client \
   && mkdir -p /app/scripts /data/assets/files /backups \
   && chown -R node:node /app /data/assets /backups
-
 WORKDIR /app
-COPY --chown=node:node scripts/backup-format.mjs scripts/backup.mjs scripts/restore.mjs ./scripts/
-
+COPY --from=build /prod/api/node_modules node_modules
+COPY --from=build /app/apps/api/dist/cleanup-uploads.mjs scripts/cleanup-uploads.mjs
+COPY --chown=node:node scripts/backup-format.mjs scripts/backup.mjs scripts/restore.mjs scripts/s3-operations.mjs ./scripts/
 USER node
 CMD ["node", "--version"]
