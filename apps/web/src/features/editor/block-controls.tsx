@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { blockLink, duplicateBlockWithFreshIds, isNodeRangeSelection, NodeRangeSelection, type BlockDirection } from '@dontskb/editor';
+import { blockLink, supportsBlockConversion, type BlockConversion, isNodeRangeSelection, NodeRangeSelection, type BlockDirection } from '@dontskb/editor';
 import { blockMenuIndex } from './block-menu-keyboard';
 import { useBlockDrag } from './block-drag';
 
@@ -32,13 +32,17 @@ interface BlockActionsMenuProps {
   onIndent: () => void;
   onOutdent: () => void;
   onClose: () => void;
-  onConvert: (type: 'paragraph' | 'heading', level?: 1 | 2 | 3) => void;
+  onConvert: (type: BlockConversion, level?: 1 | 2 | 3) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
 
 function currentBlockTarget(editor: Editor): BlockTarget | null {
   const { selection } = editor.state;
+  if (isNodeRangeSelection(selection)) {
+    const node = editor.state.doc.nodeAt(selection.from);
+    if (node?.attrs.blockId) return { node, pos: selection.from };
+  }
   const selectedNode = (selection as typeof selection & { node?: ProseMirrorNode }).node;
   if (selectedNode?.attrs.blockId !== undefined) {
     return { node: selectedNode, pos: selection.from };
@@ -65,7 +69,7 @@ function currentTarget(editor: Editor, target: BlockTarget | null): BlockTarget 
 }
 
 export function blockSupportsTypeConversion(node: ProseMirrorNode): boolean {
-  return node.isTextblock;
+  return supportsBlockConversion(node);
 }
 
 export function BlockActionsMenu({
@@ -135,6 +139,10 @@ export function BlockActionsMenu({
           <button type="button" role="menuitem" onClick={() => onConvert('heading', 1)}>一级标题</button>
           <button type="button" role="menuitem" onClick={() => onConvert('heading', 2)}>二级标题</button>
           <button type="button" role="menuitem" onClick={() => onConvert('heading', 3)}>三级标题</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('bulletList')}>无序列表</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('orderedList')}>有序列表</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('taskList')}>待办列表</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('blockquote')}>引用</button>
           <div className="block-menu-separator" role="separator" />
         </>
       ) : null}
@@ -160,36 +168,6 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     setMenuOpen(false);
     setMenuTarget(null);
   }, [editor, menuOpen]);
-
-  const selectTarget = (): BlockTarget | null => {
-    const target = currentTarget(editor, targetRef.current);
-    if (target === null) {
-      return null;
-    }
-    if (target.node.isTextblock) {
-      editor.commands.setTextSelection(target.pos + 1);
-    } else {
-      editor.commands.setNodeSelection(target.pos);
-    }
-    return target;
-  };
-
-  const convertTo = (type: 'paragraph' | 'heading', level?: 1 | 2 | 3) => {
-    if (!editor.isEditable || isComposing()) {
-      return;
-    }
-    const target = selectTarget();
-    if (target === null || !blockSupportsTypeConversion(target.node)) {
-      return;
-    }
-    const blockId = target.node.attrs.blockId;
-    editor.chain().focus().setNode(type, {
-      ...(type === 'heading' ? { level } : {}),
-      ...(blockId === undefined ? {} : { blockId }),
-    }).run();
-    targetRef.current = null;
-    closeMenu();
-  };
 
   const selectRange = () => {
     const target = currentTarget(editor, targetRef.current);
@@ -221,37 +199,9 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     } catch { setMessage('无法复制链接，请检查浏览器剪贴板权限'); }
   };
 
-  const duplicateBlock = () => {
-    if (!editor.isEditable || isComposing()) {
-      return;
-    }
-    const target = currentTarget(editor, targetRef.current);
-    if (target === null) {
-      return;
-    }
-    const duplicateJson = duplicateBlockWithFreshIds(target.node.toJSON());
-    const duplicate = editor.schema.nodeFromJSON(duplicateJson);
-    const insertAt = target.pos + target.node.nodeSize;
-    editor.view.dispatch(editor.state.tr.insert(insertAt, duplicate));
-    editor.commands.setTextSelection(insertAt + (duplicate.isTextblock ? 1 : 2));
-    editor.commands.focus();
-    targetRef.current = null;
-    closeMenu();
-  };
-
-  const deleteBlock = () => {
-    if (!editor.isEditable || isComposing()) {
-      return;
-    }
-    const target = currentTarget(editor, targetRef.current);
-    if (target === null) {
-      return;
-    }
-    editor.view.dispatch(editor.state.tr.delete(target.pos, target.pos + target.node.nodeSize));
-    editor.commands.focus();
-    targetRef.current = null;
-    closeMenu();
-  };
+  const convertTo = (type: BlockConversion, level?: 1 | 2 | 3) => runAction(() => editor.commands.convertSelectedBlocks(type, level));
+  const duplicateBlock = () => runAction(() => editor.commands.duplicateSelectedBlocks());
+  const deleteBlock = () => runAction(() => editor.commands.deleteSelectedBlocks());
 
   const toggleMenu = () => {
     if (!editor.isEditable || isComposing()) {

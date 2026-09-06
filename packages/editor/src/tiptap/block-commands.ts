@@ -2,7 +2,8 @@ import { Extension, type Command } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { Fragment } from '@tiptap/pm/model';
 import { liftListItem, sinkListItem } from '@tiptap/pm/schema-list';
-import { EditorState, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { convertBlockRange, duplicateBlockRange, type BlockConversion } from './block-conversion';
 import { createBlockId } from './block-id';
 import { adjacentBlockSelection, isNodeRangeSelection, NodeRangeSelection, selectedBlockRange } from './block-range-selection';
 
@@ -11,7 +12,10 @@ export type BlockOperation =
   | { kind: 'insert'; side: 'before' | 'after' }
   | { kind: 'move'; direction: BlockDirection }
   | { kind: 'indent' }
-  | { kind: 'outdent' };
+  | { kind: 'outdent' }
+  | { kind: 'convert'; type: BlockConversion; level?: number }
+  | { kind: 'duplicate' }
+  | { kind: 'delete' };
 
 export function blockLink(documentId: string, blockId: string, origin: string): string {
   const url = new URL(`/documents/${encodeURIComponent(documentId)}`, origin);
@@ -77,6 +81,11 @@ export function moveSelectedBlocksTo(state: EditorState, destination: number): T
 export function transformSelectedBlocks(state: EditorState, operation: BlockOperation): Transaction | null {
   const range = selectedBlockRange(state);
   if (!range) return null;
+  if (operation.kind === 'convert' || operation.kind === 'duplicate') {
+    const tr = operation.kind === 'convert' ? convertBlockRange(state, operation.type, operation.level) : duplicateBlockRange(state);
+    return tr ? finish(tr) : null;
+  }
+  if (operation.kind === 'delete') return finish(state.tr.deleteRange(range.from, range.to));
   const originalSelection = state.selection;
   const first = state.doc.nodeAt(range.from)!;
   const last = state.doc.nodeAt(range.ranges.at(-1)!.$from.pos)!;
@@ -138,6 +147,9 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     blockCommands: {
+      convertSelectedBlocks: (type: BlockConversion, level?: number) => ReturnType;
+      duplicateSelectedBlocks: () => ReturnType;
+      deleteSelectedBlocks: () => ReturnType;
       insertSiblingBlock: (side: 'before' | 'after') => ReturnType;
       moveSelectedBlocks: (direction: BlockDirection) => ReturnType;
       indentSelectedBlocks: () => ReturnType;
@@ -174,6 +186,9 @@ export const BlockCommands = Extension.create({
   priority: 200,
   addCommands() {
     return {
+      convertSelectedBlocks: (type, level) => transformCommand({ kind: 'convert', type, ...(level === undefined ? {} : { level }) }),
+      duplicateSelectedBlocks: () => transformCommand({ kind: 'duplicate' }),
+      deleteSelectedBlocks: () => transformCommand({ kind: 'delete' }),
       insertSiblingBlock: side => transformCommand({ kind: 'insert', side }),
       moveSelectedBlocks: direction => transformCommand({ kind: 'move', direction }),
       indentSelectedBlocks: () => transformCommand({ kind: 'indent' }),
@@ -194,8 +209,8 @@ export const BlockCommands = Extension.create({
       'Mod-Shift-ArrowDown': () => editable() && this.editor.commands.moveSelectedBlocks('down'),
       'Shift-ArrowUp': () => extend('up'),
       'Shift-ArrowDown': () => extend('down'),
-      Tab: () => editable() && !this.editor.isActive('codeBlock') && this.editor.commands.indentSelectedBlocks(),
-      'Shift-Tab': () => editable() && !this.editor.isActive('codeBlock') && this.editor.commands.outdentSelectedBlocks(),
+      Tab: () => editable() && !this.editor.isActive('table') && !this.editor.isActive('codeBlock') && this.editor.commands.indentSelectedBlocks(),
+      'Shift-Tab': () => editable() && !this.editor.isActive('table') && !this.editor.isActive('codeBlock') && this.editor.commands.outdentSelectedBlocks(),
       Escape: () => {
         if (!editable() || this.editor.isActive('codeBlock')) return false;
         const { state, view } = this.editor;
@@ -208,10 +223,27 @@ export const BlockCommands = Extension.create({
       },
     };
   },
+});
+
+// Normalizers may append both trailing content and fresh IDs in separate passes.
+// Finish the undo group only after those canonical IDs have been assigned.
+const blockHistoryKey = new PluginKey<boolean>('blockHistoryBoundary');
+export const BlockHistoryBoundary = Extension.create({
+  name: 'blockHistoryBoundary',
+  priority: -100,
   addProseMirrorPlugins() {
     return [new Plugin({
-      appendTransaction: (transactions, _old, state) => transactions.some(tr => tr.getMeta('blockTransform'))
-        ? closeHistory(state.tr).setMeta('addToHistory', false) : null,
+      key: blockHistoryKey,
+      state: {
+        init: () => false,
+        apply: (tr, pending) => tr.getMeta(blockHistoryKey) === false ? false : tr.getMeta('blockTransform') ? true : pending,
+      },
+      appendTransaction: (_transactions, _old, state) => {
+        if (!blockHistoryKey.getState(state)) return null;
+        let missingId = false;
+        state.doc.descendants(node => { if ('blockId' in node.attrs && !node.attrs.blockId) missingId = true; });
+        return missingId ? null : closeHistory(state.tr).setMeta('addToHistory', false).setMeta(blockHistoryKey, false);
+      },
     })];
   },
 });

@@ -43,12 +43,12 @@ function normalizeImportedContent(node: EditorBlock, warnings: ConversionWarning
   return { ...node, ...(marks ? { marks } : {}), ...(children ? { content: children } : {}) };
 }
 
-export function fromMarkdown(markdown: string): { content: EditorDocument; contentSchemaVersion: 2; warnings: ConversionWarning[] } {
+export function fromMarkdown(markdown: string): { content: EditorDocument; contentSchemaVersion: 3; warnings: ConversionWarning[] } {
   const warnings: ConversionWarning[] = [];
   const parsed = createMarkdownManager(warnings).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
   const normalized = normalizeImportedContent(parsed, warnings, 'document') as EditorDocument;
-  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 2, warnings };
+  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 3, warnings };
 }
 
 export function toMarkdown(content: EditorDocument, context: MarkdownContext): { markdown: string; warnings: ConversionWarning[] } {
@@ -89,6 +89,12 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
       } else result.push(converted);
       return result;
     }, []);
+    if (node.type === 'tableCell' || node.type === 'tableHeader') {
+      if (Number(node.attrs?.colspan ?? 1) > 1 || Number(node.attrs?.rowspan ?? 1) > 1
+        || (node.content?.length ?? 0) > 1 || node.content?.some(child => child.type !== 'paragraph' || child.content?.some(inline => inline.type === 'hardBreak'))) {
+        warn(path, 'Markdown tables flatten merged cells and complex cell layout; rendered cell content is preserved.');
+      }
+    }
     if (node.type === 'callout') {
       warn(path, 'Callout presentation becomes a blockquote with its kind label.');
       return { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: `[${String(node.attrs?.kind)}]` }] }, ...(children ?? [])] };

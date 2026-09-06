@@ -16,9 +16,9 @@ describe('standalone markdown codec', () => {
     expect(extractPlainText(result.content)).toContain('label');
     expect(result.warnings).toEqual([{ code: 'LOSSY_FORMAT', path: 'document.content[1].content[0].marks', message: 'Inline code excludes other formatting; code and text are preserved.' }]);
   });
-  it('imports standard structures and marks with fresh valid version 2 block identities', () => {
+  it('imports standard structures and marks with fresh valid version 3 block identities', () => {
     const result = fromMarkdown(supportedMarkdown);
-    expect(result.contentSchemaVersion).toBe(2);
+    expect(result.contentSchemaVersion).toBe(3);
     expect(result.content.content?.map(n => n.type)).toEqual(['heading','paragraph','orderedList','bulletList','taskList','blockquote','horizontalRule','codeBlock','paragraph']);
     expect(nodes(result.content).find(n => n.type === 'orderedList')?.attrs?.start).toBe(3);
     expect(nodes(result.content).filter(n => n.type === 'taskItem').map(n => n.attrs?.checked)).toEqual([true,false]);
@@ -29,11 +29,11 @@ describe('standalone markdown codec', () => {
     expect(nodes(fromMarkdown(supportedMarkdown).content).some(n => ids.some(id => id === n.attrs?.blockId))).toBe(false);
     expect(extractPlainText(fromMarkdown(toMarkdown(result.content, context).markdown).content)).toBe(extractPlainText(result.content));
   });
-  it('preserves unsupported table cells, external image labels and literal raw HTML with warnings', () => {
+  it('preserves table structure, external image labels and literal raw HTML with warnings', () => {
     const result = fromMarkdown(unsupportedMarkdown);
     const text = extractPlainText(result.content);
     for (const value of ['a','b','1','2','remote','<script>alert(1)</script>','<span onclick="evil()">visible</span>']) expect(text).toContain(value);
-    expect(result.warnings.map(w => w.code)).toEqual(expect.arrayContaining(['UNSUPPORTED_BLOCK','EXTERNAL_IMAGE','LOSSY_FORMAT']));
+    expect(result.warnings.map(w => w.code)).toEqual(expect.arrayContaining(['EXTERNAL_IMAGE','LOSSY_FORMAT']));
     expect(nodes(result.content).some(n => n.type === 'assetImage')).toBe(false);
     expect(result.warnings.every(w => w.path.length > 0 && w.message.length > 0)).toBe(true);
   });

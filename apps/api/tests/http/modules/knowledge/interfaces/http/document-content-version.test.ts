@@ -18,16 +18,16 @@ const version2Callout = {
 };
 
 describe('document content version boundary', () => {
-  it('validates declared version 1 content before migrating the write to version 2', () => {
+  it('validates declared version 1 content before migrating the write to version 3', () => {
     const content = createEmptyDocument('legacy-input');
 
     expect(createDocumentInputSchema.parse({ title: 'Legacy import', content, contentSchemaVersion: 1 }))
-      .toEqual({ title: 'Legacy import', content, contentSchemaVersion: 2 });
+      .toEqual({ title: 'Legacy import', content, contentSchemaVersion: 3 });
   });
 
-  it('treats an absent incoming version as current version 2', () => {
+  it('treats an absent incoming version as current version 3', () => {
     expect(updateDocumentInputSchema.parse({ baseRevision: 1, content: version2Callout }))
-      .toEqual({ baseRevision: 1, content: version2Callout, contentSchemaVersion: 2 });
+      .toEqual({ baseRevision: 1, content: version2Callout, contentSchemaVersion: 3 });
   });
 
   it('rejects content that is invalid for its declared or unsupported future version', () => {
@@ -43,7 +43,7 @@ describe('document content version boundary', () => {
     })).toThrow(/Unsupported.*999/);
   });
 
-  it('preserves stored version 1 on title-only mutations and advances content writes to version 2', () => {
+  it('preserves stored version 1 on title-only mutations and advances content writes to version 3', () => {
     const legacy = Document.hydrate({
       id: 'document-1' as never,
       workspaceId: 'workspace-1' as never,
@@ -66,6 +66,6 @@ describe('document content version boundary', () => {
       baseRevision: 2,
       now: new Date('2026-09-05T00:02:00.000Z'),
     });
-    expect(legacy.snapshot().contentSchemaVersion).toBe(2);
+    expect(legacy.snapshot().contentSchemaVersion).toBe(3);
   });
 });

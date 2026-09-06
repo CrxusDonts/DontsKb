@@ -297,4 +297,25 @@ describe('structured clipboard', () => {
     expect(editor.state.doc.firstChild?.textContent).toBe('甲\n乙');
   });
 
+  it('preserves pasted HTML tables, strips unsafe attributes, and copies tables across editors', () => {
+    setup();
+    paste('Name\tValue\nMinIO\tS3', '<table style="width:99999px"><tr><th>Name</th><th>Value</th></tr><tr><td onclick="evil()"><b>MinIO</b></td><td>S3</td></tr></table>');
+    const content = parseEditorDocument(editor.getJSON());
+    expect(content.content?.[0]?.type).toBe('table');
+    expect(editor.getHTML()).not.toContain('onclick');
+    expect(editor.getHTML()).not.toContain('99999');
+    editor.commands.selectAll();
+    const clipboard = transfer();
+    clipboardEvent('copy', clipboard);
+    const originalIds = JSON.stringify(content);
+    editor.destroy(); setup();
+    clipboardEvent('paste', clipboard);
+    const pasted = parseEditorDocument(editor.getJSON());
+    expect(pasted.content?.[0]?.type).toBe('table');
+    expect(pasted.content?.[0]?.attrs?.blockId).not.toBe(content.content?.[0]?.attrs?.blockId);
+    expect(JSON.stringify(pasted)).toContain('MinIO');
+    expect(JSON.stringify(content)).toBe(originalIds);
+    editor.commands.undo(); expect(editor.getText()).toBe('label');
+  });
+
 });

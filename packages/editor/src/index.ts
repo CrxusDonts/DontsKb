@@ -47,3 +47,6 @@ export { blockLink, transformSelectedBlocks, moveSelectedBlocksTo, type BlockDir
 export { selectedBlockRange, NodeRangeSelection, isNodeRangeSelection } from './tiptap/block-range-selection';
 
 export { fromMarkdown, toMarkdown, type ConversionWarning, type MarkdownContext } from './markdown/markdown-codec';
+
+export { validateTableAttributes, validateTableGeometry } from './tiptap/table';
+export { supportsBlockConversion, type BlockConversion } from './tiptap/block-conversion';

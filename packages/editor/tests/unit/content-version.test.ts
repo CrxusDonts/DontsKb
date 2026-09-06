@@ -23,12 +23,12 @@ describe('versioned editor content', () => {
     expect(() => parseVersionedDocument(duplicateBlockIdsFixture, 1)).toThrow(/duplicate blockId/);
   });
 
-  it('validates against the declared version before explicitly migrating version 1 to version 2', () => {
+  it('validates against the declared version before explicitly migrating version 1 to version 3', () => {
     const upgraded = migrateEditorDocument(version1Fixture, 1);
 
     expect(upgraded.content).toEqual(version1Fixture);
-    expect(upgraded.contentSchemaVersion).toBe(2);
-    expect(CURRENT_CONTENT_SCHEMA_VERSION).toBe(2);
+    expect(upgraded.contentSchemaVersion).toBe(3);
+    expect(CURRENT_CONTENT_SCHEMA_VERSION).toBe(3);
     expect(() => parseVersionedDocument(version2CalloutFixture, 1)).toThrow(/unknown node type.*callout/);
   });
 

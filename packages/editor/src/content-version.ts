@@ -5,16 +5,18 @@ import { z } from 'zod';
 import type { EditorBlock, EditorDocument } from './content-schema';
 import { parseAssetBlockAttributes } from './tiptap/asset-block';
 import { BLOCK_ID_NODE_TYPES } from './tiptap/block-id';
+import { validateTableAttributes, validateTableGeometry } from './tiptap/table';
 import { parseCalloutAttributes } from './tiptap/callout';
 import { createEditorExtensions } from './tiptap/create-editor-extensions';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
 
-export type ContentSchemaVersion = 1 | 2;
-export const CURRENT_CONTENT_SCHEMA_VERSION: ContentSchemaVersion = 2;
+export type ContentSchemaVersion = 1 | 2 | 3;
+export const CURRENT_CONTENT_SCHEMA_VERSION: ContentSchemaVersion = 3;
 
 const schemas: Record<ContentSchemaVersion, Schema> = {
   1: getSchema(createEditorExtensions({ contentSchemaVersion: 1 })),
   2: getSchema(createEditorExtensions({ contentSchemaVersion: 2 })),
+  3: getSchema(createEditorExtensions({ contentSchemaVersion: 3 })),
 };
 const addressableNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const attributesSchema = z.record(z.string(), z.unknown());
@@ -35,7 +37,7 @@ function validationError(message: string): Error {
 }
 
 export function requireSupportedContentSchemaVersion(version: number): ContentSchemaVersion {
-  if (version !== 1 && version !== 2) {
+  if (version !== 1 && version !== 2 && version !== 3) {
     throw new Error(`Unsupported editor content schema version: ${version}.`);
   }
   return version;
@@ -54,6 +56,7 @@ function validateNodeTypes(node: EditorBlock, path: string, schema: Schema): voi
   }
 
   try {
+    validateTableAttributes(node);
     if (node.type === 'internalLink') parseInternalLinkAttributes(node.attrs);
     if (node.type === 'assetImage' || node.type === 'attachment') parseAssetBlockAttributes(node.attrs);
     if (node.type === 'callout') parseCalloutAttributes(node.attrs);
@@ -109,7 +112,9 @@ export function parseVersionedDocument(input: unknown, version: number): EditorD
   validateNodeTypes(document, 'document', schema);
   validateAddressableBlocks(document);
   try {
-    schema.nodeFromJSON(document).check();
+    const parsed = schema.nodeFromJSON(document);
+    parsed.check();
+    parsed.descendants(node => { if (node.type.name === 'table') validateTableGeometry(node); });
   } catch (error) {
     throw validationError(error instanceof Error ? error.message : 'content does not match the editor schema');
   }
@@ -118,11 +123,11 @@ export function parseVersionedDocument(input: unknown, version: number): EditorD
 
 export function migrateEditorDocument(input: unknown, fromVersion: number): {
   content: EditorDocument;
-  contentSchemaVersion: 2;
+  contentSchemaVersion: 3;
 } {
   const content = parseVersionedDocument(input, fromVersion);
   return {
     content: parseVersionedDocument(content, CURRENT_CONTENT_SCHEMA_VERSION),
-    contentSchemaVersion: 2 as const,
+    contentSchemaVersion: 3 as const,
   };
 }

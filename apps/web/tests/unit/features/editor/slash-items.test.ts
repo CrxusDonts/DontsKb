@@ -28,7 +28,7 @@ describe('slash command filtering', () => {
   });
 
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(13);
+    expect(filterSlashItems('')).toHaveLength(14);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
 });

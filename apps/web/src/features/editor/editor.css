@@ -824,3 +824,65 @@
 }
 
 .block-menu { max-height: min(420px, 65vh); overflow-y: auto; }
+
+/* Tables scroll within the writing canvas; resizing never expands the page. */
+.document-editor .tableWrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  margin-block: 1rem;
+  overscroll-behavior-inline: contain;
+}
+.document-editor table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  inline-size: 100%;
+  margin: 0;
+}
+.document-editor td, .document-editor th {
+  position: relative;
+  min-inline-size: 5rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--border-subtle);
+  vertical-align: top;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.document-editor th { background: var(--surface-panel); font-weight: 600; }
+.document-editor :is(td, th) > :first-child { margin-block-start: 0; }
+.document-editor :is(td, th) > :last-child { margin-block-end: 0; }
+.document-editor .selectedCell::after {
+  content: ''; position: absolute; inset: 0;
+  background: var(--surface-selected); opacity: .55; pointer-events: none;
+}
+.document-editor .column-resize-handle {
+  position: absolute; inset-block: 0; inset-inline-end: -2px;
+  inline-size: 4px; background: var(--text-muted); pointer-events: none;
+}
+.document-editor .resize-cursor { cursor: col-resize; }
+.table-toolbar {
+  display: flex; align-items: center;
+  gap: .125rem; max-inline-size: calc(100vw - 24px); padding: .375rem;
+  border: 1px solid var(--border-subtle); border-radius: .5rem;
+  background: var(--surface-raised); box-shadow: var(--shadow-float);
+}
+.table-toolbar button, .table-toolbar summary {
+  border: 0; border-radius: .25rem; background: transparent;
+  color: var(--text-secondary); padding: .5rem .625rem; cursor: pointer; font-size: .8125rem;
+}
+.table-toolbar button:hover { background: var(--surface-hover); color: var(--text-primary); }
+@media (pointer: coarse) { .table-toolbar button, .table-toolbar summary { min-block-size: 2.75rem; } }
+
+.table-toolbar details { position: relative; }
+.table-toolbar summary { list-style: none; }
+.table-toolbar summary::-webkit-details-marker { display: none; }
+.table-toolbar summary:hover { background: var(--surface-hover); }
+.table-more-actions {
+  position: fixed;
+  display: grid; inline-size: 10rem; padding: .375rem;
+  max-block-size: min(18rem, 45vh); overflow-y: auto;
+  border: 1px solid var(--border-subtle); border-radius: .5rem;
+  background: var(--surface-raised); box-shadow: var(--shadow-float);
+}
+.table-more-actions button { text-align: start; }
+.table-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+.table-toolbar .table-action-danger { color: var(--status-danger); }

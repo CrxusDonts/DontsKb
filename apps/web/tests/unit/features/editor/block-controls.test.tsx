@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe('nested block actions', () => {
-  it('does not offer type conversion for a nested list-item container', async () => {
+  it('offers type conversion for a nested list-item container', async () => {
     const user = userEvent.setup();
     editor = new Editor({
       extensions: createEditorExtensions(),
@@ -58,7 +58,8 @@ describe('nested block actions', () => {
       />,
     );
 
-    expect(screen.queryByRole('menuitem', { name: '二级标题' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '二级标题' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '待办列表' })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: '复制块' }));
     await user.click(screen.getByRole('menuitem', { name: '删除块' }));
     expect(onDuplicate).toHaveBeenCalledOnce();

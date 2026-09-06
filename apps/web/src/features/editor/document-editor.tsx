@@ -18,6 +18,7 @@ import { createCodeBlockNodeViewExtension } from './code-block-node-view';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
 import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
 import { InternalLinkMenu } from './internal-link-menu';
+import { TableToolbar } from './table-toolbar';
 import { SelectionToolbar } from './selection-toolbar';
 import { filterSlashItems, type SlashItem, type SlashItemId } from './slash-items';
 import { SlashMenu } from './slash-menu';
@@ -225,6 +226,8 @@ function runSlashCommand(
       return chain.toggleTaskList().run();
     case 'quote':
       return chain.toggleBlockquote().run();
+    case 'table':
+      return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     case 'callout':
       return chain.wrapIn('callout', { kind: 'note' }).run();
     case 'code-block':
@@ -896,6 +899,7 @@ export function DocumentEditor({
         </>
       ) : null}
       <EditorContent editor={editor} />
+      {editable ? <TableToolbar editor={editor} isComposing={() => composingRef.current} /> : null}
       {editable ? (
         <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />
       ) : null}

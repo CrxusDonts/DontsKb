@@ -1,7 +1,7 @@
 // Browser layout fixture: real components, in-memory content, no account or database.
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
-import type { EditorDocument } from '@dontskb/editor';
+import { fromMarkdown, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import { SessionBoundary } from '../../../src/features/auth/logout-button';
@@ -44,13 +44,13 @@ const treeApi: DocumentApi = {
 };
 function Fixture() {
   const parameters = new URLSearchParams(location.search);
-  const [content, setContent] = useState(parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
+  const [content, setContent] = useState(parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}
     currentDocumentId="fixture" tagsApi={tagsApi} api={treeApi}
     onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
-    editor={<AssetContentProvider value={fixtureAssetContent}>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor documentId="fixture" content={content} onChange={setContent} editable={!parameters.has('readonly')} /></AssetContentProvider>}
+    editor={<AssetContentProvider value={fixtureAssetContent}>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor workspaceId="fixture-workspace" documentId="fixture" content={content} onChange={setContent} editable={!parameters.has('readonly')} /></AssetContentProvider>}
     documentContent={content} />;
 }
 createRoot(document.getElementById('root')!).render(

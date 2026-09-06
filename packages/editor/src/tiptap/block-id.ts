@@ -14,6 +14,10 @@ export const BLOCK_ID_NODE_TYPES = [
   'assetImage',
   'attachment',
   'callout',
+  'table',
+  'tableRow',
+  'tableCell',
+  'tableHeader',
 ] as const;
 
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);

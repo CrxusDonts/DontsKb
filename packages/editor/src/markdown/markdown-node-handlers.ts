@@ -1,6 +1,7 @@
-import { Extension, type Extensions, type JSONContent, type MarkdownToken } from '@tiptap/core';
+import { Extension, type Extensions, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
+import { TableKit } from '@tiptap/extension-table';
 import Link from '@tiptap/extension-link';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
@@ -83,14 +84,7 @@ export function createMarkdownManager(warnings: ConversionWarning[]): MarkdownMa
         return token.block ? { type: 'paragraph', content: text((token.text ?? '').trimEnd()) } : text(token.text ?? '');
       },
     }),
-    Extension.create({
-      name: 'readableTable', markdownTokenName: 'table',
-      parseMarkdown: (token, helpers) => {
-        warn('UNSUPPORTED_BLOCK', 'Table cells are preserved as paragraphs; table layout is omitted.');
-        const rows = [token.header, ...token.rows] as Array<Array<{ tokens: MarkdownToken[] }>>;
-        return rows.flatMap(row => row.map(cell => ({ type: 'paragraph', content: helpers.parseInline(cell.tokens) })));
-      },
-    }),
+    TableKit,
     Extension.create({
       name: 'readableImage', markdownTokenName: 'image',
       parseMarkdown: token => {

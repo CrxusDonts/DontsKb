@@ -1,5 +1,7 @@
 import {
   BLOCK_ID_NODE_TYPES,
+  validateTableAttributes,
+  validateTableGeometry,
   CURRENT_CONTENT_SCHEMA_VERSION,
   calloutKindSchema,
   duplicateBlockWithFreshIds,
@@ -17,7 +19,7 @@ import { Extension } from '@tiptap/react';
 import { DOMParser as ProseMirrorDOMParser, Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
-const allowedTags = new Set(['p','div','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr']);
+const allowedTags = new Set(['p','div','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr','table','thead','tbody','tfoot','tr','td','th']);
 const discardedTags = new Set(['script','style','iframe','object','embed','svg','math','template','noscript','head']);
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const internalClipboardAttribute = 'data-dontskb-clipboard';
@@ -96,6 +98,7 @@ function validateClipboardNode(value: unknown, schema: Schema, blockIds: Set<str
     }
   }
   validateCanonicalNodeAttributes(value.type, value.attrs);
+  validateTableAttributes(value as EditorBlock);
   if (blockIdNodeTypes.has(value.type)) {
     const blockId = value.attrs?.blockId;
     if (typeof blockId !== 'string' || blockId.trim().length === 0 || blockIds.has(blockId)) {
@@ -133,7 +136,9 @@ function validateClipboardNode(value: unknown, schema: Schema, blockIds: Set<str
     validateCanonicalMarkAttributes(mark.type, mark.attrs);
   }
   const node = value as EditorBlock;
-  schema.nodeFromJSON(node).check();
+  const parsedNode = schema.nodeFromJSON(node);
+  parsedNode.check();
+  if (node.type === 'table') validateTableGeometry(parsedNode);
   return node;
 }
 
@@ -231,7 +236,7 @@ function nodePlainText(node: ProseMirrorNode): string {
   if (node.type.name === 'attachment') return parseAssetBlockAttributes(node.attrs).filename;
   const children: string[] = [];
   node.forEach(child => children.push(nodePlainText(child)));
-  return children.join(node.inlineContent ? '' : '\n');
+  return children.join(node.type.name === 'tableRow' ? '\t' : node.inlineContent ? '' : '\n');
 }
 
 function plainTextForSlice(slice: Slice, fallback: string): string {
@@ -265,6 +270,14 @@ function structuredHtml(html: string, schema: Schema): EditorDocument {
     let target = parent;
     if (allowedTags.has(tag)) {
       target = document.createElement(tag);
+      if (tag === 'td' || tag === 'th') {
+        for (const name of ['colspan', 'rowspan']) {
+          const value = Number(node.getAttribute(name));
+          if (Number.isSafeInteger(value) && value >= 1 && value <= 100) target.setAttribute(name, String(value));
+        }
+        const align = node.getAttribute('align');
+        if (align && ['left', 'center', 'right'].includes(align)) target.setAttribute('align', align);
+      }
       if (tag === 'aside') {
         const kind = calloutKindSchema.safeParse(node.getAttribute('data-callout-kind'));
         if (kind.success) target.setAttribute('data-callout-kind', kind.data);

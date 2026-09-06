@@ -1,4 +1,5 @@
 import {
+  Table,
   File,
   Image,
   CodeBlock,
@@ -25,6 +26,7 @@ interface SlashMenuProps {
 }
 
 const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: number }>> = {
+  table: Table,
   paragraph: TextT,
   'heading-1': TextHOne,
   'heading-2': TextHTwo,

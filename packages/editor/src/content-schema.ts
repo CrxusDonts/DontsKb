@@ -33,7 +33,7 @@ export function extractPlainText(document: EditorDocument): string {
     if (node.type === 'attachment') {
       return String(node.attrs?.filename ?? '');
     }
-    return (node.content ?? []).map(textOf).join('');
+    return (node.content ?? []).map(textOf).join(node.type === 'tableRow' ? '\t' : ['table', 'tableCell', 'tableHeader'].includes(node.type) ? '\n' : '');
   };
 
   return (document.content ?? []).map(textOf).join('\n');

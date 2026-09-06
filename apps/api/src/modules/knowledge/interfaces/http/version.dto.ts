@@ -29,7 +29,7 @@ export class DocumentVersionMetadataDto {
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'uuid' }) documentId!: string;
   @ApiProperty({ type: Number, minimum: 1 }) revision!: number;
-  @ApiProperty({ type: Number, enum: [1, 2], example: 2 }) contentSchemaVersion!: ContentSchemaVersion;
+  @ApiProperty({ type: Number, enum: [1, 2, 3], example: 3 }) contentSchemaVersion!: ContentSchemaVersion;
   @ApiProperty({ type: String }) title!: string;
   @ApiProperty({ type: String, format: 'uuid' }) actorId!: string;
   @ApiProperty({ type: String, enum: ['web'] }) source!: 'web';

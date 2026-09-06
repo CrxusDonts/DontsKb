@@ -14,7 +14,8 @@ import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
 import { AssetImage, Attachment } from './asset-block';
 import { Callout } from './callout';
 import { InternalLink } from './internal-link';
-import { BlockCommands } from './block-commands';
+import { EditorTableKit } from './table';
+import { BlockCommands, BlockHistoryBoundary } from './block-commands';
 import { BlockRangeSelection } from './block-range-selection';
 
 interface EditorExtensionOptions {
@@ -26,13 +27,13 @@ interface EditorExtensionOptions {
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
   const createId = options.createId ?? createBlockId;
-  const contentSchemaVersion = options.contentSchemaVersion ?? 2;
-  const versionedExtensions = contentSchemaVersion === 2
+  const contentSchemaVersion = options.contentSchemaVersion ?? 3;
+  const versionedExtensions = contentSchemaVersion >= 2
     ? [options.callout ?? Callout, Highlight.configure({ multicolor: false })]
     : [];
-  const addressableTypes = contentSchemaVersion === 2
-    ? BLOCK_ID_NODE_TYPES
-    : BLOCK_ID_NODE_TYPES.filter((type) => type !== 'callout');
+  const addressableTypes = contentSchemaVersion >= 2
+    ? BLOCK_ID_NODE_TYPES.filter(type => contentSchemaVersion >= 3 || !['table', 'tableRow', 'tableCell', 'tableHeader'].includes(type))
+    : BLOCK_ID_NODE_TYPES.filter(type => !['callout', 'table', 'tableRow', 'tableCell', 'tableHeader'].includes(type));
 
   return [
     StarterKit.configure({
@@ -56,12 +57,14 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     TaskItem.configure({ nested: true }),
     CharacterCount,
     BlockCommands,
+    BlockHistoryBoundary,
     BlockRangeSelection,
     InternalLink,
     AssetImage,
     Attachment,
     ...(options.codeBlock === undefined ? [] : [options.codeBlock]),
     ...versionedExtensions,
+    ...(contentSchemaVersion >= 3 ? [EditorTableKit] : []),
     UniqueID.configure({
       attributeName: 'blockId',
       types: [...addressableTypes],

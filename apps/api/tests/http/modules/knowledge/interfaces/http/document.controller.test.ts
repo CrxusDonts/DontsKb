@@ -1,4 +1,4 @@
-import { createEmptyDocument, parseEditorDocument, type InternalDocumentLink } from '@dontskb/editor';
+import { fromMarkdown, createEmptyDocument, parseEditorDocument, type InternalDocumentLink } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -111,6 +111,19 @@ describe('DocumentController', () => {
 
   afterEach(async () => {
     await app?.close();
+  });
+
+  it('persists and reloads a version 3 table through HTTP with canonical IDs', async () => {
+    const imported = fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |');
+    const created = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Table', content: imported.content, contentSchemaVersion: 3 }).expect(201);
+    const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
+    expect(loaded.body.content).toEqual(imported.content);
+    expect(loaded.body.contentSchemaVersion).toBe(3);
+    const updated = fromMarkdown('| Name | Value |\n| --- | --- |\n| R2 | S3 |');
+    await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ baseRevision: loaded.body.revision, content: updated.content, contentSchemaVersion: 3 }).expect(200);
+    const reloaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
+    expect(reloaded.body.content).toEqual(updated.content);
+    await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ baseRevision: loaded.body.revision, content: imported.content, contentSchemaVersion: 3 }).expect(409);
   });
 
   it('creates a document snapshot at revision 1', async () => {
