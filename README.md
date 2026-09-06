@@ -10,26 +10,27 @@ DontsKb 是一个面向个人、支持自托管的知识工作区。它以块编
 
 | 能力 | 已实现内容 |
 | --- | --- |
-| 块编辑 | 段落、标题、列表、任务列表、引用、代码块、分隔线；斜杠菜单、选区格式工具栏和块拖拽 |
+| 块编辑 | 段落、标题、列表、任务列表、引用、代码块、提示块、分隔线；链接与高亮控件、连续块选择、移动、缩进和拖拽 |
+| 内容交换 | Markdown 导入/导出转换接口、网页与 Markdown 结构化粘贴；转换损失返回告警 |
 | 页面组织 | 创建根页面与子页面、重命名、折叠页面树、拖拽排序与调整层级 |
 | 知识关联 | 页面标签、`[[` 内部链接、反向链接，以及定位到内容块的页面大纲 |
 | 搜索 | 搜索标题、标签和正文，支持中文；结果可跳转并高亮对应内容块 |
-| 图片与附件 | 菜单选择文件、粘贴图片或拖入文件，上传状态与失败重试，需登录的资源访问和下载 |
+| 图片与附件 | 本地上传或私有 S3 预签名直传，上传状态与失败重试，完成校验、短期读取授权及历史资源下载 |
 | 保存与恢复 | 自动保存、IndexedDB 本地草稿、重新打开后的草稿恢复、修订冲突提示与保留副本 |
 | 版本历史 | 自动检查点、手动检查点、历史版本只读预览与恢复；恢复前保留当前版本 |
-| 自托管运维 | 测试/生产共用 HTTP Docker Compose、Cloudflare 公网代理、数据库迁移、数据库与附件联合备份及空目标恢复 |
+| 自托管运维 | 共用 HTTP Docker Compose、Cloudflare 公网代理、增量迁移；数据库与 local/S3 附件联合备份、空目标恢复及过期上传清理 |
 | 身份认证 | 请求头中的 JWT、刷新凭据轮换与会话撤销；正常关闭浏览器重开保持登录，不依赖 Cookie |
 
 ### 当前阶段与边界
 
-截至 2026-09-06，页面组织、附件、历史版本、备份恢复，以及 JWT 持久登录已集成到本地 `main`。近期还统一了测试/生产 Compose 配置，将测试移出业务源码，并增加独立的数据库、认证和双浏览器测试入口。
+截至 2026-09-06，页面组织、版本历史、JWT 持久登录，以及第四阶段的编辑控件、连续块操作、Markdown 转换和结构化粘贴已集成到本地 `main`。私有 S3 附件直传、读取授权、备份恢复与过期上传清理也已集成；最新代码验收对应 `040f8b8e`，详见[第四阶段与私有附件本地验收](docs/superpowers/reports/2026-09-06-phase4-r2-local-acceptance.md)。
 
-编辑体验仍在完善。最新内容格式为 `contentSchemaVersion: 2`，支持读取旧版内容，并已加入提示块（Callout）和高亮的格式支持；已提供提示块与高亮控件、代码语言与复制操作，以及块菜单和连续块操作。
+当前内容格式为 `contentSchemaVersion: 2`，兼容读取旧版正文、历史快照和草稿。结构化 JSON 是正文的权威数据源，Markdown 用于内容交换。
 
 - 当前提供 Web 端；CLI、原生移动端、Agent 接入和多人协作尚未提供。
 - 本地草稿用于保护未保存修改，尚不构成完整的离线工作区；冲突需要用户选择，不会自动合并结构化正文。
 - 已提供独立 Markdown 转换接口和结构化粘贴；行内代码与链接/强调冲突时保留代码和文字并返回 `LOSSY_FORMAT`。自有图片、附件及内部链接的 HTML 复制尚不能保留原 atom 身份，会降为可读文字；Markdown 加附件的工作区导出与页面回收站操作仍属后续工作。现有备份用于完整恢复服务。
-- JWT 阶段已覆盖真实 PostgreSQL、Chromium / WebKit、浏览器进程重启后的登录恢复及旧基线备份恢复。本次新初始基线已通过空库迁移、Docker 镜像构建、完整 Compose / Caddy 健康启动和 Chromium 全流程；新基线真实备份恢复证据按[运维手册](docs/operations.md)单独验证；物理中文输入法、实际 Safari 应用和真实 R2 仍待单独验收。500 段落性能已有修复前测量，最终修复后的整体验收状态见[编辑质量报告](docs/superpowers/reports/2026-09-05-phase-4-editor-quality.md)。
+- 最新修复已通过 Chromium / WebKit 完整 local 用例和 500 段落专项性能测量；S3 专项与真实备份恢复已有本地 MinIO / PostgreSQL 证据。物理中文输入法、实际 Safari 应用和真实 R2 部署仍待单独验收，详细范围见下方验收结果。
 
 阶段细节见文末的进展与验收记录。
 
@@ -156,6 +157,12 @@ corepack pnpm dev
 | `JWT_SECRET` | 访问 JWT 签名密钥，显式配置至少 32 字节，与上项分开 |
 | `ASSET_STORAGE_DRIVER` | `local`（默认）或 `s3`；S3 配置、CORS、清理及恢复步骤见[运维手册](docs/operations.md#private-s3--r2-storage) |
 | `ASSET_STORAGE_PATH` | 上传文件的持久化目录；模板的 `../../.data/assets` 相对于 `apps/api`，也可指定绝对路径；不是可随意清理的构建缓存 |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` | s3 模式必填的服务地址、区域与私有 Bucket；Compose 使用 HTTPS endpoint |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | s3 模式的服务端凭据，不传给浏览器 |
+| `S3_PREFIX` / `S3_FORCE_PATH_STYLE` | 可选环境前缀与寻址方式；不同环境使用独立前缀，path style 默认 `false` |
+| `ASSET_UPLOAD_URL_TTL_SECONDS` / `ASSET_READ_URL_TTL_SECONDS` | 上传 / 读取授权有效期，默认 600 / 300 秒，可配置范围 60–3600 秒 |
+
+选择 S3 时还需在 Bucket 配置与 `APP_ORIGIN` 匹配的 CORS。**切换存储驱动或前缀不会搬迁已有附件**；已有数据应按运维手册备份、恢复到新的空目标并验证后再切换。
 
 用户初始化对相同邮箱和工作区可重复执行，但不会重置已有密码；已初始化后会拒绝设置其他所有者。应用不开放自行注册。
 
@@ -189,7 +196,7 @@ flowchart TB
         Caddy -->|"页面与静态资源请求"| Static
         Caddy -->|"/api/* · /health/*"| API
         API -->|"Drizzle / SQL"| DB
-        API -->|"资源文件读写"| Assets
+        API -->|"local 模式 · 资源文件读写"| Assets
     end
 
     S3[("私有 S3 / R2 Bucket<br/>不可变原始字节")]
@@ -202,6 +209,37 @@ flowchart TB
 ```
 
 浏览器通过带 Bearer 的 API 请求访问正式内容；API 同时检查 JWT、服务端会话与当前工作区成员关系。Compose 仅暴露 Caddy 的 HTTP 入口；本机热更新开发由 Vite 提供前端入口及 `/api` 代理，不经过 Caddy。
+
+### 私有附件直传与读取
+
+S3 模式下，API 授权并验证文件，浏览器直接与对象存储传输字节。上传成功不等于附件可用，必须通过完成接口的内容校验才能引用；local 模式仍由 API 接收 multipart 上传并鉴权返回文件。
+
+```mermaid
+sequenceDiagram
+    participant Web as Web 应用
+    participant API as API 服务
+    participant DB as PostgreSQL
+    participant S3 as 私有对象存储
+
+    Web->>API: Bearer 鉴权，申请上传
+    API->>DB: 保存 pending 上传申请
+    API-->>Web: 短期 PUT URL 与必需请求头
+    Web->>S3: PUT 原始字节，不携带应用 JWT/Cookie
+    S3-->>Web: 对象创建成功
+    Web->>API: Bearer 鉴权，确认上传完成
+    API->>S3: HEAD / GET 校验大小、内容与 SHA-256
+    API->>DB: 事务创建 active 附件，申请标记 completed
+    API-->>Web: 返回可引用的附件元数据
+    Web->>API: Bearer 鉴权，申请读取地址
+    API-->>Web: 短期 GET URL
+    Web->>S3: GET 原始字节，不携带应用 JWT/Cookie
+    S3-->>Web: 文件内容
+    Note over Web: 以 Blob URL 展示，退出或卸载时释放
+```
+
+图中展示成功路径；PUT 绑定 `Content-Type` 和 `If-None-Match: *`，禁止覆盖已有对象。校验失败的上传不能激活，过期未完成申请通过显式清理命令处理。读取授权过期失败时，Web 可重新申请一次。接口与失败行为见[附件 API](docs/assets-api.md)。
+
+### 技术选型
 
 | 层次 | 技术与职责 |
 | --- | --- |
@@ -229,17 +267,18 @@ apps/
         identity/       JWT 签发、刷新轮换、会话撤销与当前用户上下文
         knowledge/      页面、页面树、标签、链接与版本历史
         search/         搜索查询与 PostgreSQL 搜索适配
-        assets/         资源上传、下载与文件存储
+        assets/         本地上传、S3 直传授权、完成校验与私有读取
       db/               Drizzle 表定义、数据库连接与迁移
+      scripts/          过期上传清理 CLI 入口
     scripts/            所有者初始化与 OpenAPI 生成
     tests/              unit、http、integration、artifact 和 support
 packages/
-  editor/               内容格式、版本迁移、编辑器扩展与投影
+  editor/               内容格式、版本迁移、块操作、Markdown 转换与投影
   api-client/           OpenAPI 契约与类型化 HTTP 客户端
   shared/               共享类型
   */tests/              按需提供包级 unit 测试与 fixtures，不混入 src
 ops/                    Caddy 配置与运维镜像
-scripts/                冒烟检查、备份与恢复脚本
+scripts/                开发测试入口、冒烟检查、local/S3 备份与恢复
 tests/                  工具配置与运维脚本测试
 docs/                   运维手册、设计、计划与验收记录
 ```
@@ -323,6 +362,7 @@ erDiagram
     documents ||--o{ document_asset_references : "内容块引用"
     assets ||--o{ document_asset_references : "被页面使用"
     documents ||..o{ document_versions : "历史快照"
+    asset_uploads |o..o| assets : "完成后同 ID（逻辑关联）"
 
     documents {
         uuid id PK
@@ -336,6 +376,15 @@ erDiagram
         uuid uploaded_by FK "上传用户"
         text storage_key UK "UUID 逻辑键，不含环境前缀"
         text sha256 "文件校验值"
+    }
+    asset_uploads {
+        uuid id PK "完成后用作附件 ID"
+        uuid workspace_id FK
+        uuid uploaded_by FK
+        text storage_key UK "预分配的 UUID 逻辑键"
+        integer expected_size "声明大小，完成时校验"
+        timestamp expires_at "上传授权到期时间"
+        text status "pending 或 completed"
     }
     document_asset_references {
         uuid workspace_id FK "复合外键组成部分"
@@ -355,6 +404,8 @@ erDiagram
 ```
 
 附件引用通过两组含 `workspace_id` 的复合外键关联页面和资源，历史版本也通过复合外键关联页面。`block_id` 定位 JSON 正文中的内容块，数据库没有独立的内容块表；历史正文中的资源引用随快照保留，`document_asset_references` 记录当前页面的引用。
+
+`asset_uploads` 与 `assets` 没有数据库外键：直传完成时应用使用同一 ID 创建附件；pending 申请尚无附件，local 上传也不创建直传申请。因此图中两端均为可选关系。
 
 ### 数据模型：认证会话
 
@@ -480,21 +531,23 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm test
 
 环境变量传入密码的方式仅在 `NODE_ENV=test` 下可用。每个引擎使用独立的新项目、数据库和附件目录；WebKit 使用另一套新环境执行 `corepack pnpm test:e2e:webkit`，同时运行需区分端口和 `E2E_BASE_URL`。不得复用已写入固定名称页面的测试库。使用已有测试账号时，必须提供其原始密码。登录辅助只对真实 429 按 `Retry-After` 有界等待，不重试 401、5xx 或业务写入，也不修改生产限流。
 
-使用本机 API 和 Vite 时，设置 `E2E_BASE_URL=http://localhost:5173`。现有八个场景覆盖编辑保存、页面组织、浏览器前进/后退检查点、附件、长文档、草稿与冲突恢复、版本历史及无 Cookie 持久登录/退出；受保护资源核对 Bearer、无 Cookie、下载文件名与字节。长文档功能测试不等同于性能验收。认证测试关闭 trace/HAR，断言及直接 API 调用使用凭据安全诊断；不要把令牌、storage 原值或完整请求头写入日志。
+使用本机 API 和 Vite 时，设置 `E2E_BASE_URL=http://localhost:5173`。当前用例覆盖编辑保存、写作控件、连续块操作、结构化剪贴板、选区与排版、页面组织、长文档、草稿与冲突恢复、版本历史及无 Cookie 持久登录/退出。local 附件测试核对 Bearer、无 Cookie、下载文件名与字节；`direct-assets.spec.ts` 在独立 S3 环境验证直传、私有读取与过期后重签，在 local 环境明确跳过。长文档功能测试不等同于性能验收。认证测试关闭 trace/HAR，断言及直接 API 调用使用凭据安全诊断；不要把令牌、storage 原值或完整请求头写入日志。
 
 ### 已记录的验收结果
 
-[2026-09-06 开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md) 记录了当前 `0000_init.sql` 基线的验收及本地 `main` 集成后复验：
+[2026-09-06 第四阶段与私有附件本地验收](docs/superpowers/reports/2026-09-06-phase4-r2-local-acceptance.md) 汇总了最终代码 `040f8b8e` 的结果，并区分此前未受最终编辑器修复影响的专项证据：
 
-| 验证层次 | 已记录结果 |
+| 验证层次 | 已记录结果与对应范围 |
 | --- | --- |
-| 主分支无缓存验证 | 531 个常规测试，所有类型检查与构建通过；产物、备份逻辑和工具配置检查另行通过 |
-| 真实 PostgreSQL | 业务集成 29 项、认证集成 12 项通过，包含空库初始化与重复迁移验证 |
-| 完整 Docker | API/Web/migrate/Caddy 镜像实际构建；空库迁移成功，常驻服务全部健康，HTTP readiness 与首页通过 |
-| 迁移镜像断网 | 非 root 用户运行固定版本迁移工具通过，1 项 |
-| 真实浏览器 | Docker 完整栈上的 Chromium 8 项通过，覆盖编辑、附件、持久登录、知识组织、草稿与历史恢复 |
+| 主分支无缓存验证 | 最终代码 677 项常规测试通过，test/check/build 共 14/14 tasks 通过 |
+| Node 产物与镜像 | 最终生产 API 产物 4/4；非 root API 镜像启动并发出实际 SDK S3 签名请求；迁移镜像断网验证 1/1 |
+| local 完整浏览器 | 最终代码 Chromium、WebKit 各 19/19 通过，各跳过 2 项 S3 专用用例；每个引擎使用新环境 |
+| 500 段落性能 | 最终代码三轮测量均满足输入 / 选区 / 滚动 50 / 50 / 33 ms 的 p95 门槛 |
+| PostgreSQL 与运维专项 | `0d1d70a2`：业务集成 38 项、认证 13 项、备份 12 项、工具 18 项通过 |
+| S3 浏览器与真实恢复 | `0d1d70a2`：本地 MinIO 直传 / 私有读取每引擎 2/2；真实 PG + S3 备份、空目标恢复、清理竞争/重试及旧 local 归档恢复通过 |
+| 完整 Compose 基线 | 较早的[开发环境报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md) 记录完整栈构建、迁移及 Caddy 健康启动；不等同于最新 S3 代码的完整 Compose 重验 |
 
-这些是报告所对应代码与隔离环境的记录，不代表每次文档更新都重跑测试。新基线尚未重跑 WebKit 和真实 dump/restore；旧阶段的双浏览器、浏览器进程重启及备份恢复证据保留在[JWT 发布报告](docs/superpowers/reports/2026-09-06-jwt-authentication.md)，不替代新基线验收。物理中文输入法和经校准的长文档性能仍待独立验收；现有 React `act`、前端包体积和测试环境提示也仍有记录。
+这些是相应提交和隔离环境的历史验收记录，不代表每次文档更新都重跑测试。性能测量使用 Apple M4 / 24 GiB、Chromium、500 个普通段落，计量 event-to-next-rAF，不代表真实绘制时延或所有长文档场景。S3 证据来自 MinIO，真实 R2 的 CORS、签名与部署仍待验收；物理中文输入法和实际 Safari 应用也需单独验证。React `act`、Dexie teardown 和前端大包警告仍保留。
 
 ## 生产部署与数据恢复
 
@@ -502,17 +555,18 @@ E2E_EMAIL=owner@dontskb.local E2E_PASSWORD=dontskb-local-test corepack pnpm test
 
 完整操作步骤见[生产运维手册](docs/operations.md)，包括首次部署、所有者初始化、维护窗口、容器备份和恢复演练。
 
-备份由 PostgreSQL 转储、完整附件目录和带 SHA-256 校验的清单组成。备份时需要暂停 API 写入，协调数据库与文件快照。
+备份由 PostgreSQL 转储、附件字节和带 SHA-256 校验的清单组成。local 模式保存完整附件目录；S3 模式按数据库中的 active 附件清单读取对象，包括仅被历史版本引用的附件，不包含 pending 上传或 Bucket 中的无关对象。备份期间暂停 API 写入、上传完成确认及清理，并停止其他 Bucket 写入者。
 
 ```mermaid
 flowchart TB
     Pause["维护窗口：暂停 API 写入"] --> Backup["执行备份脚本"]
     DB[("PostgreSQL")] -->|"数据库转储"| Backup
-    Assets[("附件目录")] -->|"复制原始文件"| Backup
+    Local[("local 附件目录")] -->|"local 模式：复制完整目录"| Backup
+    S3[("私有 S3 对象存储")] -->|"s3 模式：读取 active 附件并校验"| Backup
     Backup --> Archive["备份目录<br/>database.dump · assets/<br/>manifest.json"]
     Archive --> Resume["备份完成后恢复源服务写入"]
-    Archive -->|"需要恢复时"| Verify["校验文件清单、SHA-256<br/>以及数据库和附件目标为空"]
-    Verify --> Restore["恢复数据库与附件<br/>写入新的空目标"]
+    Archive -->|"需要恢复时"| Verify["校验文件清单、SHA-256<br/>数据库与附件目录 / S3 前缀为空"]
+    Verify --> Restore["恢复数据库与附件到空目标<br/>S3 使用条件创建并读回校验"]
     Restore --> Start["运行迁移<br/>启动恢复后的服务"]
 ```
 
@@ -525,23 +579,43 @@ node scripts/backup.mjs --output /new/backup/directory
 node scripts/restore.mjs --input /existing/backup/directory
 ```
 
-备份需要 `DATABASE_URL` 和 `ASSET_STORAGE_PATH`；恢复需要 `RESTORE_DATABASE_URL` 和 `RESTORE_ASSET_STORAGE_PATH`。可通过 `PG_BIN_DIR` 指定兼容的 PostgreSQL 17 客户端工具。
+备份使用 `DATABASE_URL` 和 `ASSET_STORAGE_DRIVER`；恢复使用 `RESTORE_DATABASE_URL` 和独立的 `RESTORE_ASSET_STORAGE_DRIVER`：
+
+| 存储模式 | 备份源配置 | 恢复目标配置 |
+| --- | --- | --- |
+| local（默认） | `ASSET_STORAGE_PATH` | `RESTORE_ASSET_STORAGE_PATH`，目标目录不存在或为空 |
+| s3 | `S3_*` 服务地址、区域、Bucket、凭据与可选前缀 | 显式设置 `RESTORE_S3_*`，目标前缀为空，不继承源配置 |
+
+可通过 `PG_BIN_DIR` 指定兼容的 PostgreSQL 17 客户端工具。Compose 恢复使用私有恢复环境文件和新项目，该文件的 `DATABASE_URL` 映射为恢复命令的 `RESTORE_DATABASE_URL`；恢复后启动 API 前，将其普通存储配置指向已验证的恢复目标。归档支持 local 与 S3 间恢复，旧 local 归档中非 UUID 文件键不能直接恢复到 S3。
 
 数据库备份包含认证会话和刷新凭据摘要。部署密钥不在备份中，需要独立保管；浏览器内存中的访问 JWT 和 localStorage 中的刷新凭据原文也不属于此备份。
 
-恢复仅接受空数据库和不存在或为空的附件目录，执行前会校验清单与文件，不会删除或覆盖已有用户数据。**恢复目标不要预先运行迁移或用户初始化**；恢复成功后再启动迁移与应用。真实 PostgreSQL 恢复冒烟测试的准备及执行方式见运维手册。
+恢复仅接受空数据库，以及不存在或为空的 local 附件目录或空 S3 前缀。写入前校验清单与文件，S3 对象采用条件创建并读回校验；数据库与对象存储没有跨系统事务，失败可能保留部分目标数据，需保留现场并改用新的空目标。**恢复目标不要预先运行迁移或用户初始化**；恢复成功后再启动迁移与应用。真实 PostgreSQL 恢复冒烟测试的准备及执行方式见运维手册。
+
+### 过期上传清理
+
+S3 上传申请过期超过 60 秒后，运维 CLI 可清理仍为 pending 的申请及其对象。先预览一批候选：
+
+```bash
+docker compose --env-file .env.production --profile operations run --rm operations \
+  node scripts/cleanup-uploads.mjs --dry-run
+```
+
+确认后将 `--dry-run` 改为 `--execute`。每次最多处理 100 项；执行时重新选取并锁定记录，与上传完成操作协调，不清理 active 附件或历史资源。当前没有自动定时任务，local 模式拒绝执行此清理；不要在备份或恢复窗口运行。详细行为见[运维手册](docs/operations.md#explicit-expired-upload-cleanup)。
 
 ## 项目文档
 
 | 文档 | 内容 |
 | --- | --- |
 | [编码代理协作指南](AGENTS.md) | 项目职责、实现边界、验证命令、数据保护与交付约定 |
-| [生产运维手册](docs/operations.md) | HTTP 部署、Cloudflare 公网入口、备份格式、维护窗口与恢复演练 |
+| [生产运维手册](docs/operations.md) | HTTP 部署、私有 S3 配置、local/S3 备份恢复与过期上传清理 |
+| [附件 API](docs/assets-api.md) | 存储能力、直传申请、完成校验、私有读取与错误响应 |
+| [第四阶段与私有附件本地验收](docs/superpowers/reports/2026-09-06-phase4-r2-local-acceptance.md) | 最新 main 集成、双浏览器、性能、容器及 S3 运维证据与限制 |
 | [测试与环境说明](docs/testing-and-environments.md) | 独立测试目录、隔离数据库/浏览器、统一 Docker 配置与安全诊断 |
-| [开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md) | 当前初始迁移基线、完整 Docker 与 Chromium 验收、本地 main 复验及限制 |
+| [开发环境重置报告](docs/superpowers/reports/2026-09-06-development-environment-reset.md) | 初始迁移基线建立时的完整 Docker、Chromium 与本地 main 验收 |
 | [JWT 认证发布报告](docs/superpowers/reports/2026-09-06-jwt-authentication.md) | 持久登录、会话撤销、双浏览器与本地 main 集成证据及限制 |
 | [产品与架构设计](docs/superpowers/specs/2026-09-05-dontskb-product-architecture-design.md) | 产品方向、系统边界和设计约束，包含尚未实现的目标 |
 | [第二阶段：知识组织](docs/superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) | 页面树、标签、内部链接、反向链接与搜索验收 |
 | [第三阶段：资源与运维](docs/superpowers/reports/2026-09-05-phase-3-assets-and-operations.md) | 附件、版本历史、备份恢复与跨浏览器验收 |
-| [第四阶段：编辑体验](docs/superpowers/reports/2026-09-05-phase-4-editor-quality.md) | 内容格式升级进展、兼容性证据与待完成事项 |
+| [第四阶段：编辑体验](docs/superpowers/reports/2026-09-05-phase-4-editor-quality.md) | 内容版本、写作控件、连续块操作、Markdown 与剪贴板的实现及验收过程 |
 | [工作区导出计划](docs/superpowers/plans/2026-09-05-workspace-portability.md) | Markdown 加附件导出的后续实现计划 |
