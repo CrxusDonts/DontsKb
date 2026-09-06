@@ -33,6 +33,95 @@ docker compose --env-file .env.production -f compose.yaml run --rm migrate \
   corepack pnpm --filter @dontskb/api user:bootstrap --email owner@example.com
 ```
 
+## GitHub Actions production deployment
+
+`.github/workflows/deploy-production.yml` verifies pushes to `main` and then deploys
+the exact verified commit over SSH. Manual runs are also restricted to `main`.
+GitHub concurrency and the server's `flock` serialize deployments; running
+deployments are not cancelled by subsequent pushes. The workflow pins its actions
+to commit SHAs and uses the repository's Corepack/pnpm version.
+
+The currently provisioned Ubuntu host keeps this application under
+`/home/ubuntu/dontskb`:
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | Git checkout, with a read-only repository deploy key |
+| `.env.prod` | Private production configuration, mode `600`; never copied into Actions |
+| `compose.host.yaml` | Host-specific bind mounts layered onto the shared `app/compose.yaml` |
+| `compose` | Executable wrapper selecting the environment and both Compose files |
+| `data/postgres/` | PostgreSQL data mounted at `/var/lib/postgresql/data` |
+| `data/assets/` | Local asset volume mounted at `/data/assets`; production attachment bytes use private R2 |
+| `data/web/`, `data/caddy/` | Caddy `/data` and `/config` directories |
+| `backups/` | Coordinated database/R2 archives, mounted at `/backups` for operations |
+| `credentials/` | Server's repository read-only SSH key and verified GitHub host keys |
+| `incoming/`, `logs/` | Deployment scripts and local operational output |
+| `deployed-commit` | Last commit whose local health checks succeeded |
+
+The wrapper runs:
+
+```sh
+#!/bin/sh
+set -eu
+cd /home/ubuntu/dontskb/app
+exec docker compose --env-file /home/ubuntu/dontskb/.env.prod \
+  -f compose.yaml -f /home/ubuntu/dontskb/compose.host.yaml "$@"
+```
+
+The host override also passes `NODE_ENV=production`, `APP_ORIGIN`,
+`BETTER_AUTH_SECRET` and `JWT_SECRET` to the migration service so interactive
+owner initialization uses the production authentication configuration. Keep
+`BACKUP_DIRECTORY=/home/ubuntu/dontskb/backups`,
+`HTTP_BIND_ADDRESS=127.0.0.1` and `HTTP_PORT=80` in this deployment's environment.
+The existing native cloudflared service routes `kb.ddonts.com` to
+`http://127.0.0.1:80`. The API's `APP_ORIGIN` remains `https://kb.ddonts.com`.
+
+Repository configuration for the workflow:
+
+| GitHub setting | Purpose |
+| --- | --- |
+| Variable `DEPLOY_HOST` | Production SSH hostname/IP |
+| Variable `DEPLOY_USER` | Existing authorized deployment user (`root` on this host) |
+| Variable `DEPLOY_PORT` | SSH port |
+| Secret `DEPLOY_SSH_PRIVATE_KEY` | Dedicated Actions-to-server private key |
+| Secret `DEPLOY_SSH_KNOWN_HOSTS` | Verified production host keys; host checking stays enabled |
+
+The Actions key has the deployment user's server permissions. The server's
+separate GitHub deploy key grants read-only access to this repository. No GitHub
+personal access token or application/R2 credentials are needed in the workflow.
+Keys and environment files must remain outside the Git checkout. Initialize the
+owner interactively once; automation never creates owners or changes passwords.
+
+`scripts/deploy-production.sh <40-character-commit-sha>` requires a clean server
+checkout, an already running production API, and a forward-only commit reachable
+from `origin/main`. A stopped or missing API requires manual inspection instead
+of allowing automation to skip the backup. It builds the
+application images while the current API is running, stops the API, and creates
+a coordinated backup with the **existing** operations image before building its
+replacement. It then runs migrations and waits for the updated Compose services
+and local HTTP health checks; Actions also checks the public Tunnel endpoint.
+
+A build failure leaves the existing API running. A backup/operations-build
+failure before migration restarts the previous API container. Once migration
+starts, failures require inspection: automation neither rolls back the database
+nor restarts old application code against a potentially changed schema. Completed
+backups and production data are retained; the backup command removes its own
+incomplete output on failure. Keep all other writers and manual operations
+stopped during deployment; `flock` only coordinates callers of this script.
+
+Backups are not automatically pruned. Monitor disk space and apply an explicit
+retention policy. A failed deployment may advance the checkout without advancing
+`deployed-commit`; use the latter plus container image IDs when investigating.
+
+```bash
+# From an SSH session on the production host:
+/home/ubuntu/dontskb/compose ps -a
+/home/ubuntu/dontskb/compose logs --tail 100 api migrate
+
+# Manual retry of a reviewed, verified main-branch commit:
+bash /home/ubuntu/dontskb/app/scripts/deploy-production.sh <full-commit-sha>
+```
+
 ## Authentication lifecycle
 
 Web and future clients authenticate business requests with `Authorization: Bearer <access JWT>`; authentication cookies do not authorize API access. Access JWTs live for 15 minutes and are kept only in browser memory. The browser persists only the rotating refresh credential and its fixed 30-day expiry, then obtains a new access JWT when the page or browser starts. Logout revokes the current database-backed session, so its still-unexpired access JWTs stop authorizing requests immediately. A network failure during logout can only prove local sign-out; the UI reports that the server-side session may still need revocation.

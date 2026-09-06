@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+if [[ $# != 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
+  echo 'Expected one 40-character commit SHA.' >&2
+  exit 2
+fi
+revision=$1
+root=${DEPLOY_ROOT:-/home/ubuntu/dontskb}
+app="$root/app"
+compose="$root/compose"
+[[ -d "$app" && -f "$root/.env.prod" && -x "$compose" ]] || {
+  echo 'Provision the checkout, private environment and Compose wrapper first.' >&2
+  exit 2
+}
+
+# A server-side lock also protects against a simultaneous manual deployment.
+exec 9>"$root/deploy.lock"
+flock -n 9 || { echo 'Another deployment is running.' >&2; exit 75; }
+git -C "$app" diff --quiet
+git -C "$app" diff --cached --quiet
+[[ -z $(git -C "$app" ls-files --others --exclude-standard) ]] || {
+  echo 'The server checkout contains untracked files; review them before deploying.' >&2
+  exit 1
+}
+git -C "$app" fetch --no-tags origin main
+git -C "$app" cat-file -e "$revision^{commit}"
+git -C "$app" merge-base --is-ancestor "$revision" origin/main
+git -C "$app" merge-base --is-ancestor HEAD "$revision"
+previous_revision=$(git -C "$app" rev-parse HEAD)
+if [[ -f "$root/deployed-commit" ]]; then
+  previous_revision=$(cat "$root/deployed-commit")
+  [[ $previous_revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid deployed revision record.' >&2; exit 1; }
+fi
+previous_api=$("$compose" ps -q api)
+[[ -n "$previous_api" ]] || {
+  echo 'The existing production API is not running. Inspect the environment before deploying.' >&2
+  exit 1
+}
+api_stopped=false
+migration_started=false
+
+finish() {
+  result=$?
+  trap - EXIT
+  if (( result != 0 )); then
+    if [[ $api_stopped == true && $migration_started == false ]]; then
+      # The running container still has its original image and configuration.
+      docker start "$previous_api" >/dev/null || true
+    fi
+    echo 'Deployment failed. Preserve the database and backup; inspect the failed stage before retrying.' >&2
+  fi
+  exit "$result"
+}
+trap finish EXIT
+
+git -C "$app" merge --ff-only "$revision"
+export COMPOSE_PARALLEL_LIMIT=1
+"$compose" build migrate api web caddy
+
+# Keep the existing operations image until its backup is complete.
+"$compose" stop api
+api_stopped=true
+backup="before-${previous_revision:0:12}-to-${revision:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
+"$compose" --profile operations run --rm --no-deps operations \
+  node scripts/backup.mjs --output "/backups/$backup"
+
+"$compose" --profile operations build operations
+# Migration may partially advance the schema. Never restart the previous API
+# automatically or attempt a database rollback after crossing this boundary.
+migration_started=true
+"$compose" run --rm --no-deps migrate
+"$compose" up -d --no-build --wait --wait-timeout 180
+health_origin=${DEPLOY_HEALTH_ORIGIN:-http://127.0.0.1:80}
+for path in /health/live /health/ready /; do
+  curl --fail --silent --show-error --max-time 15 "$health_origin$path" >/dev/null
+done
+printf '%s\n' "$revision" > "$root/deployed-commit.tmp"
+mv "$root/deployed-commit.tmp" "$root/deployed-commit"
+printf 'Production deployment verified: %s\n' "$revision"

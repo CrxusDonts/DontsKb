@@ -632,6 +632,8 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=chromium 
 
 完整操作步骤见[生产运维手册](docs/operations.md)，包括首次部署、所有者初始化、维护窗口、容器备份和恢复演练。
 
+已提供 [GitHub Actions 自动部署](.github/workflows/deploy-production.yml)：推送 `main` 后先执行发布检查，再通过 SSH 更新已初始化的 Ubuntu 环境。部署会在迁移前暂停 API 并联合备份 PostgreSQL 与 R2；生产配置和持久化目录保留在服务器，失败不会自动回滚数据库。凭据配置、服务器目录和重试说明见[自动部署运维说明](docs/operations.md#github-actions-production-deployment)。
+
 备份由 PostgreSQL 转储、附件字节和带 SHA-256 校验的清单组成。local 模式保存完整附件目录；S3 模式按数据库中的 active 附件清单读取对象，包括仅被历史版本引用的附件，不包含 pending 上传或 Bucket 中的无关对象。备份期间暂停 API 写入、上传完成确认及清理，并停止其他 Bucket 写入者。
 
 ```mermaid
