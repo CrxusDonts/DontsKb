@@ -32,7 +32,7 @@ DontsKb 是自托管、单用户、单工作区的 Web 知识库。当前采用 
 - 按聚合和实际用例组织仓储与应用服务，复用现有写入端口；避免通用 BaseRepository、只有转发作用的分层，以及任务未要求的服务拆分。
 - Web 通过公开 API 访问正式内容，不直接连接数据库或导入后端内部服务。复用 `packages/api-client` 和统一鉴权请求，不手写重复的接口契约。
 - 修改 HTTP DTO 或公开接口后运行 `corepack pnpm --filter @dontskb/api openapi:generate`，检查并纳入必要的 `openapi.json` 和 `schema.d.ts` 差异，不直接手改生成类型。
-- 调整数据库结构时同步 Drizzle schema 与增量迁移；保留已应用迁移的升级路径，不通过重建日常数据库验证改动。
+- 当前数据库基线为 `0000_init.sql`。后续结构变更同步 Drizzle schema 并新增增量迁移，保留已应用迁移的升级路径，不重写基线或通过重建日常数据库验证改动。历史开发库重置是一次性授权，不是日常升级方式。
 
 ## 内容与编辑器边界
 
@@ -52,12 +52,15 @@ DontsKb 是自托管、单用户、单工作区的 Web 知识库。当前采用 
 
 ## 开发与验证
 
-使用 Node.js 22.22 或更新版本、Corepack 和仓库 `package.json` 固定的 pnpm。使用 `corepack pnpm`，不要切换包管理器、引入额外锁文件或修改全局配置来绕过依赖问题。启动所需的环境变量见 README。
+使用 Node.js 22.22 或更新版本、Corepack 和仓库 `package.json` 固定的 pnpm。使用 `corepack pnpm`，不要切换包管理器、引入额外锁文件或修改全局配置来绕过依赖问题。首次开发按 README 创建私有根 `.env`、填写两个独立认证密钥并执行迁移和所有者初始化；不要覆盖已有 `.env`。完成初始化后的日常入口：
 
 ```bash
 corepack pnpm install
+corepack pnpm dev:db
 corepack pnpm dev
 ```
+
+`dev:db` 固定使用 `dontskb-dev` Compose 项目，只运行 PostgreSQL。`dev` 自动读取根 `.env`，在本机启动 Web/API 热更新；此自动读取不适用于单独的迁移和所有者初始化命令。开发附件默认位于忽略提交的 `.data/assets`（配置路径相对于 `apps/api`），不得当成构建缓存清理。开发环境无需常驻 migrate/API/Web 容器。
 
 测试放在拥有该功能的应用或包的 `tests/` 下，测试辅助和 fixtures 同样不进入 `src/`。API 区分 `unit`、`http`、`integration`、`artifact` 和 `support`；Web 区分 `unit`、`e2e` 和 `support`。复用已有测试入口与辅助。
 
@@ -68,7 +71,8 @@ corepack pnpm dev
 | `corepack pnpm test:artifact` | 构建并实际启动 Node API 产物 |
 | `corepack pnpm test:backup` | 备份格式和恢复保护逻辑，无需 Docker |
 | `corepack pnpm test:tooling` | 测试入口、目录及 Compose 配置；需要 Docker CLI/Compose，无需引擎运行 |
-| `corepack pnpm verify` | 上述常规检查的统一入口，不包含真实数据库、浏览器或恢复演练 |
+| `corepack pnpm test:docker` | 需要 Docker 引擎及已构建的迁移镜像，通过 `MIGRATION_TEST_IMAGE` 指定；验证非 root 迁移工具完全断网可用 |
+| `corepack pnpm verify` | 常规检查统一入口，不包含 `test:docker`、真实数据库、浏览器或恢复演练 |
 | `corepack pnpm test:integration` / `corepack pnpm test:auth` | 真实 PostgreSQL 业务 / 认证测试，必须显式设置专用 `TEST_DATABASE_URL` |
 | `corepack pnpm test:e2e:chromium` / `corepack pnpm test:e2e:webkit` | 已运行的隔离服务、测试账号与对应浏览器 |
 | `corepack pnpm test:restore` | 两份专用数据库、附件目录、PG 客户端和 `SMOKE_*` 环境变量 |
@@ -94,7 +98,7 @@ corepack pnpm test:tooling
 
 ## 环境与数据保护
 
-- 数据库测试只通过根入口使用专用 `TEST_DATABASE_URL`，不回退日常 `DATABASE_URL`。先建立并迁移独立测试库；认证与业务集成使用不同数据库，避免所有者初始化和测试数据互相影响。
+- 数据库测试只通过根入口使用专用 `TEST_DATABASE_URL`，不回退日常 `DATABASE_URL`。先建立并迁移独立测试库；认证与业务集成使用不同数据库，避免所有者初始化和测试数据互相影响。初始结构集成测试还会创建并删除自己随机命名的数据库，需要测试角色具备 CREATEDB 权限；不得因此扩大到删除其他数据库，也不要给生产角色照搬测试权限。
 - Playwright 不启动服务。Chromium 与 WebKit 使用各自的新数据库、附件目录和账号状态；固定名称用例需要重新完整运行时换新环境，不清空日常数据。登录辅助仅对真实 429 按 `Retry-After` 有界等待，不降低生产限流来通过测试。
 - 测试与生产共用 `compose.yaml`，分别使用 `.env.test.example` / `.env.production.example` 所示环境配置。Compose 提供 HTTP 入口，Cloudflare 公网 HTTPS 与回源保护由部署侧管理；不要重新引入重复的生产 Compose 或证书管理配置。
 - 日常热更新数据库使用 `compose.dev.yaml`，端口绑定 `127.0.0.1:54329`。已有卷由 Compose 项目名区分，切换项目出现空库时先检查项目名，不能据此重置数据。
@@ -106,3 +110,4 @@ corepack pnpm test:tooling
 - 功能、命令、目录、公开契约或部署行为变化时，同步对应文档与图示；不要在本文件固定测试数量、临时环境地址或阶段完成状态。
 - 完成前检查差异与 `git diff --check`；交付时说明修改内容、验证结果和仍有的限制。
 - 用户要求提交时，只暂存本次任务的文件或差异；提交不等于推送。合并、推送、部署和清理按当前会话授权执行，不把无关本地修改带入交付。
+- 已授权清理工作树时，先确认目标分支已合并，检查未提交、未跟踪以及被忽略的文件，并核实运行服务是否依赖该目录。审查记录等必要本地产物应先归档并校验，凭据和诊断资料不提交 Git。存在未合并提交、未提交代码或归属不明数据时暂停；不得强制删除。核实后只清理指定工作树及已合并分支，检查 `main`、其他工作树和运行服务未受影响。
