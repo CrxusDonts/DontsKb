@@ -1,4 +1,9 @@
 services:
   postgres:
     ports:
-      - "54329:5432"
+      - "127.0.0.1:54329:5432"
+
+# Native API needs the published loopback port. Keep production's network internal.
+networks:
+  backend:
+    internal: false

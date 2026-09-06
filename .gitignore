@@ -3,8 +3,12 @@
 .env.*
 !.env.example
 !.env.production.example
+!.env.test.example
+.pnpm-store/
+/backups/
 .superpowers/
 node_modules/
+.data/
 dist/
 coverage/
 .turbo/

@@ -3,16 +3,20 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  createBrowserHistory,
   redirect,
   type RouterHistory,
   useLocation,
   useNavigate,
+  useRouter,
 } from '@tanstack/react-router';
 import { createEmptyDocument } from '@dontskb/editor';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { hasAuthenticatedSession } from '../features/auth/auth-client';
+import { authSession } from '../features/auth/auth-client';
+import type { AuthSession } from '../features/auth/auth-session';
+import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import { LoginPage } from '../features/auth/login-page';
 import type { AssetApi } from '../features/assets/asset-api';
 import { pendingUploadNavigationMessage } from '../features/assets/pending-upload-warning';
@@ -80,18 +84,30 @@ export function DocumentWorkspace({
   );
 }
 
-interface SessionAuth {
-  hasSession(): Promise<boolean>;
-}
+type SessionAuth = Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
 
 interface RouterContext {
   sessionAuth: SessionAuth;
+  registerHistoryGuard: (guard: (event: PopStateEvent) => void) => () => void;
   assetApi?: AssetApi | undefined;
   documentApi?: DocumentApi | undefined;
   versionApi?: DocumentVersionApi | undefined;
 }
 
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: SessionRoot,
+  errorComponent: SessionError,
+});
+
+function SessionRoot() {
+  const { sessionAuth } = rootRoute.useRouteContext();
+  return <SessionBoundary session={sessionAuth}><Outlet /></SessionBoundary>;
+}
+
+function SessionError({ error }: { error: Error }) {
+  const appRouter = useRouter();
+  return <main className="login-page"><section className="login-panel"><p role="alert">{error.message}</p><button type="button" onClick={() => void appRouter.invalidate()}>重试</button><a href="/login">返回登录</a></section></main>;
+}
 
 function requireSession({ context, location }: { context: RouterContext; location: { href: string } }) {
   return context.sessionAuth.hasSession().then((hasSession) => {
@@ -113,10 +129,12 @@ function useDocumentHistoryDepartureGuard({
   hasPendingUploads,
   currentPathname,
   getCheckpoint,
+  registerHistoryGuard,
 }: {
   hasPendingUploads: boolean;
   currentPathname: string;
   getCheckpoint: () => (() => Promise<void>) | undefined;
+  registerHistoryGuard: RouterContext['registerHistoryGuard'];
 }) {
   const currentIndexRef = useRef(historyIndex(window.history.state));
 
@@ -175,9 +193,8 @@ function useDocumentHistoryDepartureGuard({
       window.history.go(rollback);
     };
 
-    window.addEventListener('popstate', guardHistoryTraversal, { capture: true });
-    return () => window.removeEventListener('popstate', guardHistoryTraversal, { capture: true });
-  }, [currentPathname, getCheckpoint, hasPendingUploads]);
+    return registerHistoryGuard(guardHistoryTraversal);
+  }, [currentPathname, getCheckpoint, hasPendingUploads, registerHistoryGuard]);
 }
 
 export async function createPage({
@@ -293,12 +310,18 @@ function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
   const { block, q } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
-  const { assetApi, documentApi, versionApi } = documentRoute.useRouteContext();
+  const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
   const { api, creating, createPage } = useCreatePage(documentApi);
   const navigate = useNavigate();
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
   const departureCheckpointRef = useRef<(() => Promise<void>) | undefined>(undefined);
   const getDepartureCheckpoint = useCallback(() => departureCheckpointRef.current, []);
+  const registerLogoutDeparture = useLogoutDeparture();
+  useEffect(() => registerLogoutDeparture(async () => {
+    if (hasPendingUploads && !window.confirm(pendingUploadNavigationMessage)) return false;
+    await departureCheckpointRef.current?.();
+    return true;
+  }), [hasPendingUploads, registerLogoutDeparture]);
   const registerDepartureCheckpoint = useCallback((checkpoint: (() => Promise<void>) | undefined) => {
     departureCheckpointRef.current = checkpoint;
   }, []);
@@ -306,6 +329,7 @@ function DocumentRoute() {
     hasPendingUploads,
     currentPathname: `/documents/${documentId}`,
     getCheckpoint: getDepartureCheckpoint,
+    registerHistoryGuard,
   });
 
   return (
@@ -368,26 +392,46 @@ const routeTree = rootRoute.addChildren([workspaceRoute, documentRoute, loginRou
 
 export function createAppRouter({
   history,
-  sessionAuth = { hasSession: hasAuthenticatedSession },
+  sessionAuth = authSession,
   assetApi,
   documentApi,
   versionApi,
 }: {
-  history?: RouterHistory;
+  // Browser history must be constructed after our traversal dispatcher.
+  history?: RouterHistory | (() => RouterHistory);
   sessionAuth?: SessionAuth;
   assetApi?: AssetApi;
   documentApi?: DocumentApi;
   versionApi?: DocumentVersionApi;
 } = {}) {
+  let historyGuard: ((event: PopStateEvent) => void) | undefined;
+  const dispatchHistoryGuard = (event: PopStateEvent) => historyGuard?.(event);
+  // Native Window popstate listeners run in registration order, with a
+  // microtask checkpoint between callbacks. Register before TanStack can
+  // start loading a route and unmount the departing document.
+  window.addEventListener('popstate', dispatchHistoryGuard, { capture: true });
+  const routerHistory = typeof history === 'function' ? history() : history ?? createBrowserHistory();
+  const destroyHistory = routerHistory.destroy;
+  routerHistory.destroy = () => {
+    historyGuard = undefined;
+    window.removeEventListener('popstate', dispatchHistoryGuard, { capture: true });
+    destroyHistory();
+  };
   return createRouter({
     routeTree,
     context: {
       sessionAuth,
+      registerHistoryGuard: (guard) => {
+        historyGuard = guard;
+        return () => {
+          if (historyGuard === guard) historyGuard = undefined;
+        };
+      },
       ...(assetApi === undefined ? {} : { assetApi }),
       ...(documentApi === undefined ? {} : { documentApi }),
       ...(versionApi === undefined ? {} : { versionApi }),
     },
-    ...(history === undefined ? {} : { history }),
+    history: routerHistory,
   });
 }
 

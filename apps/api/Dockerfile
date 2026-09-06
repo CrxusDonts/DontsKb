@@ -1,6 +1,7 @@
 FROM node:22-alpine AS dependencies
 
 WORKDIR /app
+ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./

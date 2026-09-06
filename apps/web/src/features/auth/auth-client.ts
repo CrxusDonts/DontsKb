@@ -1,17 +1,31 @@
-import { createAuthClient } from 'better-auth/react';
+import { createAuthSession } from './auth-session';
+import { refreshStorageKey } from './auth-storage';
+import { createAuthenticatedFetch } from './authenticated-fetch';
 
-export const authClient = createAuthClient({ basePath: '/api/auth' });
+const apiOrigin = window.location.origin;
+const transport: typeof fetch = (input, init) => globalThis.fetch(input, init);
 
-export const loginPageAuth = {
-  async signIn(email: string, password: string): Promise<{ error: string | null }> {
-    const result = await authClient.signIn.email({ email, password });
-    return {
-      error: result.error === null ? null : 'Email or password is incorrect.',
-    };
+export const authSession = createAuthSession({
+  apiOrigin,
+  fetch: transport,
+  now: Date.now,
+  storage: {
+    getItem: (key) => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+    removeItem: (key) => window.localStorage.removeItem(key),
   },
-};
+  lock: navigator.locks === undefined ? undefined : async (run, scope) => await navigator.locks.request(
+    scope === 'storage' ? `${refreshStorageKey}:storage` : refreshStorageKey,
+    run,
+  ),
+});
 
-export async function hasAuthenticatedSession(): Promise<boolean> {
-  const result = await authClient.getSession();
-  return result.data !== null;
-}
+window.addEventListener('storage', (event) => {
+  if (event.storageArea === window.localStorage && (event.key === refreshStorageKey || event.key === null)) {
+    authSession.handleStorageChange();
+  }
+});
+
+export const authenticatedFetch: typeof fetch = createAuthenticatedFetch({ session: authSession, fetch: transport, apiOrigin });
+export const loginPageAuth = { signIn: authSession.signIn };
+export const hasAuthenticatedSession = authSession.hasSession;

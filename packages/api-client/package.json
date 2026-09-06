@@ -11,7 +11,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "vitest run src"
+    "test": "vitest run tests/unit"
   },
   "dependencies": {
     "openapi-fetch": "0.15.0"

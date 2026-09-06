@@ -8,10 +8,8 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-
-function assetContentUrl(assetId: string): string {
-  return `/api/v1/assets/${assetId}/content`;
-}
+import { useEffect, useRef, useState } from 'react';
+import { useAssetContent, useProtectedImage } from './asset-content';
 
 export function formatAssetSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -22,6 +20,7 @@ export function formatAssetSize(bytes: number): string {
 export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewProps) {
   const asset = parseAssetBlockAttributes(node.attrs);
   const alt = asset.alt ?? '';
+  const image = useProtectedImage(asset.assetId);
   return (
     <NodeViewWrapper
       as="figure"
@@ -30,11 +29,13 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
       data-asset-id={asset.assetId}
       contentEditable={false}
     >
-      <img
-        src={assetContentUrl(asset.assetId)}
+      {image.url === undefined ? image.error === undefined ? <p role="status">正在加载图片…</p> : (
+        <p role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
+      ) : <img
+        src={image.url}
         alt={alt.length > 0 ? alt : asset.filename}
         draggable={false}
-      />
+      />}
       {editor.isEditable ? (
         <label className="asset-image-caption">
           <span className="sr-only">图片说明</span>
@@ -53,6 +54,39 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
 
 export function AttachmentNodeView({ node }: NodeViewProps) {
   const asset = parseAssetBlockAttributes(node.attrs);
+  const client = useAssetContent();
+  const active = useRef<AbortController | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const unsubscribe = client.subscribe((event) => {
+      if (event === 'signed-out') { active.current?.abort(); setBusy(false); }
+    });
+    return () => { active.current?.abort(); unsubscribe(); };
+  }, [client, asset.assetId]);
+  const download = async () => {
+    if (busy) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError(null);
+    try {
+      const resource = await client.load(asset.assetId, controller.signal);
+      if (controller.signal.aborted) { resource.release(); return; }
+      const anchor = document.createElement('a');
+      anchor.href = resource.url;
+      anchor.download = asset.filename;
+      document.body.append(anchor);
+      try { anchor.click(); } finally {
+        anchor.remove();
+        setTimeout(resource.release, 0);
+      }
+    } catch {
+      if (!controller.signal.aborted) setError('下载失败，请重试。');
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  };
   return (
     <NodeViewWrapper
       className="asset-attachment"
@@ -66,13 +100,15 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
         <strong>{asset.filename}</strong>
         <span>{formatAssetSize(asset.size)}</span>
       </span>
-      <a
-        href={assetContentUrl(asset.assetId)}
-        download={asset.filename}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void download()}
         aria-label={`下载 ${asset.filename}`}
       >
-        下载
-      </a>
+        {busy ? '下载中…' : '下载'}
+      </button>
+      {error === null ? null : <span role="alert">{error}</span>}
     </NodeViewWrapper>
   );
 }

@@ -1,50 +1,43 @@
 import type { ActorContext, UserId, WorkspaceId } from '@dontskb/shared';
-import { Inject, Injectable, type NestMiddleware, UnauthorizedException } from '@nestjs/common';
-import { fromNodeHeaders } from 'better-auth/node';
+import { Inject, Injectable, type NestMiddleware } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { NextFunction, Response } from 'express';
 
 import { workspaceMembers } from '../../../../db/schema';
 import { DatabaseConnection } from '../../../knowledge/infrastructure/database-connection';
-import { AUTH_INSTANCE, type AppAuth } from '../../infrastructure/auth';
+import { AuthService } from '../../application/auth-service';
+import { InvalidCredentials } from '../../domain/auth-session';
+import { bearerToken, sendAuthProblem } from './auth-problem-details.filter';
 import type { ActorContextRequest } from './actor-context.decorator';
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(
-    @Inject(AUTH_INSTANCE) private readonly auth: AppAuth,
+    @Inject(AuthService) private readonly auth: AuthService,
     @Inject(DatabaseConnection) private readonly databaseConnection: DatabaseConnection,
   ) {}
 
-  async use(request: ActorContextRequest, _response: Response, next: NextFunction): Promise<void> {
+  async use(request: ActorContextRequest, response: Response, next: NextFunction): Promise<void> {
     try {
-      const session = await this.auth.api.getSession({
-        headers: fromNodeHeaders(request.headers),
-      });
-
-      if (session === null) {
-        next(new UnauthorizedException());
-        return;
-      }
+      const userId = await this.auth.authenticate(bearerToken(request.headers.authorization));
 
       const membership = await this.databaseConnection.db
         .select({ workspaceId: workspaceMembers.workspaceId })
         .from(workspaceMembers)
-        .where(eq(workspaceMembers.userId, session.user.id))
+        .where(eq(workspaceMembers.userId, userId))
         .limit(1);
       const workspaceId = membership[0]?.workspaceId;
       if (workspaceId === undefined) {
-        next(new UnauthorizedException());
-        return;
+        throw new InvalidCredentials();
       }
 
       request.actorContext = {
-        userId: session.user.id as UserId,
+        userId: userId as UserId,
         workspaceId: workspaceId as WorkspaceId,
       } satisfies ActorContext;
       next();
     } catch (error) {
-      next(error);
+      sendAuthProblem(error, response);
     }
   }
 }

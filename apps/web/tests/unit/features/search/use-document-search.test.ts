@@ -1,0 +1,241 @@
+import { createApiClient } from '@dontskb/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createDocumentSearchApi,
+  type DocumentSearchApi,
+  type DocumentSearchResult,
+  useDocumentSearch,
+} from '../../../../src/features/search/use-document-search';
+
+function searchResult(
+  documentId: string,
+  title = documentId,
+): DocumentSearchResult {
+  return {
+    documentId,
+    title,
+    snippet: `${title} context`,
+    sourceBlockId: `${documentId}-block`,
+    matchedBy: 'body',
+    score: 4,
+    updatedAt: '2026-09-05T00:00:00.000Z',
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function renderSearch(query: string, api: DocumentSearchApi) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(
+    QueryClientProvider,
+    { client: queryClient },
+    children,
+  );
+  return {
+    queryClient,
+    ...renderHook(
+      ({ value }) => useDocumentSearch(value, api),
+      { initialProps: { value: query }, wrapper },
+    ),
+  };
+}
+
+async function advance(milliseconds: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('document search API', () => {
+  it('uses the generated search endpoint and forwards its AbortSignal', async () => {
+    const requests: Request[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      requests.push(request);
+      return Response.json({ items: [searchResult('document-1')], nextCursor: 'next-page' });
+    };
+    const api = createDocumentSearchApi(createApiClient('https://api.example.test', fetch));
+    const controller = new AbortController();
+
+    await expect(api.searchDocuments('Architecture', 'cursor-1', controller.signal)).resolves.toEqual({
+      items: [searchResult('document-1')],
+      nextCursor: 'next-page',
+    });
+
+    expect(requests).toHaveLength(1);
+    const url = new URL(requests[0]!.url);
+    expect(url.pathname).toBe('/api/v1/search');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'Architecture', cursor: 'cursor-1' });
+    expect(requests[0]!.signal.aborted).toBe(false);
+    controller.abort();
+    expect(requests[0]!.signal.aborted).toBe(true);
+  });
+});
+
+describe('useDocumentSearch', () => {
+  it('does not request blank text and debounces the last NFKC-normalized query for 200ms', async () => {
+    vi.useFakeTimers();
+    const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
+    const rendered = renderSearch('\u3000 ', { searchDocuments });
+
+    await advance(1_000);
+    expect(searchDocuments).not.toHaveBeenCalled();
+
+    rendered.rerender({ value: '\uff21rch' });
+    await advance(150);
+    rendered.rerender({ value: '\uff21rchitecture' });
+    await advance(199);
+    expect(searchDocuments).not.toHaveBeenCalled();
+
+    await advance(1);
+    expect(searchDocuments).toHaveBeenCalledTimes(1);
+    expect(searchDocuments).toHaveBeenCalledWith(
+      'Architecture',
+      null,
+      expect.any(AbortSignal),
+    );
+    expect(rendered.queryClient.getQueryCache().find({
+      queryKey: ['document-search', 'Architecture', null],
+      exact: true,
+    })).toBeDefined();
+  });
+
+  it('aborts the superseded query and never lets its late response replace newer results', async () => {
+    vi.useFakeTimers();
+    const first = deferred<{ items: DocumentSearchResult[]; nextCursor: null }>();
+    const second = deferred<{ items: DocumentSearchResult[]; nextCursor: null }>();
+    const signals = new Map<string, AbortSignal>();
+    const api: DocumentSearchApi = {
+      searchDocuments: vi.fn((query, _cursor, signal) => {
+        signals.set(query, signal);
+        return query === 'first' ? first.promise : second.promise;
+      }),
+    };
+    const rendered = renderSearch('first', api);
+
+    await advance(200);
+    expect(signals.get('first')?.aborted).toBe(false);
+
+    rendered.rerender({ value: 'second' });
+    await advance(200);
+    expect(signals.get('first')?.aborted).toBe(true);
+    expect(signals.get('second')?.aborted).toBe(false);
+
+    await act(async () => {
+      second.resolve({ items: [searchResult('new-result')], nextCursor: null });
+      await second.promise;
+    });
+    await advance(0);
+    expect(rendered.result.current.items).toEqual([
+      searchResult('new-result'),
+    ]);
+
+    await act(async () => {
+      first.resolve({ items: [searchResult('stale-result')], nextCursor: null });
+      await first.promise;
+    });
+    await advance(0);
+    expect(rendered.result.current.items).toEqual([searchResult('new-result')]);
+  });
+
+  it('appends cursor pages in order without duplicate documents', async () => {
+    vi.useFakeTimers();
+    const searchDocuments = vi.fn(async (_query: string, cursor: string | null) => (
+      cursor === null
+        ? {
+            items: [searchResult('document-a'), searchResult('document-b', 'First B')],
+            nextCursor: 'cursor-2',
+          }
+        : {
+            items: [searchResult('document-b', 'Duplicate B'), searchResult('document-c')],
+            nextCursor: null,
+          }
+    ));
+    const rendered = renderSearch('architecture', { searchDocuments });
+
+    await advance(200);
+    await advance(0);
+    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual([
+      'document-a',
+      'document-b',
+    ]);
+    expect(rendered.result.current.hasMore).toBe(true);
+
+    act(() => rendered.result.current.loadMore());
+    await advance(0);
+    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual([
+      'document-a',
+      'document-b',
+      'document-c',
+    ]);
+    expect(rendered.result.current.items[1]?.title).toBe('First B');
+    expect(searchDocuments).toHaveBeenNthCalledWith(
+      2,
+      'architecture',
+      'cursor-2',
+      expect.any(AbortSignal),
+    );
+    expect(rendered.queryClient.getQueryCache().find({
+      queryKey: ['document-search', 'architecture', 'cursor-2'],
+      exact: true,
+    })).toBeDefined();
+    expect(rendered.result.current.hasMore).toBe(false);
+  });
+
+  it('restarts at the first page when returning to a previously paginated query', async () => {
+    vi.useFakeTimers();
+    const requests: Array<[string, string | null]> = [];
+    const api: DocumentSearchApi = {
+      searchDocuments: vi.fn(async (query, cursor) => {
+        requests.push([query, cursor]);
+        if (query === 'alpha' && cursor === null) {
+          return { items: [searchResult('alpha-first')], nextCursor: 'alpha-next' };
+        }
+        if (query === 'alpha') {
+          return { items: [searchResult('alpha-later')], nextCursor: null };
+        }
+        return { items: [searchResult('beta-first')], nextCursor: null };
+      }),
+    };
+    const rendered = renderSearch('alpha', api);
+
+    await advance(200);
+    await advance(0);
+    act(() => rendered.result.current.loadMore());
+    await advance(0);
+    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual([
+      'alpha-first',
+      'alpha-later',
+    ]);
+
+    rendered.rerender({ value: 'beta' });
+    await advance(200);
+    await advance(0);
+    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual(['beta-first']);
+
+    rendered.rerender({ value: 'alpha' });
+    await advance(200);
+    await advance(0);
+
+    expect(requests.at(-1)).toEqual(['alpha', null]);
+    expect(rendered.result.current.items[0]?.documentId).toBe('alpha-first');
+  });
+});

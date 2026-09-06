@@ -1,0 +1,123 @@
+# 测试与运行环境
+
+测试与业务源码分开存放；本文件是当前操作入口。历史阶段计划/报告保留当时的文件路径与验证记录，不作为现行执行指令。
+
+## 测试目录
+
+```text
+apps/api/
+  src/                  业务源码与数据库迁移
+  tests/
+    unit/               领域、应用、适配器的快速测试，按模块镜像目录
+    http/               进程内 Nest HTTP 行为与 OpenAPI 契约，不是全栈 E2E
+    integration/        真实 PostgreSQL 与认证集成
+    artifact/           构建产物启动验证
+    support/            测试辅助代码
+apps/web/
+  src/
+  tests/unit/           组件、交互、状态与客户端逻辑
+  tests/e2e/            真实浏览器访问完整服务
+    support/             仅 E2E 使用的登录与限流调度辅助
+  tests/support/        浏览器模拟环境与公共准备
+packages/*/
+  src/
+  tests/unit/           包契约与实现行为
+  tests/fixtures/       仅测试使用的样本（按需建立）
+tests/tooling/          测试入口、浏览器选择、Compose 与目录边界
+tests/operations/       备份/恢复脚本验证
+scripts/                可执行的开发/运维工具，不混放测试文件
+```
+
+API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建只编译 `src/`。Web 同时检查业务和测试类型，但只打包应用入口。`packages/shared` 目前无测试，不为凑数量添加空测试。
+
+## 常用命令
+
+要求 Node.js >=22.22、Corepack、仓库固定的 pnpm 11.25.0。
+
+| 命令 | 范围与前提 |
+| --- | --- |
+| `corepack pnpm test` / `test:unit` | 快速包级测试，含进程内 HTTP；不需要数据库或 Docker |
+| `corepack pnpm check` | 业务与测试类型检查 |
+| `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
+| `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
+| `corepack pnpm test:artifact` | 构建并实际启动 Node API 产物，验证存活接口 |
+| `corepack pnpm test:backup` | 本机备份格式、校验和恢复安全边界；无需 Docker |
+| `corepack pnpm test:tooling` | 包含真实 Compose 配置解析；需要 Docker CLI/Compose，不需要引擎运行 |
+| `corepack pnpm test:docker` | 设置 `MIGRATION_TEST_IMAGE` 为已构建的迁移镜像；验证普通用户在完全断网时能运行固定版本迁移工具，需要 Docker 引擎 |
+| `corepack pnpm test:restore` | 真实 dump/restore；需要两个专用数据库、PG 工具及全部 `SMOKE_*` 环境变量 |
+| `corepack pnpm test:e2e:chromium` / `test:e2e:webkit` | 已运行的完整服务、隔离测试账号和对应 Playwright 浏览器 |
+| `corepack pnpm verify` | 快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
+
+日常可以只运行一个文件：
+
+```bash
+corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/editor/document-editor.test.tsx
+```
+
+阶段验收应绕过 Turbo 缓存，再分别执行外部服务测试；缓存命中不是本次实际重跑：
+
+```bash
+corepack pnpm exec turbo run test check build --force
+corepack pnpm test:artifact
+corepack pnpm test:backup
+corepack pnpm test:tooling
+```
+
+## 数据库和浏览器隔离
+
+先创建专用测试库，再迁移。迁移命令不会创建或删除数据库；集成套件中的初始结构回归会创建、迁移并删除它自己随机命名的数据库，因此测试角色还需要 CREATEDB 权限：
+
+```bash
+DATABASE_URL="${TEST_DATABASE_URL:?请设置专用测试库}" corepack pnpm --filter @dontskb/api db:migrate
+corepack pnpm test:integration
+```
+
+认证测试也使用专用、已迁移的库，建议与集成测试分开。根入口只接受 `TEST_DATABASE_URL`，不会回退到可能指向生产的 `DATABASE_URL`。不要绕过根入口把日常开发/生产库交给测试。
+
+浏览器测试通过界面创建数据；每个引擎使用独立的新数据库、资源目录和账号状态，固定名称业务用例失败后也要换新环境再完整重跑，不能清空或复用受污染的库。Playwright 不会替你启动服务器。先安装所需浏览器，设置 `E2E_BASE_URL`、`E2E_EMAIL`、`E2E_PASSWORD` 后执行；`E2E_BROWSER=all` 只适合两个项目确实指向各自隔离后端的编排环境，否则应分别运行 Chromium 与 WebKit 命令。
+
+E2E 通过真实 `/api/v1/auth/login` 界面登录，不注入 Cookie。共享辅助只在真实返回 429 时按 `Retry-After` 做最多两次、总计 125 秒的测试调度等待；401、5xx 和业务写入都不重试，也不修改生产限流。测试需要直接调用 API 时，从同源、已授权的浏览器业务请求临时取得访问 JWT，并交给测试专用原生 Node fetch client；client 固定 HTTP(S) origin，只接受同源 `/api/` 目标，逐请求显式发送 Bearer、不发送 Cookie、拒绝重定向，并把 transport/JSON 失败替换成不含原始 cause 的静态诊断。不得用 Playwright `page.request` 携带凭据，因为它的失败 step 可能回显 Authorization。JWT 不写入 storage、测试报告或产品全局变量。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。浏览器引擎自动化能证明持久登录、布局与资源字节，但不能替代物理中文输入法和人工写作体验验收。
+
+认证 E2E 明确关闭 Playwright trace：trace/HAR 的网络记录会保留完整请求头，包括 Bearer 凭据，不能作为失败产物保存，也不要添加环境变量或命令行 opt-in 重新启用。失败时保留 `screenshot: 'only-on-failure'`、Playwright 的无凭据错误上下文和已脱敏的服务端 method/path/status 记录；分享旧诊断产物前必须将它视为可能含凭据的敏感文件。
+
+断言失败文本也属于测试产物。不得把 localStorage 原值、完整 origins、Cookie 或 Authorization 字符串直接传给 Playwright matcher；认证 E2E 应使用共享的凭据安全断言，只向 matcher 传递布尔结果和静态诊断。刷新存储解析失败时只报告固定错误，不拼接原 JSON。相应单元回归使用合成凭据强制触发每条失败路径，并验证安装中的 Playwright `expect` 不会在错误消息中回显这些标记。
+
+真实备份恢复及仅含枚举的空库保护测试见[运维说明](operations.md)。后者使用**尚未迁移的空库**，明确设置 `BACKUP_TEST_DATABASE_URL` 后运行 `node --test tests/operations/backup-postgres.test.mjs`，不会自动删除该库。
+
+## 同一套 HTTP Docker
+
+```bash
+# 本地整套运行，显式使用仅限本机的测试模板，入口 http://localhost:8080
+docker compose --env-file .env.test.example up -d --build
+
+# 测试环境：先复制模板并修改端口、项目名和凭据
+cp .env.test.example .env.test
+docker compose --env-file .env.test config --quiet
+docker compose --env-file .env.test up -d --build
+
+# 生产环境：替换所有占位值，公开 HTTPS 由 Cloudflare 提供
+cp .env.production.example .env.production
+chmod 600 .env.production
+docker compose --env-file .env.production config --quiet
+docker compose --env-file .env.production up -d --build
+```
+
+两个环境共用构建文件、服务拓扑和生产运行模式；通过环境变量区分公开地址、HTTP 监听地址/端口、数据库凭据、`BETTER_AUTH_SECRET`、独立的 `JWT_SECRET`、备份目录和 Compose 项目名。独立项目名隔离 PostgreSQL 与附件卷。默认凭据仅限本机测试，不能直接用于共享/生产环境。Cloudflare 到源站的 HTTP 链路不是自动加密的，接入方式和防火墙由部署侧负责。
+
+本机热更新使用 `corepack pnpm dev:db`，固定 `dontskb-dev` 项目并且只启动 PostgreSQL，端口仅绑定 `127.0.0.1:54329`。复制 `.env.example` 为 `.env` 并替换两个认证密钥后，执行一次迁移/所有者初始化，再运行 `corepack pnpm dev`；该命令自动读取根目录 `.env`，启动本机 API 3000 和 Web 5173，附件位于忽略提交的 `.data/assets`。只有开发覆盖配置允许宿主机访问数据库；完整栈保留内部数据库网络，不暴露数据库/API/Web 宿主机端口。完整栈中的 migrate 成功后退出（Exit 0）是正常状态，不是常驻服务。缺少认证密钥、数据库密码/连接或公开源时，统一配置会拒绝启动。
+
+常规启动不删除已有数据。此次用户明确确认没有历史数据并授权重启/清理后，旧 DontsKb 开发容器、测试卷及临时数据库已重建；此授权不适用于其他项目或未来生产数据。后续验收结束可以清理本次明确创建的一次性项目/数据库，不使用全局 prune。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
+
+## 数据库基线
+
+当前只有 `0000_init.sql` 和对应 Drizzle 初始快照，一次建立 16 张表、约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
+
+## 本次清理原则
+
+- 测试、辅助工具、内容版本样本全部移出业务源码；HTTP 模拟测试不再命名为全栈 E2E。
+- Compose 附件卷断言合并到统一环境配置测试；备份格式测试不再依赖 Docker CLI。
+- 删除旧链专用的页面树/搜索回填及版本默认值迁移测试，由真实空库初始化和幂等性测试替代；保留当前业务的搜索行为与历史内容兼容性测试。
+- 删除 API client 仅检查函数存在的重复断言，保留通过包名调用客户端并检查实际请求/响应的测试。
+- 保留版本 1 历史数据、未来版本保护、事务并发、恢复检查点和编辑草稿等有效回归。修正恢复检查点用例中落后的内容版本样本，不削弱去重断言。
+
+JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访问 JWT，浏览器仅持久化轮换刷新凭据，退出撤销当前服务端会话，图片与附件通过统一鉴权 fetch 加载。测试环境整理时的旧 Cookie 认证结果仅是历史证据；当前发布状态与实际验收见 [JWT 认证报告](superpowers/reports/2026-09-06-jwt-authentication.md)。
