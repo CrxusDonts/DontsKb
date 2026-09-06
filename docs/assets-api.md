@@ -20,6 +20,14 @@ complete 先检查申请的工作区、申请用户与期限，再核对 HEAD �
 
 错误返回 RFC9457 Problem Details。不存在或其他工作区的资产统一 404；不合法请求/不匹配内容为 400，超限为 413，不支持的类型为 415，对象存储故障为脱敏的 503。批量读取中任一资产不可用时整批失败。
 
+## Web 客户端行为
+
+Web 上传先获取存储能力：local 保留 multipart；s3 依次申请直传、以独立 fetch PUT 原始 File、完成确认。完成确认也属于“上传中”，期间可继续编辑，离开保护和取消操作覆盖整个流程。失败后的用户重试申请新 key；PUT 412 仅触发确认，确认失败不会插入正文。
+
+图片、附件下载和只读历史预览共用读取地址缓存与 Blob URL。相同资源的并发申请去重，缓存仅驻留内存，最迟在签名到期前 10 秒失效；缓存最多保留 256 项。仅服务端返回的精确同源相对 `/api/v1/assets/:id/content` 路径交给鉴权 fetch，其余 HTTP(S) 地址使用独立 fetch，`credentials: omit`，不携带应用 Authorization，拒绝重定向。
+
+读取遇到传输失败或失效签名时，最多重新申请一次；401 或取消不重试。退出会清除能力和读取缓存、取消当前认证代次的请求并释放 Blob URL，晚到响应不能填回缓存或重现图片。Web 图片临时 HTML 不写裸资源 src，正文仍只保留稳定资产元数据。
+
 ## 后端存储配置
 
 `ASSET_STORAGE_DRIVER` 接受 `local` 或 `s3`，未配置时保持 local。local 继续使用 `ASSET_STORAGE_PATH`。s3 必须配置 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY_ID` 和 `S3_SECRET_ACCESS_KEY`，缺项拒绝启动，不回退 local。可选 `S3_PREFIX` 为相对路径，`S3_FORCE_PATH_STYLE` 严格接受 `true`/`false`（默认 false）。数据库存储键保持 UUID；只有适配器拼接 prefix，不保存桶名、端点或签名地址。

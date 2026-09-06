@@ -114,6 +114,12 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
 }
 
 const AssetImageWithNodeView = AssetImage.extend({
+  renderHTML({ node }) {
+    const { blockId, assetId, filename, alt } = parseAssetBlockAttributes(node.attrs);
+    // ProseMirror may create this DOM before React attaches the node view.
+    // A native src would bypass authenticated access and issue a naked GET.
+    return ['img', { alt: alt ?? filename, 'data-blockid': blockId, 'data-asset-id': assetId, 'data-filename': filename }];
+  },
   addNodeView() {
     return ReactNodeViewRenderer(AssetImageNodeView);
   },

@@ -59,6 +59,8 @@ describe('asset node views', () => {
     editor = new Editor({ extensions: extensions(), content });
     const mounted = render(<AssetContentProvider value={contentClient}><EditorContent editor={editor} /></AssetContentProvider>);
 
+    expect(editor.getHTML()).not.toContain('src=');
+    expect(editor.getHTML()).toContain('data-asset-id=');
     const figure = screen.getByRole('figure');
     expect(figure).toHaveAttribute('data-blockid', 'image-block');
     expect(await screen.findByRole('img')).toHaveAttribute(
@@ -142,4 +144,28 @@ describe('asset node views', () => {
     await act(async () => { finish(new Response('late image')); });
     expect(blobs.size).toBe(0);
   });
+  it('cancels an active attachment download on logout and never clicks a late Blob URL', async () => {
+    let finish!: (response: Response) => void;
+    let logout = () => {};
+    let downloadSignal: AbortSignal | null | undefined;
+    const createObjectURL = vi.fn(() => 'blob:late-download');
+    const delayed = createAssetContent({
+      fetch: async (_input, init) => { downloadSignal = init?.signal; return new Promise<Response>((resolve) => { finish = resolve; }); },
+      createObjectURL, revokeObjectURL: vi.fn(),
+      subscribe: (listener) => { logout = () => listener('signed-out'); return () => {}; },
+    });
+    editor = new Editor({ extensions: extensions(), content: {
+      type: 'doc', content: [{ type: 'attachment', attrs: { blockId: 'attachment', assetId: '22222222-2222-4222-8222-222222222222', filename: 'private.txt', mimeType: 'text/plain', size: 10, alt: null } }],
+    } });
+    render(<AssetContentProvider value={delayed}><EditorContent editor={editor} /></AssetContentProvider>);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await userEvent.click(screen.getByRole('button', { name: '下载 private.txt' }));
+    expect(screen.getByRole('button', { name: '下载 private.txt' })).toBeDisabled();
+    act(() => logout());
+    expect(downloadSignal?.aborted).toBe(true);
+    await act(async () => { finish(new Response('private bytes')); });
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
+  });
+
 });

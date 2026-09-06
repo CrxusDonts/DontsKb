@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { authenticatedFetch, authSession } from '../auth/auth-client';
 import type { AuthEvent } from '../auth/auth-session';
+import { assetAccess } from './asset-access';
 
 interface AssetContentDependencies {
   fetch: typeof fetch;
+  access?: Pick<typeof assetAccess, 'load'>;
   createObjectURL: (blob: Blob) => string;
   revokeObjectURL: (url: string) => void;
   subscribe: (listener: (event: AuthEvent) => void) => () => void;
@@ -12,9 +14,11 @@ export function createAssetContent(deps: AssetContentDependencies) {
   return {
     subscribe: deps.subscribe,
     async load(assetId: string, signal: AbortSignal) {
-      const response = await deps.fetch(`/api/v1/assets/${encodeURIComponent(assetId)}/content`, { signal });
-      if (!response.ok) throw new Error('无法加载文件，请重试。');
-      const blob = await response.blob();
+      const blob = deps.access === undefined ? await (async () => {
+        const response = await deps.fetch(`/api/v1/assets/${encodeURIComponent(assetId)}/content`, { signal });
+        if (!response.ok) throw new Error('无法加载文件，请重试。');
+        return response.blob();
+      })() : await deps.access.load(assetId, signal);
       signal.throwIfAborted();
       const url = deps.createObjectURL(blob);
       let released = false;
@@ -31,6 +35,7 @@ export function createAssetContent(deps: AssetContentDependencies) {
 }
 const defaultContent = createAssetContent({
   fetch: authenticatedFetch,
+  access: assetAccess,
   createObjectURL: (blob) => URL.createObjectURL(blob),
   revokeObjectURL: (url) => URL.revokeObjectURL(url),
   subscribe: authSession.subscribe,

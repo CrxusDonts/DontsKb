@@ -24,7 +24,7 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await signInThroughUi(page, testInfo);
   await page.getByRole('button', { name: 'Create new page' }).click();
 
-  const longTitle = '资产上传验证：这是一个在三百七十五像素宽度下仍能完整阅读的长页面标题';
+  const longTitle = `资产上传验证：这是一个在三百七十五像素宽度下仍能完整阅读的长页面标题 ${Date.now().toString(36)}`;
   const title = page.getByRole('textbox', { name: '页面标题' });
   await title.fill(longTitle);
   await expect(page.getByLabel('Save status')).toHaveText(/已保存/);

@@ -80,6 +80,8 @@ corepack pnpm test:integration
 
 E2E 通过真实 `/api/v1/auth/login` 界面登录，不注入 Cookie。共享辅助只在真实返回 429 时按 `Retry-After` 做最多两次、总计 125 秒的测试调度等待；401、5xx 和业务写入都不重试，也不修改生产限流。测试需要直接调用 API 时，从同源、已授权的浏览器业务请求临时取得访问 JWT，并交给测试专用原生 Node fetch client；client 固定 HTTP(S) origin，只接受同源 `/api/` 目标，逐请求显式发送 Bearer、不发送 Cookie、拒绝重定向，并把 transport/JSON 失败替换成不含原始 cause 的静态诊断。不得用 Playwright `page.request` 携带凭据，因为它的失败 step 可能回显 Authorization。JWT 不写入 storage、测试报告或产品全局变量。默认验证 TLS，仅本机自签名测试可显式设置 `E2E_IGNORE_HTTPS_ERRORS=true`。浏览器引擎自动化能证明持久登录、布局与资源字节，但不能替代物理中文输入法和人工写作体验验收。
 
+`direct-assets.spec.ts` 在 s3 浏览器环境验证真实 PUT/GET、签名请求头、凭据隔离、服务端 SHA-256、下载字节、历史预览/恢复和退出取消；local 环境明确跳过直传用例。WebKit 可能不提供 File PUT 的 `postDataBuffer`，此时载荷证据使用后端 SHA-256 与下载原始字节，仍验证真实请求头。可选 `E2E_EXPIRED_ASSET_GRANT_PATH` 指向私有 JSON 夹具 `{ assetId, asset: { filename, mimeType, size }, url }`：资产必须已激活且属于该隔离环境，url 必须是真正过期的该 PNG 的 S3 GET 签名。该用例只替换一次读取授权响应，真实 S3 返回 403 后客户端重新向后端申请；这属于注入真实过期签名的故障验证，不能称为浏览器等待完整 TTL。夹具含短期能力信息，禁止提交或附加到报告；trace/HAR 保持关闭。
+
 认证 E2E 明确关闭 Playwright trace：trace/HAR 的网络记录会保留完整请求头，包括 Bearer 凭据，不能作为失败产物保存，也不要添加环境变量或命令行 opt-in 重新启用。失败时保留 `screenshot: 'only-on-failure'`、Playwright 的无凭据错误上下文和已脱敏的服务端 method/path/status 记录；分享旧诊断产物前必须将它视为可能含凭据的敏感文件。
 
 断言失败文本也属于测试产物。不得把 localStorage 原值、完整 origins、Cookie 或 Authorization 字符串直接传给 Playwright matcher；认证 E2E 应使用共享的凭据安全断言，只向 matcher 传递布尔结果和静态诊断。刷新存储解析失败时只报告固定错误，不拼接原 JSON。相应单元回归使用合成凭据强制触发每条失败路径，并验证安装中的 Playwright `expect` 不会在错误消息中回显这些标记。
