@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { bearerHeaders, signInThroughUi } from './support/auth';
+import { signInThroughUi } from './support/auth';
+import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 
 test('creates, edits and reloads a 500-block Chinese document larger than 100 KiB', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
+  const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
   const body = {
     title: `长文档检查 ${randomUUID()}`,
@@ -13,10 +15,7 @@ test('creates, edits and reloads a 500-block Chinese document larger than 100 Ki
     })) },
   };
   expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(100 * 1024);
-  const response = await page.request.post('/api/v1/documents', {
-    headers: bearerHeaders(accessToken),
-    data: body,
-  });
+  const response = await api.post('/api/v1/documents', { data: body });
   expect(response.status()).toBe(201);
   const document = await response.json() as { id: string };
   await page.goto(`/documents/${document.id}`);

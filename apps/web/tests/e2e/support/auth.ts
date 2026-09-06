@@ -21,10 +21,6 @@ function retryAfterMilliseconds(value: string | undefined): number | null {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
 }
 
-export function bearerHeaders(accessToken: string): Record<string, string> {
-  return { Authorization: `Bearer ${accessToken}` };
-}
-
 export async function expectAuthenticatedWorkspace(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Create new page', exact: true })).toBeVisible();
 }

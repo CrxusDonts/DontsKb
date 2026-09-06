@@ -1,5 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { bearerHeaders, expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
+import { expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
+import {
+  createCredentialSafeApiClient,
+  type CredentialSafeApiClient,
+} from './support/credential-safe-api-client';
 
 const desktopViewport = { width: 1600, height: 1000 };
 
@@ -97,14 +101,13 @@ async function searchAndJump(
   await expectBlockJump(page, documentId, blockId, blockText);
 }
 
-async function latestVersionSnapshot(page: Page, documentId: string, accessToken: string) {
-  const headers = bearerHeaders(accessToken);
-  const listed = await page.request.get(`/api/v1/documents/${documentId}/versions?limit=20`, { headers });
+async function latestVersionSnapshot(api: CredentialSafeApiClient, documentId: string) {
+  const listed = await api.get(`/api/v1/documents/${documentId}/versions?limit=20`);
   expect(listed.ok()).toBe(true);
   const pageBody = await listed.json() as { items: Array<{ id: string; revision: number }> };
   expect(pageBody.items.length).toBeGreaterThan(0);
   const version = pageBody.items[0]!;
-  const fetched = await page.request.get(`/api/v1/documents/${documentId}/versions/${version.id}`, { headers });
+  const fetched = await api.get(`/api/v1/documents/${documentId}/versions/${version.id}`);
   expect(fetched.ok()).toBe(true);
   return fetched.json() as Promise<{ revision: number; content: Record<string, unknown> }>;
 }
@@ -254,6 +257,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   const bodyC = `saved-before-forward-${runId}`;
 
   const { accessToken } = await signInThroughUi(page, testInfo);
+  const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
   const documentA = await createPage(page, titleA, null);
   await savedDocument(page, documentA, titleA);
@@ -274,7 +278,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await checkpointedB;
   await expect(page).toHaveURL(`/documents/${documentA}`);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleA);
-  const versionB = await latestVersionSnapshot(page, documentB, accessToken);
+  const versionB = await latestVersionSnapshot(api, documentB);
   expect(JSON.stringify(versionB.content)).toContain(bodyB);
 
   const savedC = savedDocument(page, documentA, bodyC);
@@ -290,12 +294,10 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await checkpointedA;
   await expect(page).toHaveURL(`/documents/${documentB}`);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleB);
-  const versionC = await latestVersionSnapshot(page, documentA, accessToken);
+  const versionC = await latestVersionSnapshot(api, documentA);
   expect(JSON.stringify(versionC.content)).toContain(bodyC);
 
-  const liveBeforeEditResponse = await page.request.get(`/api/v1/documents/${documentB}`, {
-    headers: bearerHeaders(accessToken),
-  });
+  const liveBeforeEditResponse = await api.get(`/api/v1/documents/${documentB}`);
   expect(liveBeforeEditResponse.ok()).toBe(true);
   const liveBeforeEdit = await liveBeforeEditResponse.json() as { revision: number };
   const finalTitle = `Traversal B after Forward ${runId}`;

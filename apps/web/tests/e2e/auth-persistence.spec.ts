@@ -1,15 +1,20 @@
 import { expect, test } from '@playwright/test';
-import { bearerHeaders, signInThroughUi } from './support/auth';
+import { signInThroughUi } from './support/auth';
+import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import {
+  expectBearerWithoutCookie,
+  expectNoStoredAuthCookies,
+  expectRefreshOnlyStorage,
+  expectRefreshStorageCleared,
+  expectRefreshStorageValueCleared,
+} from './support/credential-safe-assertions';
 
 const refreshStorageKey = 'dontskb:auth:refresh:v1';
-
-function storedRefresh(origins: Array<{ origin: string; localStorage: Array<{ name: string; value: string }> }>, origin: string) {
-  return origins.find(item => item.origin === origin)?.localStorage.find(item => item.name === refreshStorageKey);
-}
 
 test('restores from refresh-only storage and remains logged out after reopening', async ({ page, context, browser }, testInfo) => {
   test.setTimeout(180_000);
   const { accessToken } = await signInThroughUi(page, testInfo);
+  const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
   const runId = Date.now().toString(36);
   const titleText = `持久登录验证 ${runId}`;
   const bodyText = `refresh-only reopen ${runId}`;
@@ -22,14 +27,8 @@ test('restores from refresh-only storage and remains logged out after reopening'
   const origin = new URL(privatePageUrl).origin;
 
   const signedInState = await context.storageState();
-  expect(signedInState.cookies).toEqual([]);
-  const stored = storedRefresh(signedInState.origins, origin);
-  expect(stored).toBeDefined();
-  expect(JSON.parse(stored!.value)).toEqual({
-    refreshToken: expect.any(String),
-    refreshExpiresAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
-  });
-  expect(JSON.stringify(signedInState.origins)).not.toContain(accessToken);
+  expectNoStoredAuthCookies(signedInState.cookies);
+  expectRefreshOnlyStorage(signedInState.origins, origin, accessToken);
 
   await context.close();
   const reopened = await browser.newContext({
@@ -45,8 +44,7 @@ test('restores from refresh-only storage and remains logged out after reopening'
     ));
     await reopenedPage.goto(privatePageUrl);
     const refreshResponse = await refreshed;
-    expect(refreshResponse.request().headers()['authorization']).toMatch(/^Bearer \S+$/);
-    expect(refreshResponse.request().headers()['cookie']).toBeUndefined();
+    expectBearerWithoutCookie(refreshResponse.request().headers());
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleText);
     await expect(reopenedPage.getByRole('textbox', { name: 'Document editor', exact: true })).toContainText(bodyText);
 
@@ -57,21 +55,20 @@ test('restores from refresh-only storage and remains logged out after reopening'
     ));
     await reopenedPage.getByRole('button', { name: '退出登录', exact: true }).click();
     const logoutResponse = await loggedOut;
-    expect(logoutResponse.request().headers()['authorization']).toMatch(/^Bearer \S+$/);
-    expect(logoutResponse.request().headers()['cookie']).toBeUndefined();
+    expectBearerWithoutCookie(logoutResponse.request().headers());
     await expect(reopenedPage.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveCount(0);
     await expect(reopenedPage.getByRole('textbox', { name: 'Document editor', exact: true })).toHaveCount(0);
-    expect(await reopenedPage.evaluate(key => localStorage.getItem(key), refreshStorageKey)).toBeNull();
+    expectRefreshStorageValueCleared(
+      await reopenedPage.evaluate(key => localStorage.getItem(key), refreshStorageKey),
+    );
 
-    const invalidated = await reopenedPage.request.get(new URL('/api/v1/auth/me', origin).toString(), {
-      headers: bearerHeaders(accessToken),
-    });
+    const invalidated = await api.get('/api/v1/auth/me');
     expect(invalidated.status()).toBe(401);
 
     const loggedOutState = await reopened.storageState();
-    expect(loggedOutState.cookies).toEqual([]);
-    expect(storedRefresh(loggedOutState.origins, origin)).toBeUndefined();
+    expectNoStoredAuthCookies(loggedOutState.cookies);
+    expectRefreshStorageCleared(loggedOutState.origins, origin);
     await reopened.close();
     reopenedClosed = true;
 
@@ -84,7 +81,9 @@ test('restores from refresh-only storage and remains logged out after reopening'
       await expect(loggedOutPage.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
       await expect(loggedOutPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveCount(0);
       await expect(loggedOutPage.getByRole('textbox', { name: 'Document editor', exact: true })).toHaveCount(0);
-      expect(await loggedOutPage.evaluate(key => localStorage.getItem(key), refreshStorageKey)).toBeNull();
+      expectRefreshStorageValueCleared(
+        await loggedOutPage.evaluate(key => localStorage.getItem(key), refreshStorageKey),
+      );
     } finally {
       await reopenedLoggedOut.close();
     }

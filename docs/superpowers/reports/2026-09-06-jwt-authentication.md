@@ -1,6 +1,6 @@
 # JWT 认证与持久登录发布报告
 
-状态：实现与独立真实服务验收完成；本地 `main` 合并、冲突处理和合并后复验仍由控制器执行。本报告不把尚未执行的主分支集成或容器运行写成已通过。
+状态：实现与独立真实服务验收完成；最终凭据诊断修正已完成实现，仍待独立复审。本地 `main` 合并、冲突处理和合并后复验仍由控制器执行。本报告不把尚未执行的复审、主分支集成或容器运行写成已通过。
 
 ## 已交付边界
 
@@ -24,7 +24,7 @@
 
 持久登录用例先确认 storage state 的 Cookie 数组为空，localStorage 只有刷新凭据二元组且不含访问 JWT；随后关闭原 context，只复制 origins 并显式使用空 Cookie 创建新 context。新 context 对私有文档完成真实 refresh 200。退出后页面立即隐藏私有标题和编辑器、清除持久凭据，旧访问 JWT 调用 `/auth/me` 返回 401；再次以退出后的 origins 和空 Cookie 重开仍显示登录页。这里按实际 UI 断言私有内容与凭据消失，不要求退出瞬间跳到某个 URL。
 
-共享登录辅助保留生产节流：只对真实 429 读取 `Retry-After`，最多重试两次，总等待预算 125 秒，并以 Playwright step 展示；401、5xx 和业务写入均不重试。先前真实运行已验证 429/`Retry-After` 分支；最终 line reporter 摘要不展开嵌套 step 或逐项 HTTP 状态，因此不能只凭最终耗时把某一项断言为触发或未触发 429。直接 API 调用从同源受保护业务请求临时观察内存 Bearer，并逐请求显式设置；没有新增产品 token/global 测试入口。
+共享登录辅助保留生产节流：只对真实 429 读取 `Retry-After`，最多重试两次，总等待预算 125 秒，并以 Playwright step 展示；401、5xx 和业务写入均不重试。先前真实运行已验证 429/`Retry-After` 分支；最终 line reporter 摘要不展开嵌套 step 或逐项 HTTP 状态，因此不能只凭最终耗时把某一项断言为触发或未触发 429。直接 API 调用从同源受保护业务请求临时观察内存 Bearer，再通过测试专用原生 Node fetch client 逐请求显式设置；client 只接受固定同源 `/api/` 目标、不发送 Cookie、拒绝重定向，并把 transport/JSON 错误替换为静态诊断。没有新增产品 token/global 测试入口。
 
 此外，控制器以独立持久浏览器 profile 实际终止并重启 Chromium/WebKit 进程，均验证重开保持登录、刷新轮换但不滑动 30 天期限、退出后再次重启仍退出。API 进程重启也验证了访问与刷新继续有效；生产 API bundle SHA-256 为 `f8565a020734da2060f0789b857f84ca0f62725da4b0354a91759c79bdb1a639`。
 
@@ -45,6 +45,12 @@
 常规全量输出不是 pristine：当前记录的 React `act(...)` 警告基线包含文档移动/导航以及 `SessionRoot` 等认证组件测试；构建仍提示主 JS chunk 超过 500 kB（约 1,310.76 kB minified / 401.29 kB gzip）；Vitest 还给出 jsdom 环境性能建议。测试虽通过但输出不干净，这些提示没有被屏蔽；本报告不凭现有日志断言它们全部早于 JWT 分支，后续出现的新 warning 仍需单独核对。
 
 Task 3 审查随后发现默认 `trace: 'retain-on-failure'` 会把网络请求完整头写入失败 trace，与“不持久化 JWT”冲突。配置现对 Chromium、WebKit 和 `all` 选择统一解析为 `trace: 'off'`，且不提供 trace/HAR opt-in；失败诊断改为 `screenshot: 'only-on-failure'`、无凭据错误上下文和脱敏 method/path/status。配置回归先以实际值 `retain-on-failure` 对期望 `off` 得到 7/8 RED，再以 8/8 GREEN 证明两引擎关闭 trace 并保留失败截图。该诊断产物设置不改变已通过的业务 E2E 行为，因此未重跑数据库/浏览器全套。
+
+最终审查又确认：即使 trace 已关闭，把 localStorage、Cookie 或 Authorization 原值直接交给 Playwright `expect`，断言失败消息仍可能展开访问或刷新凭据；安装中的 Playwright APIRequest 在闭端口连接失败时也会把传入的 Bearer 写进自身 step 错误，外层 catch 无法可靠抹除。E2E 现统一通过测试专用安全断言检查零 Cookie、刷新存储精确字段、有效到期时间、origins 中无访问 JWT、退出清理和 Bearer/no-Cookie 请求；断言只接收布尔结果与静态诊断，畸形 JSON 也不会把原值带入解析错误。所有直接认证 API 调用已移出 Playwright transport，改用上述原生 client，页面内真实请求仍负责资源与认证头验收。
+
+聚焦回归使用安装中的 Playwright `expect` 和合成 access/refresh/cookie 标记，覆盖合法状态及七类强制断言失败；初次因 helper 尚不存在而 RED，修正后 8/8 GREEN。原生 client 回归通过本机临时 HTTP server 验证 JSON、multipart、Bearer/no-Cookie、状态和 JSON 响应，并覆盖跨源/非 API 目标、重定向、畸形 JSON 与真实闭端口失败；有效 RED 为 client helper 缺失，修正后 6/6 GREEN。两组聚焦合计 14/14，Web check 通过。随后把 access JWT 哨兵放入 origin 字段，确认旧 helper 以“refresh storage 缺失”错误失败，再恢复为对完整 origins 安全序列化后只断言布尔结果；14/14 与 Web check 再次通过，JSON 序列化异常同样只报告静态错误。
+
+控制器在全新独立数据库和资源目录上验证 native transport 完整调用链：Chromium 8/8（1.6 分钟）和 WebKit 8/8（1.8 分钟）均退出 0，日志分别为 `chromium-safe-diagnostics.log`、`webkit-safe-diagnostics.log`。并行强制 `test/check/build` 为 14/14 任务、0 缓存、22.763 秒；API 212、Web 258、editor 57、api-client 4，共 531 个测试通过，所有 check/build 通过，日志为 `full-verify-safe-diagnostics.log`。完整 origins 扫描是其后的断言范围恢复，只改变测试失败判定，未改变 transport 或业务步骤，因此按控制器裁定只重跑聚焦 14/14 和 Web check。该修正未改产品协议；最终独立复审仍待补录。
 
 ## 保留限制
 

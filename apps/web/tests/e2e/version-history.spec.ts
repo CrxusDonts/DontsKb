@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page, type Response as PlaywrightResponse } from '@playwright/test';
-import { bearerHeaders, signInThroughUi } from './support/auth';
+import { signInThroughUi } from './support/auth';
+import {
+  createCredentialSafeApiClient,
+  type CredentialSafeApiClient,
+} from './support/credential-safe-api-client';
+import { expectBearerWithoutCookie } from './support/credential-safe-assertions';
 
 const pngBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -19,9 +24,8 @@ async function openHistory(page: Page) {
   await historyTab.click();
 }
 
-async function uploadAsset(page: Page, accessToken: string, file: { name: string; mimeType: string; buffer: Buffer }) {
-  const response = await page.request.post('/api/v1/assets', {
-    headers: bearerHeaders(accessToken),
+async function uploadAsset(api: CredentialSafeApiClient, file: { name: string; mimeType: string; buffer: Buffer }) {
+  const response = await api.post('/api/v1/assets', {
     multipart: { file },
   });
   expect(response.status()).toBe(201);
@@ -37,8 +41,7 @@ function assetContentResponse(page: Page, assetId: string) {
 }
 
 async function expectProtectedBytes(response: PlaywrightResponse, bytes: Buffer) {
-  expect(response.request().headers()['authorization']).toMatch(/^Bearer \S+$/);
-  expect(response.request().headers()['cookie']).toBeUndefined();
+  expectBearerWithoutCookie(response.request().headers());
   expect(await response.body()).toEqual(bytes);
 }
 
@@ -61,7 +64,7 @@ test('previews and safely restores an immutable document version', async ({ page
   const versionATitle = `Version A ${runId}`;
   const versionBTitle = `Version B ${runId}`;
   const { accessToken } = await signInThroughUi(page, testInfo);
-  const headers = bearerHeaders(accessToken);
+  const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
   await page.getByRole('button', { name: 'Create new page' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
@@ -73,10 +76,10 @@ test('previews and safely restores an immutable document version', async ({ page
   await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
 
   const [imageAsset, attachmentAsset] = await Promise.all([
-    uploadAsset(page, accessToken, { name: 'historical.png', mimeType: 'image/png', buffer: pngBytes }),
-    uploadAsset(page, accessToken, { name: 'historical.txt', mimeType: 'text/plain', buffer: attachmentBytes }),
+    uploadAsset(api, { name: 'historical.png', mimeType: 'image/png', buffer: pngBytes }),
+    uploadAsset(api, { name: 'historical.txt', mimeType: 'text/plain', buffer: attachmentBytes }),
   ]);
-  const currentResponse = await page.request.get(`/api/v1/documents/${documentId}`, { headers });
+  const currentResponse = await api.get(`/api/v1/documents/${documentId}`);
   expect(currentResponse.ok()).toBe(true);
   const current = await currentResponse.json() as { revision: number };
   const versionAContent = {
@@ -93,8 +96,7 @@ test('previews and safely restores an immutable document version', async ({ page
       },
     ],
   };
-  const versionAUpdate = await page.request.patch(`/api/v1/documents/${documentId}`, {
-    headers,
+  const versionAUpdate = await api.patch(`/api/v1/documents/${documentId}`, {
     data: { baseRevision: current.revision, content: versionAContent, contentSchemaVersion: 2 },
   });
   expect(versionAUpdate.ok()).toBe(true);
@@ -166,21 +168,21 @@ test('previews and safely restores an immutable document version', async ({ page
   await openHistory(page);
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(versionBTitle);
 
-  const beforeDocumentResponse = await page.request.get(`/api/v1/documents/${documentId}`, { headers });
+  const beforeDocumentResponse = await api.get(`/api/v1/documents/${documentId}`);
   expect(beforeDocumentResponse.ok()).toBe(true);
   const beforeDocument = await beforeDocumentResponse.json() as { revision: number; title: string; content: unknown };
-  const beforeVersionsResponse = await page.request.get(`/api/v1/documents/${documentId}/versions?limit=100`, { headers });
+  const beforeVersionsResponse = await api.get(`/api/v1/documents/${documentId}/versions?limit=100`);
   expect(beforeVersionsResponse.ok()).toBe(true);
   const beforeVersions = await beforeVersionsResponse.json() as { items: Array<{ id: string }> };
 
-  const staleRestore = await page.request.post(
+  const staleRestore = await api.post(
     `/api/v1/documents/${documentId}/versions/${checkpoint.id}/restore`,
-    { headers, data: { baseRevision: beforeDocument.revision - 1 } },
+    { data: { baseRevision: beforeDocument.revision - 1 } },
   );
   expect(staleRestore.status()).toBe(409);
 
-  const afterDocument = await (await page.request.get(`/api/v1/documents/${documentId}`, { headers })).json();
-  const afterVersions = await (await page.request.get(`/api/v1/documents/${documentId}/versions?limit=100`, { headers })).json();
+  const afterDocument = await (await api.get(`/api/v1/documents/${documentId}`)).json();
+  const afterVersions = await (await api.get(`/api/v1/documents/${documentId}/versions?limit=100`)).json();
   expect(afterDocument).toEqual(beforeDocument);
   expect(afterVersions).toEqual(beforeVersions);
 });
