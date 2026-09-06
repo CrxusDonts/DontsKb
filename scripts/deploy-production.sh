@@ -58,6 +58,9 @@ trap finish EXIT
 git -C "$app" merge --ff-only "$revision"
 export COMPOSE_PARALLEL_LIMIT=1
 "$compose" build migrate api web caddy
+# Fail before stopping writers if the newly built migration tools cannot start.
+"$compose" run --rm --no-deps migrate \
+  corepack pnpm --filter @dontskb/api exec drizzle-kit --version
 
 # Keep the existing operations image until its backup is complete.
 "$compose" stop api

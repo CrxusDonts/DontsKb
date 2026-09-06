@@ -26,6 +26,11 @@ COPY apps/api apps/api
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
 
+# Git checkouts created with a private umask may contain root-only files.
+# Keep ownership intact while allowing the non-root migration user to read them.
+RUN find /app -type d ! -perm -005 -exec chmod a+rx {} + \
+  && find /app -type f ! -perm -004 -exec chmod a+r {} +
+
 USER node
 CMD ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
 

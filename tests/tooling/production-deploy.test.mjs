@@ -34,6 +34,7 @@ fi
 case "$*" in
   "ps -q api") if [ "$FAIL_STAGE" != stopped-api ]; then printf 'previous-api-container\\n'; fi ;;
   "build migrate api web caddy") [ "$FAIL_STAGE" != build ] ;;
+  "run --rm --no-deps migrate corepack pnpm --filter @dontskb/api exec drizzle-kit --version") [ "$FAIL_STAGE" != migration-tools ] ;;
   *"scripts/backup.mjs"*) [ "$FAIL_STAGE" != backup ] ;;
   "run --rm --no-deps migrate") [ "$FAIL_STAGE" != migration ] ;;
   "up -d --no-build --wait --wait-timeout 180") [ "$FAIL_STAGE" != startup ] ;;
@@ -52,9 +53,11 @@ test('production deployment backs up stopped writers before migrating and record
   assert.equal(result.status, 0, result.stderr);
   const steps = result.commands;
   assert.ok(steps.indexOf('build migrate api web caddy') < steps.indexOf('stop api'));
+  assert.ok(steps.indexOf('drizzle-kit --version') > steps.indexOf('build migrate api web caddy'));
+  assert.ok(steps.indexOf('drizzle-kit --version') < steps.indexOf('stop api'));
   assert.ok(steps.indexOf('stop api') < steps.indexOf('scripts/backup.mjs'));
-  assert.ok(steps.indexOf('scripts/backup.mjs') < steps.indexOf('run --rm --no-deps migrate'));
-  assert.ok(steps.indexOf('run --rm --no-deps migrate') < steps.indexOf('up -d --no-build'));
+  assert.ok(steps.indexOf('scripts/backup.mjs') < steps.indexOf('compose run --rm --no-deps migrate\n'));
+  assert.ok(steps.indexOf('compose run --rm --no-deps migrate\n') < steps.indexOf('up -d --no-build'));
   assert.ok(steps.indexOf('compose rm --force migrate') > steps.lastIndexOf('http-check'));
   assert.equal(await readFile(join(result.root, 'deployed-commit'), 'utf8'), `${revision}\n`);
 });
@@ -72,20 +75,28 @@ test('a failed image build leaves the existing API running', async (t) => {
   const result = await runDeploy(t, 'build');
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('stop api'));
-  assert.ok(!result.commands.includes('run --rm --no-deps migrate'));
+  assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
+});
+
+test('unusable migration tools leave the existing API running and prevent backup or migration', async (t) => {
+  const result = await runDeploy(t, 'migration-tools');
+  assert.notEqual(result.status, 0);
+  assert.ok(!result.commands.includes('stop api'));
+  assert.ok(!result.commands.includes('scripts/backup.mjs'));
+  assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 
 test('a failed backup restarts the previous API container and prevents migration', async (t) => {
   const result = await runDeploy(t, 'backup');
   assert.notEqual(result.status, 0);
   assert.ok(result.commands.includes('docker start previous-api-container'));
-  assert.ok(!result.commands.includes('run --rm --no-deps migrate'));
+  assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 
 test('a migration failure does not restart an old API against a potentially changed database', async (t) => {
   const result = await runDeploy(t, 'migration');
   assert.notEqual(result.status, 0);
-  assert.ok(result.commands.includes('run --rm --no-deps migrate'));
+  assert.ok(result.commands.includes('compose run --rm --no-deps migrate\n'));
   assert.ok(!result.commands.includes('docker start'));
   assert.ok(!result.commands.includes('up -d'));
 });
@@ -100,6 +111,6 @@ test('invalid revisions are rejected before contacting Docker', async (t) => {
 test('an already stopped production API requires inspection instead of skipping the backup', async (t) => {
   const result = await runDeploy(t, 'stopped-api');
   assert.notEqual(result.status, 0);
-  assert.ok(!result.commands.includes('run --rm --no-deps migrate'));
+  assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
   assert.ok(!result.commands.includes('build migrate'));
 });

@@ -112,7 +112,8 @@ owner interactively once; automation never creates owners or changes passwords.
 checkout, an already running production API, and a forward-only commit reachable
 from `origin/main`. A stopped or missing API requires manual inspection instead
 of allowing automation to skip the backup. It builds the
-application images while the current API is running, stops the API, and creates
+application images and checks that the non-root migration tools can start while
+the current API is running, then stops the API and creates
 a coordinated backup with the **existing** operations image before building its
 replacement. It then runs migrations and waits for the updated Compose services
 and local HTTP health checks; Actions also checks the public Tunnel endpoint.
@@ -122,7 +123,7 @@ checks skip this cleanup. The separate `compose run --rm` migration command
 still removes its temporary container; its output remains in the deployment log.
 The next `compose up` recreates the migration service as needed.
 
-A build failure leaves the existing API running. A backup/operations-build
+A build or migration-tool preflight failure leaves the existing API running. A backup/operations-build
 failure before migration restarts the previous API container. Once migration
 starts, failures require inspection: automation neither rolls back the database
 nor restarts old application code against a potentially changed schema. Completed
