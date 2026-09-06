@@ -5,10 +5,10 @@ import { build } from 'vite';
 import { expect, test } from '@playwright/test';
 import type { Editor } from '@tiptap/react';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
-import { supportedMarkdown, unsupportedMarkdown, richHtml } from '../../../../packages/editor/tests/fixtures/markdown/samples';
+import { supportedMarkdown, unsupportedMarkdown, richHtml, paragraphRoundtripCases, codeSpanRoundtripCases } from '../../../../packages/editor/tests/fixtures/markdown/samples';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
-import { writeNativeClipboard } from './support/clipboard';
+import { prepareNativeClipboard, writeNativeClipboard } from './support/clipboard';
 
 // Bundle the public codec into an isolated test page, independent of dev-server routes.
 test('runs the standalone codec in the browser without executable Markdown HTML', async ({ page }) => {
@@ -23,18 +23,31 @@ test('runs the standalone codec in the browser without executable Markdown HTML'
   await page.route('**/__test-markdown-codec', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
   await page.goto('/__test-markdown-codec');
   await page.addScriptTag({ content: script.code });
-  const result = await page.evaluate(async ({ supported, unsupported }) => {
+  const result = await page.evaluate(async ({ supported, unsupported, paragraphCases, codeCases }) => {
     const { fromMarkdown, toMarkdown } = (window as unknown as { TestMarkdownCodec: typeof import('@dontskb/editor') }).TestMarkdownCodec;
     const first = fromMarkdown(supported);
     const roundtrip = fromMarkdown(toMarkdown(first.content, { assetHref: () => './assets/x.png', documentHref: () => './note.md' }).markdown);
     const degraded = fromMarkdown(unsupported);
-    return { first, roundtrip, degraded };
-  }, { supported: supportedMarkdown, unsupported: unsupportedMarkdown });
+    const literalRoundtrips = [...paragraphCases.map(value => ({ value, code: false })), ...codeCases.map(value => ({ value, code: true }))].map(({ value, code }) => {
+      const source = { type: 'doc' as const, content: [{ type: 'paragraph', attrs: { blockId: crypto.randomUUID() }, content: [{ type: 'text', text: value, ...(code ? { marks: [{ type: 'code' }] } : {}) }] }] };
+      const exported = toMarkdown(source, { assetHref: () => './asset', documentHref: () => './doc' });
+      const imported = fromMarkdown(exported.markdown);
+      return { value, code, content: imported.content, warnings: exported.warnings };
+    });
+    return { first, roundtrip, degraded, literalRoundtrips };
+  }, { supported: supportedMarkdown, unsupported: unsupportedMarkdown, paragraphCases: paragraphRoundtripCases, codeCases: codeSpanRoundtripCases });
   expect(result.first.contentSchemaVersion).toBe(2);
   expect(result.first.content.content?.map((node: EditorBlock) => node.type)).toEqual(['heading','paragraph','orderedList','bulletList','taskList','blockquote','horizontalRule','codeBlock','paragraph']);
   expect(result.roundtrip.content.content?.map((node: EditorBlock) => node.type)).toEqual(result.first.content.content?.map((node: EditorBlock) => node.type));
   expect(result.degraded.warnings.map((warning: {code: string}) => warning.code)).toEqual(expect.arrayContaining(['UNSUPPORTED_BLOCK','EXTERNAL_IMAGE','LOSSY_FORMAT']));
   expect(JSON.stringify(result.degraded.content)).toContain('<script>alert(1)</script>');
+  for (const item of result.literalRoundtrips) {
+    expect(item.content.content?.map((node: EditorBlock) => node.type)).toEqual(['paragraph']);
+    const inline = item.content.content?.[0]?.content ?? [];
+    expect(inline.map((node: EditorBlock) => node.text ?? '').join('')).toBe(item.value);
+    if (item.code) expect(inline.every((node: EditorBlock) => node.marks?.some(mark => mark.type === 'code'))).toBe(true);
+    expect(item.warnings).toEqual([]);
+  }
 });
 
 test('pastes native HTML, Markdown, selected URL and literal code, undoing and saving stable version 2 blocks', async ({ page }, testInfo) => {
@@ -114,4 +127,73 @@ test('pastes native HTML, Markdown, selected URL and literal code, undoing and s
   const canonicalPath = testInfo.outputPath('canonical-content.json');
   await writeFile(canonicalPath, JSON.stringify(saved, null, 2));
   await testInfo.attach('canonical-content.json', { path: canonicalPath, contentType: 'application/json' });
+});
+
+
+test('native internal copy preserves callout and checked tasks with fresh pasted block identities', async ({ page }, testInfo) => {
+  const { accessToken } = await signInThroughUi(page, testInfo);
+  const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
+  await page.getByRole('button', { name: 'Create new page', exact: true }).click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+  const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
+  await page.getByRole('textbox', { name: '页面标题' }).fill(`Internal clipboard ${randomUUID()}`);
+  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  const ids = Array.from({ length: 8 }, () => randomUUID());
+  const current = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ revision: number }>();
+  const content: EditorDocument = { type: 'doc', content: [
+    { type: 'callout', attrs: { blockId: ids[0], kind: 'warning' }, content: [{ type: 'paragraph', attrs: { blockId: ids[1] }, content: [{ type: 'text', text: 'Own warning' }] }] },
+    { type: 'taskList', attrs: { blockId: ids[2] }, content: [
+      { type: 'taskItem', attrs: { blockId: ids[3], checked: true }, content: [{ type: 'paragraph', attrs: { blockId: ids[4] }, content: [{ type: 'text', text: 'Done task' }] }] },
+      { type: 'taskItem', attrs: { blockId: ids[5], checked: false }, content: [{ type: 'paragraph', attrs: { blockId: ids[6] }, content: [{ type: 'text', text: 'Todo task' }] }] },
+    ] },
+    { type: 'paragraph', attrs: { blockId: ids[7] }, content: [{ type: 'text', text: 'Paste here' }] },
+  ] };
+  expect((await api.patch(`/api/v1/documents/${documentId}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
+  await page.reload();
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const tail = editor.locator(`[data-blockid="${ids[7]}"]`);
+  await expect(tail).toHaveText('Paste here');
+  await prepareNativeClipboard(page);
+  await tail.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(() => editor.evaluate(el => {
+    const e = (el as HTMLElement & { editor: Editor }).editor;
+    return e.state.selection.from === 0 && e.state.selection.to === e.state.doc.content.size;
+  })).toBe(true);
+  await page.keyboard.press('ControlOrMeta+c');
+  // Select the destination paragraph natively, then collapse to its end. WebKit
+  // can retain AllSelection after a single click following document-wide copy.
+  await tail.click({ clickCount: 3 });
+  await expect.poll(() => editor.evaluate(el => {
+    const e = (el as HTMLElement & { editor: Editor }).editor;
+    return e.state.doc.textBetween(e.state.selection.from, e.state.selection.to);
+  })).toBe('Paste here');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => editor.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.state.selection.$from.parent.textContent)).toBe('Paste here');
+  await page.keyboard.press('End'); await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+v');
+  const callouts = editor.getByRole('group', { name: '提示块' });
+  await expect(callouts).toHaveCount(2);
+  await expect(callouts.nth(1)).toHaveAttribute('data-callout-kind', 'warning');
+  await expect(editor.locator('ul[data-type="taskList"] > li')).toHaveCount(4);
+  expect(await editor.locator('ul[data-type="taskList"] > li').evaluateAll(items => items.map(item => item.getAttribute('data-checked')))).toEqual(['true', 'false', 'true', 'false']);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(callouts).toHaveCount(1);
+  await expect(editor.locator('ul[data-type="taskList"] > li')).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(callouts).toHaveCount(2);
+  await expect(page.getByLabel('Save status')).toHaveText(/已保存/);
+  const saved = await (await api.get(`/api/v1/documents/${documentId}`)).json<{ content: EditorDocument; contentSchemaVersion: number }>();
+  const collectIds = (node: EditorBlock): unknown[] => [node.attrs?.blockId, ...(node.content ?? []).flatMap(collectIds)].filter(Boolean);
+  const savedIds = collectIds(saved.content);
+  expect(saved.contentSchemaVersion).toBe(2);
+  for (const id of ids) expect(savedIds.filter(savedId => savedId === id)).toHaveLength(1);
+  expect(new Set(savedIds).size).toBe(savedIds.length);
+  expect(saved.content.content?.filter(node => node.type === 'callout')).toHaveLength(2);
+  expect(saved.content.content?.filter(node => node.type === 'taskList').map(node => node.content?.map(item => item.attrs?.checked))).toEqual([[true, false], [true, false]]);
+  await page.reload();
+  await expect(callouts).toHaveCount(2);
+  await expect(editor.locator('ul[data-type="taskList"] > li')).toHaveCount(4);
+  await page.screenshot({ path: testInfo.outputPath('internal-clipboard-saved.png') });
+  await writeFile(testInfo.outputPath('internal-canonical-content.json'), JSON.stringify(saved, null, 2));
 });

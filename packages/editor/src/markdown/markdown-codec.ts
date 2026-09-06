@@ -57,6 +57,11 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
     return { type: 'text', text: label, ...(href ? { marks: [{ type: 'link', attrs: { href: href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/"/g, '%22') } }] } : {}) };
   };
   const visit = (node: EditorBlock, path: string): EditorBlock => {
+    if (node.type === 'text' && node.marks?.some(mark => mark.type === 'code')) {
+      // The manager computes mark delimiters using a synthetic placeholder, so
+      // code needs an inline exchange node whose renderer sees the actual text.
+      return { type: 'exportCode', attrs: { text: node.text } };
+    }
     if (node.type === 'internalLink') {
       warn(path, 'Internal link identity is represented by the supplied exchange URL.');
       return link(String(node.attrs?.label), context.documentHref(String(node.attrs?.targetDocumentId), node.attrs?.targetBlockId as string | null), path);
@@ -70,7 +75,14 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
       }
       return { type: 'paragraph', content: [mapped] };
     }
-    const children = node.content?.map((child, index) => visit(child, `${path}.content[${index}]`));
+    const children = node.content?.reduce<EditorBlock[]>((result, child, index) => {
+      const converted = visit(child, `${path}.content[${index}]`);
+      const previous = result.at(-1);
+      if (previous?.type === 'exportCode' && converted.type === 'exportCode') {
+        previous.attrs = { text: String(previous.attrs?.text) + String(converted.attrs?.text) };
+      } else result.push(converted);
+      return result;
+    }, []);
     if (node.type === 'callout') {
       warn(path, 'Callout presentation becomes a blockquote with its kind label.');
       return { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: `[${String(node.attrs?.kind)}]` }] }, ...(children ?? [])] };

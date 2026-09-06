@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { extractPlainText, parseEditorDocument, type EditorBlock, type EditorDocument } from '../../../src/content-schema';
 import { repairMissingBlockIds } from '../../../src/tiptap/block-id';
 import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
-import { supportedMarkdown, unsupportedMarkdown } from '../../fixtures/markdown/samples';
+import { supportedMarkdown, unsupportedMarkdown, paragraphRoundtripCases, codeSpanRoundtripCases } from '../../fixtures/markdown/samples';
 
 const context = { assetHref: (id: string) => `https://export.test/assets/${id}`, documentHref: (id: string, block: string | null) => `https://export.test/${id}${block ? `#${block}` : ''}` };
 const nodes = (node: EditorBlock): EditorBlock[] => [node, ...(node.content ?? []).flatMap(nodes)];
@@ -89,6 +89,36 @@ describe('standalone markdown codec', () => {
     const relative = fromMarkdown('[relative](notes/page.md)');
     expect(nodes(relative.content).flatMap(n => n.marks ?? [])).toEqual([]);
     expect(relative.warnings.map(w => w.code)).toContain('LOSSY_FORMAT');
+  });
+
+  it.each(paragraphRoundtripCases)('keeps paragraph syntax literal: %j', value => {
+    const source = repairMissingBlockIds({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] } as EditorDocument);
+    const exported = toMarkdown(source, context);
+    const imported = fromMarkdown(exported.markdown);
+    expect(imported.content.content?.map(node => node.type)).toEqual(['paragraph']);
+    expect(extractPlainText(imported.content)).toBe(value);
+    expect(exported.warnings).toEqual([]);
+  });
+  it.each(codeSpanRoundtripCases)('roundtrips inline code delimiters and boundary spaces: %j', value => {
+    const source = repairMissingBlockIds({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: value, marks: [{ type: 'code' }] }] }] } as EditorDocument);
+    const exported = toMarkdown(source, context);
+    const imported = fromMarkdown(exported.markdown);
+    expect(imported.content.content?.map(node => node.type)).toEqual(['paragraph']);
+    expect(extractPlainText(imported.content)).toBe(value);
+    expect(nodes(imported.content).filter(node => node.type === 'text').every(node => node.marks?.some(mark => mark.type === 'code'))).toBe(true);
+    expect(exported.warnings).toEqual([]);
+  });
+
+  it('keeps adjacent inline code segments and surrounding text intact', () => {
+    const source = repairMissingBlockIds({ type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'before ' },
+      { type: 'text', text: 'a`', marks: [{ type: 'code' }] },
+      { type: 'text', text: '`b', marks: [{ type: 'code' }] },
+      { type: 'text', text: ' after' },
+    ] }] } as EditorDocument);
+    const imported = fromMarkdown(toMarkdown(source, context).markdown);
+    expect(extractPlainText(imported.content)).toBe('before a``b after');
+    expect(nodes(imported.content).filter(node => node.marks?.some(mark => mark.type === 'code')).map(node => node.text).join('')).toBe('a``b');
   });
 
 });

@@ -1,9 +1,9 @@
-import { fromMarkdown, normalizeSafeLink, parseEditorDocument, repairMissingBlockIds, type EditorDocument } from '@dontskb/editor';
+import { calloutKindSchema, fromMarkdown, normalizeSafeLink, parseEditorDocument, repairMissingBlockIds, type EditorDocument } from '@dontskb/editor';
 import { Extension } from '@tiptap/react';
 import { DOMParser as ProseMirrorDOMParser, Fragment, Slice, type Schema } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
-const allowedTags = new Set(['p','div','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr']);
+const allowedTags = new Set(['p','div','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr']);
 const discardedTags = new Set(['script','style','iframe','object','embed','svg','math','template','noscript','head']);
 
 function structuredHtml(html: string, schema: Schema): EditorDocument {
@@ -27,6 +27,15 @@ function structuredHtml(html: string, schema: Schema): EditorDocument {
     let target = parent;
     if (allowedTags.has(tag)) {
       target = document.createElement(tag);
+      if (tag === 'aside') {
+        const kind = calloutKindSchema.safeParse(node.getAttribute('data-callout-kind'));
+        if (kind.success) target.setAttribute('data-callout-kind', kind.data);
+      }
+      if (tag === 'ul' && node.getAttribute('data-type') === 'taskList') target.setAttribute('data-type', 'taskList');
+      if (tag === 'li' && parent.matches('ul[data-type="taskList"]') && node.getAttribute('data-type') === 'taskItem') {
+        target.setAttribute('data-type', 'taskItem');
+        target.setAttribute('data-checked', node.getAttribute('data-checked') === 'true' ? 'true' : 'false');
+      }
       if (tag === 'a') {
         const sourceHref = node.getAttribute('href') ?? '';
         const href = /^(?:https?:|mailto:)/i.test(sourceHref) ? normalizeSafeLink(sourceHref) : null;
@@ -84,9 +93,9 @@ export const ClipboardExtension = Extension.create({
           try {
             const content = html ? structuredHtml(html, view.state.schema) : fromMarkdown(plain).content;
             const nodes = content.content!.map(node => view.state.schema.nodeFromJSON(node));
-            // Open the outer paragraphs like native paste, retaining an existing paragraph's
-            // identity when inserting inline content; new blocks already carry fresh IDs.
-            slice = Slice.maxOpen(Fragment.fromArray(nodes));
+            // Only paragraphs are open for inline insertion. Opening a defining
+            // callout or list would discard its wrapper when pasted into text.
+            slice = new Slice(Fragment.fromArray(nodes), nodes[0]?.type.name === 'paragraph' ? 1 : 0, nodes.at(-1)?.type.name === 'paragraph' ? 1 : 0);
           } catch {
             // Preserve clipboard text if a parser cannot represent an unusual fragment.
             view.dispatch(view.state.tr.insertText(plain).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());

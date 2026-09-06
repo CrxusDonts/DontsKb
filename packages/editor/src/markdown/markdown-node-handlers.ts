@@ -9,6 +9,35 @@ import type { ConversionWarning } from './markdown-codec';
 
 const text = (value: string): JSONContent[] => value ? [{ type: 'text', text: value }] : [];
 
+function escapeParagraphLines(markdown: string): string {
+  return markdown.split('\n').map(line => {
+    // Entities preserve indentation without allowing CommonMark to interpret it as
+    // an indented code block (or strip it as block-prefix whitespace).
+    if (/^[ \t]/.test(line)) return line.replace(/^[ \t]+/, spaces => [...spaces].map(char => `&#${char.charCodeAt(0)};`).join(''));
+    // Inline rendering already escapes emphasis/backticks. Guard the remaining
+    // block openers, including setext headings on subsequent paragraph lines.
+    if (/^\d{1,9}[.)]\s/.test(line)) return line.replace(/^(\d{1,9})([.)])/, '$1\\$2');
+    return /^(?:#{1,6}(?:\s|$)|>|[-+](?:\s|$)|[-=]+\s*$|~{3,})/.test(line)
+      ? `\\${line}`
+      : line;
+  }).join('\n');
+}
+
+const ExchangeStarterKit = StarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map(extension => extension.name === 'paragraph'
+      ? extension.extend({
+        renderMarkdown(node, helpers, context) {
+          if (!node.content?.length) {
+            return context.previousNode?.type === 'paragraph' && !context.previousNode.content?.length ? '&nbsp;' : '';
+          }
+          return escapeParagraphLines(helpers.renderChildren(node.content));
+        },
+      })
+      : extension);
+  },
+});
+
 /** Only exchange syntax belongs here; no Editor instance, DOM or command overrides. */
 export function createMarkdownManager(warnings: ConversionWarning[]): MarkdownManager {
   let tokenIndex = 0;
@@ -17,10 +46,25 @@ export function createMarkdownManager(warnings: ConversionWarning[]): MarkdownMa
   };
   const extensions: Extensions = [
     Extension.create({
+      name: 'paragraphIndent', markdownTokenName: 'paragraphIndent',
+      parseMarkdown: token => text(token.text ?? ''),
+    }),
+    Extension.create({
       name: 'exportImage',
       renderMarkdown: node => `![${String(node.attrs?.label).replace(/[\\\[\]]/g, '\\$&')}](${String(node.attrs?.href)})`,
     }),
-    StarterKit.configure({ link: false, codeBlock: false }), Link, TaskList, TaskItem,
+    Extension.create({
+      name: 'exportCode',
+      renderMarkdown: node => {
+        const body = String(node.attrs?.text ?? '');
+        const fence = '`'.repeat(Math.max(0, ...(body.match(/`+/g) ?? []).map(run => run.length)) + 1);
+        // CommonMark strips one boundary space only when both ends are spaces
+        // and the content is not entirely spaces. Padding also separates ticks.
+        const pad = body.startsWith('`') || body.endsWith('`') || (body.startsWith(' ') && body.endsWith(' ') && /[^ ]/.test(body));
+        return `${fence}${pad ? ' ' : ''}${body}${pad ? ' ' : ''}${fence}`;
+      },
+    }),
+    ExchangeStarterKit.configure({ link: false, codeBlock: false }), Link, TaskList, TaskItem,
     Extension.create({
       name: 'codeBlock', markdownTokenName: 'code',
       parseMarkdown: token => ({ type: 'codeBlock', attrs: { language: String(token.lang ?? '').split(/\s/)[0] || null }, content: text(token.text ?? '') }),
@@ -61,6 +105,16 @@ export function createMarkdownManager(warnings: ConversionWarning[]): MarkdownMa
   const tokenizer = new manager.instance.Tokenizer();
   new manager.instance.Lexer({ ...manager.instance.defaults, tokenizer });
   manager.instance.use({ extensions: [
+    {
+      // The pinned manager decodes named entities but not numeric references.
+      // Consume the two standard references emitted for paragraph indentation
+      // as lexer tokens, so escaped literal entity text is never decoded twice.
+      name: 'paragraphIndent', level: 'inline', start: src => src.indexOf('&#'),
+      tokenizer(src) {
+        const raw = /^(?:&#(?:32|9);)+/.exec(src)?.[0];
+        return raw ? { type: 'paragraphIndent', raw, text: raw.replace(/&#32;/g, ' ').replace(/&#9;/g, '\t') } : undefined;
+      },
+    },
     {
       name: 'literalHtml', level: 'block',
       tokenizer(src) {

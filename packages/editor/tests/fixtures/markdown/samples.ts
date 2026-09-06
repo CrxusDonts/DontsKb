@@ -1,3 +1,6 @@
 export const supportedMarkdown = '# Title\n\n**bold** *italic* ~~strike~~ `inline` [link](https://example.test)\n\n3. third\n4. fourth\n\n- bullet\n  - nested\n\n- [x] done\n- [ ] todo\n\n> quote\n>\n> > nested quote\n\n---\n\n```java\nclass Note {}\n```\n\nline  \nbreak';
 export const unsupportedMarkdown = '| a | b |\n|---|---|\n| 1 | 2 |\n\n![remote](https://example.test/picture.png)\n\n<script>alert(1)</script>\n\n<span onclick="evil()">visible</span>';
 export const richHtml = '<p style="color:red" onclick="evil()">网页 <strong>重点</strong> <a href="https://example.test/notes" style="font-size:100px">链接</a></p><ul><li>第一项</li><li>第二项</li></ul><script>evil()</script><p><a href="javascript:evil()">unsafe</a><img src="https://clipboard-resource.invalid/remote.png" onerror="evil()" alt="远程图"><iframe src="https://clipboard-resource.invalid/frame"></iframe></p>';
+
+export const paragraphRoundtripCases = ['# heading', '## heading', '- list', '+ list', '1. list', '2) list', '---', '- - -', '===', '> quote', '    code', '\tindent', '  two spaces', 'before\n# heading', 'before\n---', 'before\n    indent', 'literal &#32; spaces'];
+export const codeSpanRoundtripCases = ['a`b', '`x`', '``x`', 'x``', ' code ', ' code', 'code ', ' ', '  ', '`', ' `` '];

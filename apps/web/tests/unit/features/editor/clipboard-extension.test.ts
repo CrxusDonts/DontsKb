@@ -57,4 +57,22 @@ describe('structured clipboard', () => {
     expect(handler.call(plugin!,editor.view,duringComposition,editor.state.selection.content())).toBe(false);
     expect(editor.getText()).toBe('label');
   });
+  it('preserves validated callout/task structure while discarding source IDs and unsafe attributes', () => {
+    setup(); editor.commands.setTextSelection(6);
+    paste('Watch out\nDone\nTodo', '<aside data-callout-kind="warning" data-blockid="source-callout" onclick="evil()"><p data-blockid="source-p" style="color:red">Watch out</p></aside><ul data-type="taskList" data-blockid="source-list"><li data-type="taskItem" data-checked="true" data-blockid="source-item"><label><input type="checkbox" checked><span></span></label><div><p>Done</p></div></li><li data-type="taskItem" data-checked="false"><div><p>Todo</p></div></li></ul>');
+    const content = parseEditorDocument(editor.getJSON());
+    expect(content.content?.find(node => node.type === 'callout')?.attrs?.kind).toBe('warning');
+    expect(content.content?.find(node => node.type === 'taskList')?.content?.map(node => node.attrs?.checked)).toEqual([true, false]);
+    expect(editor.getHTML()).not.toMatch(/source-|onclick|style=/);
+    expect(content.content?.[0]?.attrs?.blockId).toBe('existing');
+    editor.commands.undo(); expect(editor.getText()).toBe('label');
+  });
+  it('does not trust arbitrary callout kinds or task attributes on unrelated elements', () => {
+    setup();
+    paste('readable', '<aside data-callout-kind="evil"><p>readable</p></aside><p data-type="taskItem" data-checked="true">ordinary</p>');
+    expect(editor.getJSON().content?.some(node => node.type === 'callout' || node.type === 'taskItem')).toBe(false);
+    expect(editor.getText()).toContain('readable');
+    expect(editor.getText()).toContain('ordinary');
+  });
+
 });
