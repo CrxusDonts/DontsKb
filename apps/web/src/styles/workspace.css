@@ -1462,8 +1462,14 @@ button:focus-visible,
 .account-trigger:hover, .account-trigger[aria-expanded='true'] { background: var(--surface-hover); color: var(--text-primary); }
 .account-popover { position: absolute; z-index: 5; inset: auto auto calc(100% + .5rem) 0; inline-size: 230px; max-inline-size: calc(100vw - 2rem); border: 1px solid var(--border-subtle); border-radius: .625rem; padding: 1rem; background: var(--surface-raised); box-shadow: var(--shadow-overlay); font-size: .8125rem; }
 .account-popover p { color: var(--text-secondary); margin: .5rem 0 1rem; }
-.account-popover button { inline-size: 100%; min-block-size: 40px; text-align: start; color: var(--status-danger); }
+.account-popover button { inline-size: 100%; min-block-size: 40px; text-align: start; }
+.account-popover > .save-status-trigger { color: var(--status-danger); }
 .account-popover button:disabled { cursor: wait; }
+.account-popover button[aria-disabled='true'] { cursor: wait; }
+.workspace-export-action { display: grid; gap: var(--space-1); margin-block-end: var(--space-2); }
+.account-popover .workspace-export-button { color: var(--text-primary); }
+.workspace-export-message { color: var(--text-muted); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
+.workspace-export-error { color: var(--status-danger); }
 .save-notice { display: flex; align-items: center; gap: 1rem; max-inline-size: 820px; margin: .75rem auto; padding: .75rem 1rem; background: var(--surface-panel); border-inline-start: 3px solid var(--status-warning); border-radius: .25rem; color: var(--text-secondary); font-size: .8125rem; line-height: 1.6; }
 .save-notice span { flex: 1; }
 .save-notice button { flex: 0 0 auto; border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--text-primary); border-radius: .375rem; padding: .5rem; cursor: pointer; }

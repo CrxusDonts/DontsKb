@@ -151,4 +151,21 @@ describe('@dontskb/api-client', () => {
       'https://api.example.test/api/v1/search?q=architecture&cursor=opaque-cursor&limit=20',
     ]);
   });
+
+  it('exposes the authenticated workspace ZIP operation for explicit binary parsing', async () => {
+    expectTypeOf<paths['/api/v1/exports/workspace']['get']>().not.toBeNever();
+    const bytes = Uint8Array.of(0x50, 0x4b, 0x05, 0x06);
+    const client = createApiClient('https://api.example.test', async () => new Response(bytes, {
+      headers: {
+        'content-type': 'application/zip',
+        'content-disposition': 'attachment; filename="dontskb-export-2026-09-07.zip"',
+      },
+    }));
+
+    const response = await client.GET('/api/v1/exports/workspace', { parseAs: 'blob' });
+
+    expect(response.data).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await (response.data as unknown as Blob).arrayBuffer())).toEqual(bytes);
+    expect(response.response.headers.get('content-disposition')).toContain('dontskb-export-2026-09-07.zip');
+  });
 });

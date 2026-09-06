@@ -1,19 +1,50 @@
-import { createEditorExtensions, parseEditorDocument } from '@dontskb/editor';
-import { Editor } from '@tiptap/react';
+import { createEditorExtensions, parseEditorDocument, type EditorDocument } from '@dontskb/editor';
+import { Editor, type Extension } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ClipboardExtension } from '../../../../src/features/editor/clipboard-extension';
+import { AssetUploadController } from '../../../../src/features/assets/asset-upload-controller';
+import {
+  ClipboardExtension,
+  INTERNAL_CLIPBOARD_MIME,
+} from '../../../../src/features/editor/clipboard-extension';
+import { createAssetUploadExtension, startAssetUpload } from '../../../../src/features/editor/asset-upload-extension';
 import { richHtml } from '../../../../../../packages/editor/tests/fixtures/markdown/samples';
 
 let editor: Editor;
 afterEach(() => { editor?.destroy(); document.body.replaceChildren(); });
-function setup(content = {type:'doc',content:[{type:'paragraph',attrs:{blockId:'existing'},content:[{type:'text',text:'label'}]}]}) {
+const workspaceId = '00000000-0000-4000-8000-000000000001';
+function setup(content: EditorDocument = {type:'doc',content:[{type:'paragraph',attrs:{blockId:'existing'},content:[{type:'text',text:'label'}]}]}, options: { workspaceId?: string; editable?: boolean; extensions?: Extension[] } = {}) {
   const element = document.createElement('div'); document.body.append(element);
-  editor = new Editor({element,extensions:[...createEditorExtensions(),ClipboardExtension],content});
+  editor = new Editor({
+    element,
+    extensions: [
+      ...createEditorExtensions(),
+      ...(options.extensions ?? []),
+      ClipboardExtension.configure({ workspaceId: options.workspaceId ?? workspaceId }),
+    ],
+    content,
+    editable: options.editable ?? true,
+  });
   editor.commands.setTextSelection({from:1,to:6});
 }
-function paste(plain: string, html = '', files: File[] = []) {
+function transfer(initial: Record<string, string> = {}, files: File[] = []) {
+  const values = new Map(Object.entries(initial));
+  return {
+    clearData: () => values.clear(),
+    getData: (type: string) => values.get(type) ?? '',
+    setData: (type: string, value: string) => { values.set(type, value); },
+    files,
+    get types() { return files.length ? ['Files', ...values.keys()] : [...values.keys()]; },
+  };
+}
+function clipboardEvent(type: 'copy' | 'cut' | 'paste', clipboardData: ReturnType<typeof transfer>) {
+  const event = new Event(type, {bubbles:true,cancelable:true});
+  Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+  editor.view.dom.dispatchEvent(event);
+  return event;
+}
+function paste(plain: string, html = '', files: File[] = [], custom = '') {
   const event = new Event('paste', {bubbles:true,cancelable:true});
-  Object.defineProperty(event,'clipboardData',{value:{getData:(type: string)=>type==='text/html'?html:type==='text/plain'?plain:'', files,types:files.length?['Files']:['text/plain','text/html']}});
+  Object.defineProperty(event,'clipboardData',{value:transfer({ 'text/plain': plain, 'text/html': html, ...(custom ? { [INTERNAL_CLIPBOARD_MIME]: custom } : {}) }, files)});
   editor.view.dom.dispatchEvent(event);
   return event;
 }
@@ -73,6 +104,197 @@ describe('structured clipboard', () => {
     expect(editor.getJSON().content?.some(node => node.type === 'callout' || node.type === 'taskItem')).toBe(false);
     expect(editor.getText()).toContain('readable');
     expect(editor.getText()).toContain('ordinary');
+  });
+
+  it('copies and pastes a validated Slice with assets and internal links while assigning fresh block IDs', () => {
+    const sourceIds = {
+      paragraph: 'source-paragraph',
+      image: 'source-image',
+      attachment: 'source-attachment',
+    };
+    const assetId = '00000000-0000-4000-8000-000000000002';
+    const targetDocumentId = '00000000-0000-4000-8000-000000000003';
+    setup({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { blockId: sourceIds.paragraph }, content: [
+        { type: 'text', text: 'Go to ' },
+        { type: 'internalLink', attrs: { targetDocumentId, targetBlockId: 'target-block', label: 'Target' } },
+      ] },
+      { type: 'assetImage', attrs: { blockId: sourceIds.image, assetId, filename: 'diagram.png', mimeType: 'image/png', size: 12, alt: 'Diagram' } },
+      { type: 'attachment', attrs: { blockId: sourceIds.attachment, assetId, filename: 'notes.pdf', mimeType: 'application/pdf', size: 34, alt: null } },
+    ] });
+    editor.commands.selectAll();
+    const sourceBefore = editor.getJSON();
+    const clipboard = transfer();
+    const copied = clipboardEvent('copy', clipboard);
+
+    expect(copied.defaultPrevented).toBe(true);
+    expect(clipboard.getData('text/html')).toContain('data-dontskb-clipboard');
+    expect(clipboard.getData('text/html')).not.toMatch(/(?:token|signature|authorization|x-amz-credential)/i);
+    expect(clipboard.getData(INTERNAL_CLIPBOARD_MIME)).not.toBe('');
+    expect(clipboard.getData('text/plain')).toContain('Diagram');
+    expect(clipboard.getData('text/plain')).toContain('notes.pdf');
+    expect(clipboard.getData('text/plain')).toContain(`${window.location.origin}/documents/${targetDocumentId}?block=target-block`);
+    expect(editor.getJSON()).toEqual(sourceBefore);
+
+    editor.destroy();
+    setup({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'destination' }, content: [{ type: 'text', text: 'Paste:' }] }] });
+    editor.commands.setTextSelection(7);
+    clipboardEvent('paste', clipboard);
+
+    const pasted = parseEditorDocument(editor.getJSON());
+    expect(pasted.content?.find(node => node.type === 'assetImage')?.attrs).toMatchObject({ assetId, filename: 'diagram.png' });
+    expect(pasted.content?.find(node => node.type === 'attachment')?.attrs).toMatchObject({ assetId, filename: 'notes.pdf' });
+    const internalLink = pasted.content?.flatMap(node => node.content ?? []).find(node => node.type === 'internalLink');
+    expect(internalLink?.attrs).toEqual({ targetDocumentId, targetBlockId: 'target-block', label: 'Target' });
+    const pastedIds = JSON.stringify(pasted);
+    for (const sourceId of Object.values(sourceIds)) expect(pastedIds).not.toContain(sourceId);
+  });
+
+  it('keeps partial-selection open depths and uses the HTML marker when custom MIME is unavailable', () => {
+    setup({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'source' }, content: [{ type: 'text', text: 'before selected after' }] }] });
+    editor.commands.setTextSelection({ from: 8, to: 16 });
+    const clipboard = transfer();
+    clipboardEvent('copy', clipboard);
+    const payload = JSON.parse(clipboard.getData(INTERNAL_CLIPBOARD_MIME)) as { slice: { openStart: number; openEnd: number } };
+    expect(payload.slice).toMatchObject({ openStart: 1, openEnd: 1 });
+
+    const htmlOnly = transfer({
+      'text/plain': clipboard.getData('text/plain'),
+      'text/html': clipboard.getData('text/html'),
+    });
+    editor.destroy();
+    setup({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'destination' }, content: [{ type: 'text', text: 'A B' }] }] });
+    editor.commands.setTextSelection(3);
+    clipboardEvent('paste', htmlOnly);
+    expect(editor.getText()).toBe('A selectedB');
+    expect(editor.getJSON().content?.[0]?.attrs?.blockId).toBe('destination');
+  });
+
+  it.each([
+    ['another workspace', { workspaceId: '00000000-0000-4000-8000-000000000099' }],
+    ['another origin', { origin: 'https://foreign.example' }],
+    ['a future transport', { transportVersion: 999 }],
+    ['a future content schema', { contentSchemaVersion: 999 }],
+  ])('rejects %s payload and safely falls back to ordinary HTML', (_label, override) => {
+    setup({ type: 'doc', content: [{ type: 'assetImage', attrs: { blockId: 'source-image', assetId: '00000000-0000-4000-8000-000000000002', filename: 'diagram.png', mimeType: 'image/png', size: 12, alt: 'Fallback diagram' } }] });
+    editor.commands.selectAll();
+    const copied = transfer();
+    clipboardEvent('copy', copied);
+    const payload = { ...JSON.parse(copied.getData(INTERNAL_CLIPBOARD_MIME)), ...override };
+    const forged = JSON.stringify(payload);
+    const html = copied.getData('text/html').replace(/data-dontskb-clipboard="[^"]*"/, `data-dontskb-clipboard="${forged.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`);
+
+    editor.destroy();
+    setup();
+    paste('Fallback diagram', html, [], forged);
+    expect(editor.getJSON().content?.some(node => node.type === 'assetImage')).toBe(false);
+    expect(editor.getText()).toContain('Fallback diagram');
+  });
+
+  it('rejects malformed structured content rather than trusting its HTML marker', () => {
+    setup();
+    const malformed = JSON.stringify({
+      format: 'dontskb-prosemirror-slice', transportVersion: 1,
+      origin: window.location.origin, workspaceId, contentSchemaVersion: 2,
+      slice: { openStart: 0, openEnd: 0, content: [{ type: 'assetImage', attrs: { blockId: 'bad', assetId: 'not-a-uuid' } }] },
+    });
+    paste('safe fallback', `<p data-dontskb-clipboard="${malformed.replaceAll('"', '&quot;')}"><strong>safe fallback</strong></p>`, [], malformed);
+    expect(editor.getJSON().content?.some(node => node.type === 'assetImage')).toBe(false);
+    expect(editor.getHTML()).toContain('<strong>safe fallback</strong>');
+  });
+
+  it('rejects structured nodes with attribute values outside the application content schema', () => {
+    setup();
+    const malformed = JSON.stringify({
+      format: 'dontskb-prosemirror-slice', transportVersion: 1,
+      origin: window.location.origin, workspaceId, contentSchemaVersion: 2,
+      slice: {
+        openStart: 0,
+        openEnd: 0,
+        content: [{ type: 'heading', attrs: { blockId: 'bad-heading', level: 99 }, content: [{ type: 'text', text: 'untrusted heading' }] }],
+      },
+    });
+    paste('safe fallback heading', `<p data-dontskb-clipboard="${malformed.replaceAll('"', '&quot;')}"><strong>safe fallback heading</strong></p>`, [], malformed);
+    expect(editor.getJSON().content?.some(node => node.type === 'heading')).toBe(false);
+    expect(editor.getHTML()).toContain('<strong>safe fallback heading</strong>');
+  });
+
+  it('cuts as one undoable transaction and does not cut from a readonly editor', () => {
+    setup({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { blockId: 'first' }, content: [{ type: 'text', text: 'first' }] },
+      { type: 'paragraph', attrs: { blockId: 'second' }, content: [{ type: 'text', text: 'second' }] },
+    ] });
+    editor.commands.setTextSelection({ from: 1, to: 6 });
+    const clipboard = transfer();
+    clipboardEvent('cut', clipboard);
+    expect(editor.state.doc.firstChild?.textContent).toBe('');
+    expect(editor.state.doc.lastChild?.textContent).toBe('second');
+    editor.commands.undo();
+    expect(editor.state.doc.childCount).toBe(2);
+    expect(editor.state.doc.firstChild?.textContent).toBe('first');
+    expect(editor.state.doc.lastChild?.textContent).toBe('second');
+
+    editor.setEditable(false);
+    editor.commands.setTextSelection({ from: 1, to: 6 });
+    const readonlyClipboard = transfer();
+    const readonlyCut = clipboardEvent('cut', readonlyClipboard);
+    expect(readonlyCut.defaultPrevented).toBe(false);
+    expect(editor.state.doc.firstChild?.textContent).toBe('first');
+    expect(editor.state.doc.lastChild?.textContent).toBe('second');
+  });
+
+  it('never transports a pending upload preview or transient upload identity on copy or cut', () => {
+    const pending = new Promise<never>(() => undefined);
+    const controller = new AssetUploadController(
+      { upload: () => pending },
+      { createObjectURL: () => 'blob:pending-preview', revokeObjectURL: () => undefined },
+    );
+    setup(undefined, { extensions: [createAssetUploadExtension(controller)] });
+    const uploadId = startAssetUpload(
+      editor,
+      controller,
+      new File(['pending'], 'pending-private.png', { type: 'image/png' }),
+      'image',
+    );
+    expect(editor.view.dom.querySelector('[data-upload-id]')).not.toBeNull();
+    editor.commands.selectAll();
+
+    for (const eventType of ['copy', 'cut'] as const) {
+      const clipboard = transfer();
+      clipboardEvent(eventType, clipboard);
+      const transported = [
+        clipboard.getData('text/plain'),
+        clipboard.getData('text/html'),
+        clipboard.getData(INTERNAL_CLIPBOARD_MIME),
+      ].join('\n');
+      expect(transported).not.toContain('pending-private.png');
+      expect(transported).not.toContain('blob:pending-preview');
+      expect(transported).not.toContain(uploadId);
+      if (eventType === 'cut') editor.commands.undo();
+    }
+    controller.dispose();
+  });
+
+  it('preserves hard breaks in copy and cut plaintext and pastes them literally into code blocks', () => {
+    setup({ type: 'doc', content: [{
+      type: 'paragraph',
+      attrs: { blockId: 'line-break-source' },
+      content: [{ type: 'text', text: '甲' }, { type: 'hardBreak' }, { type: 'text', text: '乙' }],
+    }] });
+    let clipboard = transfer();
+    for (const eventType of ['copy', 'cut'] as const) {
+      editor.commands.selectAll();
+      clipboard = transfer();
+      clipboardEvent(eventType, clipboard);
+      expect(clipboard.getData('text/plain')).toBe('甲\n乙');
+      if (eventType === 'cut') editor.commands.undo();
+    }
+
+    editor.destroy();
+    setup({ type: 'doc', content: [{ type: 'codeBlock', attrs: { blockId: 'code-target', language: null }, content: [{ type: 'text', text: 'replace' }] }] });
+    editor.commands.setTextSelection({ from: 1, to: 8 });
+    clipboardEvent('paste', clipboard);
+    expect(editor.state.doc.firstChild?.textContent).toBe('甲\n乙');
   });
 
 });

@@ -174,6 +174,14 @@ Each new backup directory contains:
 
 Restore verifies the manifest version, safe relative paths, complete file list, byte sizes, and every checksum before changing the destination. It rejects missing or extra asset files, symbolic links, a nonempty PostgreSQL target, and a nonempty asset directory or S3 prefix. It uses single-transaction `pg_restore` without `--clean` and never drops or overwrites user data. A failed database restore may leave a partially populated destination; create another empty destination instead of retrying against it.
 
+## Portable workspace export
+
+The workspace account menu provides **导出 Markdown 与附件**, backed by authenticated `GET /api/v1/exports/workspace`. The response is a `Cache-Control: no-store` ZIP containing current documents, referenced immutable attachment bytes, a readable index and a metadata/warnings manifest. It uses a read-only consistent document/tag snapshot, then checks attachment size and SHA-256 through the existing asset service. It does not pause API writes or modify document revisions and history.
+
+Current-page export first flushes that page and refuses unresolved drafts, conflicts, pending uploads or failed saves. Other tabs' unsubmitted drafts are outside the server snapshot. The first version limits total uncompressed archive content to 256 MiB; oversized exports and missing/corrupt resources fail visibly rather than returning incomplete archives. Snapshot preflight can also reject an oversized source before materializing document JSON. Internal document/asset links use relative archive paths; unsupported formatting and block-addressing loss are recorded in the manifest.
+
+This archive contains private user content; store it accordingly. It excludes authentication/session data, historical versions and unreferenced attachments. It is for reading/migration and is not accepted by `scripts/restore.mjs`. Continue using the coordinated PostgreSQL plus assets backup below for complete service recovery.
+
 ## Coordinated production backup
 
 Use a maintenance window. Stop every API writer for this deployment while leaving PostgreSQL available, then snapshot the database and assets, and restart API. Web/CLI/mobile/Agent clients must not bypass the public API, so stopping the deployment's API provides the exclusive-writer boundary. Do not run migrations, bootstrap, asset cleanup, or garbage collection during the window. Binary asset files are immutable. For S3, also stop out-of-band bucket writers and keep the maintenance window exclusive: in-flight signed uploads can still create pending objects until expiry, but cannot overwrite active objects and are excluded from backup. Do not complete uploads during the window. Pending intents remain in the database dump; their bytes are deliberately omitted, so recovery never treats an unvalidated object as an active attachment.

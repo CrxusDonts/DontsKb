@@ -64,6 +64,9 @@ importers:
       express:
         specifier: 5.2.1
         version: 5.2.1(supports-color@10.2.2)
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       fractional-indexing:
         specifier: 4.0.0
         version: 4.0.0
@@ -2295,6 +2298,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.3:
+    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
 
   file-type@22.0.2:
     resolution: {integrity: sha512-0H8TsCUGBLx+V5adH3EY52hTAcyLKbV1D4gq5cIOJ6DnQAHeV9Z2Hhuc5CoBX4YmvB2oL+JIC84z0qO7JsCoNw==}
@@ -5178,6 +5184,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.3: {}
 
   file-type@22.0.2(supports-color@10.2.2):
     dependencies:

@@ -16,3 +16,23 @@ it('keeps logout inside the account menu and restores focus after Escape', async
   expect(trigger).toHaveFocus();
   expect(logout).not.toHaveBeenCalled();
 });
+
+it('still closes the account menu when keyboard focus leaves it', async () => {
+  const logout = vi.fn(async () => ({ remoteRevoked: true }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true, logout }}>
+        <AccountMenu />
+        <button type="button">Outside</button>
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: '账号菜单' }));
+
+  await user.tab();
+
+  expect(screen.queryByRole('dialog', { name: '账号' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus();
+  expect(logout).not.toHaveBeenCalled();
+});

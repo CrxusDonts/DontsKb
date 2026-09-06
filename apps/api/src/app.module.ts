@@ -6,9 +6,10 @@ import { AuthMiddleware } from './modules/identity/interfaces/http/auth.middlewa
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { SearchModule } from './modules/search/search.module';
 import { AssetsModule } from './modules/assets/assets.module';
+import { ExportsModule } from './modules/exports/exports.module';
 
 @Module({
-  imports: [IdentityModule, AssetsModule, KnowledgeModule, SearchModule],
+  imports: [IdentityModule, AssetsModule, ExportsModule, KnowledgeModule, SearchModule],
   controllers: [HealthController],
 })
 export class AppModule implements NestModule {

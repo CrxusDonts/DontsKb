@@ -8,8 +8,22 @@ import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { supportedMarkdown, unsupportedMarkdown, richHtml, paragraphRoundtripCases, codeSpanRoundtripCases } from '../../../../packages/editor/tests/fixtures/markdown/samples';
 import { expectCaretAtParagraphEnd } from './support/editor-selection';
 import { signInThroughUi } from './support/auth';
-import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
-import { prepareNativeClipboard, writeNativeClipboard } from './support/clipboard';
+import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
+import { expectNativeClipboard, prepareNativeClipboard, writeNativeClipboard } from './support/clipboard';
+
+const clipboardPngBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+
+async function uploadClipboardAsset(
+  api: CredentialSafeApiClient,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  const response = await api.post('/api/v1/assets', { multipart: { file } });
+  expect(response.status()).toBe(201);
+  return response.json<{ id: string; filename: string; mimeType: string; size: number }>();
+}
 
 // Bundle the public codec into an isolated test page, independent of dev-server routes.
 test('runs the standalone codec in the browser without executable Markdown HTML', async ({ page }) => {
@@ -214,4 +228,98 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   await expect(pasteHere).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath('internal-clipboard-saved.png') });
   await writeFile(testInfo.outputPath('internal-canonical-content.json'), JSON.stringify(saved, null, 2));
+});
+
+test('native rich cut crosses pages with assets and internal links, fresh block identities and undo restoration', async ({ page }, testInfo) => {
+  const { accessToken } = await signInThroughUi(page, testInfo);
+  const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
+  const [image, attachment] = await Promise.all([
+    uploadClipboardAsset(api, { name: 'clipboard-pixel.png', mimeType: 'image/png', buffer: clipboardPngBytes }),
+    uploadClipboardAsset(api, { name: 'clipboard-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('portable clipboard attachment\n') }),
+  ]);
+  const linkedResponse = await api.post('/api/v1/documents', { data: {
+    title: `Clipboard linked target ${randomUUID()}`,
+    content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: randomUUID() }, content: [{ type: 'text', text: 'Linked target' }] }] },
+  } });
+  expect(linkedResponse.status()).toBe(201);
+  const linked = await linkedResponse.json<{ id: string }>();
+  const sourceIds = Array.from({ length: 4 }, () => randomUUID());
+  const sourceContent: EditorDocument = { type: 'doc', content: [
+    { type: 'paragraph', attrs: { blockId: sourceIds[0] }, content: [
+      { type: 'text', text: 'Open ' },
+      { type: 'internalLink', attrs: { targetDocumentId: linked.id, targetBlockId: 'linked-block', label: 'linked page' } },
+    ] },
+    { type: 'assetImage', attrs: { blockId: sourceIds[1], assetId: image.id, filename: image.filename, mimeType: image.mimeType, size: image.size, alt: 'Clipboard pixel' } },
+    { type: 'attachment', attrs: { blockId: sourceIds[2], assetId: attachment.id, filename: attachment.filename, mimeType: attachment.mimeType, size: attachment.size, alt: null } },
+    { type: 'paragraph', attrs: { blockId: sourceIds[3] }, content: [{ type: 'text', text: 'Source tail' }] },
+  ] };
+  const sourceResponse = await api.post('/api/v1/documents', { data: {
+    title: `Clipboard source ${randomUUID()}`,
+    content: sourceContent,
+  } });
+  expect(sourceResponse.status()).toBe(201);
+  const source = await sourceResponse.json<{ id: string; workspaceId: string }>();
+  const destinationResponse = await api.post('/api/v1/documents', { data: {
+    title: `Clipboard destination ${randomUUID()}`,
+    content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: randomUUID() }, content: [{ type: 'text', text: 'Replace destination' }] }] },
+  } });
+  expect(destinationResponse.status()).toBe(201);
+  const destination = await destinationResponse.json<{ id: string }>();
+
+  await page.goto(`/documents/${source.id}`);
+  const editor = page.getByRole('textbox', { name: '正文编辑器' });
+  expect(await editor.evaluate(element => {
+    const currentEditor = (element as HTMLElement & { editor: Editor }).editor;
+    return currentEditor.extensionManager.extensions.find(extension => extension.name === 'structuredClipboard')?.options.workspaceId;
+  })).toBe(source.workspaceId);
+  await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
+  await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toBeVisible();
+  await prepareNativeClipboard(page);
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toHaveCount(0);
+  await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toHaveCount(0);
+  await expectNativeClipboard(page, `Open linked page (${new URL(`/documents/${linked.id}?block=linked-block`, page.url()).href})\n\nClipboard pixel\n\nclipboard-notes.txt\n\nSource tail`);
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
+  const restoredSource = await (await api.get(`/api/v1/documents/${source.id}`)).json<{ content: EditorDocument }>();
+  expect(restoredSource.content).toEqual(sourceContent);
+
+  await page.goto(`/documents/${destination.id}`);
+  await expect(editor).toContainText('Replace destination');
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
+  await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toBeVisible();
+  const internalLink = editor.locator('[data-internal-link][data-target-document-id]').filter({ hasText: 'linked page' });
+  await expect(internalLink).toHaveAttribute('data-target-document-id', linked.id);
+  await expect(internalLink).toHaveAttribute('data-target-block-id', 'linked-block');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor).toContainText('Replace destination');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
+  await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
+
+  const saved = await (await api.get(`/api/v1/documents/${destination.id}`)).json<{ content: EditorDocument }>();
+  const pastedImage = saved.content.content?.find(node => node.type === 'assetImage');
+  const pastedAttachment = saved.content.content?.find(node => node.type === 'attachment');
+  const pastedLink = saved.content.content?.flatMap(node => node.content ?? []).find(node => node.type === 'internalLink');
+  expect(pastedImage?.attrs?.assetId).toBe(image.id);
+  expect(pastedAttachment?.attrs?.assetId).toBe(attachment.id);
+  expect(pastedLink?.attrs).toEqual({ targetDocumentId: linked.id, targetBlockId: 'linked-block', label: 'linked page' });
+  const collectIds = (node: EditorBlock): string[] => [
+    ...(typeof node.attrs?.blockId === 'string' ? [node.attrs.blockId] : []),
+    ...(node.content ?? []).flatMap(collectIds),
+  ];
+  const pastedIds = collectIds(saved.content);
+  for (const sourceId of sourceIds) expect(pastedIds).not.toContain(sourceId);
+  expect(new Set(pastedIds).size).toBe(pastedIds.length);
+  await page.reload();
+  await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
+  await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('cross-page-rich-clipboard.png'), fullPage: true });
 });

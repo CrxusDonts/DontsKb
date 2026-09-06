@@ -7,6 +7,7 @@ import type { AssetApi } from '../assets/asset-api';
 import { pendingUploadNavigationMessage } from '../assets/pending-upload-warning';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
+import type { WorkspaceExportApi } from '../exports/export-api';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import type { ContextTab } from '../workspace/context-panel';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
@@ -53,6 +54,7 @@ interface DocumentPageProps {
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
   versionApi?: DocumentVersionApi | undefined;
   onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
+  exportApi?: WorkspaceExportApi | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -78,6 +80,7 @@ interface LoadedDocumentPageProps {
   activeContextTab: ContextTab;
   onActiveContextTabChange: (tab: ContextTab) => void;
   onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
+  exportApi?: WorkspaceExportApi | undefined;
 }
 
 function RecoveryDialog({
@@ -125,6 +128,7 @@ function LoadedDocumentPage({
   activeContextTab,
   onActiveContextTabChange,
   onDepartureCheckpointChange,
+  exportApi,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
@@ -415,6 +419,34 @@ function LoadedDocumentPage({
 
   const hasConflict = saveState.status === 'conflict' || revisionConflictDraft !== null;
   const conflictOpen = hasConflict && !conflictDismissed;
+  const exportDisabledReason = draftCheckState === 'checking'
+    ? '正在检查本地草稿，暂时无法导出。'
+    : draftCheckState === 'error'
+      ? '本地草稿检查失败，请先处理后再导出。'
+      : recoveryDraft !== null
+        ? '请先处理待恢复的本地草稿。'
+        : hasPendingUploads
+          ? '请先完成或移除正在上传的文件。'
+          : hasConflict
+            ? '请先处理保存冲突。'
+            : restoreBusy
+              ? '历史版本正在恢复，请完成后再导出。'
+              : saveState.status === 'storage-error'
+                ? '本地草稿保存失败，请重试保存后再导出。'
+                : saveState.status === 'offline'
+                  ? '当前修改尚未保存到服务器，请重试保存后再导出。'
+                  : undefined;
+  const beforeExport = async () => {
+    await controller.flush();
+    const status = controller.state().status;
+    if (status !== 'saved') {
+      throw new Error(status === 'conflict'
+        ? '请先处理保存冲突。'
+        : status === 'storage-error'
+          ? '本地草稿保存失败，请重试保存后再导出。'
+          : '当前修改尚未保存到服务器，请重试保存后再导出。');
+    }
+  };
   let editor;
   if (regularRecoveryDraft !== null) {
     editor = <p className="document-loading" role="status">正在检查本地草稿…</p>;
@@ -437,6 +469,7 @@ function LoadedDocumentPage({
       <>
         <DocumentEditor
           documentId={document.id}
+          workspaceId={document.workspaceId}
           content={content}
           onChange={edit}
           editable={draftCheckState === 'ready' && revisionConflictDraft === null && !restoreBusy}
@@ -510,6 +543,9 @@ function LoadedDocumentPage({
         )}
         activeContextTab={activeContextTab}
         onActiveContextTabChange={onActiveContextTabChange}
+        exportApi={exportApi}
+        beforeExport={beforeExport}
+        exportDisabledReason={exportDisabledReason}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -553,6 +589,7 @@ function DocumentPageEntry({
   onPendingUploadsChange,
   versionApi: providedVersionApi,
   onDepartureCheckpointChange,
+  exportApi,
 }: DocumentPageProps) {
   const api = useDocumentApi(providedApi);
   const versionApi = useDocumentVersionApi(providedVersionApi);
@@ -583,6 +620,8 @@ function DocumentPageEntry({
         onOpenDocument={onOpenDocument}
         activeContextTab={activeContextTab}
         onActiveContextTabChange={setActiveContextTab}
+        exportApi={exportApi}
+        exportDisabledReason="文档仍在加载，暂时无法导出。"
       />
     );
   }
@@ -597,6 +636,8 @@ function DocumentPageEntry({
         onOpenDocument={onOpenDocument}
         activeContextTab={activeContextTab}
         onActiveContextTabChange={setActiveContextTab}
+        exportApi={exportApi}
+        exportDisabledReason="无法确认当前文档内容，请先重新加载文档。"
       />
     );
   }
@@ -626,6 +667,7 @@ function DocumentPageEntry({
       activeContextTab={activeContextTab}
       onActiveContextTabChange={setActiveContextTab}
       onDepartureCheckpointChange={onDepartureCheckpointChange}
+      exportApi={exportApi}
     />
   );
 }

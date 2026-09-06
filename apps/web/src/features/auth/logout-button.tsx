@@ -60,7 +60,7 @@ export function LogoutButton() {
 }
 
 
-export function AccountMenu({ compact = false }: { compact?: boolean }) {
+export function AccountMenu({ compact = false, actions }: { compact?: boolean; actions?: ReactNode }) {
   const context = useContext(LogoutContext);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -68,14 +68,14 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
   const id = useId();
   useEffect(() => {
     if (!open) return;
-    root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus({ preventScroll: true });
+    root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button:not(:disabled)')?.focus({ preventScroll: true });
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
-  if (!context) return null;
+  if (!context && actions === undefined) return null;
   return <div className={`account-menu${compact ? ' account-menu-compact' : ''}`} ref={root}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => {
@@ -89,9 +89,17 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
       <UserCircle size={24} aria-hidden="true" />
       {!compact && <><span>我的账号</span><CaretUp size={14} aria-hidden="true" /></>}
     </button>
-    {open && <div className="account-popover" id={id} role="dialog" aria-label="账号">
+    {open && <div className="account-popover" id={id} role="dialog" aria-label="账号"
+      onMouseDown={event => {
+        if (event.button !== 0) return;
+        const button = event.target instanceof Element ? event.target.closest('button') : null;
+        if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+        event.preventDefault();
+        button.focus({ preventScroll: true });
+      }}>
       <strong>我的账号</strong><p>当前已登录 · 私有工作区</p>
-      <LogoutButton />
+      {actions}
+      {context === null ? null : <LogoutButton />}
     </div>}
   </div>;
 }

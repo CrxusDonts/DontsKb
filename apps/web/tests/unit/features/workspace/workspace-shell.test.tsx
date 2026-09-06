@@ -1,10 +1,12 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
+import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
+import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 
 function mockViewport(width: number) {
@@ -155,6 +157,39 @@ it('shows the current document and save status without adding dashboard chrome',
 
   expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
   expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
+});
+
+it('keeps the workspace export inside the account menu and lets the home workspace export without a document flush', async () => {
+  let finishDownload!: () => void;
+  const download = vi.fn(async () => {
+    await new Promise<void>((resolve) => { finishDownload = resolve; });
+    return { filename: 'home.zip', blob: new Blob(['home']) };
+  });
+  const exportApi: WorkspaceExportApi = { download };
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true }}>
+        <WorkspaceShell editor={<div />} exportApi={exportApi} />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+
+  expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+  const exportButton = screen.getByRole('button', { name: '导出 Markdown 与附件' });
+  expect(exportButton).toHaveFocus();
+  const mouseDown = createEvent.mouseDown(exportButton, { button: 0 });
+  fireEvent(exportButton, mouseDown);
+  expect(mouseDown.defaultPrevented).toBe(true);
+  if (!mouseDown.defaultPrevented) fireEvent.blur(exportButton, { relatedTarget: null });
+  fireEvent.mouseUp(exportButton);
+  fireEvent.click(exportButton);
+
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+  expect(screen.getByRole('dialog', { name: '账号' })).toBeVisible();
+  expect(exportButton).toHaveFocus();
+  finishDownload();
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {

@@ -24,6 +24,7 @@ import { SlashMenu } from './slash-menu';
 
 interface DocumentEditorProps {
   documentId?: string | undefined;
+  workspaceId?: string | undefined;
   content: EditorDocument;
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
@@ -289,6 +290,7 @@ function menuPosition(
 
 export function DocumentEditor({
   documentId,
+  workspaceId,
   content,
   onChange,
   editable = true,
@@ -314,7 +316,7 @@ export function DocumentEditor({
     )),
     ...createAssetNodeViewExtensions(),
     createAssetUploadExtension(uploadController),
-    ClipboardExtension,
+    ClipboardExtension.configure({ workspaceId }),
     BlockTarget,
   ]);
   const [initialContent] = useState(() => normalizeDocument(content));

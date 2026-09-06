@@ -9,6 +9,8 @@ import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { AccountMenu } from '../auth/logout-button';
+import { ExportWorkspaceButton } from '../exports/export-workspace-button';
+import type { WorkspaceExportApi } from '../exports/export-api';
 
 import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
@@ -41,6 +43,9 @@ interface WorkspaceShellProps {
   documentEditingDisabled?: boolean | undefined;
   activeContextTab?: ContextTab | undefined;
   onActiveContextTabChange?: ((tab: ContextTab) => void) | undefined;
+  exportApi?: WorkspaceExportApi | undefined;
+  beforeExport?: (() => Promise<void>) | undefined;
+  exportDisabledReason?: string | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -107,6 +112,9 @@ export function WorkspaceShell({
   documentEditingDisabled = false,
   activeContextTab,
   onActiveContextTabChange,
+  exportApi,
+  beforeExport,
+  exportDisabledReason,
 }: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
@@ -264,6 +272,13 @@ export function WorkspaceShell({
     setMobilePanel(null);
     setMediumContextOpen(false);
   };
+  const exportAction = (
+    <ExportWorkspaceButton
+      api={exportApi}
+      beforeExport={beforeExport}
+      disabledReason={exportDisabledReason}
+    />
+  );
 
   return (
     <div
@@ -274,7 +289,7 @@ export function WorkspaceShell({
       {pagesOpen ? (
         <PageTree
           resizeHandle={pageTreeResize.handle}
-          footer={<AccountMenu />}
+          footer={<AccountMenu actions={exportAction} />}
           onCollapse={collapsePages}
           onSearch={() => {
             setSearchMounted(true);
@@ -292,7 +307,7 @@ export function WorkspaceShell({
       ) : (
         <div className="workspace-rail"><button className="panel-reveal pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
-        </button><AccountMenu compact /></div>
+        </button><AccountMenu compact actions={exportAction} /></div>
       )}
 
       <main className="workspace-main">

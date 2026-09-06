@@ -15,6 +15,7 @@ import { DocumentConflictError, type DocumentUpdate } from '../../../../src/feat
 import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput, type MoveDocumentResult } from '../../../../src/features/documents/use-document';
 import type { DocumentVersionApi, DocumentVersionMetadata } from '../../../../src/features/documents/use-document-versions';
 import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
+import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
 
 const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
@@ -279,6 +280,7 @@ function renderPage({
   searchApi,
   assetApi,
   versionApi,
+  exportApi,
 }: {
   api: DocumentApi;
   tagsApi?: DocumentTagsApi;
@@ -292,6 +294,7 @@ function renderPage({
   searchApi?: DocumentSearchApi;
   assetApi?: AssetApi;
   versionApi?: DocumentVersionApi;
+  exportApi?: WorkspaceExportApi;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
@@ -310,6 +313,7 @@ function renderPage({
         searchApi={searchApi}
         assetApi={assetApi}
         versionApi={versionApi}
+        exportApi={exportApi}
       />
     </QueryClientProvider>,
   );
@@ -358,6 +362,90 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('does not export while the requested document is still loading or after it fails to load', async () => {
+    const api = new TestDocumentApi();
+    const pendingDocument = deferred<DocumentSnapshot>();
+    api.getDocument = () => pendingDocument.promise;
+    const download = vi.fn();
+    const rendered = renderPage({ api, drafts: new RecordingDraftRepository(), exportApi: { download } });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('正在加载文档');
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    expect(screen.getByText('文档仍在加载，暂时无法导出。')).toBeVisible();
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(download).not.toHaveBeenCalled();
+
+    rendered.unmount();
+    const failedApi = new TestDocumentApi();
+    failedApi.getError = new Error('failed');
+    renderPage({ api: failedApi, drafts: new RecordingDraftRepository(), exportApi: { download } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此文档');
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    expect(screen.getByText('无法确认当前文档内容，请先重新加载文档。')).toBeVisible();
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('flushes the newest editor modification before requesting a workspace export', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const download = vi.fn(async () => {
+      expect(extractPlainText(api.document.content)).toBe('Server content newest export sentence');
+      return { filename: 'workspace.zip', blob: new Blob(['zip']) };
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderPage({
+      api,
+      drafts: new RecordingDraftRepository(),
+      saveDelayMs: 60_000,
+      exportApi: { download },
+    });
+    await waitForEditorText('Server content');
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await userEvent.click(editor);
+    placeCursorAtEnd(editor);
+    await userEvent.keyboard(' newest export sentence');
+
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
+
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+    expect(api.events).toEqual(['save:3']);
+  });
+
+  it('blocks export while the local draft check is unresolved', async () => {
+    const pendingDraft = deferred<DocumentDraft | undefined>();
+    const drafts = new RecordingDraftRepository();
+    vi.spyOn(drafts, 'get').mockReturnValue(pendingDraft.promise);
+    const download = vi.fn();
+    renderPage({ api: new TestDocumentApi(), drafts, exportApi: { download } });
+    await waitForEditorText('Server content');
+
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(screen.getByText('正在检查本地草稿，暂时无法导出。')).toBeVisible();
+    expect(download).not.toHaveBeenCalled();
+    await act(async () => pendingDraft.resolve(undefined));
+  });
+
+  it('blocks export after a save failure instead of downloading stale server content', async () => {
+    const api = new TestDocumentApi();
+    api.updateError = new Error('network unavailable');
+    const download = vi.fn();
+    renderPage({ api, drafts: new RecordingDraftRepository(), exportApi: { download } });
+    await waitForEditorText('Server content');
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await userEvent.click(editor);
+    placeCursorAtEnd(editor);
+    await userEvent.keyboard(' unsaved');
+    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步'));
+
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(screen.getByText('当前修改尚未保存到服务器，请重试保存后再导出。')).toBeVisible();
+    expect(download).not.toHaveBeenCalled();
+  });
   it('keeps a context tab selected while the deferred document request crosses into the loaded page', async () => {
     const api = new TestDocumentApi();
     const pendingDocument = deferred<DocumentSnapshot>();
@@ -401,7 +489,13 @@ describe('DocumentPage', () => {
     const versionApi = new TestVersionApi();
     let finishRestore!: () => void;
     versionApi.restoreWait = new Promise<void>((resolve) => { finishRestore = resolve; });
-    const { queryClient } = renderPage({ api, versionApi, drafts: new RecordingDraftRepository() });
+    const exportDownload = vi.fn();
+    const { queryClient } = renderPage({
+      api,
+      versionApi,
+      drafts: new RecordingDraftRepository(),
+      exportApi: { download: exportDownload },
+    });
     await waitForEditorText('Server content');
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
@@ -411,6 +505,10 @@ describe('DocumentPage', () => {
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
     expect(screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)).toHaveAttribute('contenteditable', 'false');
     expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(screen.getByText('历史版本正在恢复，请完成后再导出。')).toBeVisible();
+    expect(exportDownload).not.toHaveBeenCalled();
 
     await act(async () => finishRestore());
     await waitFor(() => expect(
@@ -428,10 +526,22 @@ describe('DocumentPage', () => {
     const versionApi = new TestVersionApi();
     let finishUpload!: (asset: AssetMetadata) => void;
     const assetApi: AssetApi = { upload: () => new Promise((resolve) => { finishUpload = resolve; }) };
-    renderPage({ api: new TestDocumentApi(), versionApi, drafts: new RecordingDraftRepository(), assetApi });
+    const exportDownload = vi.fn();
+    renderPage({
+      api: new TestDocumentApi(),
+      versionApi,
+      drafts: new RecordingDraftRepository(),
+      assetApi,
+      exportApi: { download: exportDownload },
+    });
     await waitForEditorText('Server content');
     const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
     await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
+
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
+    expect(exportDownload).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
@@ -1013,10 +1123,15 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     const drafts = createDraftStore();
     await seedDraft(drafts);
-    renderPage({ api, drafts });
+    const exportDownload = vi.fn();
+    renderPage({ api, drafts, exportApi: { download: exportDownload } });
 
     expect(await screen.findByRole('dialog', { name: '发现本地草稿' })).toBeVisible();
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(screen.getByText('请先处理待恢复的本地草稿。')).toBeVisible();
+    expect(exportDownload).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
 
@@ -1188,7 +1303,8 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     api.conflictOnUpdate = true;
     const drafts = createDraftStore();
-    renderPage({ api, drafts });
+    const exportDownload = vi.fn();
+    renderPage({ api, drafts, exportApi: { download: exportDownload } });
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
@@ -1197,6 +1313,10 @@ describe('DocumentPage', () => {
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
     expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+    expect(screen.getByText('请先处理保存冲突。')).toBeVisible();
+    expect(exportDownload).not.toHaveBeenCalled();
     api.document = documentSnapshot({
       content: documentWithText('remote-block', 'Remote winner'),
       revision: 7,
