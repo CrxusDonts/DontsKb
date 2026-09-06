@@ -8,6 +8,7 @@ export {
   type ContentSchemaVersion,
 } from './content-version';
 export { extractAssetReferences, type AssetReference } from './asset-references';
+export { normalizeSafeLink } from './safe-link';
 export {
   extractInternalDocumentLinks,
   extractSearchBlocks,

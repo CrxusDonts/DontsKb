@@ -20,10 +20,13 @@
     "@tanstack/react-query": "5.102.8",
     "@tanstack/react-router": "1.170.32",
     "@tiptap/extension-bubble-menu": "3.31.3",
+    "@tiptap/extension-code-block-lowlight": "3.31.3",
     "@tiptap/extension-drag-handle-react": "3.31.3",
     "@tiptap/react": "3.31.3",
     "better-auth": "1.7.2",
     "dexie": "^4.4.5",
+    "highlight.js": "11.11.2",
+    "lowlight": "3.3.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

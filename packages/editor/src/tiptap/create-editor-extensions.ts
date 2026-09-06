@@ -6,9 +6,10 @@ import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import UniqueID from '@tiptap/extension-unique-id';
 import StarterKit from '@tiptap/starter-kit';
-import type { Extensions } from '@tiptap/core';
+import type { AnyExtension, Extensions } from '@tiptap/core';
 
 import type { ContentSchemaVersion } from '../content-version';
+import { normalizeSafeLink } from '../safe-link';
 import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
 import { AssetImage, Attachment } from './asset-block';
 import { Callout } from './callout';
@@ -17,20 +18,25 @@ import { InternalLink } from './internal-link';
 interface EditorExtensionOptions {
   createId?: () => string;
   contentSchemaVersion?: ContentSchemaVersion;
+  codeBlock?: AnyExtension;
+  callout?: AnyExtension;
 }
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
   const createId = options.createId ?? createBlockId;
   const contentSchemaVersion = options.contentSchemaVersion ?? 2;
   const versionedExtensions = contentSchemaVersion === 2
-    ? [Callout, Highlight.configure({ multicolor: false })]
+    ? [options.callout ?? Callout, Highlight.configure({ multicolor: false })]
     : [];
   const addressableTypes = contentSchemaVersion === 2
     ? BLOCK_ID_NODE_TYPES
     : BLOCK_ID_NODE_TYPES.filter((type) => type !== 'callout');
 
   return [
-    StarterKit.configure({ link: false }),
+    StarterKit.configure({
+      link: false,
+      ...(options.codeBlock === undefined ? {} : { codeBlock: false }),
+    }),
     Placeholder.configure({
       placeholder: '输入 /打开命令菜单…',
       showOnlyCurrent: true,
@@ -40,6 +46,8 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
       openOnClick: false,
       autolink: true,
       defaultProtocol: 'https',
+      isAllowedUri: (href) => normalizeSafeLink(href) !== null,
+      shouldAutoLink: (href) => normalizeSafeLink(href) !== null,
     }),
     TaskList,
     TaskItem.configure({ nested: true }),
@@ -47,6 +55,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     InternalLink,
     AssetImage,
     Attachment,
+    ...(options.codeBlock === undefined ? [] : [options.codeBlock]),
     ...versionedExtensions,
     UniqueID.configure({
       attributeName: 'blockId',

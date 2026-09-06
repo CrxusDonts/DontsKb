@@ -1,0 +1,70 @@
+import { Callout, type CalloutKind } from '@dontskb/editor';
+import {
+  NodeViewContent,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type NodeViewProps,
+} from '@tiptap/react';
+
+const calloutLabels: Record<CalloutKind, string> = {
+  note: '备注',
+  tip: '提示',
+  warning: '警告',
+};
+
+export function CalloutNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
+  const kind = node.attrs.kind as CalloutKind;
+
+  const unwrap = () => {
+    const position = getPos();
+    if (typeof position !== 'number' || !editor.isEditable) return;
+    const currentNode = editor.state.doc.nodeAt(position);
+    if (currentNode?.type.name !== 'callout') return;
+    editor.view.dispatch(
+      editor.state.tr.replaceWith(position, position + currentNode.nodeSize, currentNode.content),
+    );
+    editor.view.focus();
+  };
+
+  return (
+    <NodeViewWrapper
+      as="aside"
+      className={`callout callout-${kind}`}
+      data-blockid={node.attrs.blockId}
+      data-callout-kind={kind}
+      role="group"
+      aria-label="提示块"
+    >
+      <div className="callout-toolbar" contentEditable={false}>
+        {editor.isEditable ? (
+          <label>
+            <span className="sr-only">提示类型</span>
+            <select
+              aria-label="提示类型"
+              value={kind}
+              onChange={(event) => updateAttributes({ kind: event.currentTarget.value })}
+            >
+              {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
+        ) : <span className="callout-kind-label">{calloutLabels[kind]}</span>}
+        {editor.isEditable ? (
+          <button type="button" onClick={unwrap} aria-label="移除提示框">移除提示框</button>
+        ) : null}
+      </div>
+      <NodeViewContent className="callout-content" />
+    </NodeViewWrapper>
+  );
+}
+
+const CalloutWithNodeView = Callout.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(CalloutNodeView);
+  },
+});
+
+export function createCalloutNodeViewExtension() {
+  return CalloutWithNodeView;
+}

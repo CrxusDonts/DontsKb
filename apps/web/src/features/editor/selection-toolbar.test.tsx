@@ -85,4 +85,28 @@ describe('SelectionToolbar', () => {
     expect(currentEditor.state.selection.to).toBe(9);
     expect(currentEditor.getHTML()).toContain('<strong>Selected</strong>');
   });
+
+  it('opens the accessible link editor for selected text and applies without changing block identity', async () => {
+    const currentEditor = renderToolbar({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        attrs: { blockId: 'link-paragraph' },
+        content: [{ type: 'text', text: 'Selected text' }],
+      }],
+    });
+    currentEditor.view.focus();
+    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
+    await waitFor(() => expect(screen.getByLabelText('Text formatting')).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: '添加链接' }));
+    const input = screen.getByRole('textbox', { name: '链接地址' });
+    await waitFor(() => expect(input).toHaveFocus());
+    await userEvent.type(input, 'https://example.test');
+    await userEvent.click(screen.getByRole('button', { name: '应用链接' }));
+
+    expect(currentEditor.getAttributes('link').href).toBe('https://example.test');
+    expect(currentEditor.isFocused).toBe(true);
+    expect(currentEditor.getJSON().content?.[0]?.attrs?.blockId).toBe('link-paragraph');
+  });
 });

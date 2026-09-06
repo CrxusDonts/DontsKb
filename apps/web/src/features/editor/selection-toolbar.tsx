@@ -1,6 +1,9 @@
 import { Code, LinkSimple, TextB, TextItalic, TextStrikethrough } from '@phosphor-icons/react';
 import { isTextSelection, type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
+import { useState } from 'react';
+
+import { LinkPopover } from './link-popover';
 
 interface SelectionToolbarProps {
   editor: Editor;
@@ -30,6 +33,7 @@ function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps
 }
 
 export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps) {
+  const [linkOpen, setLinkOpen] = useState(false);
   const active = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => ({
@@ -46,21 +50,6 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
   const runFormatCommand = (command: () => void) => {
     if (canFormat()) {
       command();
-    }
-  };
-
-  const toggleLink = () => {
-    if (!canFormat()) {
-      return;
-    }
-    if (editor.isActive('link')) {
-      editor.chain().focus().unsetLink().run();
-      return;
-    }
-
-    const href = globalThis.prompt?.('Paste or enter a URL');
-    if (href?.trim()) {
-      editor.chain().focus().setLink({ href: href.trim() }).run();
     }
   };
 
@@ -108,9 +97,23 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       >
         <Code aria-hidden size={17} />
       </ToolbarButton>
-      <ToolbarButton label={active.link ? 'Remove link' : 'Add link'} active={active.link} onSelect={toggleLink}>
-        <LinkSimple aria-hidden size={17} />
-      </ToolbarButton>
+      <div className="selection-toolbar-link">
+        <button
+          className="editor-toolbar-button"
+          type="button"
+          aria-label={active.link ? '编辑链接' : '添加链接'}
+          aria-pressed={active.link}
+          aria-haspopup="dialog"
+          aria-expanded={linkOpen}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (canFormat()) setLinkOpen((current) => !current);
+          }}
+        >
+          <LinkSimple aria-hidden size={17} />
+        </button>
+        <LinkPopover editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
+      </div>
     </BubbleMenu>
   );
 }
