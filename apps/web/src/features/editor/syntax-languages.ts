@@ -1,59 +1,108 @@
-import bash from 'highlight.js/lib/languages/bash';
-import css from 'highlight.js/lib/languages/css';
-import java from 'highlight.js/lib/languages/java';
-import javascript from 'highlight.js/lib/languages/javascript';
-import json from 'highlight.js/lib/languages/json';
-import markdown from 'highlight.js/lib/languages/markdown';
-import python from 'highlight.js/lib/languages/python';
-import plaintext from 'highlight.js/lib/languages/plaintext';
-import sql from 'highlight.js/lib/languages/sql';
-import typescript from 'highlight.js/lib/languages/typescript';
-import xml from 'highlight.js/lib/languages/xml';
-import { createLowlight } from 'lowlight';
+import type { LanguageFn } from 'highlight.js';
+import dart from 'highlight.js/lib/languages/dart';
+import dockerfile from 'highlight.js/lib/languages/dockerfile';
+import groovy from 'highlight.js/lib/languages/groovy';
+import http from 'highlight.js/lib/languages/http';
+import nginx from 'highlight.js/lib/languages/nginx';
+import powershell from 'highlight.js/lib/languages/powershell';
+import protobuf from 'highlight.js/lib/languages/protobuf';
+import scala from 'highlight.js/lib/languages/scala';
+import { common, createLowlight } from 'lowlight';
 
-export interface SyntaxLanguage {
-  value: string;
-  label: string;
-}
+export interface SyntaxLanguage { value: string; label: string; }
+
+// Mermaid's source remains editable text; this grammar only decorates its tokens.
+const mermaid: LanguageFn = hljs => ({
+  name: 'Mermaid',
+  keywords: {
+    keyword: 'graph flowchart sequenceDiagram classDiagram stateDiagram stateDiagram-v2 erDiagram gantt pie journey gitGraph mindmap timeline quadrantChart requirementDiagram architecture-beta block-beta packet-beta xychart-beta sankey-beta kanban radar-beta treemap-beta subgraph end direction participant actor activate deactivate autonumber loop alt else opt par and rect note Note over right left of as title section class classDef style linkStyle click accTitle accDescr',
+    literal: 'TB TD BT LR RL true false',
+  },
+  contains: [hljs.COMMENT(/%%/, /$/), hljs.QUOTE_STRING_MODE, hljs.APOS_STRING_MODE,
+    { scope: 'operator', match: /(?:--+|==+|\.\.+)[>|x)o]?|<--+|[|]/ },
+    hljs.NUMBER_MODE],
+});
+
+const definitions: Record<string, [string, LanguageFn]> = {
+  java: ['Java', common.java!],
+  typescript: ['TypeScript', common.typescript!],
+  javascript: ['JavaScript', common.javascript!],
+  python: ['Python', common.python!],
+  go: ['Go', common.go!],
+  rust: ['Rust', common.rust!],
+  kotlin: ['Kotlin', common.kotlin!],
+  swift: ['Swift', common.swift!],
+  c: ['C', common.c!],
+  cpp: ['C++', common.cpp!],
+  csharp: ['C#', common.csharp!],
+  objectivec: ['Objective-C', common.objectivec!],
+  dart: ['Dart', dart],
+  ruby: ['Ruby', common.ruby!],
+  php: ['PHP', common.php!],
+  lua: ['Lua', common.lua!],
+  perl: ['Perl', common.perl!],
+  r: ['R', common.r!],
+  scala: ['Scala', scala],
+  groovy: ['Groovy / Gradle', groovy],
+  json: ['JSON', common.json!],
+  yaml: ['YAML', common.yaml!],
+  ini: ['INI / TOML', common.ini!],
+  sql: ['SQL', common.sql!],
+  graphql: ['GraphQL', common.graphql!],
+  protobuf: ['Protocol Buffers', protobuf],
+  bash: ['Shell / Bash', common.bash!],
+  powershell: ['PowerShell', powershell],
+  console: ['终端会话', common.shell!],
+  dockerfile: ['Dockerfile', dockerfile],
+  nginx: ['Nginx', nginx],
+  makefile: ['Makefile', common.makefile!],
+  xml: ['HTML / XML', common.xml!],
+  css: ['CSS', common.css!],
+  scss: ['SCSS', common.scss!],
+  less: ['Less', common.less!],
+  markdown: ['Markdown', common.markdown!],
+  diff: ['Diff / Patch', common.diff!],
+  http: ['HTTP', http],
+  mermaid: ['Mermaid', mermaid],
+};
+const aliases: Record<string, string[]> = {
+  bash: ['sh', 'shell', 'zsh'],
+  javascript: ['js', 'jsx'], typescript: ['ts', 'tsx'],
+  python: ['py', 'python3'], ruby: ['rb'], rust: ['rs'], kotlin: ['kt', 'kts'],
+  cpp: ['c++', 'cc', 'cxx'], csharp: ['c#', 'cs'], objectivec: ['objc', 'objective-c'],
+  groovy: ['gradle'], yaml: ['yml'], ini: ['toml'],
+  xml: ['html', 'htm', 'vue', 'svelte', 'svg'], markdown: ['md'],
+  dockerfile: ['docker'], protobuf: ['proto'], powershell: ['ps1'],
+  console: ['shellsession', 'shell-session'], diff: ['patch'], plaintext: ['text', 'txt', 'plain'],
+};
 
 export const syntaxLanguages: readonly SyntaxLanguage[] = [
   { value: '', label: '纯文本' },
-  { value: 'java', label: 'Java' },
-  { value: 'typescript', label: 'TypeScript' },
-  { value: 'javascript', label: 'JavaScript' },
-  { value: 'json', label: 'JSON' },
-  { value: 'sql', label: 'SQL' },
-  { value: 'bash', label: 'Shell / Bash' },
-  { value: 'python', label: 'Python' },
-  { value: 'html', label: 'HTML' },
-  { value: 'css', label: 'CSS' },
-  { value: 'markdown', label: 'Markdown' },
-  { value: 'mermaid', label: 'Mermaid' },
+  ...Object.entries(definitions).map(([value, [label]]) => ({ value, label })),
 ];
-
 export const codeLowlight = createLowlight({
-  bash,
-  css,
-  java,
-  javascript,
-  json,
-  markdown,
-  mermaid: plaintext,
-  python,
-  sql,
-  typescript,
-  xml,
+  ...Object.fromEntries(Object.entries(definitions).map(([value, [, grammar]]) => [value, grammar])),
+  plaintext: common.plaintext!,
 });
-codeLowlight.registerAlias({
-  bash: ['sh', 'shell'],
-  javascript: ['js', 'jsx'],
-  markdown: ['md'],
-  typescript: ['ts', 'tsx'],
-  xml: ['html'],
-});
+codeLowlight.registerAlias(aliases);
 
-export function syntaxLanguageLabel(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0) return '纯文本';
-  return syntaxLanguages.find((language) => language.value === value)?.label
-    ?? `${value}（未启用高亮）`;
+export function normalizeSyntaxLanguage(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return '';
+  const canonical = Object.entries(aliases).find(([, names]) => names.includes(normalized))?.[0] ?? normalized;
+  return canonical === 'plaintext' ? '' : canonical;
 }
+export function syntaxLanguageLabel(value: unknown): string {
+  const normalized = normalizeSyntaxLanguage(value);
+  return syntaxLanguages.find(language => language.value === normalized)?.label
+    ?? (codeLowlight.registered(normalized) ? String(value) : `${String(value)}（未启用高亮）`);
+}
+
+// Never run auto-detection across all grammars while typing plain/unknown code.
+export const editorCodeHighlighter = {
+  ...codeLowlight,
+  registered: (language: string) => codeLowlight.registered(normalizeSyntaxLanguage(language) || 'plaintext'),
+  highlightAuto: (source: string) => codeLowlight.highlight('plaintext', source),
+  highlight: (language: string, source: string) => codeLowlight.highlight(normalizeSyntaxLanguage(language) || 'plaintext', source),
+};

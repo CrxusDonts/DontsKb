@@ -196,7 +196,7 @@ button:focus-visible,
 
 .panel-heading,
 .panel-actions,
-.workspace-topbar,
+.workspace-topbar-inner,
 .save-status,
 .breadcrumbs,
 .tree-section-label,
@@ -448,17 +448,25 @@ button:focus-visible,
 .workspace-main {
   isolation: isolate;
   min-inline-size: 0;
-  padding: var(--space-4) clamp(var(--space-4), 2.5vw, var(--space-8));
+  --workspace-gutter: clamp(var(--space-4), 2.5vw, var(--space-8));
+  padding: var(--space-4) var(--workspace-gutter);
 }
 
 .workspace-topbar {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
+  margin-block-start: calc(-1 * var(--space-4));
+  margin-inline: calc(-1 * var(--workspace-gutter));
   background: var(--surface-base);
-  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+  padding-block: var(--space-3);
+}
+
+.workspace-topbar-inner {
   justify-content: space-between;
   gap: var(--space-4);
+  inline-size: calc(100% - 2 * var(--workspace-gutter));
   max-inline-size: 820px;
   min-block-size: 2.25rem;
   margin-inline: auto;
@@ -1417,10 +1425,10 @@ button:focus-visible,
   }
 
   .workspace-main {
-    padding-inline: var(--space-4);
+    --workspace-gutter: var(--space-4);
   }
 
-  .workspace-topbar {
+  .workspace-topbar-inner {
     gap: var(--space-2);
     padding-inline-start: var(--space-10);
   }

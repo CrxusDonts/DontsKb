@@ -752,7 +752,7 @@ describe('DocumentEditor', () => {
         },
         {
           type: 'codeBlock',
-          attrs: { blockId: 'history-code', language: 'kotlin' },
+          attrs: { blockId: 'history-code', language: 'unknown-example' },
           content: [{ type: 'text', text: 'val answer = 42' }],
         },
       ],
@@ -767,7 +767,7 @@ describe('DocumentEditor', () => {
     expect(screen.getByText('警告')).toBeVisible();
     const codeBlock = await screen.findByRole('group', { name: '代码块' });
     expect(codeBlock).toHaveAttribute('data-blockid', 'history-code');
-    expect(screen.getByText('kotlin（未启用高亮）')).toBeVisible();
+    expect(screen.getByText('unknown-example（未启用高亮）')).toBeVisible();
     expect(codeBlock.querySelector('pre code')?.textContent).toBe('val answer = 42');
     expect(screen.queryByRole('combobox', { name: '代码语言' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '移除提示框' })).not.toBeInTheDocument();

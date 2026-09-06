@@ -9,6 +9,15 @@
   --text-muted: #716c63;
   --status-warning: #835b25;
   --status-danger: #963e35;
+  --syntax-keyword: #92509b;
+  --syntax-string: #27683a;
+  --syntax-number: #99501f;
+  --syntax-function: #245fa5;
+  --syntax-type: #806117;
+  --syntax-property: #8e3e54;
+  --syntax-comment: #706d66;
+  --syntax-added: #e7f1e5;
+  --syntax-deleted: #fae9e7;
   --border-subtle: #dedad1;
   --border-strong: #c9c4b9;
   --accent: #565f4b;

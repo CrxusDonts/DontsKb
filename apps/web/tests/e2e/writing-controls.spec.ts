@@ -58,7 +58,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
           },
           {
             type: 'codeBlock',
-            attrs: { blockId: randomUUID(), language: 'kotlin' },
+            attrs: { blockId: randomUUID(), language: 'unknown-example' },
             content: [{ type: 'text', text: originalCode }],
           },
           {
@@ -91,7 +91,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await expect(unknownCodeBlock.locator('pre > code')).toHaveText(originalCode);
   await expect(
     unknownCodeBlock.getByRole('combobox', { name: '代码语言' }).locator('option:checked'),
-  ).toHaveText('kotlin（未启用高亮）');
+  ).toHaveText('unknown-example（未启用高亮）');
 
   const highlightParagraph = editor.locator('p').filter({ hasText: '重点文本' });
   await highlightParagraph.click();
@@ -171,7 +171,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   const preview = page.getByLabel('版本预览');
   await expect(preview.getByRole('textbox', { name: '历史版本只读预览' }))
     .toHaveAttribute('contenteditable', 'false');
-  await expect(preview.getByText('kotlin（未启用高亮）')).toBeVisible();
+  await expect(preview.getByText('unknown-example（未启用高亮）')).toBeVisible();
   await expect(preview.getByRole('group', { name: '代码块' }).nth(1).locator('pre > code'))
     .toHaveText(originalCode);
   await expect(preview.getByRole('group', { name: '提示块' }))

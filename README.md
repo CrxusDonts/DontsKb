@@ -82,11 +82,13 @@ docker compose --env-file .env.test.example run --rm migrate corepack pnpm --fil
 
 桌面页面树支持拖动右边缘调宽并记住设置，双击恢复默认；聚焦边界后可用左右方向键微调、Home/End 调到最小或最大宽度。页面名保持单行，省略的名称可通过悬停或键盘聚焦查看，Escape 关闭提示；触屏打开页面后可在正文顶部查看完整标题。深层页面可在树内横向滚动，顶部创建入口保持固定。
 
-代码块选择 **Mermaid**，或粘贴语言标记为 `mermaid` 的 Markdown 围栏代码，即可查看图表。已有非空 Mermaid 块默认显示图表，空块先显示源码；使用块顶部的 **图表 / 源码** 切换，复制按钮始终复制原始代码。只读历史中同样可以查看图表和源码，语法错误会显示提示并保留原文。渲染库按需加载，正文仍保存代码文本与语言标记；SVG 仅作为临时图片显示，图中的脚本和点击回调不执行。预览限制为 50,000 字符、500 条边，超限时仍可查看源码。
+代码块可选择 40 种常用语言进行语法高亮，覆盖 Java、TypeScript、Python、Kotlin、Go、Rust、C/C++、Shell、SQL，以及 YAML、Dockerfile、Nginx、Protocol Buffers 等配置和接口格式。`ts`、`js`、`py`、`yml`、`sh` 等别名会正确识别，已有源码与语言标记保持原样。关键字、字符串、数字、类型、函数和注释使用独立配色，只读历史同样显示高亮；纯文本与未知语言不自动猜测类型，仍可手动选择语言。
+
+代码块选择 **Mermaid**，或粘贴语言标记为 `mermaid` 的 Markdown 围栏代码，即可查看图表。已有非空 Mermaid 块默认显示图表，空块先显示源码；源码支持关键字、字符串和注释高亮。使用块顶部的 **图表 / 源码** 切换，复制按钮始终复制原始代码。只读历史中同样可以查看图表和源码，语法错误会显示提示并保留原文。渲染库按需加载，正文仍保存代码文本与语言标记；SVG 仅作为临时图片显示，图中的脚本和点击回调不执行。预览限制为 50,000 字符、500 条边，超限时仍可查看源码。
 
 点击图片或 Mermaid 图表可放大查看，支持 **适应窗口 / 原始大小** 和加减缩放；放大后在画布内滚动查看细节，按 Escape 或关闭按钮返回原位置。查看器复用当前临时图片授权，不持久化签名；退出登录会一并清除放大中的私有图片。
 
-顶部导航保持吸顶，展示实际的上级页面路径与当前页面名；深层路径通过 **…** 展开，可直接返回上级页面。右侧的 **页面详情** 图标标明面板开关状态。退出登录位于左下角 **我的账号 → 退出登录**；页面列表收起后仍保留账号图标，继续使用草稿保存和上传离开保护。
+顶部导航以不透明背景完整覆盖正文栏宽度，滚动时两侧不会透出正文；内部控件保持限宽对齐，展示实际的上级页面路径与当前页面名；深层路径通过 **…** 展开，可直接返回上级页面。右侧的 **页面详情** 图标标明面板开关状态。退出登录位于左下角 **我的账号 → 退出登录**；页面列表收起后仍保留账号图标，继续使用草稿保存和上传离开保护。
 
 粘贴网页时保留段落、列表、强调和安全链接，并清理脚本、事件属性和无关样式；网页远程图片只保留说明，不自动读取或上传。粘贴 Markdown 可生成标题、任务列表、引用和代码块；在代码块内始终按纯文本插入。选中文字后粘贴安全 URL 会为原文字添加链接。
 
@@ -612,7 +614,7 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=chromium 
   corepack pnpm --filter @dontskb/web exec playwright test \
   editor-controls-layout.spec.ts editor-block-states.spec.ts page-creation-layout.spec.ts \
   sidebar-layout.spec.ts signed-images-layout.spec.ts mermaid-layout.spec.ts \
-  outline-layout.spec.ts workspace-polish-layout.spec.ts
+  outline-layout.spec.ts workspace-polish-layout.spec.ts header-syntax-layout.spec.ts
 ```
 
 将 `E2E_BROWSER` 改为 `webkit` 可检查另一引擎。这些用例使用真实组件、内存 API 或临时图片服务，不代替真实 S3 上传、数据库保存或真机输入法验收；详见[测试与环境说明](docs/testing-and-environments.md#数据库和浏览器隔离)。

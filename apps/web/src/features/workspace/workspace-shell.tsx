@@ -297,6 +297,7 @@ export function WorkspaceShell({
 
       <main className="workspace-main">
         <header className="workspace-topbar">
+          <div className="workspace-topbar-inner">
           <DocumentBreadcrumbs title={documentTitle} api={api} currentId={currentDocumentId}
             workspaceId={workspaceId} onOpen={openFromPanel} />
           <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
@@ -317,6 +318,7 @@ export function WorkspaceShell({
             aria-expanded={contextOpen} onClick={contextOpen ? collapseContext : expandContext}>
             <ListBullets size={19} aria-hidden="true" />
           </button>
+          </div>
         </header>
 
         {saveStatusDescription && (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') &&

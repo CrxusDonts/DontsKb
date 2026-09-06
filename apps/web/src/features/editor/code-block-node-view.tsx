@@ -7,14 +7,14 @@ import {
 } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { codeLowlight, syntaxLanguageLabel, syntaxLanguages } from './syntax-languages';
+import { editorCodeHighlighter, normalizeSyntaxLanguage, syntaxLanguageLabel, syntaxLanguages } from './syntax-languages';
 import { MermaidPreview } from './mermaid-preview';
 
 type CopyStatus = 'copied' | 'failed' | null;
 
 export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const [copyStatus, setCopyStatus] = useState<CopyStatus>(null);
-  const language = typeof node.attrs.language === 'string' ? node.attrs.language : '';
+  const language = normalizeSyntaxLanguage(node.attrs.language);
   const knownLanguage = syntaxLanguages.some((item) => item.value === language);
   const isMermaid = language.toLowerCase() === 'mermaid';
   const [view, setView] = useState<'source' | 'diagram'>(() => node.textContent.trim() ? 'diagram' : 'source');
@@ -109,7 +109,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
 
 const CodeBlockWithNodeView = CodeBlockLowlight
   .configure({
-    lowlight: codeLowlight,
+    lowlight: editorCodeHighlighter,
     enableTabIndentation: true,
     tabSize: 4,
   })

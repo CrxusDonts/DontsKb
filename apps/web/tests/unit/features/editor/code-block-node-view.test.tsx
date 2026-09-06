@@ -84,12 +84,27 @@ describe('code block node view', () => {
 
     createEditor(true, {
       ...content,
-      content: [{ ...content.content![0]!, attrs: { blockId: 'unknown-code', language: 'kotlin' } }],
+      content: [{ ...content.content![0]!, attrs: { blockId: 'unknown-code', language: 'unknown-example' } }],
     });
-    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveValue('kotlin');
-    expect(screen.getByText('kotlin（未启用高亮）')).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveValue('unknown-example');
+    expect(screen.getByText('unknown-example（未启用高亮）')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent)
       .toBe(codeText);
+  });
+
+  it('shows aliases as supported without rewriting stored source or language', async () => {
+    const current = createEditor(true, { ...content, content: [{ ...content.content![0]!, attrs: { blockId: 'alias', language: 'ts' } }] });
+    await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('typescript');
+    expect(current.getJSON().content?.[0]?.attrs?.language).toBe('ts');
+    expect(current.state.doc.firstChild?.textContent).toBe(codeText);
+  });
+
+  it.each([null, 'unknown-example'])('does not auto-detect a language for %s', async language => {
+    createEditor(true, { ...content, content: [{ ...content.content![0]!, attrs: { blockId: 'plain', language } }] });
+    const block = await screen.findByRole('group', { name: '代码块' });
+    expect(block.querySelector('[class*="hljs-"]')).toBeNull();
+    expect(block.querySelector('code')?.textContent).toBe(codeText);
   });
 
   it('indents, outdents and offers explicit keyboard exits from code', async () => {
