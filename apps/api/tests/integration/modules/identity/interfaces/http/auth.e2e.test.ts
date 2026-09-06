@@ -119,6 +119,21 @@ describeWithDatabase('authentication boundary', () => {
       .expect(401);
   });
 
+  it('protects every asset grant endpoint and rejects revoked access before signing', async () => {
+    await request(app.getHttpServer()).get('/api/v1/assets/config').expect(401);
+    await request(app.getHttpServer()).post('/api/v1/assets/uploads').send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 }).expect(401);
+    await request(app.getHttpServer()).post(`/api/v1/assets/uploads/${randomUUID()}/complete`).expect(401);
+    await request(app.getHttpServer()).post('/api/v1/assets/access').send({ assetIds: [] }).expect(401);
+    const identity = await createBootstrapIdentity();
+    const login = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: identity.email, password: identity.password }).expect(200);
+    const authorization = `Bearer ${login.body.accessToken}`;
+    await request(app.getHttpServer()).get('/api/v1/assets/config').set('Authorization', authorization).expect(200);
+    await request(app.getHttpServer()).post('/api/v1/assets/access').set('Authorization', authorization).send({ assetIds: [] }).expect(200).expect('cache-control', 'no-store');
+    await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Authorization', `Bearer ${login.body.refreshToken}`).expect(204);
+    await request(app.getHttpServer()).post('/api/v1/assets/access').set('Authorization', authorization).send({ assetIds: [] }).expect(401);
+    await request(app.getHttpServer()).post('/api/v1/assets/uploads').set('Authorization', authorization).send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 }).expect(401);
+  });
+
   it('maps a JWT to its server-owned workspace ActorContext', async () => {
     const identity = await createBootstrapIdentity();
     const cookies = await signIn(identity);

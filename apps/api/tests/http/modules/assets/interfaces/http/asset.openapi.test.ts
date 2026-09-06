@@ -47,6 +47,16 @@ describe('asset OpenAPI contract', () => {
     expect(metadata?.properties).not.toHaveProperty('storageKey');
   });
 
+  it('publishes direct upload lifecycle, capability and bounded access contracts', () => {
+    const openapi = JSON.parse(readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8')) as OpenApiDocument;
+    expect(openapi.paths['/api/v1/assets/config']?.get?.responses['200']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/AssetStorageConfigDto' });
+    expect(openapi.paths['/api/v1/assets/uploads']?.post?.responses['201']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/AssetUploadGrantDto' });
+    expect(openapi.paths['/api/v1/assets/uploads/{id}/complete']?.post?.responses['200']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/AssetResponseDto' });
+    expect(openapi.paths['/api/v1/assets/access']?.post?.responses['200']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/AssetAccessBatchDto' });
+    expect(openapi.components.schemas.AssetAccessRequestDto?.properties?.assetIds).toMatchObject({ type: 'array', maxItems: 100 });
+    expect(openapi.components.schemas.AssetUploadGrantDto?.required).toEqual(['assetId', 'uploadUrl', 'method', 'headers', 'expiresAt']);
+  });
+
   it('publishes authenticated binary content and RFC9457 errors', () => {
     const openapi = JSON.parse(readFileSync(
       new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url),

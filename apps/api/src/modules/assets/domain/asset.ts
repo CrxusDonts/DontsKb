@@ -119,14 +119,11 @@ function validateTextContent(mimeType: AllowedAssetMimeType, bytes: Uint8Array):
   }
 }
 
-export function validateAssetUpload(input: {
-  filename: string;
-  mimeType: string;
-  bytes: Uint8Array;
+export function validateAssetUploadMetadata(input: {
+  filename: string; mimeType: string; size: number;
 }): { filename: string; mimeType: AllowedAssetMimeType } {
-  if (input.bytes.byteLength > MAX_ASSET_SIZE_BYTES) throw new AssetTooLargeError();
-  if (input.bytes.byteLength === 0) throw new InvalidAssetContentError('Asset files must not be empty.');
-
+  if (input.size > MAX_ASSET_SIZE_BYTES) throw new AssetTooLargeError();
+  if (!Number.isSafeInteger(input.size) || input.size <= 0) throw new InvalidAssetContentError('Asset size must be a positive integer.');
   const filename = input.filename.replaceAll('\\', '/').split('/').at(-1)?.trim() ?? '';
   if (filename.length === 0 || filename.length > 255 || filename.includes('\0')) {
     throw new InvalidAssetContentError('Asset filename is invalid.');
@@ -138,6 +135,13 @@ export function validateAssetUpload(input: {
   const mimeType = input.mimeType.toLowerCase().trim();
   if (!allowedMimeTypes.has(mimeType)) throw new UnsupportedAssetTypeError(mimeType);
   const allowedMimeType = mimeType as AllowedAssetMimeType;
+  return { filename, mimeType: allowedMimeType };
+}
+
+export function validateAssetUpload(input: {
+  filename: string; mimeType: string; bytes: Uint8Array;
+}): { filename: string; mimeType: AllowedAssetMimeType } {
+  const { filename, mimeType: allowedMimeType } = validateAssetUploadMetadata({ ...input, size: input.bytes.byteLength });
   if (!hasExpectedSignature(allowedMimeType, input.bytes)) {
     throw new InvalidAssetContentError(`Asset bytes do not match ${allowedMimeType}.`);
   }

@@ -1,14 +1,14 @@
 import type { ActorContext } from '@dontskb/shared';
-import { Controller, Get, Inject, Param, Post, Res, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Res, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBadRequestResponse, ApiBody, ApiConsumes, ApiCreatedResponse, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiPayloadTooLargeResponse, ApiProduces, ApiTags, ApiUnsupportedMediaTypeResponse, getSchemaPath } from '@nestjs/swagger';
+import { ApiConflictResponse, ApiServiceUnavailableResponse, ApiBadRequestResponse, ApiBody, ApiConsumes, ApiCreatedResponse, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiPayloadTooLargeResponse, ApiProduces, ApiTags, ApiUnsupportedMediaTypeResponse, getSchemaPath } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
 
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { AssetService } from '../../application/asset-service';
-import { AssetFileRequiredError, InvalidAssetIdError, MAX_ASSET_SIZE_BYTES, type AssetMetadata } from '../../domain/asset';
-import { AssetProblemDetailsDto, AssetResponseDto, UploadAssetDto } from './asset.dto';
+import { AssetFileRequiredError, InvalidAssetContentError, InvalidAssetIdError, MAX_ASSET_SIZE_BYTES, type AssetMetadata } from '../../domain/asset';
+import { AssetAccessBatchDto, AssetAccessRequestDto, AssetStorageConfigDto, AssetUploadGrantDto, InitiateAssetUploadDto, AssetProblemDetailsDto, AssetResponseDto, UploadAssetDto } from './asset.dto';
 import { AssetProblemDetailsFilter } from './asset-problem-details.filter';
 
 type UploadedAssetFile = {
@@ -81,6 +81,55 @@ export class AssetController {
       mimeType: file.mimetype,
       bytes: file.buffer,
     }));
+  }
+
+  @Get('config')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: AssetStorageConfigDto })
+  config(): AssetStorageConfigDto { return this.assets.config(); }
+
+  @Post('uploads')
+  @Header('Cache-Control', 'no-store')
+  @ApiBody({ type: InitiateAssetUploadDto })
+  @ApiCreatedResponse({ type: AssetUploadGrantDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiConflictResponse(problemDetailsResponse)
+  @ApiPayloadTooLargeResponse(problemDetailsResponse)
+  @ApiUnsupportedMediaTypeResponse(problemDetailsResponse)
+  @ApiServiceUnavailableResponse(problemDetailsResponse)
+  async initiateUpload(@Body() body: unknown): Promise<AssetUploadGrantDto> {
+    const input = z.object({ filename: z.string().max(1024), mimeType: z.string().max(255), size: z.number() }).strict().safeParse(body);
+    if (!input.success) throw new InvalidAssetContentError('Invalid upload request.');
+    return this.assets.initiateUpload(this.actor, input.data);
+  }
+
+  @Post('uploads/:id/complete')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiOkResponse({ type: AssetResponseDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiNotFoundResponse(problemDetailsResponse)
+  @ApiConflictResponse(problemDetailsResponse)
+  @ApiPayloadTooLargeResponse(problemDetailsResponse)
+  @ApiUnsupportedMediaTypeResponse(problemDetailsResponse)
+  @ApiServiceUnavailableResponse(problemDetailsResponse)
+  async completeUpload(@Param('id') id: string): Promise<AssetResponseDto> {
+    return toHttpAsset(await this.assets.completeUpload(this.actor, parseAssetId(id)));
+  }
+
+  @Post('access')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiBody({ type: AssetAccessRequestDto })
+  @ApiOkResponse({ type: AssetAccessBatchDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiNotFoundResponse(problemDetailsResponse)
+  @ApiServiceUnavailableResponse(problemDetailsResponse)
+  async access(@Body() body: unknown): Promise<AssetAccessBatchDto> {
+    const input = z.object({ assetIds: z.array(assetIdSchema).max(100) }).strict().safeParse(body);
+    if (!input.success) throw new InvalidAssetContentError('Invalid asset access request.');
+    return this.assets.access(this.actor, input.data.assetIds);
   }
 
   @Get(':id')

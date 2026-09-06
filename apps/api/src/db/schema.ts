@@ -181,6 +181,23 @@ export const assets = pgTable('assets', {
   index('assets_workspace_created_at_idx').on(table.workspaceId, table.createdAt),
 ]);
 
+export const assetUploads = pgTable('asset_uploads', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  uploadedBy: uuid('uploaded_by').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  storageKey: text('storage_key').notNull().unique(),
+  filename: text('filename').notNull(),
+  mimeType: text('mime_type').notNull(),
+  expectedSize: integer('expected_size').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  status: text('status').notNull().default('pending'),
+}, (table) => [
+  check('asset_uploads_size_check', sql`${table.expectedSize} > 0 AND ${table.expectedSize} <= 20971520`),
+  check('asset_uploads_status_check', sql`${table.status} IN ('pending', 'completed')`),
+  index('asset_uploads_pending_expiry_idx').on(table.expiresAt).where(sql`${table.status} = 'pending'`),
+]);
+
 export const documentAssetReferences = pgTable('document_asset_references', {
   workspaceId: uuid('workspace_id').notNull(),
   documentId: uuid('document_id').notNull(),

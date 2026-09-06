@@ -34,7 +34,7 @@ describe('initial database schema', () => {
         "select tablename from pg_tables where schemaname = 'public' order by tablename",
       );
       expect(tables.rows.map(row => row.tablename)).toEqual([
-        'account', 'assets', 'auth_refresh_tokens', 'auth_sessions', 'document_asset_references',
+        'account', 'asset_uploads', 'assets', 'auth_refresh_tokens', 'auth_sessions', 'document_asset_references',
         'document_links', 'document_search', 'document_tags', 'document_versions', 'documents',
         'session', 'tags', 'user', 'verification', 'workspace_members', 'workspaces',
       ]);

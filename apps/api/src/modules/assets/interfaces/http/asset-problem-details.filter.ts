@@ -8,11 +8,13 @@ import {
   InvalidAssetIdError,
   UnsupportedAssetTypeError,
 } from '../../domain/asset';
+import { AssetStorageError, DirectUploadUnavailableError } from '../../domain/asset-upload';
 
-type AssetHttpError = AssetFileRequiredError | AssetNotFoundError | AssetTooLargeError
+type AssetHttpError = AssetStorageError | DirectUploadUnavailableError | AssetFileRequiredError | AssetNotFoundError | AssetTooLargeError
   | BadRequestException | InvalidAssetContentError | InvalidAssetIdError | UnsupportedAssetTypeError | PayloadTooLargeException;
 
 @Catch(
+  AssetStorageError, DirectUploadUnavailableError,
   AssetFileRequiredError,
   BadRequestException,
   AssetNotFoundError,
@@ -28,6 +30,14 @@ export class AssetProblemDetailsFilter implements ExceptionFilter<AssetHttpError
       status(status: number): { type(contentType: string): { json(body: object): void } };
     }>();
 
+    if (exception instanceof AssetStorageError) {
+      this.respond(response, 503, 'asset-storage-unavailable', 'Asset storage unavailable', 'ASSET_STORAGE_UNAVAILABLE', exception.message);
+      return;
+    }
+    if (exception instanceof DirectUploadUnavailableError) {
+      this.respond(response, 409, 'asset-direct-upload-unavailable', 'Direct upload unavailable', 'ASSET_DIRECT_UPLOAD_UNAVAILABLE', exception.message);
+      return;
+    }
     if (exception instanceof AssetNotFoundError) {
       this.respond(response, 404, 'asset-not-found', 'Asset not found', 'ASSET_NOT_FOUND', exception.message);
       return;
