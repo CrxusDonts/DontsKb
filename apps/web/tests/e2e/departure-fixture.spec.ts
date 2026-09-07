@@ -1,0 +1,68 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
+const title = (page: Page) => page.getByRole('textbox', { name: '页面标题' });
+const editor = (page: Page) => page.getByRole('textbox', { name: '正文编辑器' });
+const other = (page: Page) => page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '另一页面', exact: true });
+for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
+  test(`failed IndexedDB keeps edits on rejected ${action}, explicit discard allows departure`, async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/departure.html');
+    await expect(title(page)).toHaveValue('原页面');
+    if (action === 'back' || action === 'forward') {
+      await other(page).click();
+      await expect(title(page)).toHaveValue('另一页面');
+      if (action === 'forward') {
+        await page.evaluate(() => history.back());
+        await expect(title(page)).toHaveValue('原页面');
+      }
+    }
+    const originalTitle = await title(page).inputValue();
+    const originalUrl = page.url();
+    await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
+    await page.getByRole('button', { name: '启用草稿写入故障' }).click();
+    await editor(page).fill('未持久化的修改');
+    let prompts = 0;
+    let discard = false;
+    page.on('dialog', async dialog => {
+      expect(dialog.message()).toContain('修改尚未安全保存');
+      prompts += 1;
+      if (discard) await dialog.accept(); else await dialog.dismiss();
+    });
+    const trigger = async () => {
+      if (action === 'switch') await other(page).click();
+      if (action === 'create') await page.getByRole('button', { name: '新建页面', exact: true }).click();
+      if (action === 'back') await page.evaluate(() => history.back());
+      if (action === 'forward') await page.evaluate(() => history.forward());
+      if (action === 'logout') {
+        if (!await page.getByRole('button', { name: '退出登录', exact: true }).isVisible()) {
+          await page.getByRole('button', { name: '账号菜单' }).click();
+        }
+        await page.getByRole('button', { name: '退出登录', exact: true }).click();
+      }
+    };
+    await trigger();
+    await expect.poll(() => prompts).toBe(1);
+    await expect(title(page)).toHaveValue(originalTitle);
+    await expect(page).toHaveURL(originalUrl);
+    await expect(editor(page)).toHaveText('未持久化的修改');
+    discard = true;
+    await trigger();
+    await expect.poll(() => prompts).toBe(2);
+    if (action === 'logout') await expect(title(page)).toHaveCount(0);
+    else await expect(title(page)).not.toHaveValue(originalTitle);
+  });
+}
+
+test('pending page creation disables body and title until final navigation', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/departure.html');
+  await expect(title(page)).toHaveValue('原页面');
+  await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
+  await page.getByRole('button', { name: '延迟创建响应' }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  await expect(title(page)).toBeDisabled();
+  await expect(editor(page)).toHaveAttribute('contenteditable', 'false');
+  await page.getByRole('button', { name: '完成创建响应' }).click();
+  await expect(title(page)).toHaveValue('未命名页面');
+  await expect(title(page)).toBeEnabled();
+  await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
+});

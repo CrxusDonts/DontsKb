@@ -162,6 +162,25 @@ describe('DocumentEditor', () => {
     expect(editor.querySelector('h2')).not.toBeNull();
   });
 
+  it.each([0, 2, 4])('preserves text around a slash divider at offset %s', async (offset) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DocumentEditor content={{ type: 'doc', content: [
+      { type: 'paragraph', attrs: { blockId: 'original' }, content: [{ type: 'text', text: '前文后文' }] },
+    ] }} onChange={onChange} />);
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    await user.click(editor);
+    placeCursor(editor, offset);
+    await user.keyboard('/divider{Enter}');
+    expect(editor.querySelector('hr')).not.toBeNull();
+    expect(editor.textContent).toBe('前文后文');
+    const blocks = lastDocument(onChange).content ?? [];
+    const dividerIndex = blocks.findIndex(block => block.type === 'horizontalRule');
+    const textOf = (nodes: typeof blocks) => nodes.flatMap(block => block.content ?? []).map(node => node.text ?? '').join('');
+    expect(textOf(blocks.slice(0, dividerIndex))).toBe('前文后文'.slice(0, offset));
+    expect(textOf(blocks.slice(dividerIndex + 1))).toBe('前文后文'.slice(offset));
+  });
+
   it('keeps editor focus while exposing the highlighted slash option to assistive technology', async () => {
     const user = userEvent.setup();
     render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />);

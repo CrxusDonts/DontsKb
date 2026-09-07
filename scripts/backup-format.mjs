@@ -394,3 +394,17 @@ export function assertAssetBytes(bytes, asset) {
     throw new Error('Asset checksum does not match database or manifest.');
   }
 }
+
+// Version 1 archives may omit MIME metadata and contain unreferenced local files.
+// Every active database asset must still be represented by the exact bytes.
+export async function assertAssetInventory({ manifest, inventory, readAsset }) {
+  const files = new Map(manifest.files.map((file) => [file.path, file]));
+  for (const asset of inventory) {
+    const file = files.get(`assets/${asset.storageKey}`);
+    if (!file || file.size !== asset.size || file.sha256 !== asset.sha256
+      || (file.mimeType !== undefined && file.mimeType !== asset.mimeType)) {
+      throw new Error('Active asset metadata does not match the archive.');
+    }
+    if (readAsset) assertAssetBytes(await readAsset(asset.storageKey), asset);
+  }
+}

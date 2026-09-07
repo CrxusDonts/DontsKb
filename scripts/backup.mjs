@@ -8,6 +8,7 @@ import {
   copyRegularFiles,
   readActiveAssets,
   assertAssetBytes,
+  assertAssetInventory,
   createManifest,
   parseDirectoryArgument,
   pgTool,
@@ -46,13 +47,12 @@ export async function createBackup({
       env: connection.environment,
       sensitiveValues: connection.sensitiveValues,
     });
-    const assetMimeTypes = new Map();
+    const inventory = await readActiveAssets({ databaseUrl, pgBinDirectory });
+    const assetMimeTypes = new Map(inventory.map((asset) => [`assets/${asset.storageKey}`, asset.mimeType]));
     if (assetStorage) {
-      const inventory = await readActiveAssets({ databaseUrl, pgBinDirectory });
       for (const asset of inventory) {
         const bytes = await assetStorage.read(asset.storageKey);
         assertAssetBytes(bytes, asset);
-        assetMimeTypes.set(`assets/${asset.storageKey}`, asset.mimeType);
         const assetPath = path.join(destination, 'assets', asset.storageKey);
         await mkdir(path.dirname(assetPath), { recursive: true });
         await writeFile(assetPath, bytes, { flag: 'wx' });
@@ -66,6 +66,7 @@ export async function createBackup({
       migrations,
       assetMimeTypes,
     });
+    await assertAssetInventory({ manifest, inventory });
     await writeFile(path.join(destination, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, {
       flag: 'wx',
     });

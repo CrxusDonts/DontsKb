@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import {
   assertAssetDestinationEmpty,
   assertAssetBytes,
+  assertAssetInventory,
   readActiveAssets,
   assertDatabaseEmpty,
   copyRegularFiles,
@@ -55,13 +56,11 @@ export async function restoreBackup({
         assertAssetBytes(await assetStorage.read(key), file);
       }
       await restoreDatabase({ source, databaseUrl, pgBinDirectory, manifest });
-      const inventory = await readActiveAssets({ databaseUrl, pgBinDirectory });
-      for (const asset of inventory) {
-        const file = manifest.files.find((entry) => entry.path === `assets/${asset.storageKey}`);
-        if (!file || file.size !== asset.size || file.sha256 !== asset.sha256 || (file.mimeType !== undefined && file.mimeType !== asset.mimeType)) {
-          throw new Error('Restored active asset metadata does not match the archive.');
-        }
-      }
+      await assertAssetInventory({
+        manifest,
+        inventory: await readActiveAssets({ databaseUrl, pgBinDirectory }),
+        readAsset: (key) => assetStorage.read(key),
+      });
       return manifest;
     } catch {
       throw new Error('Restore failed; partial database or objects may remain. No target data was deleted. Use fresh empty targets and investigate before retrying.');
@@ -77,6 +76,11 @@ export async function restoreBackup({
     await copyRegularFiles(path.join(source, 'assets'), stagedAssets);
 
     await restoreDatabase({ source, databaseUrl, pgBinDirectory, manifest });
+    await assertAssetInventory({
+      manifest,
+      inventory: await readActiveAssets({ databaseUrl, pgBinDirectory }),
+      readAsset: (key) => readFile(path.join(stagedAssets, key)),
+    });
 
     await assertAssetDestinationEmpty(assetDestination);
     try {

@@ -1530,3 +1530,24 @@ describe('DocumentPage', () => {
     expect(savedBeforeUnload.defaultPrevented).toBe(false);
   });
 });
+
+it.each(['navigate', 'create'] as const)('protects non-durable edits before %s and allows an explicit discard', async (action) => {
+  const api = new TestDocumentApi();
+  const drafts = new RecordingDraftRepository();
+  vi.spyOn(drafts, 'put').mockRejectedValue(new Error('QuotaExceededError'));
+  const navigate = vi.fn(); const create = vi.fn();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  renderPage({ api, drafts, onOpenDocument: navigate, onCreatePage: create });
+  await waitForEditorText('Server content');
+  fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'ONLY IN MEMORY' } });
+  expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿保存失败');
+  const button = screen.getByRole('button', { name: action === 'navigate' ? 'Page two' : '新建页面' });
+  await userEvent.click(button);
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('尚未安全保存'));
+  expect(navigate).not.toHaveBeenCalled(); expect(create).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('ONLY IN MEMORY');
+  expect(api.updates).toHaveLength(0);
+  confirm.mockReturnValue(true);
+  await userEvent.click(button);
+  await waitFor(() => expect(action === 'navigate' ? navigate : create).toHaveBeenCalledTimes(1));
+});

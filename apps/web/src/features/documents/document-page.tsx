@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { DocumentEditor } from '../editor/document-editor';
 import type { AssetApi } from '../assets/asset-api';
-import { pendingUploadNavigationMessage } from '../assets/pending-upload-warning';
+import { prepareDocumentDeparture, type DocumentDepartureGuard } from './document-departure';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import type { WorkspaceExportApi } from '../exports/export-api';
@@ -79,7 +79,7 @@ interface DocumentPageProps {
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
   versionApi?: DocumentVersionApi | undefined;
-  onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
+  onDepartureGuardChange?: ((guard: DocumentDepartureGuard | undefined) => void) | undefined;
   exportApi?: WorkspaceExportApi | undefined;
   importApi?: WorkspaceImportApi | undefined;
   trashApi?: TrashApi | undefined;
@@ -108,7 +108,7 @@ interface LoadedDocumentPageProps {
   versionApi: DocumentVersionApi;
   activeContextTab: ContextTab;
   onActiveContextTabChange: (tab: ContextTab) => void;
-  onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
+  onDepartureGuardChange?: ((guard: DocumentDepartureGuard | undefined) => void) | undefined;
   exportApi?: WorkspaceExportApi | undefined;
   importApi?: WorkspaceImportApi | undefined;
   trashApi: TrashApi;
@@ -159,7 +159,7 @@ function LoadedDocumentPage({
   versionApi,
   activeContextTab,
   onActiveContextTabChange,
-  onDepartureCheckpointChange,
+  onDepartureGuardChange,
   exportApi,
   importApi,
   trashApi,
@@ -184,6 +184,7 @@ function LoadedDocumentPage({
   const [conflictActionError, setConflictActionError] = useState<string | undefined>();
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
+  const pendingUploadsRef = useRef(false);
   const [preparingCreation, setPreparingCreation] = useState(false);
   const creationInProgress = useRef(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -227,21 +228,17 @@ function LoadedDocumentPage({
     (baseRevision) => versionApi.checkpoint(document.id, baseRevision),
   ), [controller, document.id, versionApi]);
 
-  const checkpointBeforeDeparture = useCallback(async () => {
-    await controller.flush();
-    if (controller.state().status !== 'saved') return;
-    try {
-      await checkpointDocument();
-    } catch {
-      // Keep the existing navigation escape hatch when only recoverability
-      // metadata is unavailable. Unsaved edits still remain draft-protected.
-    }
-  }, [checkpointDocument, controller]);
+  const guardDeparture = useCallback(() => prepareDocumentDeparture({
+    controller,
+    checkpoint: checkpointDocument,
+    hasPendingUploads: () => pendingUploadsRef.current,
+    confirmDiscard: message => window.confirm(message),
+  }), [checkpointDocument, controller]);
 
   useLayoutEffect(() => {
-    onDepartureCheckpointChange?.(checkpointBeforeDeparture);
-    return () => onDepartureCheckpointChange?.(undefined);
-  }, [checkpointBeforeDeparture, onDepartureCheckpointChange]);
+    onDepartureGuardChange?.(guardDeparture);
+    return () => onDepartureGuardChange?.(undefined);
+  }, [guardDeparture, onDepartureGuardChange]);
 
   const openDocument = async (nextDocumentId: string, blockId?: string) => {
     // Outline/search jumps within this editor do not leave the document. Keep
@@ -250,33 +247,16 @@ function LoadedDocumentPage({
       onOpenDocument?.(nextDocumentId, blockId);
       return;
     }
-    if (
-      hasPendingUploads
-      && !window.confirm(pendingUploadNavigationMessage)
-    ) {
-      return;
-    }
-    try {
-      await checkpointBeforeDeparture();
-    } finally {
-      onOpenDocument?.(nextDocumentId, blockId);
-    }
+    if (await guardDeparture()) onOpenDocument?.(nextDocumentId, blockId);
   };
 
   const createPage = async (parentId: string | null) => {
     if (creationInProgress.current || createPageBusy) return;
-    if (
-      hasPendingUploads
-      && !window.confirm(pendingUploadNavigationMessage)
-    ) {
-      return;
-    }
     creationInProgress.current = true;
     setPreparingCreation(true);
     try {
-      await checkpointBeforeDeparture();
+      if (await guardDeparture()) onCreatePage?.(parentId);
     } finally {
-      onCreatePage?.(parentId);
       creationInProgress.current = false;
       setPreparingCreation(false);
     }
@@ -540,7 +520,7 @@ function LoadedDocumentPage({
           workspaceId={document.workspaceId}
           content={content}
           onChange={edit}
-          editable={draftCheckState === 'ready' && revisionConflictDraft === null && !restoreBusy}
+          editable={draftCheckState === 'ready' && revisionConflictDraft === null && !restoreBusy && !preparingCreation && !createPageBusy}
           onCompositionChange={updateCompositionState}
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
@@ -549,6 +529,7 @@ function LoadedDocumentPage({
           onBlockTargetMissing={setMissingBlockTarget}
           assetApi={assetApi}
           onPendingUploadsChange={(pending) => {
+            pendingUploadsRef.current = pending;
             setHasPendingUploads(pending);
             onPendingUploadsChange?.(pending);
           }}
@@ -597,7 +578,7 @@ function LoadedDocumentPage({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         documentContent={content}
-        documentEditingDisabled={draftCheckState !== 'ready' || recoveryDraft !== null || restoreBusy}
+        documentEditingDisabled={draftCheckState !== 'ready' || recoveryDraft !== null || restoreBusy || preparingCreation || createPageBusy}
         history={(
           <VersionHistory
             documentId={document.id}
@@ -665,7 +646,7 @@ function DocumentPageEntry({
   assetApi,
   onPendingUploadsChange,
   versionApi: providedVersionApi,
-  onDepartureCheckpointChange,
+  onDepartureGuardChange,
   exportApi,
   importApi,
   trashApi: providedTrashApi,
@@ -765,7 +746,7 @@ function DocumentPageEntry({
       versionApi={versionApi}
       activeContextTab={activeContextTab}
       onActiveContextTabChange={setActiveContextTab}
-      onDepartureCheckpointChange={onDepartureCheckpointChange}
+      onDepartureGuardChange={onDepartureGuardChange}
       exportApi={exportApi}
       importApi={importApi}
       trashApi={trashApi}

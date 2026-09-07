@@ -250,21 +250,8 @@ function runSlashCommand(
       if (!chain.run()) return false;
       requestAsset(itemId);
       return true;
-    case 'divider': {
-      if (!chain.run()) {
-        return false;
-      }
-      const { $from } = editor.state.selection;
-      const depth = $from.depth;
-      const node = $from.node(depth);
-      const pos = $from.before(depth);
-      const divider = editor.schema.nodes.horizontalRule?.create(idAttributes);
-      if (divider !== undefined && node.isTextblock) {
-        editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + node.nodeSize, divider));
-        return true;
-      }
-      return false;
-    }
+    case 'divider':
+      return chain.setHorizontalRule().run();
   }
 }
 
