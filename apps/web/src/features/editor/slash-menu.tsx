@@ -1,4 +1,4 @@
-import {
+import { CaretRight,
   Table,
   File,
   Image,
@@ -26,6 +26,7 @@ interface SlashMenuProps {
 }
 
 const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: number }>> = {
+  details: CaretRight,
   table: Table,
   paragraph: TextT,
   'heading-1': TextHOne,

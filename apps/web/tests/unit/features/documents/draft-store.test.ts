@@ -47,7 +47,7 @@ describe('DraftStore', () => {
 
     await store.put(draft);
 
-    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 4 });
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 5 });
   });
 
   it('round-trips a version 4 colored table and preserves its identities when reopening', async () => {
@@ -56,7 +56,7 @@ describe('DraftStore', () => {
     imported.content.content![0]!.content![1]!.content![0]!.content![0]!.content![0]!.marks = [{ type: 'textColor', attrs: { color: '#245ea8' } }];
     const draft: DocumentDraft = { ...imported, documentId: 'table', baseRevision: 1, draftRevision: 'table-draft', updatedAt: 1 };
     await store.put(draft);
-    expect(await store.get('table')).toMatchObject({ content: imported.content, contentSchemaVersion: 4 });
+    expect(await store.get('table')).toMatchObject({ content: imported.content, contentSchemaVersion: 5 });
     await store.put({ ...draft, draftRevision: 'next' });
     expect(await store.delete('table', 'table-draft')).toBe(false);
     expect((await store.get('table'))?.draftRevision).toBe('next');
@@ -76,7 +76,7 @@ describe('DraftStore', () => {
 
     await expect(new DraftStore(databaseName).get('doc-legacy')).resolves.toEqual({
       ...legacyDraft,
-      contentSchemaVersion: 4,
+      contentSchemaVersion: 5,
     });
   });
 
@@ -146,7 +146,7 @@ describe('DraftStore', () => {
     await store.put(newerDraft);
 
     expect(await store.delete('doc-1', firstDraft.draftRevision)).toBe(false);
-    expect(await store.get('doc-1')).toEqual({ ...newerDraft, contentSchemaVersion: 4 });
+    expect(await store.get('doc-1')).toEqual({ ...newerDraft, contentSchemaVersion: 5 });
     expect(await store.delete('doc-1', newerDraft.draftRevision)).toBe(true);
     expect(await store.get('doc-1')).toBeUndefined();
   });
@@ -163,8 +163,8 @@ describe('DraftStore', () => {
     await store.put(draft);
 
     expect(await store.rebase('doc-1', 'draft-a', 4)).toBe(false);
-    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 4 });
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 5 });
     expect(await store.rebase('doc-1', 'draft-b', 4)).toBe(true);
-    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 4, baseRevision: 4 });
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 5, baseRevision: 4 });
   });
 });

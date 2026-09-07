@@ -34,7 +34,7 @@ for (const width of [1440, 375]) {
     await page.keyboard.press('Enter');
     await expect(tooltip).toHaveCount(0);
     await page.mouse.move(width - 10, 600);
-    if (width < 720) await page.getByRole('button', { name: '收起页面列表' }).click();
+    if (width < 720) await expect(page.getByRole('button', { name: '展开页面列表' })).toBeVisible();
     const title = page.getByRole('textbox', { name: '页面标题' });
     for (const nextWidth of [width, 833, 375]) {
       await page.setViewportSize({ width: nextWidth, height: 812 });

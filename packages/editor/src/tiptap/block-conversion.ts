@@ -26,7 +26,7 @@ export function convertBlockRange(state: EditorState, type: BlockConversion, lev
       const children: Node[] = []; node.forEach(child => children.push(child));
       return paragraphs(children);
     }
-    return [state.schema.nodes.paragraph!.create({ blockId: node.attrs.blockId }, node.content)];
+    return [state.schema.nodes.paragraph!.create({ blockId: node.attrs.blockId, textAlign: node.attrs.textAlign ?? null }, node.content)];
   });
   const makeList = (nodes: Node[]): Node => {
     const itemType = type === 'taskList' ? 'taskItem' : 'listItem';
@@ -49,7 +49,7 @@ export function convertBlockRange(state: EditorState, type: BlockConversion, lev
   if (lists.has(type)) converted = [makeList(selected)];
   else {
     converted = paragraphs(selected);
-    if (type === 'heading') converted = converted.map(node => state.schema.nodes.heading!.create({ blockId: node.attrs.blockId, level }, node.content));
+    if (type === 'heading') converted = converted.map(node => state.schema.nodes.heading!.create({ blockId: node.attrs.blockId, textAlign: node.attrs.textAlign ?? null, level }, node.content));
     if (type === 'blockquote') converted = [state.schema.nodes.blockquote!.create({ blockId: selected.length === 1 && selected[0]!.type.name === 'blockquote' ? selected[0]!.attrs.blockId : generateId() }, converted)];
   }
   let from = range.from;

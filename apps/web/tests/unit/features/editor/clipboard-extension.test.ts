@@ -319,3 +319,14 @@ describe('structured clipboard', () => {
   });
 
 });
+
+it('preserves folded HTML and alignment with fresh identities and undo', () => {
+  setup(); editor.commands.setTextSelection(6);
+  paste('Summary Body', '<details data-blockid="source-fold"><summary style="text-align:center" data-blockid="source-summary">Summary</summary><div data-type="detailsContent"><p style="text-align:right" data-blockid="source-body">Body</p></div></details>');
+  const content = parseEditorDocument(editor.getJSON());
+  const fold = content.content?.find(node => node.type === 'details');
+  expect(fold?.content?.[0]?.attrs?.textAlign).toBe('center');
+  expect(fold?.content?.[1]?.content?.[0]?.attrs?.textAlign).toBe('right');
+  expect(JSON.stringify(content)).not.toContain('source-');
+  editor.commands.undo(); expect(editor.getText()).toBe('label');
+});

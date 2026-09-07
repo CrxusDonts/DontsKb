@@ -21,7 +21,7 @@ import { Extension } from '@tiptap/react';
 import { DOMParser as ProseMirrorDOMParser, Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
-const allowedTags = new Set(['p','div','span','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr','table','thead','tbody','tfoot','tr','td','th']);
+const allowedTags = new Set(['details','summary','p','div','span','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr','table','thead','tbody','tfoot','tr','td','th']);
 const discardedTags = new Set(['script','style','iframe','object','embed','svg','math','template','noscript','head']);
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const internalClipboardAttribute = 'data-dontskb-clipboard';
@@ -57,6 +57,7 @@ function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[])
 }
 
 function validateCanonicalNodeAttributes(type: string, attrs: Record<string, unknown> | undefined): void {
+  if (attrs?.textAlign != null && (typeof attrs.textAlign !== 'string' || !['left', 'center', 'right'].includes(attrs.textAlign))) throw new Error('Invalid clipboard alignment.');
   if (type === 'heading' && (!Number.isSafeInteger(attrs?.level) || (attrs!.level as number) < 1 || (attrs!.level as number) > 6)) {
     throw new Error('Invalid clipboard heading level.');
   }
@@ -273,6 +274,9 @@ function structuredHtml(html: string, schema: Schema): EditorDocument {
     let target = parent;
     if (allowedTags.has(tag)) {
       target = document.createElement(tag);
+      if (tag === 'div' && node.getAttribute('data-type') === 'detailsContent') target.setAttribute('data-type', 'detailsContent');
+      const textAlign = (node as HTMLElement).style?.textAlign;
+      if (textAlign && ['left', 'center', 'right'].includes(textAlign) && ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'summary'].includes(tag)) target.style.textAlign = textAlign;
       if (tag === 'span' && isEditorColor(node.getAttribute('data-text-color'))) target.setAttribute('data-text-color', node.getAttribute('data-text-color')!);
       if (tag === 'mark' && isEditorColor(node.getAttribute('data-color'), true)) target.setAttribute('data-color', node.getAttribute('data-color')!);
       if (tag === 'td' || tag === 'th') {

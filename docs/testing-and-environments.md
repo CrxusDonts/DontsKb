@@ -169,6 +169,8 @@ JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访�
 
 编辑工具栏可通过 `E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test format-toolbar-layout.spec.ts` 在隔离夹具中验收。覆盖桌面/手机宽度、选区格式与链接、颜色的原生剪贴板复制、工具栏收起及吸顶；不写日常文档。
 
+文档内查找、折叠块、对齐与表格合并/拆分使用同一夹具的 `writing-extensions-layout.spec.ts`，`?writing` 提供有隐藏命中的折叠内容。浏览器检查真实焦点、隐藏内容展开、替换独立撤销、桌面/手机布局、大纲定位及单元格身份；共享包和 Web 单元测试检查版本 5 校验、旧版迁移、搜索/链接/附件投影、剪贴板及 Markdown 降级。此类夹具不包含真实数据库保存或物理输入法验收。
+
 ## 回收站与批量导入
 
 回收站测试需要验证子树删除、同批次恢复、此前独立删除的后代保留、原父页面不可用时回退，以及修订冲突。真实 PostgreSQL 验证状态、正文、标签、历史、资源引用和搜索之间的一致性；增量迁移还需在已有基线数据的专用库上运行。

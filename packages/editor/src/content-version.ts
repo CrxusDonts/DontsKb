@@ -11,14 +11,15 @@ import { parseCalloutAttributes } from './tiptap/callout';
 import { createEditorExtensions } from './tiptap/create-editor-extensions';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
 
-export type ContentSchemaVersion = 1 | 2 | 3 | 4;
-export const CURRENT_CONTENT_SCHEMA_VERSION: ContentSchemaVersion = 4;
+export type ContentSchemaVersion = 1 | 2 | 3 | 4 | 5;
+export const CURRENT_CONTENT_SCHEMA_VERSION: ContentSchemaVersion = 5;
 
 const schemas: Record<ContentSchemaVersion, Schema> = {
   1: getSchema(createEditorExtensions({ contentSchemaVersion: 1 })),
   2: getSchema(createEditorExtensions({ contentSchemaVersion: 2 })),
   3: getSchema(createEditorExtensions({ contentSchemaVersion: 3 })),
   4: getSchema(createEditorExtensions({ contentSchemaVersion: 4 })),
+  5: getSchema(createEditorExtensions({ contentSchemaVersion: 5 })),
 };
 const addressableNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const attributesSchema = z.record(z.string(), z.unknown());
@@ -39,7 +40,7 @@ function validationError(message: string): Error {
 }
 
 export function requireSupportedContentSchemaVersion(version: number): ContentSchemaVersion {
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
     throw new Error(`Unsupported editor content schema version: ${version}.`);
   }
   return version;
@@ -59,6 +60,7 @@ function validateNodeTypes(node: EditorBlock, path: string, schema: Schema): voi
 
   try {
     validateTableAttributes(node);
+    if (node.attrs?.textAlign != null && (typeof node.attrs.textAlign !== 'string' || !['left', 'center', 'right'].includes(node.attrs.textAlign))) throw new Error('Invalid text alignment.');
     if (node.type === 'internalLink') parseInternalLinkAttributes(node.attrs);
     if (node.type === 'assetImage' || node.type === 'attachment') parseAssetBlockAttributes(node.attrs);
     if (node.type === 'callout') parseCalloutAttributes(node.attrs);
@@ -128,11 +130,11 @@ export function parseVersionedDocument(input: unknown, version: number): EditorD
 
 export function migrateEditorDocument(input: unknown, fromVersion: number): {
   content: EditorDocument;
-  contentSchemaVersion: 4;
+  contentSchemaVersion: 5;
 } {
   const content = parseVersionedDocument(input, fromVersion);
   return {
     content: parseVersionedDocument(content, CURRENT_CONTENT_SCHEMA_VERSION),
-    contentSchemaVersion: 4 as const,
+    contentSchemaVersion: 5 as const,
   };
 }

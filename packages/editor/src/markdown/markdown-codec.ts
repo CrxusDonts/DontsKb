@@ -119,12 +119,12 @@ function normalizeImportedContent(
   return { ...node, ...(marks ? { marks } : {}), ...(children ? { content: children } : {}) };
 }
 
-export function fromMarkdown(markdown: string, context?: MarkdownImportContext): { content: EditorDocument; contentSchemaVersion: 4; warnings: ConversionWarning[] } {
+export function fromMarkdown(markdown: string, context?: MarkdownImportContext): { content: EditorDocument; contentSchemaVersion: 5; warnings: ConversionWarning[] } {
   const warnings: ConversionWarning[] = [];
   const parsed = createMarkdownManager(warnings, context).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
   const normalized = normalizeImportedContent(parsed, warnings, 'document', context) as EditorDocument;
-  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 4, warnings };
+  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 5, warnings };
 }
 
 export function toMarkdown(content: EditorDocument, context: MarkdownContext): { markdown: string; warnings: ConversionWarning[] } {
@@ -170,6 +170,11 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
         || (node.content?.length ?? 0) > 1 || node.content?.some(child => child.type !== 'paragraph' || child.content?.some(inline => inline.type === 'hardBreak'))) {
         warn(path, 'Markdown tables flatten merged cells and complex cell layout; rendered cell content is preserved.');
       }
+    }
+    if (node.attrs?.textAlign) warn(path, 'Text alignment is omitted in Markdown; content is preserved.');
+    if (node.type === 'details') {
+      warn(path, 'Collapsed content is expanded in Markdown.');
+      return { type: 'blockquote', content: (children ?? []).flatMap(child => child.type === 'detailsContent' ? child.content ?? [] : child.type === 'detailsSummary' ? [{ type: 'paragraph', content: child.content ?? [] }] : [child]) };
     }
     if (node.type === 'callout') {
       warn(path, 'Callout presentation becomes a blockquote with its kind label.');

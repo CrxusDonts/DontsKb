@@ -1,9 +1,10 @@
 import { EDITOR_COLORS } from '@dontskb/editor';
-import { ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextUnderline, TextStrikethrough, Code, LinkSimple, CaretUp, TextAa, Eraser } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextUnderline, TextStrikethrough, Code, LinkSimple, CaretUp, TextAa, Eraser, MagnifyingGlass } from '@phosphor-icons/react';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { FindReplacePanel } from './find-replace-panel';
 import { LinkPopover } from './link-popover';
 
 export const EditorToolbarHost = createContext<HTMLElement | null>(null);
@@ -36,8 +37,20 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
   const host = useContext(EditorToolbarHost);
   const [collapsed, setCollapsed] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'f'
+        && !event.isComposing && !isComposing()
+        && (editor.view.hasFocus() || host?.contains(document.activeElement))) {
+        event.preventDefault(); setFindOpen(true);
+      }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [editor, host, isComposing]);
   useEditorState({ editor, selector: ({ editor: current }) => ({ selection: current.state.selection, doc: current.state.doc, marks: current.state.storedMarks }) });
-  const run = (command: () => unknown) => { if (editor.isEditable && !isComposing()) command(); };
+  const run = (command: () => unknown) => { if (editor.isEditable && !isComposing()) { const applied = command(); if (applied === true) editor.view.focus(); } };
   const button = (label: string, action: () => unknown, icon?: ReactNode, active?: boolean, disabled = false, className?: string) =>
     <button type="button" aria-label={label} title={label} aria-pressed={active} disabled={disabled || !editor.isEditable}
       className={className} onPointerDown={event => event.preventDefault()} onClick={() => run(action)}>{icon ?? label}</button>;
@@ -60,6 +73,9 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
         {mark('下划线', 'underline', <TextUnderline size={18} />)}
         <span className="format-wide">{mark('删除线', 'strike', <TextStrikethrough size={18} />)}</span>
       </div>
+      <Menu label="对齐">
+        {(['left', 'center', 'right'] as const).map((align, index) => <span key={align}>{button(['左对齐', '居中对齐', '右对齐'][index]!, () => editor.chain().focus().setTextAlign(align).run(), undefined, editor.isActive({ textAlign: align }), !editor.can().setTextAlign(align))}</span>)}
+      </Menu>
       <Menu label="颜色">
         <span className="format-section-label">文字颜色</span>
         {button('默认文字色', () => editor.chain().focus().unsetMark('textColor').run())}
@@ -80,6 +96,7 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
         {button('减少缩进', () => editor.chain().focus().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run(), undefined, undefined, !editor.can().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem'))}
       </Menu>
       <Menu label="插入">
+        {button('插入折叠块', () => editor.chain().focus().setDetails().run(), undefined, undefined, !editor.can().setDetails())}
         {button('插入表格', () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), undefined, undefined, !editor.can().insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}
         {button('插入图片', () => { editor.commands.focus(); requestAsset('image'); })}
         {button('插入附件', () => { editor.commands.focus(); requestAsset('attachment'); })}
@@ -88,6 +105,18 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
         {button('插入提示块', () => editor.chain().focus().wrapIn('callout', { kind: 'note' }).run(), undefined, undefined, !editor.can().wrapIn('callout', { kind: 'note' }))}
         {button('插入分隔线', () => editor.chain().focus().setHorizontalRule().run(), undefined, undefined, !editor.can().setHorizontalRule())}
       </Menu>
+      {button('查找替换', () => setFindOpen(value => !value), <MagnifyingGlass size={18} />, findOpen)}
+      {editor.isActive('table') ? <Menu label="表格操作">
+        {button('合并单元格', () => editor.chain().focus().mergeCells().run(), undefined, undefined, !editor.can().mergeCells())}
+        {button('拆分单元格', () => editor.chain().focus().splitCell().run(), undefined, undefined, !editor.can().splitCell())}
+        {button('上方插入行', () => editor.chain().focus().addRowBefore().run(), undefined, undefined, !editor.can().addRowBefore())}
+        {button('下方插入行', () => editor.chain().focus().addRowAfter().run(), undefined, undefined, !editor.can().addRowAfter())}
+        {button('左侧插入列', () => editor.chain().focus().addColumnBefore().run(), undefined, undefined, !editor.can().addColumnBefore())}
+        {button('右侧插入列', () => editor.chain().focus().addColumnAfter().run(), undefined, undefined, !editor.can().addColumnAfter())}
+      </Menu> : null}
+      {editor.isActive('details') ? <Menu label="折叠块操作">
+        {button('取消折叠，保留内容', () => editor.chain().focus().unsetDetails().run(), undefined, undefined, !editor.can().unsetDetails())}
+      </Menu> : null}
       <Menu label="更多">
         {mark('行内代码', 'code', <><Code size={18} />行内代码</>)}
         {mark('删除线', 'strike', <><TextStrikethrough size={18} />删除线</>)}
@@ -97,5 +126,6 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
       </Menu>
     </>}
   </div>;
-  return host ? createPortal(toolbar, host) : toolbar;
+  const controls = <>{toolbar}{findOpen ? <FindReplacePanel editor={editor} isComposing={isComposing} onClose={() => setFindOpen(false)} /> : null}</>;
+  return host ? createPortal(controls, host) : controls;
 }

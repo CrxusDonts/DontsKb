@@ -29,6 +29,8 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
   const actions = [
     ['下方插入行', '＋ 行', 'addRowAfter'],
     ['右侧插入列', '＋ 列', 'addColumnAfter'],
+    ['合并单元格', '合并单元格', 'mergeCells'],
+    ['拆分单元格', '拆分单元格', 'splitCell'],
     ['上方插入行', '上方插入行', 'addRowBefore'],
     ['左侧插入列', '左侧插入列', 'addColumnBefore'],
     ['切换表头行', '切换表头行', 'toggleHeaderRow'],
@@ -41,7 +43,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     disabled={!editor.can()[command]()} className={command.startsWith('delete') ? 'table-action-danger' : undefined}
     onPointerDown={event => event.preventDefault()}
     onClick={() => {
-      if (editor.isEditable && !isComposing()) editor.chain().focus()[command]().run();
+      if (editor.isEditable && !isComposing()) { editor.chain().focus()[command]().run(); editor.view.focus(); }
       if (more.current) more.current.open = false;
     }}>{text}</button>;
   return <BubbleMenu editor={editor} pluginKey="tableControls" className="table-toolbar" updateDelay={0}

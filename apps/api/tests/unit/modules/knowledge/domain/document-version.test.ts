@@ -33,7 +33,7 @@ describe('document version', () => {
       revision: 1,
       title: 'Original',
       content: createEmptyDocument('original-block'),
-      contentSchemaVersion: 4,
+      contentSchemaVersion: 5,
       actorId: 'user-1',
       source: 'web',
       reason: 'checkpoint',

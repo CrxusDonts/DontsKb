@@ -2233,9 +2233,10 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
-            "example": 4
+            "example": 5
           },
           "parentId": {
             "type": "string",
@@ -2279,9 +2280,10 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
-            "example": 4
+            "example": 5
           },
           "revision": {
             "type": "number",
@@ -2535,9 +2537,10 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
-            "example": 4
+            "example": 5
           }
         },
         "required": [
@@ -2617,9 +2620,10 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
-            "example": 4
+            "example": 5
           },
           "title": {
             "type": "string"
@@ -2705,9 +2709,10 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
-            "example": 4
+            "example": 5
           },
           "title": {
             "type": "string"

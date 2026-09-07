@@ -118,7 +118,7 @@ describe('createDocumentApi', () => {
     expect(requestBody).toEqual({
       title: 'Nested page',
       content: createEmptyDocument('block-1'),
-      contentSchemaVersion: 4,
+      contentSchemaVersion: 5,
       parentId: 'parent-1',
     });
   });

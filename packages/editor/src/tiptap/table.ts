@@ -1,5 +1,6 @@
 import type { CommandProps } from '@tiptap/core';
 import { Table, TableKit } from '@tiptap/extension-table';
+import { closeHistory } from '@tiptap/pm/history';
 import { TableMap } from '@tiptap/pm/tables';
 import type { Node } from '@tiptap/pm/model';
 import type { EditorBlock } from '../content-schema';
@@ -23,6 +24,26 @@ const BoundedTable = Table.extend({
         const { rows = 3, cols = 3 } = options ?? {};
         return Number.isSafeInteger(rows) && Number.isSafeInteger(cols) && rows > 0 && cols > 0 && rows <= 100 && cols <= 100
           && commands.insertTable!(options)(props);
+      },
+      mergeCells: () => props => {
+        if (props.dispatch) closeHistory(props.tr);
+        return commands.mergeCells!()(props);
+      },
+      splitCell: () => props => {
+        if (props.dispatch) closeHistory(props.tr);
+        if (!commands.splitCell!()(props)) return false;
+        if (props.dispatch) {
+          // ProseMirror copies the merged cell attrs to each new cell. Only the
+          // first keeps its identity; UniqueID assigns IDs to the new cells.
+          const seen = new Set<string>();
+          props.tr.doc.descendants((node, pos) => {
+            if (!['tableCell', 'tableHeader'].includes(node.type.name)) return;
+            const id = node.attrs.blockId;
+            if (id && seen.has(id)) props.tr.setNodeMarkup(pos, undefined, { ...node.attrs, blockId: null });
+            else if (id) seen.add(id);
+          });
+        }
+        return true;
       },
       addRowBefore: () => props => hasRoom(props, 'rows') && commands.addRowBefore!()(props),
       addRowAfter: () => props => hasRoom(props, 'rows') && commands.addRowAfter!()(props),

@@ -1,6 +1,9 @@
 import type { EditorBlock, EditorDocument } from '../content-schema';
 
 export const BLOCK_ID_NODE_TYPES = [
+  'details',
+  'detailsSummary',
+  'detailsContent',
   'paragraph',
   'heading',
   'bulletList',

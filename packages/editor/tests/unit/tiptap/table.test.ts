@@ -6,7 +6,7 @@ const markdown = '| 名称 | 用途 |\n| --- | --- |\n| **MinIO** | 本地 S3 |'
 describe('versioned tables', () => {
   it('imports a real table, validates version 3 and preserves text through Markdown export', () => {
     const imported = fromMarkdown(markdown);
-    expect(imported.contentSchemaVersion).toBe(4);
+    expect(imported.contentSchemaVersion).toBe(5);
     expect(imported.content.content?.[0]?.type).toBe('table');
     expect(imported.warnings).toEqual([]);
     expect(() => parseVersionedDocument(imported.content, 2)).toThrow(/unknown node type/);
@@ -19,7 +19,7 @@ describe('versioned tables', () => {
   });
   it('migrates old paragraphs without changing IDs or content', () => {
     const old = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'keep' } }] };
-    expect(migrateEditorDocument(old, 2)).toEqual({ content: old, contentSchemaVersion: 4 });
+    expect(migrateEditorDocument(old, 2)).toEqual({ content: old, contentSchemaVersion: 5 });
   });
   it('rejects malformed table geometry and invalid widths', () => {
     const schema = getSchema(createEditorExtensions());

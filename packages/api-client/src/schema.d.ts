@@ -624,10 +624,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 4
+             * @example 5
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -644,10 +644,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 4
+             * @example 5
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -725,10 +725,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 4
+             * @example 5
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5;
         };
         TagDto: {
             /** Format: uuid */
@@ -750,10 +750,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 4
+             * @example 5
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -776,10 +776,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 4
+             * @example 5
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5;
             title: string;
             /** Format: uuid */
             actorId: string;

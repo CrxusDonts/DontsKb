@@ -11,6 +11,7 @@ import { useApiClient } from '../../app/providers';
 import { createAssetApi, type AssetApi } from '../assets/asset-api';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { createAssetNodeViewExtensions } from '../assets/asset-node-view';
+import { revealDetails } from './reveal-details';
 import { FormatToolbar } from './format-toolbar';
 import { BlockControls } from './block-controls';
 import { ClipboardExtension } from './clipboard-extension';
@@ -227,6 +228,8 @@ function runSlashCommand(
       return chain.toggleTaskList().run();
     case 'quote':
       return chain.toggleBlockquote().run();
+    case 'details':
+      return chain.setDetails().run();
     case 'table':
       return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     case 'callout':
@@ -765,6 +768,7 @@ export function DocumentEditor({
     }
 
     onBlockTargetMissingRef.current?.(false);
+    revealDetails(target);
     // Commit removal before reapplying the same animation during a repeated navigation.
     void target.offsetWidth;
     storage.targetBlockId = targetBlockId;

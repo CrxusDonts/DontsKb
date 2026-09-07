@@ -23,6 +23,17 @@ const initialContent: EditorDocument = {
     { type: 'paragraph', attrs: { blockId: 'last' }, content: [{ type: 'text', text: 'Last paragraph' }] },
   ],
 };
+const writingContent: EditorDocument = { type: 'doc', content: [
+  { type: 'paragraph', attrs: { blockId: 'search-start' }, content: [{ type: 'text', text: 'alpha alpha' }] },
+  { type: 'details', attrs: { blockId: 'fold' }, content: [
+    { type: 'detailsSummary', attrs: { blockId: 'summary' }, content: [{ type: 'text', text: '更多说明' }] },
+    { type: 'detailsContent', attrs: { blockId: 'fold-content' }, content: [
+      { type: 'heading', attrs: { blockId: 'hidden-heading', level: 2 }, content: [{ type: 'text', text: '折叠章节' }] },
+      { type: 'paragraph', attrs: { blockId: 'hidden-text' }, content: [{ type: 'text', text: 'alpha inside' }] },
+    ] },
+  ] },
+  { type: 'paragraph', attrs: { blockId: 'search-end' }, content: [{ type: 'text', text: 'End' }] },
+] };
 const emptyContent: EditorDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'empty' } }] };
 const tagsApi: DocumentTagsApi = {
   listWorkspaceTags: async () => [], listDocumentTags: async () => [], replaceDocumentTags: async () => [],
@@ -46,7 +57,7 @@ function Fixture() {
   const parameters = new URLSearchParams(location.search);
   const [targetBlockId, setTargetBlockId] = useState<string>();
   const [navigationToken, setNavigationToken] = useState(0);
-  const [content, setContent] = useState(parameters.has('outline') ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20)).content : parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
+  const [content, setContent] = useState(parameters.has('writing') ? writingContent : parameters.has('outline') ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20)).content : parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}

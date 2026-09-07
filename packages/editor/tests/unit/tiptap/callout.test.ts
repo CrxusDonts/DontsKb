@@ -13,7 +13,7 @@ const calloutFixture = {
     attrs: { blockId: 'callout-v2', kind: 'tip' },
     content: [{
       type: 'paragraph',
-      attrs: { blockId: 'callout-paragraph-v2' },
+      attrs: { blockId: 'callout-paragraph-v2', textAlign: null },
       content: [{ type: 'text', text: 'Keep this', marks: [{ type: 'highlight', attrs: { color: null } }] }],
     }],
   }],
@@ -36,7 +36,7 @@ describe('callout extension', () => {
       type: 'doc',
       content: [{
         type: 'paragraph',
-        attrs: { blockId: 'kept-paragraph' },
+        attrs: { blockId: 'kept-paragraph', textAlign: null },
         content: [{ type: 'text', text: 'Keep my identity' }],
       }],
     };
@@ -60,7 +60,7 @@ describe('callout extension', () => {
       type: 'doc',
       content: [{
         type: 'paragraph',
-        attrs: { blockId: 'undo-paragraph' },
+        attrs: { blockId: 'undo-paragraph', textAlign: null },
         content: [{ type: 'text', text: 'Undo-safe callout' }],
       }],
     };

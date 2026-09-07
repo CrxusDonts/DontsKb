@@ -13,7 +13,7 @@ const content: EditorDocument = {
     attrs: { blockId: 'callout-stable', kind: 'tip' },
     content: [{
       type: 'paragraph',
-      attrs: { blockId: 'callout-child-stable' },
+      attrs: { blockId: 'callout-child-stable', textAlign: null },
       content: [{ type: 'text', text: '保留这条提示' }],
     }],
   }],

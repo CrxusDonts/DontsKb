@@ -1,3 +1,7 @@
+import { DetailsContent, DetailsSummary } from '@tiptap/extension-details';
+import TextAlign from '@tiptap/extension-text-align';
+import FindAndReplace from '@tiptap/extension-find-and-replace';
+import { EditorDetails } from './details';
 import { TextColor } from './text-color';
 import CharacterCount from '@tiptap/extension-character-count';
 import Highlight from '@tiptap/extension-highlight';
@@ -28,7 +32,7 @@ interface EditorExtensionOptions {
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
   const createId = options.createId ?? createBlockId;
-  const contentSchemaVersion = options.contentSchemaVersion ?? 4;
+  const contentSchemaVersion = options.contentSchemaVersion ?? 5;
   const versionedExtensions = contentSchemaVersion >= 2
     ? [options.callout ?? Callout, Highlight.configure({ multicolor: contentSchemaVersion >= 4 })]
     : [];
@@ -42,7 +46,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
       ...(options.codeBlock === undefined ? {} : { codeBlock: false }),
     }),
     Placeholder.configure({
-      placeholder: '输入 /打开命令菜单…',
+      placeholder: ({ node }) => node.type.name === 'detailsSummary' ? '折叠块标题' : '输入 /打开命令菜单…',
       showOnlyCurrent: true,
       // Lists, quotes and callouts contain editable paragraphs below the top level.
       includeChildren: true,
@@ -57,6 +61,11 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     TaskList,
     TaskItem.configure({ nested: true }),
     CharacterCount,
+    FindAndReplace.configure({ searchDebounceMs: 0, injectCSS: false }),
+    ...(contentSchemaVersion >= 5 ? [
+      TextAlign.configure({ types: ['paragraph', 'heading', 'detailsSummary'], alignments: ['left', 'center', 'right'] }),
+      EditorDetails, DetailsSummary.extend({ content: 'inline*' }), DetailsContent,
+    ] : []),
     BlockCommands,
     BlockHistoryBoundary,
     BlockRangeSelection,
@@ -69,7 +78,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     ...(contentSchemaVersion >= 3 ? [EditorTableKit] : []),
     UniqueID.configure({
       attributeName: 'blockId',
-      types: [...addressableTypes],
+      types: addressableTypes.filter(type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type)),
       generateID: () => createId(),
     }),
   ];

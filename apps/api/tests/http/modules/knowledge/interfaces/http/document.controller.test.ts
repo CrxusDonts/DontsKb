@@ -156,12 +156,27 @@ describe('DocumentController', () => {
     const created = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Table', content: imported.content, contentSchemaVersion: 3 }).expect(201);
     const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
     expect(loaded.body.content).toEqual(imported.content);
-    expect(loaded.body.contentSchemaVersion).toBe(4);
+    expect(loaded.body.contentSchemaVersion).toBe(5);
     const updated = fromMarkdown('| Name | Value |\n| --- | --- |\n| R2 | S3 |');
     await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ baseRevision: loaded.body.revision, content: updated.content, contentSchemaVersion: 3 }).expect(200);
     const reloaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
     expect(reloaded.body.content).toEqual(updated.content);
     await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ baseRevision: loaded.body.revision, content: imported.content, contentSchemaVersion: 3 }).expect(409);
+  });
+
+  it('round-trips version-five folded and aligned content and rejects an older label', async () => {
+    const content = { type: 'doc', content: [{ type: 'details', attrs: { blockId: 'fold' }, content: [
+      { type: 'detailsSummary', attrs: { blockId: 'summary' }, content: [{ type: 'text', text: '说明' }] },
+      { type: 'detailsContent', attrs: { blockId: 'body' }, content: [{ type: 'paragraph', attrs: { blockId: 'aligned', textAlign: 'center' }, content: [{ type: 'text', text: '正文' }] }] },
+    ] }] };
+    const created = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Folded', content, contentSchemaVersion: 5 }).expect(201);
+    const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
+    expect(loaded.body.content).toEqual(content);
+    expect(loaded.body.contentSchemaVersion).toBe(5);
+    await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ baseRevision: loaded.body.revision, content, contentSchemaVersion: 4 }).expect(400);
+    const unchanged = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
+    expect(unchanged.body.revision).toBe(loaded.body.revision);
+    expect(unchanged.body.content).toEqual(content);
   });
 
   it('creates a document snapshot at revision 1', async () => {

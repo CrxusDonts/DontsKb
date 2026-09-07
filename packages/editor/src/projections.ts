@@ -12,7 +12,7 @@ export interface SearchBlock {
   text: string;
 }
 
-const TEXTBLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock']);
+const TEXTBLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary']);
 const ASSET_TEXT_TYPES = new Set(['assetImage', 'attachment']);
 
 function plainText(node: EditorBlock): string {
