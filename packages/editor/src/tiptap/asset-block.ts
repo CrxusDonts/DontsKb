@@ -10,10 +10,15 @@ export const assetBlockAttributesSchema = z.object({
   alt: z.string().nullable().optional(),
 }).strict();
 
-export type AssetBlockAttributes = z.infer<typeof assetBlockAttributesSchema>;
+export const imageAssetBlockAttributesSchema = assetBlockAttributesSchema.extend({
+  widthPercent: z.number().int().min(20).max(100).optional(),
+  alignment: z.enum(['left', 'center', 'right']).optional(),
+});
+
+export type AssetBlockAttributes = z.infer<typeof imageAssetBlockAttributesSchema>;
 
 export function parseAssetBlockAttributes(value: unknown): AssetBlockAttributes {
-  return assetBlockAttributesSchema.parse(value);
+  return imageAssetBlockAttributesSchema.parse(value);
 }
 
 const assetAttributes = {

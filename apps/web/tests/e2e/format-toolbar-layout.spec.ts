@@ -12,6 +12,8 @@ for (const width of [1600, 375]) {
     const toolbar = page.getByRole('group', { name: '编辑工具栏' });
     await editor.locator('p').first().click();
     await editor.locator('p').first().evaluate(el => { const range = document.createRange(); range.selectNodeContents(el); const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range); });
+    // Wait until ProseMirror has observed the browser's selectionchange.
+    await expect(page.getByLabel('文字格式', { exact: true })).toBeVisible();
     await toolbar.getByRole('button', { name: '下划线', exact: true }).click();
     await expect(editor.locator('u')).toHaveText('First paragraph');
     await toolbar.locator('summary').filter({ hasText: '颜色' }).click();
@@ -68,4 +70,25 @@ test('outline navigation accounts for the sticky editing header', async ({ page 
     const target = await heading.boundingBox(); const header = await page.locator('.workspace-topbar').boundingBox();
     return target !== null && header !== null && target.y >= header.y + header.height && target.y + target.height <= 900;
   }).toBe(true);
+});
+
+test('insert menu creates columns and Draw.io blocks without losing existing text', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html');
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  await editor.locator('p').first().click();
+  await toolbar.locator('summary').filter({ hasText: '插入' }).click();
+  await toolbar.getByRole('button', { name: '双列排版', exact: true }).click();
+  await expect(editor.locator('.editor-column')).toHaveCount(2);
+  await expect(editor.locator('.editor-column').first()).toContainText('First paragraph');
+  await editor.locator('.editor-column').nth(1).locator('p').click();
+  await page.keyboard.type('Second column');
+  await expect(editor.locator('.editor-column').nth(1)).toContainText('Second column');
+  await editor.getByRole('button', { name: '取消分栏' }).click();
+  await expect(editor.locator('.columns-node')).toHaveCount(0);
+  await expect(editor).toContainText('Second column');
+  await editor.locator('p').last().click();
+  await toolbar.locator('summary').filter({ hasText: '插入' }).click();
+  await toolbar.getByRole('button', { name: 'Draw.io 图表', exact: true }).click();
+  await expect(editor.getByRole('button', { name: '创建图表' })).toBeVisible();
 });

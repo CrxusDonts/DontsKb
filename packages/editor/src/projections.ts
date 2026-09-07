@@ -13,7 +13,7 @@ export interface SearchBlock {
 }
 
 const TEXTBLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary']);
-const ASSET_TEXT_TYPES = new Set(['assetImage', 'attachment']);
+const ASSET_TEXT_TYPES = new Set(['assetImage', 'attachment', 'diagram']);
 
 function plainText(node: EditorBlock): string {
   if (node.type === 'text') {
@@ -29,6 +29,7 @@ function plainText(node: EditorBlock): string {
     const alt = node.attrs?.alt;
     return typeof alt === 'string' && alt.length > 0 ? alt : String(node.attrs?.filename ?? '');
   }
+  if (node.type === 'diagram') return String(node.attrs?.title ?? '图表');
   if (node.type === 'attachment') {
     return String(node.attrs?.filename ?? '');
   }

@@ -330,3 +330,33 @@ it('preserves folded HTML and alignment with fresh identities and undo', () => {
   expect(JSON.stringify(content)).not.toContain('source-');
   editor.commands.undo(); expect(editor.getText()).toBe('label');
 });
+
+it('pastes v6 diagram references and still accepts a v5 paragraph payload', () => {
+  setup();
+  const payload = (contentSchemaVersion: number, content: unknown[]) => JSON.stringify({ format: 'dontskb-prosemirror-slice', transportVersion: 1, origin: window.location.origin, workspaceId, contentSchemaVersion, slice: { content, openStart: 0, openEnd: 0 } });
+  const diagram = { type: 'diagram', attrs: { blockId: 'copied-diagram', title: '架构图', sourceAssetId: '00000000-0000-4000-8000-000000000002', previewAssetId: '00000000-0000-4000-8000-000000000003' } };
+  paste('架构图', '', [], payload(6, [diagram]));
+  const inserted = editor.getJSON().content?.find(node => node.type === 'diagram');
+  expect(inserted?.attrs?.sourceAssetId).toBe(diagram.attrs.sourceAssetId);
+  expect(inserted?.attrs?.previewAssetId).toBe(diagram.attrs.previewAssetId);
+  expect(inserted?.attrs?.blockId).not.toBe('copied-diagram');
+  editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+  paste('旧文本', '', [], payload(5, [{ type: 'paragraph', attrs: { blockId: 'old-p', textAlign: null }, content: [{ type: 'text', text: '旧文本' }] }]));
+  expect(editor.getText()).toContain('旧文本');
+  expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
+});
+
+
+it('preserves clipboard text when pasting columns inside a column would be rejected', () => {
+  setup();
+  editor.commands.setTextSelection(2);
+  editor.commands.setColumns(2);
+  const payload = JSON.stringify({ format: 'dontskb-prosemirror-slice', transportVersion: 1, origin: window.location.origin, workspaceId, contentSchemaVersion: 6, slice: { content: [{ type: 'columns', attrs: { blockId: 'copied-columns', ratios: [50, 50] }, content: [
+    { type: 'column', attrs: { blockId: 'copied-left' }, content: [{ type: 'paragraph', attrs: { blockId: 'copied-a', textAlign: null }, content: [{ type: 'text', text: '第一段' }] }] },
+    { type: 'column', attrs: { blockId: 'copied-right' }, content: [{ type: 'paragraph', attrs: { blockId: 'copied-b', textAlign: null }, content: [{ type: 'text', text: '第二段' }] }] },
+  ] }], openStart: 0, openEnd: 0 } });
+  paste('第一段\n第二段', '', [], payload);
+  expect(editor.getText()).toContain('第一段\n第二段');
+  expect(editor.getText()).toContain('label');
+  expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
+});

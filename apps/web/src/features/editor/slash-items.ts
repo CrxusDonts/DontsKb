@@ -9,6 +9,9 @@ export type SlashItemId =
   | 'quote'
   | 'callout'
   | 'code-block'
+  | 'diagram'
+  | 'columns-2'
+  | 'columns-3'
   | 'details'
   | 'table'
   | 'divider'
@@ -43,9 +46,12 @@ export const slashItems: readonly SlashItem[] = [
   { id: 'quote', label: '引用', description: '引用一段文字', keywords: ['quote', 'blockquote', '引用', '引语'], category: 'advanced' },
   { id: 'callout', label: '提示块', description: '突出提示或注意事项', keywords: ['callout', 'note', 'tip', 'warning', '提示', '提示块', '备注', '警告'], category: 'advanced' },
   { id: 'code-block', label: '代码块', description: '使用等宽字体编写代码', keywords: ['code', 'code block', 'pre', '代码', '代码块'], category: 'advanced' },
+  { id: 'columns-2', label: '双列排版', description: '将内容排列为两列', keywords: ['columns', '双列', '分栏'], category: 'advanced' },
+  { id: 'columns-3', label: '三列排版', description: '将内容排列为三列', keywords: ['columns', '三列', '分栏'], category: 'advanced' },
   { id: 'details', label: '折叠块', description: '用摘要收起长内容', keywords: ['details', 'toggle', '折叠', '展开'], category: 'advanced' },
   { id: 'table', label: '表格', description: '插入三列表格，支持调整行列', keywords: ['table', '表格', '行列'], category: 'advanced' },
   { id: 'divider', label: '分隔线', description: '分隔不同内容', keywords: ['divider', 'horizontal rule', 'hr', '分隔线'], category: 'advanced' },
+  { id: 'diagram', label: 'Draw.io 图表', description: '绘制流程图与架构图', keywords: ['drawio', 'diagram', '图表', '流程图'], category: 'media' },
   { id: 'image', label: '图片', description: '上传并插入图片', keywords: ['image', 'picture', 'photo', '图片', '图像', '照片'], category: 'media' },
   { id: 'attachment', label: '附件', description: '上传并插入文件', keywords: ['attachment', 'file', '附件', '文件'], category: 'media' },
 ];

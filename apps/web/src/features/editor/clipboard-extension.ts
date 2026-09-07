@@ -1,5 +1,7 @@
 import {
   BLOCK_ID_NODE_TYPES,
+  parseDiagramAttributes,
+  validateColumns,
   validateColorMark,
   isEditorColor,
   validateTableAttributes,
@@ -112,6 +114,8 @@ function validateClipboardNode(value: unknown, schema: Schema, blockIds: Set<str
   }
   if (value.type === 'assetImage' || value.type === 'attachment') {
     parseAssetBlockAttributes(value.attrs);
+  } else if (value.type === 'diagram') {
+    parseDiagramAttributes(value.attrs);
   } else if (value.type === 'internalLink') {
     parseInternalLinkAttributes(value.attrs);
   } else if (value.type === 'callout') {
@@ -158,6 +162,7 @@ function validatedSlice(value: unknown, schema: Schema): Slice {
   if (openStart < 0 || openEnd < 0) throw new Error('Invalid clipboard Slice bounds.');
   const blockIds = new Set<string>();
   const blocks = value.content.map(node => validateClipboardNode(node, schema, blockIds));
+  if (blocks.some(block => block.type === 'columns' && !validateColumns(block))) throw new Error('Invalid clipboard columns.');
   const fragment = Fragment.fromArray(blocks.map(node => schema.nodeFromJSON(node)));
   const maximum = Slice.maxOpen(fragment);
   if (openStart > maximum.openStart || openEnd > maximum.openEnd) {
@@ -200,9 +205,18 @@ function readInternalSlice(data: DataTransfer, schema: Schema, workspaceId: stri
         || payload.transportVersion !== internalClipboardTransportVersion
         || payload.origin !== window.location.origin
         || payload.workspaceId !== workspaceId
-        || payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION
+        || (payload.contentSchemaVersion !== 5 && payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
       ) {
         continue;
+      }
+      if (payload.contentSchemaVersion === 5) {
+        const hasFutureNodes = (value: unknown): boolean => {
+          if (!isRecord(value)) return false;
+          return ['columns', 'column', 'diagram'].includes(String(value.type))
+            || (value.type === 'assetImage' && isRecord(value.attrs) && ('widthPercent' in value.attrs || 'alignment' in value.attrs))
+            || (Array.isArray(value.content) && value.content.some(hasFutureNodes));
+        };
+        if (hasFutureNodes(payload.slice)) continue;
       }
       const slice = validatedSlice(payload.slice, schema);
       const freshContent = slice.content.toJSON().map((node: EditorBlock) => duplicateBlockWithFreshIds(node));
@@ -237,6 +251,7 @@ function nodePlainText(node: ProseMirrorNode): string {
     const asset = parseAssetBlockAttributes(node.attrs);
     return asset.alt?.trim() || asset.filename;
   }
+  if (node.type.name === 'diagram') return parseDiagramAttributes(node.attrs).title;
   if (node.type.name === 'attachment') return parseAssetBlockAttributes(node.attrs).filename;
   const children: string[] = [];
   node.forEach(child => children.push(nodePlainText(child)));
@@ -382,7 +397,14 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
             const internalSlice = readInternalSlice(data, view.state.schema, workspaceId);
             if (internalSlice !== null) {
               try {
-                view.dispatch(transaction.replaceSelection(internalSlice).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
+                const pasted = transaction.replaceSelection(internalSlice);
+                if (!validateColumns(pasted.doc.toJSON())) {
+                  // A transaction filter rejects nested columns without throwing.
+                  // Preserve readable clipboard content instead of consuming a silent no-op.
+                  view.dispatch(view.state.tr.insertText(plain).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
+                  return true;
+                }
+                view.dispatch(pasted.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
                 return true;
               } catch {
                 // A structurally valid Slice may still be invalid at this selection; use the safe fallback.

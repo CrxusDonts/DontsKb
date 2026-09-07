@@ -1,6 +1,9 @@
 import { DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import TextAlign from '@tiptap/extension-text-align';
 import FindAndReplace from '@tiptap/extension-find-and-replace';
+import { Diagram } from './diagram';
+import { Columns, Column } from './columns';
+import { ImagePresentation } from './image-presentation';
 import { EditorDetails } from './details';
 import { TextColor } from './text-color';
 import CharacterCount from '@tiptap/extension-character-count';
@@ -28,11 +31,13 @@ interface EditorExtensionOptions {
   contentSchemaVersion?: ContentSchemaVersion;
   codeBlock?: AnyExtension;
   callout?: AnyExtension;
+  diagram?: AnyExtension;
+  columns?: AnyExtension;
 }
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
   const createId = options.createId ?? createBlockId;
-  const contentSchemaVersion = options.contentSchemaVersion ?? 5;
+  const contentSchemaVersion = options.contentSchemaVersion ?? 6;
   const versionedExtensions = contentSchemaVersion >= 2
     ? [options.callout ?? Callout, Highlight.configure({ multicolor: contentSchemaVersion >= 4 })]
     : [];
@@ -66,6 +71,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
       TextAlign.configure({ types: ['paragraph', 'heading', 'detailsSummary'], alignments: ['left', 'center', 'right'] }),
       EditorDetails, DetailsSummary.extend({ content: 'inline*' }), DetailsContent,
     ] : []),
+    ...(contentSchemaVersion >= 6 ? [options.diagram ?? Diagram, options.columns ?? Columns, Column, ImagePresentation] : []),
     BlockCommands,
     BlockHistoryBoundary,
     BlockRangeSelection,
@@ -78,7 +84,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     ...(contentSchemaVersion >= 3 ? [EditorTableKit] : []),
     UniqueID.configure({
       attributeName: 'blockId',
-      types: addressableTypes.filter(type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type)),
+      types: addressableTypes.filter(type => contentSchemaVersion >= 6 || !['diagram', 'columns', 'column'].includes(type)).filter(type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type)),
       generateID: () => createId(),
     }),
   ];

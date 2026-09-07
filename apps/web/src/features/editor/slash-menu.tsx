@@ -1,4 +1,4 @@
-import { CaretRight,
+import { CaretRight, Columns, FlowArrow,
   Table,
   File,
   Image,
@@ -26,6 +26,9 @@ interface SlashMenuProps {
 }
 
 const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: number }>> = {
+  diagram: FlowArrow,
+  'columns-2': Columns,
+  'columns-3': Columns,
   details: CaretRight,
   table: Table,
   paragraph: TextT,

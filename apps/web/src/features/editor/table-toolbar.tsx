@@ -1,3 +1,4 @@
+import { CellSelection } from '@tiptap/pm/tables';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -48,7 +49,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     }}>{text}</button>;
   return <BubbleMenu editor={editor} pluginKey="tableControls" className="table-toolbar" updateDelay={0}
     aria-label="表格操作" role="group"
-    shouldShow={({ editor: current, view, element }) => current.isEditable && current.isActive('table') && !isComposing()
+    shouldShow={({ editor: current, view, element }) => current.isEditable && current.isActive('table') && (current.state.selection.empty || current.state.selection instanceof CellSelection) && !isComposing()
       && (view.hasFocus() || element.contains(document.activeElement))}
     options={{ placement: 'bottom', offset: 12 }}>
     {actions.slice(0, 2).map(button)}

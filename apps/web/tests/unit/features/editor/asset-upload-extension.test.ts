@@ -72,6 +72,7 @@ describe('asset upload editor integration', () => {
     await waitFor(() => expect(editor.getJSON().content?.[0]?.type).toBe('assetImage'));
     expect(editor.getJSON().content?.[0]?.attrs).toEqual({
       blockId: expect.any(String),
+      widthPercent: 100, alignment: 'left',
       assetId: metadata.id,
       filename: metadata.filename,
       mimeType: metadata.mimeType,

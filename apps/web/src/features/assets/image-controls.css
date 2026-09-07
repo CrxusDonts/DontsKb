@@ -1,0 +1,21 @@
+.image-presentation { width: 100%; min-width: 0; }
+.image-presentation-frame { position: relative; max-width: 100%; min-width: 0; }
+.image-presentation[data-alignment="center"] .image-presentation-frame { margin-inline: auto; }
+.image-presentation[data-alignment="right"] .image-presentation-frame { margin-left: auto; }
+.image-presentation-frame .image-preview-trigger { width: 100%; }
+.image-presentation-frame .image-preview-trigger img { width: 100%; height: auto; }
+.image-resize-handle { position: absolute; right: -8px; top: calc(50% - 22px); width: 20px; height: 44px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
+.image-resize-handle::after { content: ''; display: block; width: 5px; height: 28px; margin: auto; border-radius: 4px; background: var(--text-secondary); border: 1px solid white; }
+.image-presentation[data-alignment="right"] .image-resize-handle { right: auto; left: -8px; }
+.image-presentation-controls { font-size: 12px; color: var(--text-secondary); }
+.image-presentation-controls summary { cursor: pointer; padding-block: 6px; }
+.image-presentation-controls [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.image-presentation-controls input { width: 64px; }
+.image-presentation-controls button, .image-presentation-controls select, .image-presentation-controls input { min-height: 32px; }
+.image-presentation-controls button[aria-pressed="true"] { font-weight: 700; }
+@media (pointer: coarse) { .image-resize-handle { width: 44px; right: -10px; } .image-presentation-controls summary, .image-presentation-controls button, .image-presentation-controls select, .image-presentation-controls input { min-height: 44px; } }
+
+.image-presentation-controls :is(button, input, select) { border: 1px solid var(--border-subtle); border-radius: 5px; color: var(--text-primary); background: var(--surface-raised); font: inherit; padding: 4px 8px; }
+.image-presentation-controls :is(button, summary) { cursor: pointer; }
+.image-presentation-controls button[aria-pressed="true"] { background: var(--surface-selected); }
+.image-presentation-controls :is(button, input, select, summary):focus-visible, .image-resize-handle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

@@ -16,6 +16,12 @@ export function extractAssetReferences(document: EditorDocument): readonly Asset
         references.push({ assetId, blockId });
       }
     }
+    if (node.type === 'diagram' && typeof node.attrs?.blockId === 'string') {
+      for (const key of ['sourceAssetId', 'previewAssetId']) {
+        const assetId = node.attrs[key];
+        if (typeof assetId === 'string') references.push({ assetId, blockId: node.attrs.blockId });
+      }
+    }
     for (const child of node.content ?? []) visit(child);
   }
 

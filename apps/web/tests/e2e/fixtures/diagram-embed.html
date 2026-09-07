@@ -1,0 +1,14 @@
+<!doctype html><html><body><button id="edit">修改画布</button><button id="save">保存并退出</button><button id="exit">退出修改</button><output id="loaded"></output><script>
+const xml = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+const send = message => parent.postMessage(JSON.stringify(message), location.origin);
+addEventListener('message', event => {
+  if (event.source !== parent || event.origin !== location.origin) return;
+  const message = JSON.parse(event.data);
+  if (message.action === 'load') document.querySelector('#loaded').textContent = message.xml;
+  if (message.action === 'export') send({event:'export', data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='});
+});
+document.querySelector('#edit').onclick = () => send({event:'autosave', xml});
+document.querySelector('#save').onclick = () => send({event:'save', xml});
+document.querySelector('#exit').onclick = () => send({event:'exit', modified:true});
+send({event:'init'});
+</script></body></html>

@@ -59,3 +59,6 @@ export { validateTableAttributes, validateTableGeometry } from './tiptap/table';
 export { supportsBlockConversion, type BlockConversion } from './tiptap/block-conversion';
 
 export { EDITOR_COLORS, isEditorColor, validateColorMark } from './tiptap/text-color';
+
+export { Diagram, diagramAttributesSchema, parseDiagramAttributes } from './tiptap/diagram';
+export { Columns, Column, COLUMN_RATIO_PRESETS, validColumnRatios, validateColumns } from './tiptap/columns';

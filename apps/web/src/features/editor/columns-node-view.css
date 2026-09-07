@@ -1,0 +1,17 @@
+.columns-node { position: relative; min-width: 0; margin-block: 1rem; }
+.columns-controls { display: flex; gap: .5rem; justify-content: flex-end; margin-bottom: .25rem; }
+.columns-controls button, .columns-controls select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--border-subtle); border-radius: .4rem; min-height: 32px; }
+.columns-layout { position: relative; min-width: 0; }
+.columns-content { min-width: 0; }
+/* React NodeViewContent wraps the actual ProseMirror content DOM. */
+.columns-content > [data-node-view-content-react] { display: grid; grid-template-columns: inherit; gap: 0; min-width: 0; }
+.columns-content > [data-node-view-content-react] > .editor-column { min-width: 0; padding-inline: .75rem; overflow-wrap: anywhere; }
+.columns-content > [data-node-view-content-react] > .editor-column > :first-child { margin-top: 0; }
+.column-divider { position: absolute; top: 0; bottom: 0; width: 12px; transform: translateX(-50%); cursor: col-resize; touch-action: none; border-radius: 3px; }
+.column-divider:hover, .column-divider:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); outline: 1px solid currentColor; }
+@media (max-width: 700px) {
+  .columns-content { grid-template-columns: minmax(0, 1fr) !important; }
+  .columns-content > [data-node-view-content-react] > .editor-column { padding-inline: 0; }
+  .column-divider { display: none; }
+  .columns-controls button, .columns-controls select { min-height: 44px; }
+}

@@ -1,3 +1,4 @@
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '../content-version';
 import { type EditorBlock, type EditorDocument, parseEditorDocument } from '../content-schema';
 import { normalizeSafeLink } from '../safe-link';
 import { repairMissingBlockIds } from '../tiptap/block-id';
@@ -119,12 +120,12 @@ function normalizeImportedContent(
   return { ...node, ...(marks ? { marks } : {}), ...(children ? { content: children } : {}) };
 }
 
-export function fromMarkdown(markdown: string, context?: MarkdownImportContext): { content: EditorDocument; contentSchemaVersion: 5; warnings: ConversionWarning[] } {
+export function fromMarkdown(markdown: string, context?: MarkdownImportContext): { content: EditorDocument; contentSchemaVersion: typeof CURRENT_CONTENT_SCHEMA_VERSION; warnings: ConversionWarning[] } {
   const warnings: ConversionWarning[] = [];
   const parsed = createMarkdownManager(warnings, context).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
   const normalized = normalizeImportedContent(parsed, warnings, 'document', context) as EditorDocument;
-  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 5, warnings };
+  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, warnings };
 }
 
 export function toMarkdown(content: EditorDocument, context: MarkdownContext): { markdown: string; warnings: ConversionWarning[] } {
@@ -148,7 +149,15 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
       warn(path, 'Internal link identity is represented by the supplied exchange URL.');
       return link(String(node.attrs?.label), context.documentHref(String(node.attrs?.targetDocumentId), node.attrs?.targetBlockId as string | null), path);
     }
+    if (node.type === 'diagram') {
+      warn(path, 'Diagram editing is represented by its preview image and source attachment link.');
+      const title = String(node.attrs?.title ?? '图表');
+      if (!node.attrs?.sourceAssetId || !node.attrs?.previewAssetId) return { type: 'paragraph', content: [{ type: 'text', text: title }] };
+      const preview = link(title, context.assetHref(String(node.attrs.previewAssetId)), path);
+      return { type: 'exportGroup', content: [preview.marks?.length ? { type: 'exportImage', attrs: { label: title, href: preview.marks[0]!.attrs!.href } } : { type: 'paragraph', content: [preview] }, { type: 'paragraph', content: [link(`${title} (.drawio)`, context.assetHref(String(node.attrs.sourceAssetId)), path)] }] };
+    }
     if (node.type === 'assetImage' || node.type === 'attachment') {
+      if (node.type === 'assetImage' && (node.attrs?.widthPercent !== undefined || node.attrs?.alignment !== undefined)) warn(path, 'Image width and alignment are omitted in Markdown; its label and image are preserved.');
       const label = String(node.type === 'assetImage' ? node.attrs?.alt || node.attrs?.filename : node.attrs?.filename);
       const mapped = link(label, context.assetHref(String(node.attrs?.assetId)), path);
       if (node.type === 'assetImage' && mapped.marks?.length) {
@@ -159,12 +168,17 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
     }
     const children = node.content?.reduce<EditorBlock[]>((result, child, index) => {
       const converted = visit(child, `${path}.content[${index}]`);
+      if (converted.type === 'exportGroup') { result.push(...converted.content ?? []); return result; }
       const previous = result.at(-1);
       if (previous?.type === 'exportCode' && converted.type === 'exportCode') {
         previous.attrs = { text: String(previous.attrs?.text) + String(converted.attrs?.text) };
       } else result.push(converted);
       return result;
     }, []);
+    if (node.type === 'columns' || node.type === 'column') {
+      if (node.type === 'columns') warn(path, 'Column layout is flattened in reading order; all content is preserved.');
+      return { type: 'exportGroup', content: children ?? [] };
+    }
     if (node.type === 'tableCell' || node.type === 'tableHeader') {
       if (Number(node.attrs?.colspan ?? 1) > 1 || Number(node.attrs?.rowspan ?? 1) > 1
         || (node.content?.length ?? 0) > 1 || node.content?.some(child => child.type !== 'paragraph' || child.content?.some(inline => inline.type === 'hardBreak'))) {

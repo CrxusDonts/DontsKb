@@ -1,3 +1,6 @@
+import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
+import { createColumnsNodeViewExtension } from './columns-node-view';
+import { PagePreview } from './page-preview';
 import {
   createEditorExtensions,
   parseEditorDocument,
@@ -5,7 +8,7 @@ import {
   type EditorDocument,
 } from '@dontskb/editor';
 import { Decoration, EditorContent, type Editor, Extension, useEditor } from '@tiptap/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
 import { createAssetApi, type AssetApi } from '../assets/asset-api';
@@ -228,6 +231,12 @@ function runSlashCommand(
       return chain.toggleTaskList().run();
     case 'quote':
       return chain.toggleBlockquote().run();
+    case 'diagram':
+      return chain.insertContent({ type: 'diagram' }).run();
+    case 'columns-2':
+      return chain.setColumns(2).run();
+    case 'columns-3':
+      return chain.setColumns(3).run();
     case 'details':
       return chain.setDetails().run();
     case 'table':
@@ -317,6 +326,8 @@ export function DocumentEditor({
   const [editorExtensions] = useState(() => [
     ...createEditorExtensions({
       callout: createCalloutNodeViewExtension(),
+      diagram: createDiagramNodeViewExtension(),
+      columns: createColumnsNodeViewExtension(),
       codeBlock: createCodeBlockNodeViewExtension(),
     }).filter((extension) => (
       extension.name !== 'assetImage' && extension.name !== 'attachment'
@@ -345,6 +356,7 @@ export function DocumentEditor({
   const lastNormalizationNotificationRef = useRef<EditorDocument | null>(null);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const attachmentPickerRef = useRef<HTMLInputElement | null>(null);
+  const pendingDiagrams = useRef(new Set<string>());
   const onPendingUploadsChangeRef = useRef(onPendingUploadsChange);
   onChangeRef.current = onChange;
   onCompositionChangeRef.current = onCompositionChange;
@@ -352,6 +364,11 @@ export function DocumentEditor({
   onBlockTargetMissingRef.current = onBlockTargetMissing;
   onPendingUploadsChangeRef.current = onPendingUploadsChange;
   internalLinkItemsRef.current = internalLinkItems;
+  const onDiagramPending = useCallback((blockId: string, pending: boolean) => {
+    if (pending) pendingDiagrams.current.add(blockId); else pendingDiagrams.current.delete(blockId);
+    onPendingUploadsChangeRef.current?.(pendingDiagrams.current.size > 0 || uploadController.hasUnfinishedUploads());
+  }, [uploadController]);
+  const diagramServices = useMemo(() => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onDiagramPending }), [assetApi, defaultAssetApi, onDiagramPending]);
 
   const requestAsset = (kind: AssetUploadKind) => {
     (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
@@ -685,12 +702,12 @@ export function DocumentEditor({
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!uploadController.hasUnfinishedUploads()) return;
+      if (!uploadController.hasUnfinishedUploads() && pendingDiagrams.current.size === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
     const syncPendingState = () => {
-      onPendingUploadsChangeRef.current?.(uploadController.hasUnfinishedUploads());
+      onPendingUploadsChangeRef.current?.(uploadController.hasUnfinishedUploads() || pendingDiagrams.current.size > 0);
     };
     const unsubscribe = uploadController.subscribe(syncPendingState);
     window.addEventListener('beforeunload', warnBeforeUnload);
@@ -904,7 +921,8 @@ export function DocumentEditor({
         </>
       ) : null}
       {editable ? <FormatToolbar editor={editor} isComposing={() => composingRef.current} requestAsset={requestAsset} /> : null}
-      <EditorContent editor={editor} />
+      <DiagramServicesProvider value={diagramServices}><EditorContent editor={editor} /></DiagramServicesProvider>
+      <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
       {editable ? <TableToolbar editor={editor} isComposing={() => composingRef.current} /> : null}
       {editable ? (
         <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />

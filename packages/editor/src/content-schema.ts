@@ -30,10 +30,11 @@ export function extractPlainText(document: EditorDocument): string {
       const alt = node.attrs?.alt;
       return typeof alt === 'string' && alt.length > 0 ? alt : String(node.attrs?.filename ?? '');
     }
+    if (node.type === 'diagram') return String(node.attrs?.title ?? '图表');
     if (node.type === 'attachment') {
       return String(node.attrs?.filename ?? '');
     }
-    return (node.content ?? []).map(textOf).join(node.type === 'tableRow' ? '\t' : ['table', 'tableCell', 'tableHeader', 'details', 'detailsContent'].includes(node.type) ? '\n' : '');
+    return (node.content ?? []).map(textOf).join(node.type === 'tableRow' ? '\t' : ['table', 'tableCell', 'tableHeader', 'details', 'detailsContent', 'columns', 'column'].includes(node.type) ? '\n' : '');
   };
 
   return (document.content ?? []).map(textOf).join('\n');

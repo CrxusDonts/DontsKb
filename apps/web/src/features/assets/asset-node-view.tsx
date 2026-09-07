@@ -9,6 +9,8 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
+import { closeHistory } from '@tiptap/pm/history';
+import { ImagePresentationFrame } from './image-controls';
 import { ZoomableImage } from '../media/image-viewer';
 import { useAssetContent, useProtectedImage } from './asset-content';
 
@@ -30,6 +32,13 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
       data-asset-id={asset.assetId}
       contentEditable={false}
     >
+      <ImagePresentationFrame width={asset.widthPercent ?? 100} alignment={asset.alignment ?? 'left'}
+        editable={editor.isEditable && editor.extensionManager.extensions.some(extension => extension.name === 'imagePresentation')}
+        onChange={attrs => {
+          editor.view.dispatch(closeHistory(editor.state.tr));
+          updateAttributes(attrs);
+          editor.view.dispatch(closeHistory(editor.state.tr));
+        }}>
       {image.url === undefined ? image.error === undefined ? <p role="status">正在加载图片…</p> : (
         <p role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
       ) : <ZoomableImage
@@ -40,6 +49,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
         onError={() => image.onError(image.version)}
         alt={alt.length > 0 ? alt : asset.filename}
       />}
+      </ImagePresentationFrame>
       {editor.isEditable ? (
         <label className="asset-image-caption">
           <span className="sr-only">图片说明</span>

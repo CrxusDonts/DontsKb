@@ -25,7 +25,7 @@ function Menu({ label, children }: { label: string; children: ReactNode }) {
     document.addEventListener('pointerdown', outside);
     return () => { active = false; cleanup(); document.removeEventListener('pointerdown', outside); };
   }, [open]);
-  return <details ref={ref} className="format-menu" onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => {
+  return <details ref={ref} className="format-menu" onToggle={event => { setOpen(event.currentTarget.open); if (event.currentTarget.open) { for (const other of event.currentTarget.closest('.format-toolbar')?.querySelectorAll<HTMLDetailsElement>('.format-menu[open]') ?? []) { if (other !== event.currentTarget) other.open = false; } } }} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); ref.current!.open = false; ref.current?.querySelector('summary')?.focus(); }
   }}><summary>{label}<span aria-hidden> ▾</span></summary><div ref={panel} className="format-menu-panel" onClick={event => {
     if ((event.target as Element).closest('button') && !(event.target as Element).closest('button:disabled')) ref.current!.open = false;
@@ -96,6 +96,9 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
         {button('减少缩进', () => editor.chain().focus().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run(), undefined, undefined, !editor.can().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem'))}
       </Menu>
       <Menu label="插入">
+        {button('Draw.io 图表', () => editor.chain().focus().insertContent({ type: 'diagram' }).run())}
+        {button('双列排版', () => editor.chain().focus().setColumns(2).run(), undefined, undefined, !editor.can().setColumns(2))}
+        {button('三列排版', () => editor.chain().focus().setColumns(3).run(), undefined, undefined, !editor.can().setColumns(3))}
         {button('插入折叠块', () => editor.chain().focus().setDetails().run(), undefined, undefined, !editor.can().setDetails())}
         {button('插入表格', () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), undefined, undefined, !editor.can().insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}
         {button('插入图片', () => { editor.commands.focus(); requestAsset('image'); })}

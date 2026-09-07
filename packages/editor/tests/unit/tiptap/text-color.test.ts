@@ -18,7 +18,7 @@ it('persists a bounded palette with underline and exposes Markdown loss', () => 
 });
 it('upgrades old highlights without rewriting them and rejects arbitrary CSS', () => {
   const old = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'old' }, content: [{ type: 'text', text: '旧内容', marks: [{ type: 'highlight' }] }] }] };
-  expect(migrateEditorDocument(old, 3)).toEqual({ content: old, contentSchemaVersion: 5 });
+  expect(migrateEditorDocument(old, 3)).toEqual({ content: old, contentSchemaVersion: 6 });
   const invalid = structuredClone(old);
   invalid.content[0]!.content[0]!.marks = [{ type: 'textColor', attrs: { color: 'red; background:url(https://example.com)' } } as never];
   expect(() => parseEditorDocument(invalid)).toThrow(/color/);

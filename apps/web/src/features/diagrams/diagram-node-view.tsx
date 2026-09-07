@@ -1,0 +1,106 @@
+import { Diagram } from '@dontskb/editor';
+import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { closeHistory } from '@tiptap/pm/history';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useApiClient } from '../../app/providers';
+import { createAssetApi, type AssetApi } from '../assets/asset-api';
+import { useAssetContent, useProtectedImage } from '../assets/asset-content';
+import { DIAGRAM_EMBED_URL, diagramMessage, diagramPng, validateDiagramXml } from './diagram-protocol';
+import './diagram.css';
+
+export const DiagramServicesContext = createContext<{ assetApi?: AssetApi; onPending: (blockId: string, pending: boolean) => void; embedUrl?: string }>({ onPending: () => {} });
+export const DiagramServicesProvider = DiagramServicesContext.Provider;
+const EMPTY = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+function Preview({ assetId, title }: { assetId: string; title: string }) {
+  const image = useProtectedImage(assetId);
+  return image.url ? <img src={image.url} alt={title} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={() => image.onError(image.version)} /> : <p role="status">{image.error ?? '正在加载图表…'}{image.error && <button type="button" onClick={image.retry}>重试</button>}</p>;
+}
+function DiagramNodeView({ node, editor, updateAttributes }: NodeViewProps) {
+  const [open, setOpen] = useState(false);
+  const attrs = node.attrs as { blockId: string; title: string; sourceAssetId: string | null; previewAssetId: string | null };
+  return <NodeViewWrapper className="diagram-block" data-blockid={attrs.blockId} contentEditable={false}>
+    {attrs.previewAssetId ? <Preview assetId={attrs.previewAssetId} title={attrs.title} /> : <p>尚未创建图表</p>}
+    {editor.isEditable && <button type="button" onClick={() => setOpen(true)}>{attrs.sourceAssetId ? '编辑图表' : '创建图表'}</button>}
+    {open && <DiagramDialog blockId={attrs.blockId} sourceAssetId={attrs.sourceAssetId} onClose={() => setOpen(false)} onSave={values => {
+      editor.view.dispatch(closeHistory(editor.state.tr)); updateAttributes(values); editor.view.dispatch(closeHistory(editor.state.tr)); setOpen(false);
+    }} />}
+  </NodeViewWrapper>;
+}
+export function createDiagramNodeViewExtension() {
+  return Diagram.extend({ addNodeView() { return ReactNodeViewRenderer(DiagramNodeView); } });
+}
+export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blockId: string; sourceAssetId: string | null; onClose: () => void; onSave: (attrs: { sourceAssetId: string; previewAssetId: string }) => void }) {
+  const services = useContext(DiagramServicesContext);
+  const apiClient = useApiClient();
+  const api = useMemo(() => services.assetApi ?? createAssetApi(apiClient), [services.assetApi, apiClient]);
+  const assets = useAssetContent();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const phase = useRef('loading');
+  const xml = useRef(EMPTY);
+  const payload = useRef<{ xml: string; png: File } | null>(null);
+  const active = useRef<AbortController | null>(null);
+  const dirty = useRef(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const callbacks = useRef({ onSave, onClose, onPending: services.onPending });
+  callbacks.current = { onSave, onClose, onPending: services.onPending };
+  const url = services.embedUrl ?? DIAGRAM_EMBED_URL;
+  const origin = new URL(url).origin;
+  const close = () => { if ((dirty.current || phase.current === 'ready') && !window.confirm('图表有未保存的修改，确定放弃吗？')) return; active.current?.abort(); onClose(); };
+  useEffect(() => {
+    const previous = document.activeElement;
+    dialog.current?.showModal();
+    callbacks.current.onPending(blockId, true);
+    return () => { active.current?.abort(); callbacks.current.onPending(blockId, false); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, [blockId]);
+  useEffect(() => assets.subscribe(event => { if (event === 'signed-out') { active.current?.abort(); payload.current = null; xml.current = EMPTY; dirty.current = false; callbacks.current.onClose(); } }), [assets]);
+  useEffect(() => {
+    const controller = new AbortController(); active.current = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    const send = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), origin);
+    const timeout = () => { clearTimeout(timer); timer = setTimeout(() => { phase.current = 'error'; setBusy(false); setError('图表编辑器响应超时，请重试。'); }, 30000); };
+    const upload = async () => {
+      if (!payload.current) return;
+      phase.current = 'uploading'; setBusy(true); setError(''); clearTimeout(timer);
+      try {
+        const source = await api.upload(new File([payload.current.xml], 'diagram.drawio', { type: 'text/plain' }), controller.signal);
+        const preview = await api.upload(payload.current.png, controller.signal);
+        controller.signal.throwIfAborted();
+        dirty.current = false; callbacks.current.onPending(blockId, false); callbacks.current.onSave({ sourceAssetId: source.id, previewAssetId: preview.id });
+      } catch { if (!controller.signal.aborted) { phase.current = 'error'; setBusy(false); setError('图表保存失败，原图保持不变。可重试保存。'); } }
+    };
+    const listener = (event: MessageEvent) => {
+      const message = diagramMessage(event, frame.current?.contentWindow, origin);
+      if (!message) return;
+      try {
+        if (message.event === 'exit' && phase.current === 'ready') { if (!(dirty.current || message.modified === true) || window.confirm('图表有未保存的修改，确定放弃吗？')) callbacks.current.onClose(); }
+        else if (message.event === 'init' && phase.current === 'waiting') { phase.current = 'ready'; clearTimeout(timer); send({ action: 'load', xml: xml.current, autosave: 1 }); }
+        else if (message.event === 'autosave' && phase.current === 'ready') { xml.current = validateDiagramXml(message.xml); dirty.current = true; callbacks.current.onPending(blockId, true); }
+        else if (message.event === 'save' && phase.current === 'ready') { xml.current = validateDiagramXml(message.xml); dirty.current = true; callbacks.current.onPending(blockId, true); phase.current = 'exporting'; setBusy(true); send({ action: 'export', format: 'png', xml: xml.current }); timeout(); }
+        else if (message.event === 'export' && phase.current === 'exporting') { payload.current = { xml: xml.current, png: diagramPng(message.data) }; void upload(); }
+      } catch (problem) { phase.current = 'error'; clearTimeout(timer); setBusy(false); setError(problem instanceof Error ? problem.message : '图表数据无效。'); }
+    };
+    window.addEventListener('message', listener);
+    const load = async () => {
+      setError(''); phase.current = 'loading';
+      if (payload.current) { await upload(); return; }
+      try {
+        if (sourceAssetId && !dirty.current) {
+          const resource = await assets.load(sourceAssetId, controller.signal);
+          try { const response = await fetch(resource.url, { signal: controller.signal, credentials: 'omit' }); xml.current = validateDiagramXml(await response.text()); } finally { resource.release(); }
+        }
+        controller.signal.throwIfAborted(); phase.current = 'waiting'; if (frame.current) frame.current.src = url; timeout();
+      } catch { if (!controller.signal.aborted) { phase.current = 'error'; setError('无法加载图表源文件，请重试。'); } }
+    };
+    void load();
+    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener('message', listener); };
+  }, [attempt, api, assets, blockId, sourceAssetId, origin, url]);
+  return createPortal(<dialog ref={dialog} className="diagram-dialog" aria-label="图表编辑器" onCancel={event => { event.preventDefault(); close(); }}>
+    <header><strong>图表编辑器</strong><span>{busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}</span><button type="button" onClick={close}>关闭</button></header>
+    {error && <p role="alert">{error}<button type="button" onClick={() => setAttempt(value => value + 1)}>重试</button></p>}
+    <iframe ref={frame} title="Draw.io 图表画布" sandbox="allow-scripts allow-same-origin allow-downloads" referrerPolicy="no-referrer" />
+  </dialog>, document.body);
+}

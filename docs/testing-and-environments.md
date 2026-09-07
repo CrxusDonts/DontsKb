@@ -178,3 +178,12 @@ JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访�
 导入测试覆盖多 Markdown、导出 ZIP、普通目录 ZIP、路径与体积限制、资源缺失及内容签名失败。预览前后比较数据库，确认无写入；提交后检查全新页面/块/附件 ID、包内链接映射、精确附件字节、初始历史与标签。数据库失败不得留下半批页面。
 
 浏览器使用独立账号与数据库验证先保存再删除、恢复及导入预览/确认。失败诊断沿用凭据安全 HTTP client，关闭 trace/HAR；本机 MinIO 的实际导入与导出字节验证不等于生产 R2 全流程验收。
+
+### 富媒体与分栏交互
+
+`rich-media-fixture.spec.ts` 使用生产图片/分栏 NodeView 和页面预览组件，验证桌面并排、375px 堆叠、鼠标调宽、一次撤销、键盘及触屏预览。`diagrams-fixture.spec.ts` 使用真实 iframe/postMessage 和内存附件 API 验证图表保存失败、重试与取消；`/tests/e2e/fixtures/diagrams.html?official` 可人工验证官方在线画布加载与导出。它们不会写入日常数据库，不能替代真实 S3 上传或数据库保存验收。
+
+```bash
+E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
+  corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/rich-media-fixture.spec.ts tests/e2e/diagrams-fixture.spec.ts
+```

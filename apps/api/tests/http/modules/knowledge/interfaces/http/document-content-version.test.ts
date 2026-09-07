@@ -18,16 +18,16 @@ const version2Callout = {
 };
 
 describe('document content version boundary', () => {
-  it('validates declared version 1 content before migrating the write to version 5', () => {
+  it('validates declared version 1 content before migrating the write to version 6', () => {
     const content = createEmptyDocument('legacy-input');
 
     expect(createDocumentInputSchema.parse({ title: 'Legacy import', content, contentSchemaVersion: 1 }))
-      .toEqual({ title: 'Legacy import', content, contentSchemaVersion: 5 });
+      .toEqual({ title: 'Legacy import', content, contentSchemaVersion: 6 });
   });
 
-  it('treats an absent incoming version as current version 5', () => {
+  it('treats an absent incoming version as current version 6', () => {
     expect(updateDocumentInputSchema.parse({ baseRevision: 1, content: version2Callout }))
-      .toEqual({ baseRevision: 1, content: version2Callout, contentSchemaVersion: 5 });
+      .toEqual({ baseRevision: 1, content: version2Callout, contentSchemaVersion: 6 });
   });
 
   it('rejects content that is invalid for its declared or unsupported future version', () => {
@@ -43,7 +43,7 @@ describe('document content version boundary', () => {
     })).toThrow(/Unsupported.*999/);
   });
 
-  it('preserves stored version 1 on title-only mutations and advances content writes to version 5', () => {
+  it('preserves stored version 1 on title-only mutations and advances content writes to version 6', () => {
     const legacy = Document.hydrate({
       id: 'document-1' as never,
       workspaceId: 'workspace-1' as never,
@@ -68,7 +68,7 @@ describe('document content version boundary', () => {
       baseRevision: 2,
       now: new Date('2026-09-05T00:02:00.000Z'),
     });
-    expect(legacy.snapshot().contentSchemaVersion).toBe(5);
+    expect(legacy.snapshot().contentSchemaVersion).toBe(6);
   });
 });
 
@@ -76,4 +76,10 @@ it('accepts version 4 colors at the HTTP write boundary and rejects mislabeled o
   const content = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'colored' }, content: [{ type: 'text', text: 'Color', marks: [{ type: 'textColor', attrs: { color: '#245ea8' } }] }] }] };
   expect(createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 4 })).toMatchObject({ content });
   expect(() => createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 3 })).toThrow();
+});
+
+it('accepts explicit version 6 writes and migrates legacy version 5 without altering blocks', () => {
+  const content = createEmptyDocument('v6-http');
+  expect(createDocumentInputSchema.parse({ title: 'Current', content, contentSchemaVersion: 6 })).toMatchObject({ content, contentSchemaVersion: 6 });
+  expect(createDocumentInputSchema.parse({ title: 'Legacy', content, contentSchemaVersion: 5 })).toMatchObject({ content, contentSchemaVersion: 6 });
 });
