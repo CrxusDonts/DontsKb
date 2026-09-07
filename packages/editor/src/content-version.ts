@@ -10,20 +10,14 @@ import { parseAssetBlockAttributes, assetBlockAttributesSchema } from './tiptap/
 import { BLOCK_ID_NODE_TYPES } from './tiptap/block-id';
 import { validateTableAttributes, validateTableGeometry } from './tiptap/table';
 import { parseCalloutAttributes } from './tiptap/callout';
-import { createEditorExtensions } from './tiptap/create-editor-extensions';
+import { createContentExtensions } from './tiptap/create-content-extensions';
+import { CURRENT_CONTENT_SCHEMA_VERSION, SUPPORTED_CONTENT_SCHEMA_VERSIONS, requireSupportedContentSchemaVersion, type ContentSchemaVersion } from './content-schema-version';
+export { CURRENT_CONTENT_SCHEMA_VERSION, SUPPORTED_CONTENT_SCHEMA_VERSIONS, requireSupportedContentSchemaVersion, type ContentSchemaVersion } from './content-schema-version';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
 
-export type ContentSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
-export const CURRENT_CONTENT_SCHEMA_VERSION: ContentSchemaVersion = 6;
-
-const schemas: Record<ContentSchemaVersion, Schema> = {
-  1: getSchema(createEditorExtensions({ contentSchemaVersion: 1 })),
-  2: getSchema(createEditorExtensions({ contentSchemaVersion: 2 })),
-  3: getSchema(createEditorExtensions({ contentSchemaVersion: 3 })),
-  4: getSchema(createEditorExtensions({ contentSchemaVersion: 4 })),
-  5: getSchema(createEditorExtensions({ contentSchemaVersion: 5 })),
-  6: getSchema(createEditorExtensions({ contentSchemaVersion: 6 })),
-};
+const schemas = Object.fromEntries(SUPPORTED_CONTENT_SCHEMA_VERSIONS.map(version => [
+  version, getSchema(createContentExtensions({ contentSchemaVersion: version })),
+])) as Record<ContentSchemaVersion, Schema>;
 const addressableNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const attributesSchema = z.record(z.string(), z.unknown());
 const editorMarkSchema = z.object({
@@ -40,13 +34,6 @@ const editorBlockSchema: z.ZodTypeAny = z.lazy((): z.ZodTypeAny => z.object({
 
 function validationError(message: string): Error {
   return new Error(`Invalid editor document: ${message}`);
-}
-
-export function requireSupportedContentSchemaVersion(version: number): ContentSchemaVersion {
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) {
-    throw new Error(`Unsupported editor content schema version: ${version}.`);
-  }
-  return version;
 }
 
 function validateNodeTypes(node: EditorBlock, path: string, schema: Schema): void {
@@ -136,11 +123,11 @@ export function parseVersionedDocument(input: unknown, version: number): EditorD
 
 export function migrateEditorDocument(input: unknown, fromVersion: number): {
   content: EditorDocument;
-  contentSchemaVersion: 6;
+  contentSchemaVersion: typeof CURRENT_CONTENT_SCHEMA_VERSION;
 } {
   const content = parseVersionedDocument(input, fromVersion);
   return {
     content: parseVersionedDocument(content, CURRENT_CONTENT_SCHEMA_VERSION),
-    contentSchemaVersion: 6 as const,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
   };
 }

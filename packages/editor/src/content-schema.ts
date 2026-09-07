@@ -1,4 +1,5 @@
-import { CURRENT_CONTENT_SCHEMA_VERSION, parseVersionedDocument } from './content-version';
+import { parseVersionedDocument } from './content-version';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from './content-schema-version';
 
 export type EditorBlock = {
   type: string;

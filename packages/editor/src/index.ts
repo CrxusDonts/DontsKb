@@ -2,6 +2,7 @@ export type { EditorBlock, EditorDocument } from './content-schema';
 export { createEmptyDocument, extractPlainText, parseEditorDocument } from './content-schema';
 export {
   CURRENT_CONTENT_SCHEMA_VERSION,
+  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
   migrateEditorDocument,
   parseVersionedDocument,
   requireSupportedContentSchemaVersion,

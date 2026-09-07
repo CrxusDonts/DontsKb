@@ -5,6 +5,7 @@ import { extractPlainText, type EditorDocument } from '@dontskb/editor';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { documentTreeQueryKey } from '../../../../src/features/workspace/use-document-tree';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
 import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
@@ -59,6 +60,12 @@ it('keeps the server canvas mounted but read-only while checking local drafts', 
   await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
 });
+
+async function requestTrash() {
+  await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
+  await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -482,6 +489,60 @@ describe('DocumentPage', () => {
     expect(screen.getByText('当前修改尚未保存到服务器，请重试保存后再导出。')).toBeVisible();
     expect(download).not.toHaveBeenCalled();
   });
+  it.each(['offline', 'storage-error', 'conflict'] as const)(
+    'blocks both server-backed actions with %s while preserving the local edit',
+    async status => {
+      const api = new TestDocumentApi();
+      api.updateError = status === 'offline' ? new Error('offline') : undefined;
+      api.conflictOnUpdate = status === 'conflict';
+      const drafts = createFailingDraftStore();
+      drafts.failPut = status === 'storage-error';
+      const download = vi.fn();
+      const trash = vi.fn();
+      renderPage({ api, drafts, exportApi: { download }, trashApi: { list: async () => [], restore: vi.fn(), trash } });
+      await waitForEditorText('Server content');
+      const title = screen.getByRole('textbox', { name: '页面标题' });
+      await waitFor(() => expect(title).toBeEnabled());
+      fireEvent.change(title, { target: { value: 'Protected local edit' } });
+      await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent(
+        status === 'offline' ? '尚未同步' : status === 'conflict' ? '冲突' : '本地保存失败',
+      ));
+      if (status === 'conflict') await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
+      await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+      expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
+      expect(download).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+      await requestTrash();
+      expect(trash).not.toHaveBeenCalled();
+      expect(title).toHaveValue('Protected local edit');
+    },
+  );
+
+  it.each(['clear', 'remove'] as const)('does not recreate discarded caches after a late save response (%s)', async removal => {
+    const api = new TestDocumentApi();
+    const response = deferred<{ revision: number; content: EditorDocument }>();
+    const update = vi.spyOn(api, 'updateDocument').mockImplementation(() => response.promise);
+    const drafts = new RecordingDraftRepository();
+    const { unmount, queryClient } = renderPage({ api, drafts });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await waitFor(() => expect(title).toBeEnabled());
+    fireEvent.change(title, { target: { value: 'Late private edit' } });
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toBeDefined();
+
+    unmount();
+    if (removal === 'clear') queryClient.clear();
+    else {
+      queryClient.removeQueries({ queryKey: ['document', 'doc-1'], exact: true });
+      queryClient.removeQueries({ queryKey: documentTreeQueryKey, exact: true });
+    }
+    await act(async () => response.resolve({ revision: 4, content: serverContent }));
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeUndefined());
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toBeUndefined();
+    expect(queryClient.getQueryData(documentTreeQueryKey)).toBeUndefined();
+  });
+
   it('keeps a context tab selected while the deferred document request crosses into the loaded page', async () => {
     const api = new TestDocumentApi();
     const pendingDocument = deferred<DocumentSnapshot>();
@@ -523,6 +584,13 @@ describe('DocumentPage', () => {
   it('freezes editing during restore, hydrates the returned snapshot and refreshes the live outline', async () => {
     const api = new RevisionCheckingDocumentApi();
     const versionApi = new TestVersionApi();
+    const restore = versionApi.restore.bind(versionApi);
+    versionApi.restore = async (...args) => {
+      const snapshot = await restore(...args);
+      api.document = snapshot;
+      api.tree = api.tree.map(item => item.id === snapshot.id ? { ...item, title: snapshot.title, revision: snapshot.revision } : item);
+      return snapshot;
+    };
     let finishRestore!: () => void;
     versionApi.restoreWait = new Promise<void>((resolve) => { finishRestore = resolve; });
     const exportDownload = vi.fn();
@@ -556,6 +624,9 @@ describe('DocumentPage', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
     expect(screen.getByRole('button', { name: 'Historical heading' })).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Edited after restore' } });
+    await waitFor(() => expect(api.updates.at(-1)).toMatchObject({ baseRevision: 4, title: 'Edited after restore', content: versionApi.content }));
+    await waitFor(() => expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ title: 'Edited after restore', revision: 5 }));
   });
 
   it('disables historical restore while an unfinished upload owns transient file bytes', async () => {
@@ -563,12 +634,14 @@ describe('DocumentPage', () => {
     let finishUpload!: (asset: AssetMetadata) => void;
     const assetApi: AssetApi = { upload: () => new Promise((resolve) => { finishUpload = resolve; }) };
     const exportDownload = vi.fn();
+    const trash = vi.fn();
     renderPage({
       api: new TestDocumentApi(),
       versionApi,
       drafts: new RecordingDraftRepository(),
       assetApi,
       exportApi: { download: exportDownload },
+      trashApi: { list: async () => [], restore: vi.fn(), trash },
     });
     await waitForEditorText('Server content');
     const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
@@ -583,6 +656,9 @@ describe('DocumentPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
     expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
+
+    await requestTrash();
+    expect(trash).not.toHaveBeenCalled();
 
     finishUpload({ id: '44444444-4444-4444-8444-444444444444', filename: 'pending.png', mimeType: 'image/png', size: 3, sha256: 'sha', createdAt: '2026-09-05T00:00:00.000Z' });
   });
@@ -1142,9 +1218,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Ready for trash');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
-    await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+    await requestTrash();
 
     await waitFor(() => expect(api.events).toEqual(['save:3', 'trash:4']));
     expect(trash).toHaveBeenCalledWith('doc-1', 4);
@@ -1181,9 +1255,7 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
     await screen.findByText('Visited child');
 
-    await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
-    await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+    await requestTrash();
 
     await waitFor(() => expect(onTrashed).toHaveBeenCalledTimes(1));
     expect(queryClient.getQueryData(['document', 'child-1'])).toBeUndefined();
@@ -1221,9 +1293,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, ' remains local');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
-    await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+    await requestTrash();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿仍保留');
     expect(trash).not.toHaveBeenCalled();
@@ -1278,6 +1348,22 @@ describe('DocumentPage', () => {
     await userEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
 
     await waitForEditorText('Local draft');
+  });
+
+  it('retains the recovery choice after draft deletion fails and can retry accepting the server', async () => {
+    const drafts = createDraftStore();
+    await seedDraft(drafts);
+    const deletion = vi.spyOn(drafts, 'delete').mockRejectedValueOnce(new Error('storage unavailable'));
+    renderPage({ api: new TestDocumentApi(), drafts });
+    await screen.findByRole('dialog', { name: '发现本地草稿' });
+    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法清除本地草稿');
+    expect(await drafts.get('doc-1')).toBeDefined();
+    expect(screen.getByRole('dialog', { name: '发现本地草稿' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await waitForEditorText('Server content');
+    expect(deletion).toHaveBeenCalledTimes(2);
+    expect(await drafts.get('doc-1')).toBeUndefined();
   });
 
   it('treats a draft from another server revision as a conflict instead of restoring it', async () => {
@@ -1446,7 +1532,7 @@ describe('DocumentPage', () => {
     api.conflictOnUpdate = true;
     const drafts = createDraftStore();
     const exportDownload = vi.fn();
-    renderPage({ api, drafts, exportApi: { download: exportDownload } });
+    const { queryClient } = renderPage({ api, drafts, exportApi: { download: exportDownload } });
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
@@ -1462,6 +1548,7 @@ describe('DocumentPage', () => {
     api.document = documentSnapshot({
       content: documentWithText('remote-block', 'Remote winner'),
       revision: 7,
+      title: 'Remote title',
     });
 
     await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
@@ -1469,6 +1556,8 @@ describe('DocumentPage', () => {
     await waitForEditorText('Remote winner');
     expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存');
     expect(await drafts.get('doc-1')).toBeUndefined();
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ title: 'Remote title', revision: 7 });
+    expect(queryClient.getQueryData(documentTreeQueryKey)).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'doc-1', title: 'Remote title', revision: 7 })]));
   });
 
   it('does not use cached query data or delete the draft when conflict refetch fails', async () => {

@@ -1,4 +1,4 @@
-import { CURRENT_CONTENT_SCHEMA_VERSION } from '../content-version';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '../content-schema-version';
 import { type EditorBlock, type EditorDocument, parseEditorDocument } from '../content-schema';
 import { normalizeSafeLink } from '../safe-link';
 import { repairMissingBlockIds } from '../tiptap/block-id';

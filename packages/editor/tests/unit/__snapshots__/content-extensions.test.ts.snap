@@ -1,0 +1,728 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`content schema version 1 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [
+    {
+      "assetId": "00000000-0000-4000-8000-000000000010",
+      "blockId": "attachment-v1",
+    },
+  ],
+  "links": [
+    {
+      "sourceBlockId": "link-source-v1",
+      "targetBlockId": "target-block",
+      "targetDocumentId": "00000000-0000-4000-8000-000000000002",
+    },
+  ],
+  "search": [
+    {
+      "blockId": "heading-v1",
+      "text": "Version one",
+    },
+    {
+      "blockId": "link-source-v1",
+      "text": "See architecture",
+    },
+    {
+      "blockId": "nested-paragraph-v1",
+      "text": "Nested",
+    },
+    {
+      "blockId": "deep-paragraph-v1",
+      "text": "Deep",
+    },
+    {
+      "blockId": "attachment-v1",
+      "text": "phase-one.pdf",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 1 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {
+    "bold": {
+      "attrs": undefined,
+      "excludes": undefined,
+    },
+    "code": {
+      "attrs": undefined,
+      "excludes": "_",
+    },
+    "italic": {
+      "attrs": undefined,
+      "excludes": undefined,
+    },
+    "link": {
+      "attrs": {
+        "class": {
+          "default": null,
+        },
+        "href": {
+          "default": null,
+        },
+        "rel": {
+          "default": "noopener noreferrer nofollow",
+        },
+        "target": {
+          "default": "_blank",
+        },
+        "title": {
+          "default": null,
+        },
+      },
+      "excludes": undefined,
+    },
+    "strike": {
+      "attrs": undefined,
+      "excludes": undefined,
+    },
+    "underline": {
+      "attrs": undefined,
+      "excludes": undefined,
+    },
+  },
+  "nodes": {
+    "assetImage": {
+      "atom": true,
+      "attrs": {
+        "alt": {
+          "default": null,
+        },
+        "assetId": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "filename": {
+          "default": null,
+        },
+        "mimeType": {
+          "default": null,
+        },
+        "size": {
+          "default": null,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "attachment": {
+      "atom": true,
+      "attrs": {
+        "alt": {
+          "default": null,
+        },
+        "assetId": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "filename": {
+          "default": null,
+        },
+        "mimeType": {
+          "default": null,
+        },
+        "size": {
+          "default": null,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "blockquote": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "block+",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "bulletList": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "listItem+",
+      "group": "block list",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "codeBlock": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "language": {
+          "default": null,
+        },
+      },
+      "content": "text*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": "",
+    },
+    "doc": {
+      "atom": undefined,
+      "attrs": undefined,
+      "content": "block+",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "hardBreak": {
+      "atom": undefined,
+      "attrs": undefined,
+      "content": undefined,
+      "group": "inline",
+      "inline": true,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "heading": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "level": {
+          "default": 1,
+        },
+      },
+      "content": "inline*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "horizontalRule": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "internalLink": {
+      "atom": true,
+      "attrs": {
+        "label": {
+          "default": null,
+        },
+        "targetBlockId": {
+          "default": null,
+        },
+        "targetDocumentId": {
+          "default": null,
+        },
+      },
+      "content": undefined,
+      "group": "inline",
+      "inline": true,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "listItem": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "paragraph block*",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "orderedList": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "start": {
+          "default": 1,
+        },
+        "type": {
+          "default": null,
+        },
+      },
+      "content": "listItem+",
+      "group": "block list",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "paragraph": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "inline*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "taskItem": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "checked": {
+          "default": false,
+        },
+      },
+      "content": "paragraph block*",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "taskList": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "taskItem+",
+      "group": "block list",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "text": {
+      "atom": undefined,
+      "attrs": undefined,
+      "content": undefined,
+      "group": "inline",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;
+
+exports[`content schema version 2 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "callout-paragraph-v2",
+      "text": "Keep this",
+    },
+    {
+      "blockId": "callout-list-paragraph-v2",
+      "text": "Nested advice",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 2 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {
+    "highlight": {
+      "attrs": undefined,
+      "excludes": undefined,
+    },
+  },
+  "nodes": {
+    "callout": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "kind": {
+          "default": "note",
+        },
+      },
+      "content": "block+",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;
+
+exports[`content schema version 3 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "text",
+      "text": "历史正文",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 3 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "table": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "tableRow+",
+      "group": "block",
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "tableCell": {
+      "atom": undefined,
+      "attrs": {
+        "align": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "colspan": {
+          "default": 1,
+        },
+        "colwidth": {
+          "default": null,
+        },
+        "rowspan": {
+          "default": 1,
+        },
+      },
+      "content": "block+",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "tableHeader": {
+      "atom": undefined,
+      "attrs": {
+        "align": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "colspan": {
+          "default": 1,
+        },
+        "colwidth": {
+          "default": null,
+        },
+        "rowspan": {
+          "default": 1,
+        },
+      },
+      "content": "block+",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "tableRow": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "(tableCell | tableHeader)*",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;
+
+exports[`content schema version 4 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "text",
+      "text": "历史正文",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 4 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {
+    "highlight": {
+      "attrs": {
+        "color": {
+          "default": null,
+        },
+      },
+      "excludes": undefined,
+    },
+    "textColor": {
+      "attrs": {
+        "color": {
+          "default": null,
+        },
+      },
+      "excludes": undefined,
+    },
+  },
+  "nodes": {},
+}
+`;
+
+exports[`content schema version 5 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "summary",
+      "text": "折叠标题",
+    },
+    {
+      "blockId": "text",
+      "text": "历史正文",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 5 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "details": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "detailsSummary detailsContent",
+      "group": "block",
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "detailsContent": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "block+",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "detailsSummary": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "textAlign": {
+          "default": null,
+        },
+      },
+      "content": "inline*",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "heading": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "level": {
+          "default": 1,
+        },
+        "textAlign": {
+          "default": null,
+        },
+      },
+      "content": "inline*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "paragraph": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "textAlign": {
+          "default": null,
+        },
+      },
+      "content": "inline*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;
+
+exports[`content schema version 6 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "diagram",
+      "text": "历史图表",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 6 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "assetImage": {
+      "atom": true,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "alt": {
+          "default": null,
+        },
+        "assetId": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "filename": {
+          "default": null,
+        },
+        "mimeType": {
+          "default": null,
+        },
+        "size": {
+          "default": null,
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "column": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+      },
+      "content": "block+",
+      "group": undefined,
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "columns": {
+      "atom": undefined,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "ratios": {
+          "default": [
+            50,
+            50,
+          ],
+        },
+      },
+      "content": "column{2,3}",
+      "group": "block",
+      "inline": undefined,
+      "isolating": true,
+      "marks": undefined,
+    },
+    "diagram": {
+      "atom": true,
+      "attrs": {
+        "blockId": {
+          "default": null,
+        },
+        "previewAssetId": {
+          "default": null,
+        },
+        "sourceAssetId": {
+          "default": null,
+        },
+        "title": {
+          "default": "图表",
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;

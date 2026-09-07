@@ -1,0 +1,356 @@
+import type { EditorDocument } from '@dontskb/editor';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import type { DocumentTreeItem } from '../workspace/document-tree';
+import { prepareDocumentDeparture } from './document-departure';
+import { UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from './draft-store';
+import { SaveController } from './save-controller';
+import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from './use-document';
+import type { TrashApi } from '../trash/trash-api';
+import type { DocumentVersionApi } from './use-document-versions';
+import { operationBlockedMessage, requireServerSaved, type DocumentOperation, type DocumentOperationBlock } from './document-operation-policy';
+
+type DraftRecoveryState =
+  | { kind: 'checking' }
+  | { kind: 'error'; error: Error }
+  | { kind: 'ready' }
+  | { kind: 'pending'; draft: DocumentDraft };
+
+function documentSubtreeIds(rootId: string, items: readonly DocumentTreeItem[]): readonly string[] {
+  const children = new Map<string, string[]>();
+  for (const item of items) {
+    if (item.parentId === null) continue;
+    const siblings = children.get(item.parentId) ?? [];
+    siblings.push(item.id);
+    children.set(item.parentId, siblings);
+  }
+  const result: string[] = [];
+  const visited = new Set<string>();
+  const pending = [rootId];
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    result.push(id);
+    pending.push(...(children.get(id) ?? []));
+  }
+  return result;
+}
+
+interface EditingSessionOptions {
+  document: DocumentSnapshot;
+  api: DocumentApi;
+  drafts: DraftRepository;
+  saveDelayMs: number;
+  reload: () => Promise<DocumentSnapshot>;
+  versionApi: DocumentVersionApi;
+  trashApi: TrashApi;
+}
+
+export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi }: EditingSessionOptions) {
+  const queryClient = useQueryClient();
+  const [editorSnapshot, setEditorSnapshot] = useState(() => ({ content: document.content, title: document.title }));
+  const editorSnapshotRef = useRef(editorSnapshot);
+  const { content, title } = editorSnapshot;
+  const [recovery, setRecovery] = useState<DraftRecoveryState>({ kind: 'checking' });
+  const recoveryDraft = recovery.kind === 'pending' ? recovery.draft : null;
+  const draftCheckState = recovery.kind === 'pending' ? 'ready' : recovery.kind;
+  const draftCheckError = recovery.kind === 'error' ? recovery.error : undefined;
+  const [draftCheckAttempt, setDraftCheckAttempt] = useState(0);
+  const [conflictDismissed, setConflictDismissed] = useState(false);
+  const [conflictActionError, setConflictActionError] = useState<string | undefined>();
+  const [hasPendingUploads, setHasPendingUploads] = useState(false);
+  const pendingUploadsRef = useRef(false);
+  const [replacement, setReplacement] = useState<'idle' | 'history' | 'server' | 'copy'>('idle');
+  const replacementRef = useRef(replacement);
+  const beginReplacement = (kind: Exclude<typeof replacement, 'idle'>) => {
+    if (replacementRef.current !== 'idle') return false;
+    replacementRef.current = kind;
+    setReplacement(kind);
+    return true;
+  };
+  const finishReplacement = () => { replacementRef.current = 'idle'; setReplacement('idle'); };
+  const conflictBusy = replacement === 'server' || replacement === 'copy';
+  const cacheSnapshot = (
+    snapshot: Pick<DocumentSnapshot, 'content' | 'revision'> & { title?: string },
+    fallback?: DocumentSnapshot,
+  ) => {
+    queryClient.setQueryData<DocumentSnapshot>(['document', document.id], cached => {
+      // A late autosave must not recreate a cache removed after this page left.
+      // Only an explicit snapshot replacement may initialize a missing entry.
+      const current = cached ?? fallback;
+      return current === undefined ? undefined : { ...current, ...snapshot };
+    });
+    queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, items => (
+      items?.map(item => item.id !== document.id ? item : {
+        ...item, revision: snapshot.revision,
+        ...(snapshot.title === undefined ? {} : { title: snapshot.title }),
+      })
+    ));
+  };
+  const replaceEditorSnapshot = (snapshot: Pick<DocumentSnapshot, 'content' | 'title'>) => {
+    editorSnapshotRef.current = snapshot;
+    setEditorSnapshot(snapshot);
+  };
+  const publishServerSnapshot = (snapshot: Pick<DocumentSnapshot, 'content' | 'title' | 'revision'>) => {
+    replaceEditorSnapshot(snapshot);
+    cacheSnapshot(snapshot, document);
+  };
+  const [controller] = useState(() => new SaveController({
+    documentId: document.id,
+    revision: document.revision,
+    api,
+    drafts,
+    delayMs: saveDelayMs,
+    onSaved: cacheSnapshot,
+  }));
+  const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
+  const getSnapshot = useCallback(() => controller.state(), [controller]);
+  const saveState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  const moveDocument = async (input: MoveDocumentInput) => {
+    if (input.documentId === document.id) {
+      return controller.mutateRevision((baseRevision) => api.moveDocument({ ...input, baseRevision }));
+    }
+    await controller.flush();
+    return api.moveDocument(input);
+  };
+
+  const checkpointDocument = useCallback(() => controller.coordinateRevision(
+    (baseRevision) => versionApi.checkpoint(document.id, baseRevision),
+  ), [controller, document.id, versionApi]);
+
+  const guardDeparture = useCallback(() => prepareDocumentDeparture({
+    controller,
+    checkpoint: checkpointDocument,
+    hasPendingUploads: () => pendingUploadsRef.current,
+    confirmDiscard: message => window.confirm(message),
+  }), [checkpointDocument, controller]);
+
+  useEffect(() => {
+    let active = true;
+    setRecovery({ kind: 'checking' });
+    void drafts.get(document.id).then(
+      (draft) => {
+        if (active) {
+          setRecovery(draft === undefined ? { kind: 'ready' } : { kind: 'pending', draft });
+        }
+      },
+      (error) => {
+        if (active) {
+          setRecovery({ kind: 'error', error: error instanceof Error ? error : new Error('Unknown local draft error.') });
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [document.id, draftCheckAttempt, drafts]);
+
+  useEffect(() => () => {
+    void controller.dispose({ flush: true });
+  }, [controller]);
+
+  useEffect(() => {
+    if (saveState.status === 'conflict') {
+      setConflictDismissed(false);
+    }
+  }, [saveState.status]);
+
+  useEffect(() => {
+    if (!controller.hasUnprotectedChanges()) {
+      return undefined;
+    }
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [controller, saveState]);
+
+  const revisionConflictDraft = recoveryDraft !== null && recoveryDraft.baseRevision !== document.revision
+    ? recoveryDraft
+    : null;
+  const regularRecoveryDraft = recoveryDraft !== null && recoveryDraft.baseRevision === document.revision
+    ? recoveryDraft
+    : null;
+  const unsupportedDraftError = draftCheckError instanceof UnsupportedDraftContentVersionError
+    ? draftCheckError
+    : undefined;
+
+  const edit = (nextContent: EditorDocument) => {
+    if (draftCheckState !== 'ready' || recoveryDraft !== null || replacementRef.current !== 'idle') return;
+    const snapshot = { ...editorSnapshotRef.current, content: nextContent };
+    replaceEditorSnapshot(snapshot);
+    void controller.edit(snapshot.content, snapshot.title);
+  };
+
+  const updateCompositionState = (isComposing: boolean) => {
+    if (isComposing) {
+      controller.pause();
+    } else {
+      controller.resume();
+    }
+  };
+
+  const rename = (nextTitle: string) => {
+    if (draftCheckState !== 'ready' || recoveryDraft !== null || replacementRef.current !== 'idle') return;
+    const snapshot = { ...editorSnapshotRef.current, title: nextTitle };
+    replaceEditorSnapshot(snapshot);
+    void controller.edit(snapshot.content, snapshot.title);
+  };
+
+  const restoreVersion = async (versionId: string) => {
+    if (unsupportedDraftError !== undefined) {
+      throw new Error('Upgrade DontsKb before restoring history while a newer local draft is retained.');
+    }
+    if (pendingUploadsRef.current) throw new Error('Finish uploads before restoring a version.');
+    if (!beginReplacement('history')) throw new Error('Another document replacement is pending.');
+    try {
+      const restored = await controller.mutateRevision(
+        (baseRevision) => versionApi.restore(document.id, versionId, baseRevision),
+      );
+      publishServerSnapshot(restored);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['backlinks', document.id] }),
+        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+      ]);
+    } finally {
+      finishReplacement();
+    }
+  };
+
+  const restoreDraft = () => {
+    if (regularRecoveryDraft === null) {
+      return;
+    }
+    replaceEditorSnapshot({ content: regularRecoveryDraft.content, title: regularRecoveryDraft.title ?? title });
+    setRecovery({ kind: 'ready' });
+    void controller.edit(regularRecoveryDraft.content, regularRecoveryDraft.title ?? title);
+  };
+
+  const useServerRecovery = async () => {
+    if (!beginReplacement('server')) return;
+    setConflictActionError(undefined);
+    try {
+      if (recoveryDraft !== null) await drafts.delete(document.id, recoveryDraft.draftRevision);
+      publishServerSnapshot(document);
+      setRecovery({ kind: 'ready' });
+    } catch {
+      setConflictActionError('无法清除本地草稿，请重试。');
+    } finally {
+      finishReplacement();
+    }
+  };
+
+  const keepConflictCopy = async () => {
+    if (!beginReplacement('copy')) return;
+    setConflictActionError(undefined);
+    try {
+      const draft = revisionConflictDraft ?? await drafts.get(document.id);
+      if (draft === undefined) {
+        return;
+      }
+      const copy = await api.createDocument({
+        title: `${draft.title ?? title} 副本`,
+        content: draft.content,
+      });
+      if (revisionConflictDraft === null) {
+        await controller.resolveConflict(document.revision);
+      } else {
+        await drafts.delete(document.id, draft.draftRevision);
+        setRecovery({ kind: 'ready' });
+      }
+      return copy.id;
+    } catch {
+      setConflictActionError('无法保留副本，请重试。');
+    } finally {
+      finishReplacement();
+    }
+  };
+
+  const useServerConflict = async () => {
+    if (!beginReplacement('server')) return;
+    setConflictActionError(undefined);
+    try {
+      const remote = await reload();
+      if (revisionConflictDraft !== null) {
+        await drafts.delete(document.id, revisionConflictDraft.draftRevision);
+        setRecovery({ kind: 'ready' });
+      }
+      await controller.resolveConflict(remote.revision);
+      publishServerSnapshot(remote);
+      setConflictDismissed(false);
+    } catch {
+      setConflictActionError('无法加载服务器版本，请重试。');
+    } finally {
+      finishReplacement();
+    }
+  };
+
+  const hasConflict = saveState.status === 'conflict' || revisionConflictDraft !== null;
+  const conflictOpen = hasConflict && !conflictDismissed;
+  const operationBlock = (): DocumentOperationBlock | undefined => {
+    if (draftCheckState === 'checking') return 'checking-draft';
+    if (draftCheckState === 'error') return 'draft-error';
+    if (recoveryDraft !== null || replacementRef.current === 'server' || replacementRef.current === 'copy') return 'recovery';
+    if (pendingUploadsRef.current) return 'uploading';
+    if (hasConflict) return 'conflict';
+    if (replacementRef.current === 'history') return 'restoring';
+    const status = controller.state().status;
+    if (status === 'storage-error') return 'storage-error';
+    if (status === 'offline') return 'not-server-saved';
+    return undefined;
+  };
+  const beforeOperation = async (operation: DocumentOperation) => {
+    const block = operationBlock();
+    if (block !== undefined) throw new Error(operationBlockedMessage(block, operation));
+    await requireServerSaved(controller, operation);
+    const afterFlush = operationBlock();
+    if (afterFlush !== undefined) throw new Error(operationBlockedMessage(afterFlush, operation));
+  };
+  const exportBlock = operationBlock();
+  const exportDisabledReason = exportBlock === undefined ? undefined : operationBlockedMessage(exportBlock, 'export');
+  const beforeExport = () => beforeOperation('export');
+  const beforeTrash = () => beforeOperation('trash');
+  const trashDocument = async (items: readonly DocumentTreeItem[]) => {
+    const trashedDocumentIds = documentSubtreeIds(document.id, items);
+    await controller.mutateRevision((baseRevision) => trashApi.trash(document.id, baseRevision));
+    await Promise.all(trashedDocumentIds.map(documentId => (
+      queryClient.cancelQueries({ queryKey: ['document', documentId], exact: true })
+    )));
+    trashedDocumentIds.forEach(documentId => {
+      queryClient.removeQueries({ queryKey: ['document', documentId], exact: true });
+    });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ['document-search'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
+      queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
+      queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
+      queryClient.invalidateQueries({ queryKey: ['document-trash'] }),
+    ]);
+  };
+  return {
+    content, title, draftCheckState, recoveryDraft, regularRecoveryDraft, revisionConflictDraft,
+    unsupportedDraftError, hasPendingUploads,
+    editingDisabled: draftCheckState !== 'ready' || recoveryDraft !== null || replacement !== 'idle', conflictBusy, conflictActionError,
+    hasConflict, conflictOpen, saveState, edit, rename, updateCompositionState,
+    restoreHistory: restoreVersion, restoreDraft, keepConflictCopy,
+    acceptServer: regularRecoveryDraft === null ? useServerConflict : useServerRecovery,
+    moveDocument, checkpointDocument, guardDeparture, beforeExport, beforeTrash, exportDisabledReason, trashDocument,
+    retryDraftStorage: () => controller.retryDraftStorage(),
+    retrySave: () => controller.flush(),
+    hasUnprotectedChanges: controller.hasUnprotectedChanges(),
+    retryDraftRead: () => setDraftCheckAttempt(attempt => attempt + 1),
+    continueWithServer: () => { if (unsupportedDraftError === undefined) setRecovery({ kind: 'ready' }); },
+    showConflict: () => setConflictDismissed(false),
+    dismissConflict: () => setConflictDismissed(true),
+    setPendingUploads: (pending: boolean) => {
+      pendingUploadsRef.current = pending;
+      setHasPendingUploads(pending);
+    },
+  };
+}
