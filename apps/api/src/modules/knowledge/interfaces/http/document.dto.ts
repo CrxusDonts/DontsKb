@@ -1,3 +1,4 @@
+import { normalizeDocumentTitle } from '../../domain/document-title';
 import {
   CURRENT_CONTENT_SCHEMA_VERSION,
   migrateEditorDocument,
@@ -24,7 +25,13 @@ function normalizeVersionedContent(
   }
 }
 
-const titleSchema = z.string().trim().min(1).max(500);
+const titleSchema = z.string().transform((value, context) => {
+  try { return normalizeDocumentTitle(value); }
+  catch (error) {
+    context.addIssue({ code: 'custom', message: error instanceof Error ? error.message : 'Invalid document title.' });
+    return z.NEVER;
+  }
+});
 
 export const createDocumentInputSchema = z.object({
   title: titleSchema,

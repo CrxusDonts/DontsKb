@@ -39,7 +39,7 @@ const repository = new DrizzleDocumentRepository(client.db);
 const writer = new DrizzleDocumentWriteAdapter(client.db);
 
 async function persist(document: Document, expectedRevision: number | null): Promise<void> {
-  await writer.persist({ document, expectedRevision, links: [], searchBlocks: [] });
+  await writer.persist({ document, expectedRevision });
 }
 
 afterAll(async () => {

@@ -1,4 +1,4 @@
-import { createEmptyDocument, type InternalDocumentLink } from '@dontskb/editor';
+import { extractInternalDocumentLinks, createEmptyDocument, type InternalDocumentLink } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -65,7 +65,7 @@ class InMemoryKnowledgeRepository implements
   async persist(input: Parameters<DocumentWritePort['persist']>[0]): Promise<void> {
     const snapshot = input.document.snapshot();
     this.documents.set(snapshot.id, input.document);
-    this.links.set(snapshot.id, input.links);
+    this.links.set(snapshot.id, extractInternalDocumentLinks(snapshot.content));
   }
 
   async listBacklinks(workspaceId: WorkspaceId, targetDocumentId: DocumentId): Promise<readonly Backlink[]> {

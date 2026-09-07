@@ -1,11 +1,12 @@
+import { InvalidDocumentTitleError } from '../../domain/document-title';
 import { BadRequestException, Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 
 import { DocumentNotFoundError, DocumentTreeCycleError, DocumentVersionNotFoundError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError } from '../../application/knowledge-errors';
 import { AssetNotFoundError } from '../../../assets/domain/asset';
 
-type KnowledgeHttpError = AssetNotFoundError | BadRequestException | DocumentNotFoundError | DocumentVersionNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
+type KnowledgeHttpError = InvalidDocumentTitleError | AssetNotFoundError | BadRequestException | DocumentNotFoundError | DocumentVersionNotFoundError | DocumentTreeCycleError | InvalidDocumentMoveError | InvalidTagNameError | RevisionConflictError | TooManyDocumentTagsError;
 
-@Catch(AssetNotFoundError, BadRequestException, DocumentNotFoundError, DocumentVersionNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
+@Catch(InvalidDocumentTitleError, AssetNotFoundError, BadRequestException, DocumentNotFoundError, DocumentVersionNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError, InvalidTagNameError, RevisionConflictError, TooManyDocumentTagsError)
 export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError> {
   catch(exception: KnowledgeHttpError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{
@@ -25,6 +26,17 @@ export class ProblemDetailsFilter implements ExceptionFilter<KnowledgeHttpError>
           }
           : problem,
       );
+      return;
+    }
+
+    if (exception instanceof InvalidDocumentTitleError) {
+      response.status(400).type('application/problem+json').json({
+        type: 'https://dontskb.local/problems/invalid-request',
+        title: 'Invalid request',
+        status: 400,
+        code: 'INVALID_REQUEST',
+        detail: exception.message,
+      });
       return;
     }
 

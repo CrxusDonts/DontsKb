@@ -339,13 +339,11 @@ describe('DocumentService', () => {
     expect(repository.saved[0]).toMatchObject({
       expectedRevision: null,
       history: { actorId: actor.userId, source: 'web', reason: 'initial', now: new Date('2026-09-05T00:00:00Z') },
-      links: [{ sourceBlockId: 'block-1', targetDocumentId, targetBlockId: 'target-block' }],
-      searchBlocks: [{ blockId: 'block-1', text: 'See Architecture' }],
     });
     expect(repository.saved[0]?.document.snapshot()).toEqual(created);
   });
 
-  it('always prepares canonical asset references and searchable attachment filenames for document writes', async () => {
+  it('passes canonical attachment content to the writer', async () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);
     const assetId = '00000000-0000-4000-8000-000000000010';
@@ -357,10 +355,7 @@ describe('DocumentService', () => {
       now: new Date('2026-09-05T00:00:00Z'),
     });
 
-    expect(repository.saved[0]).toMatchObject({
-      assetReferences: [{ assetId, blockId: 'attachment-block' }],
-      searchBlocks: [{ blockId: 'attachment-block', text: 'architecture.pdf' }],
-    });
+    expect(repository.saved[0]?.document.snapshot().content).toEqual(createAttachmentContent(assetId, 'attachment-block'));
   });
 
   it('reports a missing document only within the actor workspace', async () => {
@@ -389,8 +384,6 @@ describe('DocumentService', () => {
     expect(repository.saved[1]).toMatchObject({
       expectedRevision: 1,
       history: { actorId: actor.userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:01:00Z') },
-      links: [{ sourceBlockId: 'block-2', targetDocumentId, targetBlockId: 'target-block' }],
-      searchBlocks: [{ blockId: 'block-2', text: 'See Architecture' }],
     });
     expect(repository.saved[1]?.document.snapshot()).toEqual(updated);
   });
@@ -549,8 +542,6 @@ describe('DocumentService', () => {
     expect(result.sortOrder < tree[0]!.sortOrder).toBe(true);
     expect(repository.saved.at(-1)).toMatchObject({
       expectedRevision: 1,
-      links: [{ sourceBlockId: 'block-child', targetDocumentId, targetBlockId: 'target-block' }],
-      searchBlocks: [{ blockId: 'block-child', text: 'See Architecture' }],
     });
     expect(repository.saved.at(-1)?.document.snapshot()).toEqual(result);
   });

@@ -29,7 +29,7 @@ const versions = new DrizzleDocumentVersionRepository(client.db);
 
 afterAll(async () => client.close());
 
-function linkedAssetContent(blockId: string, label: string, targetDocumentId: string, assetId: string): EditorDocument {
+function linkedAssetContent(blockId: string, label: string, targetDocumentId: string, assetId: string, imageId: string, diagramSourceId: string): EditorDocument {
   return {
     type: 'doc',
     content: [
@@ -43,6 +43,12 @@ function linkedAssetContent(blockId: string, label: string, targetDocumentId: st
           type: 'internalLink',
           attrs: { targetDocumentId, targetBlockId: null, label: `Link ${label}` },
         }],
+      },
+      {
+        type: 'columns', attrs: { blockId: `${blockId}-columns`, ratios: [50, 50] }, content: [
+          { type: 'column', attrs: { blockId: `${blockId}-left` }, content: [{ type: 'assetImage', attrs: { blockId: `${blockId}-image`, assetId: imageId, filename: 'preview.png', mimeType: 'image/png', size: 10, alt: `${label} preview`, widthPercent: 100, alignment: 'left' } }] },
+          { type: 'column', attrs: { blockId: `${blockId}-right` }, content: [{ type: 'diagram', attrs: { blockId: `${blockId}-diagram`, title: `${label} diagram`, sourceAssetId: diagramSourceId, previewAssetId: imageId } }] },
+        ],
       },
       {
         type: 'attachment',
@@ -77,9 +83,6 @@ describe('document version persistence', () => {
     await writer.persist({
       document: created,
       expectedRevision: null,
-      links: [],
-      assetReferences: [],
-      searchBlocks: [{ blockId: 'immutable-source-block', text: 'Immutable source body' }],
       history: { actorId: userId, source: 'web', reason: 'initial', now: createdAt },
     });
 
@@ -92,9 +95,6 @@ describe('document version persistence', () => {
         writes: [{
           document,
           expectedRevision: 1,
-          links: [],
-          assetReferences: [],
-          searchBlocks: [{ blockId: 'immutable-source-block', text: 'Immutable source body' }],
         }],
       };
     });
@@ -130,43 +130,41 @@ describe('document version persistence', () => {
     const assetA = randomUUID();
     const assetC = randomUUID();
     const tagId = randomUUID();
+    const imageId = randomUUID();
+    const diagramSourceId = randomUUID();
     const t0 = new Date('2026-09-05T00:00:00.000Z');
     await client.db.insert(user).values({ id: userId, name: 'Version owner', email: `${userId}@example.test`, emailVerified: true, createdAt: t0, updatedAt: t0 });
     await client.db.insert(workspaces).values({ id: workspaceId, name: 'Versions', createdAt: t0, updatedAt: t0 });
     await client.db.insert(assets).values([
       { id: assetA, workspaceId, uploadedBy: userId, filename: 'A.pdf', mimeType: 'application/pdf', size: 10, sha256: 'a'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/${t0.toISOString().slice(0, 10).replaceAll("-", "/")}/${assetA}/original.pdf`, status: 'active', createdAt: t0 },
       { id: assetC, workspaceId, uploadedBy: userId, filename: 'C.pdf', mimeType: 'application/pdf', size: 10, sha256: 'c'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/${t0.toISOString().slice(0, 10).replaceAll("-", "/")}/${assetC}/original.pdf`, status: 'active', createdAt: t0 },
+      { id: imageId, workspaceId, uploadedBy: userId, filename: 'preview.png', mimeType: 'image/png', size: 10, sha256: 'b'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/2026/09/05/${imageId}/original.png`, status: 'active', createdAt: t0 },
+      { id: diagramSourceId, workspaceId, uploadedBy: userId, filename: 'source.json', mimeType: 'application/json', size: 10, sha256: 'd'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/2026/09/05/${diagramSourceId}/original.json`, status: 'active', createdAt: t0 },
     ]);
 
     const parent = Document.create({ id: parentId, workspaceId, title: 'Parent', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'parent-block' } }] }, now: t0 });
-    await writer.persist({ document: parent, expectedRevision: null, links: [], assetReferences: [], searchBlocks: [] });
-    const contentA = linkedAssetContent('heading-a', 'Version A', targetA, assetA);
+    await writer.persist({ document: parent, expectedRevision: null });
+    const contentA = linkedAssetContent('heading-a', 'Version A', targetA, assetA, imageId, diagramSourceId);
     const created = Document.create({ id: documentId, workspaceId, parentId, title: 'Title A', content: contentA, now: t0 });
     await writer.persist({
       document: created,
       expectedRevision: null,
-      links: [{ sourceBlockId: 'heading-a-link', targetDocumentId: targetA, targetBlockId: null }],
-      assetReferences: [{ blockId: 'heading-a-asset', assetId: assetA }],
-      searchBlocks: [{ blockId: 'heading-a', text: 'Version A' }, { blockId: 'heading-a-asset', text: 'A.pdf' }],
       history: { actorId: userId, source: 'web', reason: 'initial', now: t0 },
     });
     await client.db.insert(tags).values({ id: tagId, workspaceId, name: 'Keep', normalizedName: 'keep', createdAt: t0 });
     await client.db.insert(documentTags).values({ documentId, tagId });
 
-    const contentB = linkedAssetContent('heading-b', 'Version B', targetC, assetC);
+    const contentB = linkedAssetContent('heading-b', 'Version B', targetC, assetC, imageId, diagramSourceId);
     const revision2 = Document.hydrate(created.snapshot());
     revision2.update({ title: 'Title B', content: contentB, baseRevision: 1, now: new Date('2026-09-05T00:04:00.000Z') });
-    await writer.persist({ document: revision2, expectedRevision: 1, links: [], assetReferences: [], searchBlocks: [], history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:04:00.000Z') } });
+    await writer.persist({ document: revision2, expectedRevision: 1, history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:04:00.000Z') } });
 
-    const contentC = linkedAssetContent('heading-c', 'Version C', targetC, assetC);
+    const contentC = linkedAssetContent('heading-c', 'Version C', targetC, assetC, imageId, diagramSourceId);
     const revision3 = Document.hydrate(revision2.snapshot());
     revision3.update({ title: 'Title C', content: contentC, baseRevision: 2, now: new Date('2026-09-05T00:06:00.000Z') });
     await writer.persist({
       document: revision3,
       expectedRevision: 2,
-      links: [{ sourceBlockId: 'heading-c-link', targetDocumentId: targetC, targetBlockId: null }],
-      assetReferences: [{ blockId: 'heading-c-asset', assetId: assetC }],
-      searchBlocks: [{ blockId: 'heading-c', text: 'Version C' }, { blockId: 'heading-c-asset', text: 'C.pdf' }],
       history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:06:00.000Z') },
     });
 
@@ -184,8 +182,9 @@ describe('document version persistence', () => {
     expect(restored).toMatchObject({ revision: 4, title: 'Title A', content: contentA, parentId });
     await expect(client.db.select().from(documentTags).where(eq(documentTags.documentId, documentId))).resolves.toEqual([{ documentId, tagId }]);
     await expect(client.db.select({ targetDocumentId: documentLinks.targetDocumentId }).from(documentLinks).where(eq(documentLinks.sourceDocumentId, documentId))).resolves.toEqual([{ targetDocumentId: targetA }]);
-    await expect(client.db.select({ bodyText: documentSearch.bodyText }).from(documentSearch).where(eq(documentSearch.documentId, documentId))).resolves.toEqual([{ bodyText: 'Version A\nLink Version A\nVersion A.pdf' }]);
-    await expect(client.db.select({ assetId: documentAssetReferences.assetId }).from(documentAssetReferences).where(and(eq(documentAssetReferences.workspaceId, workspaceId), eq(documentAssetReferences.documentId, documentId)))).resolves.toEqual([{ assetId: assetA }]);
+    await expect(client.db.select({ bodyText: documentSearch.bodyText }).from(documentSearch).where(eq(documentSearch.documentId, documentId))).resolves.toEqual([{ bodyText: 'Version A\nLink Version A\nVersion A preview\nVersion A diagram\nVersion A.pdf' }]);
+    await expect(client.db.select({ assetId: documentAssetReferences.assetId }).from(documentAssetReferences).where(and(eq(documentAssetReferences.workspaceId, workspaceId), eq(documentAssetReferences.documentId, documentId)))).resolves.toEqual(expect.arrayContaining([{ assetId: assetA }, { assetId: imageId }, { assetId: diagramSourceId }]));
+    await expect(client.db.select().from(documentAssetReferences).where(eq(documentAssetReferences.documentId, documentId))).resolves.toHaveLength(4);
     const afterRestore = await versions.list(workspaceId, documentId, { limit: 20 });
     expect(afterRestore.items.slice(0, 2).map(({ reason, title }) => ({ reason, title }))).toEqual(expect.arrayContaining([
       { reason: 'restore', title: 'Title A' },
@@ -219,7 +218,7 @@ describe('document version persistence', () => {
     restored.update({ content: restoredContent, baseRevision: 1, now });
     restored.update({ content: restoredContent, baseRevision: 2, now });
     restored.update({ content: restoredContent, baseRevision: 3, now });
-    await writer.persist({ document: restored, expectedRevision: null, links: [], assetReferences: [], searchBlocks: [] });
+    await writer.persist({ document: restored, expectedRevision: null });
 
     const idSuffix = randomUUID().slice(-12);
     const beforeRestoreId = `ffffffff-ffff-4fff-bfff-${idSuffix}`;

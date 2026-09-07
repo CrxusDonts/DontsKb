@@ -1,4 +1,3 @@
-import type { AssetReference, InternalDocumentLink, SearchBlock } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 
 import type { Document, DocumentSnapshot } from '../domain/document';
@@ -7,9 +6,6 @@ import type { DocumentVersionId, DocumentVersionMetadata, DocumentVersionSource 
 export type DocumentWrite = {
   document: Document;
   expectedRevision: number | null;
-  links: readonly InternalDocumentLink[];
-  assetReferences?: readonly AssetReference[];
-  searchBlocks: readonly SearchBlock[];
   tags?: readonly string[];
   history?: {
     actorId: UserId;

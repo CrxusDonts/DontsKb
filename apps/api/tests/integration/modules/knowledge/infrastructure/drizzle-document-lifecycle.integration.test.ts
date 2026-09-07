@@ -29,9 +29,6 @@ function prepareWrite(document: Document, actorId: UserId, tagsToWrite?: readonl
   return {
     document,
     expectedRevision: null,
-    links: [],
-    assetReferences: [],
-    searchBlocks: [],
     ...(tagsToWrite === undefined ? {} : { tags: tagsToWrite }),
     history: { actorId, source: 'web', reason: 'initial', now: document.snapshot().createdAt },
   };
@@ -63,7 +60,6 @@ describe('Drizzle document lifecycle', () => {
     const oldTrash = Document.create({ id: oldTrashId, workspaceId, title: 'Old trash', content: createEmptyDocument('old-trash-block'), parentId: childId, now: createdAt });
     await writer.persist(prepareWrite(root, userId));
     const childWrite = prepareWrite(child, userId, ['Architecture', '  architecture  ', 'Reference']);
-    childWrite.assetReferences = [{ assetId, blockId: 'attachment-block' }];
     await writer.persist(childWrite);
     await writer.persist(prepareWrite(oldTrash, userId));
 

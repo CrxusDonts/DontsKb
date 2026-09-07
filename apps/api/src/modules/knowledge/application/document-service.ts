@@ -1,4 +1,4 @@
-import { extractAssetReferences, extractInternalDocumentLinks, extractSearchBlocks, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
+import { type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 import { randomUUID } from 'node:crypto';
@@ -45,13 +45,9 @@ function prepareWrite(
   expectedRevision: number | null,
   history?: DocumentWrite['history'],
 ): DocumentWrite {
-  const snapshot = document.snapshot();
   return {
     document,
     expectedRevision,
-    links: extractInternalDocumentLinks(snapshot.content),
-    assetReferences: extractAssetReferences(snapshot.content),
-    searchBlocks: extractSearchBlocks(snapshot.content),
     ...(history === undefined ? {} : { history }),
   };
 }

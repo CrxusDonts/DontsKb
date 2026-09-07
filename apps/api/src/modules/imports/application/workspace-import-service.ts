@@ -1,10 +1,9 @@
+import { normalizeDocumentTitle } from '../../knowledge/domain/document-title';
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 
 import {
   extractAssetReferences,
-  extractInternalDocumentLinks,
-  extractSearchBlocks,
   fromMarkdown,
   type ConversionWarning,
   type EditorDocument,
@@ -119,7 +118,8 @@ function localReference(sourcePath: string, href: string): { path: string; fragm
 
 function validateDocumentMetadata(documents: readonly ParsedImportDocument[]): void {
   for (const document of documents) {
-    if (!document.title.trim() || document.title.length > 500) throw new ImportArchiveInvalidError(`页面标题无效：${document.sourcePath}。`);
+    try { normalizeDocumentTitle(document.title); }
+    catch { throw new ImportArchiveInvalidError(`页面标题无效：${document.sourcePath}。`); }
     let tags: Set<string>;
     try { tags = new Set(document.tags.map(tag => normalizeTagName(tag).normalizedName)); }
     catch { throw new ImportArchiveInvalidError(`页面包含无效标签：${document.path}。`); }
@@ -164,13 +164,9 @@ function orderDocuments(documents: readonly ParsedImportDocument[]): ParsedImpor
 }
 
 function prepareExistingRepair(document: Document, expectedRevision: number): DocumentWrite {
-  const content = document.snapshot().content;
   return {
     document,
     expectedRevision,
-    links: extractInternalDocumentLinks(content),
-    assetReferences: extractAssetReferences(content),
-    searchBlocks: extractSearchBlocks(content),
   };
 }
 
@@ -278,7 +274,7 @@ export class WorkspaceImportService {
           const document = Document.create({
             id: compiledDocument.id,
             workspaceId: actor.workspaceId,
-            title: source.title.trim(),
+            title: source.title,
             content: compiledDocument.content,
             parentId: parentId ?? null,
             sortOrder,
@@ -289,9 +285,6 @@ export class WorkspaceImportService {
           writes.push({
             document,
             expectedRevision: null,
-            links: extractInternalDocumentLinks(compiledDocument.content),
-            assetReferences: extractAssetReferences(compiledDocument.content),
-            searchBlocks: extractSearchBlocks(compiledDocument.content),
             tags: source.tags,
             history: { actorId: actor.userId, source: 'web', reason: 'initial', now: this.now() },
           });

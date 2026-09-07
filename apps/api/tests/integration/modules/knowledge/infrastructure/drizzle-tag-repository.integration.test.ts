@@ -39,7 +39,7 @@ async function seedDocument(workspaceId: WorkspaceId, documentId: DocumentId): P
     content: createEmptyDocument('tagged-block'),
     now: new Date('2026-09-05T02:01:00.000Z'),
   });
-  await documentWriter.persist({ document, expectedRevision: null, links: [], searchBlocks: [] });
+  await documentWriter.persist({ document, expectedRevision: null });
   return document;
 }
 

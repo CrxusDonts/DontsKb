@@ -120,9 +120,6 @@ describe('WorkspaceImportService', () => {
     expect(nodes(childWrite.document.snapshot().content)).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'attachment', attrs: expect.objectContaining({ assetId: newPdfId, filename: 'report.pdf' }) }),
     ]));
-    expect(parentWrite.links).toEqual([expect.objectContaining({ targetDocumentId: newDocumentIds[1] })]);
-    expect(parentWrite.assetReferences).toEqual([expect.objectContaining({ assetId: newImageId })]);
-    expect(childWrite.assetReferences).toEqual([expect.objectContaining({ assetId: newPdfId })]);
     expect(plans[0]!.writes.every(write => write.history?.reason === 'initial' && write.history.actorId === actor.userId)).toBe(true);
     expect(plans[0]!.writes.every(write => write.tags?.length === 0)).toBe(true);
   });
@@ -211,6 +208,26 @@ describe('WorkspaceImportService', () => {
       { title: 'Early child', parentId: newDocumentIds[0], tags: [] },
       { title: 'Child', parentId: newDocumentIds[0], tags: ['child-tag'] },
     ]);
+  });
+
+  it.each(['  标题  ', ` ${'界'.repeat(500)} `, '', ' \t ', '界'.repeat(501)])('applies the domain title boundary to manifest imports with source diagnostics', async (title) => {
+    const files = uploadZip({
+      'manifest.json': strToU8(JSON.stringify({
+        formatVersion: 1,
+        documents: [{ id: '00000000-0000-4000-8000-000000000301', title, parentId: null, sortOrder: 'a0', status: 'active', revision: 1, contentSchemaVersion: 3, tags: [], path: 'documents/page.md', warnings: [] }],
+        assets: [], warnings: [],
+      })),
+      'documents/page.md': strToU8('# Page\n\nbody'),
+    });
+    const { service, assets, writer } = createService();
+    if (title.trim().length > 0 && title.trim().length <= 500) {
+      const result = await service.commit(actor, files);
+      expect(result.documents[0]?.title).toBe(title.trim());
+    } else {
+      await expect(service.commit(actor, files)).rejects.toThrow('documents/page.md');
+      expect(assets.upload).not.toHaveBeenCalled();
+      expect(writer.mutateTree).not.toHaveBeenCalled();
+    }
   });
 
   it('rejects invalid manifest tags before assets or page writes', async () => {

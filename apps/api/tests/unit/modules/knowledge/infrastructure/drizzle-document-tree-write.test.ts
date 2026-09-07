@@ -61,7 +61,7 @@ describe('Drizzle document tree write boundary', () => {
       document.move({ parentId: null, sortOrder: 'a1', baseRevision: 1, now });
       return {
         document: document.snapshot(),
-        writes: [{ document, expectedRevision: 1, links: [], searchBlocks: [] }],
+        writes: [{ document, expectedRevision: 1 }],
       };
     });
     expect(result).toMatchObject({ id, revision: 2, sortOrder: 'a1' });
@@ -86,7 +86,7 @@ describe('Drizzle document tree write boundary', () => {
       document.move({ parentId: null, sortOrder: 'a1', baseRevision: 1, now });
       return {
         document: document.snapshot(),
-        writes: [{ document, expectedRevision: 1, links: [], searchBlocks: [] }],
+        writes: [{ document, expectedRevision: 1 }],
       };
     })).rejects.toBeInstanceOf(RevisionConflictError);
     expect(events).toEqual(['begin', 'lock', 'read', 'cas', 'read-revision', 'rollback']);

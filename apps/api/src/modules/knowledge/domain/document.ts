@@ -1,3 +1,4 @@
+import { normalizeDocumentTitle } from './document-title';
 import { CURRENT_CONTENT_SCHEMA_VERSION, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 
@@ -107,7 +108,7 @@ export class Document {
     return new Document({
       id,
       workspaceId,
-      title,
+      title: normalizeDocumentTitle(title),
       parentId,
       sortOrder,
       content: cloneContent(content),
@@ -144,7 +145,7 @@ export class Document {
       throw new Error('Document update requires title or content.');
     }
     if (title !== undefined) {
-      this.state.title = title;
+      this.state.title = normalizeDocumentTitle(title);
     }
     if (content !== undefined) {
       this.state.content = cloneContent(content);
@@ -180,7 +181,7 @@ export class Document {
 
   restore({ title, content, contentSchemaVersion, baseRevision, now }: RestoreDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
-    this.state.title = title;
+    this.state.title = normalizeDocumentTitle(title);
     this.state.content = cloneContent(content);
     this.state.contentSchemaVersion = contentSchemaVersion ?? CURRENT_CONTENT_SCHEMA_VERSION;
     this.advanceRevision(now);

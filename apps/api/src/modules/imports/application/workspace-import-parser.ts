@@ -74,7 +74,7 @@ const manifestSchema = z.object({
   createdAt: z.string().optional(),
   documents: z.array(z.object({
     id: z.uuid(),
-    title: z.string().min(1),
+    title: z.string(),
     parentId: z.uuid().nullable(),
     sortOrder: z.string().min(1),
     status: z.enum(['active', 'trashed']),

@@ -112,9 +112,6 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       await this.persistInTransaction(transaction, {
         document: restored,
         expectedRevision: input.baseRevision,
-        links: extractInternalDocumentLinks(restoredSnapshot.content),
-        assetReferences: extractAssetReferences(restoredSnapshot.content),
-        searchBlocks: extractSearchBlocks(restoredSnapshot.content),
       });
       await this.insertVersion(transaction, restoredSnapshot, input.actorId, 'web', 'restore', input.now);
       return restoredSnapshot;
@@ -161,7 +158,9 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       }
     }
 
-    const assetReferences = input.assetReferences ?? [];
+    const assetReferences = extractAssetReferences(snapshot.content);
+    const links = extractInternalDocumentLinks(snapshot.content);
+    const searchBlocks = extractSearchBlocks(snapshot.content);
     const referencedAssetIds = [...new Set(assetReferences.map(({ assetId }) => assetId))];
     if (referencedAssetIds.length > 0) {
       const visibleAssets = await transaction
@@ -201,8 +200,8 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         eq(documentLinks.workspaceId, snapshot.workspaceId),
       ));
 
-    if (input.links.length > 0) {
-      await transaction.insert(documentLinks).values(input.links.map((link) => ({
+    if (links.length > 0) {
+      await transaction.insert(documentLinks).values(links.map((link) => ({
         workspaceId: snapshot.workspaceId,
         sourceDocumentId: snapshot.id,
         sourceBlockId: link.sourceBlockId,
@@ -218,8 +217,8 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         documentId: snapshot.id,
         workspaceId: snapshot.workspaceId,
         title: snapshot.title,
-        bodyText: input.searchBlocks.map((block) => block.text).join('\n'),
-        blocks: input.searchBlocks,
+        bodyText: searchBlocks.map((block) => block.text).join('\n'),
+        blocks: searchBlocks,
         updatedAt: snapshot.updatedAt,
       })
       .onConflictDoUpdate({
@@ -227,8 +226,8 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         set: {
           workspaceId: snapshot.workspaceId,
           title: snapshot.title,
-          bodyText: input.searchBlocks.map((block) => block.text).join('\n'),
-          blocks: input.searchBlocks,
+          bodyText: searchBlocks.map((block) => block.text).join('\n'),
+          blocks: searchBlocks,
           updatedAt: snapshot.updatedAt,
         },
       });

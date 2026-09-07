@@ -1,4 +1,4 @@
-import { fromMarkdown, createEmptyDocument, parseEditorDocument, type InternalDocumentLink } from '@dontskb/editor';
+import { extractAssetReferences, extractInternalDocumentLinks, fromMarkdown, createEmptyDocument, parseEditorDocument, type InternalDocumentLink } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -69,8 +69,8 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
     const snapshot = document.snapshot();
     const current = this.documents.get(snapshot.id);
 
-    if (this.rejectAssetReferences && (input.assetReferences?.length ?? 0) > 0) {
-      throw new AssetNotFoundError(input.assetReferences![0]!.assetId);
+    if (this.rejectAssetReferences && extractAssetReferences(snapshot.content).length > 0) {
+      throw new AssetNotFoundError(extractAssetReferences(snapshot.content)[0]!.assetId);
     }
 
     if (expectedRevision !== null && current?.snapshot().revision !== expectedRevision) {
@@ -78,7 +78,7 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
     }
 
     this.documents.set(snapshot.id, document);
-    this.links.set(snapshot.id, input.links);
+    this.links.set(snapshot.id, extractInternalDocumentLinks(snapshot.content));
   }
 
   async listBacklinks(workspaceId: WorkspaceId, targetDocumentId: DocumentId): Promise<readonly Backlink[]> {
@@ -177,6 +177,23 @@ describe('DocumentController', () => {
     const unchanged = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
     expect(unchanged.body.revision).toBe(loaded.body.revision);
     expect(unchanged.body.content).toEqual(content);
+  });
+
+  it.each(['  标题  ', ` ${'界'.repeat(500)} `])('normalizes create and update titles after trimming', async (title) => {
+    const created = await request(app.getHttpServer()).post('/api/v1/documents').send({ title }).expect(201);
+    expect(created.body.title).toBe(title.trim());
+    const updated = await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ title, baseRevision: 1 }).expect(200);
+    expect(updated.body.title).toBe(title.trim());
+  });
+
+  it.each(['', ' \t\n ', '界'.repeat(501)])('rejects invalid titles with INVALID_REQUEST and preserves revision', async (title) => {
+    const rejected = await request(app.getHttpServer()).post('/api/v1/documents').send({ title }).expect(400);
+    expect(rejected.body.code).toBe('INVALID_REQUEST');
+    const created = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Original' }).expect(201);
+    const updated = await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ title, baseRevision: 1 }).expect(400);
+    expect(updated.body.code).toBe('INVALID_REQUEST');
+    const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
+    expect(loaded.body).toMatchObject({ title: 'Original', revision: 1 });
   });
 
   it('creates a document snapshot at revision 1', async () => {

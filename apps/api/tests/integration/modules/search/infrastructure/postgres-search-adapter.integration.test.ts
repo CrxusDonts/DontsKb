@@ -44,7 +44,7 @@ async function seedDocument(input: {
     id,
     workspaceId: input.workspaceId,
     title: input.title,
-    content: createEmptyDocument(`canonical-${id}`),
+    content: input.blocks?.length ? { type: 'doc', content: input.blocks.map(({ blockId, text }) => ({ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] })) } : createEmptyDocument(`canonical-${id}`),
     now: input.updatedAt,
   });
   const document = input.status === 'trashed'
@@ -53,8 +53,6 @@ async function seedDocument(input: {
   await writer.persist({
     document,
     expectedRevision: null,
-    links: [],
-    searchBlocks: input.blocks ?? [],
   });
   return id;
 }
