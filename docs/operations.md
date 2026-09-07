@@ -211,6 +211,8 @@ node scripts/backup.mjs --output '/srv/dontskb/backups/dontskb-2026-09-05T011000
 
 Apply the same maintenance window to native deployment: stop the API writers, keep PostgreSQL running, execute the command, and restart API.
 
+Both local and S3 backups compare every active database asset (including history-only assets) with the archived file size and SHA-256 before publishing the manifest. A wrong local directory, missing file, or corrupt active file fails the backup and removes its incomplete output. Local archives may retain unreferenced files; those do not replace validation of active assets.
+
 ## Restore into an empty destination
 
 Never run migrations or owner bootstrap in the destination before restore. For S3, explicitly configure every `RESTORE_S3_*` target field and `RESTORE_ASSET_STORAGE_DRIVER=s3`; restore never inherits the source bucket credentials or prefix. Use an empty recovery prefix, not a parent of the source/partial-failure prefix. Before starting the recovered API, set its normal `S3_*` values to that verified recovery target. Start only a fresh PostgreSQL database and prepare an absent or empty asset directory. Restore checks both targets and refuses to continue if either contains data.
@@ -238,6 +240,8 @@ export RESTORE_ASSET_STORAGE_PATH='/srv/dontskb/recovery-assets'
 export PG_BIN_DIR='/path/to/postgresql-17/bin'
 node scripts/restore.mjs --input '/srv/dontskb/backups/dontskb-2026-09-05T011000Z'
 ```
+
+Local restore also compares restored active database metadata with the manifest and staged file bytes before publishing the asset directory. The database and filesystem are not one transaction: a failed validation can leave a restored database even though the staged assets were not published. Investigate the failed target and retry with a fresh empty database and asset destination; do not clear daily data to retry.
 
 After restore, verify login, representative documents, internal links, tags/search results, version history, and asset downloads before routing users to the recovered stack. Keep the source backup unchanged until the recovered deployment has passed those checks.
 

@@ -191,3 +191,14 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
 ## 侧栏稳定性与暖白界面
 
 `E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5180 E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test sidebar-layout.spec.ts` 使用已经运行的 Vite 服务和内存夹具。覆盖 375/667/833/1440 宽度、调宽、深层标题、慢加载与失败期间 DOM/滚动/折叠保留、方向键导航、指针调整层级及收起后恢复。`page-creation.html?sidebar` 可人工查看暖白侧栏。此夹具不访问日常数据库，不代替真实服务器写入或物理中文输入法验证。
+
+## 编辑内容保留与离开保护
+
+`divider-fixture.spec.ts` 在真实编辑器中验证段落、标题和列表首/中/尾插入分隔线保留文字、blockId 唯一以及单次撤销。`departure-fixture.spec.ts` 使用真实 IndexedDB（注入写入失败）、原生浏览器历史和生产路由，验证跳页、新建、后退、前进、退出登录必须经用户明确放弃才丢弃未持久化内容，以及新建等待期间标题/正文禁止编辑。文档 API 与会话使用内存替身，不访问日常数据库或真实账号。
+
+```bash
+E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
+  corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/divider-fixture.spec.ts tests/e2e/departure-fixture.spec.ts
+```
+
+先运行指定地址的 Vite；Playwright 不负责启动服务。跳过上述夹具时不能把普通单元测试通过视为原生浏览器历史、焦点或撤销已验证。

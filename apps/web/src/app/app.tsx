@@ -19,7 +19,7 @@ import type { AuthSession } from '../features/auth/auth-session';
 import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import { LoginPage } from '../features/auth/login-page';
 import type { AssetApi } from '../features/assets/asset-api';
-import { pendingUploadNavigationMessage } from '../features/assets/pending-upload-warning';
+import type { DocumentDepartureGuard } from '../features/documents/document-departure';
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
@@ -44,7 +44,7 @@ interface DocumentWorkspaceProps {
   assetApi?: AssetApi | undefined;
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
   versionApi?: DocumentVersionApi | undefined;
-  onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
+  onDepartureGuardChange?: ((guard: DocumentDepartureGuard | undefined) => void) | undefined;
   onTrashed?: (() => void) | undefined;
 }
 
@@ -64,7 +64,7 @@ export function DocumentWorkspace({
   assetApi,
   onPendingUploadsChange,
   versionApi,
-  onDepartureCheckpointChange,
+  onDepartureGuardChange,
   onTrashed,
 }: DocumentWorkspaceProps) {
   return (
@@ -84,7 +84,7 @@ export function DocumentWorkspace({
       assetApi={assetApi}
       onPendingUploadsChange={onPendingUploadsChange}
       versionApi={versionApi}
-      onDepartureCheckpointChange={onDepartureCheckpointChange}
+      onDepartureGuardChange={onDepartureGuardChange}
       onTrashed={onTrashed}
     />
   );
@@ -132,14 +132,12 @@ function historyIndex(state: unknown): number | undefined {
 }
 
 function useDocumentHistoryDepartureGuard({
-  hasPendingUploads,
   currentPathname,
-  getCheckpoint,
+  getGuard,
   registerHistoryGuard,
 }: {
-  hasPendingUploads: boolean;
   currentPathname: string;
-  getCheckpoint: () => (() => Promise<void>) | undefined;
+  getGuard: () => DocumentDepartureGuard | undefined;
   registerHistoryGuard: RouterContext['registerHistoryGuard'];
 }) {
   const currentIndexRef = useRef(historyIndex(window.history.state));
@@ -149,7 +147,7 @@ function useDocumentHistoryDepartureGuard({
   }, [currentPathname]);
 
   useEffect(() => {
-    let restoration: { resumeDelta: number; checkpoint?: () => Promise<void> } | undefined;
+    let restoration: { resumeDelta: number; guard?: DocumentDepartureGuard } | undefined;
     let resumingAcceptedLocation = false;
 
     const guardHistoryTraversal = (event: PopStateEvent) => {
@@ -164,11 +162,12 @@ function useDocumentHistoryDepartureGuard({
         restoration = undefined;
         currentIndexRef.current = nextIndex;
         event.stopImmediatePropagation();
-        if (restored.checkpoint !== undefined) {
-          void restored.checkpoint().finally(() => {
+        if (restored.guard !== undefined) {
+          void restored.guard().then(allowed => {
+            if (!allowed) return;
             resumingAcceptedLocation = true;
             window.history.go(restored.resumeDelta);
-          });
+          }).catch(() => { /* A failed guard keeps the current document mounted. */ });
         }
         return;
       }
@@ -178,29 +177,21 @@ function useDocumentHistoryDepartureGuard({
       }
       const currentIndex = currentIndexRef.current;
       if (currentIndex === undefined || nextIndex === undefined) return;
-      if (hasPendingUploads && !window.confirm(pendingUploadNavigationMessage)) {
-        const rollback = currentIndex - nextIndex;
-        if (rollback === 0) return;
-        restoration = { resumeDelta: 0 };
-        event.stopImmediatePropagation();
-        window.history.go(rollback);
-        return;
-      }
 
-      const checkpoint = getCheckpoint();
-      if (checkpoint === undefined) {
+      const guard = getGuard();
+      if (guard === undefined) {
         currentIndexRef.current = nextIndex;
         return;
       }
       const rollback = currentIndex - nextIndex;
       if (rollback === 0) return;
-      restoration = { resumeDelta: nextIndex - currentIndex, checkpoint };
+      restoration = { resumeDelta: nextIndex - currentIndex, guard };
       event.stopImmediatePropagation();
       window.history.go(rollback);
     };
 
     return registerHistoryGuard(guardHistoryTraversal);
-  }, [currentPathname, getCheckpoint, hasPendingUploads, registerHistoryGuard]);
+  }, [currentPathname, getGuard, registerHistoryGuard]);
 }
 
 export async function createPage({
@@ -321,22 +312,16 @@ function DocumentRoute() {
   const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   const navigate = useNavigate();
-  const [hasPendingUploads, setHasPendingUploads] = useState(false);
-  const departureCheckpointRef = useRef<(() => Promise<void>) | undefined>(undefined);
-  const getDepartureCheckpoint = useCallback(() => departureCheckpointRef.current, []);
+  const departureGuardRef = useRef<DocumentDepartureGuard | undefined>(undefined);
+  const getDepartureGuard = useCallback(() => departureGuardRef.current, []);
   const registerLogoutDeparture = useLogoutDeparture();
-  useEffect(() => registerLogoutDeparture(async () => {
-    if (hasPendingUploads && !window.confirm(pendingUploadNavigationMessage)) return false;
-    await departureCheckpointRef.current?.();
-    return true;
-  }), [hasPendingUploads, registerLogoutDeparture]);
-  const registerDepartureCheckpoint = useCallback((checkpoint: (() => Promise<void>) | undefined) => {
-    departureCheckpointRef.current = checkpoint;
+  useEffect(() => registerLogoutDeparture(() => departureGuardRef.current?.() ?? Promise.resolve(true)), [registerLogoutDeparture]);
+  const registerDepartureGuard = useCallback((guard: DocumentDepartureGuard | undefined) => {
+    departureGuardRef.current = guard;
   }, []);
   useDocumentHistoryDepartureGuard({
-    hasPendingUploads,
     currentPathname: `/documents/${documentId}`,
-    getCheckpoint: getDepartureCheckpoint,
+    getGuard: getDepartureGuard,
     registerHistoryGuard,
   });
 
@@ -373,9 +358,8 @@ function DocumentRoute() {
       createPageBusy={creating}
       createPageError={error}
       assetApi={assetApi}
-      onPendingUploadsChange={setHasPendingUploads}
       versionApi={versionApi}
-      onDepartureCheckpointChange={registerDepartureCheckpoint}
+      onDepartureGuardChange={registerDepartureGuard}
       onTrashed={() => {
         void navigate({ to: '/' });
       }}
