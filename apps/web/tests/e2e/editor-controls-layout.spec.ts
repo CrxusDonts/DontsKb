@@ -174,9 +174,9 @@ for (const width of [1440, 375]) {
     await page.getByRole('button', { name: '在「交互检查」下新建子页面', exact: true }).click();
     await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('当前页面下');
     await page.getByRole('button', { name: '折叠工作区页面', exact: true }).click();
-    await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: '展开工作区页面', exact: true }).click();
-    await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toBeVisible();
+    await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toBeVisible();
     if (width < 720) await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
     const outline = page.getByRole('tab', { name: '大纲', exact: true });
     await outline.click();

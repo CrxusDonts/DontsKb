@@ -3,7 +3,7 @@ import { FileText } from '@phosphor-icons/react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export function PageNameButton({ title, depth, current, onOpen }: {
+export function PageNameButton({ title, current, onOpen }: {
   title: string;
   depth: number;
   current: boolean;
@@ -67,7 +67,6 @@ export function PageNameButton({ title, depth, current, onOpen }: {
     <button ref={buttonRef} type="button" className="page-link"
       aria-current={current ? 'page' : undefined}
       aria-describedby={open ? tooltipId : undefined}
-      style={{ paddingInlineStart: `calc(var(--space-2) + ${depth} * 18px)` }}
       onPointerEnter={event => {
         if (event.pointerType === 'touch') return;
         cancelTimer();

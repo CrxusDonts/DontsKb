@@ -23,7 +23,7 @@ import { DocumentBreadcrumbs } from './document-breadcrumbs';
 import { useActiveHeading } from './use-active-heading';
 import { usePageTreeResize } from './use-page-tree-resize';
 
-interface WorkspaceShellProps {
+export interface WorkspaceShellProps {
   editor: ReactNode;
   documentTitle?: string | undefined;
   saveStatus?: SaveStatus | undefined;
@@ -130,6 +130,11 @@ export function WorkspaceShell({
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
+  useEffect(() => {
+    // Navigation (including creating a page) dismisses the mobile overlay,
+    // while keeping the tree itself mounted with its expansion/scroll state.
+    setMobilePanel(null);
+  }, [currentDocumentId]);
   const [mediumContextOpen, setMediumContextOpen] = useState(false);
   const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
@@ -145,7 +150,11 @@ export function WorkspaceShell({
   const restorePanelFocus = useRef<MobilePanel>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
   const restoreAccountMenuFocus = useCallback(() => {
-    requestAnimationFrame(() => shellRef.current?.querySelector<HTMLButtonElement>('[aria-label="账号菜单"]')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const trigger = [...(shellRef.current?.querySelectorAll<HTMLButtonElement>('[aria-label="账号菜单"]') ?? [])]
+        .find(button => !button.closest('[hidden]'));
+      trigger?.focus({ preventScroll: true });
+    });
   }, []);
   const closeImport = useCallback(() => {
     setImportOpen(false);
@@ -333,8 +342,8 @@ export function WorkspaceShell({
       className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
       style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
     >
-      {pagesOpen ? (
-        <PageTree
+      <PageTree
+          hidden={!pagesOpen}
           resizeHandle={pageTreeResize.handle}
           footer={<AccountMenu actions={accountActions} />}
           onCollapse={collapsePages}
@@ -351,11 +360,11 @@ export function WorkspaceShell({
           createPageBusy={createPageBusy}
           createPageError={createPageError}
         />
-      ) : (
+      {!pagesOpen ? (
         <div className="workspace-rail"><button className="panel-reveal pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
         </button><AccountMenu compact actions={accountActions} /></div>
-      )}
+      ) : null}
 
       <main className="workspace-main">
         <header className="workspace-topbar">

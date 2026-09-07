@@ -55,6 +55,25 @@ function withQueryClient(children: ReactNode) {
   };
 }
 
+it('navigates the tree by keyboard without opening pages or expanding on title clicks', async () => {
+  const open = vi.fn();
+  render(<SortablePageTree items={[
+    treeItem('alpha', 'workspace-1', 'a'),
+    { ...treeItem('child', 'workspace-1', 'b'), parentId: 'alpha' },
+    treeItem('beta', 'workspace-1', 'c'),
+  ]} onOpenDocument={open} onMoveDocument={async () => undefined} />);
+  const alpha = screen.getByRole('treeitem', { name: 'alpha' });
+  act(() => alpha.focus());
+  await userEvent.keyboard('{ArrowLeft}');
+  expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
+  await userEvent.keyboard('{ArrowDown}');
+  await waitFor(() => expect(screen.getByRole('treeitem', { name: 'beta' })).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(open).toHaveBeenCalledWith('beta');
+  await userEvent.click(screen.getByRole('button', { name: 'alpha' }));
+  expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
+});
+
 it('renders only current-workspace server pages with active navigation and named drag handles', async () => {
   const openDocument = vi.fn();
   const createPage = vi.fn();
@@ -76,7 +95,7 @@ it('renders only current-workspace server pages with active navigation and named
     />,
   );
 
-  const pages = await screen.findByRole('list', { name: '工作区页面' });
+  const pages = await screen.findByRole('tree', { name: '工作区页面' });
   expect(within(pages).getByRole('button', { name: 'alpha' })).toBeVisible();
   expect(within(pages).getByRole('button', { name: 'beta' })).toHaveAttribute('aria-current', 'page');
   expect(within(pages).queryByText('foreign')).not.toBeInTheDocument();
@@ -99,7 +118,7 @@ it('moves a focused page with the dnd-kit keyboard sensor', async () => {
     />,
   );
   const handle = screen.getByRole('button', { name: '移动页面：beta' });
-  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
+  const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
   handle.focus();
@@ -127,7 +146,7 @@ it.each([
   const moveDocument = vi.fn(async () => undefined);
   render(<SortablePageTree items={[alpha, beta]} onMoveDocument={moveDocument} />);
   const handle = screen.getByRole('button', { name: '移动页面：beta' });
-  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
+  const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
 
@@ -158,7 +177,7 @@ it('does not send a move when a keyboard drop keeps the parent and sibling posit
     onMoveDocument={moveDocument}
   />);
   const handle = screen.getByRole('button', { name: '移动页面：beta' });
-  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
+  const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
   handle.focus();
@@ -220,6 +239,20 @@ it('invalidates the document-tree query after a successful move', async () => {
     targetParentId: null,
     beforeDocumentId: 'alpha',
   });
+});
+
+it('retains existing navigation on background refresh failure and offers a retry', async () => {
+  const listDocumentTree = vi.fn(async () => [treeItem('alpha', 'workspace-1', 'a')]);
+  const api = documentApi({ listDocumentTree });
+  const { queryClient } = withQueryClient(<PageTree api={api} onCollapse={() => undefined} />);
+  const original = await screen.findByRole('button', { name: 'alpha' });
+  listDocumentTree.mockRejectedValueOnce(new Error('Offline'));
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document-tree'] }); });
+  expect(screen.getByRole('button', { name: 'alpha' })).toBe(original);
+  expect(await screen.findByRole('alert')).toHaveTextContent('目录暂时无法更新');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: 'alpha' })).toBe(original);
 });
 
 it('rolls back a failed optimistic move, refetches conflicts, and exposes the retry message', async () => {

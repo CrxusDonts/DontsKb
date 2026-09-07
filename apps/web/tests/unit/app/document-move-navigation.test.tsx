@@ -144,7 +144,7 @@ async function moveB() {
   await screen.findByRole('textbox', { name: '正文编辑器' });
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   const handle = await screen.findByRole('button', { name: '移动页面：Page B' });
-  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
+  const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) => vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32)));
   handle.focus();
   fireEvent.keyDown(handle, { code: 'Space' });

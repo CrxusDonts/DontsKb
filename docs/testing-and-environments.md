@@ -187,3 +187,7 @@ JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访�
 E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
   corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/rich-media-fixture.spec.ts tests/e2e/diagrams-fixture.spec.ts
 ```
+
+## 侧栏稳定性与暖白界面
+
+`E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5180 E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test sidebar-layout.spec.ts` 使用已经运行的 Vite 服务和内存夹具。覆盖 375/667/833/1440 宽度、调宽、深层标题、慢加载与失败期间 DOM/滚动/折叠保留、方向键导航、指针调整层级及收起后恢复。`page-creation.html?sidebar` 可人工查看暖白侧栏。此夹具不访问日常数据库，不代替真实服务器写入或物理中文输入法验证。

@@ -24,9 +24,9 @@ it('collapses and expands the workspace list instead of leaving an inert toggle'
   const toggle = screen.getByRole('button', { name: '折叠工作区页面' });
   await user.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByRole('list', { name: '工作区页面' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tree', { name: '工作区页面' })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '展开工作区页面' }));
-  expect(screen.getByRole('list', { name: '工作区页面' })).toBeVisible();
+  expect(screen.getByRole('tree', { name: '工作区页面' })).toBeVisible();
 });
 
 it('shows creation failures beside enabled retry entry points', () => {

@@ -44,7 +44,7 @@ for (const width of [1440, 833]) {
 }
 
 for (const width of [1440, 375, 667]) {
-  test(`deep tree scrolls within the sidebar at ${width}px`, async ({ page }) => {
+  test(`deep tree stays within the sidebar and scrolls vertically at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 667 ? 375 : 812 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?deep-tree');
     if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
@@ -53,13 +53,12 @@ for (const width of [1440, 375, 667]) {
     const before = await heading.boundingBox();
     await expect(scroll).toBeVisible();
     await expect(scroll.locator('[data-page-id="tree-8"]')).toHaveCount(1);
-    await expect(scroll).toHaveCSS('scrollbar-width', 'none');
-    expect(await scroll.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(scroll).toHaveCSS('scrollbar-width', 'thin');
+    expect(await scroll.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await scroll.hover();
-    await page.mouse.wheel(500, 0);
-    await expect.poll(() => scroll.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+
     const label = scroll.locator('[data-page-id="tree-8"] .page-link span');
-    expect((await label.boundingBox())!.width).toBeGreaterThan(60);
+    expect((await label.boundingBox())!.width).toBeGreaterThan(24);
     await page.mouse.wheel(0, 600);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     expect(await heading.boundingBox()).toEqual(before);
@@ -67,3 +66,72 @@ for (const width of [1440, 375, 667]) {
     if (width < 720) await expect(page.getByRole('separator', { name: '调整页面列表宽度' })).toHaveCount(0);
   });
 }
+
+for (const width of [1440, 833]) {
+  test(`navigation preserves the warm sidebar through loading and failure at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
+    const sidebar = page.getByRole('navigation', { name: '页面列表' });
+    await sidebar.evaluate(el => { el.dataset.mountMarker = 'original'; });
+    const scroll = page.getByRole('region', { name: '页面树滚动区域' });
+    await page.getByRole('button', { name: '折叠页面：知识工作区', exact: true }).click();
+    const requestCount = await page.evaluate(() => document.documentElement.dataset.treeRequests);
+    const destination = sidebar.getByRole('button', { name: '工程笔记', exact: true });
+    await destination.click();
+    await expect(page.getByText('正在加载文档…', { exact: true })).toBeVisible();
+    await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
+    await expect(sidebar.getByRole('button', { name: '展开页面：知识工作区', exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('工程笔记');
+    expect(await page.evaluate(() => document.documentElement.dataset.treeRequests)).toBe(requestCount);
+    await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
+    await scroll.evaluate(el => { el.scrollTop = 100; });
+    const fail = sidebar.getByRole('button', { name: '加载失败的页面', exact: true });
+    await fail.click();
+    const position = await scroll.evaluate(el => el.scrollTop);
+    await expect(page.getByText('无法加载此文档。', { exact: true })).toBeVisible();
+    await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
+    expect(await scroll.evaluate(el => el.scrollTop)).toBe(position);
+    await expect(sidebar.getByRole('button', { name: '展开页面：知识工作区', exact: true })).toBeVisible();
+    await sidebar.getByRole('button', { name: '阅读与摘录', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('阅读与摘录');
+    await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test('tree keyboard navigation separates focus, activation and expansion', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
+  const item = page.getByRole('treeitem', { name: '产品与设计', exact: true });
+  await item.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('知识工作区');
+});
+
+test('pointer dragging reparents a leaf and sidebar collapse retains branches', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
+  const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
+  const row = tree.getByRole('treeitem', { name: '工程笔记', exact: true });
+  await row.hover();
+  const handle = row.getByRole('button', { name: '移动页面：工程笔记', exact: true });
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 18, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(row).toHaveAttribute('aria-level', '2');
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
+  await page.getByRole('button', { name: '折叠页面：产品与设计', exact: true }).click();
+  await page.getByRole('button', { name: '收起页面列表', exact: true }).click();
+  await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
+  await expect(page.getByRole('button', { name: '展开页面：产品与设计', exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});

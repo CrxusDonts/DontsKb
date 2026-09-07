@@ -12,7 +12,7 @@ import type { WorkspaceImportApi } from '../imports/import-api';
 import { CurrentDocumentTrashAction } from '../trash/current-document-trash-action';
 import { createTrashApi, type TrashApi } from '../trash/trash-api';
 import { useApiClient } from '../../app/providers';
-import { WorkspaceShell } from '../workspace/workspace-shell';
+import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
 import type { ContextTab } from '../workspace/context-panel';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
 import type { DocumentTreeItem } from '../workspace/document-tree';
@@ -569,7 +569,7 @@ function LoadedDocumentPage({
 
   return (
     <>
-      <WorkspaceShell
+      <WorkspaceContent
         editor={editor}
         api={api}
         workspaceId={document.workspaceId}
@@ -694,7 +694,13 @@ function DocumentPageEntry({
 
   if (documentQuery.isPending || (mutationPending && !controllerMounted.current)) {
     return (
-      <WorkspaceShell
+      <WorkspaceContent
+        api={api}
+        currentDocumentId={documentId}
+        documentTitle="正在加载…"
+        onCreatePage={onCreatePage}
+        createPageBusy={createPageBusy}
+        createPageError={createPageError}
         editor={<p role="status">正在加载文档…</p>}
         saveStatus="saved"
         searchQuery={searchQuery}
@@ -712,7 +718,13 @@ function DocumentPageEntry({
   }
   if (documentQuery.error instanceof DocumentNotFoundError || documentQuery.data === undefined) {
     return (
-      <WorkspaceShell
+      <WorkspaceContent
+        api={api}
+        currentDocumentId={documentId}
+        documentTitle="无法加载文档"
+        onCreatePage={onCreatePage}
+        createPageBusy={createPageBusy}
+        createPageError={createPageError}
         editor={<p role="alert">无法加载此文档。</p>}
         saveStatus="offline"
         searchQuery={searchQuery}
@@ -765,5 +777,5 @@ function DocumentPageEntry({
 export function DocumentPage(props: DocumentPageProps) {
   // A returning route must check pending mutations again; an old mounted-page
   // exemption must never leak to a later visit to the same document.
-  return <DocumentPageEntry key={props.documentId} {...props} />;
+  return <DocumentWorkspaceHost><DocumentPageEntry key={props.documentId} {...props} /></DocumentWorkspaceHost>;
 }

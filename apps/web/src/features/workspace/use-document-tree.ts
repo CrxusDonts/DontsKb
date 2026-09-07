@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { documentMutations } from '../documents/document-mutations';
 import {
@@ -22,9 +22,10 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
   const treeQuery = useQuery({
     queryKey: documentTreeQueryKey,
     queryFn: () => api.listDocumentTree(),
-    select: (items) => workspaceId === undefined
+    select: useCallback((items: readonly DocumentTreeItem[]) => workspaceId === undefined
       ? items
-      : items.filter((item) => item.workspaceId === workspaceId),
+      : items.filter((item) => item.workspaceId === workspaceId), [workspaceId]),
+    staleTime: 30_000,
   });
   const moveMutation = useMutation({
     mutationFn: ({ optimisticItems: _optimisticItems, ...input }: DocumentTreeMoveRequest) => (
@@ -82,6 +83,7 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
     items: treeQuery.data ?? [],
     isPending: treeQuery.isPending,
     error: treeQuery.error,
+    retry: () => { void treeQuery.refetch(); },
     moveDocument,
     moveError,
   };

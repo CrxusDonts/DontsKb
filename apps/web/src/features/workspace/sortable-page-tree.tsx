@@ -17,7 +17,9 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { CaretDown, CaretRight, DotsSixVertical, Plus } from '@phosphor-icons/react';
 import { PageNameButton } from './page-name-button';
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useMemo, useState } from 'react';
+import { hotkeysCoreFeature, syncDataLoaderFeature, type ItemInstance } from '@headless-tree/core';
+import { useTree } from '@headless-tree/react';
 
 import {
   flattenDocumentTree,
@@ -89,6 +91,8 @@ function optimisticTreeItems(
 
 function SortablePageRow({
   item,
+  treeItem,
+  dropTarget,
   hasChildren,
   collapsed,
   currentDocumentId,
@@ -98,6 +102,8 @@ function SortablePageRow({
   createPageBusy,
 }: {
   item: DocumentTreeNode;
+  treeItem: ItemInstance<DocumentTreeItem>;
+  dropTarget?: 'inside' | 'before' | undefined;
   hasChildren: boolean;
   collapsed: boolean;
   currentDocumentId?: string | undefined;
@@ -115,12 +121,23 @@ function SortablePageRow({
     isDragging,
   } = useSortable({ id: item.id });
   const title = item.title || '未命名页面';
+  // Horizontal intent changes hierarchy, not scroll width: translating the row
+  // sideways lets auto-scroll add a second horizontal delta near the edge.
   return (
     <li
-      ref={setNodeRef}
+      {...treeItem.getProps()}
+      ref={element => { setNodeRef(element); treeItem.registerElement(element); }}
+      aria-selected={item.id === currentDocumentId}
+      onClick={() => treeItem.setFocused()}
+      onFocus={() => treeItem.setFocused()}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter') { event.preventDefault(); treeItem.primaryAction(); }
+      }}
       data-page-id={item.id}
-      className={`sortable-page-row${isDragging ? ' is-dragging' : ''}`}
-      style={{ transform: CSS.Transform.toString(transform), transition, minInlineSize: `calc(var(--page-tree-row-min, 220px) + ${item.depth} * 18px)` }}
+      data-drop-target={dropTarget}
+      className={`sortable-page-row${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      style={{ transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }), transition, '--page-depth': Math.min(item.depth, 6) } as CSSProperties}
     >
       <div className="sortable-page-row-content">
         {hasChildren ? (
@@ -170,11 +187,65 @@ export function SortablePageTree({
 }: SortablePageTreeProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [horizontalOffset, setHorizontalOffset] = useState(0);
+  const [dropProjection, setDropProjection] = useState<ReturnType<typeof projectDocumentDrop>>(null);
   const flattened = useMemo(() => flattenDocumentTree(items, collapsed), [collapsed, items]);
   const parentIds = useMemo(
     () => new Set(items.map((item) => item.parentId).filter((id) => id !== null)),
     [items],
   );
+  const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
+  const children = useMemo(() => {
+    const result = new Map<string | null, string[]>();
+    for (const item of [...items].sort(compareTreeItems)) {
+      const siblings = result.get(item.parentId) ?? [];
+      siblings.push(item.id);
+      result.set(item.parentId, siblings);
+    }
+    return result;
+  }, [items]);
+  const expandedItems = useMemo(() => [...parentIds].filter(id => !collapsed.has(id)), [parentIds, collapsed]);
+  const rootId = '__workspace_root__';
+  const keyboardNavigationEnabled = () => !document.activeElement?.closest('.page-drag-handle, .page-add-child, .page-collapse-button');
+  const tree = useTree<DocumentTreeItem>({
+    rootItemId: rootId,
+    dataLoader: {
+      getItem: id => byId.get(id)!,
+      getChildren: id => children.get(id === rootId ? null : id) ?? [],
+    },
+    getItemName: item => item.getItemData()?.title || '未命名页面',
+    isItemFolder: item => parentIds.has(item.getId()),
+    initialState: { focusedItem: items[0]?.id ?? null },
+    state: { expandedItems },
+    setExpandedItems: updater => {
+      setCollapsed(previous => {
+        const expanded = [...parentIds].filter(id => !previous.has(id));
+        const next = typeof updater === 'function' ? updater(expanded) : updater;
+        return new Set([...parentIds].filter(id => !next.includes(id)));
+      });
+    },
+    onPrimaryAction: item => { void onOpenDocument?.(item.getId()); },
+    hotkeys: {
+      focusNextItem: { hotkey: 'ArrowDown', isEnabled: keyboardNavigationEnabled, preventDefault: true, canRepeat: true, handler: (_event, instance) => { instance.focusNextItem(); instance.updateDomFocus(); } },
+      focusPreviousItem: { hotkey: 'ArrowUp', isEnabled: keyboardNavigationEnabled, preventDefault: true, canRepeat: true, handler: (_event, instance) => { instance.focusPreviousItem(); instance.updateDomFocus(); } },
+      focusFirstItem: { hotkey: 'Home', isEnabled: keyboardNavigationEnabled, preventDefault: true, handler: (_event, instance) => { instance.getItems()[0]?.setFocused(); instance.updateDomFocus(); } },
+      focusLastItem: { hotkey: 'End', isEnabled: keyboardNavigationEnabled, preventDefault: true, handler: (_event, instance) => { instance.getItems().at(-1)?.setFocused(); instance.updateDomFocus(); } },
+      expandOrDown: { hotkey: 'ArrowRight', isEnabled: keyboardNavigationEnabled, preventDefault: true,
+        handler: (_event, instance) => {
+          const item = instance.getFocusedItem();
+          if (!item.isFolder()) return;
+          if (item.isExpanded()) { instance.focusNextItem(); instance.updateDomFocus(); }
+          else item.expand();
+        } },
+      collapseOrUp: { hotkey: 'ArrowLeft', isEnabled: keyboardNavigationEnabled, preventDefault: true,
+        handler: (_event, instance) => {
+          const item = instance.getFocusedItem();
+          if (item.isFolder() && item.isExpanded()) item.collapse();
+          else if (item.getItemMeta().level > 0) { item.getParent()?.setFocused(); instance.updateDomFocus(); }
+        } },
+    },
+    features: [syncDataLoaderFeature, hotkeysCoreFeature],
+  });
+  useLayoutEffect(() => { tree.rebuildTree(); }, [tree, items, collapsed]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -193,6 +264,7 @@ export function SortablePageTree({
   };
 
   const finishDrag = (event: DragEndEvent) => {
+    setDropProjection(null);
     const activeId = String(event.active.id);
     const overId = event.over === null ? null : String(event.over.id);
     if (overId === null) {
@@ -231,16 +303,27 @@ export function SortablePageTree({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragMove={(event: DragMoveEvent) => setHorizontalOffset(event.delta.x)}
-      onDragCancel={() => setHorizontalOffset(0)}
+      onDragMove={(event: DragMoveEvent) => {
+        setHorizontalOffset(event.delta.x);
+        setDropProjection(event.over === null ? null : projectDocumentDrop({
+          items: flattened, activeId: String(event.active.id), overId: String(event.over.id),
+          horizontalOffset: event.delta.x, indentationWidth: 18,
+        }));
+      }}
+      onDragCancel={() => { setHorizontalOffset(0); setDropProjection(null); }}
       onDragEnd={finishDrag}
     >
       <SortableContext items={flattened.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-        <ul className="page-list" aria-label="工作区页面">
-          {flattened.map((item) => (
+        <ul {...tree.getContainerProps("工作区页面")} className="page-list">
+          {tree.getItems().map((treeItem) => {
+            const item = { ...treeItem.getItemData(), depth: treeItem.getItemMeta().level };
+            return (
             <SortablePageRow
               key={item.id}
               item={item}
+              treeItem={treeItem}
+              dropTarget={dropProjection?.beforeDocumentId === item.id ? 'before'
+                : dropProjection?.beforeDocumentId === null && dropProjection.targetParentId === item.id ? 'inside' : undefined}
               hasChildren={parentIds.has(item.id)}
               collapsed={collapsed.has(item.id)}
               currentDocumentId={currentDocumentId}
@@ -249,9 +332,10 @@ export function SortablePageTree({
               onCreatePage={onCreatePage}
               createPageBusy={createPageBusy}
             />
-          ))}
+          ); })}
         </ul>
       </SortableContext>
+      {dropProjection === null ? null : <span className="sr-only" role="status">松开以移动到{dropProjection.targetParentId === null ? '工作区顶层' : byId.get(dropProjection.targetParentId)?.title || '未命名页面'}</span>}
     </DndContext>
   );
 }

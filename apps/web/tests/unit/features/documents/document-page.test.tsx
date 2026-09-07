@@ -22,6 +22,30 @@ const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
 const targetDocumentId = '11111111-1111-4111-8111-111111111111';
 
+it('keeps the same sidebar and collapsed branches while another document loads', async () => {
+  const api = new TestDocumentApi();
+  api.tree.push({ ...api.tree[0]!, id: 'child', title: 'Child page', parentId: 'doc-1' });
+  const pending = deferred<DocumentSnapshot>();
+  vi.spyOn(api, 'getDocument').mockImplementation(id => id === 'doc-2' ? pending.promise : Promise.resolve(api.document));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const drafts = new RecordingDraftRepository();
+  const view = (id: string) => <QueryClientProvider client={client}><DocumentPage documentId={id} api={api} drafts={drafts} /></QueryClientProvider>;
+  const rendered = render(view('doc-1'));
+  await screen.findByRole('textbox', { name: '正文编辑器' });
+  await userEvent.click(await screen.findByRole('button', { name: '折叠页面：Today' }));
+  const sidebar = screen.getByRole('navigation', { name: '页面列表' });
+  const scroll = screen.getByRole('region', { name: '页面树滚动区域' });
+  scroll.scrollTop = 120;
+  rendered.rerender(view('doc-2'));
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
+  expect(screen.getByRole('button', { name: '展开页面：Today' })).toBeVisible();
+  await act(async () => pending.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
+  await screen.findByRole('textbox', { name: '正文编辑器' });
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
+  expect(screen.queryByRole('button', { name: 'Child page' })).not.toBeInTheDocument();
+  expect(scroll.scrollTop).toBe(120);
+});
+
 it('keeps the server canvas mounted but read-only while checking local drafts', async () => {
   const pendingDraft = deferred<DocumentDraft | undefined>();
   const drafts = new DraftStore(`canvas-check-${crypto.randomUUID()}`);
@@ -194,7 +218,7 @@ class TestVersionApi implements DocumentVersionApi {
 
 async function moveCurrentPageUp(title = 'Today') {
   const handle = await screen.findByRole('button', { name: `移动页面：${title}` });
-  const rows = screen.getByRole('list', { name: '工作区页面' }).querySelectorAll('li');
+  const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) => {
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32));
   });

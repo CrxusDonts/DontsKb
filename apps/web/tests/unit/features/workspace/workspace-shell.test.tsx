@@ -193,7 +193,7 @@ it('keeps the workspace export inside the account menu and lets the home workspa
   finishDownload();
 });
 
-it('opens import and trash from the account menu and restores the account trigger after closing', async () => {
+it.each([false, true])('opens import and trash and restores the visible account trigger (collapsed=%s)', async (collapsed) => {
   const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -202,6 +202,7 @@ it('opens import and trash from the account menu and restores the account trigge
       </SessionBoundary>
     </QueryClientProvider>,
   );
+  if (collapsed) await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
   const trigger = screen.getByRole('button', { name: '账号菜单' });
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));

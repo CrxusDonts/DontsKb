@@ -91,7 +91,7 @@ async function searchAndJump(
   blockText: string,
 ) {
   await page.goto('/');
-  await expect(page.getByRole('list', { name: '工作区页面', exact: true })).toBeVisible();
+  await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: '搜索知识库', exact: true });
   const input = dialog.getByRole('combobox', { name: '搜索页面', exact: true });
@@ -129,7 +129,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await signInThroughUi(page, testInfo);
   await expect(page).toHaveURL('/');
 
-  const tree = page.getByRole('list', { name: '工作区页面', exact: true });
+  const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
   const architectureRow = tree.getByRole('button', { name: 'Architecture', exact: true });
   const notesRow = tree.getByRole('button', { name: 'TypeScript notes', exact: true });
   // Fixed titles are the acceptance contract. Use a fresh disposable test

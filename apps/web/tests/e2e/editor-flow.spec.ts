@@ -70,7 +70,7 @@ test('writes and restores a document through the real stack', async ({ page }, t
   await page.goto('/');
   await expectAuthenticatedWorkspace(page);
   await page.reload();
-  await page.getByRole('list', { name: '工作区页面', exact: true })
+  await page.getByRole('tree', { name: '工作区页面', exact: true })
     .getByRole('button', { name: 'DontsKb 第一篇笔记', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
   await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code'))
