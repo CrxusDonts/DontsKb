@@ -6,7 +6,7 @@ import Link from '@tiptap/extension-link';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 
-import type { ConversionWarning } from './markdown-codec';
+import type { ConversionWarning, MarkdownImportContext } from './markdown-codec';
 
 const text = (value: string): JSONContent[] => value ? [{ type: 'text', text: value }] : [];
 
@@ -40,7 +40,7 @@ const ExchangeStarterKit = StarterKit.extend({
 });
 
 /** Only exchange syntax belongs here; no Editor instance, DOM or command overrides. */
-export function createMarkdownManager(warnings: ConversionWarning[]): MarkdownManager {
+export function createMarkdownManager(warnings: ConversionWarning[], context?: MarkdownImportContext): MarkdownManager {
   let tokenIndex = 0;
   const warn = (code: ConversionWarning['code'], message: string) => {
     warnings.push({ code, path: `markdown.tokens[${tokenIndex++}]`, message });
@@ -88,6 +88,8 @@ export function createMarkdownManager(warnings: ConversionWarning[]): MarkdownMa
     Extension.create({
       name: 'readableImage', markdownTokenName: 'image',
       parseMarkdown: token => {
+        const resolved = context?.assetReference?.(String(token.href ?? ''), 'image', String(token.text ?? ''));
+        if (resolved) return { type: 'assetImage', attrs: resolved };
         warn('EXTERNAL_IMAGE', 'Image reference retained as readable text; no image is fetched or uploaded.');
         return text(token.text || token.href || 'Image');
       },

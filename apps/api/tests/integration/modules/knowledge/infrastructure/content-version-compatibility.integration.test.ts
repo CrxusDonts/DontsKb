@@ -1,4 +1,4 @@
-import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ const versions = new DrizzleDocumentVersionRepository(client.db);
 afterAll(() => client.close());
 
 describe('content schema version compatibility', () => {
-  it('restores immutable version 1 content through the transaction boundary as current version 2', async () => {
+  it('restores immutable version 1 content through the transaction boundary as the current version', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const actorId = randomUUID() as UserId;
     const documentId = randomUUID() as DocumentId;
@@ -87,7 +87,7 @@ describe('content schema version compatibility', () => {
 
     expect(restored).toMatchObject({
       content: version1Content,
-      contentSchemaVersion: 2,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       revision: 4,
       title: 'Legacy title',
     });
@@ -97,7 +97,7 @@ describe('content schema version compatibility', () => {
     });
     expect(history.items.map(({ reason, contentSchemaVersion }) => ({ reason, contentSchemaVersion })))
       .toEqual(expect.arrayContaining([
-        { reason: 'restore', contentSchemaVersion: 2 },
+        { reason: 'restore', contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION },
         { reason: 'before-restore', contentSchemaVersion: 1 },
         { reason: 'initial', contentSchemaVersion: 1 },
       ]));

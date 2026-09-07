@@ -54,6 +54,8 @@ describe('document content version boundary', () => {
       contentSchemaVersion: 1,
       revision: 1,
       status: 'active',
+      trashedAt: null,
+      trashBatchId: null,
       createdAt: new Date('2026-09-05T00:00:00.000Z'),
       updatedAt: new Date('2026-09-05T00:00:00.000Z'),
     });

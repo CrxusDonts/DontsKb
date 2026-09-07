@@ -676,6 +676,200 @@ button:focus-visible,
   opacity: 0.6;
 }
 
+.document-dialog-actions .danger-button {
+  border-color: color-mix(in srgb, var(--status-danger) 46%, var(--border-subtle));
+  color: var(--status-danger);
+}
+
+.document-dialog-actions .primary-button {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.dialog-heading,
+.import-preview-summary,
+.trash-list > li,
+.trash-item-copy,
+.import-document-list > li {
+  display: flex;
+}
+
+.dialog-heading,
+.import-preview-summary,
+.trash-list > li {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dialog-heading h2 {
+  margin-block-start: var(--space-2);
+}
+
+.dialog-close {
+  min-block-size: 2.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.dialog-close:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.dialog-error {
+  color: var(--status-danger) !important;
+}
+
+.trash-dialog,
+.import-dialog {
+  inline-size: min(100%, 42rem);
+  max-block-size: min(88dvh, 46rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.trash-list,
+.import-document-list,
+.import-warnings ul {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-list {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.trash-list > li {
+  min-block-size: 3.5rem;
+  margin-inline-start: calc(var(--trash-depth) * var(--space-4));
+  border-block-start: 1px solid var(--border-subtle);
+  padding: var(--space-2);
+}
+
+.trash-item-copy,
+.import-document-list > li {
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+.trash-item-copy time,
+.import-document-list span,
+.import-selection {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.trash-list button {
+  flex: 0 0 auto;
+  min-block-size: 2.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.import-file-field {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-5);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.import-file-field input {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding: var(--space-2);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.import-selection {
+  margin-block-start: var(--space-2) !important;
+}
+
+.import-preview {
+  margin-block-start: var(--space-5);
+  border-block-start: 1px solid var(--border-subtle);
+  padding-block-start: var(--space-4);
+}
+
+.import-preview-summary span {
+  color: var(--text-secondary);
+}
+
+.import-document-list {
+  display: grid;
+  gap: var(--space-2);
+  max-block-size: 15rem;
+  overflow: auto;
+}
+
+.import-document-list > li {
+  gap: var(--space-1);
+  border-radius: 0.5rem;
+  padding: var(--space-3);
+  background: var(--surface-base);
+}
+
+.import-document-path {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.import-tags > span {
+  border-radius: 999px;
+  padding: 0.125rem var(--space-2);
+  background: var(--surface-selected);
+  color: var(--text-secondary);
+}
+
+.import-warnings {
+  margin-block-start: var(--space-4);
+  border-inline-start: 3px solid var(--status-warning);
+  padding-inline-start: var(--space-3);
+}
+
+.import-warnings h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.import-warnings ul {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.import-warnings li {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .search-dialog-backdrop {
   position: fixed;
   z-index: 30;
@@ -1467,8 +1661,14 @@ button:focus-visible,
 .account-popover button[aria-disabled='true'] { cursor: wait; }
 .workspace-export-action { display: grid; gap: var(--space-1); margin-block-end: var(--space-2); }
 .account-popover .workspace-export-button { color: var(--text-primary); }
+.account-popover .account-tool-button { margin-block-end: var(--space-1); color: var(--text-primary); }
 .workspace-export-message { color: var(--text-muted); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
 .workspace-export-error { color: var(--status-danger); }
+.workspace-import-status { box-sizing: border-box; inline-size: min(820px, calc(100% - (2 * var(--workspace-gutter)))); margin: .75rem auto 0; padding: .625rem .875rem; border: 1px solid var(--border-subtle); border-radius: .375rem; background: color-mix(in srgb, var(--surface-selected) 72%, transparent); color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; }
+.page-action { position: relative; flex: 0 0 auto; }
+.page-action-popover { position: absolute; z-index: 6; inset: calc(100% + .375rem) 0 auto auto; inline-size: 11rem; border: 1px solid var(--border-subtle); border-radius: .5rem; padding: .375rem; background: var(--surface-raised); box-shadow: var(--shadow-overlay); }
+.page-action-popover button { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: 2.5rem; border: 0; border-radius: .375rem; padding-inline: var(--space-2); background: transparent; color: var(--status-danger); cursor: pointer; text-align: start; }
+.page-action-popover button:hover, .page-action-popover button:focus-visible { background: var(--surface-hover); }
 .save-notice { display: flex; align-items: center; gap: 1rem; max-inline-size: 820px; margin: .75rem auto; padding: .75rem 1rem; background: var(--surface-panel); border-inline-start: 3px solid var(--status-warning); border-radius: .25rem; color: var(--text-secondary); font-size: .8125rem; line-height: 1.6; }
 .save-notice span { flex: 1; }
 .save-notice button { flex: 0 0 auto; border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--text-primary); border-radius: .375rem; padding: .5rem; cursor: pointer; }

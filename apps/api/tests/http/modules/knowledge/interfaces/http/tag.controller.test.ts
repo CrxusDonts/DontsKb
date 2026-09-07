@@ -58,6 +58,10 @@ class InMemoryKnowledgeRepository implements
     });
   }
 
+  async listTrashed(): Promise<readonly Document[]> {
+    return [];
+  }
+
   async persist(input: Parameters<DocumentWritePort['persist']>[0]): Promise<void> {
     const snapshot = input.document.snapshot();
     this.documents.set(snapshot.id, input.document);

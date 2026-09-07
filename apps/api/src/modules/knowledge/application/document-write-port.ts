@@ -10,6 +10,7 @@ export type DocumentWrite = {
   links: readonly InternalDocumentLink[];
   assetReferences?: readonly AssetReference[];
   searchBlocks: readonly SearchBlock[];
+  tags?: readonly string[];
   history?: {
     actorId: UserId;
     source: DocumentVersionSource;
@@ -23,11 +24,15 @@ export type DocumentTreeMutation = (current: readonly DocumentSnapshot[]) => {
   writes: readonly DocumentWrite[];
 };
 
+export type DocumentTreeMutationOptions = {
+  includeTrashed?: boolean;
+};
+
 export interface DocumentWritePort {
   persist(input: DocumentWrite): Promise<void>;
 
   /** Serialize same-workspace tree writes, read fresh state, then atomically apply every CAS and projection. */
-  mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation): Promise<DocumentSnapshot>;
+  mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions): Promise<DocumentSnapshot>;
 }
 
 export interface DocumentVersionWritePort {

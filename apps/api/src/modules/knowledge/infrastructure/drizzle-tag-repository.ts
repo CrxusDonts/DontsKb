@@ -51,6 +51,7 @@ export class DrizzleTagRepository implements TagRepository {
       .where(and(
         eq(documents.id, documentId),
         eq(documents.workspaceId, workspaceId),
+        eq(documents.status, 'active'),
       ));
     if (document === undefined) {
       return null;
@@ -84,6 +85,7 @@ export class DrizzleTagRepository implements TagRepository {
         .where(and(
           eq(documents.id, input.documentId),
           eq(documents.workspaceId, input.workspaceId),
+          eq(documents.status, 'active'),
         ))
         .for('update');
       if (document === undefined) {

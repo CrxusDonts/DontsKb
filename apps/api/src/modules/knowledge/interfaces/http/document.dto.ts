@@ -84,6 +84,10 @@ export const moveDocumentInputSchema = z.object({
   beforeDocumentId: z.uuid().nullable(),
 }).strict();
 
+export const documentLifecycleInputSchema = z.object({
+  baseRevision: z.number().int().positive(),
+}).strict();
+
 export const documentIdSchema = z.uuid();
 
 export function parseHttpInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -144,6 +148,17 @@ export class MoveDocumentDto {
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   beforeDocumentId!: string | null;
+}
+
+const closedDocumentLifecycleSchema = {
+  name: 'DocumentLifecycleDto',
+  additionalProperties: false,
+};
+
+@ApiSchema(closedDocumentLifecycleSchema)
+export class DocumentLifecycleDto {
+  @ApiProperty({ type: 'integer', example: 1, minimum: 1 })
+  baseRevision!: number;
 }
 
 export class DocumentResponseDto {
@@ -210,6 +225,11 @@ export class DocumentTreeItemDto {
 export class DocumentTreeResponseDto {
   @ApiProperty({ type: [DocumentTreeItemDto] })
   items!: DocumentTreeItemDto[];
+}
+
+export class TrashedDocumentTreeItemDto extends DocumentTreeItemDto {
+  @ApiProperty({ type: String, format: 'date-time' })
+  trashedAt!: string;
 }
 
 export class BacklinkDto {

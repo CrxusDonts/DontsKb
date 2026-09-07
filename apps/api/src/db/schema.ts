@@ -102,6 +102,8 @@ export const documents = pgTable('documents', {
   contentSchemaVersion: integer('content_schema_version').notNull().default(2),
   revision: integer('revision').notNull(),
   status: text('status').notNull().default('active'),
+  trashedAt: timestamp('trashed_at', { withTimezone: true }),
+  trashBatchId: uuid('trash_batch_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => [
@@ -114,6 +116,13 @@ export const documents = pgTable('documents', {
   index('documents_workspace_parent_sort_idx')
     .on(table.workspaceId, table.parentId, table.sortOrder)
     .where(sql`${table.status} = 'active'`),
+  index('documents_workspace_trashed_at_idx')
+    .on(table.workspaceId, table.trashedAt.desc(), table.id)
+    .where(sql`${table.status} = 'trashed'`),
+  check('documents_lifecycle_check', sql`(
+    (${table.status} = 'active' AND ${table.trashedAt} IS NULL AND ${table.trashBatchId} IS NULL)
+    OR (${table.status} = 'trashed' AND ${table.trashedAt} IS NOT NULL AND ${table.trashBatchId} IS NOT NULL)
+  )`),
 ]);
 
 export const documentLinks = pgTable('document_links', {

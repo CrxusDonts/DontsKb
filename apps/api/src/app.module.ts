@@ -7,9 +7,10 @@ import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { SearchModule } from './modules/search/search.module';
 import { AssetsModule } from './modules/assets/assets.module';
 import { ExportsModule } from './modules/exports/exports.module';
+import { ImportsModule } from './modules/imports/imports.module';
 
 @Module({
-  imports: [IdentityModule, AssetsModule, ExportsModule, KnowledgeModule, SearchModule],
+  imports: [IdentityModule, AssetsModule, ExportsModule, ImportsModule, KnowledgeModule, SearchModule],
   controllers: [HealthController],
 })
 export class AppModule implements NestModule {

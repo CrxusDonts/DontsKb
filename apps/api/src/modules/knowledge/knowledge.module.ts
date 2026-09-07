@@ -79,5 +79,6 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPO
       useFactory: (tags: TagRepository) => new TagService(tags),
     },
   ],
+  exports: [DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT],
 })
 export class KnowledgeModule {}

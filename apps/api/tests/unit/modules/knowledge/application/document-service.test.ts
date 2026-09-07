@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import type { DocumentRepository } from '../../../../../src/modules/knowledge/domain/document-repository';
 import { DocumentTreeCycleError } from '../../../../../src/modules/knowledge/domain/document-tree';
-import type { DocumentTreeMutation, DocumentWritePort } from '../../../../../src/modules/knowledge/application/document-write-port';
+import type { DocumentTreeMutation, DocumentTreeMutationOptions, DocumentWritePort } from '../../../../../src/modules/knowledge/application/document-write-port';
 import { DocumentNotFoundError, RevisionConflictError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
 import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
 
@@ -20,13 +20,17 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
   private readonly documents = new Map<DocumentId, Document>();
   private readonly treeWrites = new Map<WorkspaceId, Promise<void>>();
 
-  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
+  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
     const previous = this.treeWrites.get(workspaceId) ?? Promise.resolve();
     const result = previous.then(async () => {
       const before = new Map([...this.documents].filter(([, document]) => document.snapshot().workspaceId === workspaceId));
       const savedBefore = new Set(this.saved);
       try {
-        const change = mutation((await this.listActive(workspaceId)).map((document) => document.snapshot()));
+        const current = [...this.documents.values()].filter((document) => {
+          const snapshot = document.snapshot();
+          return snapshot.workspaceId === workspaceId && (options?.includeTrashed === true || snapshot.status === 'active');
+        });
+        const change = mutation(current.map((document) => document.snapshot()));
         for (const write of change.writes) {
           await this.persist(write);
         }
@@ -50,13 +54,21 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const document = this.documents.get(id);
-    return document?.snapshot().workspaceId === workspaceId ? document : null;
+    const snapshot = document?.snapshot();
+    return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? document ?? null : null;
   }
 
   async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
     return [...this.documents.values()].filter((document) => {
       const snapshot = document.snapshot();
       return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
+    });
+  }
+
+  async listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]> {
+    return [...this.documents.values()].filter((document) => {
+      const snapshot = document.snapshot();
+      return snapshot.workspaceId === workspaceId && snapshot.status === 'trashed';
     });
   }
 
@@ -119,6 +131,91 @@ function createAttachmentContent(assetId: string, blockId: string): EditorDocume
 }
 
 describe('DocumentService', () => {
+  it('trashes and restores the active subtree in one lifecycle batch', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const createdAt = new Date('2026-09-07T00:00:00Z');
+    const trashedAt = new Date('2026-09-07T00:10:00Z');
+    const restoredAt = new Date('2026-09-07T00:20:00Z');
+    repository.seed(Document.create({ id: 'root' as DocumentId, workspaceId: actor.workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now: createdAt }));
+    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'root' as DocumentId, now: createdAt }));
+    repository.seed(Document.create({ id: 'grandchild' as DocumentId, workspaceId: actor.workspaceId, title: 'Grandchild', content: createEmptyDocument('grandchild-block'), parentId: 'child' as DocumentId, now: createdAt }));
+    repository.seed(Document.create({ id: 'other' as DocumentId, workspaceId: actor.workspaceId, title: 'Other', content: createEmptyDocument('other-block'), now: createdAt }));
+
+    const trashed = await service.trash(actor, 'root' as DocumentId, { baseRevision: 1, now: trashedAt });
+
+    expect(trashed).toMatchObject({ id: 'root', status: 'trashed', revision: 2, trashedAt });
+    expect(await service.listTree(actor)).toMatchObject([{ id: 'other' }]);
+    expect((await service.listTrash(actor)).map(({ id, status, revision, trashedAt: deletedAt }) => ({ id, status, revision, deletedAt })))
+      .toEqual(expect.arrayContaining([
+        { id: 'root', status: 'trashed', revision: 2, deletedAt: trashedAt },
+        { id: 'child', status: 'trashed', revision: 2, deletedAt: trashedAt },
+        { id: 'grandchild', status: 'trashed', revision: 2, deletedAt: trashedAt },
+      ]));
+    await expect(service.get(actor, 'child' as DocumentId)).rejects.toThrow(DocumentNotFoundError);
+
+    const restored = await service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 2, now: restoredAt });
+
+    expect(restored).toMatchObject({ id: 'root', status: 'active', revision: 3, trashedAt: null });
+    expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['other', 'root', 'child', 'grandchild']);
+    await expect(service.listTrash(actor)).resolves.toEqual([]);
+  });
+
+  it('does not restore a descendant that was independently trashed in an earlier batch', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const now = new Date('2026-09-07T01:00:00Z');
+    repository.seed(Document.create({ id: 'root' as DocumentId, workspaceId: actor.workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now }));
+    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'root' as DocumentId, now }));
+    repository.seed(Document.create({ id: 'old-trash' as DocumentId, workspaceId: actor.workspaceId, title: 'Old trash', content: createEmptyDocument('old-trash-block'), parentId: 'child' as DocumentId, now }));
+    await service.trash(actor, 'old-trash' as DocumentId, { baseRevision: 1, now: new Date('2026-09-07T01:01:00Z') });
+    await service.trash(actor, 'root' as DocumentId, { baseRevision: 1, now: new Date('2026-09-07T01:02:00Z') });
+
+    await service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 2, now: new Date('2026-09-07T01:03:00Z') });
+
+    expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['root', 'child']);
+    expect((await service.listTrash(actor)).map(({ id }) => id)).toEqual(['old-trash']);
+  });
+
+  it('restores a selected subtree at the root when its original parent is unavailable', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const now = new Date('2026-09-07T02:00:00Z');
+    repository.seed(Document.create({ id: 'ancestor' as DocumentId, workspaceId: actor.workspaceId, title: 'Ancestor', content: createEmptyDocument('ancestor-block'), now }));
+    repository.seed(Document.create({ id: 'selected' as DocumentId, workspaceId: actor.workspaceId, title: 'Selected', content: createEmptyDocument('selected-block'), parentId: 'ancestor' as DocumentId, sortOrder: 'a1', now }));
+    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'selected' as DocumentId, now }));
+    repository.seed(Document.create({ id: 'root-sibling' as DocumentId, workspaceId: actor.workspaceId, title: 'Root sibling', content: createEmptyDocument('root-sibling-block'), sortOrder: 'a0', now }));
+    repository.seed(Document.create({ id: 'root-sibling-2' as DocumentId, workspaceId: actor.workspaceId, title: 'Root sibling 2', content: createEmptyDocument('root-sibling-2-block'), sortOrder: 'a0', now }));
+    await service.trash(actor, 'ancestor' as DocumentId, { baseRevision: 1, now: new Date('2026-09-07T02:01:00Z') });
+
+    const restored = await service.restoreFromTrash(actor, 'selected' as DocumentId, { baseRevision: 2, now: new Date('2026-09-07T02:02:00Z') });
+
+    expect(restored).toMatchObject({ parentId: null, status: 'active' });
+    expect((await service.listTree(actor)).map(({ id, parentId }) => ({ id, parentId }))).toEqual([
+      { id: 'root-sibling', parentId: null },
+      { id: 'root-sibling-2', parentId: null },
+      { id: 'selected', parentId: null },
+      { id: 'child', parentId: 'selected' },
+    ]);
+    expect(new Set((await service.listTree(actor)).filter(({ parentId }) => parentId === null).map(({ sortOrder }) => sortOrder)).size).toBe(3);
+    expect((await service.listTrash(actor)).map(({ id }) => id)).toEqual(['ancestor']);
+  });
+
+  it('rejects stale lifecycle revisions without changing the subtree', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const now = new Date('2026-09-07T03:00:00Z');
+    repository.seed(Document.create({ id: 'root' as DocumentId, workspaceId: actor.workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now }));
+    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'root' as DocumentId, now }));
+
+    await expect(service.trash(actor, 'root' as DocumentId, { baseRevision: 2, now })).rejects.toThrow(RevisionConflictError);
+    expect((await service.listTree(actor)).map(({ id, revision }) => ({ id, revision }))).toEqual([
+      { id: 'root', revision: 1 }, { id: 'child', revision: 1 },
+    ]);
+    await service.trash(actor, 'root' as DocumentId, { baseRevision: 1, now });
+    await expect(service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 1, now })).rejects.toThrow(RevisionConflictError);
+    expect((await service.listTrash(actor)).map(({ revision }) => revision)).toEqual([2, 2]);
+  });
   it.each([
     { before: 'a', parent: null, want: ['moving', 'a', 'b', 'c'] },
     { before: 'b', parent: null, want: ['a', 'moving', 'b', 'c'] },

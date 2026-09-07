@@ -5,4 +5,5 @@ import type { Document } from './document';
 export interface DocumentRepository {
   findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null>;
   listActive(workspaceId: WorkspaceId): Promise<readonly Document[]>;
+  listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]>;
 }

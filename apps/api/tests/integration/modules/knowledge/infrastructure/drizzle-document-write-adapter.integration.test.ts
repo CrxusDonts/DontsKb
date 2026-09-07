@@ -351,7 +351,12 @@ describe('DrizzleDocumentWriteAdapter', () => {
       const active = Document.create({ id, workspaceId, title, content: createEmptyDocument(`block-${id}`), now });
       const document = status === 'active'
         ? active
-        : Document.hydrate({ ...active.snapshot(), status: 'trashed' });
+        : Document.hydrate({
+          ...active.snapshot(),
+          status: 'trashed',
+          trashedAt: now,
+          trashBatchId: randomUUID(),
+        });
       await writer.persist({
         document,
         expectedRevision: null,

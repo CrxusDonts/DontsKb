@@ -18,6 +18,8 @@ export function toNewDocumentRow(snapshot: DocumentSnapshot): NewDocumentRow {
     contentSchemaVersion: snapshot.contentSchemaVersion,
     revision: snapshot.revision,
     status: snapshot.status,
+    trashedAt: snapshot.trashedAt,
+    trashBatchId: snapshot.trashBatchId,
     createdAt: snapshot.createdAt,
     updatedAt: snapshot.updatedAt,
   };
@@ -35,6 +37,8 @@ export function toDocument(documentRow: DocumentRow): Document {
     contentSchemaVersion,
     revision: documentRow.revision,
     status: documentRow.status as DocumentSnapshot['status'],
+    trashedAt: documentRow.trashedAt,
+    trashBatchId: documentRow.trashBatchId,
     createdAt: documentRow.createdAt,
     updatedAt: documentRow.updatedAt,
   });

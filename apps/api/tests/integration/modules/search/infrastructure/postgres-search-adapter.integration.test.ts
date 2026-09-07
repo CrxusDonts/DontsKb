@@ -48,7 +48,7 @@ async function seedDocument(input: {
     now: input.updatedAt,
   });
   const document = input.status === 'trashed'
-    ? Document.hydrate({ ...created.snapshot(), status: 'trashed' })
+    ? Document.hydrate({ ...created.snapshot(), status: 'trashed', trashedAt: input.updatedAt, trashBatchId: randomUUID() })
     : created;
   await writer.persist({
     document,

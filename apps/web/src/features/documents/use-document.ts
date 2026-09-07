@@ -110,12 +110,22 @@ export class DocumentMoveConflictError extends Error {
   }
 }
 
+export class DocumentNotFoundError extends Error {
+  constructor() {
+    super('The document was not found.');
+    this.name = 'DocumentNotFoundError';
+  }
+}
+
 export function createDocumentApi(apiClient: ApiClient): DocumentApi {
   return {
     async getDocument(documentId) {
-      const { data, error } = await apiClient.GET('/api/v1/documents/{id}', {
+      const { data, error, response } = await apiClient.GET('/api/v1/documents/{id}', {
         params: { path: { id: documentId } },
       });
+      if (response.status === 404) {
+        throw new DocumentNotFoundError();
+      }
       if (data === undefined) {
         throw requestError(error);
       }

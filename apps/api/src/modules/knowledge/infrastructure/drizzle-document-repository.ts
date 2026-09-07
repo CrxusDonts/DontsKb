@@ -14,7 +14,7 @@ export class DrizzleDocumentRepository implements DocumentRepository {
     const [documentRow] = await this.db
       .select()
       .from(documents)
-      .where(and(eq(documents.id, id), eq(documents.workspaceId, workspaceId)));
+      .where(and(eq(documents.id, id), eq(documents.workspaceId, workspaceId), eq(documents.status, 'active')));
 
     return documentRow === undefined ? null : toDocument(documentRow);
   }
@@ -28,5 +28,23 @@ export class DrizzleDocumentRepository implements DocumentRepository {
     return documentRows
       .map(toDocument)
       .sort((left, right) => left.snapshot().sortOrder < right.snapshot().sortOrder ? -1 : 1);
+  }
+
+  async listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]> {
+    const documentRows = await this.db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.workspaceId, workspaceId), eq(documents.status, 'trashed')));
+
+    return documentRows
+      .map(toDocument)
+      .sort((left, right) => {
+        const leftSnapshot = left.snapshot();
+        const rightSnapshot = right.snapshot();
+        const deletedDifference = (rightSnapshot.trashedAt?.getTime() ?? 0) - (leftSnapshot.trashedAt?.getTime() ?? 0);
+        if (deletedDifference !== 0) return deletedDifference;
+        if (leftSnapshot.sortOrder !== rightSnapshot.sortOrder) return leftSnapshot.sortOrder < rightSnapshot.sortOrder ? -1 : 1;
+        return leftSnapshot.id < rightSnapshot.id ? -1 : leftSnapshot.id > rightSnapshot.id ? 1 : 0;
+      });
   }
 }

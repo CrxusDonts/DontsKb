@@ -24,6 +24,10 @@ class StubDocumentRepository implements DocumentRepository {
   async listActive(): Promise<readonly Document[]> {
     return [];
   }
+
+  async listTrashed(): Promise<readonly Document[]> {
+    return [];
+  }
 }
 
 class RecordingDocumentLinkRepository implements DocumentLinkRepository {

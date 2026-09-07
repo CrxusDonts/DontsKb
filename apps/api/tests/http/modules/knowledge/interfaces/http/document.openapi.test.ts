@@ -16,6 +16,21 @@ type OpenApiSchema = {
 
 type OpenApiDocument = {
   paths: {
+    '/api/v1/documents/trash': {
+      get: { responses: Record<string, { content: Record<string, { schema: OpenApiSchema }> }> };
+    };
+    '/api/v1/documents/{id}/trash': {
+      post: {
+        requestBody: { content: { 'application/json': { schema: OpenApiSchema } } };
+        responses: Record<string, { content: Record<string, { schema: OpenApiSchema }> }>;
+      };
+    };
+    '/api/v1/documents/{id}/restore': {
+      post: {
+        requestBody: { content: { 'application/json': { schema: OpenApiSchema } } };
+        responses: Record<string, { content: Record<string, { schema: OpenApiSchema }> }>;
+      };
+    };
     '/api/v1/documents/{id}/move': {
       post: {
         requestBody: {
@@ -35,6 +50,25 @@ type OpenApiDocument = {
 };
 
 describe('document OpenAPI contract', () => {
+  it('publishes trash as an array and both lifecycle writes as strict revision-checked operations', () => {
+    const openapi = JSON.parse(
+      readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),
+    ) as OpenApiDocument;
+    expect(openapi.paths['/api/v1/documents/trash'].get.responses['200']?.content['application/json']?.schema)
+      .toEqual({ type: 'array', items: { $ref: '#/components/schemas/TrashedDocumentTreeItemDto' } });
+    for (const path of ['/api/v1/documents/{id}/trash', '/api/v1/documents/{id}/restore'] as const) {
+      const operation = openapi.paths[path].post;
+      expect(operation.requestBody.content['application/json'].schema).toEqual({ $ref: '#/components/schemas/DocumentLifecycleDto' });
+      expect(operation.responses['200']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/DocumentResponseDto' });
+    }
+    expect(openapi.components.schemas.DocumentLifecycleDto).toMatchObject({
+      type: 'object',
+      additionalProperties: false,
+      required: ['baseRevision'],
+      properties: { baseRevision: { type: 'integer', minimum: 1 } },
+    });
+  });
+
   it('publishes the runtime move validation constraints', () => {
     const openapi = JSON.parse(
       readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),

@@ -82,6 +82,62 @@ describe('standalone markdown codec', () => {
     expect(nodes(imported.content).flatMap(n => n.marks ?? [])).toEqual([]);
     expect(imported.warnings.map(w => w.code)).toContain('LOSSY_FORMAT');
   });
+  it('restores trusted relative document and asset references with caller supplied identities', () => {
+    const documentId = '00000000-0000-4000-8000-000000000010';
+    const imageId = '00000000-0000-4000-8000-000000000011';
+    const attachmentId = '00000000-0000-4000-8000-000000000012';
+    const result = fromMarkdown(
+      '[Child](./child.md)\n\n![Plot](../assets/image.png)\n\n[report.pdf](../assets/report.pdf)',
+      {
+        documentReference: (href, label) => href === './child.md'
+          ? { targetDocumentId: documentId, targetBlockId: null, label }
+          : null,
+        assetReference: (href, kind, label) => {
+          if (href === '../assets/image.png' && kind === 'image') {
+            return { assetId: imageId, filename: 'image.png', mimeType: 'image/png', size: 8, alt: label };
+          }
+          if (href === '../assets/report.pdf' && kind === 'attachment') {
+            return { assetId: attachmentId, filename: 'report.pdf', mimeType: 'application/pdf', size: 12, alt: null };
+          }
+          return null;
+        },
+      },
+    );
+
+    expect(result.content.content?.map(node => node.type)).toEqual(['paragraph', 'assetImage', 'attachment']);
+    expect(result.content.content?.[0]?.content).toEqual([{
+      type: 'internalLink',
+      attrs: { targetDocumentId: documentId, targetBlockId: null, label: 'Child' },
+    }]);
+    expect(result.content.content?.[1]?.attrs).toMatchObject({ assetId: imageId, filename: 'image.png', alt: 'Plot' });
+    expect(result.content.content?.[2]?.attrs).toMatchObject({ assetId: attachmentId, filename: 'report.pdf' });
+    expect(parseEditorDocument(result.content)).toEqual(result.content);
+    expect(result.warnings).toEqual([]);
+  });
+  it('splits root paragraphs around mapped block assets and keeps nested labels readable', () => {
+    const assetId = '00000000-0000-4000-8000-000000000012';
+    const assetReference = (_href: string, kind: 'image' | 'attachment', label: string) => ({
+      assetId,
+      filename: 'report.pdf',
+      mimeType: 'application/pdf',
+      size: 12,
+      alt: kind === 'image' ? label : null,
+    });
+    const result = fromMarkdown(
+      'before [report](./report.pdf) after\n\n- nested [report](./report.pdf) text',
+      { assetReference },
+    );
+
+    expect(result.content.content?.map(node => node.type)).toEqual(['paragraph', 'attachment', 'paragraph', 'bulletList']);
+    expect(extractPlainText(result.content)).toContain('before \nreport.pdf\n after');
+    expect(extractPlainText(result.content)).toContain('nested report text');
+    expect(nodes(result.content).filter(node => node.type === 'attachment')).toHaveLength(1);
+    expect(parseEditorDocument(result.content)).toEqual(result.content);
+    expect(result.warnings).toContainEqual(expect.objectContaining({
+      code: 'LOSSY_FORMAT',
+      message: expect.stringContaining('nested'),
+    }));
+  });
   it('keeps inline HTML literal and image alt text readable inside nested list paragraphs', () => {
     const result = fromMarkdown('- before <em>literal</em> ![alt](https://example.test/img.png) after');
     expect(extractPlainText(result.content)).toContain('before <em>literal</em> alt after');

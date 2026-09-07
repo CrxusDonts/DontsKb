@@ -1,4 +1,4 @@
-import type { EditorDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -233,7 +233,7 @@ describe('document version persistence', () => {
       {
         id: restoreId, workspaceId, documentId, revision: 4,
         // Restoring a legacy snapshot now produces a current-version document.
-        contentSchemaVersion: 2, title: 'Restored A', content: restoredContent, actorId: userId,
+        contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, title: 'Restored A', content: restoredContent, actorId: userId,
         source: 'web', reason: 'restore', summary: 'Restored A', createdAt: now,
       },
     ]);

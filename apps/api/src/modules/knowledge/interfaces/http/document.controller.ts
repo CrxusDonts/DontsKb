@@ -10,15 +10,20 @@ import { DocumentService } from '../../application/document-service';
 import type { DocumentSnapshot } from '../../domain/document';
 import type { DocumentTreeItem } from '../../domain/document-tree';
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
-import { BacklinkResponseDto, CreateDocumentDto, DocumentResponseDto, DocumentTreeItemDto, DocumentTreeResponseDto, MoveDocumentDto, parseHttpInput, ProblemDetailsDto, UpdateDocumentDto, createDocumentInputSchema, documentIdSchema, moveDocumentInputSchema, updateDocumentInputSchema } from './document.dto';
+import { BacklinkResponseDto, CreateDocumentDto, DocumentLifecycleDto, DocumentResponseDto, DocumentTreeItemDto, DocumentTreeResponseDto, MoveDocumentDto, parseHttpInput, ProblemDetailsDto, TrashedDocumentTreeItemDto, UpdateDocumentDto, createDocumentInputSchema, documentIdSchema, documentLifecycleInputSchema, moveDocumentInputSchema, updateDocumentInputSchema } from './document.dto';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
 function toHttpDocument(snapshot: DocumentSnapshot): DocumentResponseDto {
+  const { trashBatchId: _trashBatchId, trashedAt: _trashedAt, ...document } = snapshot;
   return {
-    ...snapshot,
+    ...document,
     createdAt: snapshot.createdAt.toISOString(),
     updatedAt: snapshot.updatedAt.toISOString(),
   };
+}
+
+function toHttpTrashItem(item: Awaited<ReturnType<DocumentService['listTrash']>>[number]): TrashedDocumentTreeItemDto {
+  return { ...item, trashedAt: item.trashedAt.toISOString(), updatedAt: item.updatedAt.toISOString() };
 }
 
 function toHttpTreeItem(item: DocumentTreeItem): DocumentTreeItemDto {
@@ -68,6 +73,40 @@ export class DocumentController {
   @ApiOkResponse({ type: DocumentTreeResponseDto })
   async listTree(): Promise<DocumentTreeResponseDto> {
     return { items: (await this.documents.listTree(this.actor)).map(toHttpTreeItem) };
+  }
+
+  @Get('trash')
+  @ApiOkResponse({ type: [TrashedDocumentTreeItemDto] })
+  async listTrash(): Promise<TrashedDocumentTreeItemDto[]> {
+    return (await this.documents.listTrash(this.actor)).map(toHttpTrashItem);
+  }
+
+  @Post(':id/trash')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: DocumentLifecycleDto })
+  @ApiOkResponse({ type: DocumentResponseDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiConflictResponse(problemDetailsResponse)
+  @ApiNotFoundResponse(problemDetailsResponse)
+  async trash(@Param('id') rawId: string, @Body() body: DocumentLifecycleDto): Promise<DocumentResponseDto> {
+    const id = parseHttpInput(documentIdSchema, rawId) as DocumentId;
+    const input = parseHttpInput(documentLifecycleInputSchema, body);
+    return toHttpDocument(await this.documents.trash(this.actor, id, { ...input, now: new Date() }));
+  }
+
+  @Post(':id/restore')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: DocumentLifecycleDto })
+  @ApiOkResponse({ type: DocumentResponseDto })
+  @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiConflictResponse(problemDetailsResponse)
+  @ApiNotFoundResponse(problemDetailsResponse)
+  async restoreFromTrash(@Param('id') rawId: string, @Body() body: DocumentLifecycleDto): Promise<DocumentResponseDto> {
+    const id = parseHttpInput(documentIdSchema, rawId) as DocumentId;
+    const input = parseHttpInput(documentLifecycleInputSchema, body);
+    return toHttpDocument(await this.documents.restoreFromTrash(this.actor, id, { ...input, now: new Date() }));
   }
 
   @Post(':id/move')

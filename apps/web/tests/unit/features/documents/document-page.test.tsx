@@ -12,10 +12,11 @@ import { DocumentPage } from '../../../../src/features/documents/document-page';
 import type { Backlink } from '../../../../src/features/documents/use-backlinks';
 import { DraftStore, UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from '../../../../src/features/documents/draft-store';
 import { DocumentConflictError, type DocumentUpdate } from '../../../../src/features/documents/save-controller';
-import { DocumentMoveConflictError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput, type MoveDocumentResult } from '../../../../src/features/documents/use-document';
+import { DocumentMoveConflictError, DocumentNotFoundError, type CreateDocumentInput, type DocumentApi, type DocumentSnapshot, type MoveDocumentInput, type MoveDocumentResult } from '../../../../src/features/documents/use-document';
 import type { DocumentVersionApi, DocumentVersionMetadata } from '../../../../src/features/documents/use-document-versions';
 import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
+import type { TrashApi } from '../../../../src/features/trash/trash-api';
 
 const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');
@@ -268,6 +269,8 @@ function createFailingDraftStore() {
 }
 
 function renderPage({
+  documentId = 'doc-1',
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   api,
   tagsApi,
   drafts,
@@ -281,7 +284,11 @@ function renderPage({
   assetApi,
   versionApi,
   exportApi,
+  trashApi,
+  onTrashed,
 }: {
+  documentId?: string;
+  queryClient?: QueryClient;
   api: DocumentApi;
   tagsApi?: DocumentTagsApi;
   drafts: DraftRepository;
@@ -295,12 +302,13 @@ function renderPage({
   assetApi?: AssetApi;
   versionApi?: DocumentVersionApi;
   exportApi?: WorkspaceExportApi;
+  trashApi?: TrashApi;
+  onTrashed?: () => void;
 }) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(
     <QueryClientProvider client={queryClient}>
       <DocumentPage
-        documentId="doc-1"
+        documentId={documentId}
         api={api}
         tagsApi={tagsApi}
         drafts={drafts}
@@ -314,6 +322,8 @@ function renderPage({
         assetApi={assetApi}
         versionApi={versionApi}
         exportApi={exportApi}
+        trashApi={trashApi}
+        onTrashed={onTrashed}
       />
     </QueryClientProvider>,
   );
@@ -1077,6 +1087,7 @@ describe('DocumentPage', () => {
     });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
+    await waitFor(() => expect(title).toBeEnabled());
     await userEvent.clear(title);
     await userEvent.type(title, 'Changed before create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
@@ -1086,6 +1097,111 @@ describe('DocumentPage', () => {
     expect(events).toEqual(['flush-start']);
     finishFlush();
     await waitFor(() => expect(events).toEqual(['flush-start', 'flush-complete', 'create', 'navigate']));
+  });
+
+  it('flushes the pending draft before trashing with the confirmed revision and then leaves the document', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    const onTrashed = vi.fn();
+    const trash = vi.fn(async (_documentId: string, baseRevision: number) => {
+      api.events.push(`trash:${baseRevision}`);
+      return { revision: baseRevision + 1 };
+    });
+    const trashApi: TrashApi = { list: async () => [], restore: vi.fn(), trash };
+    renderPage({ api, drafts, saveDelayMs: 60_000, trashApi, onTrashed });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await waitFor(() => expect(title).toBeEnabled());
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Ready for trash');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
+    await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+
+    await waitFor(() => expect(api.events).toEqual(['save:3', 'trash:4']));
+    expect(trash).toHaveBeenCalledWith('doc-1', 4);
+    expect(onTrashed).toHaveBeenCalledTimes(1);
+    await expect(drafts.get('doc-1')).resolves.toBeUndefined();
+  });
+
+  it('removes cached descendant documents after trashing a parent while preserving their local drafts', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    api.tree = [
+      { id: 'doc-1', workspaceId: 'workspace-1', title: 'Parent', parentId: null, sortOrder: 'a', revision: 3 },
+      { id: 'child-1', workspaceId: 'workspace-1', title: 'Visited child', parentId: 'doc-1', sortOrder: 'a', revision: 2 },
+    ];
+    const drafts = new RecordingDraftRepository();
+    await drafts.put({
+      documentId: 'child-1',
+      baseRevision: 2,
+      draftRevision: 'child-local',
+      content: documentWithText('child-local-block', 'Child local draft'),
+      contentSchemaVersion: 2,
+      updatedAt: Date.now(),
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['document', 'child-1'], documentSnapshot({ id: 'child-1', title: 'Visited child', revision: 2 }));
+    const trash = vi.fn(async (_documentId: string, baseRevision: number) => ({ revision: baseRevision + 1 }));
+    const onTrashed = vi.fn();
+    renderPage({
+      api,
+      drafts,
+      queryClient,
+      trashApi: { list: async () => [], restore: vi.fn(), trash },
+      onTrashed,
+    });
+    await waitForEditorText('Server content');
+    await screen.findByText('Visited child');
+
+    await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
+    await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+
+    await waitFor(() => expect(onTrashed).toHaveBeenCalledTimes(1));
+    expect(queryClient.getQueryData(['document', 'child-1'])).toBeUndefined();
+    await expect(drafts.get('child-1')).resolves.toMatchObject({ draftRevision: 'child-local' });
+
+    cleanup();
+    api.getError = new DocumentNotFoundError();
+    renderPage({ documentId: 'child-1', api, drafts, queryClient });
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此文档');
+    expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
+    await expect(drafts.get('child-1')).resolves.toMatchObject({ draftRevision: 'child-local' });
+  });
+
+  it('does not keep a cached document editable after a background reload fails', async () => {
+    const api = new TestDocumentApi();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['document', 'doc-1'], api.document);
+    api.getError = new DocumentNotFoundError();
+
+    renderPage({ api, drafts: new RecordingDraftRepository(), queryClient });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此文档');
+    expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a local draft when another tab has already trashed the page', async () => {
+    const api = new TestDocumentApi();
+    const drafts = new RecordingDraftRepository();
+    api.updateError = new Error('document not found');
+    const trash = vi.fn();
+    renderPage({ api, drafts, saveDelayMs: 60_000, trashApi: { list: async () => [], restore: vi.fn(), trash } });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await waitFor(() => expect(title).toBeEnabled());
+    await userEvent.type(title, ' remains local');
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
+
+    await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
+    await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿仍保留');
+    expect(trash).not.toHaveBeenCalled();
+    await expect(drafts.get('doc-1')).resolves.toBeDefined();
   });
 
   it('retains the draft and still creates and navigates after a flush failure', async () => {

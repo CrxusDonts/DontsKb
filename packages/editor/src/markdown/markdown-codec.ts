@@ -12,6 +12,21 @@ export type MarkdownContext = {
   assetHref: (assetId: string) => string;
   documentHref: (documentId: string, blockId: string | null) => string;
 };
+export type MarkdownImportAsset = {
+  assetId: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  alt?: string | null;
+};
+export type MarkdownImportContext = {
+  documentReference?: (href: string, label: string) => {
+    targetDocumentId: string;
+    targetBlockId: string | null;
+    label: string;
+  } | null;
+  assetReference?: (href: string, kind: 'image' | 'attachment', label: string) => MarkdownImportAsset | null;
+};
 
 function safeExchangeHref(value: string): string | null {
   if (/[\\\u0000-\u0020\u007f]/.test(value) || value.startsWith('/')) return null;
@@ -19,12 +34,41 @@ function safeExchangeHref(value: string): string | null {
   return /^(?:https?:|mailto:)/i.test(value) ? normalizeSafeLink(value) : null;
 }
 
-function normalizeImportedContent(node: EditorBlock, warnings: ConversionWarning[], path: string): EditorBlock {
+function normalizeImportedContent(
+  node: EditorBlock,
+  warnings: ConversionWarning[],
+  path: string,
+  context?: MarkdownImportContext,
+  allowBlockAssets = false,
+): EditorBlock {
   // Canonical inline code excludes every other mark. Prefer its literal text
   // semantics when Markdown nests it inside a link or presentation mark.
   const code = node.marks?.find(mark => mark.type === 'code');
   if (code && node.marks!.some(mark => mark.type !== 'code')) {
     warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Inline code excludes other formatting; code and text are preserved.' });
+  }
+  const mappedLink = code ? null : node.marks?.find(mark => mark.type === 'link');
+  if (node.type === 'text' && mappedLink) {
+    const href = String(mappedLink.attrs?.href ?? '');
+    const label = node.text ?? '';
+    const document = context?.documentReference?.(href, label);
+    if (document) {
+      if (node.marks!.some(mark => mark.type !== 'link')) {
+        warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Formatting around a resolved internal link is omitted; the link and label are preserved.' });
+      }
+      return { type: 'internalLink', attrs: document };
+    }
+    const asset = context?.assetReference?.(href, 'attachment', label);
+    if (asset) {
+      if (!allowBlockAssets) {
+        warnings.push({ code: 'LOSSY_FORMAT', path, message: 'An asset link nested in structured content remains readable text because attachments are block content.' });
+        return { type: 'text', text: label || asset.filename };
+      }
+      if (node.marks!.some(mark => mark.type !== 'link')) {
+        warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Formatting around a resolved attachment is omitted; the attachment and label are preserved.' });
+      }
+      return { type: 'attachment', attrs: asset };
+    }
   }
   const marks = code ? [code] : node.marks?.flatMap((mark, index) => {
     if (mark.type !== 'link') return [mark];
@@ -36,18 +80,50 @@ function normalizeImportedContent(node: EditorBlock, warnings: ConversionWarning
     }
     return [{ ...mark, attrs: { ...mark.attrs, href } }];
   });
-  let children = node.content?.map((child, i) => normalizeImportedContent(child, warnings, `${path}.content[${i}]`));
+  const childrenAllowBlockAssets = node.type === 'paragraph'
+    ? allowBlockAssets
+    : ['doc', 'blockquote'].includes(node.type);
+  let children = node.content?.flatMap((child, i) => {
+    const normalized = normalizeImportedContent(child, warnings, `${path}.content[${i}]`, context, childrenAllowBlockAssets);
+    return normalized.type === 'importBlockSequence' ? normalized.content ?? [] : [normalized];
+  });
+  if (node.type === 'paragraph' && children?.some(child => ['assetImage', 'attachment'].includes(child.type))) {
+    if (!allowBlockAssets) {
+      children = children.map((child, index) => {
+        if (!['assetImage', 'attachment'].includes(child.type)) return child;
+        warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.content[${index}]`, message: 'An image nested in structured content remains readable text because imported assets are block content.' });
+        return { type: 'text', text: String(child.attrs?.alt || child.attrs?.filename || 'Asset') };
+      });
+    } else if (children.length === 1) {
+      return children[0]!;
+    } else {
+      const blocks: EditorBlock[] = [];
+      let inline: EditorBlock[] = [];
+      const flush = () => {
+        if (inline.length > 0) blocks.push({ ...node, content: inline });
+        inline = [];
+      };
+      for (const child of children) {
+        if (['assetImage', 'attachment'].includes(child.type)) {
+          flush();
+          blocks.push(child);
+        } else inline.push(child);
+      }
+      flush();
+      return { type: 'importBlockSequence', content: blocks };
+    }
+  }
   if (children && ['doc', 'blockquote', 'listItem', 'taskItem'].includes(node.type)) {
     children = children.map(child => ['text', 'hardBreak'].includes(child.type) ? { type: 'paragraph', content: [child] } : child);
   }
   return { ...node, ...(marks ? { marks } : {}), ...(children ? { content: children } : {}) };
 }
 
-export function fromMarkdown(markdown: string): { content: EditorDocument; contentSchemaVersion: 4; warnings: ConversionWarning[] } {
+export function fromMarkdown(markdown: string, context?: MarkdownImportContext): { content: EditorDocument; contentSchemaVersion: 4; warnings: ConversionWarning[] } {
   const warnings: ConversionWarning[] = [];
-  const parsed = createMarkdownManager(warnings).parse(markdown) as EditorDocument;
+  const parsed = createMarkdownManager(warnings, context).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
-  const normalized = normalizeImportedContent(parsed, warnings, 'document') as EditorDocument;
+  const normalized = normalizeImportedContent(parsed, warnings, 'document', context) as EditorDocument;
   return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 4, warnings };
 }
 

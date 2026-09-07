@@ -8,6 +8,10 @@ import { pendingUploadNavigationMessage } from '../assets/pending-upload-warning
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import type { WorkspaceExportApi } from '../exports/export-api';
+import type { WorkspaceImportApi } from '../imports/import-api';
+import { CurrentDocumentTrashAction } from '../trash/current-document-trash-action';
+import { createTrashApi, type TrashApi } from '../trash/trash-api';
+import { useApiClient } from '../../app/providers';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import type { ContextTab } from '../workspace/context-panel';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
@@ -27,6 +31,7 @@ import { useBacklinks } from './use-backlinks';
 import type { DocumentTagsApi } from './use-document-tags';
 import {
   type DocumentApi,
+  DocumentNotFoundError,
   type DocumentSnapshot,
   type MoveDocumentInput,
   useDocument,
@@ -34,6 +39,27 @@ import {
 } from './use-document';
 
 const defaultDraftStore = new DraftStore();
+
+function documentSubtreeIds(rootId: string, items: readonly DocumentTreeItem[]): readonly string[] {
+  const children = new Map<string, string[]>();
+  for (const item of items) {
+    if (item.parentId === null) continue;
+    const siblings = children.get(item.parentId) ?? [];
+    siblings.push(item.id);
+    children.set(item.parentId, siblings);
+  }
+  const result: string[] = [];
+  const visited = new Set<string>();
+  const pending = [rootId];
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    result.push(id);
+    pending.push(...(children.get(id) ?? []));
+  }
+  return result;
+}
 
 interface DocumentPageProps {
   documentId: string;
@@ -55,6 +81,9 @@ interface DocumentPageProps {
   versionApi?: DocumentVersionApi | undefined;
   onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
   exportApi?: WorkspaceExportApi | undefined;
+  importApi?: WorkspaceImportApi | undefined;
+  trashApi?: TrashApi | undefined;
+  onTrashed?: (() => void) | undefined;
 }
 
 interface LoadedDocumentPageProps {
@@ -81,6 +110,9 @@ interface LoadedDocumentPageProps {
   onActiveContextTabChange: (tab: ContextTab) => void;
   onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
   exportApi?: WorkspaceExportApi | undefined;
+  importApi?: WorkspaceImportApi | undefined;
+  trashApi: TrashApi;
+  onTrashed?: (() => void) | undefined;
 }
 
 function RecoveryDialog({
@@ -129,6 +161,9 @@ function LoadedDocumentPage({
   onActiveContextTabChange,
   onDepartureCheckpointChange,
   exportApi,
+  importApi,
+  trashApi,
+  onTrashed,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   const queryClient = useQueryClient();
@@ -447,6 +482,39 @@ function LoadedDocumentPage({
           : '当前修改尚未保存到服务器，请重试保存后再导出。');
     }
   };
+  const beforeTrash = async () => {
+    if (exportDisabledReason !== undefined) {
+      throw new Error(exportDisabledReason.replace(/导出/g, '移入回收站'));
+    }
+    await controller.flush();
+    const status = controller.state().status;
+    if (status !== 'saved') {
+      throw new Error(status === 'conflict'
+        ? '请先处理保存冲突。'
+        : status === 'storage-error'
+          ? '本地草稿保存失败，本地修改仍保留在此设备。'
+          : '页面可能已在另一个标签页移入回收站；本地草稿仍保留在此设备。');
+    }
+  };
+  const trashDocument = async () => {
+    const trashedDocumentIds = documentSubtreeIds(document.id, documentTree.items);
+    await controller.mutateRevision((baseRevision) => trashApi.trash(document.id, baseRevision));
+    await Promise.all(trashedDocumentIds.map(documentId => (
+      queryClient.cancelQueries({ queryKey: ['document', documentId], exact: true })
+    )));
+    trashedDocumentIds.forEach(documentId => {
+      queryClient.removeQueries({ queryKey: ['document', documentId], exact: true });
+    });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ['document-search'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
+      queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
+      queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
+      queryClient.invalidateQueries({ queryKey: ['document-trash'] }),
+    ]);
+    onTrashed?.();
+  };
   let editor;
   if (regularRecoveryDraft !== null) {
     editor = <p className="document-loading" role="status">正在检查本地草稿…</p>;
@@ -546,6 +614,15 @@ function LoadedDocumentPage({
         exportApi={exportApi}
         beforeExport={beforeExport}
         exportDisabledReason={exportDisabledReason}
+        importApi={importApi}
+        trashApi={trashApi}
+        currentPageAction={(
+          <CurrentDocumentTrashAction
+            title={title}
+            beforeTrash={beforeTrash}
+            trash={trashDocument}
+          />
+        )}
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -590,7 +667,13 @@ function DocumentPageEntry({
   versionApi: providedVersionApi,
   onDepartureCheckpointChange,
   exportApi,
+  importApi,
+  trashApi: providedTrashApi,
+  onTrashed,
 }: DocumentPageProps) {
+  const apiClient = useApiClient();
+  const defaultTrashApi = useMemo(() => createTrashApi(apiClient), [apiClient]);
+  const trashApi = providedTrashApi ?? defaultTrashApi;
   const api = useDocumentApi(providedApi);
   const versionApi = useDocumentVersionApi(providedVersionApi);
   const mutationPending = useDocumentMutationPending(documentId);
@@ -622,10 +705,12 @@ function DocumentPageEntry({
         onActiveContextTabChange={setActiveContextTab}
         exportApi={exportApi}
         exportDisabledReason="文档仍在加载，暂时无法导出。"
+        importApi={importApi}
+        trashApi={trashApi}
       />
     );
   }
-  if (documentQuery.data === undefined) {
+  if (documentQuery.error instanceof DocumentNotFoundError || documentQuery.data === undefined) {
     return (
       <WorkspaceShell
         editor={<p role="alert">无法加载此文档。</p>}
@@ -638,6 +723,8 @@ function DocumentPageEntry({
         onActiveContextTabChange={setActiveContextTab}
         exportApi={exportApi}
         exportDisabledReason="无法确认当前文档内容，请先重新加载文档。"
+        importApi={importApi}
+        trashApi={trashApi}
       />
     );
   }
@@ -668,6 +755,9 @@ function DocumentPageEntry({
       onActiveContextTabChange={setActiveContextTab}
       onDepartureCheckpointChange={onDepartureCheckpointChange}
       exportApi={exportApi}
+      importApi={importApi}
+      trashApi={trashApi}
+      onTrashed={onTrashed}
     />
   );
 }

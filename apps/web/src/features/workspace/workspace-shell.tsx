@@ -1,7 +1,7 @@
 import { EditorToolbarHost } from '../editor/format-toolbar';
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBullets, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
@@ -12,6 +12,10 @@ import type { DocumentSearchApi } from '../search/use-document-search';
 import { AccountMenu } from '../auth/logout-button';
 import { ExportWorkspaceButton } from '../exports/export-workspace-button';
 import type { WorkspaceExportApi } from '../exports/export-api';
+import { ImportDialog } from '../imports/import-dialog';
+import type { WorkspaceImportApi } from '../imports/import-api';
+import { TrashDialog } from '../trash/trash-dialog';
+import type { TrashApi } from '../trash/trash-api';
 
 import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
@@ -47,6 +51,9 @@ interface WorkspaceShellProps {
   exportApi?: WorkspaceExportApi | undefined;
   beforeExport?: (() => Promise<void>) | undefined;
   exportDisabledReason?: string | undefined;
+  importApi?: WorkspaceImportApi | undefined;
+  trashApi?: TrashApi | undefined;
+  currentPageAction?: ReactNode | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -116,6 +123,9 @@ export function WorkspaceShell({
   exportApi,
   beforeExport,
   exportDisabledReason,
+  importApi,
+  trashApi,
+  currentPageAction,
 }: WorkspaceShellProps) {
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
@@ -124,6 +134,9 @@ export function WorkspaceShell({
   const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
+  const [importOpen, setImportOpen] = useState(false);
+  const [importedPageCount, setImportedPageCount] = useState<number | null>(null);
+  const [trashOpen, setTrashOpen] = useState(false);
   const isNarrowViewport = useMediaQuery(narrowViewportQuery);
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
@@ -131,6 +144,17 @@ export function WorkspaceShell({
   const activeBlockId = useActiveHeading(shellRef, currentDocumentId);
   const restorePanelFocus = useRef<MobilePanel>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
+  const restoreAccountMenuFocus = useCallback(() => {
+    requestAnimationFrame(() => shellRef.current?.querySelector<HTMLButtonElement>('[aria-label="账号菜单"]')?.focus({ preventScroll: true }));
+  }, []);
+  const closeImport = useCallback(() => {
+    setImportOpen(false);
+    restoreAccountMenuFocus();
+  }, [restoreAccountMenuFocus]);
+  const closeTrash = useCallback(() => {
+    setTrashOpen(false);
+    restoreAccountMenuFocus();
+  }, [restoreAccountMenuFocus]);
 
   useLayoutEffect(() => {
     if (overlayPanel) {
@@ -273,12 +297,23 @@ export function WorkspaceShell({
     setMobilePanel(null);
     setMediumContextOpen(false);
   };
-  const exportAction = (
-    <ExportWorkspaceButton
-      api={exportApi}
-      beforeExport={beforeExport}
-      disabledReason={exportDisabledReason}
-    />
+  const accountActions = (
+    <>
+      <ExportWorkspaceButton
+        api={exportApi}
+        beforeExport={beforeExport}
+        disabledReason={exportDisabledReason}
+      />
+      <button className="save-status-trigger account-tool-button" type="button" onClick={() => {
+        setImportedPageCount(null);
+        setImportOpen(true);
+      }}>
+        导入 Markdown
+      </button>
+      <button className="save-status-trigger account-tool-button" type="button" onClick={() => setTrashOpen(true)}>
+        回收站
+      </button>
+    </>
   );
 
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -301,7 +336,7 @@ export function WorkspaceShell({
       {pagesOpen ? (
         <PageTree
           resizeHandle={pageTreeResize.handle}
-          footer={<AccountMenu actions={exportAction} />}
+          footer={<AccountMenu actions={accountActions} />}
           onCollapse={collapsePages}
           onSearch={() => {
             setSearchMounted(true);
@@ -319,7 +354,7 @@ export function WorkspaceShell({
       ) : (
         <div className="workspace-rail"><button className="panel-reveal pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}>
           <SidebarSimple aria-hidden="true" size={18} />
-        </button><AccountMenu compact actions={exportAction} /></div>
+        </button><AccountMenu compact actions={accountActions} /></div>
       )}
 
       <main className="workspace-main">
@@ -327,6 +362,7 @@ export function WorkspaceShell({
           <div className="workspace-topbar-inner">
           <DocumentBreadcrumbs title={documentTitle} api={api} currentId={currentDocumentId}
             workspaceId={workspaceId} onOpen={openFromPanel} />
+          {currentPageAction}
           <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
             {onSaveStatusClick === undefined ? (
               <>
@@ -349,6 +385,9 @@ export function WorkspaceShell({
           <div className="editor-toolbar-host" ref={setToolbarHost} />
         </header>
 
+        {importedPageCount === null ? null : (
+          <p className="workspace-import-status" role="status">已导入 {importedPageCount} 个页面</p>
+        )}
         {saveStatusDescription && (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') &&
           <div className={`save-notice save-notice-${saveStatus}`} role="status">
             <span>{saveStatusDescription}</span>
@@ -417,6 +456,17 @@ export function WorkspaceShell({
             await onOpenDocument?.(documentId, blockId);
           }}
         />
+      )}
+      {!importOpen ? null : (
+        <ImportDialog
+          open
+          onClose={closeImport}
+          onImported={documents => setImportedPageCount(documents.length)}
+          {...(importApi === undefined ? {} : { api: importApi })}
+        />
+      )}
+      {!trashOpen ? null : (
+        <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />
       )}
     </div>
     </EditorToolbarHost.Provider>

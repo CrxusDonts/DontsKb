@@ -31,7 +31,7 @@ describe('DrizzleWorkspaceExportReader', () => {
     ]);
     await client.db.insert(documents).values([
       { id: parentId, workspaceId, title: 'Parent', sortOrder: 'a0', content: createEmptyDocument('parent'), revision: 2, status: 'active', createdAt: now, updatedAt: now },
-      { id: childId, workspaceId, parentId, title: 'Child', sortOrder: 'a1', content: createEmptyDocument('child'), revision: 3, status: 'trashed', createdAt: now, updatedAt: now },
+      { id: childId, workspaceId, parentId, title: 'Child', sortOrder: 'a1', content: createEmptyDocument('child'), revision: 3, status: 'trashed', trashedAt: now, trashBatchId: randomUUID(), createdAt: now, updatedAt: now },
       { id: foreignId, workspaceId: otherWorkspaceId, title: 'Foreign', content: createEmptyDocument('foreign'), revision: 1, status: 'active', createdAt: now, updatedAt: now },
     ]);
     await client.db.insert(tags).values({ id: tagId, workspaceId, name: '中文标签', normalizedName: '中文标签', createdAt: now });

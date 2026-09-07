@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Document } from '../../../../../../src/modules/knowledge/domain/document';
-import type { DocumentTreeMutation, DocumentWritePort } from '../../../../../../src/modules/knowledge/application/document-write-port';
+import type { DocumentTreeMutation, DocumentTreeMutationOptions, DocumentWritePort } from '../../../../../../src/modules/knowledge/application/document-write-port';
 import type { Backlink, DocumentLinkRepository } from '../../../../../../src/modules/knowledge/domain/document-link-repository';
 import type { DocumentRepository } from '../../../../../../src/modules/knowledge/domain/document-repository';
 import { RevisionConflictError } from '../../../../../../src/modules/knowledge/domain/document';
@@ -25,9 +25,13 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
   private treeWrite: Promise<unknown> = Promise.resolve();
   rejectAssetReferences = false;
 
-  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
+  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
     const result = this.treeWrite.catch(() => undefined).then(async () => {
-      const change = mutation((await this.listActive(workspaceId)).map((document) => document.snapshot()));
+      const current = [...this.documents.values()].filter((document) => {
+        const snapshot = document.snapshot();
+        return snapshot.workspaceId === workspaceId && (options?.includeTrashed === true || snapshot.status === 'active');
+      });
+      const change = mutation(current.map((document) => document.snapshot()));
       for (const write of change.writes) await this.persist(write);
       return change.document;
     });
@@ -37,13 +41,21 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const document = this.documents.get(id);
-    return document?.snapshot().workspaceId === workspaceId ? document : null;
+    const snapshot = document?.snapshot();
+    return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? document ?? null : null;
   }
 
   async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
     return [...this.documents.values()].filter((document) => {
       const snapshot = document.snapshot();
       return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
+    });
+  }
+
+  async listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]> {
+    return [...this.documents.values()].filter((document) => {
+      const snapshot = document.snapshot();
+      return snapshot.workspaceId === workspaceId && snapshot.status === 'trashed';
     });
   }
 
@@ -111,6 +123,32 @@ describe('DocumentController', () => {
 
   afterEach(async () => {
     await app?.close();
+  });
+
+  it('trashes and restores a document through strict revision-checked HTTP routes', async () => {
+    const parent = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Parent' }).expect(201);
+    const child = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Child', parentId: parent.body.id }).expect(201);
+
+    await request(app.getHttpServer()).post(`/api/v1/documents/${parent.body.id}/trash`)
+      .send({ baseRevision: parent.body.revision, unexpected: true }).expect(400);
+    const trashed = await request(app.getHttpServer()).post(`/api/v1/documents/${parent.body.id}/trash`)
+      .send({ baseRevision: parent.body.revision }).expect(200);
+    expect(trashed.body).toMatchObject({ id: parent.body.id, status: 'trashed', revision: parent.body.revision + 1 });
+    expect(trashed.body).not.toHaveProperty('trashBatchId');
+    await request(app.getHttpServer()).get(`/api/v1/documents/${child.body.id}`).expect(404);
+
+    const trash = await request(app.getHttpServer()).get('/api/v1/documents/trash').expect(200);
+    expect(trash.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: parent.body.id, status: 'trashed', trashedAt: expect.any(String) }),
+      expect.objectContaining({ id: child.body.id, status: 'trashed', trashedAt: expect.any(String) }),
+    ]));
+
+    await request(app.getHttpServer()).post(`/api/v1/documents/${parent.body.id}/restore`)
+      .send({ baseRevision: parent.body.revision }).expect(409);
+    await request(app.getHttpServer()).post(`/api/v1/documents/${parent.body.id}/restore`)
+      .send({ baseRevision: trashed.body.revision }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ id: parent.body.id, status: 'active', revision: trashed.body.revision + 1 }));
+    await request(app.getHttpServer()).get('/api/v1/documents/trash').expect(200, []);
   });
 
   it('persists and reloads a version 3 table through HTTP with canonical IDs', async () => {

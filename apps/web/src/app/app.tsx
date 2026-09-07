@@ -45,6 +45,7 @@ interface DocumentWorkspaceProps {
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
   versionApi?: DocumentVersionApi | undefined;
   onDepartureCheckpointChange?: ((checkpoint: (() => Promise<void>) | undefined) => void) | undefined;
+  onTrashed?: (() => void) | undefined;
 }
 
 export function DocumentWorkspace({
@@ -64,6 +65,7 @@ export function DocumentWorkspace({
   onPendingUploadsChange,
   versionApi,
   onDepartureCheckpointChange,
+  onTrashed,
 }: DocumentWorkspaceProps) {
   return (
     <DocumentPage
@@ -83,6 +85,7 @@ export function DocumentWorkspace({
       onPendingUploadsChange={onPendingUploadsChange}
       versionApi={versionApi}
       onDepartureCheckpointChange={onDepartureCheckpointChange}
+      onTrashed={onTrashed}
     />
   );
 }
@@ -373,6 +376,9 @@ function DocumentRoute() {
       onPendingUploadsChange={setHasPendingUploads}
       versionApi={versionApi}
       onDepartureCheckpointChange={registerDepartureCheckpoint}
+      onTrashed={() => {
+        void navigate({ to: '/' });
+      }}
     />
   );
 }

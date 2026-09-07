@@ -21,6 +21,8 @@ export type DocumentSnapshot = {
   contentSchemaVersion: ContentSchemaVersion;
   revision: number;
   status: 'active' | 'trashed';
+  trashedAt: Date | null;
+  trashBatchId: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -63,6 +65,19 @@ type MoveDocumentProps = {
   now: Date;
 };
 
+type TrashDocumentProps = {
+  batchId: string;
+  baseRevision: number;
+  now: Date;
+};
+
+type RestoreFromTrashProps = {
+  parentId: DocumentId | null;
+  sortOrder: string;
+  baseRevision: number;
+  now: Date;
+};
+
 type RestoreDocumentProps = {
   title: string;
   content: EditorDocument;
@@ -79,6 +94,7 @@ function cloneSnapshot(snapshot: DocumentSnapshot): DocumentSnapshot {
   return {
     ...snapshot,
     content: cloneContent(snapshot.content),
+    trashedAt: snapshot.trashedAt === null ? null : new Date(snapshot.trashedAt),
     createdAt: new Date(snapshot.createdAt),
     updatedAt: new Date(snapshot.updatedAt),
   };
@@ -98,6 +114,8 @@ export class Document {
       contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       revision: 1,
       status: 'active',
+      trashedAt: null,
+      trashBatchId: null,
       createdAt: new Date(now),
       updatedAt: new Date(now),
     });
@@ -137,6 +155,24 @@ export class Document {
 
   move({ parentId, sortOrder, baseRevision, now }: MoveDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
+    this.state.parentId = parentId;
+    this.state.sortOrder = sortOrder;
+    this.advanceRevision(now);
+  }
+
+  moveToTrash({ batchId, baseRevision, now }: TrashDocumentProps): void {
+    this.assertExpectedRevision(baseRevision);
+    this.state.status = 'trashed';
+    this.state.trashedAt = new Date(now);
+    this.state.trashBatchId = batchId;
+    this.advanceRevision(now);
+  }
+
+  restoreFromTrash({ parentId, sortOrder, baseRevision, now }: RestoreFromTrashProps): void {
+    this.assertExpectedRevision(baseRevision);
+    this.state.status = 'active';
+    this.state.trashedAt = null;
+    this.state.trashBatchId = null;
     this.state.parentId = parentId;
     this.state.sortOrder = sortOrder;
     this.advanceRevision(now);

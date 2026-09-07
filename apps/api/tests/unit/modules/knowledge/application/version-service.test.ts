@@ -28,6 +28,8 @@ class VersionFixtures implements DocumentRepository, DocumentVersionRepository, 
 
   async listActive() { return [...this.documents.values()]; }
 
+  async listTrashed() { return []; }
+
   async list(workspaceId: WorkspaceId, documentId: DocumentId): Promise<DocumentVersionPage> {
     return {
       items: [...this.versions.values()].filter((version) => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
+import type { WorkspaceImportApi } from '../../../../src/features/imports/import-api';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 
@@ -190,6 +191,65 @@ it('keeps the workspace export inside the account menu and lets the home workspa
   expect(screen.getByRole('dialog', { name: '账号' })).toBeVisible();
   expect(exportButton).toHaveFocus();
   finishDownload();
+});
+
+it('opens import and trash from the account menu and restores the account trigger after closing', async () => {
+  const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true }}>
+        <WorkspaceShell editor={<div />} trashApi={trashApi} />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: '账号菜单' });
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));
+  expect(screen.getByRole('dialog', { name: '导入 Markdown' })).toBeVisible();
+  expect(screen.getByLabelText('选择 Markdown 或 ZIP 文件')).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('button', { name: '回收站' }));
+  expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+it('shows a quiet success status after import without replacing the current editor', async () => {
+  const importApi: WorkspaceImportApi = {
+    preview: async () => ({
+      documents: [{ path: 'one.md', title: 'One', parentPath: null, tags: [] }],
+      assetCount: 0,
+      warnings: [],
+    }),
+    importWorkspace: async () => ({
+      documents: [
+        { id: 'one', title: 'One', path: 'one.md' },
+        { id: 'two', title: 'Two', path: 'two.md' },
+      ],
+      warnings: [],
+    }),
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true }}>
+        <WorkspaceShell editor={<div aria-label="current editor">Current document</div>} importApi={importApi} />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
+  await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));
+  fireEvent.change(screen.getByLabelText('选择 Markdown 或 ZIP 文件'), {
+    target: { files: [new File(['# One'], 'one.md', { type: 'text/markdown' })] },
+  });
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('已导入 2 个页面');
+  expect(screen.getByLabelText('current editor')).toHaveTextContent('Current document');
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {

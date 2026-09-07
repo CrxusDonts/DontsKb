@@ -3,7 +3,7 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
 import { DocumentConflictError } from '../../../../src/features/documents/save-controller';
-import { createDocumentApi, DocumentMoveConflictError } from '../../../../src/features/documents/use-document';
+import { createDocumentApi, DocumentMoveConflictError, DocumentNotFoundError } from '../../../../src/features/documents/use-document';
 
 function documentResponse(revision = 3) {
   return {
@@ -58,6 +58,20 @@ describe('createDocumentApi', () => {
       baseRevision: 3,
       content: createEmptyDocument('block-1'),
     })).rejects.toBeInstanceOf(DocumentConflictError);
+  });
+
+  it('maps a missing document response so cached content cannot remain editable', async () => {
+    const fetch: typeof globalThis.fetch = async () => new Response(JSON.stringify({
+      status: 404,
+      code: 'DOCUMENT_NOT_FOUND',
+      detail: 'The document was not found.',
+    }), {
+      status: 404,
+      headers: { 'content-type': 'application/problem+json' },
+    });
+    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
+
+    await expect(api.getDocument('doc-1')).rejects.toBeInstanceOf(DocumentNotFoundError);
   });
 
   it('lists the generated document tree and keeps the workspace boundary on each item', async () => {

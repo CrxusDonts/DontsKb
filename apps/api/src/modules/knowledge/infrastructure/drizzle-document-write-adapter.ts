@@ -11,10 +11,11 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 
 import type { DatabaseClient } from '../../../db/client';
-import { assets, documentAssetReferences, documentLinks, documentSearch, documentVersions, documents } from '../../../db/schema';
+import { assets, documentAssetReferences, documentLinks, documentSearch, documentTags, documentVersions, documents, tags } from '../../../db/schema';
 import { AssetNotFoundError } from '../../assets/domain/asset';
-import { DocumentNotFoundError, DocumentVersionNotFoundError } from '../application/knowledge-errors';
-import type { DocumentTreeMutation, DocumentVersionWritePort, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
+import { DocumentNotFoundError, DocumentVersionNotFoundError, TooManyDocumentTagsError } from '../application/knowledge-errors';
+import type { DocumentTreeMutation, DocumentTreeMutationOptions, DocumentVersionWritePort, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
+import { maxDocumentTags, normalizeTagName } from '../application/tag-service';
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
 import { createDocumentVersion, DocumentVersion, hasSameVersionContent, type DocumentVersionMetadata, type DocumentVersionReason, type DocumentVersionSnapshot, type DocumentVersionSource } from '../domain/document-version';
 import { toDocument, toNewDocumentRow } from './document-mapper';
@@ -52,12 +53,12 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     });
   }
 
-  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
+  async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
     return this.db.transaction(async (transaction) => {
       await lockWorkspaceTree(transaction, workspaceId);
       const current = await transaction.select().from(documents).where(and(
         eq(documents.workspaceId, workspaceId),
-        eq(documents.status, 'active'),
+        options?.includeTrashed === true ? undefined : eq(documents.status, 'active'),
       ));
       const change = mutation(current.map((row) => toDocument(row).snapshot()));
       for (const write of change.writes) {
@@ -137,6 +138,8 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
           contentSchemaVersion: snapshot.contentSchemaVersion,
           revision: snapshot.revision,
           status: snapshot.status,
+          trashedAt: snapshot.trashedAt,
+          trashBatchId: snapshot.trashBatchId,
           updatedAt: snapshot.updatedAt,
         })
         .where(and(
@@ -230,6 +233,32 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         },
       });
 
+    if (input.tags !== undefined) {
+      const normalizedByName = new Map<string, ReturnType<typeof normalizeTagName>>();
+      for (const rawName of input.tags) {
+        const normalized = normalizeTagName(rawName);
+        if (!normalizedByName.has(normalized.normalizedName)) normalizedByName.set(normalized.normalizedName, normalized);
+      }
+      if (normalizedByName.size > maxDocumentTags) throw new TooManyDocumentTagsError(maxDocumentTags);
+      const normalizedTags = [...normalizedByName.values()];
+      if (normalizedTags.length > 0) {
+        await transaction.insert(tags).values(normalizedTags.map((tag) => ({
+          workspaceId: snapshot.workspaceId,
+          name: tag.name,
+          normalizedName: tag.normalizedName,
+          createdAt,
+        }))).onConflictDoNothing({ target: [tags.workspaceId, tags.normalizedName] });
+      }
+      const selectedTags = normalizedTags.length === 0 ? [] : await transaction.select({ id: tags.id }).from(tags).where(and(
+        eq(tags.workspaceId, snapshot.workspaceId),
+        inArray(tags.normalizedName, normalizedTags.map((tag) => tag.normalizedName)),
+      ));
+      await transaction.delete(documentTags).where(eq(documentTags.documentId, snapshot.id));
+      if (selectedTags.length > 0) {
+        await transaction.insert(documentTags).values(selectedTags.map((tag) => ({ documentId: snapshot.id, tagId: tag.id })));
+      }
+    }
+
     if (input.history !== undefined) {
       const latest = await this.latestVersion(transaction, snapshot.workspaceId, snapshot.id);
       const shouldCreate = input.history.reason === 'initial'
@@ -258,6 +287,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     const [row] = await transaction.select().from(documents).where(and(
       eq(documents.workspaceId, workspaceId),
       eq(documents.id, documentId),
+      eq(documents.status, 'active'),
     ));
     if (row === undefined) throw new DocumentNotFoundError(documentId);
     return toDocument(row).snapshot();
