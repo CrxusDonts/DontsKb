@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createEditorExtensions } from '@dontskb/editor';
 import { Editor } from '@tiptap/react';
 import { waitFor } from '@testing-library/react';

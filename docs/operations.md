@@ -50,7 +50,7 @@ the commit SHA, with prior commits under the same lockfile as restore candidates
 Turbo then checks each task's source/dependency hash before reusing its outputs;
 the shared `tsconfig.base.json`, `NODE_ENV`, and `VITE_*` build variables participate
 in hashing. Changes to other build-time inputs must be reflected in `turbo.json`.
-Tests and type checks disable both cache reads and writes. Artifact tests execute
+Tests and type checks disable both cache reads and writes in the shared Turbo task configuration; CI also explicitly disables cache access. The test task uses bounded package concurrency and does not run dependency-package tests merely because a consumer is selected. The shared `test:artifact:built` entry executes
 the API built or restored by the build step without another redundant build;
 the standalone `test:artifact` command still builds first for local use.
 Cold or missing caches run normally. The first successful run populates caches;

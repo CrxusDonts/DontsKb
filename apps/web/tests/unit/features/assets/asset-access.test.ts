@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createApiClient } from '@dontskb/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import { createAssetAccess } from '../../../../src/features/assets/asset-access';

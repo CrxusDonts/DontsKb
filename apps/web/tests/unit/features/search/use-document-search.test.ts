@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createApiClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';

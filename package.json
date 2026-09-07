@@ -2,17 +2,19 @@
   "name": "dontskb",
   "private": true,
   "packageManager": "pnpm@11.25.0",
-  "engines": { "node": ">=22.22" },
+  "engines": {
+    "node": ">=22.22"
+  },
   "scripts": {
     "build": "turbo run build",
     "check": "turbo run check",
-    "test": "turbo run test",
+    "test": "turbo run test --concurrency=2",
     "dev": "node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev --parallel",
     "dev:infra": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml up -d --wait && node --env-file=.env scripts/init-local-s3.mjs",
     "dev:infra:stop": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml stop",
     "dev:infra:status": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml ps",
     "dev:db": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml up -d --wait postgres",
-    "test:unit": "turbo run test",
+    "test:unit": "turbo run test --concurrency=2",
     "test:integration": "node scripts/test-database.mjs integration",
     "test:auth": "node scripts/test-database.mjs auth",
     "test:backup": "node --test tests/operations/backup.test.mjs tests/operations/s3-backup.test.mjs tests/operations/s3-operations.test.mjs",
@@ -23,7 +25,10 @@
     "test:e2e": "pnpm --filter @dontskb/web test:e2e",
     "test:e2e:chromium": "E2E_BROWSER=chromium pnpm --filter @dontskb/web test:e2e",
     "test:e2e:webkit": "E2E_BROWSER=webkit pnpm --filter @dontskb/web test:e2e",
-    "verify": "corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact && corepack pnpm test:backup && corepack pnpm test:tooling"
+    "verify": "corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
+    "test:changed": "turbo run test --filter=...[HEAD] --concurrency=2",
+    "check:changed": "turbo run check --filter=...[HEAD] --concurrency=2",
+    "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs"
   },
   "devDependencies": {
     "turbo": "2.10.12",

@@ -12,9 +12,17 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'jsdom',
-    include: ['tests/unit/**/*.test.{ts,tsx}'],
     globals: true,
-    setupFiles: './tests/support/setup.ts',
+    maxWorkers: 2,
+    projects: [
+      { extends: true, test: {
+        name: 'logic', environment: 'node', include: ['tests/unit/**/*.test.ts'],
+        setupFiles: './tests/support/setup-logic.ts',
+      } },
+      { extends: true, test: {
+        name: 'components', environment: 'jsdom', include: ['tests/unit/**/*.test.tsx'],
+        setupFiles: './tests/support/setup.ts',
+      } },
+    ],
   },
 });

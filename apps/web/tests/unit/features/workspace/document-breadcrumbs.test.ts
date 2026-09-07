@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { documentAncestors } from '../../../../src/features/workspace/document-breadcrumbs';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';

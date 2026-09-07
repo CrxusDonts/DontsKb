@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { diagramMessage, diagramPng, validateDiagramXml } from '../../../../src/features/diagrams/diagram-protocol';
 describe('diagram protocol', () => {

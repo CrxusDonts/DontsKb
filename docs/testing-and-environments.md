@@ -30,6 +30,49 @@ scripts/                可执行的开发/运维工具，不混放测试文件
 
 API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建只编译 `src/`。Web 同时检查业务和测试类型，但只打包应用入口。`packages/shared` 目前无测试，不为凑数量添加空测试。
 
+## 按影响范围验证
+
+小改动不要求每次执行全量测试。按下面的顺序扩大范围，已经通过的检查只在新增改动或未解决的失败需要时重跑：
+
+| 改动 | 日常验证 | 扩大验证的条件 |
+| --- | --- | --- |
+| 单个函数或组件 | 对应测试文件；需要时检查所属包类型 | 改到多个消费者或公共契约 |
+| 一个业务模块 | 该模块测试目录 + 所属包 check | 状态/事务/认证边界改变 |
+| 共享 editor、shared 或 api-client | `test:changed` + `check:changed` | 跨包交付使用 `verify`，再补相应专项 |
+| 保存、导航、输入/撤销交互 | 定向组件测试 + 对应真实浏览器夹具 | 不以 jsdom 代替原生事件顺序证据 |
+| 数据库写入、投影、历史恢复 | 专用测试库中的相关 integration | 不对日常库跑集成测试 |
+| 备份/运维脚本、Compose | `test:backup` / `test:tooling` | 改动字节传输或恢复边界时补真实演练 |
+| 纯文档 | 核对路径、链接、命令/图示 | 不运行无关应用测试 |
+
+```bash
+# 最小反馈：指定文件或目录，真正执行测试
+corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/documents/document-departure.test.ts
+# 未提交的工作区改动（含暂存、未跟踪文件）及其消费者
+corepack pnpm test:changed
+corepack pnpm check:changed
+# 查看自动选择范围，不执行测试
+corepack pnpm test:changed --dry=json
+# 已提交的一个或多个改动：显式选择比较基点
+corepack pnpm exec turbo run test --filter='...[origin/main]' --concurrency=2
+```
+
+`test:changed` 使用 [Turbo 原生 Git/依赖筛选](https://turborepo.dev/docs/reference/run#--filter)，基点固定为 `HEAD`，不是“上一次测试通过的时间”。工作区干净时不运行测试；已提交后应显式指定比较基点。修改 Web 不再连带运行其所有依赖包的测试；修改 editor 会包含 API 和 Web 消费者。根 package/锁文件/Turbo 配置及全局类型配置变更会保守扩大到全包。`check:changed` 还会检查选中包的依赖类型，因此可能比测试范围更广。
+
+这是包级快速筛选，不是完整验收：根级 `scripts/`、`ops/`、`tests/operations/`、`tests/tooling/` 的专用检查不在其中，仍按上表执行。未选到包不代表这些改动无需验证。
+
+### Web 测试环境
+
+Web 保留原有功能目录，并按运行环境分为两个 Vitest project：`logic` 运行 `.test.ts`，默认 Node；`components` 运行 `.test.tsx`，使用 jsdom。少数需要 DOM 的协议/编辑器 `.test.ts` 用文件头 `// @vitest-environment jsdom` 显式声明，按需加载 DOM setup。纯逻辑测试不再为每个文件启动浏览器模拟环境。并发上限为 2，保留测试隔离与原超时阈值。
+
+```bash
+corepack pnpm --filter @dontskb/web exec vitest run --project=logic
+corepack pnpm --filter @dontskb/web exec vitest run --project=components
+# 开发时监听指定文件；不是每次键入都跑全仓库
+corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/document-departure.test.ts
+```
+
+共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 在构建后运行 `test:artifact:built`，避免产物检查再次构建，独立 `test:artifact` 仍会先构建。发布 CI 继续执行完整的包级测试、类型、构建、产物与运维检查。
+
 ## 常用命令
 
 要求 Node.js >=22.22、Corepack、仓库固定的 pnpm 11.25.0。
@@ -40,7 +83,7 @@ API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建
 | `corepack pnpm check` | 业务与测试类型检查 |
 | `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
 | `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
-| `corepack pnpm test:artifact` | 构建并实际启动 Node API 产物，验证存活接口 |
+| `corepack pnpm test:artifact` / `test:artifact:built` | 前者先构建，后者验证已构建的 Node API 产物 |
 | `corepack pnpm test:backup` | 本机备份格式、校验和恢复安全边界；无需 Docker |
 | `corepack pnpm test:tooling` | 包含真实 Compose 配置解析；需要 Docker CLI/Compose，不需要引擎运行 |
 | `corepack pnpm test:docker` | 设置 `MIGRATION_TEST_IMAGE` 为已构建的迁移镜像；验证普通用户在完全断网时能运行固定版本迁移工具，需要 Docker 引擎 |

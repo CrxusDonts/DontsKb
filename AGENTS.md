@@ -36,7 +36,9 @@ DontsKb 是自托管、单用户、单工作区的 Web 知识库。当前采用 
 
 ## 内容与编辑器边界
 
-- PostgreSQL 中带版本的 Tiptap / ProseMirror JSON 是正文的权威数据源；Markdown 属于交换格式。新增内容类型需同时检查校验、版本兼容、纯文本/搜索/链接/资源投影和相关测试。
+- PostgreSQL 中带版本的 Tiptap / ProseMirror JSON 是正文的权威数据源；Markdown 属于交换格式。新增内容类型需同时检查校验、版本兼容、纯文本/搜索/链接/资源投影和相关测试。正文投影由唯一持久化边界从最终 snapshot 生成，写入调用者不另传独立投影。
+- 内容校验使用 `createContentExtensions`；编辑器行为由 `createEditorExtensions` 组装，格式版本统一维护在 `content-schema-version.ts`。保留 blockId 等持久化属性及旧版本契约，不能把浏览器行为扩展重新混入校验入口。
+- 标题归一化使用领域函数 `normalizeDocumentTitle`。编辑会话的正文/标题、恢复与保存协调由 `useDocumentEditingSession` 拥有；页面组件负责布局和导航，不再复制恢复或保存策略。
 - 保留稳定的 `blockId`、页面层级和排序、`baseRevision` 并发检查。文档写入、关联投影与按策略生成的历史版本必须保持事务一致，不能静默覆盖修订冲突。
 - 保持“本地草稿先持久化，再提交服务器”的保存顺序；服务器确认后只能清理对应草稿，不能删除后续编辑。无法识别的未来版本草稿必须原样保留，禁止以空内容覆盖。
 - 历史快照不可原地改写；恢复应保留恢复前内容，并保留当前页面位置与标签。内容升级不得无故批量重写旧正文或历史。
@@ -77,6 +79,8 @@ corepack pnpm dev
 | `corepack pnpm test:e2e:chromium` / `corepack pnpm test:e2e:webkit` | 已运行的隔离服务、测试账号与对应浏览器 |
 | `corepack pnpm test:restore` | 两份专用数据库、附件目录、PG 客户端和 `SMOKE_*` 环境变量 |
 
+小改动默认只运行受影响的测试文件/目录和必要类型检查，不要每次修改后重复全量。`corepack pnpm test:changed` / `check:changed` 通过 Turbo 选择相对 HEAD 的未提交改动及消费者；已提交改动需显式指定比较基点。根级运维/工具检查不在该入口中，按改动运行 `test:backup` / `test:tooling`。具体选择矩阵见测试与环境说明。
+
 先运行与修改相关的测试，例如：
 
 ```bash
@@ -85,11 +89,11 @@ corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/editor/d
 
 功能或缺陷修复应验证可观察行为及关键失败路径，避免只匹配实现文本或检查函数存在。文档改动核对路径、链接、命令语法及图示即可，不必为此跑全套应用测试。
 
-跨包变更及合并前使用适当的完整检查；需要证明本次重跑时绕过 Turbo 缓存：
+跨包交付、合并/发布前使用适当的完整检查；检查通过后，只在新增改动或未解决失败需要时重跑受影响部分。不要为减少数量删除验证不同边界的单元、数据库与浏览器用例；优先复用准备代码和参数化状态矩阵。测试和类型检查已禁用 Turbo 缓存。若还需绕过构建缓存：
 
 ```bash
 corepack pnpm exec turbo run test check build --force
-corepack pnpm test:artifact
+corepack pnpm test:artifact:built
 corepack pnpm test:backup
 corepack pnpm test:tooling
 ```

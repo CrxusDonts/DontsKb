@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createEditorExtensions, parseEditorDocument, type EditorDocument } from '@dontskb/editor';
 import { Editor, type Extension } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';

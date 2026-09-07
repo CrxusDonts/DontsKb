@@ -48,13 +48,13 @@ jobs:
           restore-keys: |
             turbo-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - name: Run unit and HTTP tests without caching
-        run: 'corepack pnpm exec turbo run test --cache=local:'
+        run: 'corepack pnpm exec turbo run test --cache=local: --concurrency=2'
       - name: Check types without caching
         run: 'corepack pnpm exec turbo run check --cache=local:'
       - name: Build the release with local caching
         run: corepack pnpm exec turbo run build --cache=local:rw
       - name: Test the built API artifact
-        run: corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs
+        run: corepack pnpm test:artifact:built
       - name: Test backup and restore safeguards
         run: corepack pnpm test:backup
       - name: Test repository and deployment tooling

@@ -553,16 +553,19 @@ erDiagram
 
 ## 检查与测试
 
-统一验证入口：
+小改动先运行对应测试文件或 `corepack pnpm test:changed` / `corepack pnpm check:changed`。这两个入口选择未提交改动涉及的包及消费者；根级运维脚本仍单独运行 `test:backup` / `test:tooling`。已经提交的改动需显式指定 Git 比较基点，详见[按影响范围验证](docs/testing-and-environments.md#按影响范围验证)。
+
+跨包交付和发布前的统一验证入口：
 
 ```bash
 corepack pnpm verify
 ```
 
-`verify` 依次运行包级测试、类型检查、构建、Node 产物启动、备份逻辑和工具配置检查。工具配置检查需要 Docker CLI 与 Compose，但不需要容器引擎运行。`test:docker`、真实数据库、浏览器和备份恢复演练另行执行。
+`verify` 依次运行包级测试、类型检查、构建、Node 产物启动、备份逻辑和工具配置检查。产物检查复用刚构建的结果，不再重复构建；测试和类型检查始终真正执行。工具配置检查需要 Docker CLI 与 Compose，但不需要容器引擎运行。`test:docker`、真实数据库、浏览器和备份恢复演练另行执行。
 
 | 单独执行 | 范围 |
 | --- | --- |
+| `corepack pnpm test:changed` / `check:changed` | 未提交改动及其消费者的测试 / 类型检查 |
 | `corepack pnpm test:unit` | 包级单元、组件与进程内 HTTP 测试，无需数据库 |
 | `corepack pnpm check` / `corepack pnpm build` | 类型检查 / 构建 |
 | `corepack pnpm test:artifact` | 构建并启动实际 Node API 产物 |
@@ -572,7 +575,7 @@ corepack pnpm verify
 | `corepack pnpm test:e2e:chromium` / `corepack pnpm test:e2e:webkit` | 分别访问独立环境执行浏览器验收 |
 | `corepack pnpm test:restore` | 使用两份专用数据库、附件目录和 PG 工具执行真实恢复演练 |
 
-需要绕过缓存验证时：
+日常不必重复全量检查；若需要连构建也明确绕过缓存：
 
 ```bash
 CI=true TURBO_FORCE=true corepack pnpm exec turbo run check --force
