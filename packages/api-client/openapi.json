@@ -1774,9 +1774,10 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
-            "example": 3
+            "example": 4
           },
           "parentId": {
             "type": "string",
@@ -1819,9 +1820,10 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
-            "example": 3
+            "example": 4
           },
           "revision": {
             "type": "number",
@@ -2006,9 +2008,10 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
-            "example": 3
+            "example": 4
           }
         },
         "required": [
@@ -2087,9 +2090,10 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
-            "example": 3
+            "example": 4
           },
           "title": {
             "type": "string"
@@ -2174,9 +2178,10 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
-            "example": 3
+            "example": 4
           },
           "title": {
             "type": "string"

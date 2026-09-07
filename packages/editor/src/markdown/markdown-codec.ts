@@ -43,12 +43,12 @@ function normalizeImportedContent(node: EditorBlock, warnings: ConversionWarning
   return { ...node, ...(marks ? { marks } : {}), ...(children ? { content: children } : {}) };
 }
 
-export function fromMarkdown(markdown: string): { content: EditorDocument; contentSchemaVersion: 3; warnings: ConversionWarning[] } {
+export function fromMarkdown(markdown: string): { content: EditorDocument; contentSchemaVersion: 4; warnings: ConversionWarning[] } {
   const warnings: ConversionWarning[] = [];
   const parsed = createMarkdownManager(warnings).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
   const normalized = normalizeImportedContent(parsed, warnings, 'document') as EditorDocument;
-  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 3, warnings };
+  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: 4, warnings };
 }
 
 export function toMarkdown(content: EditorDocument, context: MarkdownContext): { markdown: string; warnings: ConversionWarning[] } {
@@ -100,7 +100,7 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
       return { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: `[${String(node.attrs?.kind)}]` }] }, ...(children ?? [])] };
     }
     const marks = node.marks?.flatMap((mark, i) => {
-      if (mark.type === 'highlight' || mark.type === 'underline') {
+      if (mark.type === 'highlight' || mark.type === 'underline' || mark.type === 'textColor') {
         warn(`${path}.marks[${i}]`, `${mark.type} presentation is omitted; text is preserved.`);
         return [];
       }

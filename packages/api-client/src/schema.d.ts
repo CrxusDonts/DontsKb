@@ -509,10 +509,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 3
+             * @example 4
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3;
+            contentSchemaVersion?: 1 | 2 | 3 | 4;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -529,10 +529,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 3
+             * @example 4
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3;
+            contentSchemaVersion: 1 | 2 | 3 | 4;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -588,10 +588,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 3
+             * @example 4
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3;
+            contentSchemaVersion?: 1 | 2 | 3 | 4;
         };
         TagDto: {
             /** Format: uuid */
@@ -613,10 +613,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 3
+             * @example 4
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3;
+            contentSchemaVersion: 1 | 2 | 3 | 4;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -639,10 +639,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 3
+             * @example 4
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3;
+            contentSchemaVersion: 1 | 2 | 3 | 4;
             title: string;
             /** Format: uuid */
             actorId: string;

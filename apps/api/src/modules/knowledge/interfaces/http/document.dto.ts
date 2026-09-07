@@ -12,7 +12,7 @@ function normalizeVersionedContent(
   value: unknown,
   version: number | undefined,
   context: z.RefinementCtx,
-): { content: EditorDocument; contentSchemaVersion: 3 } | typeof z.NEVER {
+): { content: EditorDocument; contentSchemaVersion: 4 } | typeof z.NEVER {
   try {
     return migrateEditorDocument(value, version ?? CURRENT_CONTENT_SCHEMA_VERSION);
   } catch (error) {
@@ -108,7 +108,7 @@ export class CreateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3], example: 3 })
+  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4], example: 4 })
   contentSchemaVersion?: ContentSchemaVersion;
 
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
@@ -125,7 +125,7 @@ export class UpdateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3], example: 3 })
+  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4], example: 4 })
   contentSchemaVersion?: ContentSchemaVersion;
 }
 
@@ -165,7 +165,7 @@ export class DocumentResponseDto {
   @ApiProperty({ type: Object, additionalProperties: true })
   content!: EditorDocument;
 
-  @ApiProperty({ type: Number, enum: [1, 2, 3], example: 3 })
+  @ApiProperty({ type: Number, enum: [1, 2, 3, 4], example: 4 })
   contentSchemaVersion!: ContentSchemaVersion;
 
   @ApiProperty({ type: Number, example: 1 })

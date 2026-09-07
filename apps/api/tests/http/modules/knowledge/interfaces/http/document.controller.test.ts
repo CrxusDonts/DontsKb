@@ -118,7 +118,7 @@ describe('DocumentController', () => {
     const created = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Table', content: imported.content, contentSchemaVersion: 3 }).expect(201);
     const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
     expect(loaded.body.content).toEqual(imported.content);
-    expect(loaded.body.contentSchemaVersion).toBe(3);
+    expect(loaded.body.contentSchemaVersion).toBe(4);
     const updated = fromMarkdown('| Name | Value |\n| --- | --- |\n| R2 | S3 |');
     await request(app.getHttpServer()).patch(`/api/v1/documents/${created.body.id}`).send({ baseRevision: loaded.body.revision, content: updated.content, contentSchemaVersion: 3 }).expect(200);
     const reloaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);

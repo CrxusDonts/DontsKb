@@ -15,7 +15,7 @@ export function supportsBlockConversion(node: Node): boolean {
   return supported;
 }
 
-export function convertBlockRange(state: EditorState, type: BlockConversion, level = 1): Transaction | null {
+export function convertBlockRange(state: EditorState, type: BlockConversion, level = 1, generateId: () => string = createBlockId): Transaction | null {
   const range = selectedBlockRange(state);
   if (!range || (type === 'heading' && ![1, 2, 3].includes(level))) return null;
   const selected: Node[] = [];
@@ -40,17 +40,17 @@ export function convertBlockRange(state: EditorState, type: BlockConversion, lev
       if (['listItem', 'taskItem'].includes(node.type.name)) {
         return [state.schema.nodes[itemType]!.create({ blockId: node.attrs.blockId, ...(itemType === 'taskItem' ? { checked: node.attrs.checked ?? false } : {}) }, node.content)];
       }
-      return paragraphs([node]).map(paragraph => state.schema.nodes[itemType]!.create({ blockId: createBlockId(), ...(itemType === 'taskItem' ? { checked: false } : {}) }, paragraph));
+      return paragraphs([node]).map(paragraph => state.schema.nodes[itemType]!.create({ blockId: generateId(), ...(itemType === 'taskItem' ? { checked: false } : {}) }, paragraph));
     });
     const onlyList = nodes.length === 1 && lists.has(nodes[0]!.type.name) ? nodes[0]! : null;
-    return state.schema.nodes[type]!.create({ blockId: onlyList?.attrs.blockId ?? createBlockId(), ...(type === 'orderedList' ? { start: onlyList?.attrs.start ?? 1 } : {}) }, items);
+    return state.schema.nodes[type]!.create({ blockId: onlyList?.attrs.blockId ?? generateId(), ...(type === 'orderedList' ? { start: onlyList?.attrs.start ?? 1 } : {}) }, items);
   };
   let converted: Node[];
   if (lists.has(type)) converted = [makeList(selected)];
   else {
     converted = paragraphs(selected);
     if (type === 'heading') converted = converted.map(node => state.schema.nodes.heading!.create({ blockId: node.attrs.blockId, level }, node.content));
-    if (type === 'blockquote') converted = [state.schema.nodes.blockquote!.create({ blockId: selected.length === 1 && selected[0]!.type.name === 'blockquote' ? selected[0]!.attrs.blockId : createBlockId() }, converted)];
+    if (type === 'blockquote') converted = [state.schema.nodes.blockquote!.create({ blockId: selected.length === 1 && selected[0]!.type.name === 'blockquote' ? selected[0]!.attrs.blockId : generateId() }, converted)];
   }
   let from = range.from;
   let to = range.to;
@@ -63,7 +63,7 @@ export function convertBlockRange(state: EditorState, type: BlockConversion, lev
     const after = parent.content.cut(range.$to.parentOffset);
     from = range.$from.before(); to = range.$from.after();
     const prefix = before.size ? parent.copy(before) : null;
-    const suffix = after.size ? parent.type.create({ ...parent.attrs, blockId: prefix ? createBlockId() : parent.attrs.blockId,
+    const suffix = after.size ? parent.type.create({ ...parent.attrs, blockId: prefix ? generateId() : parent.attrs.blockId,
       ...(parent.type.name === 'orderedList' ? { start: Number(parent.attrs.start) + range.$to.index() } : {}) }, after) : null;
     offset = prefix?.nodeSize ?? 0;
     content = Fragment.fromArray([...(prefix ? [prefix] : []), ...converted, ...(suffix ? [suffix] : [])]);

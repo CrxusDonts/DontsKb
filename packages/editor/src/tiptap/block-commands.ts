@@ -170,6 +170,11 @@ function transformCommand(operation: BlockOperation): Command {
       selection: state.selection,
       storedMarks: state.storedMarks,
     });
+    if (!dispatch && operation.kind === 'convert') {
+      // Availability checks must not allocate permanent identities or run repair.
+      let sequence = 0;
+      return convertBlockRange(transformState, operation.type, operation.level, () => `can-conversion-${sequence++}`) !== null;
+    }
     const next = transformSelectedBlocks(transformState, operation);
     if (!next) return false;
     if (dispatch) {

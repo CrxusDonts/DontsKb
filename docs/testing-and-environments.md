@@ -166,3 +166,5 @@ JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访�
 `workspace-export.spec.ts` 浏览器导出测试必须使用各引擎独立的服务、数据库和账号，确认尚未自动保存的最后一次修改先提交再进入 ZIP，并检查下载后可继续编辑和撤销。`clipboard-flow.spec.ts` 应用内剪贴板测试使用真实系统复制/剪切/粘贴，覆盖图片、附件、内部链接、跨页面新块 ID 和 undo/redo；外部、跨工作区和无法识别的载荷继续安全降级。系统剪贴板是机器共享资源，因此 Chromium/WebKit 剪贴板测试必须顺序执行，也不要与其他操作系统剪贴板的任务同时运行。
 
 这些新增路径沿用既有 trace/HAR 关闭与凭据安全 HTTP 客户端。MinIO 导出字节验证证明本机 S3 读取与归档路径，不能代替真实 R2 或物理中文输入法验收。
+
+编辑工具栏可通过 `E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test format-toolbar-layout.spec.ts` 在隔离夹具中验收。覆盖桌面/手机宽度、选区格式与链接、颜色的原生剪贴板复制、工具栏收起及吸顶；不写日常文档。

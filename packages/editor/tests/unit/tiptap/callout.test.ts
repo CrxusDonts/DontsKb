@@ -14,7 +14,7 @@ const calloutFixture = {
     content: [{
       type: 'paragraph',
       attrs: { blockId: 'callout-paragraph-v2' },
-      content: [{ type: 'text', text: 'Keep this', marks: [{ type: 'highlight' }] }],
+      content: [{ type: 'text', text: 'Keep this', marks: [{ type: 'highlight', attrs: { color: null } }] }],
     }],
   }],
 };
@@ -85,7 +85,7 @@ describe('callout extension', () => {
     editor.destroy();
   });
 
-  it('undoes and redoes highlight without adding a canonical color attribute', () => {
+  it('undoes and redoes highlight with the default highlight color', () => {
     const editor = new Editor({
       extensions: createEditorExtensions(),
       content: {
@@ -100,7 +100,7 @@ describe('callout extension', () => {
     editor.commands.selectAll();
     expect(editor.commands.toggleHighlight()).toBe(true);
     const highlighted = editor.getJSON();
-    expect(highlighted.content?.[0]?.content?.[0]?.marks).toEqual([{ type: 'highlight' }]);
+    expect(highlighted.content?.[0]?.content?.[0]?.marks).toEqual([{ type: 'highlight', attrs: { color: null } }]);
 
     expect(editor.commands.undo()).toBe(true);
     expect(editor.getJSON().content?.[0]?.content?.[0]?.marks).toBeUndefined();

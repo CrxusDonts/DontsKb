@@ -1,5 +1,7 @@
 import {
   BLOCK_ID_NODE_TYPES,
+  validateColorMark,
+  isEditorColor,
   validateTableAttributes,
   validateTableGeometry,
   CURRENT_CONTENT_SCHEMA_VERSION,
@@ -19,7 +21,7 @@ import { Extension } from '@tiptap/react';
 import { DOMParser as ProseMirrorDOMParser, Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
-const allowedTags = new Set(['p','div','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr','table','thead','tbody','tfoot','tr','td','th']);
+const allowedTags = new Set(['p','div','span','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr','table','thead','tbody','tfoot','tr','td','th']);
 const discardedTags = new Set(['script','style','iframe','object','embed','svg','math','template','noscript','head']);
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const internalClipboardAttribute = 'data-dontskb-clipboard';
@@ -70,6 +72,7 @@ function validateCanonicalNodeAttributes(type: string, attrs: Record<string, unk
 }
 
 function validateCanonicalMarkAttributes(type: string, attrs: Record<string, unknown> | undefined): void {
+  validateColorMark(type, attrs);
   if (type !== 'link') return;
   if (typeof attrs?.href !== 'string' || normalizeSafeLink(attrs.href) === null) {
     throw new Error('Unsafe clipboard link.');
@@ -270,6 +273,8 @@ function structuredHtml(html: string, schema: Schema): EditorDocument {
     let target = parent;
     if (allowedTags.has(tag)) {
       target = document.createElement(tag);
+      if (tag === 'span' && isEditorColor(node.getAttribute('data-text-color'))) target.setAttribute('data-text-color', node.getAttribute('data-text-color')!);
+      if (tag === 'mark' && isEditorColor(node.getAttribute('data-color'), true)) target.setAttribute('data-color', node.getAttribute('data-color')!);
       if (tag === 'td' || tag === 'th') {
         for (const name of ['colspan', 'rowspan']) {
           const value = Number(node.getAttribute(name));

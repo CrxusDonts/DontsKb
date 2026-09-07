@@ -1,3 +1,4 @@
+import { TextColor } from './text-color';
 import CharacterCount from '@tiptap/extension-character-count';
 import Highlight from '@tiptap/extension-highlight';
 import Link from '@tiptap/extension-link';
@@ -27,9 +28,9 @@ interface EditorExtensionOptions {
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
   const createId = options.createId ?? createBlockId;
-  const contentSchemaVersion = options.contentSchemaVersion ?? 3;
+  const contentSchemaVersion = options.contentSchemaVersion ?? 4;
   const versionedExtensions = contentSchemaVersion >= 2
-    ? [options.callout ?? Callout, Highlight.configure({ multicolor: false })]
+    ? [options.callout ?? Callout, Highlight.configure({ multicolor: contentSchemaVersion >= 4 })]
     : [];
   const addressableTypes = contentSchemaVersion >= 2
     ? BLOCK_ID_NODE_TYPES.filter(type => contentSchemaVersion >= 3 || !['table', 'tableRow', 'tableCell', 'tableHeader'].includes(type))
@@ -64,6 +65,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     Attachment,
     ...(options.codeBlock === undefined ? [] : [options.codeBlock]),
     ...versionedExtensions,
+    ...(contentSchemaVersion >= 4 ? [TextColor] : []),
     ...(contentSchemaVersion >= 3 ? [EditorTableKit] : []),
     UniqueID.configure({
       attributeName: 'blockId',

@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+import { prepareNativeClipboard } from './support/clipboard';
+test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated editor fixtures.');
+const errors = new WeakMap<object, string[]>();
+test.beforeEach(({ page }) => { const list: string[] = []; errors.set(page, list); page.on('pageerror', error => list.push(error.message)); });
+test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]));
+for (const width of [1600, 375]) {
+  test(`header formatting preserves selection and menus fit ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html');
+    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+    const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+    await editor.locator('p').first().click();
+    await editor.locator('p').first().evaluate(el => { const range = document.createRange(); range.selectNodeContents(el); const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range); });
+    await toolbar.getByRole('button', { name: '下划线', exact: true }).click();
+    await expect(editor.locator('u')).toHaveText('First paragraph');
+    await toolbar.locator('summary').filter({ hasText: '颜色' }).click();
+    const panel = toolbar.locator('details[open] .format-menu-panel');
+    await expect.poll(() => panel.evaluate(el => { const r = el.getBoundingClientRect(); return r.x >= 0 && r.right <= innerWidth && r.y >= 0 && r.bottom <= innerHeight; })).toBe(true);
+    await toolbar.getByRole('button', { name: '文字色：蓝色' }).click();
+    await expect(editor.locator('[data-text-color="#245ea8"]')).toHaveText('First paragraph');
+    await toolbar.getByRole('button', { name: '添加或编辑链接' }).click();
+    await page.getByRole('textbox', { name: '链接地址' }).fill('https://example.com');
+    await page.getByRole('button', { name: '应用链接', exact: true }).click();
+    await expect(editor.locator('a[href="https://example.com"]')).toHaveText('First paragraph');
+    await toolbar.locator('summary').filter({ hasText: '更多' }).click();
+    await toolbar.getByRole('button', { name: '清除文字格式' }).click();
+    await expect(editor.locator('u, a, [data-text-color]')).toHaveCount(0);
+    await toolbar.locator('summary').filter({ hasText: '更多' }).click();
+    await toolbar.getByRole('button', { name: '收起编辑工具栏' }).click();
+    await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
+    await expect(toolbar.getByRole('button', { name: '加粗', exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+test('colored rich clipboard survives native copy into a second editor', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html');
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  await editor.locator('p').first().click(); await editor.locator('p').first().evaluate(el => { const range = document.createRange(); range.selectNodeContents(el); const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range); });
+  await toolbar.locator('summary').filter({ hasText: '颜色' }).click();
+  await toolbar.getByRole('button', { name: '高亮：绿色' }).click();
+  await prepareNativeClipboard(page); await page.keyboard.press('ControlOrMeta+c');
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?empty');
+  await editor.locator('p').click(); await page.keyboard.press('ControlOrMeta+v');
+  await expect(editor.locator('mark[data-color="#dcecdf"]')).toHaveText('First paragraph');
+});
+test('header stays above long content and insert actions remain available', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid');
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const header = page.locator('.workspace-topbar');
+  await expect.poll(() => header.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(0);
+  const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  await toolbar.locator('summary').filter({ hasText: '插入' }).click();
+  await expect(toolbar.getByRole('button', { name: '插入 Mermaid' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(toolbar.locator('details[open]')).toHaveCount(0);
+});
+
+test('outline navigation accounts for the sticky editing header', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?outline');
+  const reveal = page.getByRole('button', { name: '展开页面详情', exact: true });
+  if (await reveal.isVisible()) await reveal.click();
+  await page.locator('.outline-list').getByRole('button', { name: '目标章节', exact: true }).click();
+  const heading = page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('h2');
+  await expect.poll(async () => {
+    const target = await heading.boundingBox(); const header = await page.locator('.workspace-topbar').boundingBox();
+    return target !== null && header !== null && target.y >= header.y + header.height && target.y + target.height <= 900;
+  }).toBe(true);
+});

@@ -4,6 +4,8 @@ import {
   LinkSimple,
   TextB,
   TextItalic,
+  TextUnderline,
+  Eraser,
   TextStrikethrough,
 } from '@phosphor-icons/react';
 import { isTextSelection, type Editor, useEditorState } from '@tiptap/react';
@@ -46,6 +48,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
     selector: ({ editor: currentEditor }) => ({
       bold: currentEditor.isActive('bold'),
       italic: currentEditor.isActive('italic'),
+      underline: currentEditor.isActive('underline'),
       strike: currentEditor.isActive('strike'),
       code: currentEditor.isActive('code'),
       highlight: currentEditor.isActive('highlight'),
@@ -91,6 +94,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       >
         <TextItalic aria-hidden size={17} />
       </ToolbarButton>
+      <ToolbarButton label="下划线" active={active.underline} onSelect={() => runFormatCommand(() => editor.chain().focus().toggleUnderline().run())}><TextUnderline aria-hidden size={17} /></ToolbarButton>
       <ToolbarButton
         label="删除线"
         active={active.strike}
@@ -112,6 +116,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       >
         <Highlighter aria-hidden size={17} />
       </ToolbarButton>
+      <ToolbarButton label="清除文字格式" active={false} onSelect={() => runFormatCommand(() => editor.chain().focus().unsetAllMarks().run())}><Eraser aria-hidden size={17} /></ToolbarButton>
       <div className="selection-toolbar-link">
         <button
           className="editor-toolbar-button"

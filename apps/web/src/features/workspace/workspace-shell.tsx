@@ -1,3 +1,4 @@
+import { EditorToolbarHost } from '../editor/format-toolbar';
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBullets, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -280,7 +281,18 @@ export function WorkspaceShell({
     />
   );
 
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const root = shellRef.current;
+    const header = root?.querySelector<HTMLElement>('.workspace-topbar');
+    if (!root || !header || typeof ResizeObserver === 'undefined') return;
+    const update = () => root.style.setProperty('--editor-header-height', `${header.getBoundingClientRect().height}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(header); update();
+    return () => { observer.disconnect(); root.style.removeProperty('--editor-header-height'); };
+  }, []);
   return (
+    <EditorToolbarHost.Provider value={toolbarHost}>
     <div
       ref={shellRef}
       className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
@@ -334,6 +346,7 @@ export function WorkspaceShell({
             <ListBullets size={19} aria-hidden="true" />
           </button>
           </div>
+          <div className="editor-toolbar-host" ref={setToolbarHost} />
         </header>
 
         {saveStatusDescription && (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') &&
@@ -406,5 +419,6 @@ export function WorkspaceShell({
         />
       )}
     </div>
+    </EditorToolbarHost.Provider>
   );
 }

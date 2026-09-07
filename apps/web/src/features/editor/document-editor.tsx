@@ -11,6 +11,7 @@ import { useApiClient } from '../../app/providers';
 import { createAssetApi, type AssetApi } from '../assets/asset-api';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { createAssetNodeViewExtensions } from '../assets/asset-node-view';
+import { FormatToolbar } from './format-toolbar';
 import { BlockControls } from './block-controls';
 import { ClipboardExtension } from './clipboard-extension';
 import { createCalloutNodeViewExtension } from './callout-node-view';
@@ -898,6 +899,7 @@ export function DocumentEditor({
           />
         </>
       ) : null}
+      {editable ? <FormatToolbar editor={editor} isComposing={() => composingRef.current} requestAsset={requestAsset} /> : null}
       <EditorContent editor={editor} />
       {editable ? <TableToolbar editor={editor} isComposing={() => composingRef.current} /> : null}
       {editable ? (

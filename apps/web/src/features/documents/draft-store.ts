@@ -57,7 +57,7 @@ export class DraftStore implements DraftRepository {
     const draft = await this.database.drafts.get(documentId);
     if (draft === undefined) return undefined;
     const storedVersion = draft.contentSchemaVersion ?? 1;
-    if (storedVersion !== 1 && storedVersion !== 2 && storedVersion !== 3) {
+    if (storedVersion !== 1 && storedVersion !== 2 && storedVersion !== 3 && storedVersion !== 4) {
       throw new UnsupportedDraftContentVersionError(documentId, storedVersion);
     }
     const migrated = migrateEditorDocument(draft.content, storedVersion);
@@ -69,7 +69,7 @@ export class DraftStore implements DraftRepository {
     await this.database.transaction('rw', this.database.drafts, async () => {
       const current = await this.database.drafts.get(draft.documentId);
       const currentVersion = current?.contentSchemaVersion;
-      if (currentVersion !== undefined && currentVersion !== 1 && currentVersion !== 2 && currentVersion !== 3) {
+      if (currentVersion !== undefined && currentVersion !== 1 && currentVersion !== 2 && currentVersion !== 3 && currentVersion !== 4) {
         throw new UnsupportedDraftContentVersionError(draft.documentId, currentVersion);
       }
       await this.database.drafts.put({ ...draft, ...migrated });

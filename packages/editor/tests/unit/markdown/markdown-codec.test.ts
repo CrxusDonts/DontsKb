@@ -16,9 +16,9 @@ describe('standalone markdown codec', () => {
     expect(extractPlainText(result.content)).toContain('label');
     expect(result.warnings).toEqual([{ code: 'LOSSY_FORMAT', path: 'document.content[1].content[0].marks', message: 'Inline code excludes other formatting; code and text are preserved.' }]);
   });
-  it('imports standard structures and marks with fresh valid version 3 block identities', () => {
+  it('imports standard structures and marks with fresh valid version 4 block identities', () => {
     const result = fromMarkdown(supportedMarkdown);
-    expect(result.contentSchemaVersion).toBe(3);
+    expect(result.contentSchemaVersion).toBe(4);
     expect(result.content.content?.map(n => n.type)).toEqual(['heading','paragraph','orderedList','bulletList','taskList','blockquote','horizontalRule','codeBlock','paragraph']);
     expect(nodes(result.content).find(n => n.type === 'orderedList')?.attrs?.start).toBe(3);
     expect(nodes(result.content).filter(n => n.type === 'taskItem').map(n => n.attrs?.checked)).toEqual([true,false]);

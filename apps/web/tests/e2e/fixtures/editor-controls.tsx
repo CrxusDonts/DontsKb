@@ -44,13 +44,16 @@ const treeApi: DocumentApi = {
 };
 function Fixture() {
   const parameters = new URLSearchParams(location.search);
-  const [content, setContent] = useState(parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
+  const [targetBlockId, setTargetBlockId] = useState<string>();
+  const [navigationToken, setNavigationToken] = useState(0);
+  const [content, setContent] = useState(parameters.has('outline') ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20)).content : parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}
+    onOpenDocument={(_documentId, blockId) => { setTargetBlockId(blockId); setNavigationToken(value => value + 1); }}
     currentDocumentId="fixture" tagsApi={tagsApi} api={treeApi}
     onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
-    editor={<AssetContentProvider value={fixtureAssetContent}>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor workspaceId="fixture-workspace" documentId="fixture" content={content} onChange={setContent} editable={!parameters.has('readonly')} /></AssetContentProvider>}
+    editor={<AssetContentProvider value={fixtureAssetContent}>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor targetBlockId={targetBlockId} blockNavigationToken={String(navigationToken)} workspaceId="fixture-workspace" documentId="fixture" content={content} onChange={setContent} editable={!parameters.has('readonly')} /></AssetContentProvider>}
     documentContent={content} />;
 }
 createRoot(document.getElementById('root')!).render(
