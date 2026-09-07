@@ -4,24 +4,38 @@ import { posix } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 import { signInThroughUi } from './support/auth';
+import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 
 const attachmentBytes = Buffer.from('DontsKb portable attachment bytes\n', 'utf8');
 
 type ExportManifest = {
   formatVersion: number;
-  documents: Array<{ id: string; title: string; path: string }>;
+  documents: Array<{
+    id: string;
+    title: string;
+    parentId: string | null;
+    path: string;
+    warnings: Array<{ code: string; message: string }>;
+  }>;
   assets: Array<{ id: string; originalFilename: string; path: string }>;
 };
 
-async function createPage(page: Page, title: string): Promise<string> {
+async function createPage(page: Page, title: string, parentId: string | null = null): Promise<string> {
   const created = page.waitForResponse((response) => (
     response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/v1/documents'
       && response.status() === 201
   ));
-  await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  if (parentId === null) {
+    await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  } else {
+    const parent = page.locator(`[data-page-id="${parentId}"]`);
+    await parent.hover();
+    await parent.getByRole('button', { name: /下新建子页面$/ }).click();
+  }
   const response = await created;
-  const document = await response.json() as { id: string };
+  const document = await response.json() as { id: string; parentId: string | null };
+  expect(document.parentId).toBe(parentId);
   await expect(page).toHaveURL(new RegExp(`/documents/${document.id}$`));
   const titleInput = page.getByRole('textbox', { name: '页面标题', exact: true });
   await expect(titleInput).toHaveValue('未命名页面');
@@ -37,11 +51,55 @@ function readZipEntry(archivePath: string, entryPath: string): Buffer {
   });
 }
 
-test('downloads the newest Markdown, linked document and exact attachment bytes from the real workspace', async ({ page }, testInfo) => {
+test('keeps Cmd+K and native focus inside selected export, including while pending', async ({ page }) => {
+  test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'requires the local layout fixture');
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?deep-tree');
+  const accountTrigger = page.getByRole('button', { name: '账号菜单', exact: true });
+
+  await page.getByRole('button', { name: '搜索页面', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
+
+  await accountTrigger.click();
+  await page.getByRole('button', { name: '导出 Markdown 与附件', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
+  const selection = dialog.getByRole('checkbox', { name: '第 1 层页面的完整标题', exact: true });
+  const search = dialog.getByRole('searchbox', { name: '搜索页面', exact: true });
+  await selection.check();
+  await search.focus();
+
+  await page.keyboard.press('Meta+k');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
+  await expect(selection).toBeChecked();
+  await expect(search).toBeFocused();
+
+  await dialog.getByRole('button', { name: '下载 ZIP', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '正在导出…', exact: true })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.exportState)).toBe('pending');
+  await page.keyboard.press('Meta+k');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.exportState)).toBe('pending');
+
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.textContent))
+    .toContain('导出 Markdown 与附件');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(accountTrigger).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.exportState)).toBe('aborted');
+});
+
+test('downloads only the selected hierarchy with newest Markdown and exact attachment bytes', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
-  await signInThroughUi(page, testInfo);
+  const { accessToken } = await signInThroughUi(page, testInfo);
+  const apiOrigin = new URL(page.url()).origin;
+  const safeApi = createCredentialSafeApiClient(apiOrigin, accessToken);
   const runId = `${Date.now().toString(36)}-${testInfo.project.name}`;
-  const targetTitle = `导出链接目标 ${runId}`;
+  const targetTitle = `未选链接目标 ${runId}`;
+  const parentTitle = `导出父页面 ${runId}`;
   const sourceTitle = `导出来源 ${runId}`;
   const finalSentence = `导出前尚未确认的最后一句 ${runId}`;
   const attachmentName = `portable-${runId}.txt`;
@@ -52,7 +110,8 @@ test('downloads the newest Markdown, linked document and exact attachment bytes 
   await editor.pressSequentially(`目标页面正文 ${runId}`);
   await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
 
-  const sourceId = await createPage(page, sourceTitle);
+  const parentId = await createPage(page, parentTitle);
+  const sourceId = await createPage(page, sourceTitle, parentId);
   await editor.click();
   await editor.pressSequentially(`引用页面：[[${targetTitle}`);
   const linkPicker = page.getByRole('listbox', { name: '链接到页面', exact: true });
@@ -70,6 +129,16 @@ test('downloads the newest Markdown, linked document and exact attachment bytes 
   await chooser.setFiles({ name: attachmentName, mimeType: 'text/plain', buffer: attachmentBytes });
   await expect(editor.getByRole('group', { name: `附件 ${attachmentName}` })).toBeVisible();
   await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
+
+  const treeResponse = await safeApi.get('/api/v1/documents/tree');
+  expect(treeResponse.ok()).toBe(true);
+  const activeTree = await treeResponse.json<{
+    items: Array<{ id: string; parentId: string | null; title: string }>;
+  }>();
+  expect(activeTree.items.find(item => item.id === sourceId)).toMatchObject({
+    parentId,
+    title: sourceTitle,
+  });
 
   let releaseFinalSave!: () => void;
   let finalSaveIntercepted!: () => void;
@@ -106,15 +175,17 @@ test('downloads the newest Markdown, linked document and exact attachment bytes 
   });
 
   await page.getByRole('button', { name: '账号菜单', exact: true }).click();
-  const exportButton = page.getByRole('button', { name: '导出 Markdown 与附件', exact: true });
-  await expect(exportButton).toBeEnabled();
-  await page.screenshot({ path: testInfo.outputPath('account-export-menu-desktop.png') });
+  await page.getByRole('button', { name: '导出 Markdown 与附件', exact: true }).click();
+  const exportDialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
+  await expect(exportDialog).toBeVisible();
+  await expect(exportDialog.getByRole('searchbox', { name: '搜索页面', exact: true })).toBeFocused();
+  await exportDialog.getByRole('checkbox', { name: parentTitle, exact: true }).click();
+  await exportDialog.getByRole('checkbox', { name: '包含子页面', exact: true }).click();
+  await expect(exportDialog.getByText('已选择 1 个页面，将导出 2 个页面', { exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
-  await exportButton.click();
-  const busyButton = page.getByRole('button', { name: '正在导出…', exact: true });
-  await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
-  await expect(busyButton).toBeFocused();
-  await expect(page.getByRole('dialog', { name: '账号', exact: true })).toBeVisible();
+  await exportDialog.getByRole('button', { name: '下载 ZIP', exact: true }).click();
+  await expect(exportDialog.getByRole('button', { name: '正在导出…', exact: true })).toBeDisabled();
+  await expect(exportDialog).toBeFocused();
   releaseFinalSave();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^dontskb-export-\d{4}-\d{2}-\d{2}\.zip$/);
@@ -128,21 +199,27 @@ test('downloads the newest Markdown, linked document and exact attachment bytes 
   const manifest = JSON.parse(readZipEntry(archivePath, 'manifest.json').toString('utf8')) as ExportManifest;
   expect(manifest.formatVersion).toBe(1);
   const source = manifest.documents.find((document) => document.title === sourceTitle);
-  const target = manifest.documents.find((document) => document.title === targetTitle);
+  const parent = manifest.documents.find((document) => document.title === parentTitle);
   const asset = manifest.assets.find((entry) => entry.originalFilename === attachmentName);
+  expect(manifest.documents.map(document => document.id).sort()).toEqual([parentId, sourceId].sort());
   expect(source).toMatchObject({ id: sourceId, path: `documents/${sourceId}.md` });
-  expect(target).toMatchObject({ id: targetId, path: `documents/${targetId}.md` });
+  expect(source).toMatchObject({ parentId });
+  expect(parent).toMatchObject({ id: parentId, parentId: null, path: `documents/${parentId}.md` });
+  expect(manifest.documents.some(document => document.id === targetId)).toBe(false);
   expect(asset).toBeDefined();
-  expect(entries).toEqual(expect.arrayContaining([source!.path, target!.path, asset!.path]));
+  expect(entries).toEqual(expect.arrayContaining([source!.path, parent!.path, asset!.path]));
+  expect(entries).not.toContain(`documents/${targetId}.md`);
 
   const sourceMarkdown = readZipEntry(archivePath, source!.path).toString('utf8');
-  const documentHref = `./${targetId}.md`;
+  const documentHref = `${apiOrigin}/documents/${targetId}`;
   const assetHref = `../${asset!.path}`;
   expect(sourceMarkdown).toContain(finalSentence);
   expect(sourceMarkdown).toContain(`](${documentHref})`);
   expect(sourceMarkdown).toContain(`](${assetHref})`);
-  expect(posix.normalize(posix.join(posix.dirname(source!.path), documentHref))).toBe(target!.path);
   expect(posix.normalize(posix.join(posix.dirname(source!.path), assetHref))).toBe(asset!.path);
+  expect(source!.warnings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: 'LOSSY_FORMAT', message: expect.stringContaining('not included') }),
+  ]));
   expect(readZipEntry(archivePath, asset!.path)).toEqual(attachmentBytes);
   await expect.poll(() => page.evaluate(() => (
     window as unknown as { activeExportBlobUrls: () => number }
@@ -156,14 +233,29 @@ test('downloads the newest Markdown, linked document and exact attachment bytes 
   await expect(editor).not.toContainText('export undo check');
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('button', { name: '账号菜单', exact: true }).click();
-  const popover = page.getByRole('dialog', { name: '账号', exact: true });
-  await expect(popover).toBeVisible();
-  await expect(popover.getByRole('button', { name: '导出 Markdown 与附件', exact: true })).toBeVisible();
-  const bounds = await popover.boundingBox();
+  const narrowRail = page.locator('.workspace-rail');
+  await expect(narrowRail.getByRole('button', { name: '展开页面列表', exact: true })).toBeVisible();
+  const narrowAccountTrigger = narrowRail.getByRole('button', { name: '账号菜单', exact: true });
+  await expect(narrowAccountTrigger).toBeVisible();
+  await narrowAccountTrigger.click();
+  await page.getByRole('button', { name: '导出 Markdown 与附件', exact: true }).click();
+  const narrowDialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
+  await expect(narrowDialog.getByRole('searchbox', { name: '搜索页面', exact: true })).toBeFocused();
+  await expect(narrowDialog.getByText('已选择 0 个页面，将导出 0 个页面', { exact: true })).toBeVisible();
+  await expect(narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true })).toBeDisabled();
+  await narrowDialog.getByRole('checkbox', {
+    name: `${parentTitle} / ${sourceTitle}`,
+    exact: true,
+  }).click();
+  await narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true }).scrollIntoViewIfNeeded();
+  await expect(narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true })).toBeInViewport();
+  const bounds = await narrowDialog.boundingBox();
   expect(bounds).not.toBeNull();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('account-export-menu-375.png') });
+  await page.screenshot({ path: testInfo.outputPath('selected-export-375.png') });
+  await page.keyboard.press('Escape');
+  await expect(narrowDialog).toBeHidden();
+  await expect(narrowAccountTrigger).toBeFocused();
 });

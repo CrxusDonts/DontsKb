@@ -8,6 +8,7 @@ import { SessionBoundary } from '../../../src/features/auth/logout-button';
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import type { DocumentTagsApi } from '../../../src/features/documents/use-document-tags';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
+import type { WorkspaceExportApi } from '../../../src/features/exports/export-api';
 import { AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
 import { syntaxContent } from './syntax-content';
@@ -53,6 +54,17 @@ const treeApi: DocumentApi = {
     }))
     : [{ id: 'fixture', title: fixtureTitle, workspaceId: 'fixture-workspace', parentId: null, revision: 1, sortOrder: 'a' }],
 };
+const exportApi: WorkspaceExportApi = {
+  download: (_selection, signal) => new Promise((_resolve, reject) => {
+    document.documentElement.dataset.exportState = 'pending';
+    const abort = () => {
+      document.documentElement.dataset.exportState = 'aborted';
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
+  }),
+};
 function Fixture() {
   const parameters = new URLSearchParams(location.search);
   const [targetBlockId, setTargetBlockId] = useState<string>();
@@ -62,7 +74,7 @@ function Fixture() {
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}
     onOpenDocument={(_documentId, blockId) => { setTargetBlockId(blockId); setNavigationToken(value => value + 1); }}
-    currentDocumentId="fixture" tagsApi={tagsApi} api={treeApi}
+    currentDocumentId="fixture" tagsApi={tagsApi} api={treeApi} exportApi={exportApi}
     onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
     editor={<AssetContentProvider value={fixtureAssetContent}>{createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}<DocumentEditor targetBlockId={targetBlockId} blockNavigationToken={String(navigationToken)} workspaceId="fixture-workspace" documentId="fixture" content={content} onChange={setContent} editable={!parameters.has('readonly')} /></AssetContentProvider>}
     documentContent={content} />;

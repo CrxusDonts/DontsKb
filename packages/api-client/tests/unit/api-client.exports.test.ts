@@ -152,18 +152,39 @@ describe('@dontskb/api-client', () => {
     ]);
   });
 
-  it('exposes the authenticated workspace ZIP operation for explicit binary parsing', async () => {
-    expectTypeOf<paths['/api/v1/exports/workspace']['get']>().not.toBeNever();
+  it('exposes the authenticated selected-document ZIP operation with its request body', async () => {
+    expectTypeOf<paths['/api/v1/exports/documents']['post']>().not.toBeNever();
     const bytes = Uint8Array.of(0x50, 0x4b, 0x05, 0x06);
-    const client = createApiClient('https://api.example.test', async () => new Response(bytes, {
-      headers: {
-        'content-type': 'application/zip',
-        'content-disposition': 'attachment; filename="dontskb-export-2026-09-07.zip"',
-      },
-    }));
+    const selection = {
+      documentIds: ['00000000-0000-4000-8000-000000000001'],
+      includeDescendants: true,
+    };
+    let requestView: { method: string; url: string; body: unknown } | undefined;
+    const client = createApiClient('https://api.example.test', async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      requestView = {
+        method: request.method,
+        url: request.url,
+        body: await request.clone().json(),
+      };
+      return new Response(bytes, {
+        headers: {
+          'content-type': 'application/zip',
+          'content-disposition': 'attachment; filename="dontskb-export-2026-09-07.zip"',
+        },
+      });
+    });
 
-    const response = await client.GET('/api/v1/exports/workspace', { parseAs: 'blob' });
+    const response = await client.POST('/api/v1/exports/documents', {
+      body: selection,
+      parseAs: 'blob',
+    });
 
+    expect(requestView).toEqual({
+      method: 'POST',
+      url: 'https://api.example.test/api/v1/exports/documents',
+      body: selection,
+    });
     expect(response.data).toBeInstanceOf(Blob);
     expect(new Uint8Array(await (response.data as unknown as Blob).arrayBuffer())).toEqual(bytes);
     expect(response.response.headers.get('content-disposition')).toContain('dontskb-export-2026-09-07.zip');

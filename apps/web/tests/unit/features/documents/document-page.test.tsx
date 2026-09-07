@@ -420,7 +420,7 @@ describe('DocumentPage', () => {
     expect(download).not.toHaveBeenCalled();
   });
 
-  it('flushes the newest editor modification before requesting a workspace export', async () => {
+  it('flushes the newest editor modification before requesting a selected export', async () => {
     const api = new RevisionCheckingDocumentApi();
     const download = vi.fn(async () => {
       expect(extractPlainText(api.document.content)).toBe('Server content newest export sentence');
@@ -441,10 +441,12 @@ describe('DocumentPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
     await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Today' }));
+    await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
 
     await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
     expect(api.events).toEqual(['save:3']);
-  });
+  }, 10_000);
 
   it('blocks export while the local draft check is unresolved', async () => {
     const pendingDraft = deferred<DocumentDraft | undefined>();

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AssetsModule } from '../assets/assets.module';
 import { AssetService } from '../assets/application/asset-service';
 import { IdentityModule } from '../identity/identity.module';
+import { resolveAuthOrigin } from '../identity/infrastructure/auth';
 import { DatabaseConnection } from '../knowledge/infrastructure/database-connection';
 import type { WorkspaceExportReader } from './application/workspace-export-port';
 import { WorkspaceExportService } from './application/workspace-export-service';
@@ -25,7 +26,9 @@ export const WORKSPACE_EXPORT_READER = Symbol('WORKSPACE_EXPORT_READER');
     {
       provide: WorkspaceExportService,
       inject: [WORKSPACE_EXPORT_READER, AssetService],
-      useFactory: (reader: WorkspaceExportReader, assets: AssetService) => new WorkspaceExportService(reader, assets),
+      useFactory: (reader: WorkspaceExportReader, assets: AssetService) => new WorkspaceExportService(reader, assets, {
+        appOrigin: resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
+      }),
     },
   ],
 })

@@ -5,6 +5,7 @@ import {
   ExportAssetIntegrityError,
   ExportAssetMissingError,
   ExportContentVersionError,
+  ExportSelectionUnavailableError,
   ExportTooLargeError,
 } from '../../application/workspace-export-service';
 
@@ -25,9 +26,9 @@ export class ExportProblemDetailsDto {
   detail?: string;
 }
 
-type ExportHttpError = ExportTooLargeError | ExportAssetMissingError | ExportAssetIntegrityError | ExportContentVersionError;
+type ExportHttpError = ExportTooLargeError | ExportAssetMissingError | ExportAssetIntegrityError | ExportContentVersionError | ExportSelectionUnavailableError;
 
-@Catch(ExportTooLargeError, ExportAssetMissingError, ExportAssetIntegrityError, ExportContentVersionError)
+@Catch(ExportTooLargeError, ExportAssetMissingError, ExportAssetIntegrityError, ExportContentVersionError, ExportSelectionUnavailableError)
 export class ExportProblemDetailsFilter implements ExceptionFilter<ExportHttpError> {
   catch(exception: ExportHttpError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{
@@ -36,6 +37,10 @@ export class ExportProblemDetailsFilter implements ExceptionFilter<ExportHttpErr
 
     if (exception instanceof ExportTooLargeError) {
       this.respond(response, 413, 'export-too-large', 'Export too large', 'EXPORT_TOO_LARGE', exception.message);
+      return;
+    }
+    if (exception instanceof ExportSelectionUnavailableError) {
+      this.respond(response, 404, 'export-selection-unavailable', 'Export selection unavailable', 'EXPORT_SELECTION_UNAVAILABLE', exception.message);
       return;
     }
     if (exception instanceof ExportAssetMissingError) {

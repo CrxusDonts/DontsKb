@@ -1,6 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 
@@ -28,6 +28,38 @@ function mockViewport(width: number) {
       dispatchEvent: vi.fn(),
     })),
   });
+}
+
+function documentApi(): DocumentApi {
+  const snapshot = {
+    id: 'doc-1',
+    workspaceId: 'workspace-1',
+    title: 'Home page',
+    content: createEmptyDocument('block-1'),
+    contentSchemaVersion: 2 as const,
+    revision: 1,
+    updatedAt: '2026-09-08T00:00:00.000Z',
+  };
+  return {
+    getDocument: async () => snapshot,
+    updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
+    createDocument: async () => snapshot,
+    listDocumentTree: async () => [{
+      id: snapshot.id,
+      workspaceId: snapshot.workspaceId,
+      title: snapshot.title,
+      parentId: null,
+      sortOrder: 'a',
+      revision: snapshot.revision,
+    }],
+    listBacklinks: async () => [],
+    moveDocument: async input => ({
+      ...snapshot,
+      parentId: input.targetParentId,
+      sortOrder: 'a',
+      revision: input.baseRevision + 1,
+    }),
+  };
 }
 
 beforeEach(() => {
@@ -160,37 +192,99 @@ it('shows the current document and save status without adding dashboard chrome',
   expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
 });
 
-it('keeps the workspace export inside the account menu and lets the home workspace export without a document flush', async () => {
-  let finishDownload!: () => void;
-  const download = vi.fn(async () => {
-    await new Promise<void>((resolve) => { finishDownload = resolve; });
-    return { filename: 'home.zip', blob: new Blob(['home']) };
-  });
+it('opens export outside the account menu and restores focus with a quiet success status', async () => {
+  const download = vi.fn(async () => ({ filename: 'home.zip', blob: new Blob(['home']) }));
   const exportApi: WorkspaceExportApi = { download };
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   render(
     <QueryClientProvider client={new QueryClient()}>
       <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell editor={<div />} exportApi={exportApi} />
+        <WorkspaceShell editor={<div aria-label="current editor">Home</div>} api={documentApi()} exportApi={exportApi} />
       </SessionBoundary>
     </QueryClientProvider>,
   );
 
+  const trigger = screen.getByRole('button', { name: '账号菜单' });
   expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-  const exportButton = screen.getByRole('button', { name: '导出 Markdown 与附件' });
-  expect(exportButton).toHaveFocus();
-  const mouseDown = createEvent.mouseDown(exportButton, { button: 0 });
-  fireEvent(exportButton, mouseDown);
-  expect(mouseDown.defaultPrevented).toBe(true);
-  if (!mouseDown.defaultPrevented) fireEvent.blur(exportButton, { relatedTarget: null });
-  fireEvent.mouseUp(exportButton);
-  fireEvent.click(exportButton);
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
+  const dialog = screen.getByRole('dialog', { name: '导出 Markdown 与附件' });
+  expect(dialog).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '账号' })).not.toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Home page' }));
+  await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
 
+  await waitFor(() => expect(download).toHaveBeenCalledWith({
+    documentIds: ['doc-1'],
+    includeDescendants: false,
+  }, expect.any(AbortSignal)));
+  expect(await screen.findByText('已导出 1 个页面')).toHaveAttribute('role', 'status');
+  expect(screen.getByLabelText('current editor')).toHaveTextContent('Home');
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+it('resets the export selection every time the modal opens', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true }}>
+        <WorkspaceShell editor={<div />} api={documentApi()} exportApi={{ download: vi.fn() }} />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: '账号菜单' });
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Home page' }));
+  expect(screen.getByText('已选择 1 个页面，将导出 1 个页面')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
+  expect(await screen.findByRole('checkbox', { name: 'Home page' })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: '下载 ZIP' })).toBeDisabled();
+});
+
+it('keeps Cmd/Ctrl+K inside a selected export after search has mounted, including while exporting', async () => {
+  let exportSignal: AbortSignal | undefined;
+  const download = vi.fn((_selection, signal?: AbortSignal) => {
+    exportSignal = signal;
+    return new Promise<{ filename: string; blob: Blob }>(() => {});
+  });
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true }}>
+        <WorkspaceShell editor={<div />} api={documentApi()} exportApi={{ download }} />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+
+  const accountTrigger = screen.getByRole('button', { name: '账号菜单' });
+  await user.click(screen.getByRole('button', { name: '搜索页面' }));
+  await user.keyboard('{Escape}');
+  await user.click(accountTrigger);
+  await user.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
+  const exportDialog = screen.getByRole('dialog', { name: '导出 Markdown 与附件' });
+  const pageOption = await screen.findByRole('checkbox', { name: 'Home page' });
+  await user.click(pageOption);
+
+  fireEvent.keyDown(screen.getByRole('searchbox', { name: '搜索页面' }), { key: 'k', metaKey: true });
+  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('dialog')).toEqual([exportDialog]);
+  expect(pageOption).toBeChecked();
+
+  await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
   await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
-  expect(screen.getByRole('dialog', { name: '账号' })).toBeVisible();
-  expect(exportButton).toHaveFocus();
-  finishDownload();
+  fireEvent.keyDown(exportDialog, { key: 'k', ctrlKey: true });
+  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('dialog')).toEqual([exportDialog]);
+  expect(exportSignal?.aborted).toBe(false);
+
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
+  expect(exportSignal?.aborted).toBe(true);
+  await waitFor(() => expect(accountTrigger).toHaveFocus());
 });
 
 it.each([false, true])('opens import and trash and restores the visible account trigger (collapsed=%s)', async (collapsed) => {

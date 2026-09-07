@@ -212,16 +212,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/exports/workspace": {
+    "/api/v1/exports/documents": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["WorkspaceExportController_workspace"];
+        get?: never;
         put?: never;
-        post?: never;
+        post: operations["WorkspaceExportController_documents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -573,6 +573,11 @@ export interface components {
             status: number;
             code: string;
             detail?: string;
+        };
+        DocumentExportDto: {
+            documentIds: string[];
+            /** @default false */
+            includeDescendants: boolean;
         };
         ImportProblemDetailsDto: {
             type: string;
@@ -1253,14 +1258,18 @@ export interface operations {
             };
         };
     };
-    WorkspaceExportController_workspace: {
+    WorkspaceExportController_documents: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentExportDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -1270,6 +1279,22 @@ export interface operations {
                 };
                 content: {
                     "application/zip": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
                 };
             };
             413: {

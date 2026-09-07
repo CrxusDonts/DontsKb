@@ -6,13 +6,26 @@ import { strToU8, zipSync } from 'fflate';
 
 import type { AssetService } from '../../assets/application/asset-service';
 import { assetExportPath, documentExportPath, relativeAssetHref } from './export-paths';
-import type { ExportDocument, ExportWarning, WorkspaceExport, WorkspaceExportReader } from './workspace-export-port';
+import type { ExportDocument, ExportSelection, ExportWarning, WorkspaceExport, WorkspaceExportReader } from './workspace-export-port';
 
-export const MAX_EXPORT_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
+export const MAX_EXPORT_UNCOMPRESSED_BYTES = 20 * 1024 * 1024;
+export const MAX_EXPORT_MARKDOWN_BYTES = 8 * 1024 * 1024;
+export const MAX_EXPORT_DOCUMENTS = 100;
+export const MAX_EXPORT_ASSETS = 100;
+export const MAX_EXPORT_ARCHIVE_ENTRIES = 300;
 
 export class ExportTooLargeError extends Error {
-  constructor(readonly maximumBytes = MAX_EXPORT_UNCOMPRESSED_BYTES) {
-    super(`Workspace export exceeds the ${maximumBytes} byte uncompressed limit.`);
+  constructor(
+    readonly maximumBytes = MAX_EXPORT_UNCOMPRESSED_BYTES,
+    detail = `导出归档超过 ${maximumBytes} 字节上限。`,
+  ) {
+    super(detail);
+  }
+}
+
+export class ExportSelectionUnavailableError extends Error {
+  constructor() {
+    super('One or more selected documents are unavailable.');
   }
 }
 
@@ -35,8 +48,10 @@ export class ExportContentVersionError extends Error {
 }
 
 type ExportOptions = {
+  appOrigin: string;
   now?: () => Date;
   maximumBytes?: number;
+  maximumMarkdownBytes?: number;
 };
 
 type ManifestAsset = {
@@ -128,18 +143,70 @@ function orderDocuments(snapshot: readonly ExportDocument[]): ExportDocument[] {
   return ordered;
 }
 
+function normalizeHierarchy(snapshot: readonly ExportDocument[]): {
+  documents: ExportDocument[];
+  warnings: ReadonlyMap<DocumentId, readonly ConversionWarning[]>;
+} {
+  const byId = new Map(snapshot.map(document => [document.id, document]));
+  const parents = new Map<DocumentId, DocumentId | null>();
+  const warnings = new Map<DocumentId, ConversionWarning[]>();
+  const warn = (documentId: DocumentId, message: string): void => {
+    const documentWarnings = warnings.get(documentId) ?? [];
+    documentWarnings.push({ code: 'LOSSY_FORMAT', path: 'document.parentId', message });
+    warnings.set(documentId, documentWarnings);
+  };
+
+  for (const document of snapshot) {
+    if (document.parentId === null) {
+      parents.set(document.id, null);
+    } else if (!byId.has(document.parentId)) {
+      parents.set(document.id, null);
+      warn(document.id, `Parent ${document.parentId} is outside the export selection; the document is exported as a root.`);
+    } else if (document.parentId === document.id) {
+      parents.set(document.id, null);
+      warn(document.id, 'Self-parent hierarchy was removed from the export.');
+    } else {
+      parents.set(document.id, document.parentId);
+    }
+  }
+
+  for (const startId of [...byId.keys()].sort()) {
+    const path: DocumentId[] = [];
+    const positions = new Map<DocumentId, number>();
+    let current: DocumentId | null = startId;
+    while (current !== null) {
+      const cycleStart = positions.get(current);
+      if (cycleStart !== undefined) {
+        const breakId = [...path.slice(cycleStart)].sort()[0]!;
+        parents.set(breakId, null);
+        warn(breakId, 'Cyclic hierarchy was removed from the export.');
+        break;
+      }
+      positions.set(current, path.length);
+      path.push(current);
+      current = parents.get(current) ?? null;
+    }
+  }
+
+  return {
+    documents: snapshot.map(document => ({ ...document, parentId: parents.get(document.id) ?? null })),
+    warnings,
+  };
+}
+
 function portableLinkWarnings(node: EditorBlock, documentPaths: ReadonlyMap<DocumentId, string>, path = 'document'): ConversionWarning[] {
   const warnings: ConversionWarning[] = [];
   if (node.type === 'internalLink') {
     const targetDocumentId = String(node.attrs?.targetDocumentId) as DocumentId;
-    if (!documentPaths.has(targetDocumentId)) {
+    const targetIncluded = documentPaths.has(targetDocumentId);
+    if (!targetIncluded) {
       warnings.push({
         code: 'LOSSY_FORMAT',
         path,
-        message: `Internal link target ${targetDocumentId} is not included; its label is preserved.`,
+        message: `Internal link target ${targetDocumentId} is not included; the link points to the original site.`,
       });
     }
-    if (node.attrs?.targetBlockId !== null) {
+    if (targetIncluded && node.attrs?.targetBlockId !== null) {
       warnings.push({
         code: 'LOSSY_FORMAT',
         path,
@@ -156,24 +223,32 @@ function portableLinkWarnings(node: EditorBlock, documentPaths: ReadonlyMap<Docu
 export class WorkspaceExportService {
   private readonly now: () => Date;
   private readonly maximumBytes: number;
+  private readonly maximumMarkdownBytes: number;
+  private readonly appOrigin: string;
 
   constructor(
     private readonly reader: WorkspaceExportReader,
     private readonly assets: Pick<AssetService, 'download'>,
-    options: ExportOptions = {},
+    options: ExportOptions,
   ) {
     this.now = options.now ?? (() => new Date());
     this.maximumBytes = options.maximumBytes ?? MAX_EXPORT_UNCOMPRESSED_BYTES;
+    this.maximumMarkdownBytes = options.maximumMarkdownBytes ?? MAX_EXPORT_MARKDOWN_BYTES;
+    this.appOrigin = options.appOrigin;
   }
 
-  async create(actor: ActorContext): Promise<WorkspaceExport> {
+  async create(actor: ActorContext, selection: ExportSelection): Promise<WorkspaceExport> {
     const createdAt = this.now();
-    const documents = orderDocuments(await this.reader.readSnapshot(actor.workspaceId));
+    const hierarchy = normalizeHierarchy(await this.reader.readSnapshot(actor.workspaceId, selection));
+    if (hierarchy.documents.length > MAX_EXPORT_DOCUMENTS) {
+      throw new ExportTooLargeError(this.maximumBytes, `导出页面超过 ${MAX_EXPORT_DOCUMENTS} 个上限。`);
+    }
+    const documents = orderDocuments(hierarchy.documents);
     const entries: Record<string, Uint8Array> = {};
     let retainedBytes = 0;
     const retain = (path: string, bytes: Uint8Array): void => {
       if (bytes.byteLength > this.maximumBytes - retainedBytes) {
-        throw new ExportTooLargeError(this.maximumBytes);
+        throw new ExportTooLargeError(this.maximumBytes, `导出内容超过 ${this.maximumBytes} 字节上限。`);
       }
       entries[path] = bytes;
       retainedBytes += bytes.byteLength;
@@ -182,6 +257,9 @@ export class WorkspaceExportService {
     const referencedAssetIds = [...new Set(documents.flatMap(document =>
       extractAssetReferences(document.content).map(reference => reference.assetId),
     ))].sort();
+    if (referencedAssetIds.length > MAX_EXPORT_ASSETS) {
+      throw new ExportTooLargeError(this.maximumBytes, `导出附件超过 ${MAX_EXPORT_ASSETS} 个上限。`);
+    }
     const assetPaths = new Map<string, string>();
     const manifestAssets: ManifestAsset[] = [];
     for (const assetId of referencedAssetIds) {
@@ -216,17 +294,28 @@ export class WorkspaceExportService {
           const path = assetPaths.get(assetId);
           return path === undefined ? `/missing-asset/${assetId}` : relativeAssetHref(path);
         },
-        documentHref: targetId => {
+        documentHref: (targetId, targetBlockId) => {
           const path = documentPaths.get(targetId as DocumentId);
-          return path === undefined ? `/missing-document/${targetId}` : `./${targetId}.md`;
+          if (path !== undefined) return `./${targetId}.md`;
+          const target = new URL(`/documents/${targetId}`, this.appOrigin);
+          if (targetBlockId !== null) target.searchParams.set('block', targetBlockId);
+          return target.href;
         },
       });
-      const documentWarnings = [...converted.warnings, ...portableLinkWarnings(document.content, documentPaths)];
+      const documentWarnings = [
+        ...converted.warnings,
+        ...portableLinkWarnings(document.content, documentPaths),
+        ...(hierarchy.warnings.get(document.id) ?? []),
+      ];
       const warnings = documentWarnings.map(warning => ({ ...warning, documentId: document.id }));
       allWarnings.push(...warnings);
       const markdown = `# ${escapeMarkdownText(document.title)}\n\n${converted.markdown}${converted.markdown.endsWith('\n') ? '' : '\n'}`;
       const path = documentExportPath(document.id);
-      retain(path, strToU8(markdown));
+      const markdownBytes = strToU8(markdown);
+      if (markdownBytes.byteLength > this.maximumMarkdownBytes) {
+        throw new ExportTooLargeError(this.maximumBytes, `单个 Markdown 文件超过 ${this.maximumMarkdownBytes} 字节上限。`);
+      }
+      retain(path, markdownBytes);
       manifestDocuments.push({
         id: document.id,
         title: document.title,
@@ -250,9 +339,16 @@ export class WorkspaceExportService {
       warnings: allWarnings,
     }, null, 2)}\n`));
 
+    if (Object.keys(entries).length > MAX_EXPORT_ARCHIVE_ENTRIES) {
+      throw new ExportTooLargeError(this.maximumBytes, `ZIP 条目超过 ${MAX_EXPORT_ARCHIVE_ENTRIES} 个上限。`);
+    }
+    const bytes = zipSync(entries, { level: 0, mtime: createdAt });
+    if (bytes.byteLength > this.maximumBytes) {
+      throw new ExportTooLargeError(this.maximumBytes, `导出 ZIP 超过 ${this.maximumBytes} 字节上限。`);
+    }
     return {
       filename: `dontskb-export-${createdAt.toISOString().slice(0, 10)}.zip`,
-      bytes: zipSync(entries, { level: 0 }),
+      bytes,
     };
   }
 }

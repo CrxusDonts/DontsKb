@@ -1,12 +1,16 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createApiClient, type components } from '@dontskb/api-client';
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
 export interface WorkspaceExportApi {
-  download(signal?: AbortSignal): Promise<{ filename: string; blob: Blob }>;
+  download(selection: ExportSelection, signal?: AbortSignal): Promise<{ filename: string; blob: Blob }>;
 }
 
+export type ExportSelection = components['schemas']['DocumentExportDto'];
+
 class WorkspaceExportRequestError extends Error {}
+
+const maximumArchiveBytes = 20 * 1024 * 1024;
 
 function attachmentFilename(header: string | null): string {
   if (header === null) return 'dontskb-export.zip';
@@ -26,19 +30,34 @@ function attachmentFilename(header: string | null): string {
     : 'dontskb-export.zip';
 }
 
-function requestError(status: number): Error {
+function trustedProblemDetail(error: unknown, status: number, code: string): string | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const problem = error as { status?: unknown; code?: unknown; detail?: unknown };
+  if (problem.status !== status || problem.code !== code || typeof problem.detail !== 'string') return undefined;
+  const detail = problem.detail.trim();
+  return detail.length > 0 && detail.length <= 256 ? detail : undefined;
+}
+
+function requestError(status: number, error?: unknown): Error {
   if (status === 413) {
-    return new WorkspaceExportRequestError('工作区导出超过 256 MiB 上限，暂时无法下载。完整数据请使用备份工具保存。');
+    const detail = trustedProblemDetail(error, 413, 'EXPORT_TOO_LARGE');
+    return new WorkspaceExportRequestError(detail === undefined
+      ? '导出超过 100 个页面、100 个附件、单页 8 MiB 或 ZIP 20 MiB 上限，请减少选择页面或关闭“包含子页面”后重试。'
+      : `${detail}请减少选择页面或关闭“包含子页面”后重试。`);
+  }
+  if (status === 404) {
+    return new WorkspaceExportRequestError('所选页面已不存在或已移入回收站，请刷新页面列表后重新选择。');
   }
   return new WorkspaceExportRequestError('导出失败，请重试。');
 }
 
 export function createWorkspaceExportApi(apiClient: ApiClient): WorkspaceExportApi {
   return {
-    async download(signal) {
+    async download(selection, signal) {
       let result;
       try {
-        result = await apiClient.GET('/api/v1/exports/workspace', {
+        result = await apiClient.POST('/api/v1/exports/documents', {
+          body: selection,
           parseAs: 'blob',
           ...(signal === undefined ? {} : { signal }),
         });
@@ -54,7 +73,10 @@ export function createWorkspaceExportApi(apiClient: ApiClient): WorkspaceExportA
         || !(result.data instanceof Blob)
         || contentType !== 'application/zip'
       ) {
-        throw requestError(result.response.status);
+        throw requestError(result.response.status, result.error);
+      }
+      if (result.data.size > maximumArchiveBytes) {
+        throw new WorkspaceExportRequestError('导出 ZIP 超过 20 MiB 上限，请减少选择页面或关闭“包含子页面”后重试。');
       }
       return {
         filename: attachmentFilename(result.response.headers.get('content-disposition')),

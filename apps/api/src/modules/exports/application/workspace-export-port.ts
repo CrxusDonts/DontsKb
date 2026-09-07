@@ -14,8 +14,13 @@ export type ExportDocument = {
 };
 
 export interface WorkspaceExportReader {
-  readSnapshot(workspaceId: WorkspaceId): Promise<readonly ExportDocument[]>;
+  readSnapshot(workspaceId: WorkspaceId, selection: ExportSelection): Promise<readonly ExportDocument[]>;
 }
+
+export type ExportSelection = {
+  documentIds: readonly DocumentId[];
+  includeDescendants: boolean;
+};
 
 export type ExportWarning = ConversionWarning & { documentId: DocumentId };
 export type WorkspaceExport = { filename: string; bytes: Uint8Array };

@@ -552,10 +552,20 @@
         ]
       }
     },
-    "/api/v1/exports/workspace": {
-      "get": {
-        "operationId": "WorkspaceExportController_workspace",
+    "/api/v1/exports/documents": {
+      "post": {
+        "operationId": "WorkspaceExportController_documents",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentExportDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -577,6 +587,26 @@
                 "schema": {
                   "type": "string",
                   "example": "attachment; filename=\"dontskb-export-2026-09-07.zip\""
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
                 }
               }
             },
@@ -2036,6 +2066,29 @@
           "title",
           "status",
           "code"
+        ]
+      },
+      "DocumentExportDto": {
+        "type": "object",
+        "properties": {
+          "documentIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "includeDescendants": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "documentIds"
         ]
       },
       "ImportProblemDetailsDto": {

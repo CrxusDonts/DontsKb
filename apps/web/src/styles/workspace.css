@@ -726,11 +726,118 @@ button:focus-visible,
 }
 
 .trash-dialog,
-.import-dialog {
+.import-dialog,
+.export-dialog {
   inline-size: min(100%, 42rem);
   max-block-size: min(88dvh, 46rem);
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+.export-search-field {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-5);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.export-search-field input {
+  min-block-size: 2.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.export-descendants-option,
+.export-page-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.export-descendants-option {
+  margin-block-start: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.625rem;
+  padding: var(--space-3);
+  background: var(--surface-base);
+}
+
+.export-descendants-option input,
+.export-page-option input {
+  flex: 0 0 auto;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-block-start: 0.125rem;
+  accent-color: var(--accent);
+}
+
+.export-descendants-option span,
+.export-page-option span {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-1);
+}
+
+.export-descendants-option small,
+.export-page-option small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.export-selection-summary {
+  margin-block-start: var(--space-4) !important;
+  color: var(--text-primary) !important;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.export-page-list {
+  display: grid;
+  gap: var(--space-1);
+  max-block-size: 20rem;
+  margin-block-start: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.625rem;
+  padding: var(--space-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.export-page-list > p {
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.export-page-option {
+  min-block-size: 3.25rem;
+  border-radius: 0.5rem;
+  padding: var(--space-2) var(--space-2) var(--space-2)
+    calc(var(--space-2) + var(--export-depth) * var(--space-4));
+}
+
+.export-page-option:hover,
+.export-page-option:focus-within {
+  background: var(--surface-hover);
+}
+
+.export-dialog-actions {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--space-6));
+  margin-inline: calc(-1 * var(--space-6));
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  border-block-start: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
 }
 
 .trash-list,

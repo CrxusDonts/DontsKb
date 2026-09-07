@@ -10,7 +10,7 @@ import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { AccountMenu } from '../auth/logout-button';
-import { ExportWorkspaceButton } from '../exports/export-workspace-button';
+import { ExportDialog } from '../exports/export-dialog';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import { ImportDialog } from '../imports/import-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
@@ -139,6 +139,8 @@ export function WorkspaceShell({
   const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportedPageCount, setExportedPageCount] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importedPageCount, setImportedPageCount] = useState<number | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -158,6 +160,10 @@ export function WorkspaceShell({
   }, []);
   const closeImport = useCallback(() => {
     setImportOpen(false);
+    restoreAccountMenuFocus();
+  }, [restoreAccountMenuFocus]);
+  const closeExport = useCallback(() => {
+    setExportOpen(false);
     restoreAccountMenuFocus();
   }, [restoreAccountMenuFocus]);
   const closeTrash = useCallback(() => {
@@ -308,11 +314,22 @@ export function WorkspaceShell({
   };
   const accountActions = (
     <>
-      <ExportWorkspaceButton
-        api={exportApi}
-        beforeExport={beforeExport}
-        disabledReason={exportDisabledReason}
-      />
+      <div className="workspace-export-action">
+        <button
+          className="save-status-trigger workspace-export-button"
+          type="button"
+          disabled={api === undefined || exportDisabledReason !== undefined}
+          onClick={() => {
+            setExportedPageCount(null);
+            setExportOpen(true);
+          }}
+        >
+          导出 Markdown 与附件
+        </button>
+        {exportDisabledReason === undefined ? null : (
+          <span className="workspace-export-message" role="status">{exportDisabledReason}</span>
+        )}
+      </div>
       <button className="save-status-trigger account-tool-button" type="button" onClick={() => {
         setImportedPageCount(null);
         setImportOpen(true);
@@ -397,6 +414,9 @@ export function WorkspaceShell({
         {importedPageCount === null ? null : (
           <p className="workspace-import-status" role="status">已导入 {importedPageCount} 个页面</p>
         )}
+        {exportedPageCount === null ? null : (
+          <p className="workspace-import-status" role="status">已导出 {exportedPageCount} 个页面</p>
+        )}
         {saveStatusDescription && (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') &&
           <div className={`save-notice save-notice-${saveStatus}`} role="status">
             <span>{saveStatusDescription}</span>
@@ -464,6 +484,17 @@ export function WorkspaceShell({
           onOpenDocument={async (documentId, blockId) => {
             await onOpenDocument?.(documentId, blockId);
           }}
+        />
+      )}
+      {!exportOpen || api === undefined ? null : (
+        <ExportDialog
+          treeApi={api}
+          workspaceId={workspaceId}
+          beforeExport={beforeExport}
+          disabledReason={exportDisabledReason}
+          onClose={closeExport}
+          onExported={setExportedPageCount}
+          {...(exportApi === undefined ? {} : { api: exportApi })}
         />
       )}
       {!importOpen ? null : (
