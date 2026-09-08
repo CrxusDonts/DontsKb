@@ -1,3 +1,4 @@
+import { Check, Copy, ArrowElbowDownLeft } from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import {
   NodeViewContent,
@@ -14,6 +15,11 @@ type CopyStatus = 'copied' | 'failed' | null;
 
 export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const [copyStatus, setCopyStatus] = useState<CopyStatus>(null);
+  const [wrap, setWrap] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const lineCount = node.textContent.split('\n').length;
+  const canCollapse = lineCount > 16;
+  const isCollapsed = canCollapse && collapsed;
   const language = normalizeSyntaxLanguage(node.attrs.language);
   const knownLanguage = syntaxLanguages.some((item) => item.value === language);
   const isMermaid = language.toLowerCase() === 'mermaid';
@@ -22,22 +28,25 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const focusSource = useRef(false);
 
   useLayoutEffect(() => {
-    if (!focusSource.current || showDiagram) return;
+    if (!focusSource.current || showDiagram || isCollapsed) return;
     focusSource.current = false;
     const position = getPos();
     if (editor.isEditable && typeof position === 'number') {
       editor.commands.setTextSelection(position + 1);
       editor.view.focus();
     }
-  }, [editor, getPos, showDiagram]);
+  }, [editor, getPos, showDiagram, isCollapsed]);
 
   useEffect(() => {
     const revealSelection = () => {
       const position = getPos();
       const { selection } = editor.state;
-      if (isMermaid && editor.isEditable && editor.view.hasFocus() && typeof position === 'number'
+      if (editor.isEditable && editor.view.hasFocus() && typeof position === 'number'
         && selection.$from.parent.type.name === 'codeBlock'
-        && selection.from > position && selection.from < position + node.nodeSize) setView('source');
+        && selection.to > position && selection.from < position + node.nodeSize) {
+        setCollapsed(false);
+        if (isMermaid) setView('source');
+      }
     };
     editor.on('selectionUpdate', revealSelection);
     editor.on('focus', revealSelection);
@@ -55,6 +64,20 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   };
 
   useEffect(() => setCopyStatus(null), [node.textContent]);
+  useEffect(() => {
+    if (copyStatus !== 'copied') return;
+    const timer = setTimeout(() => setCopyStatus(null), 2500);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
+
+  const toggleCollapsed = () => {
+    const position = getPos();
+    if (!isCollapsed && editor.isEditable && typeof position === 'number') {
+      editor.commands.setNodeSelection(position);
+    }
+    if (isCollapsed) focusSource.current = true;
+    setCollapsed(!isCollapsed);
+  };
 
   const copyCode = async () => {
     try {
@@ -68,6 +91,8 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   return (
     <NodeViewWrapper
       className="code-block"
+      data-collapsed={isCollapsed}
+      data-wrap={wrap}
       data-blockid={node.attrs.blockId}
       data-language={language || undefined}
       role="group"
@@ -95,14 +120,21 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           <button type="button" aria-label="查看源码" aria-pressed={!showDiagram}
             onClick={() => changeView('source')}>源码</button>
         </div> : null}
-        <button type="button" onClick={() => void copyCode()} aria-label="复制代码">
+        {!showDiagram ? <button type="button" className="code-block-wrap" aria-label="自动换行" aria-pressed={wrap}
+          title="自动换行" onClick={() => setWrap(value => !value)}><ArrowElbowDownLeft size={16} aria-hidden="true" /><span>换行</span></button> : null}
+        <button type="button" className="code-block-copy" data-copied={copyStatus === 'copied'} onClick={() => void copyCode()} aria-label="复制代码">
+          {copyStatus === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
           {copyStatus === 'copied' ? '已复制' : '复制'}
         </button>
         {copyStatus === 'copied' ? <span className="sr-only" role="status">已复制</span> : null}
-        {copyStatus === 'failed' ? <span className="code-block-copy-error" role="alert">复制失败，请手动选择代码</span> : null}
       </div>
+      {copyStatus === 'failed' ? <p className="block-feedback block-feedback-error" contentEditable={false} role="alert">复制失败，请手动选择代码</p> : null}
       {showDiagram ? <div contentEditable={false}><MermaidPreview source={node.textContent} /></div> : null}
-      <pre hidden={showDiagram}><NodeViewContent<'code'> as="code" style={{ whiteSpace: 'pre' }} /></pre>
+      <pre hidden={showDiagram || isCollapsed}><NodeViewContent<'code'> as="code" style={{ whiteSpace: wrap ? 'pre-wrap' : 'pre', overflowWrap: wrap ? 'anywhere' : 'normal' }} /></pre>
+      {!showDiagram && canCollapse ? <div className="code-block-footer" contentEditable={false}>
+        <span>{lineCount} 行代码</span>
+        <button type="button" aria-expanded={!isCollapsed} onClick={toggleCollapsed}>{isCollapsed ? '展开代码' : '收起代码'}</button>
+      </div> : null}
     </NodeViewWrapper>
   );
 }

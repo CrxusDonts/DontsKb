@@ -39,8 +39,8 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
           updateAttributes(attrs);
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}>
-      {image.url === undefined ? image.error === undefined ? <p role="status">正在加载图片…</p> : (
-        <p role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
+      {image.url === undefined ? image.error === undefined ? <p className="block-feedback" role="status">正在加载图片…</p> : (
+        <p className="block-feedback block-feedback-error" role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
       ) : <ZoomableImage
         key={image.version}
         crossOrigin="anonymous"

@@ -9,6 +9,18 @@
   --text-muted: #716c63;
   --status-warning: #835b25;
   --status-danger: #963e35;
+  --status-success: #3a684d;
+  --status-danger-surface: #fff2ef;
+  --status-danger-border: #edcbc5;
+  --notice-info: #35638b;
+  --notice-info-surface: #f0f5fa;
+  --notice-info-border: #c6d8e8;
+  --notice-tip-surface: #f0f6f0;
+  --notice-tip-border: #c9dccb;
+  --code-surface: #f3f4f6;
+  --code-header: #eaecef;
+  --code-border: #d5d9df;
+  --block-control-height: 2rem;
   --syntax-keyword: #92509b;
   --syntax-string: #27683a;
   --syntax-number: #99501f;

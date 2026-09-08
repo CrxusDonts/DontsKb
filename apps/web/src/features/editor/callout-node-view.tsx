@@ -1,3 +1,4 @@
+import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { Callout, type CalloutKind } from '@dontskb/editor';
 import {
   NodeViewContent,
@@ -12,8 +13,11 @@ const calloutLabels: Record<CalloutKind, string> = {
   warning: '警告',
 };
 
+const calloutIcons = { note: InfoIcon, tip: LightbulbIcon, warning: WarningIcon };
+
 export function CalloutNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const kind = node.attrs.kind as CalloutKind;
+  const KindIcon = calloutIcons[kind];
 
   const unwrap = () => {
     const position = getPos();
@@ -36,6 +40,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
       aria-label="提示块"
     >
       <div className="callout-toolbar" contentEditable={false}>
+        <KindIcon className="callout-kind-icon" size={18} weight="duotone" aria-hidden="true" />
         {editor.isEditable ? (
           <label>
             <span className="sr-only">提示类型</span>

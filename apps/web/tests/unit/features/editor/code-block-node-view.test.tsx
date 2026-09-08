@@ -35,6 +35,24 @@ afterEach(() => {
 });
 
 describe('code block node view', () => {
+  it('keeps reading preferences out of content and copies the complete collapsed source', async () => {
+    const source = Array.from({ length: 24 }, (_, index) => `const item${index} = ${index};`).join('\n');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const current = createEditor(false, { ...content, content: [{ ...content.content![0]!, content: [{ type: 'text', text: source }] }] });
+    const block = await screen.findByRole('group', { name: '代码块' });
+    const before = current.getJSON();
+    await userEvent.click(screen.getByRole('button', { name: '自动换行' }));
+    expect(screen.getByRole('button', { name: '自动换行' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '收起代码' }));
+    expect(block.querySelector('pre')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '复制代码' }));
+    expect(writeText).toHaveBeenCalledWith(source);
+    await userEvent.click(screen.getByRole('button', { name: '展开代码' }));
+    expect(block.querySelector('pre')).toBeVisible();
+    expect(current.getJSON()).toEqual(before);
+  });
+
   it('changes language without touching literal code or its stable block id', async () => {
     const currentEditor = createEditor();
     const codeBlock = await screen.findByRole('group', { name: '代码块' });
