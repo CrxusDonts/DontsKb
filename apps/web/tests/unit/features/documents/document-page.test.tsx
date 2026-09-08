@@ -1,3 +1,5 @@
+import { confirmAction } from '../../../../src/ui/confirm-action';
+vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
 import { createApiClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -681,7 +683,7 @@ describe('DocumentPage', () => {
       upload: () => new Promise((resolve) => { finishUpload = resolve; }),
     };
     const onOpenDocument = vi.fn();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
     renderPage({
       api: new TestDocumentApi(),
       drafts: new RecordingDraftRepository(),
@@ -1640,7 +1642,7 @@ it.each(['navigate', 'create'] as const)('protects non-durable edits before %s a
   const drafts = new RecordingDraftRepository();
   vi.spyOn(drafts, 'put').mockRejectedValue(new Error('QuotaExceededError'));
   const navigate = vi.fn(); const create = vi.fn();
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
   renderPage({ api, drafts, onOpenDocument: navigate, onCreatePage: create });
   await waitForEditorText('Server content');
   fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'ONLY IN MEMORY' } });
@@ -1651,7 +1653,7 @@ it.each(['navigate', 'create'] as const)('protects non-durable edits before %s a
   expect(navigate).not.toHaveBeenCalled(); expect(create).not.toHaveBeenCalled();
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('ONLY IN MEMORY');
   expect(api.updates).toHaveLength(0);
-  confirm.mockReturnValue(true);
+  confirm.mockResolvedValue(true);
   await userEvent.click(button);
   await waitFor(() => expect(action === 'navigate' ? navigate : create).toHaveBeenCalledTimes(1));
 });

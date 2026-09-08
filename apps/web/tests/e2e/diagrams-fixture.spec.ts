@@ -16,13 +16,11 @@ test('real iframe protocol keeps failed uploads atomic, retries, cancels and reo
   await expect(page.getByLabel('待保存')).toHaveText('false');
   await page.getByRole('button', { name: '打开图表' }).click();
   await expect(frame.locator('#loaded')).toContainText('mxGraphModel');
-  const dismissed = new Promise<void>(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
   await frame.getByRole('button', { name: '退出修改' }).click();
-  await dismissed;
+  await page.getByRole('button', { name: '继续编辑', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  const accepted = new Promise<void>(resolve => page.once('dialog', async dialog => { await dialog.accept(); resolve(); }));
   await frame.getByRole('button', { name: '退出修改' }).click();
-  await accepted;
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByLabel('上传次数')).toHaveText('3');
 });

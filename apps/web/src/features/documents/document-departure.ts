@@ -11,10 +11,10 @@ export async function prepareDocumentDeparture({
   controller: Pick<SaveController, 'flush' | 'state' | 'hasUnprotectedChanges'>;
   checkpoint: () => Promise<unknown>;
   hasPendingUploads: () => boolean;
-  confirmDiscard: (message: string) => boolean;
+  confirmDiscard: (message: string) => boolean | Promise<boolean>;
 }): Promise<boolean> {
   const acceptedPendingUploads = hasPendingUploads();
-  if (acceptedPendingUploads && !confirmDiscard(pendingUploadNavigationMessage)) return false;
+  if (acceptedPendingUploads && !await confirmDiscard(pendingUploadNavigationMessage)) return false;
   try {
     await controller.flush();
   } catch {
@@ -27,7 +27,7 @@ export async function prepareDocumentDeparture({
       // Checkpoint metadata failure alone must not trap a safely saved editor.
     }
   }
-  if (!acceptedPendingUploads && hasPendingUploads() && !confirmDiscard(pendingUploadNavigationMessage)) {
+  if (!acceptedPendingUploads && hasPendingUploads() && !await confirmDiscard(pendingUploadNavigationMessage)) {
     return false;
   }
   // Editing can continue while the asynchronous checkpoint is in flight.

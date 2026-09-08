@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm-action';
 import { updateNavigationTitle } from '../navigation/use-document-navigation';
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
@@ -144,7 +145,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     controller,
     checkpoint: checkpointDocument,
     hasPendingUploads: () => pendingUploadsRef.current,
-    confirmDiscard: message => window.confirm(message),
+    confirmDiscard: message => confirmAction(message),
   }), [checkpointDocument, controller]);
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { BrandSelect } from '../../ui/brand-select';
 import { useRef, useState, type ReactNode } from 'react';
 import './image-controls.css';
 
@@ -63,9 +64,9 @@ export function ImagePresentationFrame({ width, alignment, editable, onChange, c
         <label>宽度 <input aria-label="图片宽度百分比" type="number" min={20} max={100} step={5} value={shown}
           onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) onChange({ widthPercent: clampImageWidth(value) }); }} />%</label>
         {[25, 50, 75, 100].map(value => <button type="button" key={value} aria-pressed={width === value} onClick={() => onChange({ widthPercent: value })}>{value}%</button>)}
-        <label>对齐 <select aria-label="图片对齐" value={alignment} onChange={event => onChange({ alignment: event.currentTarget.value as Alignment })}>
+        <label>对齐 <BrandSelect aria-label="图片对齐" value={alignment} onValueChange={value => onChange({ alignment: value as Alignment })}>
           <option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option>
-        </select></label>
+        </BrandSelect></label>
       </div>
     </details>}
   </div>;

@@ -127,7 +127,8 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await page.getByRole('button', { name: '应用链接' }).click();
   await expect(firstParagraph.getByRole('link')).toHaveAttribute('href', 'https://example.test/notes');
 
-  await codeBlock.getByRole('combobox', { name: '代码语言' }).selectOption('typescript');
+  await codeBlock.getByRole('combobox', { name: '代码语言' }).click();
+  await page.getByRole('option', { name: 'TypeScript', exact: true }).click();
   const keyword = code.locator('.hljs-keyword').first();
   await expect(keyword).toBeVisible();
   expect(await keyword.evaluate((element) => getComputedStyle(element).color))
@@ -139,7 +140,8 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await expectNativeClipboard(page, typescriptCode);
 
   await editor.getByRole('group', { name: '提示块' })
-    .getByRole('combobox', { name: '提示类型' }).selectOption('tip');
+    .getByRole('combobox', { name: '提示类型' }).click();
+  await page.getByRole('option', { name: '提示', exact: true }).click();
   await highlightParagraph.selectText();
   await page.getByRole('button', { name: '高亮' }).click();
   await expect(highlightParagraph.locator('mark')).toHaveText('重点文本');
@@ -151,7 +153,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await expect(editor.getByRole('group', { name: '代码块' }).first().locator('pre > code'))
     .toHaveText(typescriptCode);
   await expect(editor.getByRole('group', { name: '代码块' }).first()
-    .getByRole('combobox', { name: '代码语言' })).toHaveValue('typescript');
+    .getByRole('combobox', { name: '代码语言' })).toHaveText('TypeScript');
   await expect(editor.getByRole('group', { name: '提示块' })).toHaveAttribute('data-callout-kind', 'tip');
   await expect(editor.locator('mark')).toHaveText('重点文本');
 

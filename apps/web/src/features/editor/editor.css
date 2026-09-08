@@ -525,6 +525,8 @@
 }
 
 .selection-toolbar {
+  /* Stay above the neighboring block drag handle (25), below block menus (30). */
+  z-index: 26;
   display: flex;
   gap: 2px;
   padding: var(--space-1);
@@ -989,3 +991,10 @@
 .block-feedback button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (pointer: coarse) { :root { --block-control-height: 2.75rem; } }
 @media (max-width: 480px) { .code-block-toolbar > label { flex-basis: 100%; } }
+
+/* Parent scopes selected with Mod+A remain visibly distinct from text selection. */
+.document-editor-content .ProseMirror-selectednode {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  background-color: var(--surface-selected);
+}

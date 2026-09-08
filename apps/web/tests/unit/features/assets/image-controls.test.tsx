@@ -1,16 +1,18 @@
+import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { clampImageWidth, ImagePresentationFrame } from '../../../../src/features/assets/image-controls';
 
 describe('image presentation controls', () => {
-  it('bounds width and supports presets, keyboard and alignment', () => {
+  it('bounds width and supports presets, keyboard and alignment', async () => {
     const change = vi.fn();
     render(<ImagePresentationFrame width={100} alignment="left" editable onChange={change}><img alt="demo" /></ImagePresentationFrame>);
     fireEvent.click(screen.getByText('50%'));
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 50 });
     fireEvent.keyDown(screen.getByLabelText('拖动调整图片宽度'), { key: 'ArrowLeft' });
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 95 });
-    fireEvent.change(screen.getByLabelText('图片对齐'), { target: { value: 'center' } });
+    await userEvent.click(screen.getByRole('combobox', { name: '图片对齐' }));
+    await userEvent.click(screen.getByRole('option', { name: /^居中$/ }));
     expect(change).toHaveBeenLastCalledWith({ alignment: 'center' });
     expect(clampImageWidth(-20)).toBe(20);
     expect(clampImageWidth(500)).toBe(100);

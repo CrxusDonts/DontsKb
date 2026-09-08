@@ -1,3 +1,4 @@
+import { selectDocumentWithKeyboard } from './support/select-document';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { writeFile } from 'node:fs/promises';
@@ -177,7 +178,7 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   await expect(tail).toHaveText('Paste here');
   await prepareNativeClipboard(page);
   await tail.click();
-  await page.keyboard.press('ControlOrMeta+a');
+  await selectDocumentWithKeyboard(page, editor);
   await expect.poll(() => editor.evaluate(el => {
     const e = (el as HTMLElement & { editor: Editor }).editor;
     return e.state.selection.from === 0 && e.state.selection.to === e.state.doc.content.size;
@@ -276,7 +277,7 @@ test('native rich cut crosses pages with assets and internal links, fresh block 
   await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toBeVisible();
   await prepareNativeClipboard(page);
   await editor.click();
-  await page.keyboard.press('ControlOrMeta+a');
+  await selectDocumentWithKeyboard(page, editor);
   await page.keyboard.press('ControlOrMeta+x');
   await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toHaveCount(0);
   await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toHaveCount(0);
@@ -291,7 +292,7 @@ test('native rich cut crosses pages with assets and internal links, fresh block 
   await page.goto(`/documents/${destination.id}`);
   await expect(editor).toContainText('Replace destination');
   await editor.click();
-  await page.keyboard.press('ControlOrMeta+a');
+  await selectDocumentWithKeyboard(page, editor);
   await page.keyboard.press('ControlOrMeta+v');
   await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
   await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toBeVisible();

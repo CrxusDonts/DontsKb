@@ -7,6 +7,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { createContentExtensions, type ContentExtensionOptions } from './create-content-extensions';
 import { createBlockId, BLOCK_ID_NODE_TYPES } from './block-id';
 import { BlockCommands, BlockHistoryBoundary } from './block-commands';
+import { ProgressiveSelectAll } from './progressive-select-all';
 import { BlockRangeSelection } from './block-range-selection';
 
 interface EditorExtensionOptions extends ContentExtensionOptions {
@@ -30,6 +31,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     }),
     CharacterCount,
     FindAndReplace.configure({ searchDebounceMs: 0, injectCSS: false }),
+    ProgressiveSelectAll,
     BlockCommands,
     BlockHistoryBoundary,
     BlockRangeSelection,

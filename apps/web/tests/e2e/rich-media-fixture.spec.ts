@@ -31,7 +31,7 @@ test('columns resize with one undo, preset ratios and unwrap preserve child iden
   await expect(page.locator('.tiptap')).toBeFocused();
   await divider.focus(); await expect(divider).toBeFocused(); await page.keyboard.press('ArrowRight'); await expect(divider).toHaveAttribute('aria-valuenow', '55');
   const select = page.getByLabel('分栏比例');
-  const preset = await select.locator('option').last().getAttribute('value'); await select.selectOption(preset!);
+  await select.click(); await page.getByRole('listbox').getByRole('option').last().click();
   await page.getByRole('button', { name: '取消分栏' }).click();
   await expect(page.locator('.columns-node')).toHaveCount(0);
   await expect(page.locator('[data-blockid="left-text"]')).toHaveText('左列内容');
@@ -69,7 +69,7 @@ test('desktop columns appear side by side and reflect selected ratios', async ({
   const a = (await left.boundingBox())!; const b = (await right.boundingBox())!;
   expect(Math.abs(a.y - b.y)).toBeLessThan(2);
   expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
-  await page.getByLabel('分栏比例').selectOption('33:67');
+  await page.getByLabel('分栏比例').click(); await page.getByRole('option', { name: '33 : 67', exact: true }).click();
   const narrow = (await left.boundingBox())!; const wide = (await right.boundingBox())!;
   expect(wide.width).toBeGreaterThan(narrow.width * 1.8);
 });
@@ -79,7 +79,8 @@ test('replacing an image preserves presentation and caption and is one undo step
   const figure = page.locator('figure[data-blockid="image-fixture"]');
   await figure.locator('summary').click();
   await page.getByRole('button', { name: '50%', exact: true }).click();
-  await page.getByLabel('图片对齐', { exact: true }).selectOption('center');
+  await page.getByLabel('图片对齐', { exact: true }).click();
+  await page.getByRole('option', { name: '居中', exact: true }).click();
   const before = await page.getByLabel('文档数据').textContent();
   await page.getByLabel('替换图片文件').setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: Buffer.from('fixture bytes') });
   await expect(figure).toHaveAttribute('data-asset-id', '00000000-0000-4000-8000-000000000002');

@@ -42,7 +42,8 @@ describe('callout node view', () => {
     const callout = await screen.findByRole('group', { name: '提示块' });
     expect(callout).toHaveAttribute('data-blockid', 'callout-stable');
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: '提示类型' }), 'warning');
+    await userEvent.click(screen.getByRole('combobox', { name: '提示类型' }));
+    await userEvent.click(screen.getByRole('option', { name: '警告' }));
     expect(currentEditor.getJSON().content?.[0]?.attrs).toEqual({
       blockId: 'callout-stable',
       kind: 'warning',

@@ -1,3 +1,4 @@
+import { BrandSelect } from '../../ui/brand-select';
 import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { Callout, type CalloutKind } from '@dontskb/editor';
 import {
@@ -44,15 +45,19 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
         {editor.isEditable ? (
           <label>
             <span className="sr-only">提示类型</span>
-            <select
+            <BrandSelect
               aria-label="提示类型"
               value={kind}
-              onChange={(event) => updateAttributes({ kind: event.currentTarget.value })}
+              renderIcon={value => {
+                const Icon = calloutIcons[value as CalloutKind];
+                return <Icon size={16} className={`callout-menu-icon callout-menu-icon-${value}`} aria-hidden="true" />;
+              }}
+              onValueChange={kind => updateAttributes({ kind })}
             >
               {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
-            </select>
+            </BrandSelect>
           </label>
         ) : <span className="callout-kind-label">{calloutLabels[kind]}</span>}
         {editor.isEditable ? (

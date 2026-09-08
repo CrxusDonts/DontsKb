@@ -21,13 +21,6 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
     await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
     await page.getByRole('button', { name: '启用草稿写入故障' }).click();
     await editor(page).fill('未持久化的修改');
-    let prompts = 0;
-    let discard = false;
-    page.on('dialog', async dialog => {
-      expect(dialog.message()).toContain('修改尚未安全保存');
-      prompts += 1;
-      if (discard) await dialog.accept(); else await dialog.dismiss();
-    });
     const trigger = async () => {
       if (action === 'switch') await other(page).click();
       if (action === 'create') await page.getByRole('button', { name: '新建页面', exact: true }).click();
@@ -41,13 +34,13 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
       }
     };
     await trigger();
-    await expect.poll(() => prompts).toBe(1);
+    await expect(page.getByRole('dialog', { name: '确认离开' })).toContainText('修改尚未安全保存');
+    await page.getByRole('button', { name: '继续编辑', exact: true }).click();
     await expect(title(page)).toHaveValue(originalTitle);
     await expect(page).toHaveURL(originalUrl);
     await expect(editor(page)).toHaveText('未持久化的修改');
-    discard = true;
     await trigger();
-    await expect.poll(() => prompts).toBe(2);
+    await page.getByRole('button', { name: '放弃并离开', exact: true }).click();
     if (action === 'logout') await expect(title(page)).toHaveCount(0);
     else await expect(title(page)).not.toHaveValue(originalTitle);
   });

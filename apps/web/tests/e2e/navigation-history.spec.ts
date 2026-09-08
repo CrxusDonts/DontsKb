@@ -57,10 +57,13 @@ test('persists favorites and recent visits, narrows search and compares a versio
   for (const title of [`归档目录 ${run}`, `收藏页面 ${run}`, `其他页面 ${run}`]) {
     await expect(results.getByRole('option').filter({ hasText: title })).toBeVisible();
   }
-  await search.getByLabel('筛选页面子树', { exact: true }).selectOption(parent.id);
+  await search.getByLabel('筛选页面子树', { exact: true }).click();
+  await page.getByRole('option', { name: `归档目录 ${run}（含子页面）`, exact: true }).click();
   await expect(results.getByRole('option')).toHaveCount(2);
-  await search.getByLabel('筛选标签', { exact: true }).selectOption(`分类${run}`);
-  await search.getByLabel('筛选更新时间', { exact: true }).selectOption('7');
+  await search.getByLabel('筛选标签', { exact: true }).click();
+  await page.getByRole('option', { name: `分类${run}`, exact: true }).click();
+  await search.getByLabel('筛选更新时间', { exact: true }).click();
+  await page.getByRole('option', { name: '最近 7 天', exact: true }).click();
   await expect(results.getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(search).toBeHidden();

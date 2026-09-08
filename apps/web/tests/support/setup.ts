@@ -37,3 +37,9 @@ Object.defineProperties(Range.prototype, {
     }),
   },
 });
+
+// Browser APIs used by accessible popup primitives; jsdom has no layout/pointer capture.
+for (const method of ['scrollIntoView', 'setPointerCapture', 'releasePointerCapture'] as const) {
+  if (!HTMLElement.prototype[method]) Object.defineProperty(HTMLElement.prototype, method, { configurable: true, writable: true, value: () => {} });
+}
+if (!HTMLElement.prototype.hasPointerCapture) Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', { configurable: true, writable: true, value: () => false });
