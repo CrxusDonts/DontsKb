@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 
 import type { SearchPage } from '../domain/search-result';
@@ -20,6 +21,9 @@ export class InvalidSearchRequestError extends Error {
 
 export type SearchInput = {
   query: string;
+  tag?: string;
+  rootDocumentId?: string;
+  updatedAfter?: string;
   cursor?: string;
   limit?: number;
 };
@@ -56,7 +60,8 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
     throw invalidCursor();
   }
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).sort().join(',') !== cursorKeys.join(',')) {
+  if (Object.keys(record).filter((key) => key !== 'scope').sort().join(',') !== cursorKeys.join(',')
+    || (record.scope !== undefined && (typeof record.scope !== 'string' || !/^[a-f0-9]{64}$/.test(record.scope)))) {
     throw invalidCursor();
   }
   if (
@@ -79,6 +84,7 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
   }
 
   return {
+    ...(record.scope === undefined ? {} : { scope: record.scope as string }),
     score: record.score,
     updatedAt,
     documentId: record.documentId as DocumentId,
@@ -87,6 +93,7 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
 
 export function encodeSearchCursor(cursor: SearchCursor): string {
   return Buffer.from(JSON.stringify({
+    ...(cursor.scope === undefined ? {} : { scope: cursor.scope }),
     score: cursor.score,
     updatedAt: cursor.updatedAt.toISOString(),
     documentId: cursor.documentId,
@@ -110,21 +117,37 @@ export class SearchService {
         `Search limits must be integers between 1 and ${maxSearchLimit}.`,
       );
     }
+    const tag = input.tag?.trim().normalize('NFKC').toLocaleLowerCase();
+    const updatedAfter = input.updatedAfter === undefined ? undefined : new Date(input.updatedAfter);
+    if ((tag !== undefined && (tag.length === 0 || [...tag].length > 100))
+      || (input.rootDocumentId !== undefined && !documentIdPattern.test(input.rootDocumentId))
+      || (updatedAfter !== undefined && Number.isNaN(updatedAfter.getTime()))) {
+      throw new InvalidSearchRequestError('The search filters are invalid.');
+    }
+    const scope = createHash('sha256').update(JSON.stringify([
+      actor.workspaceId, query.toLocaleLowerCase(), tag ?? null, input.rootDocumentId ?? null, updatedAfter?.toISOString() ?? null,
+    ])).digest('hex');
     const cursor = input.cursor === undefined ? null : decodeSearchCursor(input.cursor);
 
+    if (cursor !== null && cursor.scope !== scope) {
+      throw new InvalidSearchRequestError('The search cursor does not match these filters.');
+    }
     if (query.length === 0) {
       return { items: [], nextCursor: null };
     }
 
     const page = await this.searchPort.search({
+      ...(tag === undefined ? {} : { tag }),
+      ...(input.rootDocumentId === undefined ? {} : { rootDocumentId: input.rootDocumentId }),
+      ...(updatedAfter === undefined ? {} : { updatedAfter }),
       workspaceId: actor.workspaceId,
       query,
       limit,
-      cursor,
+      cursor: cursor === null ? null : { score: cursor.score, updatedAt: cursor.updatedAt, documentId: cursor.documentId },
     });
     return {
       items: page.items,
-      nextCursor: page.nextCursor === null ? null : encodeSearchCursor(page.nextCursor),
+      nextCursor: page.nextCursor === null ? null : encodeSearchCursor({ ...page.nextCursor, scope }),
     };
   }
 }

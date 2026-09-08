@@ -21,7 +21,9 @@ function preserveResponseMetadata(response: Response, source: Response): Respons
 }
 
 function retainBodyCancellation(response: Response, signal: AbortSignal, unsubscribe: () => void): Response {
-  if (response.body === null) { unsubscribe(); return response; }
+  // Some browsers expose an empty stream for native no-content responses.
+  // Reconstructing those statuses with a stream body throws in Response().
+  if (response.body === null || [204, 205, 304].includes(response.status)) { unsubscribe(); return response; }
   const reader = response.body.getReader();
   let ended = false;
   let reading = false;

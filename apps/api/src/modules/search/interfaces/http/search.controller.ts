@@ -1,5 +1,5 @@
 import type { ActorContext } from '@dontskb/shared';
-import { Controller, Get, Inject, Query, UseFilters } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Inject, Query, UseFilters } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiExtraModels,
@@ -12,7 +12,7 @@ import {
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { parseHttpInput, ProblemDetailsDto } from '../../../knowledge/interfaces/http/document.dto';
 import { ProblemDetailsFilter } from '../../../knowledge/interfaces/http/problem-details.filter';
-import { SearchService } from '../../application/search-service';
+import { InvalidSearchRequestError, SearchService } from '../../application/search-service';
 import type { SearchResult } from '../../domain/search-result';
 import {
   searchOpenApiDefaults,
@@ -53,6 +53,9 @@ export class SearchController {
     required: true,
     maxLength: searchOpenApiDefaults.maxQueryCodePoints,
   })
+  @ApiQuery({ name: 'tag', type: String, required: false, maxLength: 100 })
+  @ApiQuery({ name: 'rootDocumentId', type: String, format: 'uuid', required: false })
+  @ApiQuery({ name: 'updatedAfter', type: String, format: 'date-time', required: false })
   @ApiQuery({ name: 'cursor', type: String, required: false })
   @ApiQuery({
     name: 'limit',
@@ -68,8 +71,14 @@ export class SearchController {
     const query = parseHttpInput(searchQuerySchema, rawQuery);
     const page = await this.searchService.search(this.actor, {
       query: query.q,
+      ...(query.tag === undefined ? {} : { tag: query.tag }),
+      ...(query.rootDocumentId === undefined ? {} : { rootDocumentId: query.rootDocumentId }),
+      ...(query.updatedAfter === undefined ? {} : { updatedAfter: query.updatedAfter }),
       ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       ...(query.limit === undefined ? {} : { limit: query.limit }),
+    }).catch((error: unknown) => {
+      if (error instanceof InvalidSearchRequestError) throw new BadRequestException(error.message);
+      throw error;
     });
     return {
       items: page.items.map(toHttpSearchResult),

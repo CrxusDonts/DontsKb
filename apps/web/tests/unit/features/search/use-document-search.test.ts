@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createDocumentSearchApi,
   type DocumentSearchApi,
+  type DocumentSearchFilters,
   type DocumentSearchResult,
   useDocumentSearch,
 } from '../../../../src/features/search/use-document-search';
@@ -37,7 +38,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function renderSearch(query: string, api: DocumentSearchApi) {
+function renderSearch(query: string, api: DocumentSearchApi, filters: DocumentSearchFilters = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -49,8 +50,8 @@ function renderSearch(query: string, api: DocumentSearchApi) {
   return {
     queryClient,
     ...renderHook(
-      ({ value }) => useDocumentSearch(value, api),
-      { initialProps: { value: query }, wrapper },
+      ({ value, filters: currentFilters }) => useDocumentSearch(value, api, currentFilters),
+      { initialProps: { value: query, filters }, wrapper },
     ),
   };
 }
@@ -100,9 +101,9 @@ describe('useDocumentSearch', () => {
     await advance(1_000);
     expect(searchDocuments).not.toHaveBeenCalled();
 
-    rendered.rerender({ value: '\uff21rch' });
+    rendered.rerender({ filters: {}, value: '\uff21rch' });
     await advance(150);
-    rendered.rerender({ value: '\uff21rchitecture' });
+    rendered.rerender({ filters: {}, value: '\uff21rchitecture' });
     await advance(199);
     expect(searchDocuments).not.toHaveBeenCalled();
 
@@ -117,6 +118,20 @@ describe('useDocumentSearch', () => {
       queryKey: ['document-search', 'Architecture', null],
       exact: true,
     })).toBeDefined();
+  });
+
+  it('resets pagination and hides old results as soon as any filter changes', async () => {
+    vi.useFakeTimers();
+    const searchDocuments = vi.fn(async (_query: string, cursor: string | null, _signal: AbortSignal, filters?: DocumentSearchFilters) => ({ items: [searchResult(`${filters?.tag}-${cursor ?? 'first'}`)], nextCursor: cursor === null ? 'next' : null }));
+    const rendered = renderSearch('notes', { searchDocuments }, { tag: 'a' });
+    await advance(200); await advance(0);
+    act(() => rendered.result.current.loadMore()); await advance(0);
+    expect(rendered.result.current.items).toHaveLength(2);
+    rendered.rerender({ value: 'notes', filters: { tag: 'b' } });
+    expect(rendered.result.current.items).toEqual([]);
+    await advance(200); await advance(0);
+    expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { tag: 'b' });
+    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual(['b-first']);
   });
 
   it('aborts the superseded query and never lets its late response replace newer results', async () => {
@@ -135,7 +150,7 @@ describe('useDocumentSearch', () => {
     await advance(200);
     expect(signals.get('first')?.aborted).toBe(false);
 
-    rendered.rerender({ value: 'second' });
+    rendered.rerender({ filters: {}, value: 'second' });
     await advance(200);
     expect(signals.get('first')?.aborted).toBe(true);
     expect(signals.get('second')?.aborted).toBe(false);
@@ -227,12 +242,12 @@ describe('useDocumentSearch', () => {
       'alpha-later',
     ]);
 
-    rendered.rerender({ value: 'beta' });
+    rendered.rerender({ filters: {}, value: 'beta' });
     await advance(200);
     await advance(0);
     expect(rendered.result.current.items.map((item) => item.documentId)).toEqual(['beta-first']);
 
-    rendered.rerender({ value: 'alpha' });
+    rendered.rerender({ filters: {}, value: 'alpha' });
     await advance(200);
     await advance(0);
 

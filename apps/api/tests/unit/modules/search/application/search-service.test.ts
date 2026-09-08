@@ -17,14 +17,6 @@ const actor = {
 const resultDocumentId = '00000000-0000-4000-8000-000000000002' as DocumentId;
 const resultUpdatedAt = new Date('2026-09-05T00:00:00.000Z');
 
-function cursorFixture(cursor: SearchCursor): string {
-  return Buffer.from(JSON.stringify({
-    score: cursor.score,
-    updatedAt: cursor.updatedAt.toISOString(),
-    documentId: cursor.documentId,
-  }), 'utf8').toString('base64url');
-}
-
 class RecordingSearchPort implements SearchPort {
   readonly requests: SearchRequest[] = [];
 
@@ -66,6 +58,14 @@ describe('SearchService', () => {
       limit: 20,
       cursor: null,
     }]);
+  });
+
+  it('binds pagination to normalized filters and rejects a changed scope', async () => {
+    const { port, service } = createService();
+    port.response.nextCursor = { score: 400, updatedAt: resultUpdatedAt, documentId: resultDocumentId };
+    const first = await service.search(actor, { query: 'notes', tag: ' ＡPI ', rootDocumentId: resultDocumentId, updatedAfter: '2026-09-01T00:00:00.000Z' });
+    expect(port.requests[0]).toMatchObject({ tag: 'api', rootDocumentId: resultDocumentId, updatedAfter: new Date('2026-09-01T00:00:00.000Z') });
+    await expect(service.search(actor, { query: 'notes', tag: 'other', cursor: first.nextCursor! })).rejects.toThrow(InvalidSearchRequestError);
   });
 
   it('returns an empty page without querying the port for blank input', async () => {
@@ -115,14 +115,13 @@ describe('SearchService', () => {
     } satisfies SearchCursor;
     port.response = { ...port.response, nextCursor };
 
-    await expect(service.search(actor, {
-      query: 'Architecture',
-      cursor: cursorFixture(cursor),
-    })).resolves.toEqual({
-      items: port.response.items,
-      nextCursor: cursorFixture(nextCursor),
-    });
-    expect(port.requests[0]?.cursor).toEqual(cursor);
+    port.response = { ...port.response, nextCursor: cursor };
+    const first = await service.search(actor, { query: 'Architecture' });
+    port.response = { ...port.response, nextCursor };
+    const second = await service.search(actor, { query: 'Architecture', cursor: first.nextCursor! });
+    expect(second.items).toEqual(port.response.items);
+    expect(port.requests[1]?.cursor).toMatchObject(cursor);
+    expect(second.nextCursor).not.toBeNull();
   });
 
   it.each([

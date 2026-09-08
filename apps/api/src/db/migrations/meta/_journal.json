@@ -26,8 +26,15 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1788845298315,
-      "tag": "0003_document_changes",
+      "when": 1788844738783,
+      "tag": "0003_document_navigation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1788846387240,
+      "tag": "0004_document_changes",
       "breakpoints": true
     }
   ]

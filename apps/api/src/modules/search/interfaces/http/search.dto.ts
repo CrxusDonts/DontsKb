@@ -28,6 +28,9 @@ const cursorSchema = z.string().superRefine((value, context) => {
 
 export const searchQuerySchema = z.object({
   q: queryTextSchema,
+  tag: z.string().trim().min(1).max(100).optional(),
+  rootDocumentId: z.uuid().optional(),
+  updatedAfter: z.iso.datetime({ offset: true }).optional(),
   cursor: cursorSchema.optional(),
   limit: z.coerce.number().int().min(1).max(maxSearchLimit).optional(),
 }).strict();

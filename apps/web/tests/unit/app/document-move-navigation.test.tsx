@@ -75,6 +75,9 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
   const transport: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const path = new URL(request.url).pathname;
+    if (path === '/api/v1/navigation') return json({ favorites: [], recent: [] });
+    if (path.endsWith('/visit') && request.method === 'POST') return new Response(null, { status: 204 });
+    if (path === '/api/v1/tags') return json({ items: [] });
     if (path === '/api/v1/documents/tree') return json({ items: [...documents.values()] });
     if (path === '/api/v1/search') return json({
       items: [{ documentId: b, title: 'Page B', snippet: 'Body B', sourceBlockId: blockB,
@@ -201,7 +204,7 @@ it.each([
   if (entry === 'search') {
     await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
     await userEvent.type(await screen.findByRole('combobox', { name: '搜索页面' }), 'Body B');
-    await userEvent.click(await screen.findByRole('option', { name: /Page B/ }));
+    await userEvent.click(await within(await screen.findByRole('listbox', { name: '搜索结果' })).findByRole('option', { name: /Page B/ }));
   } else if (entry === 'backlink') {
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await userEvent.click(within(await screen.findByRole('list', { name: '反向链接' })).getByRole('button', { name: 'Backlink to B' }));

@@ -51,3 +51,7 @@ Files: documents editing-session/controller hooks and affected Web tests, public
 - Independent review found no blocking issues; recursive OpenAPI node contracts and document wording were corrected.
 - This branch adds migration 0003_document_changes. Concurrent work in the main checkout also adds a migration numbered 0003; reconcile the journal, snapshot and numbering before integration. Do not apply both branches blindly.
 - Changes remain in the isolated worktree for review; no merge, push or production deployment was performed for this foundation.
+
+## Main integration follow-up
+
+On 2026-09-08, integrated main through 5ad6679f. Preserved main migration 0003_document_navigation and regenerated this change as 0004_document_changes with a combined snapshot. Previous migration-collision warning is resolved. Next-stage proposal: ../../agent-cli-roadmap.md.

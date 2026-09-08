@@ -1,5 +1,5 @@
 {
-  "id": "6784acda-7a4c-4ec6-a65b-75ad3b9fed2f",
+  "id": "ee35c8c9-efcf-4fa7-9daa-7514692b9d85",
   "prevId": "6b4e0215-a4be-466c-a9a0-6752ddcd05d1",
   "version": "7",
   "dialect": "postgresql",
@@ -688,127 +688,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.document_changes": {
-      "name": "document_changes",
-      "schema": "",
-      "columns": {
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_hash": {
-          "name": "request_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_revision": {
-          "name": "base_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resulting_revision": {
-          "name": "resulting_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "response": {
-          "name": "response",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "document_changes_actor_id_user_id_fk": {
-          "name": "document_changes_actor_id_user_id_fk",
-          "tableFrom": "document_changes",
-          "tableTo": "user",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "document_changes_document_workspace_fk": {
-          "name": "document_changes_document_workspace_fk",
-          "tableFrom": "document_changes",
-          "tableTo": "documents",
-          "columnsFrom": [
-            "workspace_id",
-            "document_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "document_changes_workspace_id_document_id_actor_id_idempotency_key_pk": {
-          "name": "document_changes_workspace_id_document_id_actor_id_idempotency_key_pk",
-          "columns": [
-            "workspace_id",
-            "document_id",
-            "actor_id",
-            "idempotency_key"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "document_changes_source_check": {
-          "name": "document_changes_source_check",
-          "value": "\"document_changes\".\"source\" = 'api'"
-        },
-        "document_changes_revision_check": {
-          "name": "document_changes_revision_check",
-          "value": "\"document_changes\".\"base_revision\" > 0 AND \"document_changes\".\"resulting_revision\" = \"document_changes\".\"base_revision\" + 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.document_links": {
       "name": "document_links",
       "schema": "",
@@ -901,6 +780,117 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.document_navigation": {
+      "name": "document_navigation",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "favorited_at": {
+          "name": "favorited_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "visited_at": {
+          "name": "visited_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "document_navigation_recent_idx": {
+          "name": "document_navigation_recent_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "visited_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "document_navigation_workspace_id_user_id_workspace_members_workspace_id_user_id_fk": {
+          "name": "document_navigation_workspace_id_user_id_workspace_members_workspace_id_user_id_fk",
+          "tableFrom": "document_navigation",
+          "tableTo": "workspace_members",
+          "columnsFrom": [
+            "workspace_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "document_navigation_workspace_id_document_id_documents_workspace_id_id_fk": {
+          "name": "document_navigation_workspace_id_document_id_documents_workspace_id_id_fk",
+          "tableFrom": "document_navigation",
+          "tableTo": "documents",
+          "columnsFrom": [
+            "workspace_id",
+            "document_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "document_navigation_workspace_id_user_id_document_id_pk": {
+          "name": "document_navigation_workspace_id_user_id_document_id_pk",
+          "columns": [
+            "workspace_id",
+            "user_id",
+            "document_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1252,11 +1242,11 @@
       "checkConstraints": {
         "document_versions_source_check": {
           "name": "document_versions_source_check",
-          "value": "\"document_versions\".\"source\" in ('web', 'api')"
+          "value": "\"document_versions\".\"source\" in ('web')"
         },
         "document_versions_reason_check": {
           "name": "document_versions_reason_check",
-          "value": "\"document_versions\".\"reason\" in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore', 'before-change', 'change')"
+          "value": "\"document_versions\".\"reason\" in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore')"
         }
       },
       "isRLSEnabled": false

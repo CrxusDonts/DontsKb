@@ -260,6 +260,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/navigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NavigationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["NavigationController_favorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NavigationController_visit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/blocks": {
         parameters: {
             query?: never;
@@ -661,6 +709,20 @@ export interface components {
         ImportCommitDto: {
             documents: components["schemas"]["ImportedDocumentDto"][];
             warnings: components["schemas"]["ImportWarningDto"][];
+        };
+        NavigationDocumentDto: {
+            /** Format: uuid */
+            documentId: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        NavigationResponseDto: {
+            favorites: components["schemas"]["NavigationDocumentDto"][];
+            recent: components["schemas"]["NavigationDocumentDto"][];
+        };
+        FavoriteInputDto: {
+            favorite: boolean;
         };
         DocumentChangesProblemDto: {
             /** Format: uri */
@@ -1553,6 +1615,67 @@ export interface operations {
             };
         };
     };
+    NavigationController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavigationResponseDto"];
+                };
+            };
+        };
+    };
+    NavigationController_favorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NavigationController_visit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     DocumentChangesController_blocks: {
         parameters: {
             query?: {
@@ -2336,6 +2459,9 @@ export interface operations {
             query: {
                 limit?: number;
                 cursor?: string;
+                updatedAfter?: string;
+                rootDocumentId?: string;
+                tag?: string;
                 q: string;
             };
             header?: never;

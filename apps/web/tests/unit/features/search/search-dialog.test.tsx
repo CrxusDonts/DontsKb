@@ -1,5 +1,7 @@
+import type { DocumentApi } from '../../../../src/features/documents/use-document';
+import type { DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +12,9 @@ import type {
   DocumentSearchPage,
   DocumentSearchResult,
 } from '../../../../src/features/search/use-document-search';
+
+const navigation = vi.hoisted(() => ({ recent: [], isLoading: false, error: null as Error | null, retry: vi.fn() }));
+vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({ useDocumentNavigation: () => navigation }));
 
 function result(overrides: Partial<DocumentSearchResult> = {}): DocumentSearchResult {
   return {
@@ -40,8 +45,14 @@ function Harness({
   initialQuery = '',
   initiallyOpen = false,
   sibling,
+  documentApi,
+  tagsApi,
+  workspaceId,
 }: {
   api: DocumentSearchApi;
+  documentApi?: DocumentApi;
+  tagsApi?: DocumentTagsApi;
+  workspaceId?: string;
   onOpenDocument?: (documentId: string, blockId?: string) => void | Promise<void>;
   initialQuery?: string;
   initiallyOpen?: boolean;
@@ -58,6 +69,9 @@ function Harness({
         open={open}
         query={query}
         api={api}
+        documentApi={documentApi}
+        tagsApi={tagsApi}
+        workspaceId={workspaceId}
         onOpen={() => setOpen(true)}
         onQueryChange={setQuery}
         onClose={() => {
@@ -74,11 +88,11 @@ function renderDialog(props: Parameters<typeof Harness>[0]) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  return { queryClient, ...render(
     <QueryClientProvider client={queryClient}>
       <Harness {...props} />
     </QueryClientProvider>,
-  );
+  ) };
 }
 
 async function advance(milliseconds: number) {
@@ -88,6 +102,8 @@ async function advance(milliseconds: number) {
 }
 
 afterEach(() => {
+  navigation.error = null;
+  navigation.retry.mockClear();
   vi.useRealTimers();
 });
 
@@ -122,6 +138,10 @@ describe('SearchDialog', () => {
     const close = screen.getByRole('button', { name: '关闭搜索' });
     expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
     await user.tab();
+    expect(screen.getByRole('combobox', { name: '筛选标签' })).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    await user.tab();
     expect(close).toHaveFocus();
 
     await user.click(close);
@@ -145,6 +165,58 @@ describe('SearchDialog', () => {
     expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
   });
 
+  it('keeps unavailable selected pages and tags explicit instead of showing all', async () => {
+    const user = userEvent.setup();
+    const item = { id: 'page-a', workspaceId: 'workspace', title: 'Selected page', parentId: null, sortOrder: 'a', revision: 1 };
+    const unexpectedWrite = async (): Promise<never> => { throw new Error('Search must not edit documents.'); };
+    const documentApi: DocumentApi = {
+      listDocumentTree: async () => [item],
+      getDocument: unexpectedWrite,
+      createDocument: unexpectedWrite,
+      updateDocument: unexpectedWrite,
+      moveDocument: unexpectedWrite,
+      listBacklinks: async () => [],
+    };
+    const tagsApi: DocumentTagsApi = {
+      listWorkspaceTags: async () => [{ name: 'API', normalizedName: 'api' }],
+      listDocumentTags: async () => [],
+      replaceDocumentTags: unexpectedWrite,
+    };
+    const rendered = renderDialog({ api: { searchDocuments: async () => ({ items: [], nextCursor: null }) }, documentApi, tagsApi, workspaceId: 'workspace', initiallyOpen: true });
+    await screen.findByRole('option', { name: 'Selected page（含子页面）' });
+    await user.selectOptions(screen.getByLabelText('筛选页面子树'), 'page-a');
+    await user.selectOptions(screen.getByLabelText('筛选标签'), 'api');
+    act(() => { rendered.queryClient.setQueryData(['document-tree'], []); rendered.queryClient.setQueryData(['workspace-tags', ''], []); });
+    expect(await screen.findByRole('option', { name: '所选页面已不可用' })).toHaveProperty('selected', true);
+    expect(screen.getByRole('option', { name: '所选标签已不可用（api）' })).toHaveProperty('selected', true);
+    expect(screen.getByLabelText('筛选页面子树')).toHaveValue('page-a');
+    expect(screen.getByLabelText('筛选标签')).toHaveValue('api');
+  });
+
+  it('shows failed recent visits with a retry instead of an empty history', async () => {
+    navigation.error = new Error('Unavailable');
+    const user = userEvent.setup();
+    renderDialog({ api: { searchDocuments: async () => ({ items: [], nextCursor: null }) }, initiallyOpen: true });
+    expect(screen.getByRole('alert')).toHaveTextContent('最近访问暂时不可用');
+    expect(screen.queryByText(/暂无最近访问页面/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '重试最近访问' }));
+    expect(navigation.retry).toHaveBeenCalledOnce();
+    navigation.error = null;
+  });
+
+  it('retains the update filter when closed and reopened and includes it in requests', async () => {
+    const user = userEvent.setup();
+    const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
+    renderDialog({ api: { searchDocuments }, initiallyOpen: true, initialQuery: 'notes' });
+    await user.selectOptions(screen.getByRole('combobox', { name: '筛选更新时间' }), '7');
+    await waitFor(() => expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { updatedAfter: expect.any(String) }));
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveValue('7');
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveValue('all');
+  });
+
   it('scrolls the active keyboard option into view', async () => {
     const user = userEvent.setup();
     const api: DocumentSearchApi = {
@@ -157,7 +229,7 @@ describe('SearchDialog', () => {
       }),
     };
     renderDialog({ api, initiallyOpen: true, initialQuery: 'architecture' });
-    const options = await screen.findAllByRole('option');
+    const options = within(await screen.findByRole('listbox', { name: '搜索结果' })).getAllByRole('option');
     const scrollIntoView = vi.fn();
     for (const option of options) {
       Object.defineProperty(option, 'scrollIntoView', { configurable: true, value: scrollIntoView });
@@ -234,7 +306,7 @@ describe('SearchDialog', () => {
     await user.click(screen.getByRole('button', { name: '更多结果' }));
     expect(await screen.findByRole('option', { name: /Architecture decisions/ })).toBeVisible();
     expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
-    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(within(screen.getByRole('listbox', { name: '搜索结果' })).getAllByRole('option')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: '更多结果' })).not.toBeInTheDocument();
   });
 

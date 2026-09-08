@@ -14,6 +14,7 @@ interface PageTreeProps {
   hidden?: boolean;
   resizeHandle?: ReactNode;
   footer?: ReactNode;
+  favorites?: ReactNode;
   onCollapse: () => void;
   onSearch?: (() => void) | undefined;
   api?: DocumentApi | undefined;
@@ -69,6 +70,7 @@ export function PageTree({
   hidden = false,
   resizeHandle,
   footer,
+  favorites,
   onCollapse,
   onSearch,
   api,
@@ -113,6 +115,7 @@ export function PageTree({
         {createPageError ? <p className="page-tree-error" role="alert">{createPageError}</p> : null}
       </div>
 
+      {favorites}
       <div className="tree-section">
         <button className="tree-section-label" type="button" aria-label={expanded ? '折叠工作区页面' : '展开工作区页面'} aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>
           <CaretDown aria-hidden="true" size={14} weight="bold" style={{ transform: expanded ? undefined : 'rotate(-90deg)' }} />

@@ -1,0 +1,45 @@
+# 文档导航
+
+[返回项目首页](../README.md)
+
+## 使用与开发
+
+| 文档 | 适合查阅的内容 |
+| --- | --- |
+| [使用指南](user-guide.md) | 编辑器、页面组织、图表、图片布局、导出与登录会话 |
+| [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
+| [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
+| [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |
+| [架构与数据模型](architecture.md) | 模块和包职责、ER 图、保存与附件授权时序 |
+| [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |
+| [生产运维手册](operations.md) | 部署、S3、备份恢复与过期上传清理 |
+| [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
+| [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
+
+## 设计与历史验收
+
+[产品与架构设计](superpowers/specs/2026-09-05-dontskb-product-architecture-design.md) 描述产品方向；[设计目录](superpowers/specs/)与[实施计划](superpowers/plans/)保留各阶段决策。设计和计划可能包含未实现目标，当前行为以使用文档和代码为准。
+
+以下报告记录对应版本和环境的验证结果，不代表后续代码已经重跑相同验证。
+
+| 验收与复核记录 |
+| --- |
+| [2026-09-08-sidebar](superpowers/reports/2026-09-08-sidebar.md) |
+| [2026-09-08-selected-export](superpowers/reports/2026-09-08-selected-export.md) |
+| [2026-09-08-rich-media](superpowers/reports/2026-09-08-rich-media.md) |
+| [2026-09-08-maintainability-review](superpowers/reports/2026-09-08-maintainability-review.md) |
+| [2026-09-08-maintainability-refactor](superpowers/reports/2026-09-08-maintainability-refactor.md) |
+| [2026-09-08-main-review](superpowers/reports/2026-09-08-main-review.md) |
+| [2026-09-07-writing-tools](superpowers/reports/2026-09-07-writing-tools.md) |
+| [2026-09-07-trash-import](superpowers/reports/2026-09-07-trash-import.md) |
+| [2026-09-07-sticky-editor-toolbar](superpowers/reports/2026-09-07-sticky-editor-toolbar.md) |
+| [2026-09-07-portability-clipboard](superpowers/reports/2026-09-07-portability-clipboard.md) |
+| [2026-09-07-editing-tables-and-blocks](superpowers/reports/2026-09-07-editing-tables-and-blocks.md) |
+| [2026-09-06-writing-interaction-review](superpowers/reports/2026-09-06-writing-interaction-review.md) |
+| [2026-09-06-test-environment-hygiene](superpowers/reports/2026-09-06-test-environment-hygiene.md) |
+| [2026-09-06-phase4-r2-local-acceptance](superpowers/reports/2026-09-06-phase4-r2-local-acceptance.md) |
+| [2026-09-06-jwt-authentication](superpowers/reports/2026-09-06-jwt-authentication.md) |
+| [2026-09-06-development-environment-reset](superpowers/reports/2026-09-06-development-environment-reset.md) |
+| [2026-09-05-phase-4-editor-quality](superpowers/reports/2026-09-05-phase-4-editor-quality.md) |
+| [2026-09-05-phase-3-assets-and-operations](superpowers/reports/2026-09-05-phase-3-assets-and-operations.md) |
+| [2026-09-05-phase-2-knowledge-organization](superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) |

@@ -1,3 +1,4 @@
+import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { DocumentEditor } from '../editor/document-editor';
@@ -141,6 +142,7 @@ function LoadedDocumentPage({
   onTrashed,
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
+  useRecordDocumentVisit(document.id);
   const documentTree = useDocumentTree(api, document.workspaceId);
   const internalLinkItems = useMemo(
     () => createInternalLinkItems(documentTree.items),
@@ -272,6 +274,7 @@ function LoadedDocumentPage({
         history={(
           <VersionHistory
             documentId={document.id}
+            currentSnapshot={{ title, content }}
             api={versionApi}
             onCheckpoint={async () => { await checkpointDocument(); }}
             onRestore={restoreHistory}
