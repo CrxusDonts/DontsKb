@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+test('built SDK runs in independent Node without workspace runtime dependencies', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dontskb-sdk-artifact-'));
+  try {
+    await cp(new URL('../../dist/index.js', import.meta.url), join(directory, 'sdk.mjs'));
+    await writeFile(join(directory, 'consumer.mjs'), `
+      import { createDontsKbClient, SdkError } from './sdk.mjs';
+      import assert from 'node:assert/strict';
+      const calls = [];
+      const kb = createDontsKbClient({baseUrl:'https://kb.example', fetch: async input => {
+        const path = new URL(typeof input === 'string' ? input : input.url).pathname;
+        calls.push(path);
+        if (path.endsWith('/login')) return Response.json({accessToken:'test-access', refreshToken:'test-refresh', tokenType:'Bearer', expiresIn:900, refreshExpiresAt:new Date(Date.now()+86400000).toISOString()});
+        if (path.endsWith('/me')) return Response.json({userId:'user',workspaceId:'workspace'});
+        return Response.json({items:[]});
+      }});
+      await kb.auth.login({email:'artifact@example.test',password:'test-only'});
+      assert.deepEqual(await kb.documents.tree(), {items:[]});
+      const prepared = kb.changes.prepare({documentId:'11111111-1111-4111-8111-111111111111',baseRevision:1,title:'Artifact',operations:[]});
+      assert.equal(kb.changes.restore(JSON.parse(JSON.stringify(prepared))).digest, prepared.digest);
+      await assert.rejects(kb.documents.tree({signal:AbortSignal.abort()}), {kind:'abort'});
+      await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(calls.length, 3);
+      assert.throws(() => createDontsKbClient({baseUrl:'https://user:secret@kb.example'}), SdkError);
+    `);
+    assert.equal(execFileSync(process.execPath, ['consumer.mjs'], { cwd: directory, encoding: 'utf8' }), '');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

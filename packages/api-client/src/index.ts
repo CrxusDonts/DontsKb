@@ -1,2 +1,2 @@
-export { createApiClient } from './client';
-export type { components, operations, paths } from './schema';
+export { createApiClient } from './client.js';
+export type { components, operations, paths } from './schema.js';

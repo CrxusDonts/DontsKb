@@ -85,7 +85,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | `corepack pnpm check` | 业务与测试类型检查 |
 | `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
 | `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
-| `corepack pnpm test:artifact` / `test:artifact:built` | 前者先构建，后者验证已构建的 Node API 产物 |
+| `corepack pnpm test:artifact` / `test:artifact:built` | 前者先构建，后者验证已构建的 Node API 与 SDK 产物 |
 | `corepack pnpm test:backup` | 本机备份格式、校验和恢复安全边界；无需 Docker |
 | `corepack pnpm test:tooling` | 包含真实 Compose 配置解析；需要 Docker CLI/Compose，不需要引擎运行 |
 | `corepack pnpm test:docker` | 设置 `MIGRATION_TEST_IMAGE` 为已构建的迁移镜像；验证普通用户在完全断网时能运行固定版本迁移工具，需要 Docker 引擎 |
@@ -255,3 +255,7 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
 HTTP 契约：`corepack pnpm --filter @dontskb/api exec vitest run tests/http/modules/knowledge/interfaces/http/document-changes.controller.test.ts tests/http/modules/knowledge/interfaces/http/document-changes.openapi.test.ts`。
 数据库使用专用 `TEST_DATABASE_URL`，迁移后通过根入口运行 `corepack pnpm test:integration tests/integration/modules/knowledge/infrastructure/document-changes.integration.test.ts`；用例覆盖同时重试、修订竞争、预览零写入及成功回执落库失败的整事务回滚。
 外部修订浏览器 fixture 使用独立 Web 服务，通过 `E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5187 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/external-revision-fixture.spec.ts` 验证（先在该地址启动 Vite）；不需要登录或后端，仍遵守浏览器测试环境隔离规则。
+
+### SDK 隔离验证
+
+SDK 单元测试和类型检查纳入 Turbo；`test:artifact:built` 同时验证 SDK 的 NodeNext 声明和独立 Node 导入。真实 PostgreSQL/local/MinIO 流程单独执行，见 [SDK 集成验证](../packages/sdk/tests/integration/README.md)，不得回退日常 `DATABASE_URL`。

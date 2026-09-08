@@ -21,14 +21,14 @@
     "test:restore": "node scripts/restore-smoke.mjs",
     "test:tooling": "node --test tests/tooling/*.test.mjs",
     "test:docker": "node --test tests/operations/migrate-image.test.mjs",
-    "test:artifact": "pnpm --filter @dontskb/api test:artifact",
+    "test:artifact": "pnpm --filter @dontskb/api test:artifact && corepack pnpm --filter @dontskb/sdk build && corepack pnpm --filter @dontskb/sdk test:artifact",
     "test:e2e": "pnpm --filter @dontskb/web test:e2e",
     "test:e2e:chromium": "E2E_BROWSER=chromium pnpm --filter @dontskb/web test:e2e",
     "test:e2e:webkit": "E2E_BROWSER=webkit pnpm --filter @dontskb/web test:e2e",
     "verify": "corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
     "test:changed": "turbo run test --filter=...[HEAD] --concurrency=2",
     "check:changed": "turbo run check --filter=...[HEAD] --concurrency=2",
-    "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs"
+    "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs && corepack pnpm --filter @dontskb/sdk test:artifact"
   },
   "devDependencies": {
     "turbo": "2.10.12",

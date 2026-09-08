@@ -115,6 +115,7 @@ apps/web/             浏览器应用与编辑界面
 apps/api/             API、业务模块和数据库迁移
 packages/editor/      内容格式、编辑扩展和 Markdown 转换
 packages/api-client/  OpenAPI 契约与 HTTP 客户端
+packages/sdk/         Node.js SDK：会话、可恢复变更和附件流程
 packages/shared/      共享类型
 ops/ · scripts/       部署、开发与运维工具
 tests/                根级运维和工具测试
@@ -141,3 +142,7 @@ docs/                 使用、开发、架构与验收文档
 - Markdown 交换可能损失复杂排版，导出会记录转换告警；服务备份与页面导出用途不同。
 - Draw.io 编辑使用官方在线嵌入画布，需要联网，图表内容会加载到该页面。
 - 当前提供 Web 端；原生客户端、多人协作及 Agent 接入尚未提供。真实 R2、物理中文输入法等验收范围以[对应报告](docs/README.md#设计与历史验收)为准。
+
+## SDK
+
+脚本、未来 CLI 和 Agent 可复用仓库内私有 [@dontskb/sdk](packages/sdk/README.md)。无需发布 npm；Web 会话、草稿和自动保存继续由 Web 管理。
