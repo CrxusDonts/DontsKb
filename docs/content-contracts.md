@@ -1,0 +1,44 @@
+# 内容定义与分层校验
+
+正文仍是带版本的 ProseMirror JSON。此次改造不改变内容版本、不重写历史，也不增加数据库迁移。
+
+## 职责
+
+| 入口 | 负责什么 |
+| --- | --- |
+| `createContentExtensions` | 按版本构建节点结构、允许属性、默认值和 marks 的权威 schema |
+| `content-definitions.ts` | 节点专属属性规则、文本输出、搜索角色和资源引用字段；复用既有属性解析器 |
+| `content-validation.ts` | 将 schema 与节点规则组合为属性、子树和全文校验，输出结构化问题 |
+| `content-version.ts` | 历史版本解释和显式升级，复用全文校验 |
+| `content-operations.ts` | 在副本上执行批次，最终校验，保持块身份和失败原子性 |
+| API 持久化边界 | 验证当前工作区的资源可用性、修订与事务一致性；从最终正文生成所有投影 |
+
+节点定义表补充语义，不建立第二套结构 schema。Markdown 编解码和浏览器 NodeView 继续位于各自边界，不能把浏览器交互扩展混进内容校验。
+
+## 可组合校验
+
+以下函数从 `@dontskb/editor` 导出，默认使用当前内容版本，也接受显式版本。返回空数组表示该层次通过；不修改输入。
+
+- `validateContentAttributes(type, attrs, version?)`：检查一个节点的**完整属性集合**，不检查子节点。修改单个属性时先与现有属性合并，确保图片元数据和图表成对引用等约束仍成立。
+- `validateContentNode(node, version?)`：检查独立节点及子树，包括其内部 blockId 唯一性；不能证明它能插入任意父节点，也不能检查子树外的重复 ID。
+- `validateDocumentContent(document, version?)`：检查根节点、全局 ID、分栏、表格、marks 和最终结构。
+
+问题包含 `code`、`path`、`message` 和可用时的 `blockId`。path 是字段与数组下标组成的数组，例如 `['content', 0, 'attrs', 'widthPercent']`。跨字段规则可能指向整个 attrs；底层结构无法精确定位时指向相应节点或根，不能假定每个错误都有单独字段。
+
+变更 API 的内容错误可选携带同一份 `issues`，原有 `code`、`operationIndex` 和 `blockId` 保持兼容；初始或最终正文校验失败时提供这些细节。
+
+原来的 `parseEditorDocument` / `parseVersionedDocument` 保留抛错接口。内容错误为 `ContentValidationError`，携带同一份 issues；未来版本仍使用既有不支持版本错误，保证草稿恢复能保留未知内容。
+
+局部校验不是授权证明，也不保证后续提交成功。资源 active/工作区检查和 revision 检查依然在服务器提交边界执行，不能被本地校验或预览替代。
+
+## 能力描述
+
+`getContentCapabilities(version?)` 返回对应版本的节点、属性和默认值、结构表达式、可定位/搜索角色及资源引用字段。结构和默认值直接从版本化 schema 读取，返回值与内部定义隔离。
+
+这是一份内部可查询的结构说明，不是完整 JSON Schema，也不包含每个属性的值域。属性是否合法仍以校验函数为准。`blockId` 标记为不可变；带 null 默认值的资源字段并不意味着该默认实例可直接持久化。没有新增 HTTP 能力发现接口。
+
+## 图片与 draw.io
+
+图片的展示属性和文件元数据仍使用现有解析规则。图表复用源文件/预览同时为空或同时存在、且两者不可为同一资源的规则。资源提取由节点定义的引用字段统一驱动；全文和搜索文本同样从定义读取。为保持已有数据行为，内部链接和换行在全文与搜索中的历史差异被明确保留。
+
+本轮不实现 XML 内部元素修改、预览渲染或图源与预览视觉一致性校验。未来富媒体业务操作可复用这些定义和校验，再转换为现有原子变更集。

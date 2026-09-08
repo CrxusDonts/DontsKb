@@ -2612,6 +2612,42 @@
           "favorite"
         ]
       },
+      "ContentValidationIssueDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Content validation issue code."
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "description": "Field path in the validated document; numbers identify array indexes."
+          },
+          "blockId": {
+            "type": "string",
+            "description": "Stable block identity when available."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable validation explanation."
+          }
+        },
+        "required": [
+          "code",
+          "path",
+          "message"
+        ]
+      },
       "DocumentChangesProblemDto": {
         "type": "object",
         "properties": {
@@ -2630,6 +2666,13 @@
           },
           "detail": {
             "type": "string"
+          },
+          "issues": {
+            "description": "Content issues for invalid input or final document content.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentValidationIssueDto"
+            }
           },
           "operationIndex": {
             "type": "integer",

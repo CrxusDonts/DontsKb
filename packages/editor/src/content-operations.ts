@@ -1,3 +1,5 @@
+import { ContentValidationError, type ContentValidationIssue } from './content-validation';
+import { contentNodeShapeSchema } from './content-shape';
 import { z } from 'zod';
 
 import { parseEditorDocument, type EditorBlock, type EditorDocument } from './content-schema';
@@ -5,26 +7,11 @@ import { BLOCK_ID_NODE_TYPES } from './tiptap/block-id';
 
 const identifier = z.string().refine(value => value.trim().length > 0, 'Block ID must not be blank');
 const attributes = z.record(z.string(), z.unknown());
-const blockSchema: z.ZodType<EditorBlock> = z.lazy(() => z.object({
-  type: z.string(),
-  attrs: attributes.optional(),
-  content: z.array(blockSchema).optional(),
-  text: z.string().optional(),
-  marks: z.array(z.object({ type: z.string(), attrs: attributes.optional() }).strict()).optional(),
-}).strict().transform((node): EditorBlock => ({
-  type: node.type,
-  ...(node.attrs === undefined ? {} : { attrs: node.attrs }),
-  ...(node.content === undefined ? {} : { content: node.content }),
-  ...(node.text === undefined ? {} : { text: node.text }),
-  ...(node.marks === undefined ? {} : { marks: node.marks.map(mark => ({
-    type: mark.type, ...(mark.attrs === undefined ? {} : { attrs: mark.attrs }),
-  })) }),
-})));
 const destination = { parentBlockId: identifier.nullable(), beforeBlockId: identifier.nullable() };
 
 export const contentOperationSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('insertBlocks'), ...destination, blocks: z.array(blockSchema).min(1) }).strict(),
-  z.object({ type: z.literal('replaceBlockContent'), blockId: identifier, content: z.array(blockSchema) }).strict(),
+  z.object({ type: z.literal('insertBlocks'), ...destination, blocks: z.array(contentNodeShapeSchema).min(1) }).strict(),
+  z.object({ type: z.literal('replaceBlockContent'), blockId: identifier, content: z.array(contentNodeShapeSchema) }).strict(),
   z.object({ type: z.literal('updateBlockAttributes'), blockId: identifier, attributes }).strict(),
   z.object({ type: z.literal('moveBlocks'), blockIds: z.array(identifier).min(1), ...destination }).strict(),
   z.object({ type: z.literal('deleteBlocks'), blockIds: z.array(identifier).min(1) }).strict(),
@@ -39,6 +26,7 @@ export class ContentOperationError extends Error {
     readonly code: ContentOperationErrorCode,
     readonly operationIndex: number,
     readonly blockId?: string,
+    readonly issues?: readonly ContentValidationIssue[],
   ) {
     super(`Content operation ${operationIndex}: ${code}`);
     this.name = 'ContentOperationError';
@@ -77,7 +65,7 @@ export function applyContentOperations(content: EditorDocument, operations: read
   }
   let document: EditorDocument;
   try { document = structuredClone(parseEditorDocument(content)); }
-  catch { throw new ContentOperationError('invalid_content', -1); }
+  catch (error) { throw new ContentOperationError('invalid_content', -1, undefined, error instanceof ContentValidationError ? error.issues : undefined); }
   const changes = new Set<string>();
   const mark = (node: EditorBlock): void => {
     const id = node.attrs?.blockId;
@@ -170,6 +158,6 @@ export function applyContentOperations(content: EditorDocument, operations: read
     indexBlocks(document, operationIndex);
   }
   try { document = parseEditorDocument(document); }
-  catch { throw new ContentOperationError('invalid_content', operations.length - 1); }
+  catch (error) { throw new ContentOperationError('invalid_content', operations.length - 1, undefined, error instanceof ContentValidationError ? error.issues : undefined); }
   return { content: document, changedBlockIds: [...changes] };
 }

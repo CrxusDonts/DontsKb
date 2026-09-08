@@ -1,3 +1,4 @@
+import { getContentTypeDefinition } from './content-definitions';
 import type { EditorBlock, EditorDocument } from './content-schema';
 
 export type AssetReference = {
@@ -9,17 +10,11 @@ export function extractAssetReferences(document: EditorDocument): readonly Asset
   const references: AssetReference[] = [];
 
   function visit(node: EditorBlock): void {
-    if (node.type === 'assetImage' || node.type === 'attachment') {
-      const assetId = node.attrs?.assetId;
-      const blockId = node.attrs?.blockId;
-      if (typeof assetId === 'string' && typeof blockId === 'string') {
-        references.push({ assetId, blockId });
-      }
-    }
-    if (node.type === 'diagram' && typeof node.attrs?.blockId === 'string') {
-      for (const key of ['sourceAssetId', 'previewAssetId']) {
-        const assetId = node.attrs[key];
-        if (typeof assetId === 'string') references.push({ assetId, blockId: node.attrs.blockId });
+    const blockId = node.attrs?.blockId;
+    if (typeof blockId === 'string') {
+      for (const attribute of getContentTypeDefinition(node.type)?.assetAttributes ?? []) {
+        const assetId = node.attrs?.[attribute];
+        if (typeof assetId === 'string') references.push({ assetId, blockId });
       }
     }
     for (const child of node.content ?? []) visit(child);

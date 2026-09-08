@@ -724,6 +724,16 @@ export interface components {
         FavoriteInputDto: {
             favorite: boolean;
         };
+        ContentValidationIssueDto: {
+            /** @description Content validation issue code. */
+            code: string;
+            /** @description Field path in the validated document; numbers identify array indexes. */
+            path: (string | number)[];
+            /** @description Stable block identity when available. */
+            blockId?: string;
+            /** @description Human-readable validation explanation. */
+            message: string;
+        };
         DocumentChangesProblemDto: {
             /** Format: uri */
             type: string;
@@ -731,6 +741,8 @@ export interface components {
             status: number;
             code: string;
             detail: string;
+            /** @description Content issues for invalid input or final document content. */
+            issues?: components["schemas"]["ContentValidationIssueDto"][];
             /** @description Zero-based operation index; -1 identifies invalid input content. */
             operationIndex?: number;
             blockId?: string;

@@ -1,3 +1,4 @@
+import { projectNodeText } from './content-definitions';
 import { parseVersionedDocument } from './content-version';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from './content-schema-version';
 
@@ -23,20 +24,5 @@ export function parseEditorDocument(value: unknown): EditorDocument {
 }
 
 export function extractPlainText(document: EditorDocument): string {
-  const textOf = (node: EditorBlock): string => {
-    if (node.type === 'text') {
-      return node.text ?? '';
-    }
-    if (node.type === 'assetImage') {
-      const alt = node.attrs?.alt;
-      return typeof alt === 'string' && alt.length > 0 ? alt : String(node.attrs?.filename ?? '');
-    }
-    if (node.type === 'diagram') return String(node.attrs?.title ?? '图表');
-    if (node.type === 'attachment') {
-      return String(node.attrs?.filename ?? '');
-    }
-    return (node.content ?? []).map(textOf).join(node.type === 'tableRow' ? '\t' : ['table', 'tableCell', 'tableHeader', 'details', 'detailsContent', 'columns', 'column'].includes(node.type) ? '\n' : '');
-  };
-
-  return (document.content ?? []).map(textOf).join('\n');
+  return (document.content ?? []).map(node => projectNodeText(node, 'document')).join('\n');
 }
