@@ -69,6 +69,8 @@ docker compose --env-file .env.test.example run --rm migrate \
 
 部署到服务器时，请使用 [.env.production.example](.env.production.example) 准备私有配置，替换凭据并配置公网 HTTPS 与回源保护。`.env.prod` 等自定义文件名需通过 `--env-file` 显式指定，完整步骤见[生产运维手册](docs/operations.md)。
 
+使用腾讯云等外部 PostgreSQL 时，最后叠加 `compose.external-db.yaml`，让 API、迁移与备份直接连接 `DATABASE_URL`，不启动自部署 PostgreSQL。外部模式默认 PG 16，自部署仍默认 PG 17；用 `POSTGRES_MAJOR_VERSION` 显式匹配目标版本。连接、导入及现有服务器切换顺序见[外部数据库部署](docs/operations.md#external-postgresql)。
+
 ## 本地开发
 
 需要 **Node.js ≥ 22.22、Corepack、Docker Compose**。pnpm 版本由仓库固定。

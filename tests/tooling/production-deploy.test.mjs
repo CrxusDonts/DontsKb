@@ -35,6 +35,7 @@ case "$*" in
   "ps -q api") if [ "$FAIL_STAGE" != stopped-api ]; then printf 'previous-api-container\\n'; fi ;;
   "build migrate api web caddy") [ "$FAIL_STAGE" != build ] ;;
   "run --rm --no-deps migrate corepack pnpm --filter @dontskb/api exec drizzle-kit --version") [ "$FAIL_STAGE" != migration-tools ] ;;
+  *"scripts/preflight-database.ts"*) [ "$FAIL_STAGE" != database-preflight ] ;;
   *"scripts/backup.mjs"*) [ "$FAIL_STAGE" != backup ] ;;
   "run --rm --no-deps migrate") [ "$FAIL_STAGE" != migration ] ;;
   "up -d --no-build --wait --wait-timeout 180") [ "$FAIL_STAGE" != startup ] ;;
@@ -55,6 +56,8 @@ test('production deployment backs up stopped writers before migrating and record
   assert.ok(steps.indexOf('build migrate api web caddy') < steps.indexOf('stop api'));
   assert.ok(steps.indexOf('drizzle-kit --version') > steps.indexOf('build migrate api web caddy'));
   assert.ok(steps.indexOf('drizzle-kit --version') < steps.indexOf('stop api'));
+  assert.ok(steps.indexOf('scripts/preflight-database.ts') > steps.indexOf('drizzle-kit --version'));
+  assert.ok(steps.indexOf('scripts/preflight-database.ts') < steps.indexOf('stop api'));
   assert.ok(steps.indexOf('stop api') < steps.indexOf('scripts/backup.mjs'));
   assert.ok(steps.indexOf('scripts/backup.mjs') < steps.indexOf('compose run --rm --no-deps migrate\n'));
   assert.ok(steps.indexOf('compose run --rm --no-deps migrate\n') < steps.indexOf('up -d --no-build'));
@@ -90,6 +93,14 @@ test('a failed backup restarts the previous API container and prevents migration
   const result = await runDeploy(t, 'backup');
   assert.notEqual(result.status, 0);
   assert.ok(result.commands.includes('docker start previous-api-container'));
+  assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
+});
+
+test('an inaccessible or unprepared database leaves the previous API running', async (t) => {
+  const result = await runDeploy(t, 'database-preflight');
+  assert.notEqual(result.status, 0);
+  assert.ok(!result.commands.includes('stop api'));
+  assert.ok(!result.commands.includes('scripts/backup.mjs'));
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 

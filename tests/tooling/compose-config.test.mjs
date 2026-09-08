@@ -3,6 +3,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import path from 'node:path';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 
 const execute = promisify(execFile);
 const cwd = new URL('../..', import.meta.url);
@@ -86,4 +88,49 @@ test('S3 driver config reaches API and operations with isolated explicit restore
   assert.equal(config.services.operations.environment.RESTORE_S3_PREFIX, 'destination');
   assert.equal(config.services.operations.environment.RESTORE_S3_ACCESS_KEY_ID, 'synthetic-restore-access');
   assert.equal(config.services.api.environment.RESTORE_S3_PREFIX, undefined);
+});
+
+test('external database deployment removes local database dependencies and gives migrations outbound access', async () => {
+  const databaseUrl = 'postgresql://fixture:synthetic@db.example.test:5432/dontskb';
+  const config = await configuration({ DATABASE_URL: databaseUrl }, ['compose.yaml', 'compose.external-db.yaml']);
+  assert.equal(config.services.postgres, undefined);
+  assert.equal(config.volumes['postgres-data'], undefined);
+  for (const name of ['api', 'migrate', 'operations']) {
+    const service = config.services[name];
+    assert.equal(service.environment.DATABASE_URL, databaseUrl);
+    assert.equal(service.depends_on?.postgres, undefined);
+    assert.ok(Object.hasOwn(service.networks, 'edge'));
+  }
+  assert.equal(config.services.api.depends_on.migrate.condition, 'service_completed_successfully');
+  assert.equal(config.services.migrate.environment.POSTGRES_MAJOR_VERSION, '16');
+  assert.equal(config.services.operations.build.args.POSTGRES_MAJOR_VERSION, '16');
+});
+
+test('database server, preflight and backup clients use the same explicitly selected major', async () => {
+  for (const files of [['compose.yaml'], ['compose.yaml', 'compose.external-db.yaml']]) {
+    const config = await configuration({ POSTGRES_MAJOR_VERSION: '17' }, files);
+    if (config.services.postgres) assert.equal(config.services.postgres.image, 'postgres:17-alpine');
+    assert.equal(config.services.migrate.environment.POSTGRES_MAJOR_VERSION, '17');
+    assert.equal(config.services.operations.build.args.POSTGRES_MAJOR_VERSION, '17');
+  }
+});
+
+test('external overlay loaded last removes the old host database mount but preserves owner initialization settings', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'dontskb-external-compose-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const hostFile = path.join(directory, 'compose.host.yaml');
+  await writeFile(hostFile, `services:
+  postgres:
+    volumes:
+      - /srv/dontskb-existing/postgres:/var/lib/postgresql/data
+  migrate:
+    environment:
+      APP_ORIGIN: https://kb.example.test
+      BETTER_AUTH_SECRET: synthetic-host-bootstrap-secret
+`);
+  const config = await configuration({}, ['compose.yaml', hostFile, 'compose.external-db.yaml']);
+  assert.equal(config.services.postgres, undefined);
+  assert.equal(config.services.migrate.environment.APP_ORIGIN, 'https://kb.example.test');
+  assert.equal(config.services.migrate.environment.BETTER_AUTH_SECRET, 'synthetic-host-bootstrap-secret');
+  assert.equal(config.services.migrate.depends_on?.postgres, undefined);
 });

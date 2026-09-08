@@ -44,6 +44,8 @@ API 和 editor 的测试使用独立的 no-emit TypeScript 配置；生产构建
 | 备份/运维脚本、Compose | `test:backup` / `test:tooling` | 改动字节传输或恢复边界时补真实演练 |
 | 纯文档 | 核对路径、链接、命令/图示 | 不运行无关应用测试 |
 
+外部 PG 部署配置改动运行 `test:tooling`（含自部署/外部模式的真实 Compose 解析及部署预检失败保护）、API 的 `tests/unit/scripts/preflight-database.test.ts` 和 API 类型检查。备份镜像通过 `--build-arg POSTGRES_MAJOR_VERSION=16` 构建后，使用该镜像内的 PG 16 工具对两份独立测试库执行 `scripts/restore-smoke.mjs`；仅构建成功不能代替实际恢复。PG 16 业务/认证验证仍通过根 `test:integration` / `test:auth` 入口，使用各自独立的 `TEST_DATABASE_URL`，不接入生产云库。
+
 ```bash
 # 最小反馈：指定文件或目录，真正执行测试
 corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/documents/document-departure.test.ts

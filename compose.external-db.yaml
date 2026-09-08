@@ -1,0 +1,22 @@
+# Thin overlay for a managed/external PostgreSQL server; Compose >= 2.24.4.
+# Load LAST, after any host bind-mount overrides, so local PG cannot be reintroduced.
+# Base-file interpolation still requires POSTGRES_PASSWORD; its value is unused here.
+services:
+  postgres: !reset null
+  migrate:
+    depends_on: !reset {}
+    networks: [backend, edge]
+    environment:
+      POSTGRES_MAJOR_VERSION: ${POSTGRES_MAJOR_VERSION:-16}
+  api:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+  operations:
+    depends_on: !reset {}
+    build:
+      args:
+        POSTGRES_MAJOR_VERSION: ${POSTGRES_MAJOR_VERSION:-16}
+
+volumes:
+  postgres-data: !reset null

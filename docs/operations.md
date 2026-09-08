@@ -33,6 +33,61 @@ docker compose --env-file .env.production -f compose.yaml run --rm migrate \
   corepack pnpm --filter @dontskb/api user:bootstrap --email owner@example.com
 ```
 
+## External PostgreSQL
+
+使用云 PG 时，复用 `compose.yaml`，最后叠加 `compose.external-db.yaml`（Docker Compose >= 2.24.4）。它只移除本地 `postgres` 服务、卷声明及服务依赖，并让迁移容器具有出站网络，不复制 API/Web 配置。API 仍须等迁移成功后启动。此覆盖文件不会删除已经存在的容器或卷。
+
+私有生产环境文件中设置：
+
+```dotenv
+DATABASE_URL=postgresql://dontskb:replace-with-url-encoded-password@database-host:5432/dontskb
+POSTGRES_MAJOR_VERSION=16
+POSTGRES_PASSWORD=unused-for-external-db
+```
+
+`POSTGRES_PASSWORD` 只为兼容基础文件在合并前的必填插值，外部模式不会使用它。云库凭据只放在 `DATABASE_URL` 中；密码特殊字符需要 URL 编码，不打印 Compose 的完整解析结果。外部模式的主版本默认 16，自部署默认 17；目前备份镜像支持 16、17。`POSTGRES_MAJOR_VERSION` 同时约束预检和备份客户端，自部署时也选择服务器镜像。修改该变量不会转换已有数据卷，禁止把 PG 17 卷直接交给 PG 16 启动。独立的 `compose.dev.yaml` 仍保持 PG 17，避免影响已有本地开发数据。
+
+账号需要对应用库的 `public` schema 有 USAGE/CREATE 权限、对应用表有所有权，并能访问和写入 `drizzle` 迁移账本。首次初始化需要创建 `drizzle` schema 的权限。`pg_trgm` 应安装在 `public`，或允许迁移账号自行安装。不要给运行测试的 CREATEDB 权限照搬到生产账号；真实数据库集成测试只在独立测试环境运行。
+
+如启用 TLS，按实例保护的地址连接，使用 CA 校验，例如 URL 参数 `sslmode=verify-full&sslrootcert=/run/certs/postgres-ca.pem`。在主机覆盖文件中给 **api、migrate、operations 三个服务**挂载同一路径的 CA 文件，设置只读且确保容器内非 root 用户可读。驱动和备份脚本会读取 URL 中的 SSL 参数，不关闭证书校验来绕过连接失败。
+
+通用的新环境准备命令（`.env.prod` 已填写，目标库已创建）：
+
+```bash
+docker compose --env-file .env.prod -f compose.yaml -f compose.external-db.yaml config --quiet
+docker compose --env-file .env.prod -f compose.yaml -f compose.external-db.yaml build migrate api web caddy
+docker compose --env-file .env.prod -f compose.yaml -f compose.external-db.yaml --profile operations build operations
+docker compose --env-file .env.prod -f compose.yaml -f compose.external-db.yaml run --rm --no-deps migrate \
+  corepack pnpm --filter @dontskb/api exec tsx scripts/preflight-database.ts
+```
+
+预检只读检查连接、主版本、基本迁移权限和扩展前提，连接和查询都有超时；输出不包含驱动原始错误、密码或连接 URL。它不能提前证明每一条未来迁移都能执行，正式迁移仍保留失败保护。
+
+- **从空库开始**：预检通过后执行 `up -d --no-build --wait`，由一次性迁移服务建表，再交互初始化所有者。
+- **导入已有 SQL/备份**：先向空目标库导入并验证，再执行预检、迁移与启动；不要在导入前建表或初始化所有者。保留导入的迁移账本，后续只应用尚未执行的增量迁移。已导入账号无需重新 bootstrap。
+- **R2 保持原样**：导入原数据库时沿用原 `S3_*` 配置和对象前缀，否则已有附件引用无法读取；不会自动复制或删除 R2 对象。
+
+### Existing host cutover
+
+对下文 `/home/ubuntu/dontskb` 主机，先保留旧 `.env.prod`、Compose wrapper 和旧 PG 数据。切换窗口内停止所有 API 写入，使用**旧连接和旧备份镜像**完成最终备份/导出；已导出的 SQL 只代表导出时刻，之后的新编辑不会自动跟随切换。导入并检查新库后，才替换生产 `DATABASE_URL` 和主版本。
+
+主机 wrapper 的最终合并顺序改为：
+
+```sh
+#!/bin/sh
+set -eu
+cd /home/ubuntu/dontskb/app
+exec docker compose --env-file /home/ubuntu/dontskb/.env.prod \
+  -f compose.yaml -f /home/ubuntu/dontskb/compose.host.yaml \
+  -f compose.external-db.yaml "$@"
+```
+
+外部覆盖文件必须放最后，使旧 `compose.host.yaml` 中的 PG bind mount 不会重新引入本地 PG。为新库重新构建 `operations` 镜像，运行上述数据库预检，然后用 wrapper 执行 `run --rm --no-deps migrate` 和 `up -d --no-build --wait --wait-timeout 180`。检查 `/health/ready`、登录、保存、搜索、历史和附件，以及一次新库备份。旧 PG 容器可能作为 orphan 继续运行，不使用 `--remove-orphans`、`down -v` 或清理命令；待切换验证与清理授权后再处理。
+
+这次更换数据库属于一次性切换，不能只改 `DATABASE_URL` 然后直接运行日常部署脚本：脚本的备份目标跟随该变量，可能备份新库而遗漏仍在写入的旧库。切换完成且新的 operations 镜像已就绪后，GitHub Actions 继续使用同一个 wrapper，无需把云库密码放进 Actions。
+
+备份与恢复工具应与源/目标主版本配套。对 PG 16 新备份使用 PG 16 客户端；已有 PG 17 备份转入 PG 16 是单独的逻辑迁移，不能通过修改镜像版本视为已经完成。需要恢复时遵循本手册的空目标与独立 R2 恢复前缀要求。
+
 ## GitHub Actions production deployment
 
 `.github/workflows/deploy-production.yml` verifies pushes to `main` and then deploys
@@ -112,8 +167,9 @@ owner interactively once; automation never creates owners or changes passwords.
 checkout, an already running production API, and a forward-only commit reachable
 from `origin/main`. A stopped or missing API requires manual inspection instead
 of allowing automation to skip the backup. It builds the
-application images and checks that the non-root migration tools can start while
-the current API is running, then stops the API and creates
+application images and checks that the non-root migration tools can start, and
+that the configured database is reachable with the expected major, basic migration
+permissions and `pg_trgm` prerequisites while the current API is running. It then stops the API and creates
 a coordinated backup with the **existing** operations image before building its
 replacement. It then runs migrations and waits for the updated Compose services
 and local HTTP health checks; Actions also checks the public Tunnel endpoint.
@@ -123,7 +179,7 @@ checks skip this cleanup. The separate `compose run --rm` migration command
 still removes its temporary container; its output remains in the deployment log.
 The next `compose up` recreates the migration service as needed.
 
-A build or migration-tool preflight failure leaves the existing API running. A backup/operations-build
+A build, migration-tool or database preflight failure leaves the existing API running. A backup/operations-build
 failure before migration restarts the previous API container. Once migration
 starts, failures require inspection: automation neither rolls back the database
 nor restarts old application code against a potentially changed schema. Completed

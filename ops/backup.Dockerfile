@@ -18,7 +18,9 @@ RUN corepack pnpm --filter @dontskb/api build:types \
   && corepack pnpm --filter @dontskb/api deploy --prod --legacy /prod/api
 
 FROM node:22-alpine
-RUN apk add --no-cache postgresql17-client \
+ARG POSTGRES_MAJOR_VERSION=17
+RUN case "$POSTGRES_MAJOR_VERSION" in 16|17) ;; *) echo 'Supported PostgreSQL client majors: 16, 17' >&2; exit 1 ;; esac \
+  && apk add --no-cache "postgresql${POSTGRES_MAJOR_VERSION}-client" \
   && mkdir -p /app/scripts /data/assets/files /backups \
   && chown -R node:node /app /data/assets /backups
 WORKDIR /app

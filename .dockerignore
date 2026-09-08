@@ -4,6 +4,7 @@
 .agents
 .codex
 .pnpm-store
+.data
 .env
 .env.*
 backups

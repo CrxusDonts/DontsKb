@@ -61,6 +61,8 @@ export COMPOSE_PARALLEL_LIMIT=1
 # Fail before stopping writers if the newly built migration tools cannot start.
 "$compose" run --rm --no-deps migrate \
   corepack pnpm --filter @dontskb/api exec drizzle-kit --version
+"$compose" run --rm --no-deps migrate \
+  corepack pnpm --filter @dontskb/api exec tsx scripts/preflight-database.ts
 
 # Keep the existing operations image until its backup is complete.
 "$compose" stop api
