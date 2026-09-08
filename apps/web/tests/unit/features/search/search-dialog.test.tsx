@@ -183,14 +183,15 @@ describe('SearchDialog', () => {
       replaceDocumentTags: unexpectedWrite,
     };
     const rendered = renderDialog({ api: { searchDocuments: async () => ({ items: [], nextCursor: null }) }, documentApi, tagsApi, workspaceId: 'workspace', initiallyOpen: true });
-    await screen.findByRole('option', { name: 'Selected page（含子页面）' });
-    await user.selectOptions(screen.getByLabelText('筛选页面子树'), 'page-a');
-    await user.selectOptions(screen.getByLabelText('筛选标签'), 'api');
+    await user.click(screen.getByLabelText('筛选页面子树'));
+    await user.click(await screen.findByRole('option', { name: 'Selected page（含子页面）' }));
+    await user.click(screen.getByLabelText('筛选标签'));
+    await user.click(screen.getByRole('option', { name: 'API' }));
     act(() => { rendered.queryClient.setQueryData(['document-tree'], []); rendered.queryClient.setQueryData(['workspace-tags', ''], []); });
-    expect(await screen.findByRole('option', { name: '所选页面已不可用' })).toHaveProperty('selected', true);
-    expect(screen.getByRole('option', { name: '所选标签已不可用（api）' })).toHaveProperty('selected', true);
-    expect(screen.getByLabelText('筛选页面子树')).toHaveValue('page-a');
-    expect(screen.getByLabelText('筛选标签')).toHaveValue('api');
+    expect(await screen.findByRole('combobox', { name: '筛选页面子树' })).toHaveTextContent('所选页面已不可用');
+    expect(screen.getByLabelText('筛选标签')).toHaveTextContent('所选标签已不可用（api）');
+    expect(screen.getByLabelText('筛选页面子树')).toHaveTextContent('所选页面已不可用');
+    expect(screen.getByLabelText('筛选标签')).toHaveTextContent('所选标签已不可用（api）');
   });
 
   it('shows failed recent visits with a retry instead of an empty history', async () => {
@@ -208,13 +209,14 @@ describe('SearchDialog', () => {
     const user = userEvent.setup();
     const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
     renderDialog({ api: { searchDocuments }, initiallyOpen: true, initialQuery: 'notes' });
-    await user.selectOptions(screen.getByRole('combobox', { name: '筛选更新时间' }), '7');
+    await user.click(screen.getByRole('combobox', { name: '筛选更新时间' }));
+    await user.click(screen.getByRole('option', { name: '最近 7 天' }));
     await waitFor(() => expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { updatedAfter: expect.any(String) }));
     await user.keyboard('{Escape}');
     await user.keyboard('{Control>}k{/Control}');
-    expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveValue('7');
+    expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveTextContent('最近 7 天');
     await user.click(screen.getByRole('button', { name: '清除筛选' }));
-    expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveValue('all');
+    expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveTextContent('全部时间');
   });
 
   it('scrolls the active keyboard option into view', async () => {

@@ -1,3 +1,5 @@
+import { Columns as ColumnsIcon, Rows } from '@phosphor-icons/react';
+import { BrandSelect } from '../../ui/brand-select';
 import { Columns, COLUMN_RATIO_PRESETS, validColumnRatios } from '@dontskb/editor';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
@@ -27,11 +29,22 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   const displayed = preview ?? ratios;
   return <NodeViewWrapper className="columns-node" data-blockid={node.attrs.blockId}>
     {editor.isEditable && <div className="columns-controls" contentEditable={false}>
-      <select aria-label="分栏比例" value={ratios.join(':')} onChange={event => commit(event.target.value.split(':').map(Number))}>
+      <span className="columns-label"><ColumnsIcon size={16} aria-hidden="true" />{count === 2 ? '双列排版' : '三列排版'}</span>
+      <BrandSelect aria-label="分栏比例" value={ratios.join(':')} onValueChange={value => commit(value.split(':').map(Number))}>
         <option value={ratios.join(':')}>{ratios.map(n => Math.round(n)).join(' : ')}</option>
         {COLUMN_RATIO_PRESETS[count].filter(value => value.join(':') !== ratios.join(':')).map(value => <option key={value.join(':')} value={value.join(':')}>{value.join(' : ')}</option>)}
-      </select>
-      <button type="button" onClick={() => { const pos = getPos(); if (typeof pos === 'number') editor.chain().focus().setTextSelection(pos + 2).unsetColumns().run(); }}>取消分栏</button>
+      </BrandSelect>
+      <button className="columns-unwrap" type="button" aria-label="取消分栏" title="恢复为单列，保留全部内容" onClick={() => {
+        const pos = getPos();
+        if (typeof pos !== 'number') return;
+        let firstTextPosition: number | undefined;
+        node.descendants((child, offset) => {
+          if (firstTextPosition !== undefined) return false;
+          if (child.isTextblock) { firstTextPosition = pos + offset + 1; return false; }
+          return true;
+        });
+        if (firstTextPosition !== undefined) editor.chain().focus().setTextSelection(firstTextPosition + 1).unsetColumns().run();
+      }}><Rows size={16} aria-hidden="true" /><span>取消分栏</span></button>
     </div>}
     <div ref={container} className="columns-layout">
       <NodeViewContent className="columns-content" style={{ gridTemplateColumns: displayed.map(n => `minmax(0, ${n}fr)`).join(' ') }} />

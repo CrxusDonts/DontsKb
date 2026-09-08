@@ -56,9 +56,9 @@ for (const readonly of [false, true]) {
     expect(new Set(colors).size).toBe(4);
     if (!readonly) {
       const language = code.getByRole('combobox', { name: '代码语言' });
-      await language.selectOption('');
+      await language.click(); await page.getByRole('option', { name: '纯文本', exact: true }).click();
       await expect(code.locator('[class*="hljs-"]')).toHaveCount(0);
-      await language.selectOption('typescript');
+      await language.click(); await page.getByRole('option', { name: 'TypeScript', exact: true }).click();
       await expect(code.locator('.hljs-keyword').first()).toBeVisible();
       await expect(code.locator('code')).toHaveText(syntaxSamples[0][1]);
     }

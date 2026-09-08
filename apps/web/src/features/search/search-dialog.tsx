@@ -1,3 +1,4 @@
+import { BrandSelect } from '../../ui/brand-select';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -255,9 +256,9 @@ export function SearchDialog({
         </div>
 
         <div className="search-filters">
-          <label>标签<select aria-label="筛选标签" value={tag} onChange={(event) => setTag(event.target.value)}><option value="">全部标签</option>{tag && !(tagOptions.data ?? []).some((item) => item.normalizedName === tag) ? <option value={tag}>所选标签已不可用（{tag}）</option> : null}{(tagOptions.data ?? []).map((item) => <option key={item.normalizedName} value={item.normalizedName}>{item.name}</option>)}</select></label>
-          <label>页面范围<select aria-label="筛选页面子树" value={rootDocumentId} onChange={(event) => setRootDocumentId(event.target.value)}><option value="">整个知识库</option>{rootDocumentId && !treeOptions.some((item) => item.id === rootDocumentId) ? <option value={rootDocumentId}>所选页面已不可用</option> : null}{treeOptions.map((item) => <option key={item.id} value={item.id}>{'　'.repeat(item.depth)}{item.title}（含子页面）</option>)}</select></label>
-          <label>更新时间<select aria-label="筛选更新时间" value={updatedRange} onChange={(event) => { const value = event.target.value; setUpdatedRange(value); setUpdatedAfter(value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString()); }}><option value="all">全部时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></select></label>
+          <label>标签<BrandSelect aria-label="筛选标签" value={tag} onValueChange={setTag}><option value="">全部标签</option>{tag && !(tagOptions.data ?? []).some((item) => item.normalizedName === tag) ? <option value={tag}>所选标签已不可用（{tag}）</option> : null}{(tagOptions.data ?? []).map((item) => <option key={item.normalizedName} value={item.normalizedName}>{item.name}</option>)}</BrandSelect></label>
+          <label>页面范围<BrandSelect aria-label="筛选页面子树" value={rootDocumentId} onValueChange={setRootDocumentId}><option value="">整个知识库</option>{rootDocumentId && !treeOptions.some((item) => item.id === rootDocumentId) ? <option value={rootDocumentId}>所选页面已不可用</option> : null}{treeOptions.map((item) => <option key={item.id} value={item.id}>{'　'.repeat(item.depth)}{item.title}（含子页面）</option>)}</BrandSelect></label>
+          <label>更新时间<BrandSelect aria-label="筛选更新时间" value={updatedRange} onValueChange={value => { setUpdatedRange(value); setUpdatedAfter(value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString()); }}><option value="all">全部时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></BrandSelect></label>
           {tag || rootDocumentId || updatedAfter ? <button type="button" onClick={() => { setTag(''); setRootDocumentId(''); setUpdatedRange('all'); setUpdatedAfter(undefined); }}>清除筛选</button> : null}
         </div>
         <div className="search-dialog-body">

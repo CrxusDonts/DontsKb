@@ -1,3 +1,5 @@
+import { confirmAction } from '../../../src/ui/confirm-action';
+vi.mock('../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
@@ -272,7 +274,7 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
     history: createMemoryHistory({ initialEntries: ['/documents/history-a'] }),
     sessionAuth: session, assetApi: uploads.api, versionApi: versions.api, documentApi: documents.api,
   });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
   render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
   await startPendingImage();
   await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
@@ -280,7 +282,7 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBeVisible();
   expect(uploads.signals[0]?.aborted).toBe(false);
   expect(await session.hasSession()).toBe(true);
-  confirm.mockReturnValue(true);
+  confirm.mockResolvedValue(true);
   await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
   expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
   expect(await session.hasSession()).toBe(false);
@@ -310,7 +312,7 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   });
   const history = appRouter.history;
   browserHistoryForCleanup = history;
-  const confirm = vi.spyOn(window, 'confirm');
+  const confirm = vi.mocked(confirmAction);
   const rendered = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={appRouter} />
@@ -321,7 +323,7 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   await startPendingImage();
   expect(uploads.signals[0]?.aborted).toBe(false);
 
-  confirm.mockReturnValueOnce(false);
+  confirm.mockResolvedValueOnce(false);
   history.back();
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
@@ -329,7 +331,7 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   expect(uploads.signals[0]?.aborted).toBe(false);
   expect(versions.checkpoints).toEqual([]);
 
-  confirm.mockReturnValueOnce(true);
+  confirm.mockResolvedValueOnce(true);
   history.back();
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
   expect(uploads.signals[0]?.aborted).toBe(true);
@@ -338,14 +340,14 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
   await startPendingImage();
   expect(uploads.signals[1]?.aborted).toBe(false);
   expect(versions.checkpoints).toHaveLength(1);
-  confirm.mockReturnValueOnce(false);
+  confirm.mockResolvedValueOnce(false);
   history.forward();
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
   expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
   expect(uploads.signals[1]?.aborted).toBe(false);
 
-  confirm.mockReturnValueOnce(true);
+  confirm.mockResolvedValueOnce(true);
   history.forward();
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
   expect(uploads.signals[1]?.aborted).toBe(true);
@@ -372,7 +374,7 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
     versionApi: versions.api,
     sessionAuth: { hasSession: async () => true },
   });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const confirm = vi.mocked(confirmAction).mockResolvedValue(true);
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={appRouter} />

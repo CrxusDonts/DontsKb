@@ -1,3 +1,4 @@
+import { selectDocumentWithKeyboard } from './support/select-document';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
@@ -32,7 +33,7 @@ for (const kind of ['callout', 'codeBlock'] as const) {
       await expect(destination).toHaveText('Destination');
       await writeNativeClipboard(page, ' pasted');
       await destination.click();
-      await page.keyboard.press('ControlOrMeta+a');
+      await selectDocumentWithKeyboard(page, editor);
       await expect.poll(() => editor.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.state.selection.toJSON().type)).toBe('all');
       if (action === 'click') await destination.click(); // normal center/blank-space click, never a precision text click
       else await page.keyboard.press('ArrowRight');

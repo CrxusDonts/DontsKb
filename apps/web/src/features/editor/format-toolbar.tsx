@@ -124,7 +124,7 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
         {mark('行内代码', 'code', <><Code size={18} />行内代码</>)}
         {mark('删除线', 'strike', <><TextStrikethrough size={18} />删除线</>)}
         {button('清除文字格式', () => editor.chain().focus().unsetAllMarks().run(), <><Eraser size={18} />清除文字格式</>)}
-        <p className="format-shortcuts">⌘ / Ctrl + B 加粗<br />⌘ / Ctrl + I 斜体<br />⌘ / Ctrl + U 下划线<br />⌘ / Ctrl + Z 撤销<br />输入 / 插入内容</p>
+        <p className="format-shortcuts">⌘ / Ctrl + B 加粗<br />⌘ / Ctrl + I 斜体<br />⌘ / Ctrl + U 下划线<br />⌘ / Ctrl + Z 撤销<br />⌘ / Ctrl + A 逐级全选：当前块 → 父块 → 正文<br />输入 / 插入内容</p>
         {button('收起编辑工具栏', () => setCollapsed(true), <><CaretUp size={18} />收起工具栏</>)}
       </Menu>
     </>}

@@ -1,3 +1,4 @@
+import { BrandSelect } from '../../ui/brand-select';
 import { Check, Copy, ArrowElbowDownLeft } from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import {
@@ -102,16 +103,16 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         {editor.isEditable ? (
           <label>
             <span className="sr-only">代码语言</span>
-            <select
+            <BrandSelect
               aria-label="代码语言"
               value={language}
-              onChange={(event) => updateAttributes({ language: event.currentTarget.value || null })}
+              onValueChange={language => updateAttributes({ language: language || null })}
             >
               {!knownLanguage ? <option value={language}>{syntaxLanguageLabel(language)}</option> : null}
               {syntaxLanguages.map((item) => (
                 <option key={item.value} value={item.value}>{item.label}</option>
               ))}
-            </select>
+            </BrandSelect>
           </label>
         ) : <span className="code-block-language">{syntaxLanguageLabel(language)}</span>}
         {isMermaid ? <div className="code-block-view-switch" role="group" aria-label="Mermaid 显示方式">

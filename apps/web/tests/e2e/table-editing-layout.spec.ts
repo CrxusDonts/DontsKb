@@ -1,3 +1,4 @@
+import { selectDocumentWithKeyboard } from './support/select-document';
 import { expect, test } from '@playwright/test';
 import { writeNativeClipboard, prepareNativeClipboard } from './support/clipboard';
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated editor fixtures.');
@@ -52,7 +53,7 @@ test('HTML and Markdown tables paste structurally and survive native copy into a
   await page.keyboard.press('ControlOrMeta+v');
   await expect(editor.locator('table')).toContainText('MinIO');
   // Select the table together with the trailing paragraph through native editor selection.
-  await page.keyboard.press('ControlOrMeta+a');
+  await selectDocumentWithKeyboard(page, editor);
   await prepareNativeClipboard(page);
   await page.keyboard.press('ControlOrMeta+c');
   await page.goto('/tests/e2e/fixtures/editor-controls.html?empty');

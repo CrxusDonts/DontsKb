@@ -61,7 +61,7 @@ describe('code block node view', () => {
 
     await userEvent.click(screen.getByRole('combobox', { name: '代码语言' }));
     expect(currentEditor.getJSON()).toEqual(beforeOpening);
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: '代码语言' }), 'java');
+    await userEvent.click(screen.getByRole('option', { name: 'Java' }));
 
     expect(currentEditor.getJSON().content?.[0]?.attrs).toEqual({
       blockId: 'code-block-stable',
@@ -104,7 +104,7 @@ describe('code block node view', () => {
       ...content,
       content: [{ ...content.content![0]!, attrs: { blockId: 'unknown-code', language: 'unknown-example' } }],
     });
-    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveValue('unknown-example');
+    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveTextContent('unknown-example');
     expect(screen.getByText('unknown-example（未启用高亮）')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent)
       .toBe(codeText);
@@ -113,7 +113,7 @@ describe('code block node view', () => {
   it('shows aliases as supported without rewriting stored source or language', async () => {
     const current = createEditor(true, { ...content, content: [{ ...content.content![0]!, attrs: { blockId: 'alias', language: 'ts' } }] });
     await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
-    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('typescript');
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('TypeScript');
     expect(current.getJSON().content?.[0]?.attrs?.language).toBe('ts');
     expect(current.state.doc.firstChild?.textContent).toBe(codeText);
   });

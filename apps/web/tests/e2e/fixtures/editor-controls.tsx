@@ -40,6 +40,12 @@ const codeReadingContent: EditorDocument = { type: 'doc', content: [
   { type: 'codeBlock', attrs: { blockId: 'reading-code', language: 'typescript' }, content: [{ type: 'text', text: Array.from({ length: 24 }, (_, index) => `const item${index} = "A long value used to check wrapping without changing the original source text";`).join('\n') }] },
   { type: 'paragraph', attrs: { blockId: 'reading-end' }, content: [{ type: 'text', text: '代码之后' }] },
 ] };
+const columnsContent: EditorDocument = { type: 'doc', content: [
+  { type: 'columns', attrs: { blockId: 'columns-review', ratios: [50, 50] }, content: [
+    { type: 'column', attrs: { blockId: 'review-left' }, content: [{ type: 'paragraph', attrs: { blockId: 'review-left-text' }, content: [{ type: 'text', text: '这里是第一栏的内容，用于检查选中文字时工具栏与块手柄的显示。继续编辑和调整布局。' }] }] },
+    { type: 'column', attrs: { blockId: 'review-right' }, content: [{ type: 'paragraph', attrs: { blockId: 'review-right-text' }, content: [{ type: 'text', text: '右侧内容与左侧保持清楚的间距，可以拖动中间分隔线调整宽度。' }] }] },
+  ] },
+] };
 const emptyContent: EditorDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'empty' } }] };
 const tagsApi: DocumentTagsApi = {
   listWorkspaceTags: async () => [], listDocumentTags: async () => [], replaceDocumentTags: async () => [],
@@ -74,7 +80,7 @@ function Fixture() {
   const parameters = new URLSearchParams(location.search);
   const [targetBlockId, setTargetBlockId] = useState<string>();
   const [navigationToken, setNavigationToken] = useState(0);
-  const [content, setContent] = useState(parameters.has('code-reading') ? codeReadingContent : parameters.has('writing') ? writingContent : parameters.has('outline') ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20)).content : parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
+  const [content, setContent] = useState(parameters.has('columns') ? columnsContent : parameters.has('code-reading') ? codeReadingContent : parameters.has('writing') ? writingContent : parameters.has('outline') ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20)).content : parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}

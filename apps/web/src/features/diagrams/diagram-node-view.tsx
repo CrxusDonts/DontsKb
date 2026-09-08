@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm-action';
 import { PencilSimple, Graph } from '@phosphor-icons/react';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
@@ -63,7 +64,8 @@ export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blo
   callbacks.current = { onSave, onClose, onPending: services.onPending };
   const url = services.embedUrl ?? DIAGRAM_EMBED_URL;
   const origin = new URL(url).origin;
-  const close = () => { if ((dirty.current || phase.current === 'ready') && !window.confirm('图表有未保存的修改，确定放弃吗？')) return; active.current?.abort(); onClose(); };
+  const confirmDiscard = () => confirmAction('图表有未保存的修改，确定放弃吗？', { title: '放弃图表修改？', confirmLabel: '放弃修改', signal: active.current?.signal });
+  const close = async () => { if ((dirty.current || phase.current === 'ready') && !await confirmDiscard()) return; active.current?.abort(); onClose(); };
   useEffect(() => {
     const previous = document.activeElement;
     dialog.current?.showModal();
@@ -99,7 +101,8 @@ export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blo
       const message = diagramMessage(event, frame.current?.contentWindow, origin);
       if (!message) return;
       try {
-        if (message.event === 'exit' && phase.current === 'ready') { if (!(dirty.current || message.modified === true) || window.confirm('图表有未保存的修改，确定放弃吗？')) callbacks.current.onClose(); }
+        if (message.event === 'exit' && phase.current === 'ready') { if (!(dirty.current || message.modified === true)) callbacks.current.onClose();
+          else void confirmDiscard().then(accepted => { if (accepted && !controller.signal.aborted) callbacks.current.onClose(); }); }
         else if (message.event === 'init' && phase.current === 'waiting') { phase.current = 'ready'; clearTimeout(timer); send({ action: 'load', xml: xml.current, autosave: 1 }); }
         else if (message.event === 'autosave' && ['ready', 'error'].includes(phase.current)) { updateXml(message.xml); phase.current = 'ready'; setError(''); dirty.current = true; callbacks.current.onPending(blockId, true); }
         else if (message.event === 'save' && ['ready', 'error'].includes(phase.current)) { updateXml(message.xml); phase.current = 'ready'; setError(''); dirty.current = true; callbacks.current.onPending(blockId, true); phase.current = 'exporting'; setBusy(true); send({ action: 'export', format: 'png', xml: xml.current }); timeout(); }
