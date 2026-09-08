@@ -88,6 +88,7 @@ export function TrashDialog({ open, api, onClose }: { open: boolean; api?: Trash
         queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
         queryClient.invalidateQueries({ queryKey: trashQueryKey }),
         queryClient.invalidateQueries({ queryKey: ['document'] }),
+        queryClient.invalidateQueries({ queryKey: ['document-navigation'] }),
         queryClient.invalidateQueries({ queryKey: ['document-search'] }),
         queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
         queryClient.invalidateQueries({ queryKey: ['document-tags'] }),

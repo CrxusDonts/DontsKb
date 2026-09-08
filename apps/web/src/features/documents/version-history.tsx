@@ -1,12 +1,16 @@
 import { ClockCounterClockwise, Plus } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { VersionComparison } from './version-comparison';
+import type { VersionComparisonSnapshot } from './version-diff';
+import type { DocumentVersionSnapshot } from './use-document-versions';
 
 import { documentVersionsQueryKey, type DocumentVersionApi, useDocumentVersions } from './use-document-versions';
 import { DocumentEditor } from '../editor/document-editor';
 
 interface VersionHistoryProps {
   documentId: string;
+  currentSnapshot: VersionComparisonSnapshot;
   api: DocumentVersionApi;
   onCheckpoint: () => Promise<void>;
   onRestore: (versionId: string) => Promise<void>;
@@ -32,6 +36,7 @@ const ignorePreviewChanges = () => undefined;
 
 export function VersionHistory({
   documentId,
+  currentSnapshot,
   api,
   onCheckpoint,
   onRestore,
@@ -40,8 +45,18 @@ export function VersionHistory({
   const queryClient = useQueryClient();
   const history = useDocumentVersions(documentId, api);
   const [action, setAction] = useState<'checkpoint' | 'restore' | null>(null);
-  const [confirmRestore, setConfirmRestore] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState<DocumentVersionSnapshot | null>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (confirmRestore === null) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => { if (previousFocus?.isConnected) previousFocus.focus(); };
+  }, [confirmRestore]);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => { setConfirmRestore(null); }, [documentId]);
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: documentVersionsQueryKey(documentId) });
@@ -61,16 +76,16 @@ export function VersionHistory({
   };
 
   const restore = async () => {
-    if (history.selectedId === undefined || restoreDisabledReason !== undefined) return;
+    if (confirmRestore === null || confirmRestore.documentId !== documentId || restoreDisabledReason !== undefined || action !== null) return;
     setAction('restore');
     setActionError(null);
     try {
-      await onRestore(history.selectedId);
-      setConfirmRestore(false);
+      await onRestore(confirmRestore.id);
+      setConfirmRestore(null);
       await refresh();
     } catch {
       setActionError('恢复失败，当前内容未被替换。请重新载入历史后再试。');
-      setConfirmRestore(false);
+      setConfirmRestore(null);
     } finally {
       setAction(null);
     }
@@ -106,6 +121,7 @@ export function VersionHistory({
                   type="button"
                   className="version-item"
                   aria-pressed={history.selectedId === version.id}
+                  disabled={confirmRestore !== null || action !== null}
                   onClick={() => history.select(version.id)}
                 >
                   <ClockCounterClockwise aria-hidden="true" size={15} />
@@ -138,6 +154,7 @@ export function VersionHistory({
             <strong>{history.selected.data.title}</strong>
             <span>修订 {history.selected.data.revision}</span>
           </div>
+          <VersionComparison current={currentSnapshot} target={history.selected.data} />
           <div className="version-preview-content">
             <DocumentEditor
               content={history.selected.data.content}
@@ -151,7 +168,7 @@ export function VersionHistory({
             type="button"
             disabled={action !== null || restoreDisabledReason !== undefined}
             aria-describedby={restoreDisabledReason === undefined ? undefined : 'version-restore-disabled-reason'}
-            onClick={() => setConfirmRestore(true)}
+            onClick={() => setConfirmRestore(history.selected.data ?? null)}
           >
             恢复此版本
           </button>
@@ -165,13 +182,27 @@ export function VersionHistory({
 
       {!confirmRestore ? null : (
         <div className="document-dialog-backdrop">
-          <section className="document-dialog" role="dialog" aria-modal="true" aria-labelledby="version-restore-title">
+          <section ref={dialogRef} className="document-dialog" role="dialog" aria-modal="true" aria-labelledby="version-restore-title"
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopPropagation(); }
+              if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (action === null) setConfirmRestore(null); }
+              if (event.key === 'Tab') {
+                const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+                const first = buttons[0];
+                const last = buttons.at(-1);
+                if (first === undefined) { event.preventDefault(); return; }
+                if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+                else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+              }
+            }}>
+
             <div className="document-dialog-kicker">版本历史</div>
             <h2 id="version-restore-title">恢复历史版本？</h2>
             <p>当前内容会先保存为一个可恢复版本，然后替换为所选内容。页面位置和标签不会改变。</p>
+            <p>将恢复「{confirmRestore.title || '无标题'}」· 修订 {confirmRestore.revision}。</p>
             <div className="document-dialog-actions">
-              <button type="button" disabled={action !== null} onClick={() => void restore()} autoFocus>确认恢复</button>
-              <button type="button" disabled={action !== null} onClick={() => setConfirmRestore(false)}>取消</button>
+              <button type="button" disabled={action !== null} onClick={() => void restore()}>确认恢复</button>
+              <button type="button" disabled={action !== null} onClick={() => setConfirmRestore(null)}>取消</button>
             </div>
           </section>
         </div>

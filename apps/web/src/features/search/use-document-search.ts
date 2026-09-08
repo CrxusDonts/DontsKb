@@ -19,11 +19,18 @@ export interface DocumentSearchPage {
   nextCursor: string | null;
 }
 
+export interface DocumentSearchFilters {
+  tag?: string;
+  rootDocumentId?: string;
+  updatedAfter?: string;
+}
+
 export interface DocumentSearchApi {
   searchDocuments(
     query: string,
     cursor: string | null,
     signal: AbortSignal,
+    filters?: DocumentSearchFilters,
   ): Promise<DocumentSearchPage>;
 }
 
@@ -45,17 +52,19 @@ export function normalizeDocumentSearchQuery(query: string): string {
   return query.trim().normalize('NFKC');
 }
 
-export function documentSearchQueryKey(query: string, cursor: string | null) {
+export function documentSearchQueryKey(query: string, cursor: string | null, filters: DocumentSearchFilters = {}) {
+  if (Object.keys(filters).length > 0) return ['document-search', query, cursor, filters] as const;
   return ['document-search', query, cursor] as const;
 }
 
 export function createDocumentSearchApi(apiClient: ApiClient): DocumentSearchApi {
   return {
-    async searchDocuments(query, cursor, signal) {
+    async searchDocuments(query, cursor, signal, filters = {}) {
       const { data, error } = await apiClient.GET('/api/v1/search', {
         params: {
           query: {
             q: query,
+            ...filters,
             ...(cursor === null ? {} : { cursor }),
           },
         },
@@ -92,11 +101,20 @@ function appendUniqueResults(
   ];
 }
 
-export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearchApi) {
+export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearchApi, filters: DocumentSearchFilters = {}) {
   const apiClient = useApiClient();
   const defaultApi = useMemo(() => createDocumentSearchApi(apiClient), [apiClient]);
   const api = providedApi ?? defaultApi;
   const normalizedInput = normalizeDocumentSearchQuery(rawQuery);
+  const filterKey = JSON.stringify([filters.tag ?? null, filters.rootDocumentId ?? null, filters.updatedAfter ?? null]);
+  const normalizedFilters = useMemo(() => ({
+    ...(filters.tag === undefined ? {} : { tag: filters.tag }),
+    ...(filters.rootDocumentId === undefined ? {} : { rootDocumentId: filters.rootDocumentId }),
+    ...(filters.updatedAfter === undefined ? {} : { updatedAfter: filters.updatedAfter }),
+  }), [filterKey]);
+  const inputKey = JSON.stringify([normalizedInput, filterKey]);
+  const [debouncedKey, setDebouncedKey] = useState('');
+  const [debouncedFilters, setDebouncedFilters] = useState<DocumentSearchFilters>({});
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [cursorRequest, setCursorRequest] = useState<{ query: string; cursor: string | null }>({
     query: '',
@@ -111,20 +129,25 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
   useEffect(() => {
     if (normalizedInput.length === 0) {
       setDebouncedQuery('');
+      setDebouncedKey('');
       setCursorRequest({ query: '', cursor: null });
       return undefined;
     }
     const timeout = window.setTimeout(() => {
-      setCursorRequest({ query: normalizedInput, cursor: null });
+      setCursorRequest({ query: inputKey, cursor: null });
+      setDebouncedKey(inputKey);
+      setDebouncedFilters(normalizedFilters);
       setDebouncedQuery(normalizedInput);
     }, 200);
     return () => window.clearTimeout(timeout);
-  }, [normalizedInput]);
+  }, [normalizedInput, inputKey, normalizedFilters]);
 
-  const cursor = cursorRequest.query === debouncedQuery ? cursorRequest.cursor : null;
+  const cursor = cursorRequest.query === debouncedKey ? cursorRequest.cursor : null;
   const query = useQuery({
-    queryKey: documentSearchQueryKey(debouncedQuery, cursor),
-    queryFn: ({ signal }) => api.searchDocuments(debouncedQuery, cursor, signal),
+    queryKey: documentSearchQueryKey(debouncedQuery, cursor, debouncedFilters),
+    queryFn: ({ signal }) => Object.keys(debouncedFilters).length === 0
+      ? api.searchDocuments(debouncedQuery, cursor, signal)
+      : api.searchDocuments(debouncedQuery, cursor, signal, debouncedFilters),
     enabled: debouncedQuery.length > 0,
   });
 
@@ -132,7 +155,7 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
     if (debouncedQuery.length === 0 || query.data === undefined) {
       return;
     }
-    const responseQuery = debouncedQuery;
+    const responseQuery = debouncedKey;
     const responseCursor = cursor;
     const page = query.data;
     setCollection((current) => {
@@ -145,10 +168,10 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
         nextCursor: page.nextCursor,
       };
     });
-  }, [cursor, debouncedQuery, query.data]);
+  }, [cursor, debouncedQuery, debouncedKey, query.data]);
 
-  const requestMatchesInput = normalizedInput.length > 0 && normalizedInput === debouncedQuery;
-  const visibleCollection = requestMatchesInput && collection.query === debouncedQuery
+  const requestMatchesInput = normalizedInput.length > 0 && inputKey === debouncedKey;
+  const visibleCollection = requestMatchesInput && collection.query === debouncedKey
     ? collection
     : { query: debouncedQuery, items: [], nextCursor: null };
   const initialPending = requestMatchesInput
@@ -173,7 +196,7 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
       ) {
         return;
       }
-      setCursorRequest({ query: debouncedQuery, cursor: visibleCollection.nextCursor });
+      setCursorRequest({ query: debouncedKey, cursor: visibleCollection.nextCursor });
     },
     retry: () => {
       void query.refetch();

@@ -1,3 +1,6 @@
+import { NavigationService } from './application/navigation-service';
+import { DrizzleNavigationRepository } from './infrastructure/drizzle-navigation-repository';
+import { NavigationController } from './interfaces/http/navigation.controller';
 import { Module } from '@nestjs/common';
 
 import { IdentityModule } from '../identity/identity.module';
@@ -26,9 +29,10 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPO
 
 @Module({
   imports: [IdentityModule],
-  controllers: [DocumentController, TagController, VersionController],
+  controllers: [NavigationController, DocumentController, TagController, VersionController],
   providers: [
     ProblemDetailsFilter,
+    { provide: NavigationService, inject: [DatabaseConnection], useFactory: (connection: DatabaseConnection) => new NavigationService(new DrizzleNavigationRepository(connection.db)) },
     {
       provide: DOCUMENT_REPOSITORY,
       inject: [DatabaseConnection],

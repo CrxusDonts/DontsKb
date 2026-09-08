@@ -256,3 +256,16 @@ export const documentVersions = pgTable('document_versions', {
     table.id.desc(),
   ),
 ]);
+
+export const documentNavigation = pgTable('document_navigation', {
+  workspaceId: uuid('workspace_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  favoritedAt: timestamp('favorited_at', { withTimezone: true }),
+  visitedAt: timestamp('visited_at', { withTimezone: true }),
+}, (table) => [
+  primaryKey({ columns: [table.workspaceId, table.userId, table.documentId] }),
+  foreignKey({ columns: [table.workspaceId, table.userId], foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId] }).onDelete('cascade'),
+  foreignKey({ columns: [table.workspaceId, table.documentId], foreignColumns: [documents.workspaceId, documents.id] }).onDelete('cascade'),
+  index('document_navigation_recent_idx').on(table.workspaceId, table.userId, table.visitedAt.desc()),
+]);

@@ -35,7 +35,7 @@ describe('initial database schema', () => {
       );
       expect(tables.rows.map(row => row.tablename)).toEqual([
         'account', 'asset_uploads', 'assets', 'auth_refresh_tokens', 'auth_sessions', 'document_asset_references',
-        'document_links', 'document_search', 'document_tags', 'document_versions', 'documents',
+        'document_links', 'document_navigation', 'document_search', 'document_tags', 'document_versions', 'documents',
         'session', 'tags', 'user', 'verification', 'workspace_members', 'workspaces',
       ]);
       expect((await target.query("select extname from pg_extension where extname = 'pg_trgm'")).rowCount).toBe(1);

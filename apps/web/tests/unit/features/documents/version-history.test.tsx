@@ -1,6 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -25,10 +25,12 @@ function renderHistory(options: {
   restoreDisabledReason?: string;
   onCheckpoint?: () => Promise<void>;
   onRestore?: (versionId: string) => Promise<void>;
-  getVersion?: () => Promise<DocumentVersionSnapshot>;
+  getVersion?: (documentId: string, versionId: string) => Promise<DocumentVersionSnapshot>;
+  versions?: DocumentVersionMetadata[];
+  currentContent?: DocumentVersionSnapshot['content'];
 } = {}) {
   const api: DocumentVersionApi = {
-    list: async () => ({ items: [version], nextCursor: null }),
+    list: async () => ({ items: options.versions ?? [version], nextCursor: null }),
     get: options.getVersion ?? (async () => ({ ...version, content: structuredVersionContent })),
     checkpoint: async () => version,
     restore: async () => ({
@@ -43,6 +45,7 @@ function renderHistory(options: {
     <QueryClientProvider client={queryClient}>
       <VersionHistory
         documentId="doc-1"
+        currentSnapshot={{ title: '当前标题', content: options.currentContent ?? createEmptyDocument('current-block') }}
         api={api}
         onCheckpoint={onCheckpoint}
         onRestore={onRestore}
@@ -67,6 +70,8 @@ describe('VersionHistory', () => {
 
     await user.click(screen.getByRole('button', { name: '恢复此版本' }));
     expect(screen.getByRole('dialog', { name: '恢复历史版本？' })).toBeVisible();
+    expect(screen.getByLabelText('恢复变更对比')).toHaveTextContent('当前标题');
+    expect(screen.getByLabelText('恢复变更对比')).toHaveTextContent('Version A');
     await user.click(screen.getByRole('button', { name: '确认恢复' }));
 
     await waitFor(() => expect(onRestore).toHaveBeenCalledWith('version-1'));
@@ -106,4 +111,45 @@ describe('VersionHistory', () => {
     expect(await screen.findByLabelText('版本预览')).toHaveTextContent('Kept structure');
     expect(getVersion).toHaveBeenCalledTimes(2);
   });
+});
+
+
+it('keeps confirmation bound to the previewed version and traps keyboard focus', async () => {
+  const user = userEvent.setup();
+  const { onRestore } = renderHistory({ versions: [version, { ...version, id: 'version-2', summary: 'Version B' }] });
+  const restore = await screen.findByRole('button', { name: '恢复此版本' });
+  await user.click(restore);
+  const confirm = screen.getByRole('button', { name: '确认恢复' });
+  expect(confirm).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
+  await user.tab();
+  expect(confirm).toHaveFocus();
+  expect(screen.getByRole('button', { name: /Version B/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Version B/ }));
+  await user.click(confirm);
+  await waitFor(() => expect(onRestore).toHaveBeenCalledWith('version-1'));
+});
+
+it('cancels confirmation on Escape and restores focus without restoring content', async () => {
+  const user = userEvent.setup();
+  const { onRestore } = renderHistory();
+  const restore = await screen.findByRole('button', { name: '恢复此版本' });
+  await user.click(restore);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(restore).toHaveFocus();
+  expect(onRestore).not.toHaveBeenCalled();
+});
+
+it('shows formatting differences as a read-only preview even when text is unchanged', async () => {
+  const user = userEvent.setup();
+  renderHistory({
+    currentContent: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: '加粗' }] }] },
+    getVersion: async () => ({ ...version, content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: '加粗', marks: [{ type: 'bold' }] }] }] } }),
+  });
+  await user.click(await screen.findByText('查看格式与结构变化'));
+  const after = await screen.findByRole('textbox', { name: '恢复后块只读对比' });
+  expect(after.querySelector('strong')).toHaveTextContent('加粗');
+  expect(after).toHaveAttribute('contenteditable', 'false');
 });

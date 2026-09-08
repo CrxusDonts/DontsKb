@@ -1,3 +1,4 @@
+import { createApiClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -18,6 +19,18 @@ import type { DocumentVersionApi, DocumentVersionMetadata } from '../../../../sr
 import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
 import type { TrashApi } from '../../../../src/features/trash/trash-api';
+
+// The document behavior is supplied through DocumentApi below; navigation metadata
+// uses its real generated client with a dedicated, successful HTTP fixture.
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => navigationClient }));
+const navigationClient = createApiClient('http://localhost', async (input, init) => {
+  const request = input instanceof Request ? input : new Request(input, init);
+  const path = new URL(request.url).pathname;
+  if (path === '/api/v1/navigation') return new Response(JSON.stringify({ favorites: [], recent: [] }), { headers: { 'content-type': 'application/json' } });
+  if (path.endsWith('/visit') && request.method === 'POST') return new Response(null, { status: 204 });
+  if (path === '/api/v1/tags') return new Response(JSON.stringify({ items: [] }), { headers: { 'content-type': 'application/json' } });
+  throw new Error(`Unexpected navigation fixture request ${request.method} ${path}`);
+});
 
 const serverContent = documentWithText('server-block', 'Server content');
 const localContent = documentWithText('local-block', 'Local draft');

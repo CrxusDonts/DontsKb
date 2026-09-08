@@ -780,6 +780,85 @@
         ]
       }
     },
+    "/api/v1/navigation": {
+      "get": {
+        "operationId": "NavigationController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavigationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "navigation"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/favorite": {
+      "put": {
+        "operationId": "NavigationController_favorite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "navigation"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/visit": {
+      "post": {
+        "operationId": "NavigationController_visit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "navigation"
+        ]
+      }
+    },
     "/api/v1/documents": {
       "post": {
         "operationId": "DocumentController_create",
@@ -1714,6 +1793,33 @@
             }
           },
           {
+            "name": "updatedAfter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "rootDocumentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "required": true,
             "in": "query",
@@ -2239,6 +2345,59 @@
         "required": [
           "documents",
           "warnings"
+        ]
+      },
+      "NavigationDocumentDto": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "documentId",
+          "title",
+          "updatedAt"
+        ]
+      },
+      "NavigationResponseDto": {
+        "type": "object",
+        "properties": {
+          "favorites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigationDocumentDto"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigationDocumentDto"
+            }
+          }
+        },
+        "required": [
+          "favorites",
+          "recent"
+        ]
+      },
+      "FavoriteInputDto": {
+        "type": "object",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favorite"
         ]
       },
       "ProblemDetailsDto": {

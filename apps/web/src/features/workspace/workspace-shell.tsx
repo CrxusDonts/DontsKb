@@ -1,3 +1,4 @@
+import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
 import { EditorToolbarHost } from '../editor/format-toolbar';
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBullets, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
@@ -363,6 +364,7 @@ export function WorkspaceShell({
           hidden={!pagesOpen}
           resizeHandle={pageTreeResize.handle}
           footer={<AccountMenu actions={accountActions} />}
+          favorites={workspaceId ? <FavoritePages workspaceId={workspaceId} currentDocumentId={currentDocumentId} onOpenDocument={openFromPanel} /> : undefined}
           onCollapse={collapsePages}
           onSearch={() => {
             setSearchMounted(true);
@@ -388,6 +390,7 @@ export function WorkspaceShell({
           <div className="workspace-topbar-inner">
           <DocumentBreadcrumbs title={documentTitle} api={api} currentId={currentDocumentId}
             workspaceId={workspaceId} onOpen={openFromPanel} />
+          {workspaceId && currentDocumentId && documentContent ? <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} /> : null}
           {currentPageAction}
           <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
             {onSaveStatusClick === undefined ? (
@@ -465,6 +468,9 @@ export function WorkspaceShell({
         <SearchDialog
           open={searchOpen}
           query={searchInput}
+          workspaceId={workspaceId}
+          documentApi={api}
+          tagsApi={tagsApi}
           api={searchApi}
           onOpen={() => {
             setSearchMounted(true);

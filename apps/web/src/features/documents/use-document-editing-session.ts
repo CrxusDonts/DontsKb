@@ -1,3 +1,4 @@
+import { updateNavigationTitle } from '../navigation/use-document-navigation';
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -76,6 +77,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     snapshot: Pick<DocumentSnapshot, 'content' | 'revision'> & { title?: string },
     fallback?: DocumentSnapshot,
   ) => {
+    updateNavigationTitle(queryClient, document.id, snapshot.title);
     queryClient.setQueryData<DocumentSnapshot>(['document', document.id], cached => {
       // A late autosave must not recreate a cache removed after this page left.
       // Only an explicit snapshot replacement may initialize a missing entry.
@@ -326,6 +328,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ['document-navigation'] }),
       queryClient.invalidateQueries({ queryKey: ['document-search'] }),
       queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
       queryClient.invalidateQueries({ queryKey: ['document-tags'] }),

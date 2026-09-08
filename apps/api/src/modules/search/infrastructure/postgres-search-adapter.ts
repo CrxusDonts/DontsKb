@@ -299,6 +299,21 @@ export class PostgresSearchAdapter implements SearchPort {
         eq(documentSearch.workspaceId, input.workspaceId),
         eq(documents.workspaceId, input.workspaceId),
         eq(documents.status, 'active'),
+        input.tag === undefined ? undefined : sql`exists (
+          select 1 from ${documentTags} inner join ${tags} on ${tags.id} = ${documentTags.tagId}
+          where ${documentTags.documentId} = ${documents.id}
+            and ${tags.workspaceId} = ${input.workspaceId} and ${tags.normalizedName} = ${input.tag}
+        )`,
+        input.updatedAfter === undefined ? undefined : sql`${documentSearch.updatedAt} >= ${input.updatedAfter}`,
+        input.rootDocumentId === undefined ? undefined : sql`${documents.id} in (
+          with recursive subtree as (
+            select id from documents where id = ${input.rootDocumentId}::uuid
+              and workspace_id = ${input.workspaceId}::uuid and status = 'active'
+            union
+            select child.id from documents child join subtree parent on child.parent_id = parent.id
+              where child.workspace_id = ${input.workspaceId}::uuid and child.status = 'active'
+          ) select id from subtree
+        )`,
         sql<boolean>`(${titleFuzzyMatch} OR ${tagMatch} OR ${bodyMatch})`,
       ))
       .as('ranked_search');

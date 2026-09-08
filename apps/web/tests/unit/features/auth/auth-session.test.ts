@@ -210,6 +210,27 @@ describe('authenticated request transport', () => {
     expect(cancelled).toBe(true);
   });
 
+  it.each([204, 205, 304])('accepts native %s responses exposing an empty stream', async (status) => {
+    const f = fixture();
+    const session = createAuthSession(f.dependencies);
+    await session.signIn('owner@example.test', 'password');
+    let listeners = 0;
+    const measuredSession = { ...session, subscribe: (listener: Parameters<typeof session.subscribe>[0]) => {
+      listeners++;
+      const stop = session.subscribe(listener);
+      return () => { listeners--; stop(); };
+    } };
+    // Chromium exposes a stream on native no-content responses even though a
+    // constructed Response must have a null body for these status codes.
+    const native = new Response(new ReadableStream({ start(controller) { controller.close(); } }));
+    Object.defineProperty(native, 'status', { value: status });
+    const send = createAuthenticatedFetch({ session: measuredSession, apiOrigin: 'https://kb.test', fetch: async () => native });
+    const response = await send('/api/v1/documents/id/favorite', { method: 'PUT' });
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe('');
+    expect(listeners).toBe(0);
+  });
+
   it.each(['complete', 'error', 'cancel', 'empty', 'closed-unread'] as const)('releases the body-lifetime logout listener after %s', async (ending) => {
     const f = fixture();
     const session = createAuthSession(f.dependencies);

@@ -1,10 +1,11 @@
 import { createEmptyDocument, type SearchBlock } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { workspaces } from '../../../../../src/db/schema';
+import { documents, workspaces } from '../../../../../src/db/schema';
 import { SearchService } from '../../../../../src/modules/search/application/search-service';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
@@ -58,6 +59,27 @@ async function seedDocument(input: {
 }
 
 describe('PostgresSearchAdapter', () => {
+  it('combines exact tags, active page subtrees, and update bounds without workspace leaks', async () => {
+    const workspaceId = randomUUID() as WorkspaceId;
+    const otherWorkspaceId = randomUUID() as WorkspaceId;
+    await seedWorkspace(workspaceId, 'Filtered search');
+    await seedWorkspace(otherWorkspaceId, 'Other filtered search');
+    const actor = { userId: 'search-user' as never, workspaceId } satisfies ActorContext;
+    const now = new Date('2026-09-08T00:00:00.000Z');
+    const root = await seedDocument({ workspaceId, title: 'Filter scope', updatedAt: now });
+    const child = await seedDocument({ workspaceId, title: 'Filter child', updatedAt: now });
+    const outside = await seedDocument({ workspaceId, title: 'Filter outside', updatedAt: now });
+    const old = await seedDocument({ workspaceId, title: 'Filter old', updatedAt: new Date('2026-08-01T00:00:00.000Z') });
+    const foreign = await seedDocument({ workspaceId: otherWorkspaceId, title: 'Filter foreign', updatedAt: now });
+    for (const id of [child, old]) await client.db.update(documents).set({ parentId: root }).where(eq(documents.id, id));
+    for (const documentId of [child, old, outside]) await tags.replaceDocumentTags({ workspaceId, documentId, tags: [{ name: 'API', normalizedName: 'api' }] });
+    const filtered = await service.search(actor, { query: 'Filter', tag: 'api', rootDocumentId: root, updatedAfter: '2026-09-01T00:00:00.000Z' });
+    expect(filtered.items.map((item) => item.documentId)).toEqual([child]);
+    expect((await service.search(actor, { query: 'Filter', rootDocumentId: foreign })).items).toEqual([]);
+    await client.db.update(documents).set({ status: 'trashed', trashedAt: now, trashBatchId: randomUUID() }).where(eq(documents.id, root));
+    expect((await service.search(actor, { query: 'Filter', rootDocumentId: root })).items).toEqual([]);
+  });
+
   it('ranks title, tag, and body bands and paginates without duplicates or workspace leaks', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const otherWorkspaceId = randomUUID() as WorkspaceId;

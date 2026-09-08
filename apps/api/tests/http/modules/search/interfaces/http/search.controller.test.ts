@@ -95,6 +95,14 @@ describe('SearchController', () => {
     expect(port.requests[1]?.cursor).toEqual({ documentId, score: 1000, updatedAt });
   });
 
+  it('accepts combined filters and reports cursor scope mismatch as a validation error', async () => {
+    const response = await request(app.getHttpServer()).get('/api/v1/search')
+      .query({ q: 'architecture', tag: ' ＡPI ', rootDocumentId: documentId, updatedAfter: '2026-09-01T00:00:00.000Z' }).expect(200);
+    expect(port.requests.at(-1)).toMatchObject({ tag: 'api', rootDocumentId: documentId, updatedAfter: new Date('2026-09-01T00:00:00.000Z') });
+    await request(app.getHttpServer()).get('/api/v1/search')
+      .query({ q: 'architecture', tag: 'other', cursor: response.body.nextCursor }).expect(400).expect('Content-Type', /application\/problem\+json/);
+  });
+
   it('returns an empty page without touching the port for blank q', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/search')
