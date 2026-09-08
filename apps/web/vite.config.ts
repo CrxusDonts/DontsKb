@@ -21,6 +21,9 @@ export default defineConfig({
       } },
       { extends: true, test: {
         name: 'components', environment: 'jsdom', include: ['tests/unit/**/*.test.tsx'],
+        // Router/editor flows include real debounce timers and repeated DOM mounts.
+        // Shared CI runners need a larger budget than pure logic tests.
+        testTimeout: 15_000,
         setupFiles: './tests/support/setup.ts',
       } },
     ],

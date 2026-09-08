@@ -62,7 +62,7 @@ corepack pnpm exec turbo run test --filter='...[origin/main]' --concurrency=2
 
 ### Web 测试环境
 
-Web 保留原有功能目录，并按运行环境分为两个 Vitest project：`logic` 运行 `.test.ts`，默认 Node；`components` 运行 `.test.tsx`，使用 jsdom。少数需要 DOM 的协议/编辑器 `.test.ts` 用文件头 `// @vitest-environment jsdom` 显式声明，按需加载 DOM setup。纯逻辑测试不再为每个文件启动浏览器模拟环境。并发上限为 2，保留测试隔离与原超时阈值。
+Web 保留原有功能目录，并按运行环境分为两个 Vitest project：`logic` 运行 `.test.ts`，默认 Node；`components` 运行 `.test.tsx`，使用 jsdom。少数需要 DOM 的协议/编辑器 `.test.ts` 用文件头 `// @vitest-environment jsdom` 显式声明，按需加载 DOM setup。纯逻辑测试不再为每个文件启动浏览器模拟环境。并发上限为 2，保留测试隔离。纯逻辑测试使用默认 5 秒超时；jsdom 组件交互测试使用 15 秒预算，以容纳真实防抖计时、路由跳转与编辑器反复挂载在共享 CI 上的耗时，具体行为断言及等待条件保持不变。
 
 ```bash
 corepack pnpm --filter @dontskb/web exec vitest run --project=logic
