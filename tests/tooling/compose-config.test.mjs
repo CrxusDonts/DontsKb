@@ -55,7 +55,9 @@ test('native development runs only persistent loopback infrastructure with stabl
   assert.equal(config.services.postgres.ports.length, 1);
   assert.equal(config.services.postgres.ports[0].published, '54329');
   assert.equal(config.services.postgres.ports[0].host_ip, '127.0.0.1');
-  assert.equal(config.volumes['postgres-data'].name, 'dontskb-dev_postgres-data');
+  assert.equal(config.services.postgres.image, 'postgres:16-alpine');
+  assert.equal(config.volumes['postgres16-data'].name, 'dontskb-dev_postgres16-data');
+  assert.equal(config.volumes['postgres-data'], undefined);
   assert.equal(config.volumes['minio-data'].name, 'dontskb-dev_minio-data');
   assert.ok(config.services.minio.volumes.some(volume => volume.type === 'volume' && volume.target === '/data'));
   assert.equal(config.services.minio.tmpfs, undefined);

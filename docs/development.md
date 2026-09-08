@@ -58,7 +58,7 @@ corepack pnpm dev:infra:stop
 
 | 本地服务 | 默认地址 | 数据 |
 | --- | --- | --- |
-| PostgreSQL | `127.0.0.1:54329` | `dontskb-dev_postgres-data` 卷 |
+| PostgreSQL | `127.0.0.1:54329` | `dontskb-dev_postgres16-data` 卷（PG 16） |
 | MinIO S3 API | `http://127.0.0.1:59020` | `dontskb-dev_minio-data` 卷 |
 | MinIO 控制台 | `http://localhost:59021` | 使用根 `.env` 的 `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` 登录 |
 
@@ -126,3 +126,5 @@ corepack pnpm check:changed
 ```
 
 上述命令选择相对 HEAD 的未提交改动及消费者，已提交改动需显式指定比较基点。根级运维与工具测试另行选择 `test:backup` / `test:tooling`。跨包交付使用 `corepack pnpm verify`，真实数据库、浏览器与恢复演练按影响范围追加。
+
+开发数据库使用 PG 16，与当前云库主版本一致。已有 PG 17 开发库需要逻辑导出后导入新的 PG 16 卷；不能让 PG 16 直接读取 PG 17 的数据目录。旧 `dontskb-dev_postgres-data` 卷不会自动删除。MinIO 卷与数据库连接端口保持不变。

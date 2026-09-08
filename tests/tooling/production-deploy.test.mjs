@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const script = new URL('../../scripts/deploy-production.sh', import.meta.url).pathname;
 const revision = 'a'.repeat(40);
 
-async function runDeploy(t, failure = '', sha = revision) {
+async function runDeploy(t, failure = '', sha = revision, options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-deploy-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
@@ -19,6 +19,7 @@ async function runDeploy(t, failure = '', sha = revision) {
   const executable = async (path, content) => writeFile(path, `#!/bin/bash\nset -eu\n${content}\n`, { mode: 0o755 });
   await executable(join(bin, 'git'), `
 case "$*" in
+  *"diff --quiet"*"apps/api/src/db"*) exit "$MIGRATION_CHANGE" ;;
   *"rev-parse HEAD"*) printf '%s\\n' '${'b'.repeat(40)}' ;;
 esac
 `);
@@ -43,7 +44,7 @@ esac
 `);
   const result = spawnSync('bash', [script, sha], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, DEPLOY_ROOT: root, COMMAND_LOG: log, FAIL_STAGE: failure },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, DEPLOY_ROOT: root, COMMAND_LOG: log, FAIL_STAGE: failure, MIGRATION_CHANGE: "1", ...options },
   });
   const commands = await readFile(log, 'utf8').catch(() => '');
   return { ...result, root, commands };
@@ -124,4 +125,23 @@ test('an already stopped production API requires inspection instead of skipping 
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
   assert.ok(!result.commands.includes('build migrate'));
+});
+
+
+test('ordinary deployment skips backup and retention', async (t) => {
+  const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '0', DEPLOY_BACKUP: 'auto' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.commands.includes('scripts/backup.mjs'));
+  assert.ok(!result.commands.includes('scripts/prune-backups.mjs'));
+});
+test('explicit backup covers planned bulk data operations even without migration changes', async (t) => {
+  const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '0', DEPLOY_BACKUP: 'always' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.commands.includes('scripts/backup.mjs'));
+  assert.ok(result.commands.indexOf('scripts/prune-backups.mjs') > result.commands.lastIndexOf('http-check'));
+});
+test('failed revision comparison cannot silently skip backup', async (t) => {
+  const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '128', DEPLOY_BACKUP: 'auto' });
+  assert.notEqual(result.status, 0);
+  assert.ok(!result.commands.includes('stop api'));
 });

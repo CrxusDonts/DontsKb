@@ -17,7 +17,7 @@
     "test:unit": "turbo run test --concurrency=2",
     "test:integration": "node scripts/test-database.mjs integration",
     "test:auth": "node scripts/test-database.mjs auth",
-    "test:backup": "node --test tests/operations/backup.test.mjs tests/operations/s3-backup.test.mjs tests/operations/s3-operations.test.mjs",
+    "test:backup": "node --test tests/operations/backup-retention.test.mjs tests/operations/backup.test.mjs tests/operations/s3-backup.test.mjs tests/operations/s3-operations.test.mjs",
     "test:restore": "node scripts/restore-smoke.mjs",
     "test:tooling": "node --test tests/tooling/*.test.mjs",
     "test:docker": "node --test tests/operations/migrate-image.test.mjs",

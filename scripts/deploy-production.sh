@@ -33,6 +33,20 @@ if [[ -f "$root/deployed-commit" ]]; then
   previous_revision=$(cat "$root/deployed-commit")
   [[ $previous_revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid deployed revision record.' >&2; exit 1; }
 fi
+# Compare with the last successfully deployed release, not a failed checkout.
+backup_required=false
+case ${DEPLOY_BACKUP:-auto} in
+  always) backup_required=true ;;
+  auto)
+    if git -C "$app" diff --quiet "$previous_revision" "$revision" -- apps/api/src/db apps/api/drizzle.config.ts; then
+      :
+    else
+      result=$?
+      [[ $result == 1 ]] || exit "$result"
+      backup_required=true
+    fi ;;
+  *) echo 'DEPLOY_BACKUP must be auto or always.' >&2; exit 2 ;;
+esac
 previous_api=$("$compose" ps -q api)
 [[ -n "$previous_api" ]] || {
   echo 'The existing production API is not running. Inspect the environment before deploying.' >&2
@@ -67,9 +81,13 @@ export COMPOSE_PARALLEL_LIMIT=1
 # Keep the existing operations image until its backup is complete.
 "$compose" stop api
 api_stopped=true
-backup="before-${previous_revision:0:12}-to-${revision:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
-"$compose" --profile operations run --rm --no-deps operations \
-  node scripts/backup.mjs --output "/backups/$backup"
+if [[ $backup_required == true ]]; then
+  backup="before-${previous_revision:0:12}-to-${revision:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
+  "$compose" --profile operations run --rm --no-deps operations \
+    node scripts/backup.mjs --output "/backups/$backup"
+else
+  echo 'No database changes: deployment backup skipped.'
+fi
 
 "$compose" --profile operations build operations
 # Migration may partially advance the schema. Never restart the previous API
@@ -84,6 +102,11 @@ done
 # Keep failed deployments available for inspection; remove only the stopped
 # Compose migration container after all local health checks have passed.
 "$compose" rm --force migrate
+# Only prune after a new successful backup and a healthy deployment.
+if [[ $backup_required == true ]]; then
+  "$compose" --profile operations run --rm --no-deps operations \
+    node scripts/prune-backups.mjs --root /backups --execute
+fi
 printf '%s\n' "$revision" > "$root/deployed-commit.tmp"
 mv "$root/deployed-commit.tmp" "$root/deployed-commit"
 printf 'Production deployment verified: %s\n' "$revision"

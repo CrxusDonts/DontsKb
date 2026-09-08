@@ -45,7 +45,7 @@ POSTGRES_MAJOR_VERSION=16
 POSTGRES_PASSWORD=unused-for-external-db
 ```
 
-`POSTGRES_PASSWORD` 只为兼容基础文件在合并前的必填插值，外部模式不会使用它。云库凭据只放在 `DATABASE_URL` 中；密码特殊字符需要 URL 编码，不打印 Compose 的完整解析结果。外部模式的主版本默认 16，自部署默认 17；目前备份镜像支持 16、17。`POSTGRES_MAJOR_VERSION` 同时约束预检和备份客户端，自部署时也选择服务器镜像。修改该变量不会转换已有数据卷，禁止把 PG 17 卷直接交给 PG 16 启动。独立的 `compose.dev.yaml` 仍保持 PG 17，避免影响已有本地开发数据。
+`POSTGRES_PASSWORD` 只为兼容基础文件在合并前的必填插值，外部模式不会使用它。云库凭据只放在 `DATABASE_URL` 中；密码特殊字符需要 URL 编码，不打印 Compose 的完整解析结果。外部模式的主版本默认 16，自部署默认 17；目前备份镜像支持 16、17。`POSTGRES_MAJOR_VERSION` 同时约束预检和备份客户端，自部署时也选择服务器镜像。修改该变量不会转换已有数据卷，禁止把 PG 17 卷直接交给 PG 16 启动。独立的 `compose.dev.yaml` 使用 PG 16 和新的 `postgres16-data` 卷；已有 PG 17 开发数据需逻辑导入，旧卷不会自动删除。
 
 账号需要对应用库的 `public` schema 有 USAGE/CREATE 权限、对应用表有所有权，并能访问和写入 `drizzle` 迁移账本。首次初始化需要创建 `drizzle` schema 的权限。`pg_trgm` 应安装在 `public`，或允许迁移账号自行安装。不要给运行测试的 CREATEDB 权限照搬到生产账号；真实数据库集成测试只在独立测试环境运行。
 
@@ -169,9 +169,9 @@ from `origin/main`. A stopped or missing API requires manual inspection instead
 of allowing automation to skip the backup. It builds the
 application images and checks that the non-root migration tools can start, and
 that the configured database is reachable with the expected major, basic migration
-permissions and `pg_trgm` prerequisites while the current API is running. It then stops the API and creates
-a coordinated backup with the **existing** operations image before building its
-replacement. It then runs migrations and waits for the updated Compose services
+permissions and `pg_trgm` prerequisites while the current API is running. It then stops the API.
+When database files changed, it creates a coordinated backup with the **existing**
+operations image before building its replacement; ordinary code deployments skip the backup. It then runs migrations and waits for the updated Compose services
 and local HTTP health checks; Actions also checks the public Tunnel endpoint.
 After the local checks pass, it removes the stopped Compose `migrate` container
 without removing volumes or images. Failed migration, startup, or local health
@@ -187,8 +187,20 @@ backups and production data are retained; the backup command removes its own
 incomplete output on failure. Keep all other writers and manual operations
 stopped during deployment; `flock` only coordinates callers of this script.
 
-Backups are not automatically pruned. Monitor disk space and apply an explicit
-retention policy. A failed deployment may advance the checkout without advancing
+开发期默认使用 `DEPLOY_BACKUP=auto`：比较 `deployed-commit` 与目标提交的 `apps/api/src/db` 和 `apps/api/drizzle.config.ts`；这些文件有变更才备份，比较失败则中止部署。普通部署不新增备份。批量修改数据不可能从 Git 自动识别，操作前显式执行 `DEPLOY_BACKUP=always scripts/deploy-production.sh <完整 SHA>`，确认备份成功后再执行数据操作；也可按下文联合备份流程手动备份。
+
+有新备份且本次部署健康检查通过后，自动校验归档文件大小及 SHA-256，只保留最近 3 份校验通过的完整备份。备份或部署失败不触发淘汰。含 `.keep` 文件的目录受保护，不计入这 3 份；未知、损坏、不完整及含符号链接的目录跳过并报告，不自动删除。此策略仅作用于备份副本，不清理云库、R2 正式附件或文档历史。
+
+手动清理须持有同一部署锁、避免与备份/恢复并发：
+
+```bash
+# 主机操作；默认仅预览，核对后末尾加 --execute
+flock /home/ubuntu/dontskb/deploy.lock /home/ubuntu/dontskb/compose \
+  --profile operations run --rm --no-deps operations \
+  node scripts/prune-backups.mjs --root /backups
+```
+
+手动备份成功后也可运行上述清理命令。 A failed deployment may advance the checkout without advancing
 `deployed-commit`; use the latter plus container image IDs when investigating.
 
 ```bash
