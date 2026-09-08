@@ -163,6 +163,10 @@ async function renameAndFlush(f: ReturnType<typeof fixture>, title: string, dest
   await waitFor(() => expect(f.patches.some((patch) => patch.id === f.b)).toBe(true));
 }
 
+// These flows mount the router, editor and IndexedDB, and wait for multiple
+// navigation/save phases. Shared CI runners need more than the default 5s.
+const navigationFlowTimeoutMs = 15_000;
+
 it('preserves the latest canonical body when moving a stale cached page and then saving only its title', async () => {
   const f = fixture({ remoteRevision: 2 });
   f.releaseMove.resolve();
@@ -177,7 +181,7 @@ it('preserves the latest canonical body when moving a stale cached page and then
   expect(f.patches.find((patch) => patch.id === f.b)).toMatchObject({ baseRevision: 3, content: body(f.blockB, 'Body B v2') });
   expect(f.documents.get(f.b)).toMatchObject({ revision: 4, title: 'Renamed B', content: body(f.blockB, 'Body B v2') });
   await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
-});
+}, navigationFlowTimeoutMs);
 
 it.each([
   { entry: 'sidebar', cachedB: true, visitedB: false },
@@ -223,7 +227,7 @@ it.each([
   expect(f.patches.find((patch) => patch.id === f.b)?.baseRevision).toBe(2);
   expect(f.documents.get(f.b)).toMatchObject({ revision: 3, title: 'B after move' });
   await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
-});
+}, navigationFlowTimeoutMs);
 
 it('releases a failed move gate so an uncached target can load and save normally', async () => {
   const f = fixture({ cachedB: false });
