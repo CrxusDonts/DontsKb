@@ -247,12 +247,32 @@ export const documentVersions = pgTable('document_versions', {
     foreignColumns: [documents.workspaceId, documents.id],
     name: 'document_versions_document_workspace_fk',
   }).onDelete('cascade'),
-  check('document_versions_source_check', sql`${table.source} in ('web')`),
-  check('document_versions_reason_check', sql`${table.reason} in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore')`),
+  check('document_versions_source_check', sql`${table.source} in ('web', 'api')`),
+  check('document_versions_reason_check', sql`${table.reason} in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore', 'before-change', 'change')`),
   index('document_versions_workspace_document_created_id_idx').on(
     table.workspaceId,
     table.documentId,
     table.createdAt.desc(),
     table.id.desc(),
   ),
+]);
+
+
+// Immutable successful command receipts; the result supports safe lost-response retries.
+export const documentChanges = pgTable('document_changes', {
+  workspaceId: uuid('workspace_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  actorId: uuid('actor_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  requestHash: text('request_hash').notNull(),
+  source: text('source').notNull(),
+  baseRevision: integer('base_revision').notNull(),
+  resultingRevision: integer('resulting_revision').notNull(),
+  response: jsonb('response').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, table => [
+  primaryKey({ columns: [table.workspaceId, table.documentId, table.actorId, table.idempotencyKey] }),
+  foreignKey({ columns: [table.workspaceId, table.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'document_changes_document_workspace_fk' }).onDelete('cascade'),
+  check('document_changes_source_check', sql`${table.source} = 'api'`),
+  check('document_changes_revision_check', sql`${table.baseRevision} > 0 AND ${table.resultingRevision} = ${table.baseRevision} + 1`),
 ]);

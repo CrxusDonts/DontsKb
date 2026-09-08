@@ -1642,3 +1642,93 @@ it.each(['navigate', 'create'] as const)('protects non-durable edits before %s a
   await userEvent.click(button);
   await waitFor(() => expect(action === 'navigate' ? navigate : create).toHaveBeenCalledTimes(1));
 });
+
+it('adopts an external snapshot in an untouched editor and saves against its revision', async () => {
+  const api = new TestDocumentApi();
+  const { queryClient } = renderPage({ api, drafts: new RecordingDraftRepository() });
+  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+  await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+  api.document = documentSnapshot({ revision: 4, title: 'External title', content: localContent });
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] }); });
+  await waitFor(() => expect(editor).toHaveTextContent('Local draft'));
+  await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), '!');
+  await waitFor(() => expect(api.updates.at(-1)?.baseRevision).toBe(4));
+});
+
+it('retains dirty content and its draft when a refetch discovers an external revision', async () => {
+  const api = new TestDocumentApi();
+  const drafts = new RecordingDraftRepository();
+  const { queryClient } = renderPage({ api, drafts, saveDelayMs: 60_000 });
+  const title = await screen.findByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(title).toBeEnabled());
+  await userEvent.type(title, ' local');
+  api.document = documentSnapshot({ revision: 4, title: 'External title', content: localContent });
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] }); });
+  expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
+  expect(title).toHaveValue('Today local');
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Server content');
+  expect((await drafts.get('doc-1'))?.title).toBe('Today local');
+  expect(api.updates).toHaveLength(0);
+});
+
+it('retains saved local editing history and makes a recoverable copy on external revision', async () => {
+  const api = new TestDocumentApi();
+  const drafts = new RecordingDraftRepository();
+  const { queryClient } = renderPage({ api, drafts });
+  const title = await screen.findByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(title).toBeEnabled());
+  await userEvent.type(title, ' local');
+  await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
+  api.document = documentSnapshot({ revision: 40, title: 'External title', content: localContent });
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] }); });
+  expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
+  expect(title).toHaveValue('Today local');
+  await waitFor(async () => expect((await drafts.get('doc-1'))?.title).toBe('Today local'));
+});
+
+it('does not replace an editor with an unfinished upload on external revision', async () => {
+  const api = new TestDocumentApi();
+  const { queryClient } = renderPage({ api, drafts: new RecordingDraftRepository(), assetApi: { upload: () => new Promise(() => {}) } });
+  await waitForEditorText('Server content');
+  const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
+  await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
+  api.document = documentSnapshot({ revision: 40, content: localContent });
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] }); });
+  expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Server content');
+});
+
+it('preserves a recovery draft when the server advances during the recovery prompt', async () => {
+  const api = new TestDocumentApi();
+  const drafts = createDraftStore();
+  await seedDraft(drafts, { baseRevision: api.document.revision });
+  const { queryClient } = renderPage({ api, drafts });
+  await screen.findByRole('button', { name: '恢复草稿' });
+  api.document = documentSnapshot({ revision: 40, content: documentWithText('remote', 'Newest content') });
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] }); });
+  expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
+  expect((await drafts.get('doc-1'))?.content).toEqual(localContent);
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Server content');
+  expect(api.updates).toHaveLength(0);
+});
+
+it('keeps a newer server snapshot and local draft when an earlier save response arrives late', async () => {
+  const api = new TestDocumentApi();
+  const pending = deferred<{ revision: number; content: EditorDocument }>();
+  const update = vi.spyOn(api, 'updateDocument').mockImplementation(() => pending.promise);
+  const drafts = new RecordingDraftRepository();
+  const { queryClient } = renderPage({ api, drafts });
+  const title = await screen.findByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(title).toBeEnabled());
+  fireEvent.change(title, { target: { value: 'Local title' } });
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  api.document = documentSnapshot({ revision: 40, title: 'External title', content: localContent });
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] }); });
+  expect(screen.queryByRole('dialog', { name: '保存冲突' })).not.toBeInTheDocument();
+  await act(async () => pending.resolve({ revision: 2, content: serverContent }));
+  expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
+  expect(queryClient.getQueryData<DocumentSnapshot>(['document', 'doc-1'])?.revision).toBe(40);
+  expect(title).toHaveValue('Local title');
+  await waitFor(async () => expect((await drafts.get('doc-1'))?.title).toBe('Local title'));
+  expect(update).toHaveBeenCalledTimes(1);
+});

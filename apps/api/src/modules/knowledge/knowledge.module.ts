@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 
 import { IdentityModule } from '../identity/identity.module';
 import { BacklinkService } from './application/backlink-service';
+import { DocumentChangesService } from './application/document-changes-service';
+import type { DocumentChangesPort } from './application/document-changes-port';
+import { DocumentChangesController } from './interfaces/http/document-changes.controller';
+import { DocumentChangesFilter } from './interfaces/http/document-changes.filter';
 import { DocumentService } from './application/document-service';
 import type { DocumentVersionWritePort, DocumentWritePort } from './application/document-write-port';
 import { VersionService } from './application/version-service';
@@ -20,15 +24,22 @@ import { DocumentController } from './interfaces/http/document.controller';
 import { ProblemDetailsFilter } from './interfaces/http/problem-details.filter';
 import { TagController } from './interfaces/http/tag.controller';
 import { VersionController } from './interfaces/http/version.controller';
-import { DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_VERSION_REPOSITORY, DOCUMENT_WRITE_PORT, TAG_REPOSITORY } from './knowledge.tokens';
+import { DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_VERSION_REPOSITORY, DOCUMENT_WRITE_PORT, TAG_REPOSITORY } from './knowledge.tokens';
 
-export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_VERSION_REPOSITORY, DOCUMENT_WRITE_PORT, TAG_REPOSITORY } from './knowledge.tokens';
+export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_VERSION_REPOSITORY, DOCUMENT_WRITE_PORT, TAG_REPOSITORY } from './knowledge.tokens';
 
 @Module({
   imports: [IdentityModule],
-  controllers: [DocumentController, TagController, VersionController],
+  controllers: [DocumentChangesController, DocumentController, TagController, VersionController],
   providers: [
     ProblemDetailsFilter,
+    DocumentChangesFilter,
+    { provide: DOCUMENT_CHANGES_PORT, useExisting: DOCUMENT_WRITE_PORT },
+    {
+      provide: DocumentChangesService,
+      inject: [DOCUMENT_REPOSITORY, DOCUMENT_CHANGES_PORT],
+      useFactory: (documents: DocumentRepository, writer: DocumentChangesPort) => new DocumentChangesService(documents, writer),
+    },
     {
       provide: DOCUMENT_REPOSITORY,
       inject: [DatabaseConnection],

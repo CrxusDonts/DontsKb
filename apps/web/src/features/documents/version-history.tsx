@@ -19,6 +19,8 @@ const reasonLabels = {
   checkpoint: '检查点',
   'before-restore': '恢复前',
   restore: '已恢复',
+  'before-change': '外部修改前',
+  change: '外部修改',
 } as const;
 
 const dateFormatter = new Intl.DateTimeFormat('zh-CN', {

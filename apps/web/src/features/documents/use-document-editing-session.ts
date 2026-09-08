@@ -52,6 +52,9 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
   const queryClient = useQueryClient();
   const [editorSnapshot, setEditorSnapshot] = useState(() => ({ content: document.content, title: document.title }));
   const editorSnapshotRef = useRef(editorSnapshot);
+  const hasLocalHistory = useRef(false);
+  const newestServerSnapshot = useRef(document);
+  if (document.revision > newestServerSnapshot.current.revision) newestServerSnapshot.current = document;
   const { content, title } = editorSnapshot;
   const [recovery, setRecovery] = useState<DraftRecoveryState>({ kind: 'checking' });
   const recoveryDraft = recovery.kind === 'pending' ? recovery.draft : null;
@@ -80,10 +83,10 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
       // A late autosave must not recreate a cache removed after this page left.
       // Only an explicit snapshot replacement may initialize a missing entry.
       const current = cached ?? fallback;
-      return current === undefined ? undefined : { ...current, ...snapshot };
+      return current === undefined ? undefined : current.revision > snapshot.revision ? current : { ...current, ...snapshot };
     });
     queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, items => (
-      items?.map(item => item.id !== document.id ? item : {
+      items?.map(item => item.id !== document.id || item.revision > snapshot.revision ? item : {
         ...item, revision: snapshot.revision,
         ...(snapshot.title === undefined ? {} : { title: snapshot.title }),
       })
@@ -108,6 +111,20 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
   const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
   const getSnapshot = useCallback(() => controller.state(), [controller]);
   const saveState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  useEffect(() => {
+    if (recovery.kind !== 'ready' || replacement !== 'idle') return;
+    const remote = newestServerSnapshot.current;
+    const result = controller.receiveExternalRevision(remote.revision, hasLocalHistory.current || pendingUploadsRef.current);
+    if (result === 'accepted') {
+      replaceEditorSnapshot(remote);
+    } else if (result === 'conflict' && hasLocalHistory.current && saveState.status === 'saved') {
+      // A saved editor can still own undo history. Preserve a copy before the
+      // conflict UI offers replacement, just as for an unsaved edit.
+      const local = editorSnapshotRef.current;
+      void controller.edit(local.content, local.title);
+    }
+  }, [controller, document, recovery.kind, replacement, saveState, hasPendingUploads]);
 
   const moveDocument = async (input: MoveDocumentInput) => {
     if (input.documentId === document.id) {
@@ -182,6 +199,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
 
   const edit = (nextContent: EditorDocument) => {
     if (draftCheckState !== 'ready' || recoveryDraft !== null || replacementRef.current !== 'idle') return;
+    hasLocalHistory.current = true;
     const snapshot = { ...editorSnapshotRef.current, content: nextContent };
     replaceEditorSnapshot(snapshot);
     void controller.edit(snapshot.content, snapshot.title);
@@ -197,6 +215,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
 
   const rename = (nextTitle: string) => {
     if (draftCheckState !== 'ready' || recoveryDraft !== null || replacementRef.current !== 'idle') return;
+    hasLocalHistory.current = true;
     const snapshot = { ...editorSnapshotRef.current, title: nextTitle };
     replaceEditorSnapshot(snapshot);
     void controller.edit(snapshot.content, snapshot.title);
@@ -226,6 +245,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     if (regularRecoveryDraft === null) {
       return;
     }
+    hasLocalHistory.current = true;
     replaceEditorSnapshot({ content: regularRecoveryDraft.content, title: regularRecoveryDraft.title ?? title });
     setRecovery({ kind: 'ready' });
     void controller.edit(regularRecoveryDraft.content, regularRecoveryDraft.title ?? title);
@@ -236,6 +256,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     setConflictActionError(undefined);
     try {
       if (recoveryDraft !== null) await drafts.delete(document.id, recoveryDraft.draftRevision);
+      await controller.resolveConflict(document.revision);
       publishServerSnapshot(document);
       setRecovery({ kind: 'ready' });
     } catch {

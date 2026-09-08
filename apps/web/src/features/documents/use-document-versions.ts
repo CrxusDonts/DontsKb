@@ -1,4 +1,4 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createApiClient, type components } from '@dontskb/api-client';
 import { parseVersionedDocument, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -7,7 +7,8 @@ import { useApiClient } from '../../app/providers';
 import { DocumentConflictError } from './save-controller';
 import type { DocumentSnapshot } from './use-document';
 
-export type DocumentVersionReason = 'initial' | 'interval' | 'checkpoint' | 'before-restore' | 'restore';
+type VersionMetadataDto = components['schemas']['DocumentVersionMetadataDto'];
+export type DocumentVersionReason = VersionMetadataDto['reason'];
 
 export interface DocumentVersionMetadata {
   id: string;
@@ -16,7 +17,7 @@ export interface DocumentVersionMetadata {
   contentSchemaVersion: ContentSchemaVersion;
   title: string;
   actorId: string;
-  source: 'web';
+  source: VersionMetadataDto['source'];
   reason: DocumentVersionReason;
   summary: string;
   createdAt: string;

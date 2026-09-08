@@ -63,3 +63,12 @@ export { EDITOR_COLORS, isEditorColor, validateColorMark } from './tiptap/text-c
 
 export { Diagram, diagramAttributesSchema, parseDiagramAttributes } from './tiptap/diagram';
 export { Columns, Column, COLUMN_RATIO_PRESETS, validColumnRatios, validateColumns } from './tiptap/columns';
+
+export {
+  applyContentOperations,
+  contentOperationSchema,
+  contentOperationsSchema,
+  ContentOperationError,
+  type ContentOperation,
+  type ContentOperationErrorCode,
+} from './content-operations';

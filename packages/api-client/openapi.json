@@ -780,6 +780,218 @@
         ]
       }
     },
+    "/api/v1/documents/{id}/blocks": {
+      "get": {
+        "operationId": "DocumentChangesController_blocks",
+        "parameters": [
+          {
+            "name": "blockId",
+            "required": false,
+            "in": "query",
+            "description": "Return one block subtree with its parent. Without this parameter returns root block subtrees.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentBlocksResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/changes/preview": {
+      "post": {
+        "operationId": "DocumentChangesController_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangeResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/changes": {
+      "post": {
+        "operationId": "DocumentChangesController_apply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangeResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/v1/documents": {
       "post": {
         "operationId": "DocumentController_create",
@@ -2241,7 +2453,7 @@
           "warnings"
         ]
       },
-      "ProblemDetailsDto": {
+      "DocumentChangesProblemDto": {
         "type": "object",
         "properties": {
           "type": {
@@ -2259,6 +2471,13 @@
           },
           "detail": {
             "type": "string"
+          },
+          "operationIndex": {
+            "type": "integer",
+            "description": "Zero-based operation index; -1 identifies invalid input content."
+          },
+          "blockId": {
+            "type": "string"
           }
         },
         "required": [
@@ -2269,37 +2488,274 @@
           "detail"
         ]
       },
-      "CreateDocumentDto": {
+      "ContentMarkDto": {
         "type": "object",
         "properties": {
-          "title": {
-            "type": "string",
-            "example": "First page"
+          "type": {
+            "type": "string"
           },
-          "content": {
+          "attrs": {
             "type": "object",
             "additionalProperties": true
-          },
-          "contentSchemaVersion": {
-            "type": "number",
-            "enum": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6
-            ],
-            "example": 6
-          },
-          "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
           }
         },
         "required": [
-          "title"
+          "type"
+        ]
+      },
+      "ContentBlockDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "attrs": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentBlockDto"
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentMarkDto"
+            }
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "DocumentBlockDto": {
+        "type": "object",
+        "properties": {
+          "blockId": {
+            "type": "string"
+          },
+          "parentBlockId": {
+            "type": "string",
+            "nullable": true
+          },
+          "block": {
+            "$ref": "#/components/schemas/ContentBlockDto"
+          }
+        },
+        "required": [
+          "blockId",
+          "parentBlockId",
+          "block"
+        ]
+      },
+      "DocumentBlocksResponseDto": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "contentSchemaVersion": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBlockDto"
+            }
+          }
+        },
+        "required": [
+          "documentId",
+          "revision",
+          "contentSchemaVersion",
+          "items"
+        ]
+      },
+      "DocumentChangeDto": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 100,
+            "description": "Up to 100 operations; an empty array requires title.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "parentBlockId",
+                    "beforeBlockId",
+                    "blocks"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "insertBlocks"
+                      ]
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContentBlockDto"
+                      },
+                      "minItems": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "content"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replaceBlockContent"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContentBlockDto"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "attributes"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "updateBlockAttributes"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "attributes": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockIds",
+                    "parentBlockId",
+                    "beforeBlockId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "moveBlocks"
+                      ]
+                    },
+                    "blockIds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockIds"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "deleteBlocks"
+                      ]
+                    },
+                    "blockIds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseRevision",
+          "idempotencyKey",
+          "operations"
         ]
       },
       "DocumentResponseDto": {
@@ -2372,6 +2828,93 @@
           "status",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "DocumentChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentResponseDto"
+          },
+          "changedBlockIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "changedBlockIds",
+          "replayed",
+          "preview"
+        ]
+      },
+      "ProblemDetailsDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail"
+        ]
+      },
+      "CreateDocumentDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "First page"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "contentSchemaVersion": {
+            "type": "number",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "example": 6
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "title"
         ]
       },
       "DocumentTreeItemDto": {
@@ -2692,7 +3235,8 @@
           "source": {
             "type": "string",
             "enum": [
-              "web"
+              "web",
+              "api"
             ]
           },
           "reason": {
@@ -2702,7 +3246,9 @@
               "interval",
               "checkpoint",
               "before-restore",
-              "restore"
+              "restore",
+              "before-change",
+              "change"
             ]
           },
           "summary": {
@@ -2782,7 +3328,8 @@
           "source": {
             "type": "string",
             "enum": [
-              "web"
+              "web",
+              "api"
             ]
           },
           "reason": {
@@ -2792,7 +3339,9 @@
               "interval",
               "checkpoint",
               "before-restore",
-              "restore"
+              "restore",
+              "before-change",
+              "change"
             ]
           },
           "summary": {

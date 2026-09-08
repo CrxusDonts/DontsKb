@@ -22,13 +22,14 @@ const structuredVersionContent = {
 };
 
 function renderHistory(options: {
+  reason?: DocumentVersionMetadata['reason'];
   restoreDisabledReason?: string;
   onCheckpoint?: () => Promise<void>;
   onRestore?: (versionId: string) => Promise<void>;
   getVersion?: () => Promise<DocumentVersionSnapshot>;
 } = {}) {
   const api: DocumentVersionApi = {
-    list: async () => ({ items: [version], nextCursor: null }),
+    list: async () => ({ items: [{ ...version, reason: options.reason ?? version.reason }], nextCursor: null }),
     get: options.getVersion ?? (async () => ({ ...version, content: structuredVersionContent })),
     checkpoint: async () => version,
     restore: async () => ({
@@ -106,4 +107,10 @@ describe('VersionHistory', () => {
     expect(await screen.findByLabelText('版本预览')).toHaveTextContent('Kept structure');
     expect(getVersion).toHaveBeenCalledTimes(2);
   });
+});
+
+
+it.each([['before-change', '外部修改前'], ['change', '外部修改']] as const)('labels API history reason %s', async (reason, label) => {
+  renderHistory({ reason });
+  expect(await screen.findByText(new RegExp(label))).toBeVisible();
 });

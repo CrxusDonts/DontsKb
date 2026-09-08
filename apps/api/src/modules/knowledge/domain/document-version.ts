@@ -4,8 +4,8 @@ import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import type { DocumentSnapshot } from './document';
 
 export type DocumentVersionId = string & { readonly __brand: 'DocumentVersionId' };
-export type DocumentVersionSource = 'web';
-export type DocumentVersionReason = 'initial' | 'interval' | 'checkpoint' | 'before-restore' | 'restore';
+export type DocumentVersionSource = 'web' | 'api';
+export type DocumentVersionReason = 'initial' | 'interval' | 'checkpoint' | 'before-restore' | 'restore' | 'before-change' | 'change';
 
 export type DocumentVersionMetadata = {
   id: DocumentVersionId;

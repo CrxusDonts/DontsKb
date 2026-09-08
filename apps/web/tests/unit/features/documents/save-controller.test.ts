@@ -549,3 +549,33 @@ describe('SaveController', () => {
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
 });
+
+it('adopts external revisions only while idle and protects queued local drafts', async () => {
+  const drafts = new MemoryDraftStore();
+  const api = new RecordingDocumentApi({ revision: 1 });
+  const controller = new SaveController({ documentId: 'doc-1', revision: 1, drafts, api });
+  expect(controller.receiveExternalRevision(2)).toBe('accepted');
+  await editAndPersist(controller, documentB);
+  expect(controller.receiveExternalRevision(3)).toBe('conflict');
+  await controller.flush();
+  expect(api.updates).toHaveLength(0);
+  expect((await drafts.get('doc-1'))?.content).toEqual(documentB);
+  expect(controller.state()).toEqual({ status: 'conflict', revision: 2 });
+});
+
+it('defers external revisions during a save and preserves a newer draft', async () => {
+  const drafts = new MemoryDraftStore();
+  const api = new DeferredDocumentApi();
+  const controller = new SaveController({ documentId: 'doc-1', revision: 1, drafts, api });
+  await editAndPersist(controller, documentA);
+  const saving = controller.flush();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(controller.receiveExternalRevision(3)).toBe('deferred');
+  await editAndPersist(controller, documentB);
+  api.responses[0]!.resolve({ revision: 2 });
+  await vi.advanceTimersByTimeAsync(0);
+  api.responses[1]!.resolve({ revision: 3 });
+  await saving;
+  expect(controller.receiveExternalRevision(3)).toBe('unchanged');
+  expect(controller.state()).toEqual({ status: 'saved', revision: 3 });
+});

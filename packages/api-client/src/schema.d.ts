@@ -260,6 +260,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentChangesController_blocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/changes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DocumentChangesController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DocumentChangesController_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents": {
         parameters: {
             query?: never;
@@ -614,27 +662,79 @@ export interface components {
             documents: components["schemas"]["ImportedDocumentDto"][];
             warnings: components["schemas"]["ImportWarningDto"][];
         };
-        ProblemDetailsDto: {
+        DocumentChangesProblemDto: {
             /** Format: uri */
             type: string;
             title: string;
             status: number;
             code: string;
             detail: string;
+            /** @description Zero-based operation index; -1 identifies invalid input content. */
+            operationIndex?: number;
+            blockId?: string;
         };
-        CreateDocumentDto: {
-            /** @example First page */
-            title: string;
-            content?: {
+        ContentMarkDto: {
+            type: string;
+            attrs?: {
                 [key: string]: unknown;
             };
-            /**
-             * @example 6
-             * @enum {number}
-             */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6;
+        };
+        ContentBlockDto: {
+            type: string;
+            attrs?: {
+                [key: string]: unknown;
+            };
+            content?: components["schemas"]["ContentBlockDto"][];
+            text?: string;
+            marks?: components["schemas"]["ContentMarkDto"][];
+        };
+        DocumentBlockDto: {
+            blockId: string;
+            parentBlockId: string | null;
+            block: components["schemas"]["ContentBlockDto"];
+        };
+        DocumentBlocksResponseDto: {
             /** Format: uuid */
-            parentId?: string | null;
+            documentId: string;
+            revision: number;
+            contentSchemaVersion: number;
+            items: components["schemas"]["DocumentBlockDto"][];
+        };
+        DocumentChangeDto: {
+            baseRevision: number;
+            /** Format: uuid */
+            idempotencyKey: string;
+            /** @description Up to 100 operations; an empty array requires title. */
+            operations: ({
+                /** @enum {string} */
+                type: "insertBlocks";
+                parentBlockId: string | null;
+                beforeBlockId: string | null;
+                blocks: components["schemas"]["ContentBlockDto"][];
+            } | {
+                /** @enum {string} */
+                type: "replaceBlockContent";
+                blockId: string;
+                content: components["schemas"]["ContentBlockDto"][];
+            } | {
+                /** @enum {string} */
+                type: "updateBlockAttributes";
+                blockId: string;
+                attributes: {
+                    [key: string]: unknown;
+                };
+            } | {
+                /** @enum {string} */
+                type: "moveBlocks";
+                blockIds: string[];
+                parentBlockId: string | null;
+                beforeBlockId: string | null;
+            } | {
+                /** @enum {string} */
+                type: "deleteBlocks";
+                blockIds: string[];
+            })[];
+            title?: string;
         };
         DocumentResponseDto: {
             /** Format: uuid */
@@ -661,6 +761,34 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DocumentChangeResponseDto: {
+            document: components["schemas"]["DocumentResponseDto"];
+            changedBlockIds: string[];
+            replayed: boolean;
+            preview: boolean;
+        };
+        ProblemDetailsDto: {
+            /** Format: uri */
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+        };
+        CreateDocumentDto: {
+            /** @example First page */
+            title: string;
+            content?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @example 6
+             * @enum {number}
+             */
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6;
+            /** Format: uuid */
+            parentId?: string | null;
         };
         DocumentTreeItemDto: {
             /** Format: uuid */
@@ -763,9 +891,9 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             /** @enum {string} */
-            source: "web";
+            source: "web" | "api";
             /** @enum {string} */
-            reason: "initial" | "interval" | "checkpoint" | "before-restore" | "restore";
+            reason: "initial" | "interval" | "checkpoint" | "before-restore" | "restore" | "before-change" | "change";
             summary: string;
             /** Format: date-time */
             createdAt: string;
@@ -789,9 +917,9 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             /** @enum {string} */
-            source: "web";
+            source: "web" | "api";
             /** @enum {string} */
-            reason: "initial" | "interval" | "checkpoint" | "before-restore" | "restore";
+            reason: "initial" | "interval" | "checkpoint" | "before-restore" | "restore" | "before-change" | "change";
             summary: string;
             /** Format: date-time */
             createdAt: string;
@@ -1421,6 +1549,152 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+        };
+    };
+    DocumentChangesController_blocks: {
+        parameters: {
+            query?: {
+                /** @description Return one block subtree with its parent. Without this parameter returns root block subtrees. */
+                blockId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentBlocksResponseDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+        };
+    };
+    DocumentChangesController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentChangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChangeResponseDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+        };
+    };
+    DocumentChangesController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentChangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChangeResponseDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
                 };
             };
         };

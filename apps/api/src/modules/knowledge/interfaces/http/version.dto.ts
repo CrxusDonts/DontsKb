@@ -32,9 +32,9 @@ export class DocumentVersionMetadataDto {
   @ApiProperty({ type: Number, enum: [1, 2, 3, 4, 5, 6], example: 6 }) contentSchemaVersion!: ContentSchemaVersion;
   @ApiProperty({ type: String }) title!: string;
   @ApiProperty({ type: String, format: 'uuid' }) actorId!: string;
-  @ApiProperty({ type: String, enum: ['web'] }) source!: 'web';
-  @ApiProperty({ type: String, enum: ['initial', 'interval', 'checkpoint', 'before-restore', 'restore'] })
-  reason!: 'initial' | 'interval' | 'checkpoint' | 'before-restore' | 'restore';
+  @ApiProperty({ type: String, enum: ['web', 'api'] }) source!: 'web' | 'api';
+  @ApiProperty({ type: String, enum: ['initial', 'interval', 'checkpoint', 'before-restore', 'restore', 'before-change', 'change'] })
+  reason!: 'initial' | 'interval' | 'checkpoint' | 'before-restore' | 'restore' | 'before-change' | 'change';
   @ApiProperty({ type: String }) summary!: string;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: string;
 }

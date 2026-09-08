@@ -8,6 +8,8 @@ DontsKb 是一个面向个人、支持自托管的知识工作区。它以块编
 
 资源文件统一按 `workspaces/<workspaceId>/assets/YYYY/MM/DD/<assetId>/original.<ext>` 存储，日期使用申请上传时的 UTC 日期，扩展名按校验后的类型生成；S3 在前面增加可选 `S3_PREFIX`。原始文件名保存在元数据中，正文只引用 `assetId`，复制块与恢复历史不会改变文件路径。开发阶段已移除旧的纯 UUID 路径支持；已有文件不会自动迁移或删除。
 
+Agent / CLI 的服务端内容基础已提供按块读取、变更预览及幂等原子提交；接口、并发与历史规则见[文档变更 API](docs/content-changes-api.md)。CLI 和 Agent 运行时尚未提供。
+
 ## 当前功能
 
 | 能力 | 已实现内容 |

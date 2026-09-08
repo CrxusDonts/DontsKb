@@ -212,6 +212,9 @@ export function useDocument(documentId: string, api: DocumentApi) {
   return useQuery({
     queryKey: ['document', documentId],
     enabled: !pending,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       await mutations.wait(documentId);
       if (signal.aborted) throw new DOMException('Document request cancelled', 'AbortError');

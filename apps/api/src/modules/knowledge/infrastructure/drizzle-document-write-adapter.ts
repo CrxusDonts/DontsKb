@@ -1,4 +1,5 @@
 import {
+  applyContentOperations,
   extractAssetReferences,
   extractInternalDocumentLinks,
   extractSearchBlocks,
@@ -8,10 +9,10 @@ import {
 } from '@dontskb/editor';
 import type { UserId, WorkspaceId } from '@dontskb/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { DatabaseClient } from '../../../db/client';
-import { assets, documentAssetReferences, documentLinks, documentSearch, documentTags, documentVersions, documents, tags } from '../../../db/schema';
+import { assets, documentChanges, documentAssetReferences, documentLinks, documentSearch, documentTags, documentVersions, documents, tags } from '../../../db/schema';
 import { AssetNotFoundError } from '../../assets/domain/asset';
 import { DocumentNotFoundError, DocumentVersionNotFoundError, TooManyDocumentTagsError } from '../application/knowledge-errors';
 import type { DocumentTreeMutation, DocumentTreeMutationOptions, DocumentVersionWritePort, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
@@ -19,6 +20,9 @@ import { maxDocumentTags, normalizeTagName } from '../application/tag-service';
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
 import { createDocumentVersion, DocumentVersion, hasSameVersionContent, type DocumentVersionMetadata, type DocumentVersionReason, type DocumentVersionSnapshot, type DocumentVersionSource } from '../domain/document-version';
 import { toDocument, toNewDocumentRow } from './document-mapper';
+
+import type { DocumentChangesPort, DocumentChangeResult } from '../application/document-changes-port';
+import { IdempotencyConflictError } from '../application/document-changes-errors';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
@@ -43,8 +47,63 @@ function toVersionSnapshot(row: typeof documentVersions.$inferSelect): DocumentV
   };
 }
 
-export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentVersionWritePort {
+export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentVersionWritePort, DocumentChangesPort {
   constructor(private readonly db: DatabaseClient) {}
+
+  async change(input: Parameters<DocumentChangesPort['change']>[0]): Promise<DocumentChangeResult> {
+    // Object key order has no semantic meaning; operation array order does.
+    const canonicalRequest = JSON.stringify(input.request, (_key, value: unknown) => {
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+      }
+      return value;
+    });
+    const requestHash = createHash('sha256').update(canonicalRequest).digest('hex');
+    return this.db.transaction(async transaction => {
+      await lockWorkspaceTree(transaction, input.workspaceId);
+      const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
+      const [receipt] = await transaction.select().from(documentChanges).where(and(
+        eq(documentChanges.workspaceId, input.workspaceId),
+        eq(documentChanges.documentId, input.documentId),
+        eq(documentChanges.actorId, input.actorId),
+        eq(documentChanges.idempotencyKey, input.request.idempotencyKey),
+      ));
+      if (receipt !== undefined) {
+        if (receipt.requestHash !== requestHash) throw new IdempotencyConflictError();
+        if (!input.preview) {
+          const result = receipt.response as DocumentChangeResult;
+          return { ...result, replayed: true, document: {
+            ...result.document,
+            createdAt: new Date(result.document.createdAt),
+            updatedAt: new Date(result.document.updatedAt),
+            trashedAt: result.document.trashedAt === null ? null : new Date(result.document.trashedAt),
+          } };
+        }
+      }
+      if (current.revision !== input.request.baseRevision) {
+        throw new RevisionConflictError(input.request.baseRevision, current.revision);
+      }
+      const migrated = migrateEditorDocument(current.content, current.contentSchemaVersion);
+      const applied = applyContentOperations(migrated.content, input.request.operations);
+      const document = Document.hydrate(current);
+      document.update({ content: applied.content, contentSchemaVersion: migrated.contentSchemaVersion,
+        ...(input.request.title === undefined ? {} : { title: input.request.title }),
+        baseRevision: input.request.baseRevision, now: input.now });
+      const result: DocumentChangeResult = { document: document.snapshot(), changedBlockIds: applied.changedBlockIds, replayed: false, preview: input.preview };
+      await this.validateAssetReferences(transaction, result.document);
+      if (input.preview) return result;
+      await this.insertVersion(transaction, current, input.actorId, 'api', 'before-change', input.now);
+      await this.persistInTransaction(transaction, { document, expectedRevision: input.request.baseRevision });
+      await this.insertVersion(transaction, result.document, input.actorId, 'api', 'change', input.now);
+      await transaction.insert(documentChanges).values({
+        workspaceId: input.workspaceId, documentId: input.documentId, actorId: input.actorId,
+        idempotencyKey: input.request.idempotencyKey, requestHash, source: 'api',
+        baseRevision: input.request.baseRevision, resultingRevision: result.document.revision,
+        response: result, createdAt: input.now,
+      });
+      return result;
+    });
+  }
 
   async persist(input: DocumentWrite): Promise<void> {
     await this.db.transaction(async (transaction) => {
@@ -161,20 +220,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     const assetReferences = extractAssetReferences(snapshot.content);
     const links = extractInternalDocumentLinks(snapshot.content);
     const searchBlocks = extractSearchBlocks(snapshot.content);
-    const referencedAssetIds = [...new Set(assetReferences.map(({ assetId }) => assetId))];
-    if (referencedAssetIds.length > 0) {
-      const visibleAssets = await transaction
-        .select({ id: assets.id })
-        .from(assets)
-        .where(and(
-          eq(assets.workspaceId, snapshot.workspaceId),
-          eq(assets.status, 'active'),
-          inArray(assets.id, referencedAssetIds),
-        ));
-      const visibleAssetIds = new Set(visibleAssets.map(({ id }) => id));
-      const missingAssetId = referencedAssetIds.find((assetId) => !visibleAssetIds.has(assetId));
-      if (missingAssetId !== undefined) throw new AssetNotFoundError(missingAssetId);
-    }
+    await this.validateAssetReferences(transaction, snapshot);
 
     await transaction
       .delete(documentAssetReferences)
@@ -276,6 +322,25 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         );
       }
     }
+  }
+
+  private async validateAssetReferences(transaction: Transaction, snapshot: DocumentSnapshot): Promise<void> {
+    const assetReferences = extractAssetReferences(snapshot.content);
+    const referencedAssetIds = [...new Set(assetReferences.map(({ assetId }) => assetId))];
+    if (referencedAssetIds.length > 0) {
+      const visibleAssets = await transaction
+        .select({ id: assets.id })
+        .from(assets)
+        .where(and(
+          eq(assets.workspaceId, snapshot.workspaceId),
+          eq(assets.status, 'active'),
+          inArray(assets.id, referencedAssetIds),
+        ));
+      const visibleAssetIds = new Set(visibleAssets.map(({ id }) => id));
+      const missingAssetId = referencedAssetIds.find((assetId) => !visibleAssetIds.has(assetId));
+      if (missingAssetId !== undefined) throw new AssetNotFoundError(missingAssetId);
+    }
+
   }
 
   private async requireCurrentDocument(

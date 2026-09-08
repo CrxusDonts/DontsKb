@@ -79,6 +79,21 @@ export class SaveController {
     return this.currentState;
   }
 
+  receiveExternalRevision(revision: number, protectEditor = false): 'unchanged' | 'deferred' | 'accepted' | 'conflict' {
+    if (revision <= this.currentState.revision) return 'unchanged';
+    // A read may see our own write before its response arrives. Wait for that
+    // acknowledgement before deciding whether this revision is external.
+    if (this.saveLoop !== undefined || this.revisionMutation !== undefined) return 'deferred';
+    if (protectEditor || this.paused || this.pendingEdit !== undefined || this.currentState.status !== 'saved') {
+      this.clearTimer();
+      if (this.currentState.status !== 'conflict') this.updateState('conflict');
+      return 'conflict';
+    }
+    this.currentState = { status: 'saved', revision };
+    this.emit();
+    return 'accepted';
+  }
+
   hasUnprotectedChanges(): boolean {
     return this.pendingEdit !== undefined && !this.pendingEdit.draftProtected;
   }
@@ -188,6 +203,7 @@ export class SaveController {
     return mutation.finally(() => {
       if (this.revisionMutation === settled) {
         this.revisionMutation = undefined;
+        this.refreshState();
         if (this.pendingEdit?.draftProtected === true && this.currentState.status !== 'conflict') {
           this.scheduleSave();
         }
@@ -245,6 +261,7 @@ export class SaveController {
     } finally {
       if (this.saveLoop === loop) {
         this.saveLoop = undefined;
+        this.refreshState();
       }
     }
   }

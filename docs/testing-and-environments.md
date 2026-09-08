@@ -245,3 +245,11 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
 ```
 
 先运行指定地址的 Vite；Playwright 不负责启动服务。跳过上述夹具时不能把普通单元测试通过视为原生浏览器历史、焦点或撤销已验证。
+
+
+## 内容变更基础专项
+
+纯操作内核：`corepack pnpm --filter @dontskb/editor exec vitest run tests/unit/content-operations.test.ts`。
+HTTP 契约：`corepack pnpm --filter @dontskb/api exec vitest run tests/http/modules/knowledge/interfaces/http/document-changes.controller.test.ts tests/http/modules/knowledge/interfaces/http/document-changes.openapi.test.ts`。
+数据库使用专用 `TEST_DATABASE_URL`，迁移后通过根入口运行 `corepack pnpm test:integration tests/integration/modules/knowledge/infrastructure/document-changes.integration.test.ts`；用例覆盖同时重试、修订竞争、预览零写入及成功回执落库失败的整事务回滚。
+外部修订浏览器 fixture 使用独立 Web 服务，通过 `E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5187 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/external-revision-fixture.spec.ts` 验证（先在该地址启动 Vite）；不需要登录或后端，仍遵守浏览器测试环境隔离规则。
