@@ -14,6 +14,7 @@
 | [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |
 | [生产运维手册](operations.md) | 部署、S3、备份恢复与过期上传清理 |
 | [内容定义与分层校验](content-contracts.md) | 共享节点规则、局部校验、结构化错误与投影边界 |
+| [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
 | [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |

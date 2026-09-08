@@ -1,5 +1,6 @@
 import {
   applyContentOperations,
+  summarizeContentChanges,
   extractAssetReferences,
   extractInternalDocumentLinks,
   extractSearchBlocks,
@@ -84,12 +85,19 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         throw new RevisionConflictError(input.request.baseRevision, current.revision);
       }
       const migrated = migrateEditorDocument(current.content, current.contentSchemaVersion);
-      const applied = applyContentOperations(migrated.content, input.request.operations);
+      const mediaIds = [...new Set(input.request.operations.flatMap(operation => operation.type === 'replaceImage'
+        ? [operation.assetId] : operation.type === 'replaceDiagram' ? [operation.sourceAssetId, operation.previewAssetId] : []))];
+      const mediaAssets = mediaIds.length ? await transaction.select().from(assets).where(and(
+        eq(assets.workspaceId, input.workspaceId), eq(assets.status, 'active'), inArray(assets.id, mediaIds),
+      )) : [];
+      const mediaMap = new Map(mediaAssets.map(asset => [asset.id, asset]));
+      for (const id of mediaIds) if (!mediaMap.has(id)) throw new AssetNotFoundError(id);
+      const applied = applyContentOperations(migrated.content, input.request.operations, { assets: mediaMap });
       const document = Document.hydrate(current);
       document.update({ content: applied.content, contentSchemaVersion: migrated.contentSchemaVersion,
         ...(input.request.title === undefined ? {} : { title: input.request.title }),
         baseRevision: input.request.baseRevision, now: input.now });
-      const result: DocumentChangeResult = { document: document.snapshot(), changedBlockIds: applied.changedBlockIds, replayed: false, preview: input.preview };
+      const result: DocumentChangeResult = { document: document.snapshot(), changedBlockIds: applied.changedBlockIds, summary: summarizeContentChanges({title: current.title, content: migrated.content}, document.snapshot()), replayed: false, preview: input.preview };
       await this.validateAssetReferences(transaction, result.document);
       if (input.preview) return result;
       await this.insertVersion(transaction, current, input.actorId, 'api', 'before-change', input.now);

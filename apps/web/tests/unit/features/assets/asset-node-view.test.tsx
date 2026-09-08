@@ -4,13 +4,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createAssetNodeViewExtensions } from '../../../../src/features/assets/asset-node-view';
+import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../../../../src/features/assets/asset-node-view';
 import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
 
 let fail = false;
 const blobs = new Map<string, Blob>();
 const signals: AbortSignal[] = [];
-let logoutMedia = () => {};
+const mediaListeners = new Set<(event: 'signed-out') => void>();
+const logoutMedia = () => { for (const listener of mediaListeners) listener('signed-out'); };
 const contentClient = createAssetContent({
   fetch: async (_input, init) => {
     if (init?.signal) signals.push(init.signal);
@@ -18,7 +19,7 @@ const contentClient = createAssetContent({
   },
   createObjectURL: (blob) => { const url = `blob:asset-${blobs.size}`; blobs.set(url, blob); return url; },
   revokeObjectURL: (url) => { blobs.delete(url); },
-  subscribe: (listener) => { logoutMedia = () => listener('signed-out'); return () => {}; },
+  subscribe: (listener) => { mediaListeners.add(listener); return () => { mediaListeners.delete(listener); }; },
 });
 
 beforeEach(() => { fail = false; blobs.clear(); signals.length = 0; });
@@ -41,6 +42,42 @@ afterEach(() => {
 });
 
 describe('asset node views', () => {
+  it('replaces metadata preserving identity, caption and layout as one undo step', async () => {
+    const original = { blockId: 'image', assetId: '11111111-1111-4111-8111-111111111111', filename: 'old.png', mimeType: 'image/png', size: 10, alt: '保留说明', widthPercent: 50, alignment: 'center' };
+    editor = new Editor({ extensions: extensions(), content: { type: 'doc', content: [{ type: 'assetImage', attrs: original }] } });
+    const metadata = { id: '22222222-2222-4222-8222-222222222222', filename: 'new.png', mimeType: 'image/png', size: 20, sha256: 'fixture', createdAt: new Date().toISOString() };
+    const pending = vi.fn();
+    render(<AssetContentProvider value={contentClient}><ImageReplacementServicesProvider value={{ assetApi: { upload: vi.fn().mockResolvedValue(metadata) }, onPending: pending }}><EditorContent editor={editor} /></ImageReplacementServicesProvider></AssetContentProvider>);
+    fireEvent.change(screen.getByLabelText('替换图片文件'), { target: { files: [new File(['png'], 'new.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(editor!.getJSON().content?.[0]?.attrs?.assetId).toBe(metadata.id));
+    expect(editor.getJSON().content?.[0]?.attrs).toMatchObject({ ...original, assetId: metadata.id, filename: 'new.png', size: 20 });
+    expect(pending).toHaveBeenCalledWith('image', true);
+    expect(pending).toHaveBeenLastCalledWith('image', false);
+    act(() => { editor!.commands.undo(); });
+    expect(editor.getJSON().content?.[0]?.attrs).toMatchObject(original);
+  });
+  it.each(['unmount', 'signout', 'remove', 'services'] as const)('does not publish a late replacement after %s', async reason => {
+    const original = { blockId: 'image', assetId: '11111111-1111-4111-8111-111111111111', filename: 'old.png', mimeType: 'image/png', size: 10, alt: '' };
+    editor = new Editor({ extensions: extensions(), content: { type: 'doc', content: [{ type: 'assetImage', attrs: original }] } });
+    let finish!: (value: import('../../../../src/features/assets/asset-api').AssetMetadata) => void;
+    let signal: AbortSignal | undefined;
+    const upload = vi.fn((_file: File, uploadSignal?: AbortSignal) => { signal = uploadSignal; return new Promise<import('../../../../src/features/assets/asset-api').AssetMetadata>(resolve => { finish = resolve; }); });
+    const pending = vi.fn();
+    const mounted = render(<AssetContentProvider value={contentClient}><ImageReplacementServicesProvider value={{ assetApi: { upload }, onPending: pending }}><EditorContent editor={editor} /></ImageReplacementServicesProvider></AssetContentProvider>);
+    fireEvent.change(screen.getByLabelText('替换图片文件'), { target: { files: [new File(['png'], 'new.png', { type: 'image/png' })] } });
+    if (reason === 'unmount') mounted.unmount();
+    else if (reason === 'signout') act(logoutMedia);
+    else if (reason === 'services') {
+      mounted.rerender(<AssetContentProvider value={contentClient}><ImageReplacementServicesProvider value={{ assetApi: { upload: vi.fn() }, onPending: vi.fn() }}><EditorContent editor={editor} /></ImageReplacementServicesProvider></AssetContentProvider>);
+      await waitFor(() => expect(screen.getByRole('button', { name: '替换图片' })).toBeEnabled());
+    }
+    else act(() => { editor!.commands.deleteRange({ from: 0, to: 1 }); });
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(pending).toHaveBeenLastCalledWith('image', false);
+    const before = editor.getJSON();
+    await act(async () => { finish({ id: '22222222-2222-4222-8222-222222222222', filename: 'new.png', mimeType: 'image/png', size: 20, sha256: 'fixture', createdAt: new Date().toISOString() }); });
+    expect(editor.getJSON()).toEqual(before);
+  });
   it.each([true, false])('displays signed images, bounds automatic retries and clears them on logout (editable=%s)', async editable => {
     let serial = 0;
     const imageSource = vi.fn<(assetId: string, signal: AbortSignal, refresh?: boolean) => Promise<string>>(async () => `https://storage.test/image?grant=${++serial}`);

@@ -12,7 +12,9 @@ test('image drag commits once, keyboard width and caption remain editable', asyn
   await expect(frame).not.toHaveAttribute('style', 'width: 100%;');
   await page.getByRole('button', { name: '撤销测试操作' }).click();
   await expect(frame).toHaveAttribute('style', 'width: 100%;');
-  await handle.focus(); await page.keyboard.press('ArrowLeft');
+  // The fixture's focus().undo() returns focus on the next animation frame.
+  await expect(page.locator('.tiptap')).toBeFocused();
+  await handle.focus(); await expect(handle).toBeFocused(); await page.keyboard.press('ArrowLeft');
   await expect(frame).toHaveAttribute('style', 'width: 95%;');
   await page.getByLabel('图片说明').fill('更新后的图片说明');
   await expect(page.getByLabel('文档数据')).toContainText('更新后的图片说明');
@@ -26,7 +28,8 @@ test('columns resize with one undo, preset ratios and unwrap preserve child iden
   await expect(divider).not.toHaveAttribute('aria-valuenow', '50');
   await page.getByRole('button', { name: '撤销测试操作' }).click();
   await expect(divider).toHaveAttribute('aria-valuenow', '50');
-  await divider.focus(); await page.keyboard.press('ArrowRight'); await expect(divider).toHaveAttribute('aria-valuenow', '55');
+  await expect(page.locator('.tiptap')).toBeFocused();
+  await divider.focus(); await expect(divider).toBeFocused(); await page.keyboard.press('ArrowRight'); await expect(divider).toHaveAttribute('aria-valuenow', '55');
   const select = page.getByLabel('分栏比例');
   const preset = await select.locator('option').last().getAttribute('value'); await select.selectOption(preset!);
   await page.getByRole('button', { name: '取消分栏' }).click();
@@ -69,4 +72,19 @@ test('desktop columns appear side by side and reflect selected ratios', async ({
   await page.getByLabel('分栏比例').selectOption('33:67');
   const narrow = (await left.boundingBox())!; const wide = (await right.boundingBox())!;
   expect(wide.width).toBeGreaterThan(narrow.width * 1.8);
+});
+
+test('replacing an image preserves presentation and caption and is one undo step', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/rich-media.html');
+  const figure = page.locator('figure[data-blockid="image-fixture"]');
+  await figure.locator('summary').click();
+  await page.getByRole('button', { name: '50%', exact: true }).click();
+  await page.getByLabel('图片对齐', { exact: true }).selectOption('center');
+  const before = await page.getByLabel('文档数据').textContent();
+  await page.getByLabel('替换图片文件').setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: Buffer.from('fixture bytes') });
+  await expect(figure).toHaveAttribute('data-asset-id', '00000000-0000-4000-8000-000000000002');
+  const after = JSON.parse((await page.getByLabel('文档数据').textContent())!);
+  expect(after.content[0].attrs).toMatchObject({ blockId: 'image-fixture', alt: '示例图片', widthPercent: 50, alignment: 'center', filename: 'replacement.png' });
+  await page.getByRole('button', { name: '撤销测试操作' }).click();
+  await expect(page.getByLabel('文档数据')).toHaveText(before!);
 });

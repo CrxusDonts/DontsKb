@@ -74,3 +74,6 @@ export {
 } from './content-operations';
 
 export { validateContentAttributes, validateContentNode, validateDocumentContent, getContentCapabilities, ContentValidationError, type ContentValidationIssue, type ContentValidationCode } from './content-validation';
+
+export { buildImageReplacement, buildDiagramReplacement } from './media-operations';
+export { summarizeContentChanges, type ContentChangeSummary, type ContentChangeKind } from './content-change-summary';

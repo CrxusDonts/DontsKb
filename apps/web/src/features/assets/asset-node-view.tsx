@@ -1,5 +1,6 @@
 import {
   AssetImage,
+  buildImageReplacement,
   Attachment,
   parseAssetBlockAttributes,
 } from '@dontskb/editor';
@@ -8,8 +9,9 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { closeHistory } from '@tiptap/pm/history';
+import type { AssetApi } from './asset-api';
 import { ImagePresentationFrame } from './image-controls';
 import { ZoomableImage } from '../media/image-viewer';
 import { useAssetContent, useProtectedImage } from './asset-content';
@@ -20,8 +22,42 @@ export function formatAssetSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 
-export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewProps) {
+export const ImageReplacementServicesContext = createContext<{ assetApi: AssetApi; onPending: (blockId: string, pending: boolean) => void } | null>(null);
+export const ImageReplacementServicesProvider = ImageReplacementServicesContext.Provider;
+
+export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const asset = parseAssetBlockAttributes(node.attrs);
+  const services = useContext(ImageReplacementServicesContext);
+  const assets = useAssetContent();
+  const active = useRef<AbortController | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (active.current?.signal.aborted) { active.current = null; setBusy(false); }
+    const cancel = () => { active.current?.abort(); services?.onPending(asset.blockId, false); };
+    const unsubscribe = assets.subscribe(event => { if (event === 'signed-out') { cancel(); setBusy(false); } });
+    return () => { cancel(); unsubscribe(); };
+  }, [assets, services, asset.blockId]);
+  const replace = async (file: File) => {
+    if (!services || active.current && !active.current.signal.aborted) return;
+    const controller = new AbortController(); active.current = controller;
+    setBusy(true); setError(''); services.onPending(asset.blockId, true);
+    try {
+      const metadata = await services.assetApi.upload(file, controller.signal);
+      controller.signal.throwIfAborted();
+      if (editor.isDestroyed || !editor.isEditable) return;
+      const position = getPos();
+      if (typeof position !== 'number') return;
+      const current = editor.state.doc.nodeAt(position);
+      if (!current || current.type.name !== 'assetImage' || current.attrs.blockId !== asset.blockId) return;
+      const operation = buildImageReplacement(current.toJSON(), metadata);
+      if (operation.type !== 'updateBlockAttributes') return;
+      editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position, undefined, { ...current.attrs, ...operation.attributes }));
+      editor.view.dispatch(closeHistory(editor.state.tr));
+    } catch { if (!controller.signal.aborted) setError('图片替换失败，原图保持不变。请重试。'); }
+    finally { if (!controller.signal.aborted) { active.current = null; setBusy(false); services.onPending(asset.blockId, false); } }
+  };
   const alt = asset.alt ?? '';
   const image = useProtectedImage(asset.assetId);
   return (
@@ -50,6 +86,11 @@ export function AssetImageNodeView({ node, updateAttributes, editor }: NodeViewP
         alt={alt.length > 0 ? alt : asset.filename}
       />}
       </ImagePresentationFrame>
+      {editor.isEditable && services && <div className="asset-image-actions">
+        <input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="替换图片文件" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void replace(file); }} />
+        <button type="button" disabled={busy} onClick={() => picker.current?.click()}>{busy ? '正在替换…' : '替换图片'}</button>
+        {error && <p role="alert">{error}</p>}
+      </div>}
       {editor.isEditable ? (
         <label className="asset-image-caption">
           <span className="sr-only">图片说明</span>

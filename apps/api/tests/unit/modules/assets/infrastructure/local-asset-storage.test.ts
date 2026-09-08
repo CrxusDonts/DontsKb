@@ -26,6 +26,10 @@ describe('LocalAssetStorage', () => {
     await expect(storage.put(key, Uint8Array.of(9))).rejects.toThrow();
     await expect(storage.read(key)).resolves.toEqual(bytes);
     await expect(readFile(join(directory, key))).resolves.toEqual(Buffer.from(bytes));
+    await storage.remove(key);
+    await expect(storage.read(key)).rejects.toThrow();
+    await expect(storage.remove(key)).resolves.toBeUndefined();
+    await expect(storage.remove('../outside')).rejects.toThrow(/storage key/i);
   });
 
   it('rejects keys that could escape the configured root', async () => {

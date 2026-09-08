@@ -1,4 +1,4 @@
-import type { ContentOperation } from '@dontskb/editor';
+import type { ContentOperation, ContentChangeSummary } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import type { DocumentSnapshot } from '../domain/document';
 
@@ -12,6 +12,7 @@ export type DocumentChangeRequest = {
 export type DocumentChangeResult = {
   document: DocumentSnapshot;
   changedBlockIds: string[];
+  summary?: ContentChangeSummary;
   replayed: boolean;
   preview: boolean;
 };

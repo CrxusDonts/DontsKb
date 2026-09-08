@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { createAssetApi, type AssetApi } from '../assets/asset-api';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
-import { createAssetNodeViewExtensions } from '../assets/asset-node-view';
+import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
 import { revealDetails } from './reveal-details';
 import { FormatToolbar } from './format-toolbar';
 import { BlockControls } from './block-controls';
@@ -343,7 +343,7 @@ export function DocumentEditor({
   const lastNormalizationNotificationRef = useRef<EditorDocument | null>(null);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const attachmentPickerRef = useRef<HTMLInputElement | null>(null);
-  const pendingDiagrams = useRef(new Set<string>());
+  const pendingMedia = useRef(new Set<string>());
   const onPendingUploadsChangeRef = useRef(onPendingUploadsChange);
   onChangeRef.current = onChange;
   onCompositionChangeRef.current = onCompositionChange;
@@ -351,11 +351,11 @@ export function DocumentEditor({
   onBlockTargetMissingRef.current = onBlockTargetMissing;
   onPendingUploadsChangeRef.current = onPendingUploadsChange;
   internalLinkItemsRef.current = internalLinkItems;
-  const onDiagramPending = useCallback((blockId: string, pending: boolean) => {
-    if (pending) pendingDiagrams.current.add(blockId); else pendingDiagrams.current.delete(blockId);
-    onPendingUploadsChangeRef.current?.(pendingDiagrams.current.size > 0 || uploadController.hasUnfinishedUploads());
+  const onMediaPending = useCallback((blockId: string, pending: boolean) => {
+    if (pending) pendingMedia.current.add(blockId); else pendingMedia.current.delete(blockId);
+    onPendingUploadsChangeRef.current?.(pendingMedia.current.size > 0 || uploadController.hasUnfinishedUploads());
   }, [uploadController]);
-  const diagramServices = useMemo(() => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onDiagramPending }), [assetApi, defaultAssetApi, onDiagramPending]);
+  const diagramServices = useMemo(() => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onMediaPending }), [assetApi, defaultAssetApi, onMediaPending]);
 
   const requestAsset = (kind: AssetUploadKind) => {
     (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
@@ -689,12 +689,12 @@ export function DocumentEditor({
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!uploadController.hasUnfinishedUploads() && pendingDiagrams.current.size === 0) return;
+      if (!uploadController.hasUnfinishedUploads() && pendingMedia.current.size === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
     const syncPendingState = () => {
-      onPendingUploadsChangeRef.current?.(uploadController.hasUnfinishedUploads() || pendingDiagrams.current.size > 0);
+      onPendingUploadsChangeRef.current?.(uploadController.hasUnfinishedUploads() || pendingMedia.current.size > 0);
     };
     const unsubscribe = uploadController.subscribe(syncPendingState);
     window.addEventListener('beforeunload', warnBeforeUnload);
@@ -908,7 +908,7 @@ export function DocumentEditor({
         </>
       ) : null}
       {editable ? <FormatToolbar editor={editor} isComposing={() => composingRef.current} requestAsset={requestAsset} /> : null}
-      <DiagramServicesProvider value={diagramServices}><EditorContent editor={editor} /></DiagramServicesProvider>
+      <DiagramServicesProvider value={diagramServices}><ImageReplacementServicesProvider value={diagramServices}><EditorContent editor={editor} /></ImageReplacementServicesProvider></DiagramServicesProvider>
       <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
       {editable ? <TableToolbar editor={editor} isComposing={() => composingRef.current} /> : null}
       {editable ? (

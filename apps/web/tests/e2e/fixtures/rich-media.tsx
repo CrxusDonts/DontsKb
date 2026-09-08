@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { createEditorExtensions, parseEditorDocument, type EditorDocument } from '@dontskb/editor';
 import { createColumnsNodeViewExtension } from '../../../src/features/editor/columns-node-view';
-import { createAssetNodeViewExtensions } from '../../../src/features/assets/asset-node-view';
+import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../../../src/features/assets/asset-node-view';
 import { createAssetContent, AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { PagePreview } from '../../../src/features/editor/page-preview';
 import '../../../src/styles/tokens.css';
@@ -21,6 +21,7 @@ const content: EditorDocument = { type: 'doc', content: [
   { type: 'paragraph', attrs: { blockId: 'link-paragraph' }, content: [{ type: 'internalLink', attrs: { targetDocumentId: id, targetBlockId: null, label: '预览目标页' } }] },
 ] };
 const assets = createAssetContent({ fetch: async () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="120"><rect width="600" height="120" fill="#8daaa0"/></svg>', { headers: { 'content-type': 'image/svg+xml' } }), createObjectURL: blob => URL.createObjectURL(blob), revokeObjectURL: url => URL.revokeObjectURL(url), subscribe: () => () => {} });
+const replacementServices = { assetApi: { upload: async (file: File) => ({ id: '00000000-0000-4000-8000-000000000002', filename: file.name, mimeType: file.type, size: file.size, sha256: 'fixture', createdAt: new Date().toISOString() }) }, onPending: () => {} };
 const loadDocument = async () => ({ title: '目标页面标题', content: { type: 'doc', content: [paragraph('summary', '这是安全的纯文本摘要。')] } });
 function Fixture() {
   const [snapshot, setSnapshot] = useState(content); const [opened, setOpened] = useState('');
@@ -31,7 +32,7 @@ function Fixture() {
   return <main style={{ maxWidth: 800, margin: '16px auto', padding: 16 }}>
     <button onClick={() => editor?.chain().focus().undo().run()}>撤销测试操作</button>
     <output aria-label="打开记录">{opened}</output>
-    <AssetContentProvider value={assets}><div className="document-editor"><EditorContent editor={editor} /></div>{editor && <PagePreview editor={editor} loadDocument={loadDocument} onOpenDocument={setOpened} />}</AssetContentProvider>
+    <AssetContentProvider value={assets}><div className="document-editor"><ImageReplacementServicesProvider value={replacementServices}><EditorContent editor={editor} /></ImageReplacementServicesProvider></div>{editor && <PagePreview editor={editor} loadDocument={loadDocument} onOpenDocument={setOpened} />}</AssetContentProvider>
     <output aria-label="文档数据" style={{ display: 'none' }}>{JSON.stringify(snapshot)}</output>
   </main>;
 }

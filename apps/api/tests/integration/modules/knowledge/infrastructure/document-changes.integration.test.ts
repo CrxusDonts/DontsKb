@@ -134,3 +134,26 @@ describe('atomic document changes', () => {
     expect((await current(input.documentId)).revision).toBe(1);
   });
 });
+
+
+it('previews and commits semantic media replacement with authoritative metadata and net summary', async () => {
+  const input = await fixture();
+  const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  for (const [i, id] of ids.entries()) await client.db.insert(assets).values({ id, workspaceId: input.workspaceId, uploadedBy: input.actorId, filename: `asset-${i}.png`, mimeType: i === 2 ? 'text/plain' : 'image/png', size: 10 + i, sha256: 'test', storageKey: `test/${id}`, createdAt: input.now });
+  const image = { type: 'assetImage', attrs: { blockId: 'image', assetId: ids[0], filename: 'original.png', mimeType: 'image/png', size: 1, widthPercent: 40, alignment: 'right', alt: '保留说明' } };
+  const diagram = { type: 'diagram', attrs: { blockId: 'diagram', title: '架构', sourceAssetId: null, previewAssetId: null } };
+  await writer.change({ ...input, request: { ...input.request, operations: [{ type: 'insertBlocks', parentBlockId: null, beforeBlockId: null, blocks: [image, diagram] }] } });
+  const replacement = { ...input, request: { baseRevision: 2, idempotencyKey: randomUUID(), operations: [
+    { type: 'replaceImage' as const, blockId: 'image', assetId: ids[1]! },
+    { type: 'replaceDiagram' as const, blockId: 'diagram', sourceAssetId: ids[2]!, previewAssetId: ids[3]! },
+  ] } };
+  const preview = await writer.change({ ...replacement, preview: true });
+  expect((await current(input.documentId)).revision).toBe(2);
+  const committed = await writer.change(replacement);
+  expect(committed.summary).toEqual(preview.summary);
+  expect(committed.summary).toEqual({ titleChanged: false, blocks: [{ blockId: 'image', changes: ['resources'] }, { blockId: 'diagram', changes: ['resources'] }] });
+  expect(committed.document.content.content?.[1]?.attrs).toMatchObject({ assetId: ids[1], filename: 'asset-1.png', size: 11, widthPercent: 40, alignment: 'right', alt: '保留说明' });
+  expect((await writer.change(replacement)).summary).toEqual(committed.summary);
+  await expect(writer.change({ ...replacement, request: { ...replacement.request, baseRevision: 3, idempotencyKey: randomUUID(), operations: [{ type: 'replaceImage', blockId: 'image', assetId: ids[2]! }] } })).rejects.toThrow();
+  expect((await current(input.documentId)).revision).toBe(3);
+});

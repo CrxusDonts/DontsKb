@@ -19,3 +19,11 @@
 .image-presentation-controls :is(button, summary) { cursor: pointer; }
 .image-presentation-controls button[aria-pressed="true"] { background: var(--surface-selected); }
 .image-presentation-controls :is(button, input, select, summary):focus-visible, .image-resize-handle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.asset-image-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 6px; font-size: 12px; }
+.asset-image-actions button { min-block-size: var(--block-control-height); padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--surface-raised); color: var(--text-primary); font: inherit; cursor: pointer; }
+.asset-image-actions button:hover:enabled { background: var(--surface-hover); }
+.asset-image-actions button:disabled { opacity: .6; cursor: wait; }
+.asset-image-actions button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.asset-image-actions [role="alert"] { margin: 0; color: var(--status-danger); }
+@media (pointer: coarse) { .asset-image-actions button { min-block-size: 44px; } }

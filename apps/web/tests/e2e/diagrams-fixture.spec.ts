@@ -11,8 +11,8 @@ test('real iframe protocol keeps failed uploads atomic, retries, cancels and reo
   await expect(page.getByLabel('保存引用')).toHaveText('null');
   await page.getByRole('button', { name: '重试', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByLabel('上传次数')).toHaveText('4');
-  await expect(page.getByLabel('保存引用')).toContainText('000000000004');
+  await expect(page.getByLabel('上传次数')).toHaveText('3');
+  await expect(page.getByLabel('保存引用')).toContainText('000000000003');
   await expect(page.getByLabel('待保存')).toHaveText('false');
   await page.getByRole('button', { name: '打开图表' }).click();
   await expect(frame.locator('#loaded')).toContainText('mxGraphModel');
@@ -24,5 +24,5 @@ test('real iframe protocol keeps failed uploads atomic, retries, cancels and reo
   await frame.getByRole('button', { name: '退出修改' }).click();
   await accepted;
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByLabel('上传次数')).toHaveText('4');
+  await expect(page.getByLabel('上传次数')).toHaveText('3');
 });

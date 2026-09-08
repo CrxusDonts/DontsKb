@@ -1,11 +1,11 @@
 import { PencilSimple, Graph } from '@phosphor-icons/react';
-import { Diagram } from '@dontskb/editor';
+import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApiClient } from '../../app/providers';
-import { createAssetApi, type AssetApi } from '../assets/asset-api';
+import { createAssetApi, type AssetApi, type AssetMetadata } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
 import { ZoomableImage } from '../media/image-viewer';
 import { DIAGRAM_EMBED_URL, diagramMessage, diagramPng, validateDiagramXml } from './diagram-protocol';
@@ -18,7 +18,7 @@ function Preview({ assetId, title }: { assetId: string; title: string }) {
   const image = useProtectedImage(assetId);
   return image.url ? <ZoomableImage key={image.version} src={image.url} alt={title} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={() => image.onError(image.version)} /> : <p className={`block-feedback${image.error ? ' block-feedback-error' : ''}`} role={image.error ? 'alert' : 'status'}>{image.error ?? '正在加载图表…'}{image.error && <button type="button" onClick={image.retry}>重试</button>}</p>;
 }
-function DiagramNodeView({ node, editor, updateAttributes }: NodeViewProps) {
+function DiagramNodeView({ node, editor, getPos }: NodeViewProps) {
   const [open, setOpen] = useState(false);
   const attrs = node.attrs as { blockId: string; title: string; sourceAssetId: string | null; previewAssetId: string | null };
   return <NodeViewWrapper className="diagram-block" data-blockid={attrs.blockId} contentEditable={false}>
@@ -27,15 +27,23 @@ function DiagramNodeView({ node, editor, updateAttributes }: NodeViewProps) {
       {editor.isEditable && <button type="button" onClick={() => setOpen(true)}><PencilSimple size={16} aria-hidden="true" />{attrs.sourceAssetId ? '编辑图表' : '创建图表'}</button>}
     </div>
     {attrs.previewAssetId ? <Preview assetId={attrs.previewAssetId} title={attrs.title} /> : <p className="block-feedback">{editor.isEditable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>}
-    {open && <DiagramDialog blockId={attrs.blockId} sourceAssetId={attrs.sourceAssetId} onClose={() => setOpen(false)} onSave={values => {
-      editor.view.dispatch(closeHistory(editor.state.tr)); updateAttributes(values); editor.view.dispatch(closeHistory(editor.state.tr)); setOpen(false);
+    {open && <DiagramDialog blockId={attrs.blockId} sourceAssetId={attrs.sourceAssetId} onClose={() => setOpen(false)} onSave={(_values, prepared) => {
+      if (editor.isDestroyed || !editor.isEditable) return;
+      const position = getPos();
+      if (typeof position !== 'number') return;
+      const current = editor.state.doc.nodeAt(position);
+      if (!current || current.type.name !== 'diagram' || current.attrs.blockId !== attrs.blockId) return;
+      const operation = buildDiagramReplacement(current.toJSON(), prepared.source, prepared.preview);
+      if (operation.type !== 'updateBlockAttributes') return;
+      editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position, undefined, { ...current.attrs, ...operation.attributes }));
+      editor.view.dispatch(closeHistory(editor.state.tr)); setOpen(false);
     }} />}
   </NodeViewWrapper>;
 }
 export function createDiagramNodeViewExtension() {
   return Diagram.extend({ addNodeView() { return ReactNodeViewRenderer(DiagramNodeView); } });
 }
-export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blockId: string; sourceAssetId: string | null; onClose: () => void; onSave: (attrs: { sourceAssetId: string; previewAssetId: string }) => void }) {
+export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blockId: string; sourceAssetId: string | null; onClose: () => void; onSave: (attrs: { sourceAssetId: string; previewAssetId: string }, prepared: { source: AssetMetadata; preview: AssetMetadata }) => void }) {
   const services = useContext(DiagramServicesContext);
   const apiClient = useApiClient();
   const api = useMemo(() => services.assetApi ?? createAssetApi(apiClient), [services.assetApi, apiClient]);
@@ -45,6 +53,7 @@ export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blo
   const phase = useRef('loading');
   const xml = useRef(EMPTY);
   const payload = useRef<{ xml: string; png: File } | null>(null);
+  const preparedSource = useRef<{ xml: string; asset: Awaited<ReturnType<AssetApi['upload']>> } | null>(null);
   const active = useRef<AbortController | null>(null);
   const dirty = useRef(false);
   const [error, setError] = useState('');
@@ -61,7 +70,7 @@ export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blo
     callbacks.current.onPending(blockId, true);
     return () => { active.current?.abort(); callbacks.current.onPending(blockId, false); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, [blockId]);
-  useEffect(() => assets.subscribe(event => { if (event === 'signed-out') { active.current?.abort(); payload.current = null; xml.current = EMPTY; dirty.current = false; callbacks.current.onClose(); } }), [assets]);
+  useEffect(() => assets.subscribe(event => { if (event === 'signed-out') { active.current?.abort(); payload.current = null; preparedSource.current = null; xml.current = EMPTY; dirty.current = false; callbacks.current.onClose(); } }), [assets]);
   useEffect(() => {
     const controller = new AbortController(); active.current = controller;
     let timer: ReturnType<typeof setTimeout>;
@@ -71,11 +80,20 @@ export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blo
       if (!payload.current) return;
       phase.current = 'uploading'; setBusy(true); setError(''); clearTimeout(timer);
       try {
-        const source = await api.upload(new File([payload.current.xml], 'diagram.drawio', { type: 'text/plain' }), controller.signal);
-        const preview = await api.upload(payload.current.png, controller.signal);
+        const snapshot = payload.current;
+        const source = preparedSource.current?.xml === snapshot.xml ? preparedSource.current.asset : await api.upload(new File([snapshot.xml], 'diagram.drawio', { type: 'text/plain' }), controller.signal);
         controller.signal.throwIfAborted();
-        dirty.current = false; callbacks.current.onPending(blockId, false); callbacks.current.onSave({ sourceAssetId: source.id, previewAssetId: preview.id });
+        preparedSource.current = { xml: snapshot.xml, asset: source };
+        const preview = await api.upload(snapshot.png, controller.signal);
+        controller.signal.throwIfAborted();
+        callbacks.current.onSave({ sourceAssetId: source.id, previewAssetId: preview.id }, { source, preview });
+        dirty.current = false; callbacks.current.onPending(blockId, false);
       } catch { if (!controller.signal.aborted) { phase.current = 'error'; setBusy(false); setError('图表保存失败，原图保持不变。可重试保存。'); } }
+    };
+    const updateXml = (value: unknown) => {
+      const next = validateDiagramXml(value);
+      if (next !== xml.current) { payload.current = null; preparedSource.current = null; }
+      xml.current = next;
     };
     const listener = (event: MessageEvent) => {
       const message = diagramMessage(event, frame.current?.contentWindow, origin);
@@ -83,8 +101,8 @@ export function DiagramDialog({ blockId, sourceAssetId, onClose, onSave }: { blo
       try {
         if (message.event === 'exit' && phase.current === 'ready') { if (!(dirty.current || message.modified === true) || window.confirm('图表有未保存的修改，确定放弃吗？')) callbacks.current.onClose(); }
         else if (message.event === 'init' && phase.current === 'waiting') { phase.current = 'ready'; clearTimeout(timer); send({ action: 'load', xml: xml.current, autosave: 1 }); }
-        else if (message.event === 'autosave' && phase.current === 'ready') { xml.current = validateDiagramXml(message.xml); dirty.current = true; callbacks.current.onPending(blockId, true); }
-        else if (message.event === 'save' && phase.current === 'ready') { xml.current = validateDiagramXml(message.xml); dirty.current = true; callbacks.current.onPending(blockId, true); phase.current = 'exporting'; setBusy(true); send({ action: 'export', format: 'png', xml: xml.current }); timeout(); }
+        else if (message.event === 'autosave' && ['ready', 'error'].includes(phase.current)) { updateXml(message.xml); phase.current = 'ready'; setError(''); dirty.current = true; callbacks.current.onPending(blockId, true); }
+        else if (message.event === 'save' && ['ready', 'error'].includes(phase.current)) { updateXml(message.xml); phase.current = 'ready'; setError(''); dirty.current = true; callbacks.current.onPending(blockId, true); phase.current = 'exporting'; setBusy(true); send({ action: 'export', format: 'png', xml: xml.current }); timeout(); }
         else if (message.event === 'export' && phase.current === 'exporting') { payload.current = { xml: xml.current, png: diagramPng(message.data) }; void upload(); }
       } catch (problem) { phase.current = 'error'; clearTimeout(timer); setBusy(false); setError(problem instanceof Error ? problem.message : '图表数据无效。'); }
     };

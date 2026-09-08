@@ -150,3 +150,13 @@ describe('content operation validation diagnostics', () => {
     }));
   });
 });
+
+it('resolves semantic image replacement at its sequential position while preserving presentation', () => {
+  const assetId = '22222222-2222-4222-8222-222222222222';
+  const content = { type: 'doc' as const, content: [{ type: 'assetImage', attrs: { blockId: 'image', assetId: '11111111-1111-4111-8111-111111111111', filename: 'old.png', mimeType: 'image/png', size: 1, alt: 'keep', widthPercent: 40 } }] };
+  const result = editor.applyContentOperations(content, [{ type: 'replaceImage', blockId: 'image', assetId }], {
+    assets: new Map([[assetId, { id: assetId, filename: 'new.png', mimeType: 'image/png', size: 2 }]]),
+  });
+  expect(result.content.content?.[0]?.attrs).toMatchObject({ blockId: 'image', assetId, filename: 'new.png', alt: 'keep', widthPercent: 40 });
+  expect(content.content[0]?.attrs.filename).toBe('old.png');
+});

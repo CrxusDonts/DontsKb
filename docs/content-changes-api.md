@@ -38,7 +38,7 @@
 
 可同时提供 `title`；标题使用统一领域归一化规则。`operations` 最多 100 项；只有修改标题时才可以为空。成功响应包含 `document`、`changedBlockIds`、`preview`、`replayed`。预览中的 revision 是候选修订，并不代表已经提交。
 
-## 五类操作
+## 基础操作
 
 | type | 字段与语义 |
 | --- | --- |
@@ -87,3 +87,5 @@
 接入 CLI/Agent 时复用生成的 OpenAPI 客户端和上述接口。范围受限凭据、批量跨文档任务、细粒度并发合并和图内部编辑属于后续能力，不在本轮基础改造中。
 
 内部内容类型与可组合校验边界见[内容契约](content-contracts.md)。
+
+语义化 `replaceImage` / `replaceDiagram`、结果 `summary` 与孤立资源保留规则见[媒体操作与生命周期](media-operations.md)。

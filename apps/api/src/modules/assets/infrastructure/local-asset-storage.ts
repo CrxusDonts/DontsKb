@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 import type { AssetStorage } from '../domain/asset-storage';
@@ -20,6 +20,10 @@ export class LocalAssetStorage implements AssetStorage {
 
   async read(key: string): Promise<Uint8Array> {
     return Uint8Array.from(await readFile(this.pathFor(key)));
+  }
+
+  async remove(key: string): Promise<void> {
+    await rm(this.pathFor(key), { force: true });
   }
 
   private pathFor(key: string): string {

@@ -395,3 +395,22 @@ For an operations-image run, mount this test file read-only under `/app/tests/op
 ## Real R2 acceptance still required
 
 Local MinIO/PostgreSQL and browser evidence does not establish R2 deployment acceptance. Before deployment, verify with a private R2 bucket: exact-origin CORS preflight; real signed raw PUT/GET; signed Content-Type and If-None-Match with altered/missing header rejection; second PUT refusal and original byte preservation; expired grants; completion byte/hash/content validation; no application credentials in object requests; historical download/restore; cleanup grace and locks; and a complete backup into an independently empty recovery prefix/database. Keep diagnostic artifacts signature-safe. Real R2 credentials have not yet been supplied for this implementation.
+
+### 已激活孤立附件清理
+
+`cleanup-uploads` 仍负责过期 pending 上传。已激活附件使用独立命令，默认只预览：
+
+```bash
+corepack pnpm --filter @dontskb/api assets:cleanup:orphans --dry-run
+corepack pnpm --filter @dontskb/api assets:cleanup:orphans --execute
+# 生产构建内的独立入口（需加载对应环境配置）
+node dist/cleanup-assets.mjs --dry-run
+# backup 工具镜像内
+node scripts/cleanup-assets.mjs --dry-run
+```
+
+运行前显式提供目标 `DATABASE_URL` 与附件存储配置；local 路径相对命令工作目录，必须与 API 实际目录一致。命令不会自动加载根 `.env`。仅清理创建超过 24 小时的 active 孤立附件，每次最多处理 100 个；deleting 失败记录会重试。当前正文（包含回收站）、所有历史快照与成功变更回执中的正文引用均受保护；未知格式版本或损坏内容阻止对应工作区的新删除。
+
+执行时在文档写入使用的工作区锁内重新检查引用，并提交 deleting 标记后才删除存储字节；删除成功才清理数据库资源及对应 completed 上传记录。存储失败保留 deleting 状态，重试安全。命令只输出计数，不输出对象 key、签名或凭据；出现失败或阻止时退出码为 1。它不清理历史版本，也不自动定时执行。首次运行先检查 dry-run，本文档不代表生产执行授权。
+
+备份期间除暂停 API 写入外，也必须暂停 pending 与孤立资源清理命令，等待已启动的清理结束后再联合备份数据库和附件；字节删除发生在数据库事务之外。

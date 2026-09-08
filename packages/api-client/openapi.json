@@ -2946,6 +2946,61 @@
                       }
                     }
                   }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "assetId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replaceImage"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "assetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "sourceAssetId",
+                    "previewAssetId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replaceDiagram"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sourceAssetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "previewAssetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
                 }
               ]
             }
@@ -2958,6 +3013,50 @@
           "baseRevision",
           "idempotencyKey",
           "operations"
+        ]
+      },
+      "ContentBlockChangeDto": {
+        "type": "object",
+        "properties": {
+          "blockId": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "inserted",
+                "deleted",
+                "moved",
+                "text",
+                "attributes",
+                "resources"
+              ]
+            }
+          }
+        },
+        "required": [
+          "blockId",
+          "changes"
+        ]
+      },
+      "ContentChangeSummaryDto": {
+        "type": "object",
+        "properties": {
+          "titleChanged": {
+            "type": "boolean"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentBlockChangeDto"
+            }
+          }
+        },
+        "required": [
+          "titleChanged",
+          "blocks"
         ]
       },
       "DocumentResponseDto": {
@@ -3035,6 +3134,14 @@
       "DocumentChangeResponseDto": {
         "type": "object",
         "properties": {
+          "summary": {
+            "description": "Net snapshot changes. Legacy idempotent receipts may omit this field.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContentChangeSummaryDto"
+              }
+            ]
+          },
           "document": {
             "$ref": "#/components/schemas/DocumentResponseDto"
           },

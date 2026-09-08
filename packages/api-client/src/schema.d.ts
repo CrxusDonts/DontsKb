@@ -807,8 +807,30 @@ export interface components {
                 /** @enum {string} */
                 type: "deleteBlocks";
                 blockIds: string[];
+            } | {
+                /** @enum {string} */
+                type: "replaceImage";
+                blockId: string;
+                /** Format: uuid */
+                assetId: string;
+            } | {
+                /** @enum {string} */
+                type: "replaceDiagram";
+                blockId: string;
+                /** Format: uuid */
+                sourceAssetId: string;
+                /** Format: uuid */
+                previewAssetId: string;
             })[];
             title?: string;
+        };
+        ContentBlockChangeDto: {
+            blockId: string;
+            changes: ("inserted" | "deleted" | "moved" | "text" | "attributes" | "resources")[];
+        };
+        ContentChangeSummaryDto: {
+            titleChanged: boolean;
+            blocks: components["schemas"]["ContentBlockChangeDto"][];
         };
         DocumentResponseDto: {
             /** Format: uuid */
@@ -837,6 +859,8 @@ export interface components {
             updatedAt: string;
         };
         DocumentChangeResponseDto: {
+            /** @description Net snapshot changes. Legacy idempotent receipts may omit this field. */
+            summary?: components["schemas"]["ContentChangeSummaryDto"];
             document: components["schemas"]["DocumentResponseDto"];
             changedBlockIds: string[];
             replayed: boolean;

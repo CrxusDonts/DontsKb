@@ -1,3 +1,4 @@
+import { buildImageReplacement, buildDiagramReplacement } from './media-operations';
 import { ContentValidationError, type ContentValidationIssue } from './content-validation';
 import { contentNodeShapeSchema } from './content-shape';
 import { z } from 'zod';
@@ -15,6 +16,8 @@ export const contentOperationSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('updateBlockAttributes'), blockId: identifier, attributes }).strict(),
   z.object({ type: z.literal('moveBlocks'), blockIds: z.array(identifier).min(1), ...destination }).strict(),
   z.object({ type: z.literal('deleteBlocks'), blockIds: z.array(identifier).min(1) }).strict(),
+  z.object({ type: z.literal('replaceImage'), blockId: identifier, assetId: z.uuid() }).strict(),
+  z.object({ type: z.literal('replaceDiagram'), blockId: identifier, sourceAssetId: z.uuid(), previewAssetId: z.uuid() }).strict(),
 ]);
 export const contentOperationsSchema = z.array(contentOperationSchema).max(100);
 export type ContentOperation = z.infer<typeof contentOperationSchema>;
@@ -54,7 +57,7 @@ function indexBlocks(document: EditorDocument, operationIndex: number): Map<stri
 }
 
 /** Apply a sequential batch on a copy; only the final tree must match the content schema. */
-export function applyContentOperations(content: EditorDocument, operations: readonly ContentOperation[]): {
+export function applyContentOperations(content: EditorDocument, operations: readonly ContentOperation[], context: { assets?: ReadonlyMap<string, { id: string; filename: string; mimeType: string; size: number }> } = {}): {
   content: EditorDocument;
   changedBlockIds: string[];
 } {
@@ -136,6 +139,27 @@ export function applyContentOperations(content: EditorDocument, operations: read
         const { node } = find(operation.blockId);
         if (Object.hasOwn(operation.attributes, 'blockId')) throw new ContentOperationError('block_id_immutable', operationIndex, operation.blockId);
         node.attrs = { ...node.attrs, ...clone(operation.attributes) };
+        mark(node);
+        break;
+      }
+      case 'replaceImage':
+      case 'replaceDiagram': {
+        const { node } = find(operation.blockId);
+        const asset = (id: string) => {
+          const resolved = context.assets?.get(id);
+          if (!resolved) throw new ContentOperationError('invalid_content', operationIndex, operation.blockId);
+          return resolved;
+        };
+        try {
+          const patch = operation.type === 'replaceImage'
+            ? buildImageReplacement(node, asset(operation.assetId))
+            : buildDiagramReplacement(node, asset(operation.sourceAssetId), asset(operation.previewAssetId));
+          if (patch.type !== 'updateBlockAttributes') throw new Error('Invalid media operation.');
+          node.attrs = { ...node.attrs, ...patch.attributes };
+        } catch (error) {
+          if (error instanceof ContentOperationError) throw error;
+          throw new ContentOperationError('invalid_content', operationIndex, operation.blockId);
+        }
         mark(node);
         break;
       }

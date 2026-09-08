@@ -28,6 +28,8 @@ export const operationSchemas = [
   operation('updateBlockAttributes', { blockId: id, attributes: { type: 'object', additionalProperties: true } }),
   operation('moveBlocks', { blockIds: { type: 'array', minItems: 1, items: id }, parentBlockId: nullableId, beforeBlockId: nullableId }),
   operation('deleteBlocks', { blockIds: { type: 'array', minItems: 1, items: id } }),
+  operation('replaceImage', { blockId: id, assetId: { type: 'string', format: 'uuid' } }),
+  operation('replaceDiagram', { blockId: id, sourceAssetId: { type: 'string', format: 'uuid' }, previewAssetId: { type: 'string', format: 'uuid' } }),
 ];
 
 export class DocumentChangeDto {
@@ -36,7 +38,16 @@ export class DocumentChangeDto {
   @ApiProperty({ type: 'array', minItems: 0, maxItems: 100, description: 'Up to 100 operations; an empty array requires title.', items: { oneOf: operationSchemas } }) operations!: ContentOperation[];
   @ApiPropertyOptional({ type: String }) title?: string;
 }
+export class ContentBlockChangeDto {
+  @ApiProperty({ type: String }) blockId!: string;
+  @ApiProperty({ type: 'array', items: { type: 'string', enum: ['inserted', 'deleted', 'moved', 'text', 'attributes', 'resources'] } }) changes!: ('inserted' | 'deleted' | 'moved' | 'text' | 'attributes' | 'resources')[];
+}
+export class ContentChangeSummaryDto {
+  @ApiProperty({ type: Boolean }) titleChanged!: boolean;
+  @ApiProperty({ type: [ContentBlockChangeDto] }) blocks!: ContentBlockChangeDto[];
+}
 export class DocumentChangeResponseDto {
+  @ApiPropertyOptional({ type: ContentChangeSummaryDto, description: 'Net snapshot changes. Legacy idempotent receipts may omit this field.' }) summary?: ContentChangeSummaryDto;
   @ApiProperty({ type: DocumentResponseDto }) document!: DocumentResponseDto;
   @ApiProperty({ type: [String] }) changedBlockIds!: string[];
   @ApiProperty({ type: Boolean }) replayed!: boolean;

@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('document changes generated contract', () => {
-  it('publishes five typed operations and preview/read result boundaries', () => {
+  it('publishes seven typed operations and preview/read result boundaries', () => {
     const api = JSON.parse(readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'));
     const operations = api.components.schemas.DocumentChangeDto.properties.operations;
     expect(operations).toMatchObject({ type: 'array', minItems: 0, maxItems: 100 });
     expect(operations.items.oneOf.map((item: { properties: { type: { enum: string[] } } }) => item.properties.type.enum[0])).toEqual([
-      'insertBlocks', 'replaceBlockContent', 'updateBlockAttributes', 'moveBlocks', 'deleteBlocks',
+      'insertBlocks', 'replaceBlockContent', 'updateBlockAttributes', 'moveBlocks', 'deleteBlocks', 'replaceImage', 'replaceDiagram',
     ]);
     expect(operations.items.oneOf[0].properties.blocks).toMatchObject({ minItems: 1, items: { $ref: '#/components/schemas/ContentBlockDto' } });
     expect(operations.items.oneOf[1].properties.content.items).toEqual({ $ref: '#/components/schemas/ContentBlockDto' });

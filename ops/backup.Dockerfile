@@ -15,6 +15,7 @@ COPY packages/editor packages/editor
 COPY packages/shared packages/shared
 RUN corepack pnpm --filter @dontskb/api build:types \
   && corepack pnpm --filter @dontskb/api bundle:cleanup \
+  && corepack pnpm --filter @dontskb/api bundle:cleanup-assets \
   && corepack pnpm --filter @dontskb/api deploy --prod --legacy /prod/api
 
 FROM node:22-alpine
@@ -26,6 +27,7 @@ RUN case "$POSTGRES_MAJOR_VERSION" in 16|17) ;; *) echo 'Supported PostgreSQL cl
 WORKDIR /app
 COPY --from=build /prod/api/node_modules node_modules
 COPY --from=build /app/apps/api/dist/cleanup-uploads.mjs scripts/cleanup-uploads.mjs
+COPY --from=build /app/apps/api/dist/cleanup-assets.mjs scripts/cleanup-assets.mjs
 COPY --chown=node:node scripts/backup-format.mjs scripts/backup.mjs scripts/restore.mjs scripts/s3-operations.mjs scripts/asset-storage-key.mjs ./scripts/
 USER node
 CMD ["node", "--version"]
