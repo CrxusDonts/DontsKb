@@ -1,0 +1,128 @@
+# 开发指南
+
+[返回项目首页](../README.md) · [文档导航](README.md)
+
+## 本地开发
+
+### 环境要求
+
+- Node.js **22.22 或更新版本**，以及 Corepack。
+- pnpm 版本由根目录 `package.json` 固定，使用 `corepack pnpm` 执行仓库命令。
+- PostgreSQL **17**，可使用本机安装或 Docker 容器。
+- 使用下方 `dev:infra` 管理 PostgreSQL 和 MinIO 时，需要 Docker 引擎与 Compose。
+
+安装依赖并启动本地基础设施：
+
+```bash
+corepack pnpm install
+if [ ! -e .env ]; then
+  cp .env.example .env
+fi
+# 在 .env 中填写 BETTER_AUTH_SECRET、JWT_SECRET 和独立的 MINIO_ROOT_PASSWORD。
+# S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY 填为相同的 MinIO 用户名 / 密码。
+# 不要提交此文件；POSTGRES_* 必须与 DATABASE_URL 一致。
+chmod 600 .env
+corepack pnpm dev:infra
+```
+
+`dev:infra` 使用独立的 `compose.dev.yaml`，在固定的 `dontskb-dev` 项目中一起启动 PostgreSQL 和 MinIO，等待就绪并幂等初始化私有 Bucket。数据库、对象存储使用各自的持久化卷；Web/API 继续在本机热更新。首次启动后执行一次迁移与所有者初始化，再启动应用：
+
+```bash
+set -a
+source .env
+set +a
+corepack pnpm --filter @dontskb/api db:migrate
+corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
+corepack pnpm dev
+```
+
+打开 <http://localhost:5173>。`dev` 自动读取根目录 `.env`，本机前后端均热更新，开发模板默认通过 S3 协议将附件存入 MinIO；显式选择 `local` 时才使用忽略提交的 `.data/assets`。Vite 将 `/api` 代理到本机 `3000` 端口；`APP_ORIGIN` 必须与浏览器实际访问的源一致。使用本机 PostgreSQL 时，先创建专用空数据库，再将 `.env` 中 `DATABASE_URL` 改为对应连接地址，其余步骤相同。开发环境不需要常驻 migrate/API/Web 容器。
+
+日常在一个终端启动基础设施，再运行前后端热更新：
+
+```bash
+corepack pnpm dev:infra          # PostgreSQL + MinIO + 本地 Bucket 检查
+corepack pnpm dev                # Web + API 热更新
+```
+
+在另一个终端查看或停止基础设施（保留数据卷）：
+
+```bash
+corepack pnpm dev:infra:status
+corepack pnpm dev:infra:stop
+```
+
+`dev:db` 保留为只启动 PostgreSQL 的兼容入口，也使用根 `.env` 和同一个开发项目。`compose.dev.yaml` 是独立的本地基础设施配置，不能再与 `compose.yaml` 合并；完整部署继续使用 `compose.yaml`。
+
+已有开发环境应对照 `.env.example` 补齐 `POSTGRES_*` 和 `MINIO_*`，保留原有密钥与数据。已有 PostgreSQL 卷不会因修改 `POSTGRES_PASSWORD` 而自动修改库内密码，连接配置应匹配现有数据库。即使只运行 `dev:db`，Compose 也会解析整个配置文件，因此仍需填写必填的 MinIO 用户名和密码。
+
+| 本地服务 | 默认地址 | 数据 |
+| --- | --- | --- |
+| PostgreSQL | `127.0.0.1:54329` | `dontskb-dev_postgres-data` 卷 |
+| MinIO S3 API | `http://127.0.0.1:59020` | `dontskb-dev_minio-data` 卷 |
+| MinIO 控制台 | `http://localhost:59021` | 使用根 `.env` 的 `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` 登录 |
+
+MinIO 仅绑定本机地址；镜像通过 digest 固定，用于本机 S3 联调。`MINIO_BUCKET` 默认 `dontskb-local`，允许的浏览器源由 `MINIO_CORS_ALLOW_ORIGIN` 设置（多个源用逗号分隔）。修改端口或 Bucket 时，同步应用的 S3 配置。初始化脚本只检查/创建本机 Bucket，已有对象和访问策略保持不变，不会使用应用的远程 `S3_ENDPOINT`。
+
+开发模板默认选择以下 MinIO S3 配置。启动 MinIO **不会自动切换已有 `.env` 的存储配置或迁移附件**；请核对根 `.env`：
+
+```dotenv
+ASSET_STORAGE_DRIVER=s3
+S3_ENDPOINT=http://127.0.0.1:59020
+S3_REGION=us-east-1
+S3_BUCKET=dontskb-local
+S3_PREFIX=dev
+S3_FORCE_PATH_STYLE=true
+```
+
+再将 `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` 填为本机 MinIO 的用户名/密码后启动或重启 `dev`。这些管理员凭据只用于本机开发，不能用于共享或生产环境；`.env` 中填写实际值，不使用 `${变量}` 占位，因为原生 Node 环境文件不做变量展开。已有数据的切换流程见下方说明和运维手册。MinIO 协议测试通过不等于真实 R2 验收通过。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `DATABASE_URL` | API、迁移和用户初始化使用的 PostgreSQL 连接地址 |
+| `APP_ORIGIN` | 浏览器访问的完整源，包含协议、主机和必要的端口 |
+| `BETTER_AUTH_SECRET` | 所有者初始化和既有密码兼容使用的密钥；部署时与 `JWT_SECRET` 分开配置至少 32 字节的随机值 |
+| `JWT_SECRET` | 访问 JWT 签名密钥，显式配置至少 32 字节，与上项分开 |
+| `ASSET_STORAGE_DRIVER` | `local` 或 `s3`（开发模板默认 MinIO；未配置时 API 回退 local）；S3 配置、CORS、清理及恢复步骤见[运维手册](operations.md#private-s3--r2-storage) |
+| `ASSET_STORAGE_PATH` | 上传文件的持久化目录；模板的 `../../.data/assets` 相对于 `apps/api`，也可指定绝对路径；不是可随意清理的构建缓存 |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` | s3 模式必填的服务地址、区域与私有 Bucket；完整部署的 API 要求 HTTPS，本机 development/test 允许 HTTP 回环地址 |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | s3 模式的服务端凭据，不传给浏览器 |
+| `S3_PREFIX` / `S3_FORCE_PATH_STYLE` | 可选环境前缀与寻址方式；不同环境使用独立前缀，API 未配置 path style 时为 `false`，本机 MinIO 模板为 `true` |
+| `ASSET_UPLOAD_URL_TTL_SECONDS` / `ASSET_READ_URL_TTL_SECONDS` | 上传 / 读取授权有效期，默认 600 秒 / 86400 秒（24 小时）；上传范围 60–3600 秒，读取范围 60–86400 秒 |
+
+选择 S3 时还需在 Bucket 配置与 `APP_ORIGIN` 匹配的 CORS。**切换存储驱动或前缀不会搬迁已有附件**；已有数据应按运维手册备份、恢复到新的空目标并验证后再切换。
+
+用户初始化对相同邮箱和工作区可重复执行，但不会重置已有密码；已初始化后会拒绝设置其他所有者。应用不开放自行注册。
+
+### 环境文件的选择
+
+| 文件 | 用途与读取方式 |
+| --- | --- |
+| `.env.example` → `.env` | 本机开发，默认连接 MinIO；`dev`、`dev:infra` 自动读取根 `.env` |
+| `.env.test.example` → `.env.test` | 隔离的完整 Compose 测试栈，默认 local；通过 `--env-file` 指定 |
+| `.env.production.example` → `.env.production` 或 `.env.prod` | 完整部署配置，模板默认 local；实际文件保持私有，通过 `--env-file` 指定 |
+
+`.env.prod` 是可自选的文件名，`dev` 不会因文件名带 `prod` 自动切换环境。下文统一使用 `.env.production`；实际使用 `.env.prod` 时，将所有 Compose 命令中的 `--env-file .env.production` 替换为 `--env-file .env.prod`，例如只检查配置：
+
+```bash
+docker compose --env-file .env.prod -f compose.yaml config --quiet
+```
+
+此命令仅验证配置解析，不启动服务，也不证明数据库或 S3 可连接。本机迁移和用户初始化命令仍需显式加载所选环境；完整 Compose 的 API 固定运行在 production 模式，连接数据库时应使用容器内可达的地址。
+
+### 数据库与内容升级
+
+数据库迁移位于 `apps/api/src/db/migrations/`，基线 `0000_init.sql` 建立完整表结构、索引、约束、搜索投影及认证会话，并创建 `pg_trgm` 扩展；增量 `0001_asset_uploads.sql` 增加直传申请表，`0002_document_trash.sql` 增加删除时间、删除批次及生命周期约束，并补齐旧回收站记录的元数据。数据库角色需要创建扩展的相应权限。此前未发布的旧迁移链已压成 `0000` 基线，旧链备份不能直接用于新基线；这段历史不构成重建现有数据库的授权。基于当前 `0000` 的数据库正常执行增量升级，重复迁移不会重置业务数据。
+
+数据库结构版本与正文格式版本分别管理。旧版正文和历史快照仍可读取；新建正文、正文写入和历史恢复使用当前格式。仅修改标题或页面位置不会重写正文版本。旧版无版本字段的本地草稿按版本 1 处理；遇到当前客户端无法读取的较新草稿时，会保留原始数据并阻止编辑，避免覆盖。
+
+## 检查与测试
+
+日常按修改范围选择检查；测试入口、专用数据库和浏览器环境见[测试与环境说明](testing-and-environments.md)。
+
+```bash
+corepack pnpm test:changed
+corepack pnpm check:changed
+```
+
+上述命令选择相对 HEAD 的未提交改动及消费者，已提交改动需显式指定比较基点。根级运维与工具测试另行选择 `test:backup` / `test:tooling`。跨包交付使用 `corepack pnpm verify`，真实数据库、浏览器与恢复演练按影响范围追加。

@@ -176,7 +176,7 @@ docker compose --env-file .env.production up -d --build
 
 `dev:infra:status` 查看状态，`dev:infra:stop` 停止基础设施并保留数据卷，`dev:db` 保留为只启动 PostgreSQL 的兼容入口。本地基础设施配置不再是完整部署的覆盖文件；不要组合 `compose.yaml` 与 `compose.dev.yaml`。完整栈继续使用 `compose.yaml`，不暴露数据库/API/Web 宿主机端口。完整栈中的 migrate 成功后退出（Exit 0）是正常状态。
 
-开发模板默认通过 MinIO 使用 S3；未设置 driver 时 API 仍回退 local。运行 MinIO 不会修改已有应用配置；需要在独立空测试库的服务环境中显式设置 `ASSET_STORAGE_DRIVER=s3` 和本机 S3 参数，见 [README](../README.md#本地开发)。浏览器测试继续使用独立数据库与前缀，不通过切换日常数据库的 driver 来隔离测试；MinIO 的 CORS 必须包含实际测试 Web 源。HTTP loopback endpoint 只供本机 development/test API 使用，不能替代生产 HTTPS 要求。
+开发模板默认通过 MinIO 使用 S3；未设置 driver 时 API 仍回退 local。运行 MinIO 不会修改已有应用配置；需要在独立空测试库的服务环境中显式设置 `ASSET_STORAGE_DRIVER=s3` 和本机 S3 参数，见 [开发指南](development.md)。浏览器测试继续使用独立数据库与前缀，不通过切换日常数据库的 driver 来隔离测试；MinIO 的 CORS 必须包含实际测试 Web 源。HTTP loopback endpoint 只供本机 development/test API 使用，不能替代生产 HTTPS 要求。
 
 常规启动不删除已有数据。此次用户明确确认没有历史数据并授权重启/清理后，旧 DontsKb 开发容器、测试卷及临时数据库已重建；此授权不适用于其他项目或未来生产数据。后续验收结束可以清理本次明确创建的一次性项目/数据库，不使用全局 prune。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
 

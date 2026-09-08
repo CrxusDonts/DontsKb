@@ -1,0 +1,320 @@
+# 架构与数据模型
+
+[返回项目首页](../README.md) · [文档导航](README.md)
+
+## 技术栈与目录
+
+### 系统架构
+
+下图展示 Compose 部署下的主要访问关系。Web 应用在浏览器中运行，Web 容器提供静态资源；API 是同一个 NestJS 服务，内部按业务模块组织。正文、资源元数据及认证会话存入 PostgreSQL，附件文件独立存储。Cloudflare 公网入口由部署者在仓库之外配置。
+
+```mermaid
+flowchart TB
+    Web["浏览器中的 Web 应用<br/>React · Tiptap<br/>访问 JWT 仅存内存"]
+    Draft[("浏览器 IndexedDB<br/>未同步的本地草稿")]
+    Refresh[("浏览器 localStorage<br/>刷新凭据与到期时间")]
+    Web <-->|"草稿写入与恢复"| Draft
+    Web <-->|"登录恢复与凭据轮换"| Refresh
+
+    subgraph Server["自托管服务 · Docker Compose"]
+        Caddy["Caddy<br/>同源访问入口"]
+        Static["Web 容器<br/>静态资源"]
+        API["NestJS API<br/>身份验证 · 知识<br/>搜索 · 资源"]
+        DB[("PostgreSQL<br/>正文 · 关系 · 搜索 · 历史<br/>资源元数据 · 认证会话")]
+        Assets[("local 附件卷<br/>图片与文件原始内容")]
+
+        Caddy -->|"页面与静态资源请求"| Static
+        Caddy -->|"/api/* · /health/*"| API
+        API -->|"Drizzle / SQL"| DB
+        API -->|"local 模式 · 资源文件读写"| Assets
+    end
+
+    S3[("私有 S3 / R2 Bucket<br/>不可变原始字节")]
+    API -->|"s3 模式 · 授权签名 / 完成校验读取"| S3
+    Web -->|"短期 PUT / GET 对象授权 · 无应用 JWT/Cookie"| S3
+    CF["Cloudflare<br/>公网 HTTPS 入口"]
+    Web -->|"公网同源请求 · HTTPS"| CF
+    CF -->|"HTTP 回源 · 部署侧保护链路"| Caddy
+    Web -->|"本机完整栈 · HTTP"| Caddy
+```
+
+浏览器通过带 Bearer 的 API 请求访问正式内容；API 同时检查 JWT、服务端会话与当前工作区成员关系。Compose 仅暴露 Caddy 的 HTTP 入口；本机热更新开发由 Vite 提供前端入口及 `/api` 代理，不经过 Caddy。
+
+### 私有附件直传与读取
+
+S3 模式下，API 授权并验证文件，浏览器直接与对象存储传输字节。上传成功不等于附件可用，必须通过完成接口的内容校验才能引用；local 模式仍由 API 接收 multipart 上传并鉴权返回文件。
+
+```mermaid
+sequenceDiagram
+    participant Web as Web 应用
+    participant API as API 服务
+    participant DB as PostgreSQL
+    participant S3 as 私有对象存储
+
+    Web->>API: Bearer 鉴权，申请上传
+    API->>DB: 保存 pending 上传申请
+    API-->>Web: 短期 PUT URL 与必需请求头
+    Web->>S3: PUT 原始字节，不携带应用 JWT/Cookie
+    S3-->>Web: 对象创建成功
+    Web->>API: Bearer 鉴权，确认上传完成
+    API->>S3: HEAD / GET 校验大小、内容与 SHA-256
+    API->>DB: 事务创建 active 附件，申请标记 completed
+    API-->>Web: 返回可引用的附件元数据
+    Web->>API: Bearer 鉴权，申请读取地址
+    API-->>Web: 短期 GET URL
+    Web->>S3: GET 原始字节，不携带应用 JWT/Cookie
+    S3-->>Web: 文件内容
+    Note over Web: 跨源 S3 图片直接加载；local / 同源图片和附件下载使用 Blob
+```
+
+图中展示成功路径；PUT 绑定 `Content-Type` 和 `If-None-Match: *`，禁止覆盖已有对象。校验失败的上传不能激活，过期未完成申请通过显式清理命令处理。图片加载失败时最多自动刷新一次授权，仍失败则显示手动重试入口；同一签名地址重新返回时也会触发原生图片重载。接口与失败行为见[附件 API](assets-api.md)。
+
+### 技术选型
+
+| 层次 | 技术与职责 |
+| --- | --- |
+| Web | React 19、Vite、TanStack Router / Query；Dexie 管理草稿，Web Locks 协调跨标签页的会话刷新 |
+| 编辑器 | Tiptap 3 / ProseMirror；共享内容结构、版本校验和内容投影 |
+| API | NestJS 12、Express 5、jose JWT；分层处理知识、搜索、资源与身份；Better Auth 仅保留初始化/密码兼容 |
+| 数据库 | PostgreSQL 17、Drizzle ORM；保存正文、页面关系、搜索数据与历史快照 |
+| 接口契约 | OpenAPI、openapi-typescript、openapi-fetch；Web 通过公开 HTTP API 访问数据 |
+| 工程与部署 | pnpm workspace、Turborepo、TypeScript、Vitest、Playwright、Docker Compose、Caddy |
+
+### 项目结构
+
+```text
+apps/
+  web/
+    src/
+      features/         登录与会话、编辑器、页面、工作区、搜索与附件交互
+      styles/           工作区样式与设计变量
+    tests/unit/         组件、交互、状态与客户端测试
+    tests/e2e/          真实服务环境下的 Playwright 测试及专用辅助
+    tests/support/      模拟浏览器环境与公共准备
+  api/
+    src/
+      modules/
+        identity/       JWT 签发、刷新轮换、会话撤销与当前用户上下文
+        knowledge/      页面、页面树、标签、链接与版本历史
+        search/         搜索查询与 PostgreSQL 搜索适配
+        exports/        选中页面的 Markdown 与附件导出
+        imports/        Markdown/ZIP 预览、资源映射与批量新建
+        assets/         本地上传、S3 直传授权、完成校验与私有读取
+      db/               Drizzle 表定义、数据库连接与迁移
+      scripts/          过期上传清理 CLI 入口
+    scripts/            所有者初始化与 OpenAPI 生成
+    tests/              unit、http、integration、artifact 和 support
+packages/
+  editor/               内容格式、版本迁移、块操作、Markdown 转换与投影
+  api-client/           OpenAPI 契约与类型化 HTTP 客户端
+  shared/               共享类型
+  */tests/              按需提供包级 unit 测试与 fixtures，不混入 src
+ops/                    Caddy 配置与运维镜像
+scripts/                开发测试入口、冒烟检查、local/S3 备份与恢复
+tests/                  工具配置与运维脚本测试
+docs/                   运维手册、设计、计划与验收记录
+```
+
+知识、搜索、资源和身份模块均按 `interfaces/http`、`application`、`domain`、`infrastructure` 分离 HTTP 接口、应用流程、领域规则与具体存储实现。测试与 `src` 平级；API 的模拟 HTTP、真实数据库和构建产物测试分别执行。
+
+### 应用与共享包的关系
+
+实线表示工作区包依赖，虚线表示由 API 生成接口契约与客户端类型。`packages/editor` 同时供前后端使用，保证编辑器内容与服务端校验使用同一套格式定义；`packages/shared` 提供文档、用户、工作区标识和用户上下文类型。
+
+```mermaid
+flowchart TB
+    Web["apps/web<br/>浏览器应用"]
+    API["apps/api<br/>NestJS 服务"]
+    Client["packages/api-client<br/>HTTP 客户端与接口类型"]
+    Editor["packages/editor<br/>内容格式与编辑器能力"]
+    Shared["packages/shared<br/>共享标识与上下文类型"]
+
+    Web --> Client
+    Web --> Editor
+    API --> Editor
+    API --> Shared
+    API -.->|"生成 OpenAPI 与类型"| Client
+```
+
+Web 通过 HTTP 调用 API；图中的共享包依赖不代表在浏览器中运行后端服务。Markdown 作为交换格式由共享编辑器包转换；当前正文的权威数据源仍是数据库中的结构化 JSON。
+
+### 数据模型：页面与知识关联
+
+以下 ER 图按 [Drizzle 表定义](../apps/api/src/db/schema.ts) 绘制，只列出关键字段。`PK` 表示主键，`FK` 表示参与数据库外键；未标记 `FK` 的逻辑引用不具有数据库外键约束。实线表示标识关系（父实体键参与子实体主键），虚线表示非标识关系。
+
+```mermaid
+erDiagram
+    direction LR
+    documents |o..o{ documents : "父页面与子页面"
+    documents ||--o{ document_tags : "页面标签"
+    tags ||--o{ document_tags : "标签关联"
+    documents ||..o{ document_links : "链接来源"
+    documents |o..o{ document_links : "链接目标（逻辑引用）"
+    documents ||--o| document_search : "搜索投影"
+
+    documents {
+        uuid id PK
+        uuid workspace_id FK "父子关系作用域"
+        uuid parent_id FK "可空；同工作区父页面"
+        text title
+        jsonb content "结构化正文"
+        integer revision "并发写入修订号"
+        text status "active 或 trashed"
+        timestamp trashed_at "删除时间，可空"
+        uuid trash_batch_id "同次删除批次，可空"
+    }
+    tags {
+        uuid id PK
+        uuid workspace_id FK
+        text normalized_name "工作区内唯一"
+    }
+    document_tags {
+        uuid document_id PK, FK
+        uuid tag_id PK, FK
+    }
+    document_links {
+        uuid source_document_id FK
+        text source_block_id
+        uuid target_document_id "逻辑引用，无外键"
+        text target_block_id "可空"
+    }
+    document_search {
+        uuid document_id PK, FK
+        text body_text
+        jsonb blocks "内容块定位数据"
+        tsvector search_vector
+    }
+```
+
+页面的父子关系使用 `(workspace_id, parent_id)` 复合外键，限定父页面位于同一工作区。`documents.workspace_id` 本身没有指向 `workspaces` 的外键。内部链接保留来源内容块与目标位置，反向链接从同一张 `document_links` 表查询；搜索数据由正文派生。
+
+### 数据模型：附件与版本历史
+
+附件原始字节保存在 local 文件系统或私有 S3 对象存储中；数据库保存包含工作区、UTC 日期和附件 ID 的相对存储键，S3 环境前缀只由存储配置决定。附件 ID 本身仍为 UUID。上传申请保存在 `asset_uploads`，完成内容校验后才能成为 active 附件；历史版本保存独立的正文快照。
+
+```mermaid
+erDiagram
+    documents ||--o{ document_asset_references : "内容块引用"
+    assets ||--o{ document_asset_references : "被页面使用"
+    documents ||..o{ document_versions : "历史快照"
+    asset_uploads |o..o| assets : "完成后同 ID（逻辑关联）"
+
+    documents {
+        uuid id PK
+        uuid workspace_id FK
+        integer content_schema_version "正文格式版本"
+        integer revision "当前修订号"
+    }
+    assets {
+        uuid id PK
+        uuid workspace_id FK
+        uuid uploaded_by FK "上传用户"
+        text storage_key UK "工作区 / 日期 / 附件路径，无 S3 前缀"
+        text sha256 "文件校验值"
+    }
+    asset_uploads {
+        uuid id PK "完成后用作附件 ID"
+        uuid workspace_id FK
+        uuid uploaded_by FK
+        text storage_key UK "申请时生成，完成后保持不变"
+        integer expected_size "声明大小，完成时校验"
+        timestamp expires_at "上传授权到期时间"
+        text status "pending 或 completed"
+    }
+    document_asset_references {
+        uuid workspace_id FK "复合外键组成部分"
+        uuid document_id PK, FK
+        text block_id PK
+        uuid asset_id PK, FK
+    }
+    document_versions {
+        uuid id PK
+        uuid workspace_id FK "复合外键组成部分"
+        uuid document_id FK
+        uuid actor_id FK "操作用户"
+        integer revision "快照对应修订号"
+        integer content_schema_version
+        jsonb content "不可变正文快照"
+    }
+```
+
+附件引用通过两组含 `workspace_id` 的复合外键关联页面和资源，历史版本也通过复合外键关联页面。`block_id` 定位 JSON 正文中的内容块，数据库没有独立的内容块表；历史正文中的资源引用随快照保留，`document_asset_references` 记录当前页面的引用。
+
+`asset_uploads` 与 `assets` 没有数据库外键：直传完成时应用使用同一 ID 创建附件；pending 申请尚无附件，local 上传也不创建直传申请。因此图中两端均为可选关系。
+
+### 数据模型：认证会话
+
+JWT 会话关联用户与密码记录，初始迁移包含 `auth_sessions` 和 `auth_refresh_tokens`。一个会话关联历次轮换凭据的摘要，旧凭据的使用记录用于检测重放。
+
+```mermaid
+erDiagram
+    user ||..o{ account : "登录凭据"
+    user ||..o{ auth_sessions : "登录会话"
+    auth_sessions ||..o{ auth_refresh_tokens : "轮换凭据记录"
+
+    user {
+        uuid id PK
+        text email UK
+    }
+    account {
+        uuid id PK
+        uuid user_id FK
+        text password "已有密码哈希"
+    }
+    auth_sessions {
+        uuid id PK
+        uuid user_id FK
+        timestamp expires_at "固定会话期限"
+        timestamp revoked_at "可空；撤销时间"
+    }
+    auth_refresh_tokens {
+        uuid id PK
+        uuid session_id FK
+        text digest UK "刷新凭据摘要"
+        timestamp used_at "可空；首次使用时间"
+    }
+```
+
+刷新操作在事务中锁定会话、标记旧凭据已使用并写入新摘要；重用已使用的凭据会撤销整条会话。数据库不保存访问 JWT 或刷新凭据原文。旧 `session`、`verification` 表保留兼容，但不再用于公开 Cookie 登录。
+
+工作区归属由 `workspaces` 和 `workspace_members` 管理。成员表的 `user_id` 唯一，一个用户最多关联一个工作区；每次业务鉴权重新读取成员关系，表结构不代表已开放多人协作。
+
+## 编辑内容如何保存
+
+保存状态中的 **已保存** 表示服务器已确认；**尚未同步** 表示服务器写入未成功，并提供重试入口。冲突与本地保存失败分别显示处理方式；本地草稿未完整落盘时不会显示“已保存在本机”。
+
+正文修改先写入本机草稿，再提交到服务端。下面展示一次修改的主要路径；服务器确认后，只清理对应的草稿，保存过程中产生的新修改会继续排队提交。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Web as Web 编辑器
+    participant Draft as IndexedDB 草稿
+    participant API as API 服务
+    participant DB as PostgreSQL
+
+    Web->>Draft: 写入正文、标题与基础修订号
+    alt 本地草稿写入失败
+        Draft-->>Web: 存储错误
+        Note over Web: 保留当前页面修改，提示重试草稿保存
+    else 本地草稿写入成功
+        Draft-->>Web: 草稿已保存
+        Web->>API: 提交修改与 baseRevision
+        alt 保存成功
+            API->>DB: 校验修订号，事务写入正文及关联数据
+            DB-->>API: 提交成功
+            API-->>Web: 返回新修订号
+            Web->>Draft: 清理本次已确认的草稿
+            Note over Web: 没有后续修改时显示“已保存”
+        else 修订冲突
+            API-->>Web: HTTP 409
+            Note over Web,Draft: 保留草稿，等待选择副本或服务器版本
+        else 网络或服务异常
+            Note over Web,Draft: 保留草稿，等待重试或重新打开后恢复
+        end
+    end
+```
+
+## 内容与写入边界
+
+正文格式版本由 `packages/editor/src/content-schema-version.ts` 管理，目前支持版本 1–6。内容校验使用 `createContentExtensions`，浏览器行为由 `createEditorExtensions` 组装；正文投影从最终 snapshot 在持久化边界统一生成。编辑会话由 `useDocumentEditingSession` 协调正文、标题、草稿恢复与保存，页面组件负责布局和导航。
