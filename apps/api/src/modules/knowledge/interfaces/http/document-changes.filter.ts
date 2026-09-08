@@ -11,6 +11,7 @@ export class DocumentChangesFilter implements ExceptionFilter {
       type: `https://dontskb.local/problems/${code.toLowerCase().replaceAll('_', '-')}`,
       title: 'Document changes failed', status, code, detail: error.message,
       ...(error instanceof ContentOperationError ? { operationIndex: error.operationIndex } : {}),
+      ...(error instanceof ContentOperationError && error.issues !== undefined ? { issues: error.issues } : {}),
       ...('blockId' in error && error.blockId !== undefined ? { blockId: error.blockId } : {}),
     });
   }

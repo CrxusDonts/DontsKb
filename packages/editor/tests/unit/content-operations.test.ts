@@ -128,3 +128,25 @@ describe('pure content operations', () => {
     expect(editor.contentOperationsSchema.safeParse(Array.from({ length: 101 }, () => operation)).success).toBe(false);
   });
 });
+
+
+describe('content operation validation diagnostics', () => {
+  const image = (width: number): EditorBlock => ({ type: 'assetImage', attrs: {
+    blockId: 'image', assetId: '00000000-0000-4000-8000-000000000010',
+    filename: 'image.png', mimeType: 'image/png', size: 1, widthPercent: width,
+  } });
+  it.each(['initial', 'final'])('retains field paths for invalid %s image attributes', phase => {
+    const original = doc(image(phase === 'initial' ? -1 : 100));
+    const before = structuredClone(original);
+    expect(() => run(original, [{ type: 'updateBlockAttributes', blockId: 'image', attributes: { widthPercent: -1 } }])).toThrowError(expect.objectContaining({
+      code: 'invalid_content', operationIndex: phase === 'initial' ? -1 : 0,
+      issues: expect.arrayContaining([expect.objectContaining({ code: 'invalid_attributes', path: ['content', 0, 'attrs', 'widthPercent'], blockId: 'image' })]),
+    }));
+    expect(original).toEqual(before);
+  });
+  it('keeps non-validation operation errors compatible without fabricated issues', () => {
+    expect(() => run(doc(p('a')), [{ type: 'deleteBlocks', blockIds: ['missing'] }])).toThrowError(expect.objectContaining({
+      code: 'block_not_found', operationIndex: 0, blockId: 'missing', issues: undefined,
+    }));
+  });
+});

@@ -1,4 +1,4 @@
-import type { ContentOperation, EditorBlock } from '@dontskb/editor';
+import type { ContentOperation, ContentValidationIssue, EditorBlock } from '@dontskb/editor';
 import { ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
 import { DocumentResponseDto, ProblemDetailsDto } from './document.dto';
 
@@ -53,7 +53,14 @@ export class DocumentBlocksResponseDto {
   @ApiProperty({ type: 'integer' }) contentSchemaVersion!: number;
   @ApiProperty({ type: [DocumentBlockDto] }) items!: DocumentBlockDto[];
 }
+export class ContentValidationIssueDto implements ContentValidationIssue {
+  @ApiProperty({ type: String, description: 'Content validation issue code.' }) code!: ContentValidationIssue['code'];
+  @ApiProperty({ type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'integer' }] }, description: 'Field path in the validated document; numbers identify array indexes.' }) path!: (string | number)[];
+  @ApiPropertyOptional({ type: String, description: 'Stable block identity when available.' }) blockId?: string;
+  @ApiProperty({ type: String, description: 'Human-readable validation explanation.' }) message!: string;
+}
 export class DocumentChangesProblemDto extends ProblemDetailsDto {
+  @ApiPropertyOptional({ type: [ContentValidationIssueDto], description: 'Content issues for invalid input or final document content.' }) issues?: ContentValidationIssueDto[];
   @ApiPropertyOptional({ type: 'integer', description: 'Zero-based operation index; -1 identifies invalid input content.' }) operationIndex?: number;
   @ApiPropertyOptional({ type: String }) blockId?: string;
 }

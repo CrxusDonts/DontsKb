@@ -72,3 +72,5 @@ export {
   type ContentOperation,
   type ContentOperationErrorCode,
 } from './content-operations';
+
+export { validateContentAttributes, validateContentNode, validateDocumentContent, getContentCapabilities, ContentValidationError, type ContentValidationIssue, type ContentValidationCode } from './content-validation';
