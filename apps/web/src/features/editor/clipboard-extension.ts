@@ -205,7 +205,7 @@ function readInternalSlice(data: DataTransfer, schema: Schema, workspaceId: stri
         || payload.transportVersion !== internalClipboardTransportVersion
         || payload.origin !== window.location.origin
         || payload.workspaceId !== workspaceId
-        || (payload.contentSchemaVersion !== 5 && payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
+        || (payload.contentSchemaVersion !== 5 && payload.contentSchemaVersion !== 6 && payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
       ) {
         continue;
       }
@@ -217,6 +217,13 @@ function readInternalSlice(data: DataTransfer, schema: Schema, workspaceId: stri
             || (Array.isArray(value.content) && value.content.some(hasFutureNodes));
         };
         if (hasFutureNodes(payload.slice)) continue;
+      }
+      if (payload.contentSchemaVersion === 6) {
+        const hasNewLayout = (value: unknown): boolean => isRecord(value) && (
+          (value.type === 'diagram' && isRecord(value.attrs) && ('widthPercent' in value.attrs || 'alignment' in value.attrs))
+          || (Array.isArray(value.content) && value.content.some(hasNewLayout))
+        );
+        if (hasNewLayout(payload.slice)) continue;
       }
       const slice = validatedSlice(payload.slice, schema);
       const freshContent = slice.content.toJSON().map((node: EditorBlock) => duplicateBlockWithFreshIds(node));

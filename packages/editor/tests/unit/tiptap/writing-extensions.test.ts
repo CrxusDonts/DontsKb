@@ -35,7 +35,7 @@ it('keeps folded summaries, links and assets in projections and rejects an older
     { type: 'detailsContent', attrs: { blockId: 'body' }, content: [{ type: 'attachment', attrs: { blockId: 'file', assetId: '00000000-0000-4000-8000-000000000003', filename: 'notes.txt', mimeType: 'text/plain', size: 10 } }] },
   ] }] });
   expect(() => parseVersionedDocument(content, 4)).toThrow(/unknown node type/);
-  expect(migrateEditorDocument(content, 5)).toEqual({ content, contentSchemaVersion: 6 });
+  expect(migrateEditorDocument(content, 5)).toEqual({ content, contentSchemaVersion: 7 });
   expect(extractSearchBlocks(content)).toEqual([{ blockId: 'summary', text: '关联页面' }, { blockId: 'file', text: 'notes.txt' }]);
   expect(extractInternalDocumentLinks(content)[0]?.sourceBlockId).toBe('summary');
   expect(extractAssetReferences(content)[0]?.blockId).toBe('file');
@@ -56,7 +56,7 @@ it.each(['justify', ['left'], 1])('rejects unsupported alignment %j', textAlign 
 });
 it('keeps version-four content unchanged and rejects version-five alignment mislabeled as four', () => {
   const old = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'old' }, content: [{ type: 'text', text: 'keep' }] }] };
-  expect(migrateEditorDocument(old, 4)).toEqual({ content: old, contentSchemaVersion: 6 });
+  expect(migrateEditorDocument(old, 4)).toEqual({ content: old, contentSchemaVersion: 7 });
   expect(() => parseVersionedDocument({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'aligned', textAlign: 'center' } }] }, 4)).toThrow(/unknown attribute/);
 });
 

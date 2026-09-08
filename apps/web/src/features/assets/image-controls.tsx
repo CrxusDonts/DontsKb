@@ -1,5 +1,5 @@
 import { BrandSelect } from '../../ui/brand-select';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './image-controls.css';
 
 export function clampImageWidth(value: number) {
@@ -13,9 +13,21 @@ type Props = {
   editable: boolean;
   onChange: (attrs: { widthPercent?: number; alignment?: Alignment }) => void;
   children: ReactNode;
+  actions?: ReactNode;
+  label?: string;
 };
 
-export function ImagePresentationFrame({ width, alignment, editable, onChange, children }: Props) {
+export function ImagePresentationFrame({ width, alignment, editable, onChange, children, actions, label = "图片" }: Props) {
+  const settings = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!settings.current?.open || !(target instanceof Element) || settings.current.contains(target) || target.closest('.brand-select-content')) return;
+      settings.current.open = false;
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, []);
   const container = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; width: number; available: number; latest: number } | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
@@ -24,6 +36,7 @@ export function ImagePresentationFrame({ width, alignment, editable, onChange, c
   return <div ref={container} className="image-presentation" data-alignment={alignment}>
     <div className="image-presentation-frame" style={{ width: `${shown}%` }}>
       {children}
+      {preview !== null && <output className="media-size-feedback">{shown}%</output>}
       {editable && <button type="button" className="image-resize-handle" aria-label="拖动调整图片宽度"
         onClick={event => { event.preventDefault(); event.stopPropagation(); }}
         onPointerDown={event => {
@@ -58,15 +71,16 @@ export function ImagePresentationFrame({ width, alignment, editable, onChange, c
           }
         }} />}
     </div>
-    {editable && <details className="image-presentation-controls">
-      <summary>图片设置</summary>
-      <div role="group" aria-label="图片尺寸与对齐">
-        <label>宽度 <input aria-label="图片宽度百分比" type="number" min={20} max={100} step={5} value={shown}
+    {editable && <details ref={settings} className="image-presentation-controls" onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
+      <summary>{label}设置</summary>
+      <div role="group" aria-label={`${label}尺寸与对齐`}>
+        <label>宽度 <input aria-label={`${label}宽度百分比`} type="number" min={20} max={100} step={5} value={shown}
           onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) onChange({ widthPercent: clampImageWidth(value) }); }} />%</label>
         {[25, 50, 75, 100].map(value => <button type="button" key={value} aria-pressed={width === value} onClick={() => onChange({ widthPercent: value })}>{value}%</button>)}
-        <label>对齐 <BrandSelect aria-label="图片对齐" value={alignment} onValueChange={value => onChange({ alignment: value as Alignment })}>
+        <label>对齐 <BrandSelect aria-label={`${label}对齐`} value={alignment} onValueChange={value => onChange({ alignment: value as Alignment })}>
           <option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option>
         </BrandSelect></label>
+        {actions}
       </div>
     </details>}
   </div>;

@@ -3093,9 +3093,10 @@
               3,
               4,
               5,
-              6
+              6,
+              7
             ],
-            "example": 6
+            "example": 7
           },
           "revision": {
             "type": "number",
@@ -3212,9 +3213,10 @@
               3,
               4,
               5,
-              6
+              6,
+              7
             ],
-            "example": 6
+            "example": 7
           },
           "parentId": {
             "type": "string",
@@ -3446,9 +3448,10 @@
               3,
               4,
               5,
-              6
+              6,
+              7
             ],
-            "example": 6
+            "example": 7
           }
         },
         "required": [
@@ -3530,9 +3533,10 @@
               3,
               4,
               5,
-              6
+              6,
+              7
             ],
-            "example": 6
+            "example": 7
           },
           "title": {
             "type": "string"
@@ -3623,9 +3627,10 @@
               3,
               4,
               5,
-              6
+              6,
+              7
             ],
-            "example": 6
+            "example": 7
           },
           "title": {
             "type": "string"

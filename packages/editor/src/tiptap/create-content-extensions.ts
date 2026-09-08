@@ -56,7 +56,7 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
       TextAlign.configure({ types: ['paragraph', 'heading', 'detailsSummary'], alignments: ['left', 'center', 'right'] }),
       EditorDetails, DetailsSummary.extend({ content: 'inline*' }), DetailsContent,
     ] : []),
-    ...(contentSchemaVersion >= 6 ? [options.diagram ?? Diagram, options.columns ?? Columns, Column, ImagePresentation] : []),
+    ...(contentSchemaVersion >= 6 ? [options.diagram ?? Diagram, options.columns ?? Columns, Column, ImagePresentation.configure({ types: contentSchemaVersion >= 7 ? ['assetImage', 'diagram'] : ['assetImage'] })] : []),
     InternalLink,
     AssetImage,
     Attachment,

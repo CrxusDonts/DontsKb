@@ -845,10 +845,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 6
+             * @example 7
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -881,10 +881,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 6
+             * @example 7
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -956,10 +956,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 6
+             * @example 7
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
         };
         TagDto: {
             /** Format: uuid */
@@ -981,10 +981,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 6
+             * @example 7
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -1007,10 +1007,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 6
+             * @example 7
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
             title: string;
             /** Format: uuid */
             actorId: string;

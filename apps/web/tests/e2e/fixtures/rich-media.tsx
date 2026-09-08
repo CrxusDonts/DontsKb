@@ -6,6 +6,7 @@ import { createEditorExtensions, parseEditorDocument, type EditorDocument } from
 import { createColumnsNodeViewExtension } from '../../../src/features/editor/columns-node-view';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../../../src/features/assets/asset-node-view';
 import { createAssetContent, AssetContentProvider } from '../../../src/features/assets/asset-content';
+import { createDiagramNodeViewExtension } from '../../../src/features/diagrams/diagram-node-view';
 import { PagePreview } from '../../../src/features/editor/page-preview';
 import '../../../src/styles/tokens.css';
 import '../../../src/features/editor/editor.css';
@@ -14,6 +15,7 @@ const id = '00000000-0000-4000-8000-000000000001';
 const paragraph = (blockId: string, text: string) => ({ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] });
 const content: EditorDocument = { type: 'doc', content: [
   { type: 'assetImage', attrs: { blockId: 'image-fixture', assetId: id, filename: 'fixture.svg', mimeType: 'image/svg+xml', size: 123, alt: '示例图片', widthPercent: 100, alignment: 'left' } },
+  ...(location.search.includes('diagram') ? [{ type: 'diagram', attrs: { blockId: 'diagram-fixture', title: '示例图表', sourceAssetId: '00000000-0000-4000-8000-000000000002', previewAssetId: id, widthPercent: 100, alignment: 'left' } }] : []),
   { type: 'columns', attrs: { blockId: 'columns-fixture', ratios: [50, 50] }, content: [
     { type: 'column', attrs: { blockId: 'column-one' }, content: [paragraph('left-text', '左列内容')] },
     { type: 'column', attrs: { blockId: 'column-two' }, content: [paragraph('right-text', '右列内容')] },
@@ -26,7 +28,7 @@ const loadDocument = async () => ({ title: '目标页面标题', content: { type
 function Fixture() {
   const [snapshot, setSnapshot] = useState(content); const [opened, setOpened] = useState('');
   const editor = useEditor({ extensions: [
-    ...createEditorExtensions({ columns: createColumnsNodeViewExtension() }).filter(extension => !['assetImage', 'attachment'].includes(extension.name)), ...createAssetNodeViewExtensions(),
+    ...createEditorExtensions({ diagram: createDiagramNodeViewExtension(), columns: createColumnsNodeViewExtension() }).filter(extension => !['assetImage', 'attachment'].includes(extension.name)), ...createAssetNodeViewExtensions(),
   ], content, onUpdate: ({ editor: instance }) => setSnapshot(parseEditorDocument(instance.getJSON())),
   editorProps: { attributes: { class: 'document-editor-content' }, handleDOMEvents: { click: (_view, event) => { const link = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-internal-link]') : null; if (!link) return false; event.preventDefault(); setOpened(link.dataset.targetDocumentId ?? ''); return true; } } } });
   return <main style={{ maxWidth: 800, margin: '16px auto', padding: 16 }}>

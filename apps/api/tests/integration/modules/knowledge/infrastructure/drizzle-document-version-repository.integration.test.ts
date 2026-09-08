@@ -120,7 +120,7 @@ describe('document version persistence', () => {
     });
   });
 
-  it('applies five-minute checkpoints, deduplicates explicit checkpoints and atomically restores every projection', async () => {
+  it('applies ten-minute checkpoints, deduplicates explicit checkpoints and atomically restores every projection', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const userId = randomUUID() as UserId;
     const documentId = randomUUID() as DocumentId;
@@ -156,16 +156,17 @@ describe('document version persistence', () => {
 
     const contentB = linkedAssetContent('heading-b', 'Version B', targetC, assetC, imageId, diagramSourceId);
     const revision2 = Document.hydrate(created.snapshot());
-    revision2.update({ title: 'Title B', content: contentB, baseRevision: 1, now: new Date('2026-09-05T00:04:00.000Z') });
-    await writer.persist({ document: revision2, expectedRevision: 1, history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:04:00.000Z') } });
+    revision2.update({ title: 'Title B', content: contentB, baseRevision: 1, now: new Date('2026-09-05T00:09:59.999Z') });
+    await writer.persist({ document: revision2, expectedRevision: 1, history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:09:59.999Z') } });
 
+    expect(await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId))).toHaveLength(1);
     const contentC = linkedAssetContent('heading-c', 'Version C', targetC, assetC, imageId, diagramSourceId);
     const revision3 = Document.hydrate(revision2.snapshot());
-    revision3.update({ title: 'Title C', content: contentC, baseRevision: 2, now: new Date('2026-09-05T00:06:00.000Z') });
+    revision3.update({ title: 'Title C', content: contentC, baseRevision: 2, now: new Date('2026-09-05T00:10:00.000Z') });
     await writer.persist({
       document: revision3,
       expectedRevision: 2,
-      history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:06:00.000Z') },
+      history: { actorId: userId, source: 'web', reason: 'interval', now: new Date('2026-09-05T00:10:00.000Z') },
     });
 
     const page = await versions.list(workspaceId, documentId, { limit: 20 });
@@ -174,11 +175,11 @@ describe('document version persistence', () => {
       { reason: 'initial', revision: 1 },
     ]);
     const initial = page.items[1]!;
-    const unchanged = await writer.checkpoint({ workspaceId, documentId, actorId: userId, baseRevision: 3, now: new Date('2026-09-05T00:07:00.000Z') });
+    const unchanged = await writer.checkpoint({ workspaceId, documentId, actorId: userId, baseRevision: 3, now: new Date('2026-09-05T00:11:00.000Z') });
     expect(unchanged.id).toBe(page.items[0]!.id);
     expect(await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId))).toHaveLength(2);
 
-    const restored = await writer.restore({ workspaceId, documentId, versionId: initial.id, actorId: userId, baseRevision: 3, now: new Date('2026-09-05T00:08:00.000Z') });
+    const restored = await writer.restore({ workspaceId, documentId, versionId: initial.id, actorId: userId, baseRevision: 3, now: new Date('2026-09-05T00:12:00.000Z') });
     expect(restored).toMatchObject({ revision: 4, title: 'Title A', content: contentA, parentId });
     await expect(client.db.select().from(documentTags).where(eq(documentTags.documentId, documentId))).resolves.toEqual([{ documentId, tagId }]);
     await expect(client.db.select({ targetDocumentId: documentLinks.targetDocumentId }).from(documentLinks).where(eq(documentLinks.sourceDocumentId, documentId))).resolves.toEqual([{ targetDocumentId: targetA }]);
@@ -194,7 +195,7 @@ describe('document version persistence', () => {
 
     const documentBeforeConflict = await client.db.select().from(documents).where(eq(documents.id, documentId));
     const versionsBeforeConflict = await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId));
-    await expect(writer.restore({ workspaceId, documentId, versionId: initial.id, actorId: userId, baseRevision: 3, now: new Date('2026-09-05T00:09:00.000Z') })).rejects.toBeInstanceOf(RevisionConflictError);
+    await expect(writer.restore({ workspaceId, documentId, versionId: initial.id, actorId: userId, baseRevision: 3, now: new Date('2026-09-05T00:13:00.000Z') })).rejects.toBeInstanceOf(RevisionConflictError);
     await expect(client.db.select().from(documents).where(eq(documents.id, documentId))).resolves.toEqual(documentBeforeConflict);
     await expect(client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId))).resolves.toEqual(versionsBeforeConflict);
   });
@@ -243,4 +244,40 @@ describe('document version persistence', () => {
     await expect(client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId)))
       .resolves.toHaveLength(2);
   });
+});
+
+it('prunes every excess version atomically while retaining other documents', async () => {
+  const workspaceId = randomUUID() as WorkspaceId;
+  const userId = randomUUID() as UserId;
+  const documentId = randomUUID() as DocumentId;
+  const otherId = randomUUID() as DocumentId;
+  const now = new Date('2026-09-09T00:00:00Z');
+  await client.db.insert(user).values({ id: userId, name: 'Retention owner', email: `${userId}@example.test`, emailVerified: true, createdAt: now, updatedAt: now });
+  await client.db.insert(workspaces).values({ id: workspaceId, name: 'Retention', createdAt: now, updatedAt: now });
+  const content: EditorDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'retained' } }] };
+  const document = Document.create({ id: documentId, workspaceId, title: 'Newest', content, now });
+  for (let revision = 1; revision < 36; revision++) document.update({ title: `Newest ${revision}`, baseRevision: revision, now });
+  await writer.persist({ document, expectedRevision: null });
+  const other = Document.create({ id: otherId, workspaceId, title: 'Other', content, now });
+  await writer.persist({ document: other, expectedRevision: null, history: { actorId: userId, source: 'web', reason: 'initial', now } });
+  await client.db.insert(documentVersions).values(Array.from({ length: 35 }, (_, index) => ({
+    id: randomUUID(), workspaceId, documentId, revision: index + 1, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+    title: `Old ${index}`, content, actorId: userId, source: 'web', reason: 'checkpoint', summary: '', createdAt: now,
+  })));
+  const checkpoint = await writer.checkpoint({ workspaceId, documentId, actorId: userId, baseRevision: 36, now });
+  const retained = await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId));
+  expect(retained).toHaveLength(20);
+  expect(retained.map(row => row.revision).sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 17));
+  expect(retained.some(row => row.id === checkpoint.id)).toBe(true);
+  expect(await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, otherId))).toHaveLength(1);
+  const beforeConflict = retained.map(row => row.id).sort();
+  await expect(writer.checkpoint({ workspaceId, documentId, actorId: userId, baseRevision: 35, now })).rejects.toBeInstanceOf(RevisionConflictError);
+  expect((await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId))).map(row => row.id).sort()).toEqual(beforeConflict);
+  const restoreTarget = retained.find(row => row.revision === 17)!;
+  const restored = await writer.restore({ workspaceId, documentId, versionId: restoreTarget.id as never, actorId: userId, baseRevision: 36, now: new Date(now.getTime() + 1000) });
+  expect(restored.title).toBe(restoreTarget.title);
+  const afterRestore = await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, documentId));
+  expect(afterRestore).toHaveLength(20);
+  expect(afterRestore.map(row => row.reason)).toEqual(expect.arrayContaining(['before-restore', 'restore']));
+
 });

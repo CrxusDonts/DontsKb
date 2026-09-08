@@ -27,8 +27,8 @@ describe('versioned editor content', () => {
     const upgraded = migrateEditorDocument(version1Fixture, 1);
 
     expect(upgraded.content).toEqual(version1Fixture);
-    expect(upgraded.contentSchemaVersion).toBe(6);
-    expect(CURRENT_CONTENT_SCHEMA_VERSION).toBe(6);
+    expect(upgraded.contentSchemaVersion).toBe(7);
+    expect(CURRENT_CONTENT_SCHEMA_VERSION).toBe(7);
     expect(() => parseVersionedDocument(version2CalloutFixture, 1)).toThrow(/unknown node type.*callout/);
   });
 

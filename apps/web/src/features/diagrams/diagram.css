@@ -22,3 +22,10 @@
 .diagram-block-toolbar button:hover { background: var(--surface-hover); }
 .diagram-block > .image-preview-trigger { display: block; width: 100%; padding: 1rem; }
 .diagram-block .block-feedback { border: 0; border-radius: 0; }
+
+.document-editor-content .diagram-block { border: 0; background: transparent; overflow: visible; }
+.document-editor-content .react-renderer.node-diagram.ProseMirror-selectednode { outline: none; background: transparent; }
+.diagram-block .image-presentation-frame { border: 1px solid var(--border-subtle); border-radius: .625rem; background: var(--surface-raised); }
+.node-diagram.ProseMirror-selectednode .image-presentation-frame { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.diagram-block .media-view-action { top: auto; bottom: 8px; }
+.diagram-block .image-presentation-frame img { max-height: none; }

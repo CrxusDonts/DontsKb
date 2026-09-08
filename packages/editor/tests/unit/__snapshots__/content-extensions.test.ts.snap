@@ -726,3 +726,52 @@ exports[`content schema version 6 > retains the browser schema contract without 
   },
 }
 `;
+
+exports[`content schema version 7 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "diagram",
+      "text": "缩放图表",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 7 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "diagram": {
+      "atom": true,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "blockId": {
+          "default": null,
+        },
+        "previewAssetId": {
+          "default": null,
+        },
+        "sourceAssetId": {
+          "default": null,
+        },
+        "title": {
+          "default": "图表",
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;

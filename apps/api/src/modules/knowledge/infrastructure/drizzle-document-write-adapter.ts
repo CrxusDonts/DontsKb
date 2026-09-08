@@ -31,7 +31,8 @@ async function lockWorkspaceTree(transaction: Transaction, workspaceId: Workspac
   await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`);
 }
 
-const intervalMilliseconds = 5 * 60 * 1_000;
+const intervalMilliseconds = 10 * 60 * 1_000;
+const retainedVersionCount = 20;
 
 function toVersionSnapshot(row: typeof documentVersions.$inferSelect): DocumentVersionSnapshot {
   const contentSchemaVersion = requireSupportedContentSchemaVersion(row.contentSchemaVersion);
@@ -400,6 +401,17 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     });
     const snapshot = version.snapshot();
     await transaction.insert(documentVersions).values(snapshot);
+    // Every insertion path shares retention in the same document-write transaction.
+    // Revision breaks timestamp ties so a restore keeps its resulting snapshot.
+    const obsolete = transaction.select({ id: documentVersions.id }).from(documentVersions).where(and(
+      eq(documentVersions.workspaceId, snapshot.workspaceId),
+      eq(documentVersions.documentId, snapshot.documentId),
+    )).orderBy(desc(documentVersions.revision), desc(documentVersions.createdAt), desc(documentVersions.id)).offset(retainedVersionCount);
+    await transaction.delete(documentVersions).where(and(
+      eq(documentVersions.workspaceId, snapshot.workspaceId),
+      eq(documentVersions.documentId, snapshot.documentId),
+      inArray(documentVersions.id, obsolete),
+    ));
     return version.metadata();
   }
 }

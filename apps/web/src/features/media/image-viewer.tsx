@@ -11,15 +11,16 @@ type ImageProps = {
 };
 
 /** The caller owns the URL and its authorization lifecycle; the viewer never stores or fetches grants. */
-export function ZoomableImage(props: ImageProps) {
+export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: (() => void) | undefined }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={trigger} type="button" className="image-preview-trigger" aria-label={`放大查看：${props.alt}`}
-      title="点击放大查看" onClick={() => setOpen(true)}>
+    <button ref={trigger} type="button" className="image-preview-trigger" aria-label={`${onSelect ? "选中图片" : "放大查看"}：${props.alt}`}
+      title={onSelect ? "点击选中图片" : "点击放大查看"} onClick={() => onSelect ? onSelect() : setOpen(true)}>
       <img {...props} draggable={false} />
-      <span className="image-expand-hint" aria-hidden="true"><ArrowsOut size={18} /></span>
+      {!onSelect && <span className="image-expand-hint" aria-hidden="true"><ArrowsOut size={18} /></span>}
     </button>
+    {onSelect && <button type="button" className="media-view-action" aria-label="查看原图" onClick={() => setOpen(true)}><ArrowsOut size={18} aria-hidden="true" /></button>}
     {open && <ImageViewer {...props} returnFocus={trigger} onClose={() => setOpen(false)} />}
   </>;
 }

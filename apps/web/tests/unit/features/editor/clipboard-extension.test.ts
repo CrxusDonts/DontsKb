@@ -361,3 +361,11 @@ it('preserves clipboard text when pasting columns inside a column would be rejec
   expect(editor.getText()).toContain('label');
   expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
 });
+
+it('pastes version seven diagram layout without losing dimensions', () => {
+ setup();
+ const diagram = { type: 'diagram', attrs: { blockId: 'copied-diagram', title: '图表', sourceAssetId: '00000000-0000-4000-8000-000000000002', previewAssetId: '00000000-0000-4000-8000-000000000003', widthPercent: 50, alignment: 'center' } };
+ const payload = JSON.stringify({ format: 'dontskb-prosemirror-slice', transportVersion: 1, origin: window.location.origin, workspaceId, contentSchemaVersion: 7, slice: { content: [diagram], openStart: 0, openEnd: 0 } });
+ paste('图表', '', [], payload);
+ expect(editor.getJSON().content?.find(node => node.type === 'diagram')?.attrs).toMatchObject({ widthPercent: 50, alignment: 'center' });
+});

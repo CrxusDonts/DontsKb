@@ -16,6 +16,7 @@ const fixtures = [v1, v2,
   { type: 'doc', content: [{ ...paragraph, content: [{ type: 'text', text: '历史正文', marks: [{ type: 'highlight', attrs: { color: '#e8e6e1' } }] }] }] },
   { type: 'doc', content: [{ type: 'details', attrs: { blockId: 'details' }, content: [{ type: 'detailsSummary', attrs: { blockId: 'summary', textAlign: 'center' }, content: [{ type: 'text', text: '折叠标题' }] }, { type: 'detailsContent', attrs: { blockId: 'body' }, content: [paragraph] }] }] },
   { type: 'doc', content: [{ type: 'diagram', attrs: { blockId: 'diagram', title: '历史图表', sourceAssetId: null, previewAssetId: null } }] },
+  { type: "doc", content: [{ type: "diagram", attrs: { blockId: "diagram", title: "缩放图表", sourceAssetId: null, previewAssetId: null, widthPercent: 50, alignment: "center" } }] },
 ];
 
 function schemaContract(schema: ReturnType<typeof getSchema>) {
@@ -87,4 +88,12 @@ it('preserves configured node options and NodeViews in the browser factory', () 
   const nodeView = () => ({ dom: {} as HTMLElement });
   const custom = Diagram.extend({ addNodeView: () => nodeView });
   expect(createEditorExtensions({ diagram: custom }).find(extension => extension.name === 'diagram')).toBe(custom);
+});
+
+it('keeps diagram presentation out of version six and validates version seven bounds', () => {
+ const diagram = fixtures[6]!;
+ expect(() => parseVersionedDocument(diagram, 6)).toThrow();
+ expect(parseVersionedDocument(diagram, 7)).toEqual(diagram);
+ const invalid = { type: "doc", content: [{ type: "diagram", attrs: { blockId: "diagram", title: "图表", sourceAssetId: null, previewAssetId: null, widthPercent: 101 } }] };
+ expect(() => parseVersionedDocument(invalid, 7)).toThrow();
 });

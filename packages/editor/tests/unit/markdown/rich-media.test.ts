@@ -29,6 +29,6 @@ it('flattens columns in reading order while warning about layout, retaining imag
 });
 it('imports new content as version six and still reads legacy five paragraphs', () => {
   const imported = fromMarkdown('旧正文');
-  expect(imported.contentSchemaVersion).toBe(6);
+  expect(imported.contentSchemaVersion).toBe(7);
   expect(extractPlainText(parseVersionedDocument(imported.content, 5))).toBe('旧正文');
 });

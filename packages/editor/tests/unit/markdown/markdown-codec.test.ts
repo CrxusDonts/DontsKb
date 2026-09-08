@@ -18,7 +18,7 @@ describe('standalone markdown codec', () => {
   });
   it('imports standard structures and marks with fresh valid version 4 block identities', () => {
     const result = fromMarkdown(supportedMarkdown);
-    expect(result.contentSchemaVersion).toBe(6);
+    expect(result.contentSchemaVersion).toBe(7);
     expect(result.content.content?.map(n => n.type)).toEqual(['heading','paragraph','orderedList','bulletList','taskList','blockquote','horizontalRule','codeBlock','paragraph']);
     expect(nodes(result.content).find(n => n.type === 'orderedList')?.attrs?.start).toBe(3);
     expect(nodes(result.content).filter(n => n.type === 'taskItem').map(n => n.attrs?.checked)).toEqual([true,false]);

@@ -119,7 +119,7 @@ export class CreateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4, 5, 6], example: 6 })
+  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4, 5, 6, 7], example: 7 })
   contentSchemaVersion?: ContentSchemaVersion;
 
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
@@ -136,7 +136,7 @@ export class UpdateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4, 5, 6], example: 6 })
+  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4, 5, 6, 7], example: 7 })
   contentSchemaVersion?: ContentSchemaVersion;
 }
 
@@ -187,7 +187,7 @@ export class DocumentResponseDto {
   @ApiProperty({ type: Object, additionalProperties: true })
   content!: EditorDocument;
 
-  @ApiProperty({ type: Number, enum: [1, 2, 3, 4, 5, 6], example: 6 })
+  @ApiProperty({ type: Number, enum: [1, 2, 3, 4, 5, 6, 7], example: 7 })
   contentSchemaVersion!: ContentSchemaVersion;
 
   @ApiProperty({ type: Number, example: 1 })

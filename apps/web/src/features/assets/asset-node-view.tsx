@@ -67,8 +67,13 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       contentEditable={false}
+      style={{ "--media-width": `${asset.widthPercent ?? 100}%`, "--media-margin-left": asset.alignment === "left" || !asset.alignment ? "0" : "auto", "--media-margin-right": asset.alignment === "right" ? "0" : "auto" } as React.CSSProperties}
     >
-      <ImagePresentationFrame width={asset.widthPercent ?? 100} alignment={asset.alignment ?? 'left'}
+      <ImagePresentationFrame actions={editor.isEditable && services && <div className="asset-image-actions">
+        <input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="替换图片文件" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void replace(file); }} />
+        <button type="button" disabled={busy} onClick={() => picker.current?.click()}>{busy ? '正在替换…' : '替换图片'}</button>
+        {error && <p role="alert">{error}</p>}
+      </div>} width={asset.widthPercent ?? 100} alignment={asset.alignment ?? 'left'}
         editable={editor.isEditable && editor.extensionManager.extensions.some(extension => extension.name === 'imagePresentation')}
         onChange={attrs => {
           editor.view.dispatch(closeHistory(editor.state.tr));
@@ -78,6 +83,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       {image.url === undefined ? image.error === undefined ? <p className="block-feedback" role="status">正在加载图片…</p> : (
         <p className="block-feedback block-feedback-error" role="alert">{image.error} <button type="button" onClick={image.retry}>重试</button></p>
       ) : <ZoomableImage
+        onSelect={editor.isEditable ? () => { const pos = getPos(); if (typeof pos === "number") editor.chain().focus().setNodeSelection(pos).run(); } : undefined}
         key={image.version}
         crossOrigin="anonymous"
         referrerPolicy="no-referrer"
@@ -86,11 +92,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         alt={alt.length > 0 ? alt : asset.filename}
       />}
       </ImagePresentationFrame>
-      {editor.isEditable && services && <div className="asset-image-actions">
-        <input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="替换图片文件" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void replace(file); }} />
-        <button type="button" disabled={busy} onClick={() => picker.current?.click()}>{busy ? '正在替换…' : '替换图片'}</button>
-        {error && <p role="alert">{error}</p>}
-      </div>}
+
       {editor.isEditable ? (
         <label className="asset-image-caption">
           <span className="sr-only">图片说明</span>

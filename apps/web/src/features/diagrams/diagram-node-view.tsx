@@ -1,3 +1,4 @@
+import { ImagePresentationFrame } from '../assets/image-controls';
 import { confirmAction } from '../../ui/confirm-action';
 import { PencilSimple, Graph } from '@phosphor-icons/react';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
@@ -15,19 +16,21 @@ import './diagram.css';
 export const DiagramServicesContext = createContext<{ assetApi?: AssetApi; onPending: (blockId: string, pending: boolean) => void; embedUrl?: string }>({ onPending: () => {} });
 export const DiagramServicesProvider = DiagramServicesContext.Provider;
 const EMPTY = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
-function Preview({ assetId, title }: { assetId: string; title: string }) {
+function Preview({ assetId, title, onSelect }: { assetId: string; title: string; onSelect?: (() => void) | undefined }) {
   const image = useProtectedImage(assetId);
-  return image.url ? <ZoomableImage key={image.version} src={image.url} alt={title} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={() => image.onError(image.version)} /> : <p className={`block-feedback${image.error ? ' block-feedback-error' : ''}`} role={image.error ? 'alert' : 'status'}>{image.error ?? '正在加载图表…'}{image.error && <button type="button" onClick={image.retry}>重试</button>}</p>;
+  return image.url ? <ZoomableImage onSelect={onSelect} key={image.version} src={image.url} alt={title} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={() => image.onError(image.version)} /> : <p className={`block-feedback${image.error ? ' block-feedback-error' : ''}`} role={image.error ? 'alert' : 'status'}>{image.error ?? '正在加载图表…'}{image.error && <button type="button" onClick={image.retry}>重试</button>}</p>;
 }
-function DiagramNodeView({ node, editor, getPos }: NodeViewProps) {
+function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const [open, setOpen] = useState(false);
-  const attrs = node.attrs as { blockId: string; title: string; sourceAssetId: string | null; previewAssetId: string | null };
+  const attrs = node.attrs as { blockId: string; title: string; sourceAssetId: string | null; previewAssetId: string | null; widthPercent?: number; alignment?: "left" | "center" | "right" };
   return <NodeViewWrapper className="diagram-block" data-blockid={attrs.blockId} contentEditable={false}>
+    <ImagePresentationFrame label="图表" width={attrs.widthPercent ?? 100} alignment={attrs.alignment ?? "left"} editable={editor.isEditable} onChange={values => { editor.view.dispatch(closeHistory(editor.state.tr)); updateAttributes(values); editor.view.dispatch(closeHistory(editor.state.tr)); }}>
     <div className="diagram-block-toolbar">
       <span><Graph size={18} aria-hidden="true" />{attrs.title || 'Draw.io 图表'}</span>
       {editor.isEditable && <button type="button" onClick={() => setOpen(true)}><PencilSimple size={16} aria-hidden="true" />{attrs.sourceAssetId ? '编辑图表' : '创建图表'}</button>}
     </div>
-    {attrs.previewAssetId ? <Preview assetId={attrs.previewAssetId} title={attrs.title} /> : <p className="block-feedback">{editor.isEditable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>}
+    {attrs.previewAssetId ? <Preview assetId={attrs.previewAssetId} title={attrs.title} onSelect={editor.isEditable ? () => { const pos = getPos(); if (typeof pos === "number") editor.chain().focus().setNodeSelection(pos).run(); } : undefined} /> : <p className="block-feedback">{editor.isEditable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>}
+    </ImagePresentationFrame>
     {open && <DiagramDialog blockId={attrs.blockId} sourceAssetId={attrs.sourceAssetId} onClose={() => setOpen(false)} onSave={(_values, prepared) => {
       if (editor.isDestroyed || !editor.isEditable) return;
       const position = getPos();

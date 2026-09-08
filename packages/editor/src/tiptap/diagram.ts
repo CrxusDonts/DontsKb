@@ -2,6 +2,8 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { z } from 'zod';
 
 export const diagramAttributesSchema = z.object({
+  widthPercent: z.number().int().min(20).max(100).optional(),
+  alignment: z.enum(["left", "center", "right"]).optional(),
   blockId: z.string().min(1),
   title: z.string().max(200).default('图表'),
   sourceAssetId: z.string().uuid().nullable(),
