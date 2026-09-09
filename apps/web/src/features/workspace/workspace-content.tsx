@@ -1,4 +1,5 @@
-import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext, useLayoutEffect, useState } from 'react';
+import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { createWorkspaceLiveContent, WorkspaceLiveContext } from './workspace-live-content';
 
 import { WorkspaceShell, type WorkspaceShellProps } from './workspace-shell';
 
@@ -8,19 +9,41 @@ const WorkspaceChrome = createContext<Dispatch<SetStateAction<ChromeProps>> | nu
 /** The document controller can remount without replacing the workspace chrome. */
 export function DocumentWorkspaceHost({ children }: { children: ReactNode }) {
   const [chrome, setChrome] = useState<ChromeProps>({});
+  const [live] = useState(createWorkspaceLiveContent);
   return (
     <WorkspaceChrome.Provider value={setChrome}>
-      <WorkspaceShell {...chrome} editor={children} />
+      <WorkspaceLiveContext.Provider value={live}><WorkspaceShell {...chrome} editor={children} /></WorkspaceLiveContext.Provider>
     </WorkspaceChrome.Provider>
   );
 }
 
 export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
   const setChrome = useContext(WorkspaceChrome);
+  const live = useContext(WorkspaceLiveContext);
+  const latest = useRef(chrome);
+  const callbacks = useRef(new Map<string, (...args: unknown[]) => unknown>());
   useLayoutEffect(() => {
-    // Publish before paint. The provider value is stable, so this cannot cause
-    // the document subtree to rerender just because its chrome was updated.
-    setChrome?.(chrome);
+    // Publish callbacks only after commit; stable wrappers must not expose an
+    // abandoned concurrent render's closures to navigation or save guards.
+    latest.current = chrome;
+    const { documentContent, history, currentPageAction, ...shell } = chrome;
+    live?.publish({ currentDocumentId: chrome.currentDocumentId, documentContent, history, currentPageAction });
+    const stable: Record<string, unknown> = { ...shell, hasDocumentContent: documentContent !== undefined };
+    for (const [key, value] of Object.entries(shell)) {
+      if (typeof value !== 'function') continue;
+      let callback = callbacks.current.get(key);
+      if (!callback) {
+        callback = (...args) => {
+          const handler = (latest.current as Record<string, unknown>)[key];
+          return typeof handler === 'function' ? handler(...args) : undefined;
+        };
+        callbacks.current.set(key, callback);
+      }
+      stable[key] = callback;
+    }
+    setChrome?.(previous => Object.keys(previous).length === Object.keys(stable).length
+      && Object.keys(stable).every(key => Object.is((previous as Record<string, unknown>)[key], stable[key]))
+      ? previous : stable as ChromeProps);
   });
   return editor;
 }

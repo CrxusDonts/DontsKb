@@ -1,29 +1,29 @@
-import { AgentPanel } from '../agent/agent-panel';
+import type { EditorDocument } from '@dontskb/editor';
+import { Check, CloudSlash, ListBullets, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
-import { EditorToolbarHost } from '../editor/format-toolbar';
-import type { EditorDocument } from '@dontskb/editor';
-import { ListBullets, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { type CSSProperties, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { EditorToolbarHost } from '../editor/format-toolbar';
+import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
+import { WorkspaceAgentPanel as AgentPanel, WorkspaceContextPanel as ContextPanel, WorkspacePageAction } from './workspace-content-regions';
 
+import { AccountMenu } from '../auth/logout-button';
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
+import type { WorkspaceExportApi } from '../exports/export-api';
+import { ExportDialog } from '../exports/export-dialog';
+import type { WorkspaceImportApi } from '../imports/import-api';
+import { ImportDialog } from '../imports/import-dialog';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
-import { AccountMenu } from '../auth/logout-button';
-import { ExportDialog } from '../exports/export-dialog';
-import type { WorkspaceExportApi } from '../exports/export-api';
-import { ImportDialog } from '../imports/import-dialog';
-import type { WorkspaceImportApi } from '../imports/import-api';
-import { TrashDialog } from '../trash/trash-dialog';
 import type { TrashApi } from '../trash/trash-api';
+import { TrashDialog } from '../trash/trash-dialog';
 
-import { ContextPanel, type ContextTab } from './context-panel';
-import { PageTree } from './page-tree';
+import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
+import { PageTree } from './page-tree';
 import { usePageTreeResize } from './use-page-tree-resize';
 
 export interface WorkspaceShellProps {
@@ -49,6 +49,7 @@ export interface WorkspaceShellProps {
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
   documentContent?: EditorDocument | undefined;
+  hasDocumentContent?: boolean | undefined;
   history?: ReactNode | undefined;
   documentEditingDisabled?: boolean | undefined;
   activeContextTab?: ContextTab | undefined;
@@ -125,6 +126,7 @@ export function WorkspaceShell({
   onSearchQueryChange,
   searchApi,
   documentContent,
+  hasDocumentContent,
   history,
   documentEditingDisabled = false,
   activeContextTab,
@@ -409,8 +411,8 @@ export function WorkspaceShell({
           <div className="workspace-topbar-inner">
           <DocumentBreadcrumbs title={documentTitle} api={api} currentId={currentDocumentId}
             workspaceId={workspaceId} onOpen={openFromPanel} />
-          {workspaceId && currentDocumentId && documentContent ? <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} /> : null}
-          {currentPageAction}
+          {workspaceId && currentDocumentId && (hasDocumentContent ?? documentContent !== undefined) ? <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} /> : null}
+          <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
           <div hidden={documentLoading} className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
             {onSaveStatusClick === undefined ? (
               <>

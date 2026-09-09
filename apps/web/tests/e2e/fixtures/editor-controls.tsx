@@ -1,3 +1,4 @@
+import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/workspace/workspace-content';
 // Browser layout fixture: real components, in-memory content, no account or database.
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
@@ -83,7 +84,8 @@ function Fixture() {
   const [content, setContent] = useState(parameters.has('columns') ? columnsContent : parameters.has('code-reading') ? codeReadingContent : parameters.has('writing') ? writingContent : parameters.has('outline') ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20)).content : parameters.has('table') ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content : parameters.has('syntax') ? syntaxContent : parameters.has('mermaid') ? mermaidContent : parameters.has('blocks') ? blockStatesContent : parameters.has('empty') ? emptyContent : initialContent);
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
-  return <WorkspaceShell documentTitle={title} onDocumentTitleChange={setTitle}
+  const Surface = parameters.has('host') ? WorkspaceContent : WorkspaceShell;
+  return <Surface documentTitle={title} onDocumentTitleChange={setTitle}
     onOpenDocument={(_documentId, blockId) => { setTargetBlockId(blockId); setNavigationToken(value => value + 1); }}
     currentDocumentId="fixture" tagsApi={tagsApi} api={treeApi} exportApi={exportApi}
     onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
@@ -91,5 +93,5 @@ function Fixture() {
     documentContent={content} />;
 }
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={new QueryClient()}><SessionBoundary session={{ hasSession: async () => true, logout: async () => ({ remoteRevoked: true }) }}><Fixture /></SessionBoundary></QueryClientProvider>,
+  <QueryClientProvider client={new QueryClient()}><SessionBoundary session={{ hasSession: async () => true, logout: async () => ({ remoteRevoked: true }) }}>{new URLSearchParams(location.search).has('host') ? <DocumentWorkspaceHost><Fixture /></DocumentWorkspaceHost> : <Fixture />}</SessionBoundary></QueryClientProvider>,
 );

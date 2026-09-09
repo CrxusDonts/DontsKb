@@ -1,34 +1,34 @@
-import { AgentProvider } from '../features/agent/agent-provider';
-import { SettingsPage } from '../features/settings/settings-page';
 import {
-  Outlet,
+  createBrowserHistory,
   createRootRouteWithContext,
   createRoute,
   createRouter,
-  createBrowserHistory,
+  Outlet,
   redirect,
   type RouterHistory,
   useLocation,
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { createEmptyDocument } from '@dontskb/editor';
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { AgentProvider } from '../features/agent/agent-provider';
+import { useCreatePage } from '../features/documents/use-create-page';
+import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
+import { SettingsPage } from '../features/settings/settings-page';
+export { createPage } from '../features/documents/use-create-page';
 
+import type { AssetApi } from '../features/assets/asset-api';
 import { authSession } from '../features/auth/auth-client';
 import type { AuthSession } from '../features/auth/auth-session';
-import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import { LoginPage } from '../features/auth/login-page';
-import type { AssetApi } from '../features/assets/asset-api';
+import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import type { DocumentDepartureGuard } from '../features/documents/document-departure';
 import { DocumentPage } from '../features/documents/document-page';
 import type { DraftStore } from '../features/documents/draft-store';
-import { type DocumentApi, useDocumentApi } from '../features/documents/use-document';
+import { type DocumentApi } from '../features/documents/use-document';
 import type { DocumentVersionApi } from '../features/documents/use-document-versions';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
-import { documentTreeQueryKey } from '../features/workspace/use-document-tree';
 
 interface DocumentWorkspaceProps {
   documentId: string;
@@ -126,127 +126,6 @@ function requireSession({ context, location }: { context: RouterContext; locatio
       });
     }
   });
-}
-
-function historyIndex(state: unknown): number | undefined {
-  if (typeof state !== 'object' || state === null || !('__TSR_index' in state)) return undefined;
-  return typeof state.__TSR_index === 'number' ? state.__TSR_index : undefined;
-}
-
-function useDocumentHistoryDepartureGuard({
-  currentPathname,
-  getGuard,
-  registerHistoryGuard,
-}: {
-  currentPathname: string;
-  getGuard: () => DocumentDepartureGuard | undefined;
-  registerHistoryGuard: RouterContext['registerHistoryGuard'];
-}) {
-  const currentIndexRef = useRef(historyIndex(window.history.state));
-
-  useEffect(() => {
-    currentIndexRef.current = historyIndex(window.history.state);
-  }, [currentPathname]);
-
-  useEffect(() => {
-    let restoration: { resumeDelta: number; guard?: DocumentDepartureGuard } | undefined;
-    let resumingAcceptedLocation = false;
-
-    const guardHistoryTraversal = (event: PopStateEvent) => {
-      const nextIndex = historyIndex(event.state);
-      if (resumingAcceptedLocation) {
-        resumingAcceptedLocation = false;
-        currentIndexRef.current = nextIndex;
-        return;
-      }
-      if (restoration !== undefined) {
-        const restored = restoration;
-        restoration = undefined;
-        currentIndexRef.current = nextIndex;
-        event.stopImmediatePropagation();
-        if (restored.guard !== undefined) {
-          void restored.guard().then(allowed => {
-            if (!allowed) return;
-            resumingAcceptedLocation = true;
-            window.history.go(restored.resumeDelta);
-          }).catch(() => { /* A failed guard keeps the current document mounted. */ });
-        }
-        return;
-      }
-      if (window.location.pathname === currentPathname) {
-        currentIndexRef.current = nextIndex;
-        return;
-      }
-      const currentIndex = currentIndexRef.current;
-      if (currentIndex === undefined || nextIndex === undefined) return;
-
-      const guard = getGuard();
-      if (guard === undefined) {
-        currentIndexRef.current = nextIndex;
-        return;
-      }
-      const rollback = currentIndex - nextIndex;
-      if (rollback === 0) return;
-      restoration = { resumeDelta: nextIndex - currentIndex, guard };
-      event.stopImmediatePropagation();
-      window.history.go(rollback);
-    };
-
-    return registerHistoryGuard(guardHistoryTraversal);
-  }, [currentPathname, getGuard, registerHistoryGuard]);
-}
-
-export async function createPage({
-  api,
-  queryClient,
-  parentId,
-  navigate,
-}: {
-  api: Pick<DocumentApi, 'createDocument'>;
-  queryClient: QueryClient;
-  parentId: string | null;
-  navigate: (documentId: string) => Promise<void>;
-}) {
-  const document = await api.createDocument({
-    title: '未命名页面',
-    content: createEmptyDocument(crypto.randomUUID()),
-    parentId,
-  });
-  queryClient.setQueryData(['document', document.id], document);
-  await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
-  await navigate(document.id);
-}
-
-function useCreatePage(providedApi?: DocumentApi) {
-  const api = useDocumentApi(providedApi);
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const createNewPage = useCallback(async (parentId: string | null) => {
-    if (creating) {
-      return;
-    }
-    setCreating(true);
-    setError(null);
-    try {
-      await createPage({
-        api,
-        queryClient,
-        parentId,
-        navigate: async (documentId) => {
-          await navigate({ to: '/documents/$documentId', params: { documentId } });
-        },
-      });
-    } catch {
-      setError('创建页面失败，请重试。');
-    } finally {
-      setCreating(false);
-    }
-  }, [api, creating, navigate, queryClient]);
-
-  return { api, creating, createPage: createNewPage, error };
 }
 
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', beforeLoad: requireSession, component: SettingsPage });
