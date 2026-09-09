@@ -1,4 +1,4 @@
-.agent-panel { --agent-width: 400px; position: relative; display: flex; flex-direction: column; flex: 0 0 var(--agent-width); width: var(--agent-width); min-width: 0; height: 100dvh; border-left: 1px solid var(--border-subtle); background: var(--surface-base); color: var(--text-primary); font-size: 14px; z-index: 50; }
+.agent-panel { --agent-width: 400px; position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; flex: 0 0 var(--agent-width); width: var(--agent-width); min-width: 0; height: 100dvh; border-left: 1px solid var(--border-subtle); background: var(--surface-base); color: var(--text-primary); font-size: 14px; z-index: 50; }
 .agent-panel * { box-sizing: border-box; }
 .agent-panel button, .agent-panel input, .agent-panel select, .agent-panel textarea { font: inherit; color: inherit; }
 .agent-panel button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-height: 44px; border: 1px solid transparent; border-radius: 7px; padding: 8px 10px; background: transparent; cursor: pointer; }

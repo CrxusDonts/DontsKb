@@ -1878,7 +1878,7 @@ button:focus-visible,
 /* The assistant shares the detail column without remounting the editor. */
 .workspace-shell.agent-open { grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr) auto; transition: none; }
 .workspace-shell.agent-open.pages-collapsed { grid-template-columns: 48px minmax(0, 1fr) auto; }
-@media (max-width: 1439px) {
+@media (max-width: 1099px) {
   .workspace-shell.agent-open { grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr); }
   .workspace-shell.agent-open.pages-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
 }
