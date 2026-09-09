@@ -128,6 +128,7 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
 
   useEffect(() => {
     if (normalizedInput.length === 0) {
+      setCollection({ query: '', items: [], nextCursor: null });
       setDebouncedQuery('');
       setDebouncedKey('');
       setCursorRequest({ query: '', cursor: null });
@@ -171,12 +172,13 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
   }, [cursor, debouncedQuery, debouncedKey, query.data]);
 
   const requestMatchesInput = normalizedInput.length > 0 && inputKey === debouncedKey;
-  const visibleCollection = requestMatchesInput && collection.query === debouncedKey
+  const resultsCurrent = requestMatchesInput && collection.query === inputKey;
+  const visibleCollection = normalizedInput.length > 0
     ? collection
-    : { query: debouncedQuery, items: [], nextCursor: null };
-  const initialPending = requestMatchesInput
-    ? query.isPending && visibleCollection.items.length === 0
-    : normalizedInput.length > 0;
+    : { query: '', items: [], nextCursor: null };
+  const isUpdating = normalizedInput.length > 0 && !resultsCurrent;
+  const initialPending = isUpdating && visibleCollection.items.length === 0
+    && (!requestMatchesInput || query.error === null);
   const loadingMore = requestMatchesInput
     && cursor !== null
     && query.isFetching;
@@ -185,14 +187,15 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
     normalizedQuery: normalizedInput,
     items: visibleCollection.items,
     isPending: initialPending,
+    isUpdating,
     isLoadingMore: loadingMore,
     error: requestMatchesInput ? query.error : null,
-    hasMore: visibleCollection.nextCursor !== null,
+    hasMore: resultsCurrent && visibleCollection.nextCursor !== null,
     loadMore: () => {
       if (
         query.isFetching
         || visibleCollection.nextCursor === null
-        || !requestMatchesInput
+        || !resultsCurrent
       ) {
         return;
       }

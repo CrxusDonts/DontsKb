@@ -45,7 +45,7 @@ export interface MoveDocumentInput {
 export type MoveDocumentResult = DocumentSnapshot & DocumentTreeItem;
 
 export interface DocumentApi extends DocumentSaveApi, BacklinksApi {
-  getDocument(documentId: string): Promise<DocumentSnapshot>;
+  getDocument(documentId: string, signal?: AbortSignal): Promise<DocumentSnapshot>;
   createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot>;
   listDocumentTree(): Promise<readonly DocumentTreeItem[]>;
   moveDocument(input: MoveDocumentInput): Promise<MoveDocumentResult>;
@@ -119,8 +119,9 @@ export class DocumentNotFoundError extends Error {
 
 export function createDocumentApi(apiClient: ApiClient): DocumentApi {
   return {
-    async getDocument(documentId) {
+    async getDocument(documentId, signal) {
       const { data, error, response } = await apiClient.GET('/api/v1/documents/{id}', {
+        ...(signal === undefined ? {} : { signal }),
         params: { path: { id: documentId } },
       });
       if (response.status === 404) {
@@ -218,7 +219,7 @@ export function useDocument(documentId: string, api: DocumentApi) {
     queryFn: async ({ signal }) => {
       await mutations.wait(documentId);
       if (signal.aborted) throw new DOMException('Document request cancelled', 'AbortError');
-      return api.getDocument(documentId);
+      return api.getDocument(documentId, signal);
     },
   });
 }

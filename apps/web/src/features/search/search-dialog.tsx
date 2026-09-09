@@ -134,6 +134,7 @@ export function SearchDialog({
   }, [activeIndex]);
 
   const openResult = (item: DocumentSearchResult) => {
+    if (hasQuery && search.isUpdating) return;
     onClose({ clearQuery: false });
     void onOpenDocument(item.documentId, item.sourceBlockId ?? undefined);
   };
@@ -164,7 +165,7 @@ export function SearchDialog({
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (visibleItems.length === 0) {
+      if (visibleItems.length === 0 || (hasQuery && search.isUpdating)) {
         return;
       }
       event.preventDefault();
@@ -290,7 +291,8 @@ export function SearchDialog({
           ) : (
             <>
               {!hasQuery ? <p className="search-dialog-hint">最近访问 · 输入关键词后应用筛选</p> : null}
-              <div className="search-results" id={listboxId} role="listbox" aria-label={hasQuery ? "搜索结果" : "最近访问"}>
+              {hasQuery && search.isUpdating ? <p className="search-dialog-hint" role="status">{search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}</p> : null}
+              <div aria-busy={hasQuery && search.isUpdating} className="search-results" id={listboxId} role="listbox" aria-label={hasQuery ? "搜索结果" : "最近访问"}>
                 {visibleItems.map((item, index) => (
                   <button
                     ref={(element) => {
@@ -301,6 +303,7 @@ export function SearchDialog({
                     key={item.documentId}
                     type="button"
                     role="option"
+                    disabled={hasQuery && search.isUpdating}
                     tabIndex={-1}
                     aria-selected={index === activeIndex}
                     onPointerDown={(event) => event.preventDefault()}
@@ -324,7 +327,7 @@ export function SearchDialog({
               </div>
               {search.error === null ? null : (
                 <div className="search-dialog-error" role="alert">
-                  <p>无法加载更多结果。</p>
+                  <p>{search.isUpdating ? '搜索暂时不可用。' : '无法加载更多结果。'}</p>
                   <button
                     type="button"
                     aria-label="重试搜索"
