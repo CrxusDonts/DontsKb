@@ -9,9 +9,10 @@ import { DraftStore } from '../documents/draft-store';
 import type { SaveStatus } from '../documents/save-controller';
 export { attachSelectionToAgent } from './agent-provider';
 import { affectedDocumentIds, applicationLockTarget, canApplyAgentProposal } from './agent-application-policy';
+import { AgentReview } from './agent-review';
 import { AgentTurnResult } from './agent-turn-result';
 import { AgentHistory } from './agent-history';
-import { AgentPreview, readAgentPreview } from './agent-preview';
+import { readAgentPreview, type PreviewPosition } from './agent-preview';
 import { safeAgentUrl } from './agent-stream';
 import { useAgentConversation } from './use-agent-conversation';
 import type { AgentContext, AgentProposal } from './agent-types';
@@ -43,11 +44,15 @@ function Message() {
 
 export function AgentPanel(props: AgentPanelProps) {
  const agent = useAgentConversation(); const { draft, snapshot } = agent;
+ const [reviewChatOpen, setReviewChatOpen] = useState(false);
+ const previewTrigger = useRef<HTMLElement | null>(null);
+ const reviewPositions = useRef(new Map<string, PreviewPosition>());
  const [history, setHistory] = useState(false); const [expanded, setExpanded] = useState(false); const [width, setWidth] = useState(440); const [previewId, setPreviewId] = useState<string | null>(null); const [previewFailed, setPreviewFailed] = useState(false); const [previewReady, setPreviewReady] = useState(false); const [applying, setApplying] = useState<string | null>(null); const [unknownResult, setUnknownResult] = useState<string | null>(null);
  const [overlay, setOverlay] = useState(() => window.innerWidth < 1100); const root = useRef<HTMLElement>(null); const input = useRef<HTMLTextAreaElement>(null); const trigger = useRef<HTMLElement | null>(null); const composing = useRef(false); const receiptRequest = agent.applicationRequest; const lockedProposal = agent.applicationRef; const [verifying, setVerifying] = useState(false);
  useEffect(() => { if (applicationIsPending(agent.application)) { setApplying(agent.application!.proposal.id); setUnknownResult(agent.application!.proposal.id); } else { setApplying(null); setUnknownResult(null); } }, [agent.application]);
  const active = snapshot?.runs.find(run => run.status === 'running' || run.status === 'waiting_confirmation'); const pending = snapshot?.proposals.filter(proposal => proposal.status === 'pending') ?? [];
- const proposal = snapshot?.proposals.find(item => item.id === previewId); const preview = proposal ? readAgentPreview(proposal) : null;
+ const proposal = snapshot?.proposals.find(item => item.id === previewId); const preview = useMemo(() => proposal ? readAgentPreview(proposal) : null, [proposal?.preview, proposal?.action]);
+ if (proposal && !reviewPositions.current.has(proposal.id)) reviewPositions.current.set(proposal.id, { scrollTop: 0, view: 'changes' });
  const models = agent.settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled).map(model => ({ ...model, connectionName: connection.name }))) ?? [];
  const selectedModel = draft.modelId || agent.settings?.defaultModelId || models[0]?.id || '';
  const unsupportedImage = draft.contexts.some(context => context.mimeType?.startsWith('image/')) && !models.find(model => model.id === selectedModel)?.supportsImages;
@@ -100,11 +105,11 @@ export function AgentPanel(props: AgentPanelProps) {
 
  useEffect(() => {
   if (!previewId) return;
-  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  root.current?.querySelector<HTMLButtonElement>('.agent-review button')?.focus();
-  return () => { if (previous?.isConnected) previous.focus(); };
+  const previous = previewTrigger.current;
+  root.current?.querySelector<HTMLElement>('.agent-review h2')?.focus({ preventScroll: true });
+  return () => { if (previous?.isConnected) previous.focus({ preventScroll: true }); else input.current?.focus({ preventScroll: true }); };
  }, [previewId]);
- useEffect(() => { setPreviewId(null); setPreviewFailed(false); }, [agent.conversationId]);
+ useEffect(() => { setPreviewId(null); setPreviewFailed(false); reviewPositions.current.clear(); }, [agent.conversationId]);
  function attachArticle() { if (!props.currentDocumentId) return; const context: AgentContext = { kind: props.saveStatus && props.saveStatus !== 'saved' ? 'draft' : 'document', documentId: props.currentDocumentId, title: props.documentTitle ?? '无标题', ...(props.documentContent ? { content: structuredClone(props.documentContent) } : {}), ...(props.documentRevision ? { baseRevision: props.documentRevision } : {}) }; agent.updateDraft({ contexts: [...draft.contexts, context].slice(0, 12) }); }
  const terminalProposal = (item: AgentProposal) => ['applied', 'rejected', 'conflict', 'expired'].includes(item.status);
  function releaseApplication(item: AgentProposal) {
@@ -154,18 +159,33 @@ export function AgentPanel(props: AgentPanelProps) {
   } finally { receiptRequest.current = false; setVerifying(false); }
  }
 
+ // A modal review owns focus and makes the document behind it non-interactive.
+ useEffect(() => {
+  if (!props.open || !(overlay || expanded || proposal) || !root.current) return;
+  const previous: Array<[HTMLElement, boolean]> = [];
+  let child: HTMLElement = root.current;
+  while (child.parentElement) {
+   for (const sibling of child.parentElement.children) {
+    if (sibling instanceof HTMLElement && sibling !== child && !sibling.classList.contains('agent-backdrop')) { previous.push([sibling, sibling.inert]); sibling.inert = true; }
+   }
+   child = child.parentElement;
+   if (child === document.body) break;
+  }
+  return () => { for (const [element, inert] of previous) element.inert = inert; };
+ }, [props.open, overlay, expanded, !!proposal]);
  function closeTop() { if (previewId) setPreviewId(null); else if (history) setHistory(false); else props.onClose(); }
  if (!props.open) return null;
  const modal = overlay || expanded || !!proposal;
- return <AssistantRuntimeProvider runtime={runtime}>{modal ? <button className="agent-backdrop" aria-label="关闭助手覆盖层" onClick={closeTop} /> : null}<aside ref={root} className={`agent-panel${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}`} style={{ '--agent-width': `${width}px` } as React.CSSProperties} role={modal ? 'dialog' : 'complementary'} aria-modal={modal || undefined} aria-label="助手" onKeyDown={event => {
+ return <AssistantRuntimeProvider runtime={runtime}>{modal ? <button className="agent-backdrop" aria-label="关闭助手覆盖层" onClick={closeTop} /> : null}<aside ref={root} className={`agent-panel${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}`} style={{ '--agent-width': `${width}px` } as React.CSSProperties} role={modal ? 'dialog' : 'complementary'} aria-modal={modal || undefined} aria-label="助手" onKeyDown={event => {
   if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); closeTop(); }
   if (modal && event.key === 'Tab') { const elements = Array.from(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"], summary') ?? []).filter(element => element.getClientRects().length > 0); const first = elements[0]; const last = elements.at(-1); if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); } }
  }}>
  {!modal ? <div className="agent-resize" role="separator" tabIndex={0} aria-label="调整助手宽度" aria-orientation="vertical" aria-valuemin={360} aria-valuemax={560} aria-valuenow={width} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setWidth(value => Math.max(360, Math.min(560, value + (event.key === 'ArrowLeft' ? 20 : -20)))); } }} onPointerDown={event => { const start = event.clientX; const initial = width; const handle = event.currentTarget; handle.setPointerCapture(event.pointerId); handle.onpointermove = move => setWidth(Math.max(360, Math.min(560, initial + start - move.clientX))); handle.onpointerup = () => { handle.onpointermove = null; }; }} /> : null}
  <header className="agent-header"><div className="agent-title"><Sparkle size={19} /><span>{snapshot?.conversation.title ?? '助手'}</span></div><button aria-label={history ? '返回对话' : '历史对话'} aria-pressed={history} disabled={!!applying} title="历史对话" onClick={() => { setHistory(value => !value); setPreviewId(null); }}><ClockCounterClockwise size={19} /></button><button aria-label="新建会话" disabled={!!applying} title="新建会话" onClick={() => { agent.setConversationId(null); setHistory(false); }}><Plus size={19} /></button><button aria-label={expanded ? '收起宽阅读模式' : '展开宽阅读模式'} onClick={() => setExpanded(value => !value)}>{expanded ? <ArrowsIn size={19} /> : <ArrowsOut size={19} />}</button><button aria-label="关闭助手" onClick={props.onClose}><X size={19} /></button></header>
+ {proposal && <div className="agent-mobile-review-switch" role="group" aria-label="助手工作区"><button aria-pressed={!reviewChatOpen} onClick={() => setReviewChatOpen(false)}>修改预览</button><button aria-pressed={reviewChatOpen} onClick={() => setReviewChatOpen(true)}>对话</button></div>}
  <div className="agent-status" role="status" aria-live="polite">{agent.connection}</div>{agent.error ? <div className="agent-error" role="alert">{agent.error}</div> : null}
  {unknownResult ? <div className="agent-status" role="status">修改结果待核实。<button disabled={verifying} onClick={() => void verifyReceipt()}>{verifying ? '正在核实…' : '核实修改结果'}</button></div> : null}
- {history ? <AgentHistory agent={agent} onSelect={() => setHistory(false)} /> : <div className={`agent-workspace${proposal ? ' agent-workspace-review' : ''}`}>{proposal ? <section className="agent-review" aria-label="修改预览"><div className="agent-preview-scroll"><button onClick={() => setPreviewId(null)}>关闭预览</button><h2>{preview?.title ?? '修改预览'}</h2><p>{proposal.summary}</p><p>{statusLabels[proposal.status]}</p><AgentPreview key={proposal.id} proposal={proposal} onFailure={() => setPreviewFailed(true)} onReadyChange={setPreviewReady} />{!previewReady ? <p role="status">等待完整预览加载。图片或图表加载失败时不能确认。</p> : null}{!!props.currentDocumentId && affectedDocumentIds(proposal).includes(props.currentDocumentId) && props.saveStatus && props.saveStatus !== 'saved' ? <p>此文章有未同步修改，请先保存并处理冲突。</p> : null}</div><footer className="agent-preview-actions">{['expired', 'conflict'].includes(proposal.status) ? <button onClick={() => { agent.updateDraft({ text: `请重新读取文章并重新生成提案：${proposal.summary}` }); setPreviewId(null); }}>重新生成提案</button> : null}{['pending', 'executing'].includes(proposal.status) ? <><button disabled={!!applying || proposal.status !== 'pending'} onClick={() => void agent.act(async () => { await agent.decide(proposal, false); await agent.refresh(); })}>放弃修改</button><button aria-label={applying === proposal.id ? '正在应用…' : proposal.action === 'trash' ? `将《${preview?.title ?? '文章'}》移入回收站` : proposal.action === 'create' ? `新建《${preview?.title ?? '文章'}》` : proposal.action === 'move' ? `确认移动《${preview?.title ?? '文章'}》` : proposal.action === 'restore' ? `恢复《${preview?.title ?? '文章'}》` : `确认修改《${preview?.title ?? '文章'}》`} className="agent-primary" disabled={!!applying || proposal.status !== 'pending' || !preview || (preview.action === 'content' && !preview.before) || previewFailed || !previewReady || (!!props.currentDocumentId && affectedDocumentIds(proposal).includes(props.currentDocumentId) && !!props.saveStatus && props.saveStatus !== 'saved')} onClick={() => void approve(proposal)}>{applying === proposal.id ? '正在应用…' : proposal.action === 'trash' ? '移入回收站' : proposal.action === 'create' ? '创建文章' : proposal.action === 'move' ? '确认移动' : proposal.action === 'restore' ? '恢复文章' : '应用修改'}</button></> : <><button onClick={() => props.onOpenDocument?.(proposal.documentId)}>查看文章</button><button onClick={() => setPreviewId(null)}>完成</button></>}</footer></section> : null}<ThreadPrimitive.Root className="agent-thread"><ThreadPrimitive.Viewport ref={viewport} className="agent-messages" autoScroll={false} scrollToBottomOnRunStart={false} scrollToBottomOnInitialize={false} scrollToBottomOnThreadSwitch={false} onScroll={event => {
+ {history ? <AgentHistory agent={agent} onSelect={() => setHistory(false)} /> : <div className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}>{proposal ? <AgentReview key={proposal.id} proposal={proposal} preview={preview} position={reviewPositions.current.get(proposal.id)!} ready={previewReady} failed={previewFailed} applying={!!applying} unsaved={!!props.currentDocumentId && affectedDocumentIds(proposal).includes(props.currentDocumentId) && !!props.saveStatus && props.saveStatus !== 'saved'} chatOpen={reviewChatOpen} onChatToggle={() => setReviewChatOpen(value => !value)} onClose={() => setPreviewId(null)} onReady={setPreviewReady} onFailure={() => setPreviewFailed(true)} onApply={() => void approve(proposal)} onReject={() => void agent.act(async () => { await agent.decide(proposal, false); await agent.refresh(); })} onRegenerate={() => { agent.updateDraft({ text: `请重新读取文章并重新生成提案：${proposal.summary}` }); setPreviewId(null); }} onOpenDocument={() => props.onOpenDocument?.(proposal.documentId)} /> : null}<ThreadPrimitive.Root className="agent-thread"><ThreadPrimitive.Viewport ref={viewport} className="agent-messages" autoScroll={false} scrollToBottomOnRunStart={false} scrollToBottomOnInitialize={false} scrollToBottomOnThreadSwitch={false} onScroll={event => {
  const node = event.currentTarget; const previousTop = scrollState.current.top;
  if (!pagingAnchor.current) rememberScroll(node);
  if (node.scrollTop < previousTop && node.scrollTop < 80 && !agent.earlierError) void loadEarlierMessages();
@@ -177,7 +197,7 @@ export function AgentPanel(props: AgentPanelProps) {
  const runs = snapshot?.runs.filter(run => (runMessageAnchor(run.id, snapshot.messages, agent.live) ?? `run-${run.id}`) === id) ?? [];
  return <>
  {message?.role === 'user' && message.contexts.length ? <details className="agent-context-receipt"><summary>已引用 {message.contexts.length} 项上下文</summary>{message.contexts.map((context, index) => <ContextItem key={index} context={context} onOpen={props.onOpenDocument} />)}</details> : null}
- {runs.map(run => <AgentTurnResult key={run.id} run={run} proposals={snapshot?.proposals.filter(item => item.runId === run.id) ?? []} events={agent.events} busy={agent.busy || !!active} onOpenDocument={props.onOpenDocument} onCancel={() => void agent.cancel(run.id)} onResume={() => void agent.resume(run.id)} onPreview={item => { setPreviewId(item.id); setPreviewFailed(false); setPreviewReady(false); }} />)}
+ {runs.map(run => <AgentTurnResult key={run.id} run={run} proposals={snapshot?.proposals.filter(item => item.runId === run.id) ?? []} events={agent.events} busy={agent.busy || !!active} onOpenDocument={props.onOpenDocument} onCancel={() => void agent.cancel(run.id)} onResume={() => void agent.resume(run.id)} onPreview={item => { previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setPreviewId(item.id); setPreviewFailed(false); setPreviewReady(false); }} />)}
  </>;
  }}><ThreadPrimitive.Messages components={{ Message }} /></MessageExtras.Provider>
  <ThreadPrimitive.ScrollToBottom className="agent-new-content">有新内容 ↓</ThreadPrimitive.ScrollToBottom>

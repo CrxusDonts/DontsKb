@@ -49,7 +49,7 @@ export function AgentTurnResult({ run, proposals, events, busy, onPreview, onOpe
     <strong>{item.summary}</strong>
     {preview ? <div className="agent-proposal-target">{preview.title}{preview.changedBlocks ? ` · ${preview.changedBlocks} 个内容块` : ''}</div> : null}
     <p>{agentStatusLabels[item.status]}</p>
-    {preview?.before && preview.after ? <details className="agent-compact-diff"><summary>查看文字差异</summary><AgentTextChanges before={preview.before} after={{ title: preview.title, content: preview.after }} /></details> : null}
+    {preview?.before && preview.after ? <details className="agent-compact-diff"><summary>查看文字差异</summary><AgentTextChanges compact before={preview.before} after={{ title: preview.title, content: preview.after }} /></details> : null}
     <div className="agent-row"><button className={item.status === 'pending' ? 'agent-primary' : ''} onClick={() => onPreview(item)}>查看修改</button>{item.status === 'applied' ? <button onClick={() => onOpenDocument?.(item.documentId)}>查看文章</button> : null}</div>
    </article>;
   })}
