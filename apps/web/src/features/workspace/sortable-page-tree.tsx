@@ -136,14 +136,14 @@ function SortablePageRow({
       }}
       data-page-id={item.id}
       data-drop-target={dropTarget}
-      className={`sortable-page-row${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      className={`sortable-page-row my-px min-w-0 rounded-md hover:bg-hover focus-within:bg-hover aria-selected:bg-selected aria-selected:shadow-[inset_2px_0_var(--accent)] focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:outline data-[drop-target=inside]:outline-accent data-[drop-target=before]:shadow-[0_-2px_var(--accent)]${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={{ transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }), transition, '--page-depth': Math.min(item.depth, 6) } as CSSProperties}
     >
-      <div className="sortable-page-row-content">
+      <div className="sortable-page-row-content group flex min-w-0 min-h-9 items-center pr-1 pl-[calc(3px+var(--page-depth,0)*12px)] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pl-[calc(2px+var(--page-depth,0)*10px)]">
         {hasChildren ? (
           <button
             type="button"
-            className="page-collapse-button"
+            className="page-collapse-button inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-9 w-[18px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-6"
             aria-label={`${collapsed ? '展开' : '折叠'}页面：${title}`}
             aria-expanded={!collapsed}
             onClick={() => onToggle(item.id)}
@@ -152,11 +152,11 @@ function SortablePageRow({
               ? <CaretRight aria-hidden="true" size={12} weight="bold" />
               : <CaretDown aria-hidden="true" size={12} weight="bold" />}
           </button>
-        ) : <span className="page-collapse-spacer" aria-hidden="true" />}
+        ) : <span className="page-collapse-spacer w-[18px] shrink-0 [@media(pointer:coarse)]:w-6" aria-hidden="true" />}
         <PageNameButton title={title} depth={item.depth} current={item.id === currentDocumentId}
           onOpen={() => { void onOpenDocument?.(item.id); }} />
         {onCreatePage === undefined ? null : (
-          <button type="button" className="page-add-child"
+          <button type="button" className="page-add-child inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-8 w-[22px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-8 [@media(pointer:coarse)]:opacity-100"
             aria-label={`在「${title}」下新建子页面`} title="新建子页面"
             disabled={createPageBusy}
             onClick={() => { if (collapsed) onToggle(item.id); onCreatePage(item.id); }}>
@@ -165,7 +165,7 @@ function SortablePageRow({
         )}
         <button
           type="button"
-          className="page-drag-handle"
+          className="page-drag-handle inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-8 w-[22px] touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-8 [@media(pointer:coarse)]:opacity-100"
           aria-label={`移动页面：${title}`}
           {...attributes}
           {...listeners}
@@ -314,7 +314,7 @@ export function SortablePageTree({
       onDragEnd={finishDrag}
     >
       <SortableContext items={flattened.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-        <ul {...tree.getContainerProps("工作区页面")} className="page-list">
+        <ul {...tree.getContainerProps("工作区页面")} className="page-list mt-1 mb-0 list-none p-0">
           {tree.getItems().map((treeItem) => {
             const item = { ...treeItem.getItemData(), depth: treeItem.getItemMeta().level };
             return (

@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { useMemo, useRef, useState } from 'react';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { compareDocumentVersions } from '../documents/version-diff';
@@ -44,7 +45,7 @@ export function AgentTextChanges({ before, after, compact = false }: { before: {
  const count = diff.blocks.length + (diff.title ? 1 : 0);
  function navigate(next: number) { const index = Math.max(0, Math.min(count - 1, next)); setActive(index); const target = root.current?.querySelectorAll<HTMLElement>('[data-change]')[index]; target?.scrollIntoView({ block: 'start', behavior: 'auto' }); target?.focus({ preventScroll: true }); }
  return <section ref={root} className={`agent-text-diff${compact ? ' is-compact' : ''}`} aria-label="文字修改明细">
-  <div className="agent-change-navigation"><h3>{count ? `${count} 处修改` : '内容未改变'}</h3>{!compact && count > 0 && <div><button disabled={active === 0} onClick={() => navigate(active - 1)} aria-label="上一处修改">↑</button><span aria-live="polite">{active + 1} / {count}</span><button disabled={active >= count - 1} onClick={() => navigate(active + 1)} aria-label="下一处修改">↓</button></div>}</div>
+  <div className="agent-change-navigation"><h3>{count ? `${count} 处修改` : '内容未改变'}</h3>{!compact && count > 0 && <div><Button variant="ghost" disabled={active === 0} onClick={() => navigate(active - 1)} aria-label="上一处修改">↑</Button><span aria-live="polite">{active + 1} / {count}</span><Button variant="ghost" disabled={active >= count - 1} onClick={() => navigate(active + 1)} aria-label="下一处修改">↓</Button></div>}</div>
   {!compact && count > 0 && <p className="agent-diff-legend"><span>删除以删除线标记</span><span>新增以下划线标记</span> · 未修改内容已省略</p>}
   {diff.title && <article data-change tabIndex={-1} className="agent-change-card"><h4>标题修改</h4><TextComparison before={diff.title.before} after={diff.title.after} /></article>}
   {diff.blocks.map((block, index) => {

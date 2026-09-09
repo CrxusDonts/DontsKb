@@ -27,3 +27,26 @@ it('observes only while enabled, reuses heading elements on scroll, and discover
   await act(async () => { window.dispatchEvent(new Event('scroll')); await new Promise(requestAnimationFrame); });
   expect(queries).not.toHaveBeenCalled();
 });
+
+
+it('highlights the final section when the page ends before it reaches the reading threshold', async () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<div class="editor-slot"><div class="document-editor-content"><h2 data-blockid="first">First</h2><h2 data-blockid="last">Last</h2></div></div>';
+  document.body.append(root);
+  const headings = root.querySelectorAll('h2');
+  vi.spyOn(headings[0]!, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect);
+  vi.spyOn(headings[1]!, 'getBoundingClientRect').mockReturnValue({ top: 700 } as DOMRect);
+  const scrollingDescriptor = Object.getOwnPropertyDescriptor(document, 'scrollingElement');
+  Object.defineProperty(document, 'scrollingElement', { configurable: true, get: () => document.documentElement });
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(1600);
+  vi.stubGlobal('innerHeight', 800);
+  vi.stubGlobal('scrollY', 800);
+  try {
+    const { result } = renderHook(() => useActiveHeading({ current: root }, 'doc'));
+    await waitFor(() => expect(result.current).toBe('last'));
+  } finally {
+    vi.unstubAllGlobals();
+    if (scrollingDescriptor) Object.defineProperty(document, 'scrollingElement', scrollingDescriptor);
+    else Reflect.deleteProperty(document, 'scrollingElement');
+  }
+});

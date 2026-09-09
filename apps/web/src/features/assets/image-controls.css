@@ -1,3 +1,5 @@
+@layer theme, base, components, utilities;
+@layer components {
 .image-presentation { width: 100%; min-width: 0; }
 .image-presentation-frame { position: relative; max-width: 100%; min-width: 0; }
 .image-presentation[data-alignment="center"] .image-presentation-frame { margin-inline: auto; }
@@ -51,3 +53,14 @@
 .image-presentation-controls .asset-image-actions { flex-basis: 100%; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
 .image-presentation-controls label { display: flex; align-items: center; gap: 6px; }
 .image-presentation-controls label:last-of-type { flex-basis: 100%; }
+
+/* ===== 质感提升层 ===== */
+.image-presentation-controls :is(button, input, select), .asset-image-actions button { transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
+.image-presentation-controls button:hover, .asset-image-actions button:hover:enabled { background: var(--surface-hover); }
+.image-presentation-controls[open] [role="group"] { box-shadow: var(--shadow-overlay); border-radius: var(--radius-md); }
+.media-view-action { box-shadow: var(--shadow-float); transition: background-color var(--motion-fast) ease, opacity var(--motion-fast) ease; }
+.media-view-action:hover { background: var(--surface-hover); }
+.image-presentation-frame :is(.image-resize-handle, .media-view-action) { transition: opacity var(--motion-fast) ease; }
+.media-size-feedback { border: 1px solid var(--border-subtle); box-shadow: var(--shadow-float); }
+
+}

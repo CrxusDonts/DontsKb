@@ -36,6 +36,7 @@ interface DocumentEditorProps {
   content: EditorDocument;
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
+  showToolbar?: boolean;
   ariaLabel?: string;
   onCompositionChange?: (isComposing: boolean) => void;
   internalLinkItems?: readonly InternalLinkItem[];
@@ -69,6 +70,7 @@ export function DocumentEditor({
   content,
   onChange,
   editable = true,
+  showToolbar = editable,
   ariaLabel = '正文编辑器',
   onCompositionChange,
   internalLinkItems = emptyInternalLinkItems,
@@ -556,7 +558,7 @@ export function DocumentEditor({
     void target.offsetWidth;
     storage.targetBlockId = targetBlockId;
     editor.commands.updateDecorations(BlockTarget.name);
-    target.scrollIntoView({ block: 'center' });
+    target.scrollIntoView({ block: /^H[1-6]$/.test(target.tagName) ? 'start' : 'center' });
     target.addEventListener('animationend', clearTarget, { once: true });
     const fallback = globalThis.setTimeout(clearTarget, 1_600);
     return () => {
@@ -686,7 +688,7 @@ export function DocumentEditor({
           />
         </>
       ) : null}
-      {editable ? <FormatToolbar documentId={documentId} editor={editor} isComposing={isComposing} requestAsset={requestAsset} /> : null}
+      {showToolbar ? <FormatToolbar enabled={editable} documentId={documentId} editor={editor} isComposing={isComposing} requestAsset={requestAsset} /> : null}
       <DiagramServicesProvider value={diagramServices}><ImageReplacementServicesProvider value={diagramServices}><EditorContent editor={editor} /></ImageReplacementServicesProvider></DiagramServicesProvider>
       <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
       {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}

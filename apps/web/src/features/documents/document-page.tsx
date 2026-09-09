@@ -1,5 +1,5 @@
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ import { createTrashApi, type TrashApi } from '../trash/trash-api';
 import { useApiClient } from '../../app/providers';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
 import type { ContextTab } from '../workspace/context-panel';
-import { useDocumentTree } from '../workspace/use-document-tree';
+import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
 import { ConflictDialog } from './conflict-dialog';
 import { useDocumentMutationPending } from './document-mutations';
 import { DraftStore, type DraftRepository } from './draft-store';
@@ -200,7 +200,7 @@ function LoadedDocumentPage({
 
   let editor;
   if (regularRecoveryDraft !== null) {
-    editor = <LoadingPlaceholder label="正在检查本地草稿…" />;
+    editor = <LoadingPlaceholder article label="正在检查本地草稿…" />;
   } else if (draftCheckState === 'error') {
     editor = (
       <section className="document-local-error" role="alert">
@@ -220,6 +220,7 @@ function LoadedDocumentPage({
       <>
         {applicationReadError ? <p role="alert">助手修改已应用，暂时无法读取最新文章。<button type="button" onClick={retryExternalWrite}>重试读取修改结果</button></p> : null}
         <DocumentEditor
+          showToolbar
           documentId={document.id}
           workspaceId={document.workspaceId}
           content={content}
@@ -258,6 +259,7 @@ function LoadedDocumentPage({
         api={api}
         workspaceId={document.workspaceId}
         currentDocumentId={document.id}
+        documentPreparing={draftCheckState === 'checking'}
         documentRevision={document.revision}
         onOpenDocument={openDocument}
         onMoveDocument={moveDocument}
@@ -366,15 +368,20 @@ function DocumentPageEntry({
   const api = useDocumentApi(providedApi);
   const versionApi = useDocumentVersionApi(providedVersionApi);
   const mutationPending = useDocumentMutationPending(documentId);
-  const [activeContextTab, setActiveContextTab] = useState<ContextTab>('Outline');
+  const [activeContextTab, setActiveContextTab] = useState<ContextTab>('Backlinks');
   const controllerMounted = useRef(false);
   const onControllerMounted = useCallback(() => {
     controllerMounted.current = true;
     return () => { controllerMounted.current = false; };
   }, []);
   const documentQuery = useDocument(documentId, api);
-  const queryClient = useQueryClient();
-  const pendingTitle = queryClient.getQueryData<readonly DocumentTreeItem[]>(['document-tree'])?.find(item => item.id === documentId)?.title ?? '正在打开页面';
+  // Subscribe to the same metadata as the tree and breadcrumbs: it may arrive
+  // before the requested document body, including on a direct route load.
+  const treeQuery = useQuery<readonly DocumentTreeItem[]>({
+    queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree(), staleTime: 30_000,
+  });
+  const targetPage = treeQuery.data?.find(item => item.id === documentId);
+  const pendingTitle = documentQuery.data?.title ?? targetPage?.title ?? '正在打开页面';
   const reload = useCallback(async () => {
     const result = await documentQuery.refetch();
     if (!result.isSuccess || result.isError || result.data === undefined) {
@@ -389,10 +396,13 @@ function DocumentPageEntry({
         api={api}
         currentDocumentId={documentId}
         documentTitle={pendingTitle}
+        workspaceId={documentQuery.data?.workspaceId ?? targetPage?.workspaceId}
+        tagsApi={tagsApi}
+        documentEditingDisabled
         onCreatePage={onCreatePage}
         createPageBusy={createPageBusy}
         createPageError={createPageError}
-        editor={<LoadingPlaceholder label="正在加载文档…" />}
+        editor={<LoadingPlaceholder article label="正在加载文档…" />}
         documentLoading
         saveStatus="saved"
         searchQuery={searchQuery}

@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useApiClient } from '../../app/providers';
@@ -40,13 +41,13 @@ export function AgentCitation({ source }: { source: BlockCitation }) {
     }
   }
 
-  return <details className="agent-citation" onToggle={event => {
+  return <details className="agent-citation w-full rounded-lg border border-subtle px-3 py-1" onToggle={event => {
     if (event.currentTarget.open) void check(); else active.current?.abort();
   }}>
-    <summary>{source.title} · 区块引用</summary>
+    <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">{source.title} · 区块引用</summary>
     <blockquote>{source.excerpt}</blockquote>
     <p>引用版本 {source.revision}</p><p role="status">{status}</p>
-    <Link to="/documents/$documentId" params={{ documentId: source.documentId }} search={{ block: source.blockId }}>定位原文区块</Link>
-    <button onClick={() => void check()}>重新核对版本</button>
+    <Link className="text-accent underline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]" to="/documents/$documentId" params={{ documentId: source.documentId }} search={{ block: source.blockId }}>定位原文区块</Link>
+    <Button variant="ghost" onClick={() => void check()}>重新核对版本</Button>
   </details>;
 }

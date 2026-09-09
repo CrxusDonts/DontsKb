@@ -2,7 +2,7 @@ import { confirmAction } from '../../../../src/ui/confirm-action';
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
 import { createApiClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { extractPlainText, type EditorDocument } from '@dontskb/editor';
 import { StrictMode } from 'react';
@@ -61,6 +61,64 @@ it('keeps the same sidebar and collapsed branches while another document loads',
   expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
   expect(screen.queryByRole('button', { name: 'Child page' })).not.toBeInTheDocument();
   expect(scroll.scrollTop).toBe(120);
+});
+
+it('keeps target navigation and title controls stable and read-only during document switching', async () => {
+  const api = new TestDocumentApi();
+  api.tree[1] = { ...api.tree[1]!, parentId: 'doc-1' };
+  const pending = deferred<DocumentSnapshot>();
+  vi.spyOn(api, 'getDocument').mockImplementation(id => id === 'doc-2' ? pending.promise : Promise.resolve(api.document));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const drafts = new RecordingDraftRepository();
+  const view = (id: string) => <QueryClientProvider client={client}><DocumentPage documentId={id} api={api} drafts={drafts} /></QueryClientProvider>;
+  const rendered = render(view('doc-1'));
+  await screen.findByRole('textbox', { name: '正文编辑器' });
+  const title = screen.getByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(title).not.toBeDisabled());
+  const favorites = screen.getByRole('region', { name: '收藏页面' });
+  const favorite = screen.getByRole('button', { name: '收藏页面' });
+  const breadcrumb = screen.getByRole('navigation', { name: '当前位置' });
+
+  rendered.rerender(view('doc-2'));
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
+  expect(title).toHaveValue('Page two');
+  expect(title).toBeDisabled();
+  expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '收藏页面' })).toBe(favorites);
+  expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
+  expect(favorite).toBeDisabled();
+  expect(screen.getByRole('button', { name: '页面操作' })).toBeDisabled();
+  expect(screen.getByRole('navigation', { name: '当前位置' })).toBe(breadcrumb);
+  expect(within(breadcrumb).getByRole('button', { name: 'Today' })).toBeVisible();
+  expect(breadcrumb.querySelector('[aria-current="page"]')).toHaveTextContent('Page two');
+
+  await act(async () => pending.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
+  await waitFor(() => expect(title).not.toBeDisabled());
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
+  expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
+  expect(screen.getByRole('button', { name: '页面操作' })).not.toBeDisabled();
+  expect(api.updates).toEqual([]);
+});
+
+it('updates the target title from arriving tree metadata before the body loads', async () => {
+  const api = new TestDocumentApi();
+  api.tree[1] = { ...api.tree[1]!, parentId: 'doc-1' };
+  const pendingTree = deferred<readonly DocumentTreeItem[]>();
+  const pendingDocument = deferred<DocumentSnapshot>();
+  vi.spyOn(api, 'listDocumentTree').mockReturnValue(pendingTree.promise);
+  vi.spyOn(api, 'getDocument').mockReturnValue(pendingDocument.promise);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><DocumentPage documentId="doc-2" api={api} drafts={new RecordingDraftRepository()} /></QueryClientProvider>);
+  const title = screen.getByRole('textbox', { name: '页面标题' });
+  expect(title).toHaveValue('正在打开页面');
+  await act(async () => pendingTree.resolve(api.tree));
+  await waitFor(() => expect(title).toHaveValue('Page two'));
+  expect(title).toBeDisabled();
+  const breadcrumb = screen.getByRole('navigation', { name: '当前位置' });
+  expect(within(breadcrumb).getByRole('button', { name: 'Today' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '收藏页面' })).toBeDisabled();
+  await act(async () => pendingDocument.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
+  await waitFor(() => expect(title).not.toBeDisabled());
 });
 
 it('keeps the server canvas mounted but read-only while checking local drafts', async () => {
@@ -426,7 +484,7 @@ describe('DocumentPage', () => {
     const download = vi.fn();
     const rendered = renderPage({ api, drafts: new RecordingDraftRepository(), exportApi: { download } });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('正在加载文档');
+    expect((await screen.findByText('正在加载文档…')).closest('[role="status"]')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
     expect(screen.getByText('文档仍在加载，暂时无法导出。')).toBeVisible();
     expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
@@ -550,8 +608,8 @@ describe('DocumentPage', () => {
     unmount();
     if (removal === 'clear') queryClient.clear();
     else {
-      queryClient.removeQueries({ queryKey: ['document', 'doc-1'], exact: true });
-      queryClient.removeQueries({ queryKey: documentTreeQueryKey, exact: true });
+      queryClient.removeQueries({ queryKey: ['document', 'doc-1'] });
+      queryClient.removeQueries({ queryKey: documentTreeQueryKey });
     }
     await act(async () => response.resolve({ revision: 4, content: serverContent }));
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeUndefined());
@@ -565,7 +623,7 @@ describe('DocumentPage', () => {
     api.getDocument = () => pendingDocument.promise;
     renderPage({ api, drafts: new RecordingDraftRepository() });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('正在加载文档');
+    expect((await screen.findByText('正在加载文档…')).closest('[role="status"]')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
 
@@ -638,7 +696,8 @@ describe('DocumentPage', () => {
     expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Historical title');
     expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ title: 'Historical title', revision: 4, content: versionApi.content });
 
-    await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
+    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+    await userEvent.click(screen.getByRole('button', { name: '本文目录' }));
     expect(screen.getByRole('button', { name: 'Historical heading' })).toBeVisible();
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Edited after restore' } });
     await waitFor(() => expect(api.updates.at(-1)).toMatchObject({ baseRevision: 4, title: 'Edited after restore', content: versionApi.content }));
@@ -858,7 +917,7 @@ describe('DocumentPage', () => {
     await waitFor(() => expect(api.updates).toHaveLength(1));
     expect(tagsApi.replaceDocumentTags).toHaveBeenCalledWith('doc-1', ['Pending']);
 
-    await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
+    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(await screen.findByText('Pending')).toBeVisible();
     const reopenedInput = screen.getByRole('combobox', { name: '添加标签' });
@@ -893,7 +952,7 @@ describe('DocumentPage', () => {
     await userEvent.type(input, 'Optimistic{Enter}');
     expect(await screen.findByText('Optimistic')).toBeVisible();
 
-    await userEvent.click(screen.getByRole('tab', { name: '大纲' }));
+    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(await screen.findByText('Optimistic')).toBeVisible();
 
@@ -944,6 +1003,7 @@ describe('DocumentPage', () => {
     const open = vi.fn();
     renderPage({ api, versionApi, drafts: new RecordingDraftRepository(), onOpenDocument: open });
     await waitForEditorText('当前页标题');
+    await userEvent.click(screen.getByRole('button', { name: '本文目录' }));
     await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('doc-1', 'outline-heading'));
     expect(checkpoint).not.toHaveBeenCalled();
@@ -1768,4 +1828,27 @@ it('retains the complete approval lock across a settings visit without mounting 
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
   act(() => session.setApplication({ ...application, proposal: { ...application.proposal, status: 'conflict' } }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toBeEnabled());
+});
+
+
+it('keeps loading feedback active through the document fetch and local draft check, then releases it', async () => {
+  const api = new TestDocumentApi();
+  const response = deferred<DocumentSnapshot>();
+  vi.spyOn(api, 'getDocument').mockReturnValue(response.promise);
+  const drafts = new RecordingDraftRepository();
+  const draft = deferred<DocumentDraft | undefined>();
+  vi.spyOn(drafts, 'get').mockReturnValue(draft.promise);
+  renderPage({ api, drafts });
+  expect(await screen.findByText('正在加载文档…')).toBeInTheDocument();
+  const slot = document.querySelector('.editor-slot')!;
+  const toolbar = screen.getByRole('group', { name: '编辑工具栏' });
+  expect(slot).toHaveAttribute('aria-busy', 'true');
+  await act(async () => response.resolve(api.document));
+  expect(await screen.findByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
+  expect(slot).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByRole('group', { name: '编辑工具栏' })).toBe(toolbar);
+  await act(async () => draft.resolve(undefined));
+  await waitFor(() => expect(slot).toHaveAttribute('aria-busy', 'false'));
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
+  expect(screen.queryByText('正在加载文档…')).toBeNull();
 });

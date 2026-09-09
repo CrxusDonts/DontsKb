@@ -64,7 +64,7 @@ export function PageNameButton({ title, current, onOpen }: {
   }, [open, title]);
 
   return <>
-    <button ref={buttonRef} type="button" className="page-link"
+    <button ref={buttonRef} type="button" className="page-link flex min-w-0 min-h-9 flex-1 items-center gap-2 rounded-md border-0 bg-transparent px-1 text-left text-[13px] text-foreground cursor-pointer aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle aria-[current=page]:[&_svg]:text-accent [&_span]:min-w-0 [&_span]:truncate"
       aria-current={current ? 'page' : undefined}
       aria-describedby={open ? tooltipId : undefined}
       onPointerEnter={event => {

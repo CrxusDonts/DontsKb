@@ -1,3 +1,5 @@
+@layer theme, base, components, utilities;
+@layer components {
 .diagram-block { margin-block: 16px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; }
 .diagram-block img { display: block; max-width: 100%; max-height: 600px; object-fit: contain; margin: auto; }
 .diagram-block > button { min-height: 44px; }
@@ -29,3 +31,10 @@
 .node-diagram.ProseMirror-selectednode .image-presentation-frame { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .diagram-block .media-view-action { top: auto; bottom: 8px; }
 .diagram-block .image-presentation-frame img { max-height: none; }
+
+/* ===== 质感提升层 ===== */
+.diagram-block > button, .diagram-dialog button { transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
+.diagram-block > button:hover, .diagram-dialog button:hover { background: var(--surface-hover); }
+.diagram-block .image-presentation-frame { border-radius: var(--radius-lg); }
+
+}

@@ -1,9 +1,27 @@
 import type { Mermaid } from 'mermaid';
 
 let renderer: Promise<Mermaid> | undefined;
+let rendererTheme: 'light' | 'dark' | undefined;
+
+const themeVariablesByTheme = {
+  light: {
+    primaryColor: '#eeeee8', primaryTextColor: '#292925', primaryBorderColor: '#888b7b',
+    lineColor: '#747868', secondaryColor: '#f5f3ed', tertiaryColor: '#faf9f6',
+  },
+  dark: {
+    primaryColor: '#2c2b23', primaryTextColor: '#eae7dd', primaryBorderColor: '#6b6858',
+    lineColor: '#8a8676', secondaryColor: '#262520', tertiaryColor: '#201f19',
+  },
+} as const;
 
 function loadRenderer() {
-  renderer ??= import('mermaid').then(({ default: mermaid }) => {
+  // 主题切换后需要用对应调色板重新初始化 mermaid
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  if (renderer !== undefined && rendererTheme === theme) {
+    return renderer;
+  }
+  rendererTheme = theme;
+  renderer = import('mermaid').then(({ default: mermaid }) => {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
@@ -14,10 +32,7 @@ function loadRenderer() {
       theme: 'base',
       themeCSS: '',
       fontFamily: 'system-ui, sans-serif',
-      themeVariables: {
-        primaryColor: '#eeeee8', primaryTextColor: '#292925', primaryBorderColor: '#888b7b',
-        lineColor: '#747868', secondaryColor: '#f5f3ed', tertiaryColor: '#faf9f6',
-      },
+      themeVariables: themeVariablesByTheme[theme],
       // Diagram directives cannot loosen the host's security or inject page CSS.
       secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
         'suppressErrorRendering', 'htmlLabels', 'themeCSS', 'fontFamily'],

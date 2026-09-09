@@ -3,7 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>DontsKb</title>
+    <script>
+      // 首帧前恢复主题偏好，避免暗色用户看到浅色闪烁
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem('dontskb:theme'); } catch (error) { /* 私密模式等场景忽略 */ }
+        var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.style.background = dark ? '#191813' : '#f7f6f2';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

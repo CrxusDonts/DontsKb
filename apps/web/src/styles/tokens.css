@@ -1,43 +1,74 @@
+/* 设计 Token —— 浅色为默认主题，[data-theme="dark"] 覆写暗色。
+   所有组件只引用变量，不写死颜色，保证双主题一致。 */
 :root {
-  --surface-base: #f8f7f4;
-  --surface-panel: #f2f0eb;
-  --surface-raised: #fffefa;
-  --surface-hover: #eae7e0;
-  --surface-selected: #e3e0d8;
-  --text-primary: #292824;
-  --text-secondary: #706d66;
-  --text-muted: #716c63;
-  --status-warning: #835b25;
-  --status-danger: #963e35;
-  --status-success: #3a684d;
-  --status-danger-surface: #fff2ef;
-  --status-danger-border: #edcbc5;
-  --notice-info: #35638b;
-  --notice-info-surface: #f0f5fa;
-  --notice-info-border: #c6d8e8;
-  --notice-tip-surface: #f0f6f0;
-  --notice-tip-border: #c9dccb;
-  --code-surface: #f3f4f6;
-  --code-header: #eaecef;
-  --code-border: #d5d9df;
-  --block-control-height: 2rem;
-  --syntax-keyword: #92509b;
-  --syntax-string: #27683a;
-  --syntax-number: #99501f;
-  --syntax-function: #245fa5;
-  --syntax-type: #806117;
-  --syntax-property: #8e3e54;
-  --syntax-comment: #706d66;
-  --syntax-added: #e7f1e5;
-  --syntax-deleted: #fae9e7;
-  --border-subtle: #dedad1;
-  --border-strong: #c9c4b9;
-  --accent: #565f4b;
-  --accent-contrast: #fffefa;
-  --focus-ring: #758060;
-  --shadow-overlay: 0 20px 48px rgb(43 40 35 / 18%);
-  --shadow-float: 0 2px 8px rgb(43 40 35 / 12%);
-  --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+
+  /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
+  --surface-base: #fafbf9;
+  --surface-panel: #f2f4f1;
+  --surface-raised: #ffffff;
+  --surface-hover: #e9eeea;
+  --surface-selected: #e1ede6;
+
+  /* 文字层级 */
+  --text-primary: #242b27;
+  --text-secondary: #626e66;
+  --text-muted: #637168;
+
+  /* 状态色 */
+  --status-warning: #8a5a1e;
+  --status-danger: #a03d32;
+  --status-success: #37714f;
+  --status-danger-surface: #fdf0ec;
+  --status-danger-border: #efc8bf;
+  --notice-info: #2f6288;
+  --notice-info-surface: #eef4fa;
+  --notice-info-border: #c4d8ea;
+  --notice-tip-surface: #eef5ee;
+  --notice-tip-border: #c6dcc9;
+
+  /* 代码与语法高亮 */
+  --code-surface: #f2f1ec;
+  --code-header: #e9e7e0;
+  --code-border: #d8d5cc;
+  --syntax-keyword: #8b4d9a;
+  --syntax-string: #2c7040;
+  --syntax-number: #9a5218;
+  --syntax-function: #2260a8;
+  --syntax-type: #826515;
+  --syntax-property: #94405a;
+  --syntax-comment: #8b877b;
+  --syntax-added: #e2f0de;
+  --syntax-deleted: #f9e7e3;
+
+  /* 边框 */
+  --border-subtle: #e2e7e2;
+  --border-strong: #bcc8bf;
+
+  /* 品牌 accent：沉静绿 */
+  --accent: #23664b;
+  --accent-hover: #1c563e;
+  --accent-surface: #e4f0e9;
+  --accent-contrast: #ffffff;
+  --focus-ring: #398361;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px rgb(40 37 30 / 6%), 0 1px 3px rgb(40 37 30 / 5%);
+  --shadow-overlay: 0 24px 56px -12px rgb(40 37 30 / 22%), 0 8px 20px -8px rgb(40 37 30 / 12%);
+  --shadow-float: 0 4px 14px -2px rgb(40 37 30 / 12%), 0 2px 5px -1px rgb(40 37 30 / 8%);
+
+  /* 字体：Inter 若本机已装则优先，否则回退系统中文字体栈 */
+  --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* 圆角 */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* 间距 */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -46,6 +77,67 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
   --space-10: 2.5rem;
-  --motion-fast: 150ms;
-  --motion-standard: 180ms;
+
+  /* 动效：快(微交互) / 标准(面板) / 慢(布局) + 缓动曲线 */
+  --motion-fast: 140ms;
+  --motion-standard: 200ms;
+  --motion-slow: 320ms;
+  --motion-enter: 180ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --motion-ease-out: var(--ease-out);
+
+  --block-control-height: 2rem;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-base: #171c19;
+  --surface-panel: #1d2420;
+  --surface-raised: #242d27;
+  --surface-hover: #2b3730;
+  --surface-selected: #314a3b;
+
+  --text-primary: #e6ede8;
+  --text-secondary: #a6b6ab;
+  --text-muted: #82968a;
+
+  --status-warning: #d9a05b;
+  --status-danger: #e08073;
+  --status-success: #7fbf96;
+  --status-danger-surface: #3a241f;
+  --status-danger-border: #6b4239;
+  --notice-info: #8fbddd;
+  --notice-info-surface: #1f2c38;
+  --notice-info-border: #37536b;
+  --notice-tip-surface: #23301f;
+  --notice-tip-border: #3d5738;
+
+  --code-surface: #22211b;
+  --code-header: #2c2b23;
+  --code-border: #3d3b31;
+  --syntax-keyword: #c792d8;
+  --syntax-string: #8fce9e;
+  --syntax-number: #e0a06a;
+  --syntax-function: #7ab3e8;
+  --syntax-type: #d8bd6a;
+  --syntax-property: #e08ba0;
+  --syntax-comment: #7a776b;
+  --syntax-added: #26392a;
+  --syntax-deleted: #402723;
+
+  --border-subtle: #344239;
+  --border-strong: #4d6254;
+
+  --accent: #87cba6;
+  --accent-hover: #a1dbba;
+  --accent-surface: #243d2e;
+  --accent-contrast: #13291d;
+  --focus-ring: #79c29a;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-overlay: 0 24px 56px -12px rgb(0 0 0 / 55%), 0 8px 20px -8px rgb(0 0 0 / 40%);
+  --shadow-float: 0 4px 14px -2px rgb(0 0 0 / 45%), 0 2px 5px -1px rgb(0 0 0 / 35%);
 }

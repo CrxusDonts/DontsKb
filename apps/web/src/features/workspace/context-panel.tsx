@@ -1,15 +1,13 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { CaretRight, ClockCounterClockwise, LinkSimple, ListBullets, SlidersHorizontal } from '@phosphor-icons/react';
-import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
+import { CaretRight, ClockCounterClockwise, LinkSimple, SlidersHorizontal } from '@phosphor-icons/react';
+import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
-import { useActiveHeading } from './use-active-heading';
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import { TagEditor } from '../documents/tag-editor';
-import { deriveDocumentOutline } from '../documents/document-outline';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 
-export type ContextTab = 'Outline' | 'Backlinks' | 'Properties' | 'History';
+export type ContextTab = 'Backlinks' | 'Properties' | 'History';
 
 interface ContextPanelProps {
   onCollapse: () => void;
@@ -26,12 +24,11 @@ interface ContextPanelProps {
 }
 
 const tabIcons = {
-  Outline: ListBullets,
   Backlinks: LinkSimple,
   Properties: SlidersHorizontal,
   History: ClockCounterClockwise,
 } as const;
-const tabLabels: Record<ContextTab, string> = { Outline: '大纲', Backlinks: '反向链接', Properties: '属性', History: '历史' };
+const tabLabels: Record<ContextTab, string> = { Backlinks: '反向链接', Properties: '属性', History: '历史' };
 const contextTabs = Object.keys(tabIcons) as ContextTab[];
 
 const emptyBacklinks: BacklinksState = {
@@ -43,23 +40,16 @@ const emptyBacklinks: BacklinksState = {
 
 export function ContextPanel({
   onCollapse,
-  editorRoot,
-  activeBlockId: suppliedActiveBlockId,
   documentId,
   backlinks = emptyBacklinks,
   tagsApi,
   onOpenDocument,
-  content,
   history,
   activeTab: controlledActiveTab,
   onActiveTabChange,
 }: ContextPanelProps) {
-  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
+  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Backlinks');
   const activeTab = controlledActiveTab ?? localActiveTab;
-  const fallbackRoot = useRef<HTMLElement | null>(null);
-  const observedActiveBlockId = useActiveHeading(editorRoot ?? fallbackRoot, documentId, activeTab === 'Outline');
-  const activeBlockId = suppliedActiveBlockId ?? observedActiveBlockId;
-  const outline = useMemo(() => activeTab !== 'Outline' || content === undefined ? [] : deriveDocumentOutline(content), [content, activeTab]);
   const tabsId = useId();
   const tabRefs = useRef<Partial<Record<ContextTab, HTMLButtonElement | null>>>({});
   const selectTab = (tab: ContextTab) => {
@@ -68,15 +58,15 @@ export function ContextPanel({
   };
 
   return (
-    <aside aria-label="页面详情" className="context-panel workspace-panel">
-      <div className="panel-heading">
-        <span className="panel-title">页面详情</span>
+    <aside aria-label="页面详情" className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-surface px-3 py-4 max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-3 max-[1439px]:w-[min(288px,calc(100vw-1rem))] max-[1439px]:shadow-xl">
+      <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
+        <span className="panel-title text-sm font-semibold tracking-tight">页面详情</span>
         <button className="icon-button" type="button" aria-label="关闭页面详情面板" onClick={onCollapse}>
           <CaretRight aria-hidden="true" size={18} weight="bold" />
         </button>
       </div>
 
-      <div className="context-tabs" role="tablist" aria-label="页面详情分类">
+      <div className="context-tabs my-4 grid shrink-0 grid-cols-3 gap-1 border-0 border-b border-solid border-subtle pb-2" role="tablist" aria-label="页面详情分类">
         {contextTabs.map((tab, index) => {
           const Icon = tabIcons[tab];
           const isActive = activeTab === tab;
@@ -84,7 +74,7 @@ export function ContextPanel({
           return (
             <button
               key={tab}
-              className="context-tab"
+              className="context-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border-0 bg-transparent px-1 text-xs whitespace-nowrap text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-foreground aria-selected:font-semibold"
               type="button"
               role="tab"
               id={`${tabsId}-${tab}`}
@@ -112,27 +102,7 @@ export function ContextPanel({
         })}
       </div>
 
-      <div className="context-content" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0}>
-        {activeTab === 'Outline' && (
-          outline.length === 0
-            ? <p className="context-empty">正文中还没有标题块。</p>
-            : (
-              <ol className="outline-list">
-                {outline.map((entry) => (
-                  <li key={entry.blockId} data-level={entry.level}>
-                    <button
-                      type="button"
-                      title={entry.title}
-                      aria-current={activeBlockId === entry.blockId ? 'location' : undefined}
-                      onClick={() => documentId === undefined ? undefined : onOpenDocument?.(documentId, entry.blockId)}
-                    >
-                      {entry.title}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )
-        )}
+      <div className="context-content min-h-0 flex-1 overflow-auto overscroll-contain text-[13px] leading-relaxed text-muted [&_p]:m-0" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0}>
         {activeTab === 'Backlinks' && (
           <BacklinksPanel
             key={documentId ?? 'no-document'}

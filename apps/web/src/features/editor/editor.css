@@ -1,3 +1,5 @@
+@layer theme, base, components, utilities;
+@layer components {
 .document-editor {
   position: relative;
   min-block-size: 16rem;
@@ -33,7 +35,7 @@
 }
 
 .asset-upload-failed {
-  border-color: color-mix(in srgb, #8b3d35 45%, var(--border-subtle));
+  border-color: color-mix(in srgb, var(--status-danger) 45%, var(--border-subtle));
 }
 
 .asset-upload-preview {
@@ -149,6 +151,8 @@
   padding-block-end: 30vh;
   outline: none;
   caret-color: var(--text-primary);
+  line-height: 1.75;
+  hanging-punctuation: first allow-end;
 }
 
 .document-editor-content > * {
@@ -482,8 +486,16 @@
 
 .document-editor-content a {
   color: var(--accent);
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 0.18em;
+  font-weight: 500;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--motion-fast) ease;
+}
+
+.document-editor-content a:hover {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
 }
 
 .document-editor-content hr {
@@ -997,4 +1009,115 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   background-color: var(--surface-selected);
+}
+
+/* ===== 质感提升层：浮层菜单、节点细节、微交互 ===== */
+
+/* 浮层菜单统一大圆角与入场动效 */
+.selection-toolbar,
+.slash-menu,
+.internal-link-menu,
+.block-menu {
+  border-radius: var(--radius-lg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.slash-menu, .internal-link-menu, .block-menu, .format-menu-panel, .table-more-actions, .selection-toolbar) {
+    animation: surface-enter var(--motion-enter) var(--ease-out);
+  }
+}
+
+/* 菜单项过渡 */
+.slash-menu-item,
+.internal-link-menu-item,
+.block-menu button,
+.format-menu-panel > button,
+.format-menu-panel > span > button,
+.table-toolbar button,
+.table-toolbar summary,
+.table-more-actions button,
+.editor-toolbar-button,
+.block-control-button {
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+/* 菜单图标容器与暗色协调 */
+.slash-menu-icon,
+.internal-link-menu-icon {
+  background: var(--surface-panel);
+}
+
+/* 代码块与 callout 统一大圆角 */
+.document-editor-content .code-block {
+  border-radius: var(--radius-lg);
+}
+
+.document-editor-content .callout {
+  border-radius: var(--radius-lg);
+}
+
+/* 代码块选中视图切换的 pill 质感 */
+.code-block-view-switch button[aria-pressed='true'] {
+  box-shadow: var(--shadow-sm);
+}
+
+/* 折叠块 chevron 旋转动效 */
+.document-editor-content [data-type='details'] > button::before {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.document-editor-content [data-type='details'] > button {
+  transition: background-color var(--motion-fast) ease;
+}
+
+/* 表格：选中单元格与拖拽手柄用 accent 色系 */
+.document-editor .selectedCell::after {
+  background: var(--accent-surface);
+  opacity: 0.7;
+}
+
+.document-editor .column-resize-handle {
+  background: var(--accent);
+}
+
+.document-editor th {
+  background: var(--surface-panel);
+  font-size: 0.9375em;
+}
+
+/* 附件/图片卡片质感 */
+.asset-upload-placeholder,
+.asset-attachment {
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.asset-image img {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.asset-upload-actions button,
+.asset-attachment button {
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+/* 分割线更柔和的视觉节奏 */
+.document-editor-content hr {
+  margin-block: var(--space-8);
+  border-block-start-color: var(--border-subtle);
+}
+
+/* 查找替换输入框焦点态 */
+.find-row input:not([type='checkbox']) {
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+.find-row input:not([type='checkbox']):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent);
+}
+
 }

@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createRef } from 'react';
+import { DocumentOutlinePanel } from '../../../../src/features/workspace/document-outline-panel';
 import { ContextPanel } from '../../../../src/features/workspace/context-panel';
 
 const content: EditorDocument = {
@@ -16,14 +18,14 @@ describe('ContextPanel outline and history', () => {
   it('uses one tab stop, arrow/Home/End navigation, and connects the selected tab to its panel', async () => {
     const user = userEvent.setup();
     render(<ContextPanel onCollapse={() => undefined} />);
-    const outline = screen.getByRole('tab', { name: '大纲' });
+    const outline = screen.getByRole('tab', { name: '反向链接' });
     await user.click(outline);
     await user.keyboard('{ArrowRight}');
-    const backlinks = screen.getByRole('tab', { name: '反向链接' });
+    const backlinks = screen.getByRole('tab', { name: '属性' });
     expect(backlinks).toHaveFocus();
     expect(backlinks).toHaveAttribute('aria-selected', 'true');
     expect(outline).toHaveAttribute('tabindex', '-1');
-    const panel = screen.getByRole('tabpanel', { name: '反向链接' });
+    const panel = screen.getByRole('tabpanel', { name: '属性' });
     expect(backlinks).toHaveAttribute('aria-controls', panel.id);
     expect(panel).toHaveAttribute('aria-labelledby', backlinks.id);
     await user.keyboard('{End}');
@@ -33,11 +35,11 @@ describe('ContextPanel outline and history', () => {
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: '历史' })).toHaveFocus();
     await user.keyboard('{Home}{Tab}');
-    expect(screen.getByRole('tabpanel', { name: '大纲' })).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: '反向链接' })).toHaveFocus();
   });
   it('navigates to a live heading by its stable block identity', async () => {
     const open = vi.fn();
-    render(<ContextPanel onCollapse={() => undefined} documentId="doc-1" content={content} onOpenDocument={open} />);
+    render(<DocumentOutlinePanel editorRoot={createRef()} documentId="doc-1" content={content} onOpen={open} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Live notes' }));
 
@@ -54,7 +56,7 @@ describe('ContextPanel outline and history', () => {
         history={<div>Historical snapshots</div>}
       />,
     );
-    expect(screen.getByText('正文中还没有标题块。')).toBeVisible();
+    expect(screen.queryByRole('tab', { name: '大纲' })).toBeNull();
 
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     expect(screen.getByText('Historical snapshots')).toBeVisible();

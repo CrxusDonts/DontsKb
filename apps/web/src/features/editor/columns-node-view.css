@@ -1,3 +1,5 @@
+@layer theme, base, components, utilities;
+@layer components {
 .columns-node { position: relative; min-width: 0; margin-block: 1rem; border: 1px solid var(--border-subtle); border-radius: .625rem; background: var(--surface-raised); }
 .columns-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .375rem .625rem; border-bottom: 1px solid var(--border-subtle); border-radius: .625rem .625rem 0 0; background: var(--surface-panel); color: var(--text-secondary); font-size: .75rem; }
 .columns-label { display: inline-flex; align-items: center; gap: .375rem; margin-inline-end: auto; font-weight: 600; }
@@ -21,4 +23,11 @@
   .columns-content > [data-node-view-content-react] > .editor-column + .editor-column { border-inline-start: 0; border-block-start: 1px solid var(--border-subtle); }
   .column-divider { display: none; }
   .columns-label { flex-basis: 100%; }
+}
+
+/* ===== 质感提升层 ===== */
+.columns-node { border-radius: var(--radius-lg); }
+.columns-controls { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.column-divider { transition: background-color var(--motion-fast) ease; }
+
 }

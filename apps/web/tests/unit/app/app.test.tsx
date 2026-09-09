@@ -493,7 +493,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API');
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API'));
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
   await user.click(editor);

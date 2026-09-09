@@ -16,11 +16,16 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
         headings = [...editor.querySelectorAll<HTMLElement>('.document-editor-content :is(h1,h2,h3,h4,h5,h6)[data-blockid]')];
         structureChanged = false;
       }
+      const headerBottom = root.current?.querySelector('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
+      const readingCenter = (window.innerHeight + Math.max(0, headerBottom)) / 2;
       let selected = headings[0];
       for (const heading of headings) {
-        if (heading.getBoundingClientRect().top > window.innerHeight / 2) break;
+        if (heading.getBoundingClientRect().top > readingCenter) break;
         selected = heading;
       }
+      const scrolling = document.scrollingElement;
+      if (scrolling && scrolling.scrollHeight > window.innerHeight
+        && window.scrollY + window.innerHeight >= scrolling.scrollHeight - 2) selected = headings.at(-1);
       setActive(selected?.dataset.blockid);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };

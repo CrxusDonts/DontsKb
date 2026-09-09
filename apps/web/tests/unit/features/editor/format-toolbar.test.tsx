@@ -1,8 +1,11 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { Editor } from '@tiptap/react';
 import { createEditorExtensions, parseEditorDocument } from '@dontskb/editor';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FormatToolbar } from '../../../../src/features/editor/format-toolbar';
+import { useState } from 'react';
+import { DocumentEditor } from '../../../../src/features/editor/document-editor';
+import { createEmptyDocument } from '@dontskb/editor';
+import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding, FormatToolbar } from '../../../../src/features/editor/format-toolbar';
 let editor: Editor;
 afterEach(() => editor?.destroy());
 it('formats the retained selection, clears marks and inserts a table from the header', async () => {
@@ -41,4 +44,56 @@ it('does not evaluate closed menu commands until the menu opens', async () => {
   fireEvent.click(screen.getByText('插入'));
   expect(await screen.findByRole('button', { name: '插入表格' })).toBeEnabled();
   expect(insertTable).toHaveBeenCalled();
+});
+
+it('keeps the same toolbar controls while unbinding an old editor and preparing a new document', async () => {
+  const onChange = vi.fn();
+  const content = createEmptyDocument('toolbar-block');
+  function Workspace({ id, editable = true, preview = false }: { id: string | null; editable?: boolean; preview?: boolean }) {
+    const [binding, setBinding] = useState<ToolbarBinding | null>(null);
+    return <EditorToolbarHost.Provider value={setBinding}>
+      <FormatToolbarView binding={binding} />
+      {id ? <DocumentEditor showToolbar key={id} documentId={id} content={content} onChange={onChange} editable={editable} /> : null}
+      {preview ? <DocumentEditor content={content} onChange={onChange} editable={false} ariaLabel="历史预览" /> : null}
+    </EditorToolbarHost.Provider>;
+  }
+  const { rerender } = render(<Workspace id="first" />);
+  const toolbar = screen.getByRole('group', { name: '编辑工具栏' });
+  const bold = screen.getByRole('button', { name: '加粗' });
+  await waitFor(() => expect(bold).toBeEnabled());
+  fireEvent.click(screen.getByText('插入'));
+  expect(await screen.findByRole('button', { name: '插入表格' })).toBeVisible();
+  rerender(<Workspace id={null} />);
+  expect(screen.getByRole('group', { name: '编辑工具栏' })).toBe(toolbar);
+  expect(screen.getByRole('button', { name: '加粗' })).toBe(bold);
+  expect(bold).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '插入表格' })).toBeNull();
+  fireEvent.click(bold);
+  expect(onChange).not.toHaveBeenCalled();
+  rerender(<Workspace id="second" editable={false} />);
+  expect(screen.getByRole('button', { name: '加粗' })).toBe(bold);
+  expect(bold).toBeDisabled();
+  rerender(<Workspace id="second" />);
+  await waitFor(() => expect(bold).toBeEnabled());
+  expect(screen.getAllByRole('group', { name: '编辑工具栏' })).toHaveLength(1);
+  expect(onChange).not.toHaveBeenCalled();
+  rerender(<Workspace id="second" preview />);
+  expect(bold).toBeEnabled();
+  expect(screen.getAllByRole('group', { name: '编辑工具栏' })).toHaveLength(1);
+  rerender(<Workspace id="second" />);
+  expect(bold).toBeEnabled();
+});
+
+it('only applies commands to the newly bound editor', () => {
+  const first = new Editor({ extensions: createEditorExtensions(), content: '<p>first</p>' });
+  editor = new Editor({ extensions: createEditorExtensions(), content: '<p>second</p>' });
+  first.commands.setTextSelection({ from: 1, to: 6 });
+  editor.commands.setTextSelection({ from: 1, to: 7 });
+  const props = { isComposing: () => false, requestAsset: () => {} };
+  const { rerender } = render(<FormatToolbarView binding={{ ...props, editor: first }} />);
+  rerender(<FormatToolbarView binding={null} />);
+  act(() => first.destroy());
+  rerender(<FormatToolbarView binding={{ ...props, editor }} />);
+  fireEvent.click(screen.getByRole('button', { name: '加粗' }));
+  expect(editor.getHTML()).toContain('<strong>second</strong>');
 });

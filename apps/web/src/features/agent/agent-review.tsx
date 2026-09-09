@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChatCircle, CheckCircle } from '@phosphor-icons/react';
 import { AgentPreview, readAgentPreview, type PreviewPosition } from './agent-preview';
@@ -33,13 +34,13 @@ export function AgentReview(props: Props) {
  const action = ({ content: '应用修改', create: '创建文章', move: '确认移动', trash: '移入回收站', restore: '恢复文章' })[proposal.action ?? 'content'];
  const approvalLabel = `${({ content: '确认修改', create: '新建', move: '确认移动', trash: '移入回收站', restore: '恢复' })[proposal.action ?? 'content']}《${preview?.title ?? '文章'}》`;
  return <section className="agent-review" aria-label="修改预览">
-  <header className="agent-review-heading"><div className="agent-review-heading-actions"><button onClick={props.onClose} aria-label="关闭预览"><ArrowLeft size={17} />返回对话</button><button className="agent-review-chat-toggle" aria-pressed={props.chatOpen} onClick={props.onChatToggle}><ChatCircle size={17} />{props.chatOpen ? '收起对话' : '展开对话'}</button></div><div className="agent-review-title"><h2 ref={title} tabIndex={-1}>{preview?.title ?? '修改预览'}</h2><span data-status={proposal.status}>{proposal.status === 'applied' && <CheckCircle size={16} />}{agentStatusLabels[proposal.status]}</span></div><p>{proposal.summary}</p></header>
+  <header className="agent-review-heading"><div className="agent-review-heading-actions"><Button variant="ghost" onClick={props.onClose} aria-label="关闭预览"><ArrowLeft size={17} />返回对话</Button><Button variant="ghost" className="agent-review-chat-toggle max-md:hidden" aria-pressed={props.chatOpen} onClick={props.onChatToggle}><ChatCircle size={17} />{props.chatOpen ? '收起对话' : '展开对话'}</Button></div><div className="agent-review-title"><h2 ref={title} tabIndex={-1}>{preview?.title ?? '修改预览'}</h2><span data-status={proposal.status}>{proposal.status === 'applied' && <CheckCircle size={16} />}{agentStatusLabels[proposal.status]}</span></div><p>{proposal.summary}</p></header>
   <div ref={scroll} className="agent-preview-scroll" onScroll={event => { if (restore.current === null) position.scrollTop = event.currentTarget.scrollTop; }}>
    <AgentPreview proposal={proposal} position={position} onReadyChange={props.onReady} onFailure={props.onFailure} onMediaFailureChange={setMediaFailed} />
   </div>
   <footer className="agent-preview-actions"><p role="status" aria-live="polite">{proposal.status === 'applied' ? '修改已应用，可以继续阅读文章。' : pending ? blocked || '确认后将应用整份提案' : agentStatusLabels[proposal.status]}</p><div className="agent-review-buttons">
-   {['expired', 'conflict'].includes(proposal.status) && <button onClick={props.onRegenerate}>重新生成提案</button>}
-   {pending ? <>{props.onRefine && (!proposal.action || proposal.action === 'content') && <button disabled={props.applying || proposal.status !== 'pending'} onClick={props.onRefine}>继续调整</button>}<button disabled={props.applying || proposal.status !== 'pending'} onClick={props.onReject}>放弃修改</button><button className="agent-primary" aria-label={props.applying ? '正在应用…' : approvalLabel} disabled={!!blocked || proposal.status !== 'pending'} onClick={props.onApply}>{props.applying ? '正在应用…' : action}</button></> : <><button onClick={props.onClose}>返回对话</button>{proposal.status === 'applied' && <button className="agent-primary" onClick={props.onOpenDocument}>查看文章</button>}</>}
+   {['expired', 'conflict'].includes(proposal.status) && <Button variant="ghost" onClick={props.onRegenerate}>重新生成提案</Button>}
+   {pending ? <>{props.onRefine && (!proposal.action || proposal.action === 'content') && <Button variant="ghost" disabled={props.applying || proposal.status !== 'pending'} onClick={props.onRefine}>继续调整</Button>}<Button variant="ghost" disabled={props.applying || proposal.status !== 'pending'} onClick={props.onReject}>放弃修改</Button><Button variant="primary" className="min-w-20 whitespace-normal" aria-label={props.applying ? '正在应用…' : approvalLabel} disabled={!!blocked || proposal.status !== 'pending'} onClick={props.onApply}>{props.applying ? '正在应用…' : action}</Button></> : <><Button variant="ghost" onClick={props.onClose}>返回对话</Button>{proposal.status === 'applied' && <Button variant="primary" className="min-w-20 whitespace-normal" onClick={props.onOpenDocument}>查看文章</Button>}</>}
   </div></footer>
  </section>;
 }
