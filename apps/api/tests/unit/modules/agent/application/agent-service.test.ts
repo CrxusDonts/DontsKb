@@ -1,0 +1,281 @@
+import { DocumentNotFoundError, RevisionConflictError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
+import { createHash, randomUUID } from 'node:crypto';
+import type { ActorContext } from '@dontskb/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
+import { AgentStore } from '../../../../../src/modules/agent/application/agent-store';
+import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
+import type { AgentState } from '../../../../../src/modules/agent/domain/agent-state';
+import type { SettingsService } from '../../../../../src/modules/settings/application/settings-service';
+import type { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
+import type { DocumentChangesService } from '../../../../../src/modules/knowledge/application/document-changes-service';
+import type { SearchService } from '../../../../../src/modules/search/application/search-service';
+const actor = { workspaceId: randomUUID(), userId: randomUUID() } as ActorContext;
+class MemoryStore extends AgentStore {
+ state: AgentState = { schemaVersion: 1, conversation: { id: randomUUID(), title: '新对话', archived: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, messages: [], runs: [], proposals: [], sequence: 0, checkpoints: {} };
+ transactionDepth = 0; mutationCount = 0; failAtMutation = -1;
+ authorized = true; revokedSessions = new Set<string>();
+ async create() { return this.state.conversation; } async list() { return { items: [this.state.conversation], nextCursor: null }; } async read() { return structuredClone(this.state); }
+ async mutate<T>(_actor: ActorContext, _id: string, fn: (state: AgentState, emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void) => T | Promise<T>): Promise<T> { if (++this.mutationCount === this.failAtMutation) throw new Error('Aggregate commit unavailable'); this.transactionDepth++; try { return await fn(this.state, () => { this.state.sequence++; }); } finally { this.transactionDepth--; } }
+ async events() { return []; } async remove() {} async authorize(_actor: ActorContext, sessionId: string) { return this.authorized && !this.revokedSessions.has(sessionId); } async findRun() { return this.state.conversation.id; } async findProposal() { return this.state.conversation.id; }
+}
+function fixture() {
+ const store = new MemoryStore(); const change = vi.fn().mockResolvedValue({ document: { revision: 2 }, preview: false });
+ const execute = vi.fn().mockResolvedValue(undefined);
+ const config = { defaultModelId: 'test', connections: [{ id: 'test', baseUrl: 'https://example.test', apiKey: 'test-key', enabled: true, models: [{ id: 'test', name: 'Test', enabled: true, supportsImages: false, supportsReasoning: false, contextWindow: 32000, maxOutputTokens: 1000 }] }] };
+ const settings = { getRuntime: async () => config } as unknown as SettingsService;
+ const service = new AgentService(store, { execute } as AgentEngine, settings,
+  {} as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, undefined, { search: vi.fn(), extract: vi.fn() });
+ const runId = randomUUID(); store.state.runs.push({ id: runId, conversationId: store.state.conversation.id, clientOperationId: randomUUID(), sessionId: randomUUID(), status: 'waiting_confirmation', modelId: 'test', modelBinding: { connectionId: 'test', baseUrl: config.connections[0]!.baseUrl, configurationHash: createHash('sha256').update(JSON.stringify({ model: config.connections[0]!.models[0] })).digest('hex') }, networkEnabled: false, traceId: 'a'.repeat(32), createdAt: new Date().toISOString(), leaseOwner: '', leaseExpiresAt: new Date().toISOString(), fencingToken: 1 });
+ const proposal = { id: randomUUID(), runId, documentId: randomUUID(), baseRevision: 1, digest: 'b'.repeat(64), summary: 'Rename', request: { baseRevision: 1, idempotencyKey: randomUUID(), title: 'New', operations: [] }, preview: {}, status: 'pending' as AgentState['proposals'][number]['status'], expiresAt: new Date(Date.now() + 50000).toISOString() }; store.state.proposals.push(proposal);
+ return { service, store, proposal, change, execute, settings };
+}
+describe('Agent proposal authorization', () => {
+ it('writes only after confirmation and replays the stored success', async () => { const f = fixture(); expect(f.change).not.toHaveBeenCalled(); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(f.change).toHaveBeenCalledTimes(1); expect(f.store.state.proposals[0]?.status).toBe('applied'); });
+ it('rejects altered previews and revoked sessions without writing', async () => { const f = fixture(); await expect(f.service.decide(actor, 'session', f.proposal.id, 'c'.repeat(64), true)).rejects.toThrow(); f.store.authorized = false; await expect(f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true)).rejects.toThrow(); expect(f.change).not.toHaveBeenCalled(); });
+ it('a rejection never calls the writer and completes the waiting run', async () => { const f = fixture(); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false); expect(f.change).not.toHaveBeenCalled(); expect(f.store.state.proposals[0]?.status).toBe('rejected'); expect(f.store.state.runs[0]?.status).toBe('completed'); });
+ it('marks revision conflicts without updating the frozen request', async () => { const f = fixture(); const error = new RevisionConflictError(1, 2); f.change.mockRejectedValue(error); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(f.store.state.proposals[0]?.status).toBe('conflict'); expect(f.proposal.request.baseRevision).toBe(1); });
+});
+
+describe('Agent lifecycle recovery and public responses', () => {
+ it('expires pending previews, releases confirmation wait, and accepts another request', async () => {
+  const f = fixture(); f.proposal.expiresAt = new Date(Date.now() - 1).toISOString();
+  const snapshot = await f.service.snapshot(actor, f.store.state.conversation.id);
+  expect(snapshot.proposals[0]?.status).toBe('expired'); expect(snapshot.runs[0]?.status).toBe('completed'); expect(f.change).not.toHaveBeenCalled();
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Next', contexts: [] });
+  expect(run).not.toHaveProperty('sessionId'); expect(run).not.toHaveProperty('leaseOwner'); expect(run).not.toHaveProperty('leaseExpiresAt'); expect(run).not.toHaveProperty('fencingToken');
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+ });
+ it('interrupts an expired lease, skips revoked queued sessions, and dispatches the still-authorized request', async () => {
+  const f = fixture(); const original = f.store.state.runs[0]!; original.status = 'running'; original.leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  const revoked = { ...original, id: randomUUID(), clientOperationId: randomUUID(), sessionId: 'revoked', status: 'queued' as const };
+  const queued = { ...original, id: randomUUID(), clientOperationId: randomUUID(), sessionId: 'valid', status: 'queued' as const };
+  f.store.revokedSessions.add('revoked'); f.store.state.runs.push(revoked, queued); f.store.state.messages.push({ id: randomUUID(), runId: queued.id, role: 'user', text: 'Queued question', contexts: [], createdAt: new Date().toISOString() });
+  await f.service.snapshot(actor, f.store.state.conversation.id);
+  expect(original.status).toBe('interrupted'); expect(f.proposal.status).toBe('expired'); expect(revoked.status).toBe('cancelled');
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1)); expect(f.execute.mock.calls[0]?.[0]).toMatchObject({ runId: queued.id, prompt: 'Queued question' });
+  await vi.waitFor(() => expect(queued.status).toBe('completed'));
+ });
+ it('cancels confirmation waits after authorization is revoked, without a write', async () => {
+  const f = fixture(); f.store.revokedSessions.add(f.store.state.runs[0]!.sessionId);
+  const snapshot = await f.service.snapshot(actor, f.store.state.conversation.id); expect(snapshot.runs[0]?.status).toBe('cancelled'); expect(snapshot.proposals[0]?.status).toBe('expired'); expect(f.change).not.toHaveBeenCalled();
+ });
+ it('redacts idempotent send, resume, and approval responses consistently with snapshots', async () => {
+  const f = fixture(); const original = f.store.state.runs[0]!;
+  const replay = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: original.clientOperationId, text: 'Retry', contexts: [] });
+  expect(replay).not.toHaveProperty('sessionId'); expect(replay).not.toHaveProperty('fencingToken');
+  const approved = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(approved).not.toHaveProperty('request'); expect(approved.status).toBe('applied');
+  original.status = 'failed'; const resumed = await f.service.resume(actor, 'session', original.id, randomUUID());
+  expect(resumed).not.toHaveProperty('sessionId'); expect(resumed).not.toHaveProperty('leaseOwner'); expect(resumed.resumedFrom).toBe(original.id);
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+ });
+});
+
+describe('Agent intent transaction boundaries', () => {
+ it('performs authorization and content writes after aggregate transactions are released', async () => {
+  const f = fixture();
+  const authorize = vi.spyOn(f.store, 'authorize').mockImplementation(async () => { expect(f.store.transactionDepth).toBe(0); return true; });
+  f.change.mockImplementation(async () => { expect(f.store.transactionDepth).toBe(0); expect(f.proposal.status).toBe('executing'); return { document: { revision: 2 }, preview: false }; });
+  await f.service.snapshot(actor, f.store.state.conversation.id);
+  await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true);
+  expect(authorize).toHaveBeenCalled(); expect(f.change).toHaveBeenCalledTimes(1); expect(f.proposal.status).toBe('applied');
+ });
+ it('keeps an unknown outcome replayable with the same immutable key and prevents cancellation while reconciliation is pending', async () => {
+  const f = fixture(); const originalRequest = structuredClone(f.proposal.request);
+  f.change.mockRejectedValueOnce(new Error('Response was lost')).mockResolvedValueOnce({ document: { revision: 2 }, replayed: true });
+  await expect(f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true)).rejects.toThrow('Response was lost');
+  expect(f.proposal.status).toBe('executing'); expect(f.store.state.runs[0]?.status).toBe('waiting_confirmation');
+  await expect(f.service.cancel(actor, f.proposal.runId)).rejects.toThrow('verify its result');
+  const result = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true);
+  expect(result.status).toBe('applied'); expect(result).not.toHaveProperty('request');
+  expect(f.change.mock.calls[0]?.[2]).toEqual(originalRequest); expect(f.change.mock.calls[1]?.[2]).toEqual(originalRequest);
+ });
+});
+
+it('never changes a successful-but-unrecorded write into a rejected or expired proposal', async () => {
+ const f = fixture(); f.store.failAtMutation = 2;
+ await expect(f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true)).rejects.toThrow('Aggregate commit unavailable');
+ expect(f.change).toHaveBeenCalledTimes(1); expect(f.proposal.status).toBe('executing');
+ f.proposal.expiresAt = new Date(Date.now() - 1000).toISOString();
+ const snapshot = await f.service.snapshot(actor, f.store.state.conversation.id);
+ expect(snapshot.proposals[0]?.status).toBe('executing'); expect(snapshot.runs[0]?.status).toBe('waiting_confirmation');
+ await expect(f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false)).rejects.toThrow('reconciled');
+ const recovered = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(recovered.status).toBe('applied');
+ expect(f.change.mock.calls[0]?.[2]).toEqual(f.change.mock.calls[1]?.[2]);
+});
+
+it('ends a first approval whose target was deleted, but does not reinterpret a missing target after an unknown write', async () => {
+ const fresh = fixture(); fresh.change.mockRejectedValue(new DocumentNotFoundError(fresh.proposal.documentId));
+ const result = await fresh.service.decide(actor, 'session', fresh.proposal.id, fresh.proposal.digest, true);
+ expect(result.status).toBe('conflict'); expect(fresh.store.state.runs[0]?.status).toBe('completed');
+ const replay = fixture(); replay.change.mockRejectedValueOnce(new Error('Unknown commit outcome')).mockRejectedValueOnce(new DocumentNotFoundError(replay.proposal.documentId));
+ await expect(replay.service.decide(actor, 'session', replay.proposal.id, replay.proposal.digest, true)).rejects.toThrow('Unknown commit');
+ await expect(replay.service.decide(actor, 'session', replay.proposal.id, replay.proposal.digest, true)).rejects.toThrow('not found');
+ expect(replay.proposal.status).toBe('executing'); expect(replay.store.state.runs[0]?.status).toBe('waiting_confirmation');
+});
+
+it('provides confirmed application receipts to a later model turn without exposing pending requests', async () => {
+ const f = fixture(); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true);
+ let outcome: unknown;
+ f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => { outcome = await input.tools.find(tool => tool.name === 'read_change_receipts')!.execute({}); });
+ await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Was it applied?', contexts: [] });
+ await vi.waitFor(() => expect(outcome).toMatchObject({ items: [{ proposalId: f.proposal.id, status: 'applied', receipt: { resultingRevision: 2 } }] }));
+ expect(JSON.stringify(outcome)).not.toContain('idempotencyKey');
+});
+
+it('preserves the last completed history when the preceding request failed before a checkpoint', async () => {
+ const f = fixture(); const completed = f.store.state.runs[0]!; completed.status = 'completed'; f.proposal.status = 'expired';
+ const history = [{ role: 'user', content: 'Remember this context' }]; f.store.state.checkpoints[completed.id] = history;
+ f.store.state.runs.push({ ...completed, id: randomUUID(), status: 'failed' });
+ await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Continue', contexts: [] });
+ await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+ expect(f.execute.mock.calls[0]?.[0].history).toEqual(history);
+});
+
+it('retains only the current and nearest ancestral checkpoint while keeping visible messages', async () => {
+ const f = fixture(); const original = f.store.state.runs[0]!; original.status = 'completed'; f.proposal.status = 'expired';
+ for (let index = 0; index < 3; index++) { const run = { ...original, id: randomUUID() }; f.store.state.runs.push(run); f.store.state.checkpoints[run.id] = [{ role: 'user', content: `history ${index}` }]; }
+ const ancestor = f.store.state.runs.at(-1)!.id;
+ f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => { await input.checkpoint([...input.history, { role: 'user', content: input.prompt }]); });
+ const run = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Continue', contexts: [] });
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+ expect(Object.keys(f.store.state.checkpoints).sort()).toEqual([ancestor, run.id].sort());
+ expect(f.store.state.messages.at(-1)?.text).toBe('Continue');
+});
+
+it('rejects changed model endpoints for queued requests without sending their frozen context', async () => {
+ const f = fixture(); const first = f.store.state.runs[0]!; first.status = 'running'; first.leaseExpiresAt = new Date(Date.now() + 30000).toISOString(); f.proposal.status = 'expired';
+ const runtime = f.settings;
+ const config = await runtime.getRuntime(actor.workspaceId); vi.spyOn(runtime, 'getRuntime').mockImplementation(async () => config);
+ const queued = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Private context', contexts: [] });
+ expect(queued.status).toBe('queued'); expect(queued).not.toHaveProperty('modelBinding');
+ config.connections[0]!.baseUrl = 'https://different.example.test'; first.status = 'completed';
+ await f.service.snapshot(actor, f.store.state.conversation.id);
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('failed'));
+ expect(f.execute).not.toHaveBeenCalled();
+ expect(f.store.state.runs.at(-1)?.errorCode).toBe('model_configuration_changed');
+});
+
+
+it('does not execute legacy queued requests without a frozen connection binding', async () => {
+ const f = fixture(); const run = f.store.state.runs[0]!; run.status = 'queued'; delete run.modelBinding; f.proposal.status = 'expired';
+ await f.service.snapshot(actor, f.store.state.conversation.id);
+ await vi.waitFor(() => expect(run.status).toBe('failed'));
+ expect(run.errorCode).toBe('model_configuration_changed'); expect(f.execute).not.toHaveBeenCalled();
+});
+
+it('allows credential rotation at the bound endpoint without exposing the model binding', async () => {
+ const f = fixture(); f.store.state.runs[0]!.status = 'completed'; f.proposal.status = 'expired';
+ const config = await f.settings.getRuntime(actor.workspaceId); vi.spyOn(f.settings, 'getRuntime').mockImplementation(async () => config);
+ let key: string | undefined;
+ f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => { config.connections[0]!.apiKey = 'rotated-test-key'; key = await input.getApiKey(); });
+ const run = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Next', contexts: [] });
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+ expect(key).toBe('rotated-test-key'); expect(run).not.toHaveProperty('modelBinding');
+ expect((await f.service.snapshot(actor, f.store.state.conversation.id)).runs.at(-1)).not.toHaveProperty('modelBinding');
+});
+
+it('accepts a persisted binding after JSONB changes object key order', async () => {
+ const f = fixture(); const first = f.store.state.runs[0]!; first.status = 'running'; first.leaseExpiresAt = new Date(Date.now() + 30000).toISOString(); f.proposal.status = 'expired';
+ await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Queued', contexts: [] });
+ const queued = f.store.state.runs.at(-1)!; const binding = queued.modelBinding!;
+ queued.modelBinding = { baseUrl: binding.baseUrl, configurationHash: binding.configurationHash, connectionId: binding.connectionId };
+ first.status = 'completed'; await f.service.snapshot(actor, f.store.state.conversation.id);
+ await vi.waitFor(() => expect(queued.status).toBe('completed'));
+ expect(f.execute).toHaveBeenCalledTimes(1);
+});
+
+it('runs streaming callbacks through dedicated store commands and loads history outside the snapshot', async () => {
+ const f = fixture(); f.store.state.runs[0]!.status = 'completed'; f.proposal.status = 'expired';
+ const history = [{ role: 'user', content: 'History stored separately' }];
+ const commands = {
+  renewLease: vi.fn(async () => {}),
+  loadCheckpoint: vi.fn(async () => history),
+  emitRunEvent: vi.fn(async () => {}),
+  saveCheckpoint: vi.fn(async () => {}),
+ };
+ Object.assign(f.store, commands);
+ f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+  const before = f.store.mutationCount;
+  await input.check();
+  await input.emit('assistant_message', { text: 'Answer' });
+  await input.checkpoint([...input.history, { role: 'assistant', content: 'Answer' }]);
+  expect(f.store.mutationCount).toBe(before);
+ });
+ const run = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Continue', contexts: [] });
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+ expect(f.execute.mock.calls[0]?.[0].history).toEqual(history);
+ expect(commands.loadCheckpoint).toHaveBeenCalledWith(actor, f.store.state.conversation.id, run.id);
+ expect(commands.renewLease).toHaveBeenCalledTimes(2);
+ expect(commands.emitRunEvent).toHaveBeenCalledWith(actor, f.store.state.conversation.id, expect.objectContaining({ id: run.id }), 'assistant_message', { text: 'Answer' });
+ expect(commands.saveCheckpoint).toHaveBeenCalledWith(actor, f.store.state.conversation.id, expect.objectContaining({ id: run.id }), [...history, { role: 'assistant', content: 'Answer' }]);
+});
+
+it('persists assistant messages and merges model steps without double-counting usage', async () => {
+ const f = fixture(); f.store.state.runs[0]!.status = 'completed'; f.proposal.status = 'expired';
+ f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+  await input.emit('model_status', { spanId: 'first', status: 'running' });
+  await input.emit('model_status', { spanId: 'first', status: 'completed', usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } });
+  await input.emit('model_status', { spanId: 'second', status: 'completed', usage: { inputTokens: 7, outputTokens: 11, totalTokens: 18 } });
+  await input.emit('tool_status', { spanId: 'tool', status: 'completed' });
+  await input.emit('assistant_message', { text: 'Saved answer' });
+ });
+ await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Continue', contexts: [] });
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+ expect(f.store.state.runs.at(-1)?.timeline).toHaveLength(3);
+ expect(f.store.state.runs.at(-1)?.usage).toEqual({ inputTokens: 9, outputTokens: 14, totalTokens: 23 });
+ expect(f.store.state.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Saved answer', contexts: [] });
+});
+
+it.each(['owner', 'fence', 'expired', 'ended'] as const)('rejects stale %s writes through every memory command', async reason => {
+ const f = fixture(); const run = f.store.state.runs[0]!;
+ run.status = 'running'; run.leaseOwner = 'worker'; run.leaseExpiresAt = new Date(Date.now() + 30_000).toISOString();
+ const claimed = structuredClone(run);
+ if (reason === 'owner') run.leaseOwner = 'other';
+ if (reason === 'fence') run.fencingToken++;
+ if (reason === 'expired') run.leaseExpiresAt = new Date(Date.now() - 1).toISOString();
+ if (reason === 'ended') run.status = 'cancelled';
+ const before = structuredClone(f.store.state);
+ await expect(f.store.renewLease(actor, run.conversationId, claimed)).rejects.toThrow('lease');
+ await expect(f.store.emitRunEvent(actor, run.conversationId, claimed, 'assistant_message', { text: 'Stale' })).rejects.toThrow('lease');
+ await expect(f.store.saveCheckpoint(actor, run.conversationId, claimed, [{ role: 'user', content: 'Stale' }])).rejects.toThrow('lease');
+ expect(f.store.state).toEqual(before);
+});
+
+it('rejects an oversized checkpoint before changing the last recoverable history', async () => {
+ const f = fixture(); const run = f.store.state.runs[0]!;
+ run.status = 'running'; run.leaseExpiresAt = new Date(Date.now() + 30_000).toISOString();
+ f.store.state.checkpoints[run.id] = [{ role: 'user', content: 'Keep' }];
+ const before = structuredClone(f.store.state.checkpoints);
+ await expect(f.store.saveCheckpoint(actor, run.conversationId, run, ['x'.repeat(1_000_001)])).rejects.toThrow('checkpoint_too_large');
+ expect(f.store.state.checkpoints).toEqual(before);
+ expect(await f.store.loadCheckpoint(actor, run.conversationId, randomUUID())).toEqual([]);
+});
+
+describe('Agent message pages and automatic web availability', () => {
+ it('returns the latest 30 messages and pages older rows without changing execution history', async () => {
+  const f = fixture(); f.proposal.status = 'rejected'; f.store.state.runs[0]!.status = 'completed';
+  f.store.state.messages = Array.from({ length: 65 }, (_, i) => ({ id: randomUUID(), runId: f.proposal.runId, role: 'user' as const, text: String(i), contexts: [], createdAt: new Date().toISOString() }));
+  const snapshot = await f.service.snapshot(actor, f.store.state.conversation.id);
+  expect(snapshot.messages.map(m => m.text)).toEqual(Array.from({ length: 30 }, (_, i) => String(i + 35)));
+  const page = await f.store.readMessagePage(actor, f.store.state.conversation.id, snapshot.nextMessageCursor!);
+  expect(page.items.map(m => m.text)).toEqual(Array.from({ length: 30 }, (_, i) => String(i + 5)));
+  expect((await f.store.readMessagePage(actor, f.store.state.conversation.id, page.nextCursor!)).items).toHaveLength(5);
+  expect((await f.store.read()).messages).toHaveLength(65);
+  await expect(f.store.readMessagePage(actor, f.store.state.conversation.id, randomUUID())).rejects.toThrow('cursor');
+ });
+ it.each([{ enabled: true, apiKey: 'test-key', expected: true }, { enabled: false, apiKey: 'test-key', expected: false }, { enabled: true, apiKey: undefined, expected: false }])('freezes network availability from enabled settings and credentials: %j', async ({ enabled, apiKey, expected }) => {
+  const f = fixture(); f.proposal.status = 'rejected'; const previous = f.store.state.runs[0]!; previous.status = 'completed';
+  const config = await f.settings.getRuntime(actor.workspaceId); config.tavily = { ...config.tavily, enabled, ...(apiKey ? { apiKey } : {}) };
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Recent facts', contexts: [] });
+  expect(run.networkEnabled).toBe(expected);
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+  const toolNames = f.execute.mock.calls[0]![0].tools.map((tool: { name: string }) => tool.name);
+  expect(toolNames.includes('web_search')).toBe(expected); expect(toolNames.includes('read_web_page')).toBe(expected);
+  config.tavily.enabled = false; f.store.state.runs.at(-1)!.status = 'failed';
+  const resumed = await f.service.resume(actor, 'session', run.id, randomUUID());
+  expect(resumed.networkEnabled).toBe(false);
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+ });
+});

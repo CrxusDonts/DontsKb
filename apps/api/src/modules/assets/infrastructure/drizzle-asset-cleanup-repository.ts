@@ -1,7 +1,7 @@
 import { extractAssetReferences, parseVersionedDocument } from '@dontskb/editor';
 import { and, asc, eq, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
-import { assets, assetUploads, documents, documentVersions, documentChanges, documentAssetReferences } from '../../../db/schema';
+import { assets, assetUploads, documents, documentVersions, documentChanges, documentAssetReferences, agentAssetReferences } from '../../../db/schema';
 import type { AssetCleanupRepository, AssetCleanupResult } from '../application/cleanup-assets';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
@@ -22,6 +22,7 @@ async function references(tx: Transaction, workspaceId: string): Promise<Set<str
   }
   // Retain any persisted projection too, including inconsistent legacy projections.
   for (const row of await tx.select({ assetId: documentAssetReferences.assetId }).from(documentAssetReferences).where(eq(documentAssetReferences.workspaceId, workspaceId))) refs.add(row.assetId);
+  for (const row of await tx.select({ assetId: agentAssetReferences.assetId }).from(agentAssetReferences).where(eq(agentAssetReferences.workspaceId, workspaceId))) refs.add(row.assetId);
   return refs;
 }
 

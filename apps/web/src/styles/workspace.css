@@ -1874,3 +1874,12 @@ button:focus-visible,
 
 .sortable-page-row[data-drop-target='inside'] { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--sidebar-hover, var(--surface-hover)); }
 .sortable-page-row[data-drop-target='before'] { box-shadow: 0 -2px 0 var(--accent); }
+
+/* The assistant shares the detail column without remounting the editor. */
+.workspace-shell.agent-open { grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr) auto; transition: none; }
+.workspace-shell.agent-open.pages-collapsed { grid-template-columns: 48px minmax(0, 1fr) auto; }
+@media (max-width: 1439px) {
+  .workspace-shell.agent-open { grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr); }
+  .workspace-shell.agent-open.pages-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
+}
+@media (max-width: 719px) { .workspace-shell.agent-open, .workspace-shell.agent-open.pages-collapsed { grid-template-columns: minmax(0, 1fr); } }

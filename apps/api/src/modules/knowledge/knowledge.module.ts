@@ -94,6 +94,6 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
       useFactory: (tags: TagRepository) => new TagService(tags),
     },
   ],
-  exports: [DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT],
+  exports: [DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT, DocumentService, DocumentChangesService, VersionService],
 })
 export class KnowledgeModule {}

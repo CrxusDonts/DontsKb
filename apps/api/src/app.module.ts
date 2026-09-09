@@ -1,3 +1,5 @@
+import { AgentModule } from './modules/agent/agent.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { Module, type MiddlewareConsumer, type NestModule, RequestMethod } from '@nestjs/common';
 
 import { HealthController } from './health.controller';
@@ -10,7 +12,7 @@ import { ExportsModule } from './modules/exports/exports.module';
 import { ImportsModule } from './modules/imports/imports.module';
 
 @Module({
-  imports: [IdentityModule, AssetsModule, ExportsModule, ImportsModule, KnowledgeModule, SearchModule],
+  imports: [AgentModule, SettingsModule, IdentityModule, AssetsModule, ExportsModule, ImportsModule, KnowledgeModule, SearchModule],
   controllers: [HealthController],
 })
 export class AppModule implements NestModule {

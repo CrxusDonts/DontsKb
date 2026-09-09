@@ -18,6 +18,8 @@ import { ConflictDialog } from './conflict-dialog';
 import { useDocumentMutationPending } from './document-mutations';
 import { DraftStore, type DraftRepository } from './draft-store';
 import { useDocumentEditingSession } from './use-document-editing-session';
+import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
+import { affectedDocumentIds } from '../agent/agent-application-policy';
 import { VersionHistory } from './version-history';
 import { type DocumentVersionApi, useDocumentVersionApi } from './use-document-versions';
 import { useBacklinks } from './use-backlinks';
@@ -149,15 +151,20 @@ function LoadedDocumentPage({
     [documentTree.items],
   );
   const backlinks = useBacklinks(document.id, api);
+  const agentSession = useOptionalAgentSessionStore();
+  const agentApplication = agentSession?.application && affectedDocumentIds(agentSession.application.proposal).includes(document.id) ? agentSession.application : null;
+  const agentApplying = applicationIsPending(agentApplication) ? document.id : null;
+  const externalWrite = useMemo(() => agentApplication ? { operationId: agentApplication.proposal.id, status: applicationIsPending(agentApplication) ? 'pending' as const : agentApplication.proposal.status === 'applied' ? 'applied' as const : 'finished' as const } : null, [agentApplication]);
   const {
     content, title, draftCheckState, regularRecoveryDraft, revisionConflictDraft,
     unsupportedDraftError, editingDisabled, hasPendingUploads, conflictBusy, conflictActionError,
     hasConflict, conflictOpen, saveState, edit, rename, updateCompositionState,
     restoreHistory, restoreDraft, acceptServer, keepConflictCopy,
-    moveDocument, checkpointDocument, guardDeparture, beforeExport, beforeTrash, exportDisabledReason,
+    moveDocument, checkpointDocument, guardDeparture, beforeExport, beforeTrash, beforeExternalWrite: beforeAgentApply, exportDisabledReason,
     retryDraftRead, continueWithServer, showConflict, dismissConflict, setPendingUploads,
     retryDraftStorage, retrySave, hasUnprotectedChanges, trashDocument,
-  } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi });
+    applicationReadError, retryExternalWrite,
+  } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite });
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [preparingCreation, setPreparingCreation] = useState(false);
   const creationInProgress = useRef(false);
@@ -208,12 +215,13 @@ function LoadedDocumentPage({
   } else {
     editor = (
       <>
+        {applicationReadError ? <p role="alert">助手修改已应用，暂时无法读取最新文章。<button type="button" onClick={retryExternalWrite}>重试读取修改结果</button></p> : null}
         <DocumentEditor
           documentId={document.id}
           workspaceId={document.workspaceId}
           content={content}
           onChange={edit}
-          editable={!editingDisabled && !preparingCreation && !createPageBusy}
+          editable={!editingDisabled && !preparingCreation && !createPageBusy && agentApplying !== document.id}
           onCompositionChange={updateCompositionState}
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
@@ -247,6 +255,7 @@ function LoadedDocumentPage({
         api={api}
         workspaceId={document.workspaceId}
         currentDocumentId={document.id}
+        documentRevision={document.revision}
         onOpenDocument={openDocument}
         onMoveDocument={moveDocument}
         documentTitle={title}
@@ -270,7 +279,7 @@ function LoadedDocumentPage({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         documentContent={content}
-        documentEditingDisabled={editingDisabled || preparingCreation || createPageBusy}
+        documentEditingDisabled={editingDisabled || preparingCreation || createPageBusy || agentApplying === document.id}
         history={(
           <VersionHistory
             documentId={document.id}
@@ -278,7 +287,7 @@ function LoadedDocumentPage({
             api={versionApi}
             onCheckpoint={async () => { await checkpointDocument(); }}
             onRestore={restoreHistory}
-            restoreDisabledReason={unsupportedDraftError === undefined
+            restoreDisabledReason={agentApplying === document.id ? '文章修改结果尚待核实，请完成后再操作。' : unsupportedDraftError === undefined
               ? (hasPendingUploads ? '请先完成或移除正在上传的文件。' : undefined)
               : '请先升级 DontsKb 并恢复较新版本的本地草稿。'}
           />
@@ -287,6 +296,7 @@ function LoadedDocumentPage({
         onActiveContextTabChange={onActiveContextTabChange}
         exportApi={exportApi}
         beforeExport={beforeExport}
+        beforeAgentApply={beforeAgentApply}
         exportDisabledReason={exportDisabledReason}
         importApi={importApi}
         trashApi={trashApi}

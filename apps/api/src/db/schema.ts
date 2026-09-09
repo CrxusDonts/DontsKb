@@ -289,3 +289,126 @@ export const documentNavigation = pgTable('document_navigation', {
   foreignKey({ columns: [table.workspaceId, table.documentId], foreignColumns: [documents.workspaceId, documents.id] }).onDelete('cascade'),
   index('document_navigation_recent_idx').on(table.workspaceId, table.userId, table.visitedAt.desc()),
 ]);
+
+export const workspaceSettings = pgTable('workspace_settings', {
+  workspaceId: uuid('workspace_id').primaryKey().references(() => workspaces.id, { onDelete: 'cascade' }),
+  value: jsonb('value').$type<unknown>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+});
+
+// Relational conversation state; JSONB is limited to individual variable payloads.
+export const agentConversations = pgTable('agent_conversations', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  archived: boolean('archived').notNull().default(false),
+  sequence: integer('sequence').notNull().default(0),
+  messageSequence: integer('message_sequence').notNull().default(0),
+  runSequence: integer('run_sequence').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+}, table => [index('agent_conversations_owner_updated_idx').on(table.workspaceId, table.userId, table.updatedAt.desc(), table.id),
+  unique('agent_conversations_workspace_id_unique').on(table.workspaceId, table.id),
+  foreignKey({ columns: [table.workspaceId, table.userId], foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId] }).onDelete('cascade'),
+]);
+export const agentRuns = pgTable('agent_runs', {
+  id: uuid('id').primaryKey(),
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  sequence: integer('sequence').notNull(),
+  clientOperationId: uuid('client_operation_id').notNull(),
+  sessionId: uuid('session_id').notNull(),
+  status: text('status').$type<import('../modules/agent/domain/agent-state').RunStatus>().notNull(),
+  modelId: text('model_id').notNull(),
+  modelBinding: jsonb('model_binding').$type<import('../modules/agent/domain/agent-state').AgentModelBinding>(),
+  networkEnabled: boolean('network_enabled').notNull(),
+  traceId: text('trace_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  errorCode: text('error_code'),
+  leaseOwner: text('lease_owner').notNull(),
+  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }).notNull(),
+  fencingToken: integer('fencing_token').notNull(),
+  resumedFrom: uuid('resumed_from'),
+  usage: jsonb('usage').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentRun['usage']>>(),
+}, table => [unique('agent_runs_conversation_id_unique').on(table.conversationId, table.id),
+  unique('agent_runs_operation_unique').on(table.conversationId, table.clientOperationId),
+  unique('agent_runs_sequence_unique').on(table.conversationId, table.sequence),
+  foreignKey({ columns: [table.conversationId, table.resumedFrom], foreignColumns: [table.conversationId, table.id], name: 'agent_runs_resumed_from_fk' }).onDelete('cascade'),
+  index('agent_runs_status_lease_idx').on(table.status, table.leaseExpiresAt),
+]);
+export const agentMessages = pgTable('agent_messages', {
+  id: uuid('id').primaryKey(),
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id').notNull(), sequence: integer('sequence').notNull(),
+  role: text('role').$type<'user' | 'assistant'>().notNull(), text: text('text').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, table => [unique('agent_messages_conversation_id_unique').on(table.conversationId, table.id),
+  unique('agent_messages_sequence_unique').on(table.conversationId, table.sequence),
+  foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
+  index('agent_messages_run_idx').on(table.conversationId, table.runId),
+]);
+export const agentMessageContexts = pgTable('agent_message_contexts', {
+  conversationId: uuid('conversation_id').notNull(), messageId: uuid('message_id').notNull(), sequence: integer('sequence').notNull(),
+  payload: jsonb('payload').$type<import('../modules/agent/domain/agent-state').AgentContext>().notNull(),
+}, table => [primaryKey({ columns: [table.messageId, table.sequence] }),
+  foreignKey({ columns: [table.conversationId, table.messageId], foreignColumns: [agentMessages.conversationId, agentMessages.id] }).onDelete('cascade'),
+  index('agent_message_contexts_conversation_idx').on(table.conversationId),
+]);
+export const agentRunSteps = pgTable('agent_run_steps', {
+  conversationId: uuid('conversation_id').notNull(), runId: uuid('run_id').notNull(), spanId: text('span_id').notNull(), sequence: integer('sequence').notNull(),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+}, table => [primaryKey({ columns: [table.runId, table.spanId] }),
+  foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
+  index('agent_run_steps_order_idx').on(table.conversationId, table.runId, table.sequence),
+]);
+export const agentProposals = pgTable('agent_proposals', {
+  id: uuid('id').primaryKey(), conversationId: uuid('conversation_id').notNull(), runId: uuid('run_id').notNull(),
+  sequence: integer('sequence').notNull(), action: text('action').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentProposal['action']>>(),
+  documentId: uuid('document_id').notNull(), baseRevision: integer('base_revision').notNull(), digest: text('digest').notNull(), summary: text('summary').notNull(),
+  request: jsonb('request').$type<unknown>().notNull(), preview: jsonb('preview').$type<unknown>().notNull(),
+  status: text('status').$type<import('../modules/agent/domain/agent-state').AgentProposal['status']>().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(), receipt: jsonb('receipt').$type<unknown>(),
+}, table => [foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
+  index('agent_proposals_conversation_idx').on(table.conversationId, table.sequence), index('agent_proposals_run_idx').on(table.conversationId, table.runId),
+]);
+export const agentCheckpointEntries = pgTable('agent_checkpoint_entries', {
+  id: uuid('id').primaryKey(), conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  parentId: uuid('parent_id'), depth: integer('depth').notNull(), messageHash: text('message_hash').notNull(), message: jsonb('message').$type<unknown>().notNull(),
+}, table => [unique('agent_checkpoint_entries_conversation_id_unique').on(table.conversationId, table.id),
+  foreignKey({ columns: [table.conversationId, table.parentId], foreignColumns: [table.conversationId, table.id], name: 'agent_checkpoint_entries_parent_fk' }).onDelete('cascade'),
+  index('agent_checkpoint_entries_parent_idx').on(table.conversationId, table.parentId),
+]);
+export const agentCheckpoints = pgTable('agent_checkpoints', {
+  conversationId: uuid('conversation_id').notNull(), runId: uuid('run_id').primaryKey(), leafId: uuid('leaf_id'),
+}, table => [foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
+  foreignKey({ columns: [table.conversationId, table.leafId], foreignColumns: [agentCheckpointEntries.conversationId, agentCheckpointEntries.id] }).onDelete('cascade'),
+  index('agent_checkpoints_conversation_idx').on(table.conversationId),
+]);
+export const agentEvents = pgTable('agent_events', {
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  sequence: integer('sequence').notNull(), runId: uuid('run_id'), type: text('type').notNull(),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, table => [primaryKey({ columns: [table.conversationId, table.sequence] }), index('agent_events_created_idx').on(table.createdAt),
+  foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
+]);
+
+export const agentAssetReferences = pgTable('agent_asset_references', {
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  workspaceId: uuid('workspace_id').notNull(),
+  assetId: uuid('asset_id').notNull(),
+}, table => [primaryKey({ columns: [table.conversationId, table.assetId] }),
+  foreignKey({ columns: [table.workspaceId, table.assetId], foreignColumns: [assets.workspaceId, assets.id], name: 'agent_asset_references_asset_workspace_fk' }).onDelete('restrict'),
+  foreignKey({ columns: [table.workspaceId, table.conversationId], foreignColumns: [agentConversations.workspaceId, agentConversations.id] }).onDelete('cascade'),
+  index('agent_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
+]);
+
+// Retained independently of conversation deletion for lost-response verification.
+export const agentOperations = pgTable('agent_operations', {
+ workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+ actorId: uuid('actor_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+ operationKey: uuid('operation_key').notNull(),
+ requestHash: text('request_hash').notNull(),
+ response: jsonb('response').notNull(),
+ createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+}, table => [primaryKey({ columns: [table.workspaceId, table.actorId, table.operationKey] })]);

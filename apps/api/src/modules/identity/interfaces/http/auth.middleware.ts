@@ -19,7 +19,9 @@ export class AuthMiddleware implements NestMiddleware {
 
   async use(request: ActorContextRequest, response: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = await this.auth.authenticate(bearerToken(request.headers.authorization));
+      const identity = await this.auth.authenticateIdentity(bearerToken(request.headers.authorization));
+      const userId = identity.userId;
+      request.authSessionId = identity.sessionId;
 
       const membership = await this.databaseConnection.db
         .select({ workspaceId: workspaceMembers.workspaceId })

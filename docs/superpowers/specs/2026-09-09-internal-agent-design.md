@@ -46,6 +46,8 @@ SDK 是外部 Node 客户端；内置 Agent 无需经 HTTP 登录本机 API，�
 
 ## 3. 界面与对话
 
+具体视觉规范、响应式布局、上下文交互、修改预览、设置表单和无障碍验收见 [UI / UX 设计](2026-09-09-internal-agent-ui-ux-design.md)，两份文档共同构成首版设计。首版单个提案整体确认，不提供部分块勾选；网络工具可用性按服务器 Tavily 配置在请求入队时冻结，助手自行决定是否调用；关闭配置或缺少密钥时不提供网络工具。
+
 桌面助手位于右侧，可展开为宽面板；与现有页面详情互斥显示，恢复各自此前的展开状态。小屏采用独立覆盖面板，关闭后恢复编辑器焦点。打开助手不卸载 WorkspaceShell 或编辑会话。
 
 助手包含会话切换、新建会话、消息区、上下文条、模型选择和输入框。输入支持中文组合输入、换行、发送、停止；首版运行中保留可编辑输入，发送的追问排队到本次运行终止后执行。等待确认时可拒绝提案并改述要求，不让新追问悄悄替用户批准。
@@ -178,7 +180,56 @@ Tavily 独立配置密钥、启用状态、搜索深度、结果上限和域名�
 
 主验收场景：“结合这篇文章和最新网上资料，补充部署注意事项，润色第二节，并把修改展示给我。”在用户确认后完成一次正式修改，保留来源、差异与回执。
 
-## 12. 参考与当前代码依据
+## 12. 历史会话与运行追踪
+
+历史会话为首版正式产品功能，PostgreSQL 为事实来源，不依赖模型供应商会话或 Cloudflare 日志重建。支持按更新时间分页、标题和消息正文搜索、重命名、归档、恢复归档、删除及继续对话；标题默认截取首条用户消息，可编辑，不为标题额外调用模型。搜索限定当前工作区，首版不索引内部推理或原始工具大载荷。
+
+消息、上下文快照、来源、提案和执行回执随会话保留；7 天事件保留期只作用于流回放。较长会话按消息游标加载，旧消息加载保持滚动锚点。继续历史会话时重新检查模型可用性和身份；历史上下文保持原快照，需要当前文章时显式重新附加。归档不停止运行；有活动运行的会话必须先停止并核实写入结果，才允许删除。删除前提示不会撤回文章修改；业务幂等回执只保留执行核实所需数据，不借此无限保留整段对话。
+
+追踪采用两层：应用内持久运行时间线覆盖整个 Agent 流程；薄追踪适配层向 Langfuse Cloud 导出诊断数据。Cloudflare AI Gateway 留作后续可选模型代理，不纳入首版必需接入。Pi 继续运行在现有 Ubuntu / NestJS，不要求迁移 Workers 或改用 Cloudflare Agents SDK。AI Gateway 是请求代理与追踪导出方，不能当作接收整个 NestJS 任意 spans 的通用追踪仓库。
+
+应用为运行生成 runId 与 traceId，每次模型请求、知识工具、Tavily 调用和应用变更记录 spanId、父关联、开始/结束、状态、耗时、尝试次数及安全错误码。等待确认独立记录等待时间；审批执行使用关联的执行 span，跨重启恢复通过持久 ID 和 span link 关联，不长期持有内存 span。用户可见时间线来自持久业务事件，不能依赖采样后的遥测。仅从最终 usage 统计 token，未知显示未知；费用标记估算并保留来源，不重复累计本地与 Gateway 的同一次模型调用。
+
+### Cloudflare 接入方案（候选，尚未开通）
+
+1. 建立独立 AI Gateway，启用网关认证。设置中每个模型连接选择直连或 Gateway，记录 Account ID、Gateway ID、provider 路径和独立网关密钥；供应商密钥与网关密钥均只在后端使用。创建资源的管理凭据不作为日常推理凭据。
+2. OpenAI 原生路径使用 `https://gateway.ai.cloudflare.com/v1/{account_id}/{gateway_id}/openai` 作为 Pi 模型 baseUrl，由 Responses 适配器请求 `/responses`。Cloudflare 官方有 Pi coding agent 配置示例，但内嵌 Pi Core 的逐请求 headers、取消与流式行为仍需单独契约测试，不直接复制 CLI 配置文件。
+3. 第三方端点使用 Custom Provider 原生路径。若上游 base_url 配为 `https://example.com`，对应路径为 `/custom-{slug}/v1/responses`；精确验证拼接，避免重复 `/v1`。可代理不等于兼容：必须验证文本、工具调用、流式 usage 与取消；不能把仅 Chat Completions 的兼容入口当作 Responses 转换器。私网模型保持直连，除非另行建设可达且经过授权的上游。
+4. 每次请求由服务端注入 `cf-aig-metadata`，仅使用 conversationId、runId、modelCallId、environment 四个非秘密字段。若启用 OTel 导出，注入 `cf-aig-otel-trace-id`（32 位十六进制）和 `cf-aig-otel-parent-span-id`（16 位十六进制），关联应用模型调用 span。禁止前端或模型覆盖追踪及鉴权 headers。
+5. 默认设置 `cf-aig-collect-log-payload: false`，仅保留用量等日志元数据；正文仍会经过代理，此选项只是不存入该日志。Gateway OTel 可导出 prompt/completion，不能假设日志选项同时约束导出：在证实脱敏行为前不开启该导出。应用遥测默认也不采集正文、工具完整参数、密钥或签名 URL。
+6. 首版关闭网关响应缓存、自动模型回退和叠加重试，避免旧工具决策或请求数不可解释。Gateway 故障时明确失败，不静默绕过用户选择的路由。观测导出本身失败不能改变已成功的业务结果，采用有界队列与超时。
+
+### Langfuse Cloud 方案
+
+已确定采用薄追踪适配层与 Langfuse Cloud，不自托管观测平台，不部署 Langfuse、ClickHouse、Redis 等配套组件。历史对话和用户可见运行时间线仍由本应用数据库提供；Langfuse 的 Sessions 负责诊断时按会话聚合 traces，不承担业务会话恢复和写入授权。
+
+NestJS 基础设施层使用 `@langfuse/tracing`、`@langfuse/otel` 和 OpenTelemetry Node SDK，初始化单一遥测实例。通过薄追踪适配层订阅 Pi 事件并接收应用步骤，不依赖自动 OpenAI 包装器能穿透 Pi 内部实现。conversationId 映射为 Langfuse sessionId，一次运行关联一个 trace；模型调用记录 generation，知识读取、Tavily 和写入执行记录 tool/span。模型调用结束或取消时收尾，失败步骤也保留状态；跨审批和重启按前述持久关联处理。
+
+### 薄追踪适配层实施步骤
+
+1. **定义应用观测端口。** 在 Agent 应用边界定义少量运行、模型调用、工具和应用步骤的开始/结束记录及关联 ID，提供关闭追踪时的空实现。领域对象不导入 Pi、Langfuse 或 OTel 类型，不建设通用事件总线或第二套运行协调器。
+2. **订阅 Pi 事件。** 在 Pi 基础设施适配器内，将实际模型与工具生命周期映射到观测端口。按锁定版本核实事件边界，不把每轮 Agent turn 或流式 delta 直接等同于一次模型请求；若事件不足以辨识单次请求，在模型调用边界补充最小记录。流式内容聚合处理，不逐 token 上报；按调用 ID 收尾和去重，取消、异常和监听器解绑均有明确路径。
+3. **补充应用步骤。** 由应用服务记录上下文准备、等待审批、拒绝/过期、实际提交、修订冲突、取消与失败恢复。Pi 工具成功生成提案只记录“提案已生成”；仅在事务确认提交后记录“文章已修改”。未知写入显示“待核实”，按原操作键核实后补充真实回执。业务记录持久化与遥测导出分离，导出失败不反向改变审批或写入结果。
+4. **接入 Langfuse Cloud。** 独立适配器映射 Session / Trace / Generation / Span，统一管理父子关联、默认脱敏、用量去重、有界异步导出和关闭 flush。只维护当前运行所需的临时关联，不复制历史会话数据库；关闭或故障时正常执行 Agent。
+5. **接入产品界面。** 历史列表及执行详情读取本地持久数据；观测设置管理 Cloud 配置与导出状态，详情提供诊断 ID 和经过验证的 Langfuse 链接。Cloud 配置缺失不阻止本地历史与运行时间线。
+
+验收覆盖：一次运行含多次模型与工具调用的正确层级；并发会话不串 trace；重复结束事件不重复计算用量；提案成功但未审批时无“写入成功”；冲突、拒绝、取消和未知结果核实的真实状态；跨审批/重启关联；无正文模式不导出敏感载荷；导出超时或关闭追踪时对话、审批和写入行为不变。真实 Cloud 验收使用无业务内容的样本，检查收到的层级、用量与脱敏结果，不以本地模拟替代。
+
+首版直接从应用异步导出到 Langfuse Cloud 即可，不要求 AI Gateway。模型继续使用已配置的 Responses 端点；后续需要集中代理、限流等能力再按连接增加 Gateway。若同时开启 Gateway 到 Langfuse 的导出，先验证语义映射及父子关联；同一次模型调用只保留一份计费 generation，应用包装 span 不重复记 token/费用。
+
+设置“观测”提供 Langfuse Cloud 区域/项目配置、Public Key、Secret Key、启用状态和最近导出结果；密钥后端加密存储，不提供浏览器直连。选定区域后使用对应 Base URL，版本在实现时按官方兼容矩阵锁定。配置测试仅发送不含知识库数据的诊断 span，不自动发起模型请求。
+
+默认只上传步骤名称、状态、模型、用量、耗时与非秘密关联 ID，不上传文章全文、选区、模型完整输入输出或工具原始参数。调试正文采集作为独立、默认关闭的选项，启用时明确内容会传至 Langfuse Cloud；在导出前脱敏，密钥与授权头始终禁止采集。会话删除不会自动删除第三方 traces，设置需说明云端保留策略和删除入口，具体能力与期限按选用 Cloud 套餐核实。
+
+导出采用有界缓冲、重试与超时；进程关闭有界 flush，导出失败不影响对话或写入。产品 UI 不依赖 Cloud 查询成功，诊断链接只在已验证的项目 URL 上生成，不创建公开 trace 分享。首版不引入 Prompt Management 或自动评估；后续可基于实际运行样本追加评估，不把“接受修改”直接当作回答正确性的评分。
+
+依据（2026-09-09 核查）：[Langfuse JS/TS SDK](https://langfuse.com/docs/observability/sdk/overview)、[Sessions](https://langfuse.com/docs/observability/features/sessions)、[OpenTelemetry 接入](https://langfuse.com/integrations/native/opentelemetry)。目前未创建 Cloud 项目、配置凭据或上传任何数据。
+
+验证需覆盖：超过事件保留期后历史仍完整、历史分页锚点、归档与删除的活动运行保护、Gateway 与直连的 Responses 行为、跨模型/工具的关联 ID、取消与未知写入的真实状态、缺失 usage、费用去重、日志及 OTel 导出的脱敏。当前只有官方文档核查，未创建 Cloudflare 资源或执行真实请求。
+
+来源（2026-09-09 核查）：[OpenAI 原生 Responses 路径](https://developers.cloudflare.com/ai-gateway/usage/providers/openai/)、[Pi 集成示例](https://developers.cloudflare.com/ai-gateway/integrations/coding-agents/pi/)、[Custom Providers](https://developers.cloudflare.com/ai-gateway/configuration/custom-providers/)、[元数据](https://developers.cloudflare.com/ai-gateway/observability/custom-metadata/)、[日志载荷控制](https://developers.cloudflare.com/ai-gateway/observability/logging/)、[OpenTelemetry 导出与关联](https://developers.cloudflare.com/ai-gateway/observability/otel-integration/)。
+
+## 13. 参考与当前代码依据
 
 - [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent)：事件、工具执行、取消及上下文扩展。
 - [Pi AI](https://github.com/earendil-works/pi/tree/main/packages/ai)：Responses、自定义端点与模型配置。
@@ -187,3 +238,12 @@ Tavily 独立配置密钥、启用状态、搜索深度、结果上限和域名�
 - [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search) 与 [Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract)。
 - [现有 SDK](../../../packages/sdk/README.md)、[内容变更服务](../../../apps/api/src/modules/knowledge/application/document-changes-service.ts)、[知识模块](../../../apps/api/src/modules/knowledge/knowledge.module.ts)。
 - [编辑会话](../../../apps/web/src/features/documents/use-document-editing-session.ts)、[工作区布局](../../../apps/web/src/features/workspace/workspace-shell.tsx)、[运维手册](../../operations.md)。
+
+
+## 实现后架构审查修正
+
+会话运行入队时冻结非秘密连接 ID、端点及模型配置指纹，执行时重新校验；端点或模型改变后失败关闭，不把已排队上下文发送到新连接。旧持久运行缺少绑定时也不得直接执行，用户可显式继续以生成新的绑定。密钥不进入绑定，原端点的凭据轮换仍可供下一次调用使用。
+
+模型输入恢复查找当前运行之前最近有效的完整检查点，跳过尚未产生检查点的失败或取消运行。检查点采用追加消息节点与运行叶节点游标，共享相同前缀，分叉时保留原节点。保存通过稳定摘要比较前缀，仅恢复时读取消息载荷，避免每轮复制或读取全部历史正文。原始可见消息、提案及回执独立保留。
+
+纯事件、心跳续租及检查点更新不重建附件引用，也不获取正文写入共用的工作区锁；只有上下文或有效提案预览的引用输入改变时才在锁内重建引用。历史列表仅查询元数据，SSE 轮询仅查询序列游标，不读取整个消息与检查点聚合。会话、消息、上下文、运行、步骤、提案与检查点按职责分表；JSONB 仅存单项载荷。低频控制操作仍组装完整应用投影，公开消息按游标分页，不能据此宣称无限长历史已完成。

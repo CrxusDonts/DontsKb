@@ -31,16 +31,56 @@
         "security": []
       }
     },
-    "/api/v1/auth/login": {
+    "/api/v1/agent/conversations": {
+      "get": {
+        "operationId": "AgentController_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "query",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentConversationListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      },
       "post": {
-        "operationId": "AuthController_login",
+        "operationId": "AgentController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LoginDto"
+                "$ref": "#/components/schemas/CreateAgentConversationDto"
               }
             }
           }
@@ -51,86 +91,377 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenPairDto"
+                  "$ref": "#/components/schemas/AgentConversationDto"
                 }
               }
             }
           }
         },
         "tags": [
-          "authentication"
-        ],
-        "security": []
-      }
-    },
-    "/api/v1/auth/refresh": {
-      "post": {
-        "operationId": "AuthController_refresh",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenPairDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "refreshToken": []
-          }
-        ],
-        "tags": [
-          "authentication"
+          "agent"
         ]
       }
     },
-    "/api/v1/auth/logout": {
-      "post": {
-        "operationId": "AuthController_logout",
-        "parameters": [],
+    "/api/v1/agent/conversations/{id}": {
+      "get": {
+        "operationId": "AgentController_snapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSnapshotDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      },
+      "patch": {
+        "operationId": "AgentController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentConversationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentConversationDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      },
+      "delete": {
+        "operationId": "AgentController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": ""
           }
         },
-        "security": [
-          {
-            "refreshToken": []
-          }
-        ],
         "tags": [
-          "authentication"
+          "agent"
         ]
       }
     },
-    "/api/v1/auth/me": {
+    "/api/v1/agent/conversations/{id}/messages": {
       "get": {
-        "operationId": "AuthController_me",
-        "parameters": [],
+        "operationId": "AgentController_messages",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CurrentIdentityDto"
+                  "$ref": "#/components/schemas/AgentMessageListDto"
                 }
               }
             }
           }
         },
-        "security": [
+        "tags": [
+          "agent"
+        ]
+      },
+      "post": {
+        "operationId": "AgentController_send",
+        "parameters": [
           {
-            "bearer": []
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAgentMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRunDto"
+                }
+              }
+            }
+          }
+        },
         "tags": [
-          "authentication"
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/runs/{id}/cancel": {
+      "post": {
+        "operationId": "AgentController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSnapshotDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/runs/{id}/resume": {
+      "post": {
+        "operationId": "AgentController_resume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeAgentRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRunDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/proposals/{id}/confirm": {
+      "post": {
+        "operationId": "AgentController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/proposals/{id}/reject": {
+      "post": {
+        "operationId": "AgentController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/conversations/{id}/events": {
+      "get": {
+        "operationId": "AgentController_events",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEventDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agent"
         ]
       }
     },
@@ -552,102 +883,16 @@
         ]
       }
     },
-    "/api/v1/exports/documents": {
+    "/api/v1/auth/login": {
       "post": {
-        "operationId": "WorkspaceExportController_documents",
+        "operationId": "AuthController_login",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DocumentExportDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/zip": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "example": "no-store"
-                }
-              },
-              "Content-Disposition": {
-                "schema": {
-                  "type": "string",
-                  "example": "attachment; filename=\"dontskb-export-2026-09-07.zip\""
-                }
-              }
-            },
-            "description": ""
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "413": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "tags": [
-          "exports"
-        ]
-      }
-    },
-    "/api/v1/imports/preview": {
-      "post": {
-        "operationId": "WorkspaceImportController_preview",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/ImportUploadDto"
+                "$ref": "#/components/schemas/LoginDto"
               }
             }
           }
@@ -658,125 +903,86 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportPreviewDto"
+                  "$ref": "#/components/schemas/TokenPairDto"
                 }
               }
             }
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "413": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "415": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
           }
         },
         "tags": [
-          "imports"
-        ]
+          "authentication"
+        ],
+        "security": []
       }
     },
-    "/api/v1/imports/workspace": {
+    "/api/v1/auth/refresh": {
       "post": {
-        "operationId": "WorkspaceImportController_workspace",
+        "operationId": "AuthController_refresh",
         "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/ImportUploadDto"
-              }
-            }
-          }
-        },
         "responses": {
-          "201": {
+          "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportCommitDto"
+                  "$ref": "#/components/schemas/TokenPairDto"
                 }
               }
             }
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "413": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "415": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
-                }
-              }
-            },
+          }
+        },
+        "security": [
+          {
+            "refreshToken": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
             "description": ""
           }
         },
+        "security": [
+          {
+            "refreshToken": []
+          }
+        ],
         "tags": [
-          "imports"
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentIdentityDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "authentication"
         ]
       }
     },
@@ -2067,6 +2273,1049 @@
           "search"
         ]
       }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "operationId": "SettingsController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connections": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120,
+                            "pattern": "^[a-zA-Z0-9_.:-]+$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "baseUrl": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "uri"
+                          },
+                          "protocol": {
+                            "type": "string",
+                            "enum": [
+                              "responses"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "models": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\s\\x00-\\x1f]+$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "supportsImages": {
+                                  "type": "boolean"
+                                },
+                                "supportsReasoning": {
+                                  "type": "boolean"
+                                },
+                                "contextWindow": {
+                                  "type": "integer",
+                                  "minimum": 1024,
+                                  "maximum": 10000000
+                                },
+                                "maxOutputTokens": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000000
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "enabled",
+                                "supportsImages",
+                                "supportsReasoning",
+                                "contextWindow",
+                                "maxOutputTokens"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "apiKeyConfigured": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "baseUrl",
+                          "protocol",
+                          "enabled",
+                          "models",
+                          "apiKeyConfigured"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "defaultModelId": {
+                      "nullable": true,
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\s\\x00-\\x1f]+$"
+                    },
+                    "tavily": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "searchDepth": {
+                          "type": "string",
+                          "enum": [
+                            "basic",
+                            "advanced"
+                          ]
+                        },
+                        "maxResults": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        },
+                        "includeDomains": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$"
+                          }
+                        },
+                        "excludeDomains": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$"
+                          }
+                        },
+                        "apiKeyConfigured": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "searchDepth",
+                        "maxResults",
+                        "includeDomains",
+                        "excludeDomains",
+                        "apiKeyConfigured"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "langfuse": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "baseUrl": {
+                          "type": "string",
+                          "enum": [
+                            "https://cloud.langfuse.com",
+                            "https://us.cloud.langfuse.com",
+                            "https://jp.cloud.langfuse.com"
+                          ]
+                        },
+                        "captureContent": {
+                          "type": "boolean"
+                        },
+                        "publicKeyConfigured": {
+                          "type": "boolean"
+                        },
+                        "secretKeyConfigured": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "baseUrl",
+                        "captureContent",
+                        "publicKeyConfigured",
+                        "secretKeyConfigured"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "encryptionAvailable": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "connections",
+                    "defaultModelId",
+                    "tavily",
+                    "langfuse",
+                    "encryptionAvailable",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "SettingsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "connections": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "^[a-zA-Z0-9_.:-]+$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "baseUrl": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "format": "uri"
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "enum": [
+                            "responses"
+                          ]
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "apiKey": {
+                          "nullable": true,
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        },
+                        "models": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\s\\x00-\\x1f]+$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "supportsImages": {
+                                "type": "boolean"
+                              },
+                              "supportsReasoning": {
+                                "type": "boolean"
+                              },
+                              "contextWindow": {
+                                "type": "integer",
+                                "minimum": 1024,
+                                "maximum": 10000000
+                              },
+                              "maxOutputTokens": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000000
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "enabled",
+                              "supportsImages",
+                              "supportsReasoning",
+                              "contextWindow",
+                              "maxOutputTokens"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "baseUrl",
+                        "protocol",
+                        "enabled",
+                        "models"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "defaultModelId": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\s\\x00-\\x1f]+$"
+                  },
+                  "tavily": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "apiKey": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "searchDepth": {
+                        "type": "string",
+                        "enum": [
+                          "basic",
+                          "advanced"
+                        ]
+                      },
+                      "maxResults": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20
+                      },
+                      "includeDomains": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$"
+                        }
+                      },
+                      "excludeDomains": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "searchDepth",
+                      "maxResults",
+                      "includeDomains",
+                      "excludeDomains"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "langfuse": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "baseUrl": {
+                        "type": "string",
+                        "enum": [
+                          "https://cloud.langfuse.com",
+                          "https://us.cloud.langfuse.com",
+                          "https://jp.cloud.langfuse.com"
+                        ]
+                      },
+                      "publicKey": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "secretKey": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "captureContent": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "baseUrl",
+                      "captureContent"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "connections",
+                  "defaultModelId",
+                  "tavily",
+                  "langfuse"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connections": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120,
+                            "pattern": "^[a-zA-Z0-9_.:-]+$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "baseUrl": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "uri"
+                          },
+                          "protocol": {
+                            "type": "string",
+                            "enum": [
+                              "responses"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "models": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\s\\x00-\\x1f]+$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "supportsImages": {
+                                  "type": "boolean"
+                                },
+                                "supportsReasoning": {
+                                  "type": "boolean"
+                                },
+                                "contextWindow": {
+                                  "type": "integer",
+                                  "minimum": 1024,
+                                  "maximum": 10000000
+                                },
+                                "maxOutputTokens": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000000
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "enabled",
+                                "supportsImages",
+                                "supportsReasoning",
+                                "contextWindow",
+                                "maxOutputTokens"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "apiKeyConfigured": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "baseUrl",
+                          "protocol",
+                          "enabled",
+                          "models",
+                          "apiKeyConfigured"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "defaultModelId": {
+                      "nullable": true,
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\s\\x00-\\x1f]+$"
+                    },
+                    "tavily": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "searchDepth": {
+                          "type": "string",
+                          "enum": [
+                            "basic",
+                            "advanced"
+                          ]
+                        },
+                        "maxResults": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        },
+                        "includeDomains": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$"
+                          }
+                        },
+                        "excludeDomains": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$"
+                          }
+                        },
+                        "apiKeyConfigured": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "searchDepth",
+                        "maxResults",
+                        "includeDomains",
+                        "excludeDomains",
+                        "apiKeyConfigured"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "langfuse": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "baseUrl": {
+                          "type": "string",
+                          "enum": [
+                            "https://cloud.langfuse.com",
+                            "https://us.cloud.langfuse.com",
+                            "https://jp.cloud.langfuse.com"
+                          ]
+                        },
+                        "captureContent": {
+                          "type": "boolean"
+                        },
+                        "publicKeyConfigured": {
+                          "type": "boolean"
+                        },
+                        "secretKeyConfigured": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "baseUrl",
+                        "captureContent",
+                        "publicKeyConfigured",
+                        "secretKeyConfigured"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "encryptionAvailable": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "connections",
+                    "defaultModelId",
+                    "tavily",
+                    "langfuse",
+                    "encryptionAvailable",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/{connectionId}/models": {
+      "get": {
+        "operationId": "SettingsController_catalog",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "models",
+                    "compatibilityVerified"
+                  ],
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "compatibilityVerified": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/{connectionId}/test": {
+      "post": {
+        "operationId": "SettingsController_testModel",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "modelId"
+                ],
+                "properties": {
+                  "modelId": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "streamingText",
+                    "toolCalling",
+                    "checkedAt"
+                  ],
+                  "properties": {
+                    "streamingText": {
+                      "type": "boolean"
+                    },
+                    "toolCalling": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Explicitly test Responses streaming text and tool calls (two potentially billed requests)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/langfuse/test": {
+      "post": {
+        "operationId": "SettingsController_testLangfuse",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "accepted",
+                    "checkedAt"
+                  ],
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Export a diagnostic trace without knowledge-base content",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/exports/documents": {
+      "post": {
+        "operationId": "WorkspaceExportController_documents",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentExportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=\"dontskb-export-2026-09-07.zip\""
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/imports/preview": {
+      "post": {
+        "operationId": "WorkspaceImportController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/v1/imports/workspace": {
+      "post": {
+        "operationId": "WorkspaceImportController_workspace",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportCommitDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "imports"
+        ]
+      }
     }
   },
   "info": {
@@ -2092,76 +3341,452 @@
       }
     },
     "schemas": {
-      "LoginDto": {
+      "AgentEventDto": {
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "format": "email",
-            "maxLength": 254
+          "schemaVersion": {
+            "type": "number"
           },
-          "password": {
-            "type": "string",
-            "format": "password",
-            "minLength": 1,
-            "maxLength": 1024
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "email",
-          "password"
-        ]
-      },
-      "TokenPairDto": {
-        "type": "object",
-        "properties": {
-          "tokenType": {
-            "type": "string",
-            "enum": [
-              "Bearer"
-            ]
-          },
-          "accessToken": {
+          "conversationId": {
             "type": "string"
           },
-          "expiresIn": {
-            "type": "number",
-            "enum": [
-              900
-            ]
+          "runId": {
+            "type": "string",
+            "nullable": true
           },
-          "refreshToken": {
+          "sequence": {
+            "type": "number"
+          },
+          "type": {
             "type": "string"
           },
-          "refreshExpiresAt": {
-            "type": "string",
-            "format": "date-time"
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
           }
         },
         "required": [
-          "tokenType",
-          "accessToken",
-          "expiresIn",
-          "refreshToken",
-          "refreshExpiresAt"
+          "schemaVersion",
+          "conversationId",
+          "runId",
+          "sequence",
+          "type",
+          "payload"
         ]
       },
-      "CurrentIdentityDto": {
+      "AgentConversationDto": {
         "type": "object",
         "properties": {
-          "userId": {
-            "type": "string",
-            "format": "uuid"
+          "id": {
+            "type": "string"
           },
-          "workspaceId": {
-            "type": "string",
-            "format": "uuid"
+          "title": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
           }
         },
         "required": [
-          "userId",
-          "workspaceId"
+          "id",
+          "title",
+          "archived",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AgentConversationListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentConversationDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "CreateAgentConversationDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientOperationId"
+        ]
+      },
+      "AgentContextDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "selection",
+              "draft",
+              "asset"
+            ]
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "parseStatus": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "reference"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "blockIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "baseRevision": {
+            "type": "number"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "AgentMessageDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentContextDto"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "role",
+          "text",
+          "contexts",
+          "createdAt"
+        ]
+      },
+      "AgentRunDto": {
+        "type": "object",
+        "properties": {
+          "timeline": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "usage": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "clientOperationId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "waiting_confirmation",
+              "completed",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "networkEnabled": {
+            "type": "boolean"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "resumedFrom": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversationId",
+          "clientOperationId",
+          "status",
+          "modelId",
+          "networkEnabled",
+          "traceId",
+          "createdAt"
+        ]
+      },
+      "AgentProposalDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "content",
+              "create",
+              "move",
+              "trash",
+              "restore"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "baseRevision": {
+            "type": "number"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "executing",
+              "applied",
+              "rejected",
+              "conflict",
+              "expired"
+            ]
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "receipt": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "documentId",
+          "baseRevision",
+          "digest",
+          "summary",
+          "preview",
+          "status",
+          "expiresAt"
+        ]
+      },
+      "AgentSnapshotDto": {
+        "type": "object",
+        "properties": {
+          "nextMessageCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "schemaVersion": {
+            "type": "number"
+          },
+          "conversation": {
+            "$ref": "#/components/schemas/AgentConversationDto"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMessageDto"
+            }
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRunDto"
+            }
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentProposalDto"
+            }
+          },
+          "sequence": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "nextMessageCursor",
+          "schemaVersion",
+          "conversation",
+          "messages",
+          "runs",
+          "proposals",
+          "sequence"
+        ]
+      },
+      "AgentMessageListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMessageDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "UpdateAgentConversationDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SendAgentMessageDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentContextDto"
+            }
+          }
+        },
+        "required": [
+          "clientOperationId",
+          "text",
+          "contexts"
+        ]
+      },
+      "ResumeAgentRunDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientOperationId"
+        ]
+      },
+      "AgentDecisionDto": {
+        "type": "object",
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "clientOperationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest",
+          "clientOperationId"
         ]
       },
       "AssetProblemDetailsDto": {
@@ -2360,203 +3985,76 @@
           "assets"
         ]
       },
-      "ExportProblemDetailsDto": {
+      "LoginDto": {
         "type": "object",
         "properties": {
-          "type": {
-            "type": "string"
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
           },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number"
-          },
-          "code": {
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "code"
-        ]
-      },
-      "DocumentExportDto": {
-        "type": "object",
-        "properties": {
-          "documentIds": {
-            "minItems": 1,
-            "maxItems": 100,
-            "uniqueItems": true,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          "includeDescendants": {
-            "type": "boolean",
-            "default": false
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 1024
           }
         },
         "additionalProperties": false,
         "required": [
-          "documentIds"
+          "email",
+          "password"
         ]
       },
-      "ImportProblemDetailsDto": {
+      "TokenPairDto": {
         "type": "object",
         "properties": {
-          "type": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number"
-          },
-          "code": {
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "code",
-          "detail"
-        ]
-      },
-      "ImportUploadDto": {
-        "type": "object",
-        "properties": {
-          "files": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "binary"
-            }
-          }
-        },
-        "required": [
-          "files"
-        ]
-      },
-      "ImportPreviewDocumentDto": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "parentPath": {
+          "tokenType": {
             "type": "string",
-            "nullable": true
+            "enum": [
+              "Bearer"
+            ]
           },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "path",
-          "title",
-          "parentPath",
-          "tags"
-        ]
-      },
-      "ImportWarningDto": {
-        "type": "object",
-        "properties": {
-          "path": {
+          "accessToken": {
             "type": "string"
           },
-          "message": {
+          "expiresIn": {
+            "type": "number",
+            "enum": [
+              900
+            ]
+          },
+          "refreshToken": {
             "type": "string"
+          },
+          "refreshExpiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
-          "path",
-          "message"
+          "tokenType",
+          "accessToken",
+          "expiresIn",
+          "refreshToken",
+          "refreshExpiresAt"
         ]
       },
-      "ImportPreviewDto": {
+      "CurrentIdentityDto": {
         "type": "object",
         "properties": {
-          "documents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportPreviewDocumentDto"
-            }
-          },
-          "assetCount": {
-            "type": "number"
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportWarningDto"
-            }
-          }
-        },
-        "required": [
-          "documents",
-          "assetCount",
-          "warnings"
-        ]
-      },
-      "ImportedDocumentDto": {
-        "type": "object",
-        "properties": {
-          "id": {
+          "userId": {
             "type": "string",
             "format": "uuid"
           },
-          "title": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
-          "id",
-          "title",
-          "path"
-        ]
-      },
-      "ImportCommitDto": {
-        "type": "object",
-        "properties": {
-          "documents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportedDocumentDto"
-            }
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportWarningDto"
-            }
-          }
-        },
-        "required": [
-          "documents",
-          "warnings"
+          "userId",
+          "workspaceId"
         ]
       },
       "NavigationDocumentDto": {
@@ -3758,6 +5256,205 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "ExportProblemDetailsDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ]
+      },
+      "DocumentExportDto": {
+        "type": "object",
+        "properties": {
+          "documentIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "includeDescendants": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "documentIds"
+        ]
+      },
+      "ImportProblemDetailsDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail"
+        ]
+      },
+      "ImportUploadDto": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            }
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "ImportPreviewDocumentDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "parentPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "title",
+          "parentPath",
+          "tags"
+        ]
+      },
+      "ImportWarningDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ]
+      },
+      "ImportPreviewDto": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPreviewDocumentDto"
+            }
+          },
+          "assetCount": {
+            "type": "number"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportWarningDto"
+            }
+          }
+        },
+        "required": [
+          "documents",
+          "assetCount",
+          "warnings"
+        ]
+      },
+      "ImportedDocumentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "path"
+        ]
+      },
+      "ImportCommitDto": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedDocumentDto"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportWarningDto"
+            }
+          }
+        },
+        "required": [
+          "documents",
+          "warnings"
         ]
       }
     }

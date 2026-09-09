@@ -40,6 +40,8 @@ function documentSubtreeIds(rootId: string, items: readonly DocumentTreeItem[]):
   return result;
 }
 
+export interface ConfirmedExternalWrite { operationId: string; status: 'pending' | 'applied' | 'finished' }
+
 interface EditingSessionOptions {
   document: DocumentSnapshot;
   api: DocumentApi;
@@ -48,13 +50,23 @@ interface EditingSessionOptions {
   reload: () => Promise<DocumentSnapshot>;
   versionApi: DocumentVersionApi;
   trashApi: TrashApi;
+  externalWrite?: ConfirmedExternalWrite | null | undefined;
 }
 
-export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi }: EditingSessionOptions) {
+export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite }: EditingSessionOptions) {
   const queryClient = useQueryClient();
   const [editorSnapshot, setEditorSnapshot] = useState(() => ({ content: document.content, title: document.title }));
   const editorSnapshotRef = useRef(editorSnapshot);
   const hasLocalHistory = useRef(false);
+  const approvedEditorSnapshot = useRef<typeof editorSnapshot | null>(null);
+  const handledApplication = useRef<string | null>(null);
+  const [applicationReadAttempt, setApplicationReadAttempt] = useState(0);
+  const [applicationReadError, setApplicationReadError] = useState(false);
+  const [, renderApplicationResult] = useState(0);
+  const reloadRef = useRef(reload); reloadRef.current = reload;
+  const externalWritePending = externalWrite?.status === 'pending' || (externalWrite?.status === 'applied' && handledApplication.current !== externalWrite.operationId);
+  const externalWritePendingRef = useRef(externalWritePending); externalWritePendingRef.current = externalWritePending;
+  const requireSettledExternalWrite = () => { if (externalWritePendingRef.current) throw new Error('文章修改结果尚待核实，请完成后再操作。'); };
   const newestServerSnapshot = useRef(document);
   if (document.revision > newestServerSnapshot.current.revision) newestServerSnapshot.current = document;
   const { content, title } = editorSnapshot;
@@ -116,7 +128,29 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
   const saveState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   useEffect(() => {
+    if (externalWrite?.status !== 'applied' || handledApplication.current === externalWrite.operationId || recovery.kind !== 'ready') return;
+    let active = true;
+    setApplicationReadError(false);
+    void reloadRef.current().then(remote => {
+      if (!active) return;
+      const protect = pendingUploadsRef.current || (hasLocalHistory.current && approvedEditorSnapshot.current !== editorSnapshotRef.current);
+      const result = controller.receiveExternalRevision(remote.revision, protect);
+      if (result === 'deferred') return;
+      handledApplication.current = externalWrite.operationId;
+      renderApplicationResult(value => value + 1);
+      if (result === 'accepted') publishServerSnapshot(remote);
+      else if (result === 'conflict' && controller.state().status === 'conflict') {
+        // A later edit (including composition input) remains authoritative locally.
+        const local = editorSnapshotRef.current;
+        void controller.edit(local.content, local.title);
+      }
+    }).catch(() => { if (active) setApplicationReadError(true); });
+    return () => { active = false; };
+  }, [externalWrite, controller, recovery.kind, applicationReadAttempt, saveState]);
+
+  useEffect(() => {
     if (recovery.kind !== 'ready' || replacement !== 'idle') return;
+    if (externalWrite?.status === 'pending' || (externalWrite?.status === 'applied' && handledApplication.current !== externalWrite.operationId)) return;
     const remote = newestServerSnapshot.current;
     const result = controller.receiveExternalRevision(remote.revision, hasLocalHistory.current || pendingUploadsRef.current);
     if (result === 'accepted') {
@@ -127,10 +161,11 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
       const local = editorSnapshotRef.current;
       void controller.edit(local.content, local.title);
     }
-  }, [controller, document, recovery.kind, replacement, saveState, hasPendingUploads]);
+  }, [externalWrite, controller, document, recovery.kind, replacement, saveState, hasPendingUploads]);
 
   const moveDocument = async (input: MoveDocumentInput) => {
     if (input.documentId === document.id) {
+      requireSettledExternalWrite();
       return controller.mutateRevision((baseRevision) => api.moveDocument({ ...input, baseRevision }));
     }
     await controller.flush();
@@ -225,6 +260,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
   };
 
   const restoreVersion = async (versionId: string) => {
+    requireSettledExternalWrite();
     if (unsupportedDraftError !== undefined) {
       throw new Error('Upgrade DontsKb before restoring history while a newer local draft is retained.');
     }
@@ -329,6 +365,7 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     return undefined;
   };
   const beforeOperation = async (operation: DocumentOperation) => {
+    if (operation !== 'agent') requireSettledExternalWrite();
     const block = operationBlock();
     if (block !== undefined) throw new Error(operationBlockedMessage(block, operation));
     await requireServerSaved(controller, operation);
@@ -339,7 +376,14 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
   const exportDisabledReason = exportBlock === undefined ? undefined : operationBlockedMessage(exportBlock, 'export');
   const beforeExport = () => beforeOperation('export');
   const beforeTrash = () => beforeOperation('trash');
+  const beforeExternalWrite = async (targetId: string) => {
+    if (targetId === document.id) await beforeOperation('agent');
+    if (await drafts.get(targetId) !== undefined) throw new Error('目标文章有本地草稿，请先打开文章并保存或处理冲突。');
+    if (targetId === document.id) approvedEditorSnapshot.current = editorSnapshotRef.current;
+    return true;
+  };
   const trashDocument = async (items: readonly DocumentTreeItem[]) => {
+    requireSettledExternalWrite();
     const trashedDocumentIds = documentSubtreeIds(document.id, items);
     await controller.mutateRevision((baseRevision) => trashApi.trash(document.id, baseRevision));
     await Promise.all(trashedDocumentIds.map(documentId => (
@@ -361,11 +405,12 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
   return {
     content, title, draftCheckState, recoveryDraft, regularRecoveryDraft, revisionConflictDraft,
     unsupportedDraftError, hasPendingUploads,
-    editingDisabled: draftCheckState !== 'ready' || recoveryDraft !== null || replacement !== 'idle', conflictBusy, conflictActionError,
+    editingDisabled: draftCheckState !== 'ready' || recoveryDraft !== null || replacement !== 'idle' || (externalWrite?.status === 'applied' && handledApplication.current !== externalWrite.operationId), conflictBusy, conflictActionError,
+    applicationReadError, retryExternalWrite: () => setApplicationReadAttempt(value => value + 1),
     hasConflict, conflictOpen, saveState, edit, rename, updateCompositionState,
     restoreHistory: restoreVersion, restoreDraft, keepConflictCopy,
     acceptServer: regularRecoveryDraft === null ? useServerConflict : useServerRecovery,
-    moveDocument, checkpointDocument, guardDeparture, beforeExport, beforeTrash, exportDisabledReason, trashDocument,
+    moveDocument, checkpointDocument, guardDeparture, beforeExport, beforeTrash, beforeExternalWrite, exportDisabledReason, trashDocument,
     retryDraftStorage: () => controller.retryDraftStorage(),
     retrySave: () => controller.flush(),
     hasUnprotectedChanges: controller.hasUnprotectedChanges(),

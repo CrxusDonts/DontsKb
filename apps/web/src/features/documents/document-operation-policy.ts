@@ -1,11 +1,11 @@
 import type { SaveStatus } from './save-controller';
 
-export type DocumentOperation = 'export' | 'trash';
+export type DocumentOperation = 'export' | 'trash' | 'agent';
 export type DocumentOperationBlock = 'checking-draft' | 'draft-error' | 'recovery' | 'uploading'
   | 'conflict' | 'restoring' | 'storage-error' | 'not-server-saved';
 
 export function operationBlockedMessage(reason: DocumentOperationBlock, operation: DocumentOperation): string {
-  const verb = operation === 'export' ? '导出' : '移入回收站';
+  const verb = operation === 'export' ? '导出' : operation === 'agent' ? '应用助手修改' : '移入回收站';
   switch (reason) {
     case 'checking-draft': return `正在检查本地草稿，暂时无法${verb}。`;
     case 'draft-error': return `本地草稿检查失败，请先处理后再${verb}。`;
@@ -16,7 +16,7 @@ export function operationBlockedMessage(reason: DocumentOperationBlock, operatio
     case 'storage-error': return `本地草稿保存失败，请重试保存后再${verb}。`;
     case 'not-server-saved': return operation === 'trash'
       ? '当前修改尚未保存到服务器，本地草稿仍保留在此设备；请重试保存后再移入回收站。'
-      : '当前修改尚未保存到服务器，请重试保存后再导出。';
+      : `当前修改尚未保存到服务器，请重试保存后再${verb}。`;
   }
 }
 

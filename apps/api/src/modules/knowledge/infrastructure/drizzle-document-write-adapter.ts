@@ -50,7 +50,7 @@ function toVersionSnapshot(row: typeof documentVersions.$inferSelect): DocumentV
 }
 
 export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentVersionWritePort, DocumentChangesPort {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(private readonly db: Pick<DatabaseClient, 'transaction'>) {}
 
   async change(input: Parameters<DocumentChangesPort['change']>[0]): Promise<DocumentChangeResult> {
     // Object key order has no semantic meaning; operation array order does.
@@ -63,7 +63,6 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     const requestHash = createHash('sha256').update(canonicalRequest).digest('hex');
     return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, input.workspaceId);
-      const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
       const [receipt] = await transaction.select().from(documentChanges).where(and(
         eq(documentChanges.workspaceId, input.workspaceId),
         eq(documentChanges.documentId, input.documentId),
@@ -82,6 +81,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
           } };
         }
       }
+      const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
       if (current.revision !== input.request.baseRevision) {
         throw new RevisionConflictError(input.request.baseRevision, current.revision);
       }

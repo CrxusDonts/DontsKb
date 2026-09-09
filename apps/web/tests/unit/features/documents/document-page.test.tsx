@@ -12,6 +12,7 @@ import { documentTreeQueryKey } from '../../../../src/features/workspace/use-doc
 import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
 import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
+import { AgentProvider, useAgentSessionStore, type AgentApplication } from '../../../../src/features/agent/agent-provider';
 import { DocumentPage } from '../../../../src/features/documents/document-page';
 import type { Backlink } from '../../../../src/features/documents/use-backlinks';
 import { DraftStore, UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from '../../../../src/features/documents/draft-store';
@@ -1746,4 +1747,25 @@ it('keeps a newer server snapshot and local draft when an earlier save response 
   expect(title).toHaveValue('Local title');
   await waitFor(async () => expect((await drafts.get('doc-1'))?.title).toBe('Local title'));
   expect(update).toHaveBeenCalledTimes(1);
+});
+
+it('retains the complete approval lock across a settings visit without mounting the assistant panel', async () => {
+  const api = new TestDocumentApi();
+  const drafts = new RecordingDraftRepository();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let session!: ReturnType<typeof useAgentSessionStore>;
+  function Controls() { session = useAgentSessionStore(); return null; }
+  const view = (shown: boolean) => <QueryClientProvider client={client}><AgentProvider><Controls />{shown ? <DocumentPage documentId="doc-1" api={api} drafts={drafts} /> : <p>Settings route</p>}</AgentProvider></QueryClientProvider>;
+  const rendered = render(view(true));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toBeEnabled());
+  const application: AgentApplication = { conversationId: 'conversation', proposal: { id: 'proposal', runId: 'run', documentId: 'parent', digest: 'digest', status: 'executing', action: 'trash', baseRevision: 3, summary: 'affected subtree', preview: { affectedPages: [{ documentId: 'doc-1' }] }, expiresAt: '' } };
+  act(() => session.setApplication(application));
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
+  rendered.rerender(view(false));
+  rendered.rerender(view(true));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled());
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
+  act(() => session.setApplication({ ...application, proposal: { ...application.proposal, status: 'conflict' } }));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toBeEnabled());
 });

@@ -31,8 +31,9 @@ function Menu({ label, children }: { label: string; children: ReactNode }) {
     if ((event.target as Element).closest('button') && !(event.target as Element).closest('button:disabled')) ref.current!.open = false;
   }}>{children}</div></details>;
 }
-export function FormatToolbar({ editor, isComposing, requestAsset }: {
-  editor: Editor; isComposing: () => boolean; requestAsset: (kind: 'image' | 'attachment') => void;
+export function FormatToolbar({ editor, isComposing, requestAsset, documentId }: {
+  editor: Editor;
+  documentId?: string | undefined; isComposing: () => boolean; requestAsset: (kind: 'image' | 'attachment') => void;
 }) {
   const host = useContext(EditorToolbarHost);
   const [collapsed, setCollapsed] = useState(false);
@@ -58,6 +59,14 @@ export function FormatToolbar({ editor, isComposing, requestAsset }: {
   const paragraphLabel = editor.isActive('heading') ? `${editor.getAttributes('heading').level} 级标题` : editor.isActive('blockquote') ? '引用' : '正文';
   const toolbar = <div className={`format-toolbar${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label="编辑工具栏">
     {collapsed ? button('展开编辑工具栏', () => setCollapsed(false), <><TextAa size={18} />编辑工具栏</>) : <>
+      {documentId && !editor.state.selection.empty ? <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => {
+        if (isComposing()) return;
+        const { from, to } = editor.state.selection;
+        const text = editor.state.doc.textBetween(from, to, '\n');
+        const blockIds: string[] = [];
+        editor.state.doc.nodesBetween(from, to, node => { if (typeof node.attrs.blockId === 'string') blockIds.push(node.attrs.blockId); });
+        window.dispatchEvent(new CustomEvent('dontskb:agent-context', { detail: { kind: 'selection', documentId, text, blockIds } }));
+      }}>交给助手</button> : null}
       <div className="format-group">
         {button('撤销', () => editor.chain().focus().undo().run(), <ArrowCounterClockwise size={18} />, undefined, !editor.can().undo())}
         {button('重做', () => editor.chain().focus().redo().run(), <ArrowClockwise size={18} />, undefined, !editor.can().redo())}

@@ -1,0 +1,71 @@
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AgentProvider } from '../../../../src/features/agent/agent-provider';
+import { mergeAgentSnapshot, useAgentConversation } from '../../../../src/features/agent/use-agent-conversation';
+const api = vi.hoisted(() => ({ GET: vi.fn() }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({}) }));
+vi.mock('../../../../src/features/auth/auth-client', () => ({ authenticatedFetch: vi.fn(() => new Promise(() => {})), authSession: { subscribe: () => () => {} } }));
+function message(id: string) { return { id, runId: id, role: 'user', text: id, createdAt: `2026-09-09T00:00:${id.padStart(2, '0')}.000Z`, contexts: [] }; }
+function snapshot(id = 'a', sequence = 1, ids = ['30', '31']) { return { conversation: { id }, sequence, messages: ids.map(message), nextMessageCursor: ids[0], runs: [], proposals: [] }; }
+function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
+beforeEach(() => { api.GET.mockReset(); api.GET.mockImplementation(async (path: string, options: { params?: { path?: { id: string } } }) => ({ data: path === '/api/v1/settings' ? {} : snapshot(options?.params?.path?.id) })); });
+afterEach(cleanup);
+async function setup() { const view = renderHook(() => useAgentConversation(), { wrapper: AgentProvider }); act(() => view.result.current.setConversationId('a')); await waitFor(() => expect(view.result.current.snapshot?.conversation.id).toBe('a')); return view; }
+it('keeps loaded history on refresh, deduplicates overlapping messages, and ignores an older snapshot', async () => {
+ const { result } = await setup();
+ api.GET.mockResolvedValueOnce({ data: { items: ['28', '29', '30'].map(message), nextCursor: '28' } });
+ await act(() => result.current.loadEarlier());
+ api.GET.mockResolvedValueOnce({ data: snapshot('a', 3, ['31', '32']) });
+ await act(() => result.current.refresh());
+ expect(result.current.snapshot?.messages.map(item => item.id)).toEqual(['28', '29', '30', '31', '32']);
+ expect(result.current.snapshot?.nextMessageCursor).toBe('28');
+ api.GET.mockResolvedValueOnce({ data: snapshot('a', 2, ['30', '31']) });
+ await act(() => result.current.refresh());
+ expect(result.current.snapshot?.sequence).toBe(3);
+ expect(result.current.snapshot?.messages.at(-1)?.id).toBe('32');
+});
+it('deduplicates in-flight paging and supports retry after failure', async () => {
+ const { result } = await setup(); const request = deferred<{ error: string }>();
+ api.GET.mockReturnValueOnce(request.promise);
+ let first!: ReturnType<typeof result.current.loadEarlier>;
+ act(() => { first = result.current.loadEarlier(); void result.current.loadEarlier(); });
+ expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(1);
+ await act(async () => { request.resolve({ error: 'offline' }); await first; });
+ expect(result.current.earlierError).toContain('重试'); expect(result.current.loadingEarlier).toBe(false);
+ api.GET.mockResolvedValueOnce({ data: { items: [message('29')], nextCursor: null } });
+ await act(() => result.current.loadEarlier());
+ expect(result.current.earlierError).toBe(''); expect(result.current.snapshot?.nextMessageCursor).toBeNull();
+});
+it('ignores paging and snapshot responses from a previous selection even after returning to the same conversation', async () => {
+ const { result } = await setup(); const page = deferred<unknown>(); const refresh = deferred<unknown>();
+ api.GET.mockReturnValueOnce(page.promise).mockReturnValueOnce(refresh.promise);
+ let loading!: ReturnType<typeof result.current.loadEarlier>; let refreshing!: ReturnType<typeof result.current.refresh>;
+ act(() => { loading = result.current.loadEarlier(); refreshing = result.current.refresh(); });
+ act(() => result.current.setConversationId('b'));
+ await waitFor(() => expect(result.current.snapshot?.conversation.id).toBe('b'));
+ act(() => result.current.setConversationId('a'));
+ await waitFor(() => expect(result.current.snapshot?.conversation.id).toBe('a'));
+ await act(async () => { page.resolve({ data: { items: [message('01')], nextCursor: null } }); refresh.resolve({ data: snapshot('a', 99, ['59']) }); await loading; await refreshing; });
+ expect(result.current.snapshot?.messages.map(item => item.id)).toEqual(['30', '31']);
+ expect(result.current.snapshot?.sequence).toBe(1);
+ expect(result.current.loadingEarlier).toBe(false);
+});
+
+it('preserves server sequence order even when timestamps match and UUID order differs', () => {
+ const previous = snapshot('a', 1, ['z', 'm']); const next = snapshot('a', 2, ['m', 'a']);
+ for (const item of [...previous.messages, ...next.messages]) item.createdAt = '2026-09-09T00:00:00Z';
+ const result = mergeAgentSnapshot(previous as unknown as Parameters<typeof mergeAgentSnapshot>[1], next as unknown as Parameters<typeof mergeAgentSnapshot>[1]);
+ expect(result.messages.map(item => item.id)).toEqual(['z', 'm', 'a']);
+});
+it('resets to the new window and its cursor when a disconnected refresh has a gap', () => {
+ const previous = { ...snapshot('a', 1, ['01', '30']), nextMessageCursor: null }; const next = snapshot('a', 2, ['41', '70']);
+ const result = mergeAgentSnapshot(previous as unknown as Parameters<typeof mergeAgentSnapshot>[1], next as unknown as Parameters<typeof mergeAgentSnapshot>[1]);
+ expect(result.messages.map(item => item.id)).toEqual(['41', '70']); expect(result.nextMessageCursor).toBe('41');
+});
+
+it('uses the fresh history cursor when an empty conversation gains a full message window', () => {
+ const previous = { ...snapshot('a', 1, []), nextMessageCursor: null }; const next = snapshot('a', 2, ['41', '70']);
+ const result = mergeAgentSnapshot(previous as unknown as Parameters<typeof mergeAgentSnapshot>[1], next as unknown as Parameters<typeof mergeAgentSnapshot>[1]);
+ expect(result.nextMessageCursor).toBe('41'); expect(result.messages.map(item => item.id)).toEqual(['41', '70']);
+});

@@ -8,7 +8,7 @@ import type { DocumentRepository } from '../domain/document-repository';
 import { toDocument } from './document-mapper';
 
 export class DrizzleDocumentRepository implements DocumentRepository {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(private readonly db: Pick<DatabaseClient, 'select'>) {}
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const [documentRow] = await this.db

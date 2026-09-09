@@ -1,0 +1,29 @@
+import { DrizzleAgentPageOperations } from './infrastructure/drizzle-agent-page-operations';
+import { AssetsModule } from '../assets/assets.module';
+import { AssetService } from '../assets/application/asset-service';
+import { AgentAttachments } from './application/agent-attachments';
+import { TavilyAgentNetwork } from './infrastructure/tavily-agent-network';
+import { AgentObserverRegistry } from './infrastructure/agent-observer-registry';
+import { Module } from '@nestjs/common';
+import { KnowledgeModule } from '../knowledge/knowledge.module';
+import { IdentityModule } from '../identity/identity.module';
+import { SearchModule } from '../search/search.module';
+import { SettingsModule } from '../settings/settings.module';
+import { SettingsService } from '../settings/application/settings-service';
+import { DatabaseConnection } from '../knowledge/infrastructure/database-connection';
+import { DocumentService } from '../knowledge/application/document-service';
+import { DocumentChangesService } from '../knowledge/application/document-changes-service';
+import { SearchService } from '../search/application/search-service';
+import { AgentService } from './application/agent-service';
+import { AgentStore } from './application/agent-store';
+import { AgentEngine } from './application/agent-engine';
+import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
+import { PiAgentEngine } from './infrastructure/pi-agent-engine';
+import { AgentController } from './interfaces/http/agent.controller';
+@Module({ imports: [AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule], controllers: [AgentController], providers: [
+ { provide: AgentObserverRegistry, inject: [SettingsService], useFactory: (settings: SettingsService) => new AgentObserverRegistry(settings) },
+ { provide: AgentStore, inject: [DatabaseConnection], useFactory: (db: DatabaseConnection) => new DrizzleAgentStore(db.db) },
+ { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
+ { provide: AgentService, inject: [AgentStore, AgentEngine, SettingsService, DocumentService, DocumentChangesService, SearchService, AgentObserverRegistry, AssetService, DatabaseConnection], useFactory: (store: AgentStore, engine: AgentEngine, settings: SettingsService, documents: DocumentService, changes: DocumentChangesService, search: SearchService, observers: AgentObserverRegistry, assets: AssetService, db: DatabaseConnection) => new AgentService(store, engine, settings, documents, changes, search, workspaceId => observers.forWorkspace(workspaceId), new TavilyAgentNetwork(), new AgentAttachments(assets), new DrizzleAgentPageOperations(db.db)) },
+], exports: [AgentService] })
+export class AgentModule {}

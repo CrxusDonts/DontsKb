@@ -1,0 +1,65 @@
+import type { AgentObservationStart } from '../../../../../src/modules/agent/application/agent-observer.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const captured = vi.hoisted(() => ({ spans: [] as Array<{ name: string; attributes: Record<string, unknown>; spanContext(): { traceId: string; spanId: string }; parentSpanContext?: { spanId: string } }>, fail: false, hang: false }));
+vi.mock('@langfuse/otel', () => ({
+  LangfuseSpanProcessor: class {
+    onStart() { if (captured.fail) throw new Error('secret upstream body'); }
+    onEnd(span: (typeof captured.spans)[number]) { captured.spans.push(span); }
+    forceFlush() { return Promise.resolve(); }
+    shutdown() { if (captured.hang) return new Promise(() => {}); return captured.fail ? Promise.reject(new Error('secret')) : Promise.resolve(); }
+  },
+}));
+import { createLangfuseAgentObserver } from '../../../../../src/modules/agent/infrastructure/langfuse-agent-observer.js';
+
+const config = { enabled: true, publicKey: 'public-test', secretKey: 'secret-test', region: 'eu' as const };
+const root = { kind: 'run' as const, name: 'agent.run', sessionId: 'session-1', runId: 'run-1', traceId: 'a'.repeat(32) };
+
+describe('Langfuse agent observer', () => {
+  beforeEach(() => { captured.spans = []; captured.fail = false; captured.hang = false; });
+  it('maps hierarchy and final usage once without accepting payload', async () => {
+    const observer = createLangfuseAgentObserver(config);
+    const run = observer.begin(root);
+    const generation = observer.begin({ ...root, kind: 'model', name: 'model.request', parentSpanId: run.spanId, model: 'test-model', input: 'private document' } as AgentObservationStart);
+    generation.end({ status: 'success', usage: { inputTokens: 12, outputTokens: 3 } });
+    generation.end({ status: 'success', usage: { inputTokens: 12, outputTokens: 3 } });
+    run.end({ status: 'success' });
+    expect(captured.spans).toHaveLength(2);
+    expect(captured.spans[0]?.spanContext().traceId).toBe(root.traceId);
+    expect(captured.spans[0]?.parentSpanContext?.spanId).toBe(run.spanId);
+    expect(captured.spans[0]?.attributes['langfuse.observation.type']).toBe('generation');
+    expect(captured.spans[0]?.attributes['session.id']).toBe('session-1');
+    expect(JSON.stringify(captured.spans.map((span) => span.attributes))).not.toContain('private document');
+    expect(captured.spans[0]?.attributes['langfuse.observation.usage_details']).toBe(JSON.stringify({ input: 12, output: 3 }));
+    await observer.shutdown();
+  });
+  it('disabled or failed tracing never throws into business operations', async () => {
+    const disabled = createLangfuseAgentObserver({ enabled: false });
+    expect(() => disabled.begin(root).end({ status: 'cancelled' })).not.toThrow();
+    expect(captured.spans).toHaveLength(0);
+    await expect(disabled.shutdown()).resolves.toBeUndefined();
+    captured.fail = true;
+    const failed = createLangfuseAgentObserver(config);
+    expect(() => failed.begin(root).end({ status: 'failed', errorCode: 'model_failed' })).not.toThrow();
+    await expect(failed.shutdown()).resolves.toBeUndefined();
+  });
+  it('bounds shutdown even when the exporter never settles', async () => {
+    vi.useFakeTimers();
+    try {
+      captured.hang = true;
+      const observer = createLangfuseAgentObserver(config);
+      const shutdown = observer.shutdown();
+      await vi.advanceTimersByTimeAsync(2500);
+      await expect(shutdown).resolves.toBeUndefined();
+    } finally { vi.useRealTimers(); }
+  });
+  it('does not inherit another concurrent run trace', async () => {
+    const observer = createLangfuseAgentObserver(config);
+    const first = observer.begin(root);
+    const second = observer.begin({ ...root, sessionId: 'session-2', traceId: 'b'.repeat(32) });
+    second.end({ status: 'cancelled' });
+    first.end({ status: 'success' });
+    expect(captured.spans.map((span) => span.spanContext().traceId)).toEqual(['b'.repeat(32), 'a'.repeat(32)]);
+    await observer.shutdown();
+  });
+});

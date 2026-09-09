@@ -9,6 +9,7 @@
 | [使用指南](user-guide.md) | 编辑器、页面组织、图表、图片布局、导出与登录会话 |
 | [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
 | [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
+| [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
 | [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |
 | [架构与数据模型](architecture.md) | 模块和包职责、ER 图、保存与附件授权时序 |
 | [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |
@@ -46,3 +47,5 @@
 | [2026-09-05-phase-4-editor-quality](superpowers/reports/2026-09-05-phase-4-editor-quality.md) |
 | [2026-09-05-phase-3-assets-and-operations](superpowers/reports/2026-09-05-phase-3-assets-and-operations.md) |
 | [2026-09-05-phase-2-knowledge-organization](superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) |
+
+- [内置助手架构审查](internal-agent-architecture-review.md)：状态归属、历史存储与连接绑定的审查修复及规模边界。

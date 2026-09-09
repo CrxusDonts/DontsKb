@@ -36,7 +36,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/login": {
+    "/api/v1/agent/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_list"];
+        put?: never;
+        post: operations["AgentController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_snapshot"];
+        put?: never;
+        post?: never;
+        delete: operations["AgentController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AgentController_update"];
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_messages"];
+        put?: never;
+        post: operations["AgentController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs/{id}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -45,14 +93,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AuthController_login"];
+        post: operations["AgentController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/refresh": {
+    "/api/v1/agent/runs/{id}/resume": {
         parameters: {
             query?: never;
             header?: never;
@@ -61,14 +109,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AuthController_refresh"];
+        post: operations["AgentController_resume"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/logout": {
+    "/api/v1/agent/proposals/{id}/confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -77,21 +125,37 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AuthController_logout"];
+        post: operations["AgentController_confirm"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/me": {
+    "/api/v1/agent/proposals/{id}/reject": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["AuthController_me"];
+        get?: never;
+        put?: never;
+        post: operations["AgentController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -212,7 +276,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/exports/documents": {
+    "/api/v1/auth/login": {
         parameters: {
             query?: never;
             header?: never;
@@ -221,14 +285,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["WorkspaceExportController_documents"];
+        post: operations["AuthController_login"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/imports/preview": {
+    "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
             header?: never;
@@ -237,14 +301,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["WorkspaceImportController_preview"];
+        post: operations["AuthController_refresh"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/imports/workspace": {
+    "/api/v1/auth/logout": {
         parameters: {
             query?: never;
             header?: never;
@@ -253,7 +317,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["WorkspaceImportController_workspace"];
+        post: operations["AuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_me"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -580,31 +660,241 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SettingsController_read"];
+        put: operations["SettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/connections/{connectionId}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SettingsController_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/connections/{connectionId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly test Responses streaming text and tool calls (two potentially billed requests) */
+        post: operations["SettingsController_testModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/langfuse/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export a diagnostic trace without knowledge-base content */
+        post: operations["SettingsController_testLangfuse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkspaceExportController_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkspaceImportController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkspaceImportController_workspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        LoginDto: {
-            /** Format: email */
-            email: string;
-            /** Format: password */
-            password: string;
+        AgentEventDto: {
+            schemaVersion: number;
+            conversationId: string;
+            runId: string | null;
+            sequence: number;
+            type: string;
+            payload: {
+                [key: string]: unknown;
+            };
         };
-        TokenPairDto: {
+        AgentConversationDto: {
+            id: string;
+            title: string;
+            archived: boolean;
+            createdAt: string;
+            updatedAt: string;
+        };
+        AgentConversationListDto: {
+            items: components["schemas"]["AgentConversationDto"][];
+            nextCursor: string | null;
+        };
+        CreateAgentConversationDto: {
+            clientOperationId: string;
+            title?: string;
+        };
+        AgentContextDto: {
             /** @enum {string} */
-            tokenType: "Bearer";
-            accessToken: string;
-            /** @enum {number} */
-            expiresIn: 900;
-            refreshToken: string;
-            /** Format: date-time */
-            refreshExpiresAt: string;
+            kind: "document" | "selection" | "draft" | "asset";
+            documentId?: string;
+            assetId?: string;
+            sha256?: string;
+            mimeType?: string;
+            size?: number;
+            /** @enum {string} */
+            parseStatus?: "text" | "image" | "reference";
+            title?: string;
+            text?: string;
+            blockIds?: string[];
+            baseRevision?: number;
+            content?: {
+                [key: string]: unknown;
+            };
         };
-        CurrentIdentityDto: {
-            /** Format: uuid */
-            userId: string;
-            /** Format: uuid */
-            workspaceId: string;
+        AgentMessageDto: {
+            id: string;
+            runId: string;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: string;
+            contexts: components["schemas"]["AgentContextDto"][];
+            createdAt: string;
+        };
+        AgentRunDto: {
+            timeline?: Record<string, never>[];
+            usage?: {
+                [key: string]: number;
+            };
+            id: string;
+            conversationId: string;
+            clientOperationId: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "waiting_confirmation" | "completed" | "failed" | "cancelled" | "interrupted";
+            modelId: string;
+            networkEnabled: boolean;
+            traceId: string;
+            createdAt: string;
+            errorCode?: string;
+            resumedFrom?: string;
+        };
+        AgentProposalDto: {
+            /** @enum {string} */
+            action?: "content" | "create" | "move" | "trash" | "restore";
+            id: string;
+            runId: string;
+            documentId: string;
+            baseRevision: number;
+            digest: string;
+            summary: string;
+            preview: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            status: "pending" | "executing" | "applied" | "rejected" | "conflict" | "expired";
+            expiresAt: string;
+            receipt?: {
+                [key: string]: unknown;
+            };
+        };
+        AgentSnapshotDto: {
+            nextMessageCursor: string | null;
+            schemaVersion: number;
+            conversation: components["schemas"]["AgentConversationDto"];
+            messages: components["schemas"]["AgentMessageDto"][];
+            runs: components["schemas"]["AgentRunDto"][];
+            proposals: components["schemas"]["AgentProposalDto"][];
+            sequence: number;
+        };
+        AgentMessageListDto: {
+            items: components["schemas"]["AgentMessageDto"][];
+            nextCursor: string | null;
+        };
+        UpdateAgentConversationDto: {
+            title?: string;
+            archived?: boolean;
+        };
+        SendAgentMessageDto: {
+            clientOperationId: string;
+            text: string;
+            modelId?: string;
+            contexts: components["schemas"]["AgentContextDto"][];
+        };
+        ResumeAgentRunDto: {
+            clientOperationId: string;
+        };
+        AgentDecisionDto: {
+            digest: string;
+            clientOperationId: string;
         };
         AssetProblemDetailsDto: {
             /** Format: uri */
@@ -663,52 +953,27 @@ export interface components {
         AssetAccessBatchDto: {
             assets: components["schemas"]["AssetAccessDto"][];
         };
-        ExportProblemDetailsDto: {
-            type: string;
-            title: string;
-            status: number;
-            code: string;
-            detail?: string;
+        LoginDto: {
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
         };
-        DocumentExportDto: {
-            documentIds: string[];
-            /** @default false */
-            includeDescendants: boolean;
+        TokenPairDto: {
+            /** @enum {string} */
+            tokenType: "Bearer";
+            accessToken: string;
+            /** @enum {number} */
+            expiresIn: 900;
+            refreshToken: string;
+            /** Format: date-time */
+            refreshExpiresAt: string;
         };
-        ImportProblemDetailsDto: {
-            type: string;
-            title: string;
-            status: number;
-            code: string;
-            detail: string;
-        };
-        ImportUploadDto: {
-            files: string[];
-        };
-        ImportPreviewDocumentDto: {
-            path: string;
-            title: string;
-            parentPath: string | null;
-            tags: string[];
-        };
-        ImportWarningDto: {
-            path: string;
-            message: string;
-        };
-        ImportPreviewDto: {
-            documents: components["schemas"]["ImportPreviewDocumentDto"][];
-            assetCount: number;
-            warnings: components["schemas"]["ImportWarningDto"][];
-        };
-        ImportedDocumentDto: {
+        CurrentIdentityDto: {
             /** Format: uuid */
-            id: string;
-            title: string;
-            path: string;
-        };
-        ImportCommitDto: {
-            documents: components["schemas"]["ImportedDocumentDto"][];
-            warnings: components["schemas"]["ImportWarningDto"][];
+            userId: string;
+            /** Format: uuid */
+            workspaceId: string;
         };
         NavigationDocumentDto: {
             /** Format: uuid */
@@ -1044,6 +1309,53 @@ export interface components {
             items: components["schemas"]["SearchResultDto"][];
             nextCursor: string | null;
         };
+        ExportProblemDetailsDto: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail?: string;
+        };
+        DocumentExportDto: {
+            documentIds: string[];
+            /** @default false */
+            includeDescendants: boolean;
+        };
+        ImportProblemDetailsDto: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+        };
+        ImportUploadDto: {
+            files: string[];
+        };
+        ImportPreviewDocumentDto: {
+            path: string;
+            title: string;
+            parentPath: string | null;
+            tags: string[];
+        };
+        ImportWarningDto: {
+            path: string;
+            message: string;
+        };
+        ImportPreviewDto: {
+            documents: components["schemas"]["ImportPreviewDocumentDto"][];
+            assetCount: number;
+            warnings: components["schemas"]["ImportWarningDto"][];
+        };
+        ImportedDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            path: string;
+        };
+        ImportCommitDto: {
+            documents: components["schemas"]["ImportedDocumentDto"][];
+            warnings: components["schemas"]["ImportWarningDto"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -1087,32 +1399,13 @@ export interface operations {
             };
         };
     };
-    AuthController_login: {
+    AgentController_list: {
         parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginDto"];
+            query?: {
+                cursor?: unknown;
+                archived?: boolean;
+                query?: unknown;
             };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenPairDto"];
-                };
-            };
-        };
-    };
-    AuthController_refresh: {
-        parameters: {
-            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -1124,16 +1417,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenPairDto"];
+                    "application/json": components["schemas"]["AgentConversationListDto"];
                 };
             };
         };
     };
-    AuthController_logout: {
+    AgentController_create: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentConversationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationDto"];
+                };
+            };
+        };
+    };
+    AgentController_snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSnapshotDto"];
+                };
+            };
+        };
+    };
+    AgentController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1146,11 +1485,41 @@ export interface operations {
             };
         };
     };
-    AuthController_me: {
+    AgentController_update: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgentConversationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationDto"];
+                };
+            };
+        };
+    };
+    AgentController_messages: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1160,7 +1529,151 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CurrentIdentityDto"];
+                    "application/json": components["schemas"]["AgentMessageListDto"];
+                };
+            };
+        };
+    };
+    AgentController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAgentMessageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunDto"];
+                };
+            };
+        };
+    };
+    AgentController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSnapshotDto"];
+                };
+            };
+        };
+    };
+    AgentController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeAgentRunDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunDto"];
+                };
+            };
+        };
+    };
+    AgentController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalDto"];
+                };
+            };
+        };
+    };
+    AgentController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalDto"];
+                };
+            };
+        };
+    };
+    AgentController_events: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AgentEventDto"];
                 };
             };
         };
@@ -1484,7 +1997,7 @@ export interface operations {
             };
         };
     };
-    WorkspaceExportController_documents: {
+    AuthController_login: {
         parameters: {
             query?: never;
             header?: never;
@@ -1493,64 +2006,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DocumentExportDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    "Cache-Control"?: string;
-                    "Content-Disposition"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/zip": string;
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
-                };
-            };
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
-                };
-            };
-        };
-    };
-    WorkspaceImportController_preview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["ImportUploadDto"];
+                "application/json": components["schemas"]["LoginDto"];
             };
         };
         responses: {
@@ -1559,94 +2015,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ImportPreviewDto"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
-                };
-            };
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
-                };
-            };
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                    "application/json": components["schemas"]["TokenPairDto"];
                 };
             };
         };
     };
-    WorkspaceImportController_workspace: {
+    AuthController_refresh: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["ImportUploadDto"];
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPairDto"];
+                };
             };
         };
+    };
+    AuthController_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
-            201: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ImportCommitDto"];
-                };
+                content?: never;
             };
-            400: {
+        };
+    };
+    AuthController_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
-                };
-            };
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
-                };
-            };
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                    "application/json": components["schemas"]["CurrentIdentityDto"];
                 };
             };
         };
@@ -2520,6 +2944,417 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetailsDto"];
+                };
+            };
+        };
+    };
+    SettingsController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connections: {
+                            id: string;
+                            name: string;
+                            /** Format: uri */
+                            baseUrl: string;
+                            /** @enum {string} */
+                            protocol: "responses";
+                            enabled: boolean;
+                            models: {
+                                id: string;
+                                name: string;
+                                enabled: boolean;
+                                supportsImages: boolean;
+                                supportsReasoning: boolean;
+                                contextWindow: number;
+                                maxOutputTokens: number;
+                            }[];
+                            apiKeyConfigured: boolean;
+                        }[];
+                        defaultModelId: string | null;
+                        tavily: {
+                            enabled: boolean;
+                            /** @enum {string} */
+                            searchDepth: "basic" | "advanced";
+                            maxResults: number;
+                            includeDomains: string[];
+                            excludeDomains: string[];
+                            apiKeyConfigured: boolean;
+                        };
+                        langfuse: {
+                            enabled: boolean;
+                            /** @enum {string} */
+                            baseUrl: "https://cloud.langfuse.com" | "https://us.cloud.langfuse.com" | "https://jp.cloud.langfuse.com";
+                            captureContent: boolean;
+                            publicKeyConfigured: boolean;
+                            secretKeyConfigured: boolean;
+                        };
+                        encryptionAvailable: boolean;
+                        /** Format: date-time */
+                        updatedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    SettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    connections: {
+                        id: string;
+                        name: string;
+                        /** Format: uri */
+                        baseUrl: string;
+                        /** @enum {string} */
+                        protocol: "responses";
+                        enabled: boolean;
+                        apiKey?: string | null;
+                        models: {
+                            id: string;
+                            name: string;
+                            enabled: boolean;
+                            supportsImages: boolean;
+                            supportsReasoning: boolean;
+                            contextWindow: number;
+                            maxOutputTokens: number;
+                        }[];
+                    }[];
+                    defaultModelId: string | null;
+                    tavily: {
+                        enabled: boolean;
+                        apiKey?: string | null;
+                        /** @enum {string} */
+                        searchDepth: "basic" | "advanced";
+                        maxResults: number;
+                        includeDomains: string[];
+                        excludeDomains: string[];
+                    };
+                    langfuse: {
+                        enabled: boolean;
+                        /** @enum {string} */
+                        baseUrl: "https://cloud.langfuse.com" | "https://us.cloud.langfuse.com" | "https://jp.cloud.langfuse.com";
+                        publicKey?: string | null;
+                        secretKey?: string | null;
+                        captureContent: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connections: {
+                            id: string;
+                            name: string;
+                            /** Format: uri */
+                            baseUrl: string;
+                            /** @enum {string} */
+                            protocol: "responses";
+                            enabled: boolean;
+                            models: {
+                                id: string;
+                                name: string;
+                                enabled: boolean;
+                                supportsImages: boolean;
+                                supportsReasoning: boolean;
+                                contextWindow: number;
+                                maxOutputTokens: number;
+                            }[];
+                            apiKeyConfigured: boolean;
+                        }[];
+                        defaultModelId: string | null;
+                        tavily: {
+                            enabled: boolean;
+                            /** @enum {string} */
+                            searchDepth: "basic" | "advanced";
+                            maxResults: number;
+                            includeDomains: string[];
+                            excludeDomains: string[];
+                            apiKeyConfigured: boolean;
+                        };
+                        langfuse: {
+                            enabled: boolean;
+                            /** @enum {string} */
+                            baseUrl: "https://cloud.langfuse.com" | "https://us.cloud.langfuse.com" | "https://jp.cloud.langfuse.com";
+                            captureContent: boolean;
+                            publicKeyConfigured: boolean;
+                            secretKeyConfigured: boolean;
+                        };
+                        encryptionAvailable: boolean;
+                        /** Format: date-time */
+                        updatedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    SettingsController_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        models: {
+                            id: string;
+                        }[];
+                        /** @enum {boolean} */
+                        compatibilityVerified: false;
+                    };
+                };
+            };
+        };
+    };
+    SettingsController_testModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    modelId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        streamingText: boolean;
+                        toolCalling: boolean;
+                        /** Format: date-time */
+                        checkedAt: string;
+                    };
+                };
+            };
+        };
+    };
+    SettingsController_testLangfuse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: boolean;
+                        /** Format: date-time */
+                        checkedAt: string;
+                    };
+                };
+            };
+        };
+    };
+    WorkspaceExportController_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentExportDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ExportProblemDetailsDto"];
+                };
+            };
+        };
+    };
+    WorkspaceImportController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUploadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreviewDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+        };
+    };
+    WorkspaceImportController_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUploadDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCommitDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblemDetailsDto"];
                 };
             };
         };

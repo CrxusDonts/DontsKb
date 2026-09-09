@@ -1,0 +1,62 @@
+export type AgentObservationStatus =
+  | 'success'
+  | 'failed'
+  | 'cancelled'
+  | 'waiting'
+  | 'rejected'
+  | 'expired'
+  | 'conflict'
+  | 'unknown';
+
+export type AgentObservationErrorCode =
+  | 'model_failed'
+  | 'tool_failed'
+  | 'context_failed'
+  | 'write_failed'
+  | 'revision_conflict'
+  | 'cancelled'
+  | 'timeout'
+  | 'unknown';
+
+/** Contains diagnostic metadata only. Never pass prompts, arguments or raw errors. */
+export interface AgentObservationStart {
+  kind: 'run' | 'model' | 'tool' | 'application';
+  /** Static application step name, never user text. */
+  name: string;
+  sessionId: string;
+  runId: string;
+  /** 32 lowercase hex characters; generated and persisted by the caller. */
+  traceId: string;
+  /** Optional preallocated 16 lowercase hex ID. */
+  spanId?: string;
+  parentSpanId?: string;
+  /** A persisted previous execution span, linked rather than held open. */
+  linkedSpan?: { traceId: string; spanId: string };
+  model?: string;
+  attempt?: number;
+}
+
+export interface AgentObservationEnd {
+  status: AgentObservationStatus;
+  errorCode?: AgentObservationErrorCode;
+  /** Final provider usage only; missing values remain unknown. */
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+}
+
+export interface AgentObservation {
+  readonly traceId: string;
+  readonly spanId: string;
+  /** Idempotent, nonthrowing; may be called on cancellation and normal completion. */
+  end(result: AgentObservationEnd): void;
+}
+
+export interface AgentObserver {
+  begin(input: AgentObservationStart): AgentObservation;
+  /** Bounded best-effort flush. */
+  shutdown(): Promise<void>;
+}
+
+export const noopAgentObserver: AgentObserver = {
+  begin: (input) => ({ traceId: input.traceId, spanId: input.spanId ?? '', end: () => {} }),
+  shutdown: async () => {},
+};

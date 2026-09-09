@@ -13,6 +13,7 @@ export { SEARCH_PORT } from './search.tokens';
 
 @Module({
   imports: [IdentityModule],
+  exports: [SearchService],
   controllers: [SearchController],
   providers: [
     ProblemDetailsFilter,

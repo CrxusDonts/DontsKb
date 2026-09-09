@@ -1,8 +1,11 @@
+import { AgentPanel } from '../agent/agent-panel';
+import { QueryClientContext } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
 import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
 import { EditorToolbarHost } from '../editor/format-toolbar';
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBullets, Check, CloudSlash, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
@@ -27,6 +30,7 @@ import { usePageTreeResize } from './use-page-tree-resize';
 export interface WorkspaceShellProps {
   editor: ReactNode;
   documentTitle?: string | undefined;
+  documentRevision?: number | undefined;
   saveStatus?: SaveStatus | undefined;
   onSaveStatusClick?: (() => void) | undefined;
   saveStatusDescription?: string | undefined;
@@ -55,6 +59,8 @@ export interface WorkspaceShellProps {
   importApi?: WorkspaceImportApi | undefined;
   trashApi?: TrashApi | undefined;
   currentPageAction?: ReactNode | undefined;
+  beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
+  onAgentApplyingChange?: ((documentId: string | null) => void) | undefined;
 }
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
@@ -99,6 +105,7 @@ const saveStatusDetails = {
 export function WorkspaceShell({
   editor,
   documentTitle = '未命名页面',
+  documentRevision,
   saveStatus = 'saved',
   onSaveStatusClick,
   saveStatusDescription,
@@ -127,7 +134,17 @@ export function WorkspaceShell({
   importApi,
   trashApi,
   currentPageAction,
+  beforeAgentApply,
+  onAgentApplyingChange,
 }: WorkspaceShellProps) {
+  const queryClient = useContext(QueryClientContext);
+  const router = useRouter({ warn: false });
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [agentMounted, setAgentMounted] = useState(false);
+  const agentTrigger = useRef<HTMLButtonElement>(null);
+  const openAgent = () => { setAgentMounted(true); setAgentOpen(true); };
+  const closeAgent = () => { setAgentOpen(false); requestAnimationFrame(() => agentTrigger.current?.focus()); };
+  useEffect(() => { const open = () => { setAgentMounted(true); setAgentOpen(true); }; window.addEventListener('dontskb:agent-context', open); return () => window.removeEventListener('dontskb:agent-context', open); }, []);
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
@@ -252,11 +269,11 @@ export function WorkspaceShell({
   }, []);
 
   const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed;
-  const contextOpen = isNarrowViewport
+  const contextOpen = !agentOpen && (isNarrowViewport
     ? mobilePanel === 'context'
     : isMediumViewport
       ? mediumContextOpen
-      : !contextCollapsed;
+      : !contextCollapsed);
   const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
 
   const collapsePages = () => {
@@ -296,6 +313,7 @@ export function WorkspaceShell({
   };
 
   const expandContext = () => {
+    setAgentOpen(false);
     if (isNarrowViewport) {
       setMobilePanel('context');
       return;
@@ -315,6 +333,7 @@ export function WorkspaceShell({
   };
   const accountActions = (
     <>
+      <button className="save-status-trigger account-tool-button" type="button" onClick={() => { if (router) void router.navigate({ to: '/settings' }); }}>设置</button>
       <div className="workspace-export-action">
         <button
           className="save-status-trigger workspace-export-button"
@@ -357,7 +376,7 @@ export function WorkspaceShell({
     <EditorToolbarHost.Provider value={toolbarHost}>
     <div
       ref={shellRef}
-      className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed ? ' context-collapsed' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
+      className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
       style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
     >
       <PageTree
@@ -405,6 +424,7 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
+          <button ref={agentTrigger} className="save-status-trigger agent-reveal" type="button" aria-expanded={agentOpen} onClick={agentOpen ? closeAgent : openAgent}>助手</button>
           <button className="icon-button context-reveal" type="button"
             aria-label={contextOpen ? '收起页面详情' : '展开页面详情'} title="页面详情"
             aria-expanded={contextOpen} onClick={contextOpen ? collapseContext : expandContext}>
@@ -449,6 +469,10 @@ export function WorkspaceShell({
         </article>
       </main>
 
+      {agentMounted ? <AgentPanel open={agentOpen} onClose={closeAgent} currentDocumentId={currentDocumentId} documentTitle={documentTitle}
+        documentRevision={documentRevision} documentContent={documentContent} saveStatus={saveStatus} onOpenDocument={onOpenDocument}
+        beforeAgentApply={beforeAgentApply} onApplyingChange={onAgentApplyingChange}
+        onApplied={() => { void queryClient?.invalidateQueries({ predicate: query => ['document', 'document-tree', 'document-navigation', 'document-search', 'document-trash', 'document-versions', 'workspace-tags', 'document-tags', 'backlinks'].includes(String(query.queryKey[0])) }); }} /> : null}
       {contextOpen ? (
         <ContextPanel
           onCollapse={collapseContext}

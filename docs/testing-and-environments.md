@@ -259,3 +259,20 @@ HTTP 契约：`corepack pnpm --filter @dontskb/api exec vitest run tests/http/mo
 ### SDK 隔离验证
 
 SDK 单元测试和类型检查纳入 Turbo；`test:artifact:built` 同时验证 SDK 的 NodeNext 声明和独立 Node 导入。真实 PostgreSQL/local/MinIO 流程单独执行，见 [SDK 集成验证](../packages/sdk/tests/integration/README.md)，不得回退日常 `DATABASE_URL`。
+
+## 内置助手的关键验证
+
+快速检查设置的密钥脱敏、运行队列、审批与未知回执恢复：
+
+```bash
+corepack pnpm --filter @dontskb/api exec vitest run tests/unit/modules/settings tests/unit/modules/agent
+corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/settings tests/unit/features/agent
+```
+
+关系存储的约束、定向写入、检查点恢复，以及页面预览回滚与幂等回执使用专用 PostgreSQL；先迁移测试库，再通过根入口运行：
+
+```bash
+TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests/integration/modules/agent/infrastructure/
+```
+
+真实模型、Tavily 和 Langfuse 验证仅使用隔离账号和无业务数据的少量请求，不将输出逐字匹配作为主要测试。浏览器重点验证预览就绪后才能确认、编辑草稿保护、跨路由输入保留、断线回执核实和窄屏布局。云端凭据不进入测试报告，认证测试不启用 trace/HAR。

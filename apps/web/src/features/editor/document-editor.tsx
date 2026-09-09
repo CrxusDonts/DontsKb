@@ -907,7 +907,7 @@ export function DocumentEditor({
           />
         </>
       ) : null}
-      {editable ? <FormatToolbar editor={editor} isComposing={() => composingRef.current} requestAsset={requestAsset} /> : null}
+      {editable ? <FormatToolbar documentId={documentId} editor={editor} isComposing={() => composingRef.current} requestAsset={requestAsset} /> : null}
       <DiagramServicesProvider value={diagramServices}><ImageReplacementServicesProvider value={diagramServices}><EditorContent editor={editor} /></ImageReplacementServicesProvider></DiagramServicesProvider>
       <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
       {editable ? <TableToolbar editor={editor} isComposing={() => composingRef.current} /> : null}

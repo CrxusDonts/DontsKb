@@ -1,3 +1,6 @@
+import { DocumentNotFoundError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
+import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
+import { DrizzleDocumentRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-repository';
 import { createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import { eq, sql } from 'drizzle-orm';
@@ -156,4 +159,16 @@ it('previews and commits semantic media replacement with authoritative metadata 
   expect((await writer.change(replacement)).summary).toEqual(committed.summary);
   await expect(writer.change({ ...replacement, request: { ...replacement.request, baseRevision: 3, idempotencyKey: randomUUID(), operations: [{ type: 'replaceImage', blockId: 'image', assetId: ids[2]! }] } })).rejects.toThrow();
   expect((await current(input.documentId)).revision).toBe(3);
+});
+
+it('replays a successful command after trash without exposing a receipt to another actor or workspace', async () => {
+ const input = await fixture(); await writer.change(input);
+ const service = new DocumentService(new DrizzleDocumentRepository(client.db), writer);
+ await service.trash({ workspaceId: input.workspaceId, userId: input.actorId }, input.documentId, { baseRevision: 2, now: new Date() });
+ const replay = await writer.change(input); expect(replay.replayed).toBe(true); expect(replay.document.revision).toBe(2);
+ expect((await current(input.documentId)).status).toBe('trashed');
+ await expect(writer.change({ ...input, actorId: randomUUID() as UserId })).rejects.toBeInstanceOf(DocumentNotFoundError);
+ await expect(writer.change({ ...input, workspaceId: randomUUID() as WorkspaceId })).rejects.toBeInstanceOf(DocumentNotFoundError);
+ await expect(writer.change({ ...input, preview: true })).rejects.toBeInstanceOf(DocumentNotFoundError);
+ await expect(writer.change({ ...input, request: { ...input.request, title: 'Changed payload' } })).rejects.toBeInstanceOf(IdempotencyConflictError);
 });

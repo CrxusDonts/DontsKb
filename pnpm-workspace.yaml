@@ -3,8 +3,10 @@ packages:
   - packages/*
 
 allowBuilds:
+  '@google/genai': false
   '@scarf/scarf': false
   esbuild: true
+  protobufjs: false
 
 minimumReleaseAgeExclude:
   - '@tiptap/core@3.31.3'

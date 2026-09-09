@@ -36,7 +36,7 @@ describe('authenticated document changes HTTP boundary', () => {
       }],
     }).compile();
     app = module.createNestApplication();
-    const auth = { authenticate: async (token: string) => { if (token !== 'test-access') throw new InvalidCredentials(); return actor.userId; } };
+    const auth = { authenticateIdentity: async (token: string) => { if (token !== 'test-access') throw new InvalidCredentials(); return { userId: actor.userId, sessionId: '00000000-0000-4000-8000-000000000005' }; } };
     const database = { db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ workspaceId: actor.workspaceId }] }) }) }) } };
     const middleware = new AuthMiddleware(auth as never, database as never);
     app.use(middleware.use.bind(middleware));

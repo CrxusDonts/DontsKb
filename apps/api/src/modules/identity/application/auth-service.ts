@@ -31,11 +31,15 @@ export class AuthService {
   }
 
   async authenticate(accessToken: string): Promise<string> {
+    return (await this.authenticateIdentity(accessToken)).userId;
+  }
+
+  async authenticateIdentity(accessToken: string) {
     const now = this.clock();
     const identity = await this.tokens.verify(accessToken, now);
     const session = await this.sessions.findActive(identity.sessionId, now);
     if (session === null || session.userId !== identity.userId) throw new InvalidCredentials();
-    return identity.userId;
+    return identity;
   }
 
   private async pair(session: AuthSession, refreshToken: string, now: Date): Promise<TokenPair> {

@@ -1,3 +1,5 @@
+import { AgentProvider } from '../features/agent/agent-provider';
+import { SettingsPage } from '../features/settings/settings-page';
 import {
   Outlet,
   createRootRouteWithContext,
@@ -107,7 +109,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 
 function SessionRoot() {
   const { sessionAuth } = rootRoute.useRouteContext();
-  return <SessionBoundary session={sessionAuth}><Outlet /></SessionBoundary>;
+  return <SessionBoundary session={sessionAuth}><AgentProvider><Outlet /></AgentProvider></SessionBoundary>;
 }
 
 function SessionError({ error }: { error: Error }) {
@@ -247,6 +249,8 @@ function useCreatePage(providedApi?: DocumentApi) {
   return { api, creating, createPage: createNewPage, error };
 }
 
+const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', beforeLoad: requireSession, component: SettingsPage });
+
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
@@ -384,7 +388,7 @@ function LoginRoute() {
   return <LoginPage {...(redirectTo === undefined ? {} : { redirectTo })} />;
 }
 
-const routeTree = rootRoute.addChildren([workspaceRoute, documentRoute, loginRoute]);
+const routeTree = rootRoute.addChildren([settingsRoute, workspaceRoute, documentRoute, loginRoute]);
 
 export function createAppRouter({
   history,
