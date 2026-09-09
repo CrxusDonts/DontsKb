@@ -50,6 +50,8 @@ describe('AgentPanel safe composition', () => {
   render(<AgentProvider><SelectConversation /></AgentProvider>);
   fireEvent.click(await screen.findByRole('button', { name: '查看修改' }));
   expect(await screen.findByText('原始标题')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: '给助手的问题' })).toBeTruthy();
+  expect(screen.getByText('有一项修改等待你确认。')).toBeTruthy();
   expect((screen.getByRole('button', { name: '确认修改《建议标题》' }) as HTMLButtonElement).disabled).toBe(true);
   expect(api.POST).not.toHaveBeenCalled();
  });
@@ -101,15 +103,35 @@ it('keeps the same send operation across panel unmount after an unknown response
  expect(sends[1]?.[1].body.clientOperationId).toBe(sends[0]?.[1].body.clientOperationId);
 });
 
-it('offers keyboard-accessible history paging without automatically draining history, and shows automatic networking', async () => {
+it('offers keyboard-accessible history paging without automatically draining history, without a manual networking control', async () => {
  const state = { schemaVersion: 1, sequence: 1, conversation: { id: 'conversation', title: '旧对话' }, messages: [{ id: 'recent', role: 'user', text: '最近一条', createdAt: '2026-09-09T00:00:00Z', contexts: [] }], nextMessageCursor: 'recent', runs: [], proposals: [] };
  api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? { ...settings, tavily: { enabled: true, apiKeyConfigured: true } } : path.endsWith('/messages') ? { items: [], nextCursor: null } : state }));
  function View() { const agent = useAgentSessionStore(); useEffect(() => agent.setConversationId('conversation'), []); return <AgentPanel open onClose={() => {}} />; }
  render(<AgentProvider><View /></AgentProvider>);
  const button = await screen.findByRole('button', { name: '加载更早消息' });
- expect(screen.getByText('自动联网')).toBeTruthy(); expect(screen.queryByRole('checkbox')).toBeNull();
+ expect(screen.queryByText('自动联网')).toBeNull(); expect(screen.queryByRole('checkbox')).toBeNull();
  expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(0);
  button.focus(); expect(document.activeElement).toBe(button); fireEvent.click(button);
  await waitFor(() => expect(screen.queryByRole('button', { name: '加载更早消息' })).toBeNull());
  expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(1);
+});
+
+it('keeps context, sources and proposals with their own conversational turn', async () => {
+ const state = { schemaVersion: 1, sequence: 1, conversation: { id: 'conversation', title: '两轮讨论' }, messages: [
+  { id: 'user-one', runId: 'one', role: 'user', text: '第一轮问题', createdAt: '2026-09-09T00:00:00Z', contexts: [{ kind: 'selection', title: '第一轮选区', text: '被选中的内容' }] },
+  { id: 'assistant-one', runId: 'one', role: 'assistant', text: '第一轮回答', createdAt: '2026-09-09T00:00:01Z', contexts: [] },
+  { id: 'user-two', runId: 'two', role: 'user', text: '第二轮问题', createdAt: '2026-09-09T00:00:02Z', contexts: [] },
+ ], runs: [{ id: 'one', status: 'completed', timeline: [{ name: 'web_search', status: 'completed', sources: [{ title: '参考文章', url: 'https://example.com/article' }, { title: '不安全来源', url: 'javascript:alert(1)' }] }] }], proposals: [{ id: 'proposal-one', runId: 'one', status: 'applied', summary: '第一轮修改', preview: {} }] };
+ api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : state }));
+ function View() { const agent = useAgentSessionStore(); useEffect(() => agent.setConversationId('conversation'), []); return <AgentPanel open onClose={() => {}} />; }
+ const view = render(<AgentProvider><View /></AgentProvider>);
+ await screen.findByText('第一轮回答');
+ const first = view.container.querySelector('[data-message-id="assistant-one"]');
+ expect(first?.textContent).toContain('第一轮修改');
+ expect(first?.textContent).toContain('参考文章');
+ expect(first?.querySelector('.agent-source-list')?.textContent).not.toContain('不安全来源');
+ expect(first?.querySelector('a[href^="javascript:"]')).toBeNull();
+ expect(view.container.querySelector('[data-message-id="user-one"]')?.textContent).toContain('第一轮选区');
+ expect(view.container.querySelector('[data-message-id="user-two"]')?.textContent).not.toContain('第一轮修改');
+ expect(view.container.querySelector('[data-message-id="user-one"]')?.getAttribute('data-role')).toBe('user');
 });
