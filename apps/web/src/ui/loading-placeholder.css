@@ -1,0 +1,8 @@
+.loading-placeholder { min-block-size: 16rem; padding-block: 1rem; }
+.loading-placeholder.is-compact { min-block-size: 6rem; }
+.loading-placeholder-lines { display: grid; gap: 1rem; opacity: 0; animation: loading-placeholder-reveal 120ms ease-out 180ms forwards; }
+.loading-placeholder-lines span { display: block; block-size: .875rem; inline-size: 88%; border-radius: .25rem; background: var(--surface-hover); }
+.loading-placeholder-lines span:nth-child(2n) { inline-size: 72%; }
+.loading-placeholder-lines span:last-child { inline-size: 45%; }
+@keyframes loading-placeholder-reveal { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .loading-placeholder-lines { animation: none; opacity: 1; } }

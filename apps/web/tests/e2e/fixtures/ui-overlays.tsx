@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useRef, useState } from 'react';
 import { BrandSelect } from '../../../src/ui/brand-select';
 import '../../../src/styles/tokens.css';
+import '../../../src/styles/workspace.css';
 function Fixture() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState('');

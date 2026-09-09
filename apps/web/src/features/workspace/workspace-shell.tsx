@@ -31,6 +31,7 @@ export interface WorkspaceShellProps {
   editor: ReactNode;
   documentTitle?: string | undefined;
   documentRevision?: number | undefined;
+  documentLoading?: boolean;
   saveStatus?: SaveStatus | undefined;
   onSaveStatusClick?: (() => void) | undefined;
   saveStatusDescription?: string | undefined;
@@ -107,6 +108,7 @@ export function WorkspaceShell({
   documentTitle = '未命名页面',
   documentRevision,
   saveStatus = 'saved',
+  documentLoading = false,
   onSaveStatusClick,
   saveStatusDescription,
   api,
@@ -411,7 +413,7 @@ export function WorkspaceShell({
             workspaceId={workspaceId} onOpen={openFromPanel} />
           {workspaceId && currentDocumentId && documentContent ? <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} /> : null}
           {currentPageAction}
-          <div className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
+          <div hidden={documentLoading} className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
             {onSaveStatusClick === undefined ? (
               <>
                 <SaveIcon aria-hidden="true" size={15} weight="bold" />
@@ -431,7 +433,7 @@ export function WorkspaceShell({
             <ListBullets size={19} aria-hidden="true" />
           </button>
           </div>
-          <div className="editor-toolbar-host" ref={setToolbarHost} />
+          <div className={`editor-toolbar-host${documentLoading ? " is-loading" : ""}`} ref={setToolbarHost} />
         </header>
 
         {importedPageCount === null ? null : (

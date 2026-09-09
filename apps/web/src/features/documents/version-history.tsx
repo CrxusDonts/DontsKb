@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { ClockCounterClockwise, Plus } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -105,7 +106,7 @@ export function VersionHistory({
         {action === 'checkpoint' ? '正在创建…' : '创建检查点'}
       </button>
 
-      {history.list.isPending ? <p role="status">正在加载版本…</p> : null}
+      {history.list.isPending ? <LoadingPlaceholder compact label="正在加载版本…" /> : null}
       {history.list.isError ? (
         <div className="version-history-error" role="alert">
           <p>无法加载版本历史。</p>
@@ -143,7 +144,7 @@ export function VersionHistory({
         </button>
       ) : null}
 
-      {history.selected.isPending && history.selectedId !== undefined ? <p role="status">正在载入预览…</p> : null}
+      {history.selected.isPending && history.selectedId !== undefined ? <LoadingPlaceholder compact label="正在载入预览…" /> : null}
       {history.selected.isError && history.selectedId !== undefined ? (
         <div className="version-history-error" role="alert">
           <p>无法加载此版本预览。</p>

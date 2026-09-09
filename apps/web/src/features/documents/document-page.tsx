@@ -1,3 +1,6 @@
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { useQueryClient } from '@tanstack/react-query';
+import type { DocumentTreeItem } from '../workspace/document-tree';
 import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -197,7 +200,7 @@ function LoadedDocumentPage({
 
   let editor;
   if (regularRecoveryDraft !== null) {
-    editor = <p className="document-loading" role="status">正在检查本地草稿…</p>;
+    editor = <LoadingPlaceholder label="正在检查本地草稿…" />;
   } else if (draftCheckState === 'error') {
     editor = (
       <section className="document-local-error" role="alert">
@@ -370,6 +373,8 @@ function DocumentPageEntry({
     return () => { controllerMounted.current = false; };
   }, []);
   const documentQuery = useDocument(documentId, api);
+  const queryClient = useQueryClient();
+  const pendingTitle = queryClient.getQueryData<readonly DocumentTreeItem[]>(['document-tree'])?.find(item => item.id === documentId)?.title ?? '正在打开页面';
   const reload = useCallback(async () => {
     const result = await documentQuery.refetch();
     if (!result.isSuccess || result.isError || result.data === undefined) {
@@ -383,11 +388,12 @@ function DocumentPageEntry({
       <WorkspaceContent
         api={api}
         currentDocumentId={documentId}
-        documentTitle="正在加载…"
+        documentTitle={pendingTitle}
         onCreatePage={onCreatePage}
         createPageBusy={createPageBusy}
         createPageError={createPageError}
-        editor={<p role="status">正在加载文档…</p>}
+        editor={<LoadingPlaceholder label="正在加载文档…" />}
+        documentLoading
         saveStatus="saved"
         searchQuery={searchQuery}
         onSearchQueryChange={onSearchQueryChange}

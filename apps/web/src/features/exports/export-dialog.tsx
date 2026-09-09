@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -281,7 +282,7 @@ export function ExportDialog({
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
         <div className="export-page-list" role="group" aria-label="可导出页面">
-          {treeQuery.isPending ? <p role="status">正在加载页面列表…</p> : null}
+          {treeQuery.isPending ? <LoadingPlaceholder compact label="正在加载页面列表…" /> : null}
           {treeQuery.error !== null ? <p className="dialog-error" role="alert">无法加载页面列表，请重试。</p> : null}
           {!treeQuery.isPending && treeQuery.error === null && rows.length === 0
             ? <p>当前没有可导出的页面。</p>
