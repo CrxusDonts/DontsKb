@@ -120,7 +120,7 @@ describe('useDocumentSearch', () => {
     })).toBeDefined();
   });
 
-  it('resets pagination and hides old results as soon as any filter changes', async () => {
+  it('resets pagination and marks previous results stale when filters change', async () => {
     vi.useFakeTimers();
     const searchDocuments = vi.fn(async (_query: string, cursor: string | null, _signal: AbortSignal, filters?: DocumentSearchFilters) => ({ items: [searchResult(`${filters?.tag}-${cursor ?? 'first'}`)], nextCursor: cursor === null ? 'next' : null }));
     const rendered = renderSearch('notes', { searchDocuments }, { tag: 'a' });
@@ -128,7 +128,9 @@ describe('useDocumentSearch', () => {
     act(() => rendered.result.current.loadMore()); await advance(0);
     expect(rendered.result.current.items).toHaveLength(2);
     rendered.rerender({ value: 'notes', filters: { tag: 'b' } });
-    expect(rendered.result.current.items).toEqual([]);
+    expect(rendered.result.current.items).toHaveLength(2);
+    expect(rendered.result.current.isUpdating).toBe(true);
+    expect(rendered.result.current.hasMore).toBe(false);
     await advance(200); await advance(0);
     expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { tag: 'b' });
     expect(rendered.result.current.items.map((item) => item.documentId)).toEqual(['b-first']);
@@ -254,4 +256,25 @@ describe('useDocumentSearch', () => {
     expect(requests.at(-1)).toEqual(['alpha', null]);
     expect(rendered.result.current.items[0]?.documentId).toBe('alpha-first');
   });
+  it('keeps previous results inert until replacement arrives, and clears on empty input', async () => {
+    vi.useFakeTimers();
+    const next = deferred<{ items: DocumentSearchResult[]; nextCursor: null }>();
+    const rendered = renderSearch('alpha', { searchDocuments: async (query) => query === 'alpha'
+      ? { items: [searchResult('alpha')], nextCursor: null } : next.promise });
+    await advance(200);
+    await advance(0);
+    rendered.rerender({ filters: {}, value: 'beta' });
+    expect(rendered.result.current.items).toEqual([searchResult('alpha')]);
+    expect(rendered.result.current.isUpdating).toBe(true);
+    expect(rendered.result.current.isPending).toBe(false);
+    await advance(200);
+    expect(rendered.result.current.items).toEqual([searchResult('alpha')]);
+    await act(async () => { next.resolve({ items: [searchResult('beta')], nextCursor: null }); await next.promise; });
+    await advance(0);
+    expect(rendered.result.current.isUpdating).toBe(false);
+    expect(rendered.result.current.items).toEqual([searchResult('beta')]);
+    rendered.rerender({ filters: {}, value: '' });
+    expect(rendered.result.current.items).toEqual([]);
+  });
+
 });

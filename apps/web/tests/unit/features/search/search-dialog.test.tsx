@@ -108,6 +108,27 @@ afterEach(() => {
 });
 
 describe('SearchDialog', () => {
+  it('keeps stale results visible but blocks mouse and keyboard navigation while updating', async () => {
+    vi.useFakeTimers();
+    const pending = deferred<DocumentSearchPage>();
+    const onOpenDocument = vi.fn();
+    renderDialog({ initiallyOpen: true, initialQuery: 'alpha', onOpenDocument,
+      api: { searchDocuments: async (query) => query === 'alpha' ? { items: [result()], nextCursor: null } : pending.promise } });
+    await advance(200); await advance(0);
+    const input = screen.getByRole('combobox', { name: '搜索页面' });
+    fireEvent.change(input, { target: { value: 'beta' } });
+    const option = screen.getByRole('option');
+    expect(option).toBeDisabled();
+    fireEvent.click(option);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onOpenDocument).not.toHaveBeenCalled();
+    await advance(200);
+    await act(async () => { pending.resolve({ items: [result()], nextCursor: null }); await pending.promise; });
+    await advance(0);
+    expect(screen.getByRole('option')).toBeEnabled();
+  });
+
   it('opens with Cmd/Ctrl+K, focuses the named combobox, and restores focus on Escape', async () => {
     const api: DocumentSearchApi = {
       searchDocuments: async () => ({ items: [], nextCursor: null }),

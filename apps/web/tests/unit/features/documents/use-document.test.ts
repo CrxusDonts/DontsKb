@@ -23,6 +23,25 @@ function documentResponse(revision = 3) {
 }
 
 describe('createDocumentApi', () => {
+  it('forwards cancellation to an in-flight HTTP request', async () => {
+    const controller = new AbortController();
+    let started!: () => void;
+    const ready = new Promise<void>((resolve) => { started = resolve; });
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      return new Promise<Response>((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
+        started();
+      });
+    };
+    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
+    const request = api.getDocument('doc-1', controller.signal);
+    const assertion = expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    await ready;
+    controller.abort();
+    await assertion;
+  });
+
   it('uses the generated versioned path and returns canonical editor content', async () => {
     const requestedUrls: string[] = [];
     const fetch: typeof globalThis.fetch = async (input) => {
