@@ -27,6 +27,7 @@ esac
   await executable(join(bin, 'curl'), 'printf "http-check\\n" >> "$COMMAND_LOG"; [ "$FAIL_STAGE" != health ]');
   await executable(join(bin, 'docker'), 'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"');
   await executable(join(root, 'compose'), `
+[[ $APP_RELEASE == '${revision}' ]] || { echo 'Deployment release mismatch.' >&2; exit 1; }
 printf 'compose %s\\n' "$*" >> "$COMMAND_LOG"
 if [[ " $* " == *" run "* && " $* " == *" --no-build "* ]]; then
   echo 'Compose run does not support --no-build.' >&2

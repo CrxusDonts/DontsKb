@@ -18,11 +18,24 @@ export type AgentObservationErrorCode = AgentToolFailureCode
   | 'revision_conflict'
   | 'cancelled'
   | 'timeout'
+  | 'persistence_failed'
+  | 'model_budget_exceeded'
+  | 'context_budget_exceeded'
   | 'unknown';
 
-/** Contains diagnostic metadata only. Never pass prompts, arguments or raw errors. */
+/** Content is optional and filtered by the configured observer; never pass credentials or raw errors. */
 export interface AgentObservationStart {
-  kind: 'run' | 'model' | 'tool' | 'application';
+  kind: 'run' | 'turn' | 'context' | 'model' | 'tool' | 'application';
+  traceName?: string;
+  turnIndex?: number;
+  modelCallIndex?: number;
+  toolCallId?: string;
+  proposalId?: string;
+  input?: unknown;
+  contextCount?: number;
+  sources?: Array<{ kind: string; documentId?: string | undefined; revision?: number | undefined; truncated: boolean }>;
+  view?: string;
+  targetId?: string;
   /** Static application step name, never user text. */
   name: string;
   sessionId: string;
@@ -41,12 +54,18 @@ export interface AgentObservationStart {
 }
 
 export interface AgentObservationEnd {
+  relatedTraceId?: string;
+  input?: unknown;
   status: AgentObservationStatus;
   errorCode?: AgentObservationErrorCode;
   /** Final provider usage only; missing values remain unknown. */
   usage?: Partial<AgentUsage>;
   firstTokenAt?: number;
   resultCharacters?: number;
+  hasMore?: boolean;
+  sources?: Array<{ kind: string; documentId?: string | undefined; revision?: number | undefined; truncated: boolean }>;
+  output?: unknown;
+  proposalId?: string;
 }
 
 export interface AgentObservation {

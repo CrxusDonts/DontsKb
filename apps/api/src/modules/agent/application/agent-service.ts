@@ -1,3 +1,5 @@
+import { AgentExecutionError } from './agent-execution-error';
+import { agentPolicyVersion } from './agent-policy';
 import { refinementSnapshot } from './agent-refinement';
 import type { AgentRelations } from './agent-relations';
 import { ContentOperationError, ContentValidationError, parseEditorDocument } from '@dontskb/editor';
@@ -117,11 +119,14 @@ export class AgentService {
   void this.execute(actor, id, run, controller).catch(() => {}).finally(() => this.running.delete(run.id));
  }
  private async execute(actor: ActorContext, id: string, run: AgentRun, controller: AbortController) {
-  const timeout = setTimeout(() => controller.abort(), 300_000); timeout.unref();
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 300_000); timeout.unref();
   let renewing = false;
   const heartbeat = setInterval(() => { if (renewing) return; renewing = true; void this.check(actor, id, run, controller.signal).catch(() => controller.abort()).finally(() => { renewing = false; }); }, 5000); heartbeat.unref();
   const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
-  const observation = observer.begin({ kind: 'run', name: 'agent_run', sessionId: id, runId: run.id, traceId: run.traceId, spanId: randomBytes(8).toString('hex') });
+  const observation = observer.begin({ kind: 'run', name: 'agent_run', traceName: 'agent_run', policyVersion: agentPolicyVersion, sessionId: id, runId: run.id, traceId: run.traceId, spanId: randomBytes(8).toString('hex') });
+  let finalAnswer = ''; let question: string | undefined; let sourceTraceId: string | undefined;
+  let contextObservation: import('./agent-observer').AgentObservation | undefined;
   try {
    await this.check(actor, id, run, controller.signal);
    const config = await this.settings.getRuntime(actor.workspaceId);
@@ -129,25 +134,33 @@ export class AgentService {
    const model = connection?.models.find(m => m.id === run.modelId && m.enabled);
    if (!connection || !model?.enabled || !connection.apiKey || !sameBinding(modelBinding(connection, model), run.modelBinding)) throw new ModelConfigurationChangedError();
    const state = await this.store.read(actor, id); const message = state.messages.find(m => m.runId === run.id && m.role === 'user')!;
+   question = message.text;
+   sourceTraceId = state.runs.find(r => r.id === run.resumedFrom)?.traceId;
+   contextObservation = observer.begin({ kind: 'context', name: 'context_prepare', contextCount: message.contexts.length, traceName: 'agent_run', policyVersion: agentPolicyVersion, sessionId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, spanId: randomBytes(8).toString('hex'), input: { question: message.text, contexts: message.contexts.map(c => ({ kind: c.kind, documentId: c.documentId, baseRevision: c.baseRevision })) } });
+   let contextOutput: ReturnType<typeof projectAgentContexts>;
    const storedHistory = await this.store.loadCheckpoint(actor, id, run.id);
    const hydrated = this.attachments ? await this.attachments.hydrateHistory(actor, storedHistory) : { messages: storedHistory, images: [] };
    const history = hydrated.messages;
    const images = this.attachments ? await Promise.all(message.contexts.filter(c => c.parseStatus === 'image').map(c => this.attachments!.image(actor, c))) : [];
+   contextOutput = projectAgentContexts(message.contexts);
+   contextObservation.end({ status: 'success', output: contextOutput, sources: contextOutput.map(c => ({ kind: c.kind, documentId: c.documentId, revision: c.baseRevision, truncated: c.truncated })), resultCharacters: JSON.stringify(contextOutput).length });
+   contextObservation = undefined;
    await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.find(context=>context.proposalId) ? `\n\nContinue the explicitly selected immutable proposal ${message.contexts.find(context=>context.proposalId)!.proposalId}. Use read_proposal for its snapshot and prepare_change with baseProposalId. New operations are relative to that snapshot; do not repeat its existing operations. No approved write has happened.` : '') + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
     getApiKey: async () => {
      const current = await this.settings.getRuntime(actor.workspaceId); const c = current.connections.find(c => c.id === connection.id);
      const m = c?.models.find(m => m.id === model.id);
      if (!c?.enabled || !m?.enabled || !c.apiKey || !sameBinding(modelBinding(c, m), run.modelBinding)) throw new ModelConfigurationChangedError(); return c.apiKey;
     }, check: () => this.check(actor, id, run, controller.signal), tools: createAgentTools({ relations: this.relations, store: this.store, documents: this.documents, changes: this.changes, search: this.search, settings: this.settings, pageOperations: this.pageOperations, network: this.network, check: () => this.check(actor, id, run, controller.signal), assertLease: state => this.assertLease(state, run) }, actor, id, run, controller.signal, Boolean(config.tavily?.enabled && config.tavily.apiKey), state.messages.slice(0, state.messages.findIndex(item => item.id === message.id) + 1).flatMap(item => item.contexts), message.contexts.find(context=>context.proposalId)?.proposalId), observer, conversationId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, signal: controller.signal,
-    emit: (type, payload) => this.store.emitRunEvent(actor, id, run, type, payload),
+    emit: async (type, payload) => { await this.store.emitRunEvent(actor, id, run, type, payload); if (type === 'assistant_message') finalAnswer = String(payload.text); },
     checkpoint: messages => this.store.saveCheckpoint(actor, id, run, messages),
    });
-   await this.store.mutateControl(actor, id, (state, emit) => { const current = this.assertLease(state, run); current.status = state.proposals.some(p => p.runId === run.id && p.status === 'pending') ? 'waiting_confirmation' : 'completed'; emit('run_status', run.id, { status: current.status }); observation.end({ status: current.status === 'waiting_confirmation' ? 'waiting' : 'success' }); });
+   const outcome = await this.store.mutateControl(actor, id, (state, emit) => { const current = this.assertLease(state, run); current.status = state.proposals.some(p => p.runId === run.id && p.status === 'pending') ? 'waiting_confirmation' : 'completed'; emit('run_status', run.id, { status: current.status }); return { status: current.status, proposals: state.proposals.filter(p => p.runId === run.id).map(p => ({ proposalId: p.id, summary: p.summary, status: p.status })) }; }).catch(() => { throw new AgentExecutionError('persistence_failed'); });
+   observation.end({ status: outcome.status === 'waiting_confirmation' ? 'waiting' : 'success', ...(sourceTraceId ? { relatedTraceId: sourceTraceId } : {}), input: { question: message.text }, output: { answer: finalAnswer, ...outcome } });
   } catch (error) {
    await this.store.mutateControl(actor, id, (state, emit) => { const current = state.runs.find(r => r.id === run.id); if (!current || current.status !== 'running' || current.leaseOwner !== this.owner) return;
-    current.status = controller.signal.aborted ? 'cancelled' : 'failed'; current.errorCode = controller.signal.aborted ? 'cancelled_or_timeout' : error instanceof ModelConfigurationChangedError ? 'model_configuration_changed' : 'agent_run_failed';
+    current.status = timedOut ? 'failed' : controller.signal.aborted ? 'cancelled' : 'failed'; current.errorCode = timedOut ? 'timeout' : controller.signal.aborted ? 'cancelled' : error instanceof AgentExecutionError ? error.code : error instanceof ModelConfigurationChangedError ? 'model_configuration_changed' : 'agent_run_failed';
     state.proposals.filter(p => p.runId === run.id && p.status === 'pending').forEach(p => { p.status = 'expired'; }); emit('run_status', run.id, { status: current.status, errorCode: current.errorCode });
-   }).catch(() => {}); observation.end({ status: controller.signal.aborted ? 'cancelled' : 'failed', errorCode: controller.signal.aborted ? 'cancelled' : 'model_failed' });
+   }).catch(() => {}); contextObservation?.end({ status: 'failed', errorCode: 'context_failed' }); observation.end({ input: question ? { question } : undefined, status: timedOut ? 'failed' : controller.signal.aborted ? 'cancelled' : 'failed', errorCode: timedOut ? 'timeout' : controller.signal.aborted ? 'cancelled' : error instanceof AgentExecutionError ? error.code : 'model_failed' });
   } finally { clearTimeout(timeout); clearInterval(heartbeat); await this.startNext(actor, id).catch(() => {}); }
  }
  private assertLease(state: AgentState, run: AgentRun) {
@@ -191,6 +204,7 @@ export class AgentService {
   const id = await this.store.findProposal(actor, proposalId);
   // Commit durable intent before calling the business transaction. Never occupy
   // an aggregate transaction connection while waiting for another pool client.
+  const decisionTraceId = randomBytes(16).toString('hex');
   const intent = await this.store.mutateControl(actor, id, (state, emit) => {
    const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
    if (proposal.digest !== digest) throw new ConflictException('Proposal digest does not match');
@@ -204,14 +218,14 @@ export class AgentService {
    if (Date.parse(proposal.expiresAt) <= Date.now()) proposal.status = 'expired';
    else if (!accept) proposal.status = 'rejected';
    else proposal.status = 'executing';
-   emit('proposal', run.id, { proposalId, status: proposal.status, documentId: proposal.documentId });
+   emit('proposal', run.id, { proposalId, status: proposal.status, documentId: proposal.documentId, traceId: decisionTraceId, sourceTraceId: run.traceId, action: accept ? 'confirm' : 'reject' });
    if (!state.proposals.some(proposal => proposal.runId === run.id && ['pending', 'executing'].includes(proposal.status))) {
     run.status = 'completed'; emit('run_status', run.id, { status: run.status });
    }
    return { proposal, run, execute: proposal.status === 'executing', replaying: false };
   });
   const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
-  const observation = observer.begin({ kind: 'application', name: accept ? 'confirm_document_change' : 'reject_document_change', sessionId: id, runId: intent.run.id, traceId: randomBytes(16).toString('hex'), relatedTraceId: intent.run.traceId, spanId: randomBytes(8).toString('hex') });
+  const observation = observer.begin({ kind: 'application', name: accept ? 'confirm_document_change' : 'reject_document_change', sessionId: id, runId: intent.run.id, traceId: decisionTraceId, traceName: 'proposal_decision', proposalId, input: { action: accept ? 'confirm' : 'reject', proposalId, baseRevision: intent.proposal.baseRevision }, relatedTraceId: intent.run.traceId, spanId: randomBytes(8).toString('hex') });
   if (!intent.execute) {
    observation.end({ status: intent.proposal.status === 'applied' ? 'success' : intent.proposal.status === 'expired' ? 'expired' : 'rejected' });
    await this.startNext(actor, id); return publicProposal(intent.proposal);
@@ -244,7 +258,7 @@ export class AgentService {
     if (conflict) proposal.status = 'conflict'; // Other failures may be lost responses: keep intent replayable.
     const run = state.runs.find(run => run.id === proposal.runId)!;
     run.errorCode = conflict ? 'revision_conflict' : 'write_outcome_unknown';
-    emit('proposal', run.id, { proposalId, status: proposal.status, outcome: conflict ? 'conflict' : 'unknown', documentId: proposal.documentId });
+    emit('proposal', run.id, { proposalId, status: proposal.status, outcome: conflict ? 'conflict' : 'unknown', documentId: proposal.documentId, traceId: decisionTraceId, sourceTraceId: intent.run.traceId, action: accept ? 'confirm' : 'reject' });
     if (!state.proposals.some(proposal => proposal.runId === run.id && ['pending', 'executing'].includes(proposal.status))) { run.status = 'completed'; emit('run_status', run.id, { status: run.status }); }
    });
    observation.end({ status: conflict ? 'conflict' : 'unknown', errorCode: conflict ? 'revision_conflict' : 'unknown' });
@@ -258,11 +272,11 @@ export class AgentService {
     if (proposal.status === 'applied') return proposal;
     proposal.receipt = receipt; proposal.status = 'applied';
     const run = state.runs.find(run => run.id === proposal.runId)!; delete run.errorCode;
-    emit('proposal', run.id, { proposalId, status: 'applied', documentId: proposal.documentId });
+    emit('proposal', run.id, { proposalId, status: 'applied', documentId: proposal.documentId, traceId: decisionTraceId, sourceTraceId: intent.run.traceId, action: 'confirm', outcome: 'applied' });
     if (!state.proposals.some(proposal => proposal.runId === run.id && ['pending', 'executing'].includes(proposal.status))) { run.status = 'completed'; emit('run_status', run.id, { status: run.status }); }
     return proposal;
    });
-   observation.end({ status: 'success' }); await this.startNext(actor, id); return publicProposal(result);
+   observation.end({ status: 'success', output: { proposalId, status: result.status, receipt } }); await this.startNext(actor, id); return publicProposal(result);
   } catch (error) { observation.end({ status: 'unknown', errorCode: 'unknown' }); throw error; }
  }
  onApplicationShutdown() { for (const controller of this.running.values()) controller.abort(); }

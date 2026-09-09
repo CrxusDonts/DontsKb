@@ -1,11 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import type { SettingsInput } from '../domain/settings';
 import type { ActorContext } from '@dontskb/shared';
 import { InvalidSettingsError, type SettingsService } from './settings-service';
 
 export type ProviderFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+export type LangfuseDiagnostic = (config: SettingsInput['langfuse']) => Promise<{ traceId: string }>;
+
 export class SettingsProbeService {
-  constructor(private readonly settings: SettingsService, private readonly fetcher: ProviderFetch) {}
+  constructor(private readonly settings: SettingsService, private readonly fetcher: ProviderFetch, private readonly diagnoseLangfuse: LangfuseDiagnostic) {}
   private async connection(actor: ActorContext, id: string) {
     const config = await this.settings.getRuntime(actor.workspaceId);
     const connection = config.connections.find(c => c.id === id);
@@ -72,13 +74,9 @@ export class SettingsProbeService {
     const config = (await this.settings.getRuntime(actor.workspaceId)).langfuse;
     if (!config.publicKey || !config.secretKey) throw new InvalidSettingsError('Langfuse requires both keys');
     try {
-      const response = await this.fetcher(`${config.baseUrl}/api/public/ingestion`, { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${config.publicKey}:${config.secretKey}`).toString('base64')}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({ batch: [{ id: randomUUID(), timestamp: new Date().toISOString(), type: 'trace-create', body: { id: randomUUID(), name: 'dontskb-settings-diagnostic', metadata: { diagnostic: true }, public: false } }] }),
-      });
-      if (!response.ok) { await response.body?.cancel(); throw new Error(); }
-      const result: unknown = JSON.parse(await this.boundedText(response));
-      if (!result || typeof result !== 'object' || !('errors' in result) || !Array.isArray(result.errors) || result.errors.length) throw new Error();
-      return { accepted: true, checkedAt: new Date().toISOString() };
+      const { traceId } = await this.diagnoseLangfuse(config);
+      // Local exporter submission only; best-effort shutdown cannot prove cloud visibility.
+      return { accepted: true, traceId, checkedAt: new Date().toISOString() };
     } catch { throw new InvalidSettingsError('Langfuse diagnostic export failed'); }
   }
 }

@@ -7,6 +7,7 @@ if [[ $# != 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
   exit 2
 fi
 revision=$1
+export APP_RELEASE="$revision"
 root=${DEPLOY_ROOT:-/home/ubuntu/dontskb}
 app="$root/app"
 compose="$root/compose"

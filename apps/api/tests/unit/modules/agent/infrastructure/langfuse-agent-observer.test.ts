@@ -77,3 +77,16 @@ it('exports cached usage, first-token time and a safe failure classification', a
  expect(captured.spans[1]!.attributes['langfuse.observation.status_message']).toBe('result_too_large');
  await observer.shutdown();
 });
+
+it('propagates trace identity, captures bounded content only when enabled and treats approval wait as normal', async () => {
+ captured.spans = [];
+ const observer = createLangfuseAgentObserver({ ...config, captureContent: true });
+ const run = observer.begin({ ...root, traceName: 'agent_run', input: { question: 'Read me', apiKey: 'never-export' } });
+ const turn = observer.begin({ ...root, kind: 'turn', name: 'agent_turn', parentSpanId: run.spanId, turnIndex: 1 });
+ turn.end({ status: 'success' }); run.end({ status: 'waiting', output: { answer: 'Prepared' } });
+ expect(captured.spans.every(s => s.attributes['langfuse.trace.name'] === 'agent_run')).toBe(true);
+ const attrs = captured.spans[1]!.attributes;
+ expect(attrs['langfuse.observation.type']).toBe('agent'); expect(attrs['langfuse.observation.level']).toBe('DEFAULT');
+ expect(JSON.stringify(attrs)).toContain('Read me'); expect(JSON.stringify(attrs)).toContain('Prepared'); expect(JSON.stringify(attrs)).not.toContain('never-export');
+ await observer.shutdown();
+});

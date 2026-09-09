@@ -349,3 +349,22 @@ it('continues a long proposal through a frozen reference and paginated reads wit
  await vi.waitFor(()=>expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
  expect(f.execute).toHaveBeenCalledTimes(1);expect(f.store.state.messages.at(-1)!.contexts[0]).not.toHaveProperty('content');expect(f.change).not.toHaveBeenCalled();
 });
+
+it('records root success only after the final transaction commits', async () => {
+ const endings: Array<{ kind: string; status: string }> = [];
+ const f = fixture({ begin: input => ({ traceId: input.traceId, spanId: input.spanId ?? 'a'.repeat(16), end: result => { endings.push({ kind: input.kind, status: result.status }); } }), shutdown: async () => {} });
+ f.store.state.runs[0]!.status = 'completed'; f.proposal.status = 'expired';
+ const mutate = f.store.mutateControl.bind(f.store);
+ f.execute.mockImplementation(async () => {
+  vi.spyOn(f.store, 'mutateControl').mockImplementationOnce(async (actor, id, operation) => mutate(actor, id, async (state, emit) => {
+   const run = state.runs.at(-1)!; const before = run.status;
+   await operation(state, emit);
+   expect(endings).not.toContainEqual({ kind: 'run', status: 'success' });
+   run.status = before; throw new Error('Commit failed');
+  }));
+ });
+ await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Read', contexts: [] });
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.errorCode).toBe('persistence_failed'));
+ expect(endings).toContainEqual({ kind: 'run', status: 'failed' });
+ expect(endings).not.toContainEqual({ kind: 'run', status: 'success' });
+});

@@ -3071,7 +3071,11 @@
                   ],
                   "properties": {
                     "accepted": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "Submitted locally to the best-effort exporter; does not confirm cloud visibility"
+                    },
+                    "traceId": {
+                      "type": "string"
                     },
                     "checkedAt": {
                       "type": "string",

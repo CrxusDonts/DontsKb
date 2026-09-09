@@ -57,7 +57,7 @@ export class SettingsController {
   @Post('langfuse/test')
   @HttpCode(200)
   @ApiOperation({ summary: 'Export a diagnostic trace without knowledge-base content' })
-  @ApiOkResponse({ schema: { type: 'object', required: ['accepted', 'checkedAt'], properties: { accepted: { type: 'boolean' }, checkedAt: { type: 'string', format: 'date-time' } } } })
+  @ApiOkResponse({ schema: { type: 'object', required: ['accepted', 'checkedAt'], properties: { accepted: { type: 'boolean', description: 'Submitted locally to the best-effort exporter; does not confirm cloud visibility' }, traceId: { type: 'string' }, checkedAt: { type: 'string', format: 'date-time' } } } })
   testLangfuse() { return this.probe(() => this.probes.testLangfuse(this.actor)); }
 
 }

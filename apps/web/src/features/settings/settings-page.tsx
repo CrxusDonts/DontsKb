@@ -25,11 +25,12 @@ export function SettingsPage() {
   const [errors, setErrors] = useState<SettingsErrors>({});
   const [catalogs, setCatalogs] = useState<Record<string, string[]>>({});
   const [probes, setProbes] = useState<Record<string, string>>({});
+  const [diagnosticTraceId, setDiagnosticTraceId] = useState<string | null>(null);
   useEffect(() => { if (query.data && !dirty) setForm(editableSettings(query.data)); }, [query.data, dirty]);
   useBlocker({ disabled: !dirty, enableBeforeUnload: dirty, shouldBlockFn: async () => !(await confirmAction('设置尚未保存，离开将放弃本次更改。', { title: '放弃设置更改？' })) });
   function update(change: (value: SettingsInput) => SettingsInput) {
     if (busy) return;
-    setForm(value => value ? normalizeDefaultModel(change(value)) : value); setDirty(true); setNotice(''); setProbes({});
+    setForm(value => value ? normalizeDefaultModel(change(value)) : value); setDirty(true); setNotice(''); setProbes({}); setDiagnosticTraceId(null);
   }
   function connectionChange(index: number, change: (connection: Connection) => Connection) {
     update(v => ({ ...v, connections: v.connections.map((c, i) => i === index ? change(c) : c) }));
@@ -71,11 +72,12 @@ export function SettingsPage() {
     finally { operation.current = false; setBusy(''); }
   }
   async function testLangfuse() {
-    if (operation.current || dirty) return; operation.current = true; setBusy('langfuse'); setNotice('');
+    if (operation.current || dirty) return; operation.current = true; setBusy('langfuse'); setNotice(''); setDiagnosticTraceId(null);
     try {
       const { data, error } = await api.POST('/api/v1/settings/langfuse/test');
       if (error || !data) throw new Error('诊断导出失败，请检查区域、密钥或稍后重试。');
-      setProbes(v => ({ ...v, langfuse: `诊断已被接收 · ${new Date(data.checkedAt).toLocaleTimeString()}` }));
+      setProbes(v => ({ ...v, langfuse: `诊断已提交，请在 Langfuse 中确认 · ${new Date(data.checkedAt).toLocaleTimeString()}` }));
+      setDiagnosticTraceId(data.traceId ?? null);
     } catch (error) { setProbes(v => ({ ...v, langfuse: error instanceof Error ? error.message : '诊断失败' })); }
     finally { operation.current = false; setBusy(''); }
   }
@@ -143,9 +145,11 @@ export function SettingsPage() {
           <SettingsField label="数据区域">{props => <select {...props} value={form.langfuse.baseUrl} onChange={e => update(v => ({ ...v, langfuse: { ...v.langfuse, baseUrl: e.target.value as SettingsInput['langfuse']['baseUrl'] } }))}><option value="https://jp.cloud.langfuse.com">日本</option><option value="https://cloud.langfuse.com">欧盟</option><option value="https://us.cloud.langfuse.com">美国</option></select>}</SettingsField>
           <p className="settings-hint">更换区域需要重新填写该区域项目的两项密钥。</p>
           {(['publicKey', 'secretKey'] as const).map(key => <SecretField key={key} label={key === 'publicKey' ? 'Public Key' : 'Secret Key'} configured={Boolean(query.data?.langfuse.baseUrl === form.langfuse.baseUrl && query.data.langfuse[`${key}Configured`])} value={form.langfuse[key]} error={errors[`langfuse.${key}`]} onChange={text => update(v => ({ ...v, langfuse: secretPatch(v.langfuse, key, text) }))} />)}
-          <p className="settings-hint">仅导出元数据，不上传文章正文或完整模型输入输出。删除知识库会话不会删除云端 traces；云端保留与删除请在 Langfuse 项目中管理。</p>
+          <label className="settings-toggle"><input type="checkbox" aria-describedby="capture-content-description" checked={form.langfuse.captureContent} onChange={e => update(v => ({ ...v, langfuse: { ...v.langfuse, captureContent: e.target.checked } }))} />记录输入输出</label>
+          <p id="capture-content-description" className="settings-hint">默认关闭，仅导出关联信息、耗时、用量与状态。开启后会将用户问题、文章片段、模型输入输出和工具参数与结果中的文字内容上传到 Langfuse Cloud；文字可能包含敏感信息。内容会脱敏并按大小截断，不采集图片字节或模型隐藏推理。</p>
+          <p className="settings-hint">删除知识库会话不会删除云端 traces；云端保留与删除请在 Langfuse 项目中管理。</p>
           {dirty && <p className="settings-hint">先保存更改，再测试诊断导出。</p>}
-          <button type="button" disabled={diagnosticsDisabled || !query.data?.langfuse.publicKeyConfigured || !query.data.langfuse.secretKeyConfigured} onClick={() => void testLangfuse()}>{busy === 'langfuse' ? '发送诊断…' : '发送无正文诊断'}</button><p className="settings-hint" role="status">{probes.langfuse}</p>
+          <button type="button" disabled={diagnosticsDisabled || !query.data?.langfuse.publicKeyConfigured || !query.data.langfuse.secretKeyConfigured} onClick={() => void testLangfuse()}>{busy === 'langfuse' ? '发送诊断…' : '发送无正文诊断'}</button><p className="settings-hint" role="status">{probes.langfuse}</p>{diagnosticTraceId && <><p className="settings-hint">诊断 ID：{diagnosticTraceId}</p><button type="button" onClick={() => void navigator.clipboard.writeText(diagnosticTraceId)}>复制诊断 ID</button></>}
         </div>}
       </fieldset>}
     </section>

@@ -3187,7 +3187,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Submitted locally to the best-effort exporter; does not confirm cloud visibility */
                         accepted: boolean;
+                        traceId?: string;
                         /** Format: date-time */
                         checkedAt: string;
                     };

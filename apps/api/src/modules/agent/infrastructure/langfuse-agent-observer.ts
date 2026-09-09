@@ -1,3 +1,4 @@
+import { createObservationContent } from '../application/agent-observation-content';
 import { randomBytes } from 'node:crypto';
 import { configureGlobalLogger, LogLevel } from '@langfuse/core';
 import { LangfuseSpanProcessor } from '@langfuse/otel';
@@ -13,6 +14,7 @@ import {
 
 export interface LangfuseAgentObserverConfig {
   enabled: boolean;
+  captureContent?: boolean;
   region?: 'eu' | 'us' | 'jp' | 'hipaa';
   publicKey?: string;
   secretKey?: string;
@@ -27,7 +29,7 @@ const cloudOrigins = {
   hipaa: 'https://hipaa.cloud.langfuse.com',
 };
 const safeStatuses = new Set(['success', 'failed', 'cancelled', 'waiting', 'rejected', 'expired', 'conflict', 'unknown']);
-const safeErrors = new Set(['model_failed', 'tool_failed', 'context_failed', 'write_failed', 'revision_conflict', 'cancelled', 'timeout', 'unknown', 'invalid_arguments', 'not_found', 'result_too_large', 'access_denied']);
+const safeErrors = new Set(['model_failed', 'tool_failed', 'context_failed', 'write_failed', 'revision_conflict', 'cancelled', 'timeout', 'unknown', 'invalid_arguments', 'not_found', 'result_too_large', 'access_denied', 'persistence_failed', 'model_budget_exceeded', 'context_budget_exceeded']);
 const validId = (value: string, length: number) =>
   new RegExp(`^[a-f0-9]{${length}}$`).test(value) && !/^0+$/.test(value);
 const tokenCount = (value: number | undefined) =>
@@ -53,7 +55,7 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
       mediaUploadEnabled: false,
       exportMode: 'batched',
       // Defense in depth even though the application port has no payload fields.
-      mask: () => '[redacted]',
+      mask: ({ data }) => data,
       shouldExportSpan: ({ otelSpan }) => otelSpan.instrumentationScope.name === 'dontskb.agent',
     });
     // Langfuse's batch processor uses OTel's bounded 2048-span queue. Requests have
@@ -69,6 +71,7 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
     });
     const tracer = provider.getTracer('dontskb.agent');
     let closed = false;
+    const captures = new Map<string, { root: ReturnType<typeof createObservationContent>; steps: ReturnType<typeof createObservationContent> }>();
     return {
       begin(input) {
         if (closed || !validId(input.traceId, 32) ||
@@ -80,14 +83,28 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
           const context = input.parentSpanId
             ? trace.setSpanContext(ROOT_CONTEXT, { traceId: input.traceId, spanId: input.parentSpanId, traceFlags: 1 })
             : ROOT_CONTEXT;
-          const type = input.kind === 'model' ? 'generation' : input.kind === 'tool' ? 'tool' : 'span';
+          const type = input.kind === 'run' ? 'agent' : input.kind === 'model' ? 'generation' : input.kind === 'tool' ? 'tool' : 'span';
+          let budget = captures.get(input.traceId);
+          if (!budget) { budget = { root: createObservationContent(Boolean(config.captureContent), 32 * 1024), steps: createObservationContent(Boolean(config.captureContent), 96 * 1024) }; captures.set(input.traceId, budget); }
+          const capture = input.parentSpanId ? budget.steps : budget.root;
+          const content = capture.capture(input.input);
           allocating = input;
           const span = tracer.startSpan(input.name.slice(0, 80), {
             attributes: {
               ...createObservationAttributes(type, {
+                ...(content !== undefined ? { input: content } : {}),
                 ...(input.kind === 'model' && input.model ? { model: input.model.slice(0, 120) } : {}),
               }),
               'session.id': input.sessionId,
+              'langfuse.trace.name': input.traceName ?? (input.kind === 'application' ? input.name : 'agent_run'),
+              'dontskb.instrumentation.version': '2',
+              ...(input.contextCount !== undefined ? { 'dontskb.context.count': input.contextCount } : {}),
+              ...(input.view ? { 'dontskb.read.view': input.view } : {}),
+              ...(input.targetId ? { 'dontskb.read.target.id': input.targetId } : {}),
+              ...(input.turnIndex !== undefined ? { 'dontskb.turn.index': input.turnIndex } : {}),
+              ...(input.modelCallIndex !== undefined ? { 'dontskb.model.call.index': input.modelCallIndex } : {}),
+              ...(input.toolCallId ? { 'dontskb.tool.call.id': input.toolCallId.slice(0, 200) } : {}),
+              ...(input.proposalId ? { 'dontskb.proposal.id': input.proposalId } : {}),
               'dontskb.run.id': input.runId,
               ...(input.policyVersion ? { 'dontskb.policy.version': input.policyVersion.slice(0, 80) } : {}),
               ...(input.relatedTraceId && validId(input.relatedTraceId, 32) ? { 'dontskb.source.trace.id': input.relatedTraceId } : {}),
@@ -107,7 +124,9 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
               try {
                 const status = safeStatuses.has(result.status) ? result.status : 'unknown';
                 const errorCode = result.errorCode && safeErrors.has(result.errorCode) ? result.errorCode : undefined;
-                const failure = ['failed', 'conflict', 'unknown'].includes(status);
+                const failure = ['failed', 'unknown'].includes(status);
+                const output = capture.capture(result.output);
+                const finalInput = capture.capture(result.input);
                 const usage = input.kind === 'model' ? result.usage : undefined;
                 const usageDetails = Object.fromEntries([
                   ['input', usage?.inputTokens === undefined ? undefined : tokenCount(usage.inputTokens - (usage.cacheReadTokens ?? 0) - (usage.cacheWriteTokens ?? 0))],
@@ -117,18 +136,25 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
                   ['total', tokenCount(usage?.totalTokens)],
                 ].filter(([, value]) => value !== undefined));
                 span.setAttributes(createObservationAttributes(type, {
-                  level: failure ? 'ERROR' : status === 'success' ? 'DEFAULT' : 'WARNING',
+                  level: failure ? 'ERROR' : ['conflict', 'expired'].includes(status) ? 'WARNING' : 'DEFAULT',
+                  ...(output !== undefined ? { output } : {}),
+                  ...(finalInput !== undefined ? { input: finalInput } : {}),
                   statusMessage: errorCode ?? status,
                   ...(Object.keys(usageDetails).length ? { usageDetails } : {}),
                   ...(input.kind === 'model' && tokenCount(result.firstTokenAt) !== undefined ? { completionStartTime: new Date(result.firstTokenAt!) } : {}),
                 }));
                 span.setAttribute('dontskb.status', status);
+                if (result.relatedTraceId && validId(result.relatedTraceId, 32)) span.setAttribute('dontskb.source.trace.id', result.relatedTraceId);
+                if (result.sources) span.setAttribute('dontskb.context.sources', JSON.stringify(result.sources));
+                if (result.hasMore !== undefined) span.setAttribute('dontskb.result.has_more', result.hasMore);
+                if (result.proposalId) span.setAttribute('dontskb.proposal.id', result.proposalId);
                 if (tokenCount(result.resultCharacters) !== undefined) span.setAttribute('dontskb.result.characters', result.resultCharacters!);
                 span.setStatus({ code: failure ? SpanStatusCode.ERROR : SpanStatusCode.OK });
               } catch {
                 // Telemetry never changes the business result, including update failures.
               } finally {
                 try { span.end(); } catch { /* best effort */ }
+                if (!input.parentSpanId) captures.delete(input.traceId);
               }
             },
           };
@@ -141,6 +167,7 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
       async shutdown() {
         if (closed) return;
         closed = true;
+        captures.clear();
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([
