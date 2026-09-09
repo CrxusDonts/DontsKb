@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class AgentContextDto {
+ @ApiPropertyOptional({ type: String, readOnly: true, description: 'Server-bound immutable proposal context; use refineProposalId when sending.' }) declare proposalId?: string;
  @ApiProperty({ type: String, enum: ['document', 'selection', 'draft', 'asset'] }) declare kind: 'document' | 'selection' | 'draft' | 'asset';
  @ApiPropertyOptional({ type: String }) declare documentId?: string;
  @ApiPropertyOptional({ type: String }) declare assetId?: string;
@@ -33,6 +34,7 @@ export class UpdateAgentConversationDto {
  @ApiPropertyOptional({ type: Boolean }) declare archived?: boolean;
 }
 export class SendAgentMessageDto {
+ @ApiPropertyOptional({ type: String }) declare refineProposalId?: string;
  @ApiProperty({ type: String }) declare clientOperationId: string;
  @ApiProperty({ type: String }) declare text: string;
  @ApiPropertyOptional({ type: String }) declare modelId?: string;

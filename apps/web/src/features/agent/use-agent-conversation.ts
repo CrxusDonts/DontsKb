@@ -88,8 +88,8 @@ export function useAgentConversation() {
    if (!session.pendingSends.current.has(fingerprint)) session.pendingSends.current.set(fingerprint, { operationId: crypto.randomUUID(), conversationId: conversationId ?? crypto.randomUUID() });
    const submission = session.pendingSends.current.get(fingerprint)!; const id = submission.conversationId;
    if (!conversationId) requireData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
-   for (const proposal of snapshot?.proposals.filter(item => item.status === 'pending') ?? []) await decide(proposal, false);
-   requireData(await api.POST('/api/v1/agent/conversations/{id}/messages', { params: { path: { id } }, body: { clientOperationId: submission.operationId, text: draft.text.trim(), contexts: draft.contexts, ...{ modelId: draft.modelId || settings?.defaultModelId || settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled))[0]?.id || '' } } }));
+   for (const proposal of snapshot?.proposals.filter(item => item.status === 'pending' && !draft.refineProposalId) ?? []) await decide(proposal, false);
+   requireData(await api.POST('/api/v1/agent/conversations/{id}/messages', { params: { path: { id } }, body: { clientOperationId: submission.operationId, text: draft.text.trim(), ...(draft.refineProposalId ? {refineProposalId:draft.refineProposalId} : {}), contexts: draft.contexts, ...{ modelId: draft.modelId || settings?.defaultModelId || settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled))[0]?.id || '' } } }));
    session.pendingSends.current.delete(fingerprint); session.clearSubmitted(draft); if (!conversationId && session.selectionVersion.current === selectionVersion) { session.promoteConversation(id, selectionVersion); selected.current = id; } await refresh(id);
   }); } finally { session.endSend(); }
  }

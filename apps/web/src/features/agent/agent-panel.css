@@ -219,3 +219,10 @@
  .agent-review-tabs button, .agent-review-buttons button { transition: background-color 120ms ease, color 120ms ease; }
 }
 .agent-review .agent-change-navigation { position: sticky; top: 69px; z-index: 1; background: var(--surface-raised); }
+.agent-source-list > div > .agent-citation { width: 100%; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 4px 12px; }
+.agent-citation blockquote { margin: 8px 0; padding: 8px 12px; border-left: 2px solid var(--accent); background: var(--surface-panel); white-space: pre-wrap; }
+.agent-citation p, .agent-refinement-context p { font-size: 12px; color: var(--text-secondary); }
+.agent-refinement-context { padding: 8px; margin: 4px; border-radius: 8px; background: var(--surface-panel); font-size: 12px; }
+.agent-refinement-context > button { min-height: 36px; }
+.agent-review-buttons { flex-wrap: wrap; }
+.agent-previous-proposal { margin-top: 16px; border-bottom: 1px solid var(--border-subtle); }

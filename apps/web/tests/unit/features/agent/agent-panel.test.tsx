@@ -135,3 +135,16 @@ it('keeps context, sources and proposals with their own conversational turn', as
  expect(view.container.querySelector('[data-message-id="user-two"]')?.textContent).not.toContain('第一轮修改');
  expect(view.container.querySelector('[data-message-id="user-one"]')?.getAttribute('data-role')).toBe('user');
 });
+
+it('returns focus to the composer when continuing from the review, without applying or rejecting immediately',async()=>{
+ const content={type:'doc',content:[{type:'paragraph',attrs:{blockId:'one'},content:[{type:'text',text:'原文'}]}]};
+ const snapshot={sequence:1,conversation:{id:'conversation'},messages:[],runs:[{id:'run',status:'waiting_confirmation'}],proposals:[{id:'proposal',documentId:'article',runId:'run',status:'pending',summary:'修改标题',preview:{document:{title:'建议标题',content},before:{title:'原标题',content}}}]};
+ api.GET.mockImplementation(async(path:string)=>({data:path==='/api/v1/settings'?settings:snapshot}));
+ function View(){const agent=useAgentSessionStore();useEffect(()=>agent.setConversationId('conversation'),[]);return <AgentPanel open onClose={()=>{}}/>;}
+ render(<AgentProvider><View/></AgentProvider>);
+ const trigger=await screen.findByRole('button',{name:'查看修改'});trigger.focus();fireEvent.click(trigger);
+ const review=screen.getByRole('region',{name:'修改预览'});
+ fireEvent.click([...review.querySelectorAll('button')].find(button=>button.textContent==='继续调整')!);
+ await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'给助手的问题'})));
+ expect(screen.getByText('继续调整：修改标题')).toBeTruthy();expect(api.POST).not.toHaveBeenCalled();
+});

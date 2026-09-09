@@ -75,6 +75,7 @@ export function projectAgentContexts(contexts: AgentContext[]) {
  let remaining = contextCharacters;
  return contexts.map(context => {
   const id = contextId(context);
+  if (context.proposalId) return { contextId:id, proposalId:context.proposalId, source:'unapplied-proposal', text:'', truncated:true, nextCursor:undefined, kind:context.kind, title:context.title, documentId:context.documentId, baseRevision:context.baseRevision, nextAction:'Read this immutable snapshot with read_proposal using proposalId. Follow its nextCursor for long documents.' };
   const page = readAgentContext(context);
   let end = Math.min(page.text.length, remaining);
   if (end < page.text.length && /[\uD800-\uDBFF]/.test(page.text.charAt(end - 1))) end--;

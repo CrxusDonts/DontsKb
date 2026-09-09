@@ -804,6 +804,8 @@ export interface components {
             title?: string;
         };
         AgentContextDto: {
+            /** @description Server-bound immutable proposal context; use refineProposalId when sending. */
+            readonly proposalId?: string;
             /** @enum {string} */
             kind: "document" | "selection" | "draft" | "asset";
             documentId?: string;
@@ -884,6 +886,7 @@ export interface components {
             archived?: boolean;
         };
         SendAgentMessageDto: {
+            refineProposalId?: string;
             clientOperationId: string;
             text: string;
             modelId?: string;

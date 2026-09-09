@@ -34,3 +34,11 @@ it('accepts automatic network selection and rejects client network overrides', a
  send.mockClear();
  await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send({ ...body, networkEnabled: false }).expect(400); expect(send).not.toHaveBeenCalled();
 });
+
+it('accepts an explicit refinement ID but rejects forged internal context bindings',async()=>{
+ const body={clientOperationId:randomUUID(),text:'再精简结尾',contexts:[],refineProposalId:randomUUID()};
+ await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
+ expect(send).toHaveBeenCalledWith(actor,'test-session',id,body);send.mockClear();
+ await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send({...body,contexts:[{kind:'draft',documentId:randomUUID(),proposalId:body.refineProposalId}]}).expect(400);
+ expect(send).not.toHaveBeenCalled();
+});

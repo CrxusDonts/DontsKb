@@ -26,11 +26,12 @@ function fixture(observer: AgentObserver = noopAgentObserver) {
  const execute = vi.fn().mockResolvedValue(undefined);
  const config = { defaultModelId: 'test', connections: [{ id: 'test', baseUrl: 'https://example.test', apiKey: 'test-key', enabled: true, models: [{ id: 'test', name: 'Test', enabled: true, supportsImages: false, supportsReasoning: false, contextWindow: 32000, maxOutputTokens: 1000 }] }] };
  const settings = { getRuntime: async () => config } as unknown as SettingsService;
+ const documents = { get: vi.fn(async () => ({ title: 'Source', revision: 1 })) };
  const service = new AgentService(store, { execute } as AgentEngine, settings,
-  { get: vi.fn(async () => ({ title: 'Source' })) } as unknown as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, async () => observer, { search: vi.fn(), extract: vi.fn() });
+  documents as unknown as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, async () => observer, { search: vi.fn(), extract: vi.fn() });
  const runId = randomUUID(); store.state.runs.push({ id: runId, conversationId: store.state.conversation.id, clientOperationId: randomUUID(), sessionId: randomUUID(), status: 'waiting_confirmation', modelId: 'test', modelBinding: { connectionId: 'test', baseUrl: config.connections[0]!.baseUrl, configurationHash: createHash('sha256').update(JSON.stringify({ model: config.connections[0]!.models[0] })).digest('hex') }, networkEnabled: false, traceId: 'a'.repeat(32), createdAt: new Date().toISOString(), leaseOwner: '', leaseExpiresAt: new Date().toISOString(), fencingToken: 1 });
  const proposal = { id: randomUUID(), runId, documentId: randomUUID(), baseRevision: 1, digest: 'b'.repeat(64), summary: 'Rename', request: { baseRevision: 1, idempotencyKey: randomUUID(), title: 'New', operations: [] }, preview: {}, status: 'pending' as AgentState['proposals'][number]['status'], expiresAt: new Date(Date.now() + 50000).toISOString() }; store.state.proposals.push(proposal);
- return { service, store, proposal, change, execute, settings };
+ return { service, store, proposal, change, execute, settings, documents };
 }
 describe('Agent proposal authorization', () => {
  it('writes only after confirmation and replays the stored success', async () => { const f = fixture(); expect(f.change).not.toHaveBeenCalled(); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(f.change).toHaveBeenCalledTimes(1); expect(f.store.state.proposals[0]?.status).toBe('applied'); });
@@ -304,4 +305,47 @@ it('reads frozen context through the simple tool without depending on live docum
  await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Read selection', contexts: [context] });
  await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
  expect(f.execute).toHaveBeenCalledTimes(1);
+});
+
+
+describe('explicit proposal refinement', () => {
+ const content={type:'doc',content:[{type:'paragraph',attrs:{blockId:'paragraph'},content:[{type:'text',text:'建议内容'}]}]};
+ it('freezes the selected proposal, preserves its payload, and never writes before confirmation', async () => {
+  const f=fixture(); f.proposal.preview={document:{title:'New',content}};
+  const original=structuredClone(f.proposal); const operation=randomUUID();
+  const run=await f.service.send(actor,'session',f.store.state.conversation.id,{clientOperationId:operation,text:'保留原来第二段',contexts:[],refineProposalId:f.proposal.id});
+  await vi.waitFor(()=>expect(f.execute).toHaveBeenCalledTimes(1));
+  expect(f.change).not.toHaveBeenCalled();
+  expect(f.proposal.request).toEqual(original.request);expect(f.proposal.preview).toEqual(original.preview);expect(f.proposal.status).toBe('rejected');
+  const message=f.store.state.messages.find(item=>item.runId===run.id)!;
+  expect(message.contexts[0]).toMatchObject({proposalId:f.proposal.id,baseRevision:1});
+  expect(f.execute.mock.calls[0]![0].prompt).toContain(f.proposal.id);
+  const again=await f.service.send(actor,'session',f.store.state.conversation.id,{clientOperationId:operation,text:'保留原来第二段',contexts:[],refineProposalId:f.proposal.id});
+  expect(again.id).toBe(run.id);expect(f.store.state.messages.filter(item=>item.runId===run.id)).toHaveLength(1);
+ });
+ it('rejects missing, executing and stale source proposals without discarding them',async()=>{
+  const f=fixture();f.proposal.preview={document:{title:'New',content}};
+  const send=(id=f.proposal.id)=>f.service.send(actor,'session',f.store.state.conversation.id,{clientOperationId:randomUUID(),text:'继续调整',contexts:[],refineProposalId:id});
+  await expect(send(randomUUID())).rejects.toThrow('not in this conversation');
+  f.proposal.status='executing';await expect(send()).rejects.toThrow('cannot be refined');
+  f.proposal.status='pending';f.documents.get.mockResolvedValue({title:'Source',revision:2});
+  await expect(send()).rejects.toThrow('Article changed');expect(f.proposal.status).toBe('pending');expect(f.change).not.toHaveBeenCalled();
+ });
+});
+
+it('continues a long proposal through a frozen reference and paginated reads without duplicating its body',async()=>{
+ const f=fixture();const content={type:'doc',content:[{type:'paragraph',attrs:{blockId:'long'},content:[{type:'text',text:'长文'.repeat(80000)}]}]};
+ f.proposal.preview={document:{title:'长文章',content}};
+ f.execute.mockImplementation(async(input:Parameters<AgentEngine['execute']>[0])=>{
+  expect(input.prompt.length).toBeLessThan(3000);
+  const read=input.tools.find(tool=>tool.name==='read_proposal')!;
+  const result=await read.execute({proposalId:f.proposal.id}) as {text:string;nextCursor:string};
+  expect(result.text.length).toBeLessThanOrEqual(12000);expect(result.nextCursor).toBeTruthy();
+  const attached=input.tools.find(tool=>tool.name==='read_attached_context')!;
+  const context=f.store.state.messages.at(-1)!.contexts[0]!;
+  await expect(attached.execute({contextId:contextId(context)})).resolves.toMatchObject({proposalId:f.proposal.id,text:result.text});
+ });
+ await f.service.send(actor,'session',f.store.state.conversation.id,{clientOperationId:randomUUID(),text:'标题更简短',contexts:[],refineProposalId:f.proposal.id});
+ await vi.waitFor(()=>expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+ expect(f.execute).toHaveBeenCalledTimes(1);expect(f.store.state.messages.at(-1)!.contexts[0]).not.toHaveProperty('content');expect(f.change).not.toHaveBeenCalled();
 });

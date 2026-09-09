@@ -2,7 +2,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentProvider } from '../../../../src/features/agent/agent-provider';
 import { mergeAgentSnapshot, useAgentConversation } from '../../../../src/features/agent/use-agent-conversation';
-const api = vi.hoisted(() => ({ GET: vi.fn() }));
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({}) }));
 vi.mock('../../../../src/features/auth/auth-client', () => ({ authenticatedFetch: vi.fn(() => new Promise(() => {})), authSession: { subscribe: () => () => {} } }));
@@ -68,4 +68,17 @@ it('uses the fresh history cursor when an empty conversation gains a full messag
  const previous = { ...snapshot('a', 1, []), nextMessageCursor: null }; const next = snapshot('a', 2, ['41', '70']);
  const result = mergeAgentSnapshot(previous as unknown as Parameters<typeof mergeAgentSnapshot>[1], next as unknown as Parameters<typeof mergeAgentSnapshot>[1]);
  expect(result.nextMessageCursor).toBe('41'); expect(result.messages.map(item => item.id)).toEqual(['41', '70']);
+});
+
+it('sends explicit refinement atomically without first rejecting the selected proposal', async () => {
+ const {result}=await setup();
+ const next={...snapshot(),proposals:[{id:'proposal',status:'pending',digest:'digest'}]};
+ api.GET.mockResolvedValue({data:next});
+ await act(()=>result.current.refresh());
+ api.POST.mockResolvedValue({data:{id:'new-run'}});
+ act(()=>result.current.updateDraft({text:'保留上一版，再精简结尾',refineProposalId:'proposal',modelId:'fixture'}));
+ await act(()=>result.current.send());
+ expect(api.POST).toHaveBeenCalledTimes(1);
+ expect(api.POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/messages',expect.objectContaining({body:expect.objectContaining({refineProposalId:'proposal',text:'保留上一版，再精简结尾'})}));
+ expect(result.current.draft.refineProposalId).toBeUndefined();
 });

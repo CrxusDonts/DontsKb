@@ -3437,6 +3437,11 @@
       "AgentContextDto": {
         "type": "object",
         "properties": {
+          "proposalId": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Server-bound immutable proposal context; use refineProposalId when sending."
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -3741,6 +3746,9 @@
       "SendAgentMessageDto": {
         "type": "object",
         "properties": {
+          "refineProposalId": {
+            "type": "string"
+          },
           "clientOperationId": {
             "type": "string"
           },

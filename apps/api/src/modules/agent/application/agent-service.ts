@@ -1,3 +1,5 @@
+import { refinementSnapshot } from './agent-refinement';
+import type { AgentRelations } from './agent-relations';
 import { ContentOperationError, ContentValidationError, parseEditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
@@ -36,7 +38,7 @@ export class AgentService {
  private readonly running = new Map<string, AbortController>();
  constructor(readonly store: AgentStore, private readonly engine: AgentEngine, private readonly settings: SettingsService,
   private readonly documents: DocumentService, private readonly changes: DocumentChangesService, private readonly search: SearchService,
-  private readonly observerFor: (workspaceId: string) => Promise<AgentObserver> = async () => noopAgentObserver, private readonly network?: AgentNetwork, private readonly attachments?: AgentAttachments, private readonly pageOperations?: AgentPageOperations) {}
+  private readonly observerFor: (workspaceId: string) => Promise<AgentObserver> = async () => noopAgentObserver, private readonly network?: AgentNetwork, private readonly attachments?: AgentAttachments, private readonly pageOperations?: AgentPageOperations, private readonly relations?: AgentRelations) {}
  async snapshot(actor: ActorContext, id: string) {
   const before = await this.store.readControl(actor, id);
   const authorizations = new Map(await Promise.all(before.runs.filter(run => isActive(run.status)).map(async run => [run.sessionId, await this.store.authorize(actor, run.sessionId)] as const)));
@@ -69,6 +71,10 @@ export class AgentService {
   if (!await this.store.authorize(actor, sessionId)) throw new UnauthorizedException();
   await this.snapshot(actor, id);
   const existing = (await this.store.readControl(actor, id)).runs.find(run => run.clientOperationId === input.clientOperationId); if (existing) return publicRun(existing);
+  const refinement = input.refineProposalId ? (await this.store.readControl(actor,id)).proposals.find(item=>item.id===input.refineProposalId) : undefined;
+  if (input.refineProposalId && !refinement) throw new ConflictException('Proposal is not in this conversation');
+  const proposed = refinement ? refinementSnapshot(refinement) : undefined;
+  if (refinement && (await this.documents.get(actor,refinement.documentId as DocumentId)).revision !== refinement.baseRevision) throw new ConflictException('Article changed; generate a new proposal');
   const config = await this.settings.getRuntime(actor.workspaceId); const modelId = input.modelId ?? config.defaultModelId;
   if (!config.connections.some(connection => connection.enabled && connection.models.some(model => model.enabled && model.id === modelId))) throw new BadRequestException('Select an enabled model in settings');
   const contexts = await Promise.all(input.contexts.map(async context => {
@@ -79,6 +85,7 @@ export class AgentService {
    if (context.kind === 'document') return { kind: context.kind, documentId: document.id, title: document.title, baseRevision: document.revision, content: document.content };
    return { ...context, title: context.title ?? document.title };
   }));
+  if (refinement && proposed) contexts.push({kind:'draft',proposalId:refinement.id,documentId:refinement.documentId,title:proposed.title,baseRevision:refinement.baseRevision});
   const selectedConnection = config.connections.find(c => c.enabled && c.models.some(m => m.id === modelId && m.enabled))!;
   const selectedModel = selectedConnection.models.find(m => m.id === modelId && m.enabled)!;
   const binding = modelBinding(selectedConnection, selectedModel);
@@ -87,8 +94,15 @@ export class AgentService {
   if (JSON.stringify(contexts).length > 150_000) throw new BadRequestException('Attached context is too large');
   const run = await this.store.mutate(actor, id, (state, emit) => {
    const previous = state.runs.find(run => run.clientOperationId === input.clientOperationId); if (previous) return previous;
-   if (state.runs.some(run => run.status === 'waiting_confirmation')) throw new ConflictException('Confirm or reject the pending proposal before sending');
    if (state.messages.length >= 1000) throw new BadRequestException('Conversation is full; create a new conversation');
+   if (refinement) {
+    const current=state.proposals.find(item=>item.id===refinement.id);
+    if (!current || current.digest!==refinement.digest) throw new ConflictException('Proposal changed');
+    refinementSnapshot(current);
+    if (state.proposals.some(item=>item.id!==current.id && ['pending','executing'].includes(item.status)) || state.runs.some(item=>item.status==='running' || item.status==='queued')) throw new ConflictException('Finish other proposals or runs before refining');
+    current.status='rejected'; emit('proposal',current.runId,{proposalId:current.id,status:'rejected',documentId:current.documentId});
+    const previousRun=state.runs.find(item=>item.id===current.runId); if (previousRun?.status==='waiting_confirmation') {previousRun.status='completed';emit('run_status',previousRun.id,{status:'completed'});}
+   } else if (state.runs.some(run => run.status === 'waiting_confirmation')) throw new ConflictException('Confirm or reject the pending proposal before sending');
    const now = new Date().toISOString();
    const run: AgentRun = { id: randomUUID(), conversationId: id, clientOperationId: input.clientOperationId, sessionId, status: state.runs.some(run => isActive(run.status)) ? 'queued' : 'running', modelId: modelId!, modelBinding: binding, networkEnabled: Boolean(config.tavily?.enabled && config.tavily.apiKey), traceId: randomBytes(16).toString('hex'), createdAt: now, leaseOwner: this.owner, leaseExpiresAt: new Date(Date.now() + 30000).toISOString(), fencingToken: 1, ...(input.resumedFrom ? { resumedFrom: input.resumedFrom } : {}) };
    state.runs.push(run); state.messages.push({ id: randomUUID(), runId: run.id, role: 'user', text: input.text, contexts, createdAt: now });
@@ -119,12 +133,12 @@ export class AgentService {
    const hydrated = this.attachments ? await this.attachments.hydrateHistory(actor, storedHistory) : { messages: storedHistory, images: [] };
    const history = hydrated.messages;
    const images = this.attachments ? await Promise.all(message.contexts.filter(c => c.parseStatus === 'image').map(c => this.attachments!.image(actor, c))) : [];
-   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
+   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.find(context=>context.proposalId) ? `\n\nContinue the explicitly selected immutable proposal ${message.contexts.find(context=>context.proposalId)!.proposalId}. Use read_proposal for its snapshot and prepare_change with baseProposalId. New operations are relative to that snapshot; do not repeat its existing operations. No approved write has happened.` : '') + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
     getApiKey: async () => {
      const current = await this.settings.getRuntime(actor.workspaceId); const c = current.connections.find(c => c.id === connection.id);
      const m = c?.models.find(m => m.id === model.id);
      if (!c?.enabled || !m?.enabled || !c.apiKey || !sameBinding(modelBinding(c, m), run.modelBinding)) throw new ModelConfigurationChangedError(); return c.apiKey;
-    }, check: () => this.check(actor, id, run, controller.signal), tools: createAgentTools({ store: this.store, documents: this.documents, changes: this.changes, search: this.search, settings: this.settings, pageOperations: this.pageOperations, network: this.network, check: () => this.check(actor, id, run, controller.signal), assertLease: state => this.assertLease(state, run) }, actor, id, run, controller.signal, Boolean(config.tavily?.enabled && config.tavily.apiKey), state.messages.slice(0, state.messages.findIndex(item => item.id === message.id) + 1).flatMap(item => item.contexts)), observer, conversationId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, signal: controller.signal,
+    }, check: () => this.check(actor, id, run, controller.signal), tools: createAgentTools({ relations: this.relations, store: this.store, documents: this.documents, changes: this.changes, search: this.search, settings: this.settings, pageOperations: this.pageOperations, network: this.network, check: () => this.check(actor, id, run, controller.signal), assertLease: state => this.assertLease(state, run) }, actor, id, run, controller.signal, Boolean(config.tavily?.enabled && config.tavily.apiKey), state.messages.slice(0, state.messages.findIndex(item => item.id === message.id) + 1).flatMap(item => item.contexts), message.contexts.find(context=>context.proposalId)?.proposalId), observer, conversationId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, signal: controller.signal,
     emit: (type, payload) => this.store.emitRunEvent(actor, id, run, type, payload),
     checkpoint: messages => this.store.saveCheckpoint(actor, id, run, messages),
    });

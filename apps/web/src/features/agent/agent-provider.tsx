@@ -6,7 +6,7 @@ import { authSession } from '../auth/auth-client';
 import type { AgentContext, AgentProposal } from './agent-types';
 export interface AgentApplication { proposal: AgentProposal; conversationId: string }
 export function applicationIsPending(application: AgentApplication | null | undefined) { return application?.proposal.status === 'pending' || application?.proposal.status === 'executing'; }
-export interface AgentDraft { text: string; contexts: AgentContext[]; modelId: string }
+export interface AgentDraft { refineProposalId?: string | undefined; text: string; contexts: AgentContext[]; modelId: string }
 const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '' };
 export function attachSelectionToAgent(context: Omit<AgentContext, 'kind'>) { window.dispatchEvent(new CustomEvent('dontskb:agent-context', { detail: { ...context, kind: 'selection' } })); }
 function useAgentSession() {
@@ -34,7 +34,7 @@ function useAgentSession() {
   const draft = drafts[key] ?? emptyDraft;
   const uploads = uploadController.all().filter(upload => uploadOwners.current[upload.id] === key);
   function updateDraft(update: Partial<AgentDraft>) { setDrafts(previous => ({ ...previous, [key]: { ...(previous[key] ?? emptyDraft), ...update } })); }
-  function clearSubmitted(submitted: AgentDraft) { setDrafts(previous => { const current = previous[key] ?? emptyDraft; return { ...previous, [key]: { ...current, text: current.text === submitted.text ? '' : current.text, contexts: current.contexts === submitted.contexts ? [] : current.contexts } }; }); }
+  function clearSubmitted(submitted: AgentDraft) { setDrafts(previous => { const current = previous[key] ?? emptyDraft; return { ...previous, [key]: { ...current, ...(current.refineProposalId === submitted.refineProposalId ? {refineProposalId: undefined} : {}), text: current.text === submitted.text ? '' : current.text, contexts: current.contexts === submitted.contexts ? [] : current.contexts } }; }); }
   function promoteConversation(id: string, expectedSelection = selectionVersion.current) { if (selectionVersion.current !== expectedSelection) return; setDrafts(previous => { const next = { ...previous, [id]: previous.new ?? emptyDraft }; delete next.new; return next; }); for (const [uploadId, owner] of Object.entries(uploadOwners.current)) if (owner === 'new') uploadOwners.current[uploadId] = id; setConversationId(id); }
   function uploadFile(file: File) { const owner = key; const id = uploadController.start(file, 'attachment', (uploadId, asset) => { const target = uploadOwners.current[uploadId] ?? owner; setDrafts(previous => { const current = previous[target] ?? emptyDraft; return { ...previous, [target]: { ...current, contexts: [...current.contexts, { kind: 'asset', assetId: asset.id, title: asset.filename, mimeType: asset.mimeType, size: asset.size }] } }; }); delete uploadOwners.current[uploadId]; }); uploadOwners.current[id] = owner; refreshUploads(value => value + 1); }
   return { application, applicationRef, applicationRequest, setApplication, conversationId, setConversationId, selectionVersion, pendingSends, pendingResumes, sending, beginSend, endSend, promoteConversation, draft, updateDraft, clearSubmitted, uploads, uploadFile, retryUpload: (id: string) => uploadController.retry(id), removeUpload: (id: string) => uploadController.remove(id) };

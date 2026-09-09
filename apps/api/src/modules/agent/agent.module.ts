@@ -1,3 +1,6 @@
+import { AgentRelations } from './application/agent-relations';
+import { TagService } from '../knowledge/application/tag-service';
+import { BacklinkService } from '../knowledge/application/backlink-service';
 import { DrizzleAgentPageOperations } from './infrastructure/drizzle-agent-page-operations';
 import { AssetsModule } from '../assets/assets.module';
 import { AssetService } from '../assets/application/asset-service';
@@ -24,6 +27,6 @@ import { AgentController } from './interfaces/http/agent.controller';
  { provide: AgentObserverRegistry, inject: [SettingsService], useFactory: (settings: SettingsService) => new AgentObserverRegistry(settings) },
  { provide: AgentStore, inject: [DatabaseConnection], useFactory: (db: DatabaseConnection) => new DrizzleAgentStore(db.db) },
  { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
- { provide: AgentService, inject: [AgentStore, AgentEngine, SettingsService, DocumentService, DocumentChangesService, SearchService, AgentObserverRegistry, AssetService, DatabaseConnection], useFactory: (store: AgentStore, engine: AgentEngine, settings: SettingsService, documents: DocumentService, changes: DocumentChangesService, search: SearchService, observers: AgentObserverRegistry, assets: AssetService, db: DatabaseConnection) => new AgentService(store, engine, settings, documents, changes, search, workspaceId => observers.forWorkspace(workspaceId), new TavilyAgentNetwork(), new AgentAttachments(assets), new DrizzleAgentPageOperations(db.db)) },
+ { provide: AgentService, inject: [AgentStore, AgentEngine, SettingsService, DocumentService, DocumentChangesService, SearchService, AgentObserverRegistry, AssetService, DatabaseConnection, TagService, BacklinkService], useFactory: (store: AgentStore, engine: AgentEngine, settings: SettingsService, documents: DocumentService, changes: DocumentChangesService, search: SearchService, observers: AgentObserverRegistry, assets: AssetService, db: DatabaseConnection, tags: TagService, backlinks: BacklinkService) => new AgentService(store, engine, settings, documents, changes, search, workspaceId => observers.forWorkspace(workspaceId), new TavilyAgentNetwork(), new AgentAttachments(assets), new DrizzleAgentPageOperations(db.db), new AgentRelations(documents,tags,backlinks)) },
 ], exports: [AgentService] })
 export class AgentModule {}

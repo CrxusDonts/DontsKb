@@ -1,0 +1,26 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import type { ActorContext } from '@dontskb/shared';
+import { createAgentTools } from '../../../../../src/modules/agent/application/agent-tools';
+import type { AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
+const content={type:'doc',content:[{type:'paragraph',attrs:{blockId:'intro'},content:[{type:'text',text:'第一版'}]}]};
+it('builds an immutable combined preview and forbids selecting another proposal or skipping its identity',async()=>{
+ const proposal={id:randomUUID(),runId:randomUUID(),documentId:randomUUID(),baseRevision:1,digest:'digest',summary:'first',status:'rejected' as const,expiresAt:'2099-01-01T00:00:00Z',request:{baseRevision:1,idempotencyKey:randomUUID(),operations:[{type:'replaceBlockContent',blockId:'intro',content:[{type:'text',text:'第一版'}]}]},preview:{document:{title:'标题',content}}};
+ const original=structuredClone(proposal);const state={proposals:[proposal]} as AgentState;
+ const change=vi.fn(async(..._args:unknown[])=>({document:{title:'标题',content},preview:true}));
+ const deps={store:{readControl:async()=>state,mutateControl:async(_actor:unknown,_id:unknown,fn:Function)=>fn(state,()=>{})},documents:{get:async()=>({title:'标题',revision:1,content})},changes:{change},check:async()=>{},assertLease:()=>{}} as unknown as Parameters<typeof createAgentTools>[0];
+ const tools=createAgentTools(deps,{} as ActorContext,'conversation',{id:randomUUID()} as AgentRun,new AbortController().signal,false,[],proposal.id);
+ const prepare=tools.find(tool=>tool.name==='prepare_change')!;
+ const args={documentId:proposal.documentId,summary:'second',requestJson:JSON.stringify({baseRevision:1,operations:[{type:'replaceBlockContent',blockId:'intro',content:[{type:'text',text:'第二版'}]}]}),baseProposalId:proposal.id};
+ await prepare.execute(args);
+ expect(change).toHaveBeenCalledTimes(1);expect(change.mock.calls[0]?.[3]).toBe(true);
+ expect(change.mock.calls[0]?.[2]).toMatchObject({operations:[...proposal.request.operations,{type:'replaceBlockContent',blockId:'intro',content:[{type:'text',text:'第二版'}]}]});
+ expect(state.proposals[1]).toMatchObject({status:'pending',preview:{previousProposalId:proposal.id,previous:{title:'标题',content}}});
+ expect(proposal).toEqual(original);
+ await expect(prepare.execute({...args,baseProposalId:randomUUID()})).rejects.toThrow();
+ await expect(prepare.execute({...args,baseProposalId:undefined})).rejects.toThrow();
+ expect(change).toHaveBeenCalledTimes(1);
+ const read=tools.find(tool=>tool.name==='read_proposal')!;
+ await expect(read.execute({proposalId:randomUUID()})).rejects.toThrow();
+ await expect(read.execute({proposalId:proposal.id})).resolves.toMatchObject({proposalId:proposal.id,source:'unapplied-proposal'});
+});

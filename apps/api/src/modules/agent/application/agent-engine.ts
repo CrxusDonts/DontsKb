@@ -6,4 +6,4 @@ export type KnowledgeTool = { name: string; description: string; properties: Rec
 export abstract class AgentEngine {
  abstract execute(input: { model: EngineModel; getApiKey(): Promise<string>; check(): Promise<void>; prompt: string; images?: AgentImage[]; imageReferences?: AgentImage[]; history: unknown[]; tools: KnowledgeTool[]; observer: AgentObserver; conversationId: string; runId: string; traceId: string; parentSpanId: string; signal: AbortSignal; emit(type: string, payload: Record<string, unknown>): Promise<void>; checkpoint(messages: unknown[]): Promise<void> }): Promise<void>;
 }
-export type SendAgentMessage = { clientOperationId: string; text: string; modelId?: string | undefined;  contexts: AgentContext[]; resumedFrom?: string };
+export type SendAgentMessage = { refineProposalId?: string | undefined; clientOperationId: string; text: string; modelId?: string | undefined;  contexts: AgentContext[]; resumedFrom?: string };

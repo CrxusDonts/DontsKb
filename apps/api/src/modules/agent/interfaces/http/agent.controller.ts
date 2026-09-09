@@ -9,7 +9,7 @@ import * as dto from './agent.dto';
 const uuid = (value: string) => parse(z.uuid(), value);
 function parse<T>(schema: z.ZodType<T>, value: unknown): T { const result = schema.safeParse(value); if (!result.success) throw new BadRequestException('Invalid Agent request'); return result.data; }
 const contextSchema = z.object({ kind: z.enum(['document', 'selection', 'draft', 'asset']), documentId: z.uuid().optional(), assetId: z.uuid().optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), mimeType: z.string().max(100).optional(), size: z.number().int().positive().optional(), parseStatus: z.enum(['text', 'image', 'reference']).optional(), title: z.string().max(300).optional(), text: z.string().max(100000).optional(), blockIds: z.array(z.string().max(100)).max(1000).optional(), baseRevision: z.number().int().positive().optional(), content: z.unknown().optional() }).strict().refine(c => c.kind === 'asset' ? Boolean(c.assetId) : Boolean(c.documentId));
-const sendSchema = z.object({ clientOperationId: z.uuid(), text: z.string().trim().min(1).max(16000), modelId: z.string().max(200).optional(), contexts: z.array(contextSchema).max(12) }).strict();
+const sendSchema = z.object({ refineProposalId: z.uuid().optional(), clientOperationId: z.uuid(), text: z.string().trim().min(1).max(16000), modelId: z.string().max(200).optional(), contexts: z.array(contextSchema).max(12) }).strict();
 const decisionSchema = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), clientOperationId: z.uuid() }).strict();
 @ApiTags('agent')
 @ApiExtraModels(dto.AgentEventDto)

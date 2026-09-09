@@ -10,7 +10,7 @@ interface Props {
  position: PreviewPosition;
  ready: boolean; failed: boolean; applying: boolean; unsaved: boolean;
  chatOpen: boolean;
- onChatToggle: () => void; onClose: () => void; onReady: (ready: boolean) => void; onFailure: () => void;
+ onRefine?: (() => void) | undefined; onChatToggle: () => void; onClose: () => void; onReady: (ready: boolean) => void; onFailure: () => void;
  onApply: () => void; onReject: () => void; onRegenerate: () => void; onOpenDocument: () => void;
 }
 export function AgentReview(props: Props) {
@@ -39,7 +39,7 @@ export function AgentReview(props: Props) {
   </div>
   <footer className="agent-preview-actions"><p role="status" aria-live="polite">{proposal.status === 'applied' ? '修改已应用，可以继续阅读文章。' : pending ? blocked || '确认后将应用整份提案' : agentStatusLabels[proposal.status]}</p><div className="agent-review-buttons">
    {['expired', 'conflict'].includes(proposal.status) && <button onClick={props.onRegenerate}>重新生成提案</button>}
-   {pending ? <><button disabled={props.applying || proposal.status !== 'pending'} onClick={props.onReject}>放弃修改</button><button className="agent-primary" aria-label={props.applying ? '正在应用…' : approvalLabel} disabled={!!blocked || proposal.status !== 'pending'} onClick={props.onApply}>{props.applying ? '正在应用…' : action}</button></> : <><button onClick={props.onClose}>返回对话</button>{proposal.status === 'applied' && <button className="agent-primary" onClick={props.onOpenDocument}>查看文章</button>}</>}
+   {pending ? <>{props.onRefine && (!proposal.action || proposal.action === 'content') && <button disabled={props.applying || proposal.status !== 'pending'} onClick={props.onRefine}>继续调整</button>}<button disabled={props.applying || proposal.status !== 'pending'} onClick={props.onReject}>放弃修改</button><button className="agent-primary" aria-label={props.applying ? '正在应用…' : approvalLabel} disabled={!!blocked || proposal.status !== 'pending'} onClick={props.onApply}>{props.applying ? '正在应用…' : action}</button></> : <><button onClick={props.onClose}>返回对话</button>{proposal.status === 'applied' && <button className="agent-primary" onClick={props.onOpenDocument}>查看文章</button>}</>}
   </div></footer>
  </section>;
 }
