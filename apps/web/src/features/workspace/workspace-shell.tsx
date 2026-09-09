@@ -24,7 +24,6 @@ import type { TrashApi } from '../trash/trash-api';
 import { ContextPanel, type ContextTab } from './context-panel';
 import { PageTree } from './page-tree';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
-import { useActiveHeading } from './use-active-heading';
 import { usePageTreeResize } from './use-page-tree-resize';
 
 export interface WorkspaceShellProps {
@@ -168,7 +167,6 @@ export function WorkspaceShell({
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
-  const activeBlockId = useActiveHeading(shellRef, currentDocumentId);
   const restorePanelFocus = useRef<MobilePanel>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
   const restoreAccountMenuFocus = useCallback(() => {
@@ -478,7 +476,7 @@ export function WorkspaceShell({
       {contextOpen ? (
         <ContextPanel
           onCollapse={collapseContext}
-          activeBlockId={activeBlockId}
+          editorRoot={shellRef}
           documentId={currentDocumentId}
           backlinks={backlinks}
           tagsApi={tagsApi}

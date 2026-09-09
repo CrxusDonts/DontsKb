@@ -43,10 +43,10 @@ it('writes only hot rows, serializes event sequences and rejects stale lease own
   expect((await versions()).rows).toEqual(before);
   expect((await store.events(actor, id, 0)).map(event => event.sequence)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
   await store.emitRunEvent(actor, id, run, 'model_status', { spanId: 'model-1', usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } });
-  await store.emitRunEvent(actor, id, run, 'model_status', { spanId: 'model-1', usage: { inputTokens: 3, outputTokens: 4, totalTokens: 7 } });
+  await store.emitRunEvent(actor, id, run, 'model_status', { spanId: 'model-1', usage: { inputTokens: 3, outputTokens: 4, totalTokens: 7, cacheReadTokens: 2, cacheWriteTokens: 0 } });
   await store.emitRunEvent(actor, id, run, 'assistant_message', { text: 'answer' });
   const state = await store.read(actor, id);
-  expect(state.runs[0]?.timeline).toHaveLength(1); expect(state.runs[0]?.usage?.totalTokens).toBe(7); expect(state.messages.at(-1)?.text).toBe('answer');
+  expect(state.runs[0]?.timeline).toHaveLength(1); expect(state.runs[0]?.usage).toEqual({ inputTokens: 3, outputTokens: 4, totalTokens: 7, cacheReadTokens: 2, cacheWriteTokens: 0 }); expect(state.messages.at(-1)?.text).toBe('answer');
   for (const stale of [{ ...run, leaseOwner: 'other' }, { ...run, fencingToken: 2 }]) {
     await expect(store.renewLease(actor, id, stale)).rejects.toThrow('lease');
     await expect(store.emitRunEvent(actor, id, stale, 'text_delta', {})).rejects.toThrow('lease');

@@ -1,3 +1,5 @@
+import { contextId, projectAgentContexts, readAgentContent, readAgentContext } from './agent-content-view';
+import { AgentToolFailure } from './agent-tool-failure';
 import { AssetNotFoundError } from '../../assets/domain/asset';
 import { DocumentNotFoundError, InvalidDocumentMoveError, DocumentTreeCycleError, RevisionConflictError } from '../../knowledge/application/knowledge-errors';
 import { IdempotencyConflictError, BlockNotFoundError } from '../../knowledge/application/document-changes-errors';
@@ -118,12 +120,12 @@ export class AgentService {
    const hydrated = this.attachments ? await this.attachments.hydrateHistory(actor, storedHistory) : { messages: storedHistory, images: [] };
    const history = hydrated.messages;
    const images = this.attachments ? await Promise.all(message.contexts.filter(c => c.parseStatus === 'image').map(c => this.attachments!.image(actor, c))) : [];
-   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(message.contexts)}` : ''),
+   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
     getApiKey: async () => {
      const current = await this.settings.getRuntime(actor.workspaceId); const c = current.connections.find(c => c.id === connection.id);
      const m = c?.models.find(m => m.id === model.id);
      if (!c?.enabled || !m?.enabled || !c.apiKey || !sameBinding(modelBinding(c, m), run.modelBinding)) throw new ModelConfigurationChangedError(); return c.apiKey;
-    }, check: () => this.check(actor, id, run, controller.signal), tools: this.tools(actor, id, run, controller.signal, Boolean(config.tavily?.enabled && config.tavily.apiKey)), observer, conversationId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, signal: controller.signal,
+    }, check: () => this.check(actor, id, run, controller.signal), tools: this.tools(actor, id, run, controller.signal, Boolean(config.tavily?.enabled && config.tavily.apiKey), state.messages.slice(0, state.messages.findIndex(item => item.id === message.id) + 1).flatMap(item => item.contexts)), observer, conversationId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, signal: controller.signal,
     emit: (type, payload) => this.store.emitRunEvent(actor, id, run, type, payload),
     checkpoint: messages => this.store.saveCheckpoint(actor, id, run, messages),
    });
@@ -161,11 +163,21 @@ export class AgentService {
   });
   if (next) this.launch(actor, id, next);
  }
- private tools(actor: ActorContext, id: string, run: AgentRun, signal: AbortSignal, networkAvailable: boolean): KnowledgeTool[] {
+ private tools(actor: ActorContext, id: string, run: AgentRun, signal: AbortSignal, networkAvailable: boolean, contexts: import('../domain/agent-state').AgentContext[] = []): KnowledgeTool[] {
   const string = { type: 'string' }; const wrap = (name: string, description: string, properties: KnowledgeTool['properties'], required: string[], execute: KnowledgeTool['execute']): KnowledgeTool => ({ name, description, properties, required, execute: async args => { await this.check(actor, id, run, signal); return execute(args); } });
   const tools: KnowledgeTool[] = [
    wrap('search_knowledge', 'Search knowledge base. Results are sources you may cite.', { query: string }, ['query'], args => this.search.search(actor, { query: z.string().max(200).parse(args.query), limit: 8 })),
-   wrap('read_document', 'Read document blocks with stable blockId and revision. Cite documentId and blockId.', { documentId: string, blockId: string }, ['documentId'], args => this.changes.blocks(actor, z.uuid().parse(args.documentId) as DocumentId, args.blockId === undefined ? undefined : z.string().parse(args.blockId))),
+   wrap('read_document', 'Read CURRENT saved document. Default view=markdown is compact reading; view=outline lists stable block IDs and previews; view=blocks returns complete structured subtrees for editing. Pass blockId to target one block, or continue with nextCursor using the same view/blockId. Cursors expire when the revision changes. For attached drafts or frozen content use read_attached_context instead. Read current revision before preparing a write.', { documentId: string, view: string, blockId: string, cursor: string }, ['documentId'], async args => {
+    const options = z.object({ documentId: z.uuid(), view: z.enum(['markdown', 'outline', 'blocks']).optional(), blockId: z.string().optional(), cursor: z.string().max(512).optional() }).parse(args);
+    const document = await this.documents.get(actor, options.documentId as DocumentId);
+    return readAgentContent({ documentId: document.id, revision: document.revision, title: document.title, content: document.content }, options);
+   }),
+   wrap('read_attached_context', 'Read an immutable user-attached snapshot by contextId from the prompt, including an unsaved draft, selection or text attachment. Same markdown/outline/blocks views and nextCursor pagination as read_document. Never replaces the frozen content with a live document. Reuse contextId/view/blockId with nextCursor until null.', { contextId: string, view: string, blockId: string, cursor: string }, ['contextId'], async args => {
+    const options = z.object({ contextId: z.string().max(80), view: z.enum(['markdown', 'outline', 'blocks']).optional(), blockId: z.string().optional(), cursor: z.string().max(512).optional() }).parse(args);
+    const context = contexts.find(item => contextId(item) === options.contextId);
+    if (!context) throw new AgentToolFailure('not_found');
+    return readAgentContext(context, options);
+   }),
    wrap('read_tree', 'Read the active page tree.', {}, [], () => this.documents.listTree(actor)),
    wrap('read_change_receipts', 'Read authoritative proposal outcomes in this conversation before reporting whether earlier changes were applied. Only applied with a receipt means a confirmed write; pending/executing are not success.', {}, [], async () => {
     const state = await this.store.readControl(actor, id);
@@ -175,7 +187,7 @@ export class AgentService {
       ...(proposal.status === 'applied' && receipt ? { receipt: { documentId: proposal.documentId, resultingRevision: receipt.resultingRevision ?? receipt.document?.revision ?? null } } : {}) };
     }) };
    }),
-   wrap('prepare_change', 'Prepare a content or title change ONLY; does not apply it. requestJson contains {baseRevision,operations,title?}; operations use block IDs read from read_document. Supported operations: {type:replaceBlockContent,blockId,content:[Tiptap inline nodes such as {type:text,text:...}]}; {type:insertBlocks,parentBlockId:null|string,beforeBlockId:null|string,blocks:[Tiptap blocks with unique attrs.blockId]}; {type:deleteBlocks,blockIds:[...]}; {type:updateBlockAttributes,blockId,attributes:{...}}; {type:moveBlocks,blockIds:[...],parentBlockId:null|string,beforeBlockId:null|string}; {type:replaceImage,blockId,assetId}; {type:replaceDiagram,blockId,sourceAssetId,previewAssetId}. JSON strings/keys must be quoted. Empty operations is allowed only when title is supplied. User must confirm the immutable preview.', { documentId: string, requestJson: string, summary: string }, ['documentId', 'requestJson', 'summary'], async args => {
+   wrap('prepare_change', 'Prepare a content or title change ONLY; does not apply it. requestJson contains {baseRevision,operations,title?}; For a title-only request use title with operations:[]. Body edits use block IDs from outline and structured blocks from read_document. Keep the requested scope; preparing a preview requires no extra permission, applying it does. Supported operations: {type:replaceBlockContent,blockId,content:[Tiptap inline nodes such as {type:text,text:...}]}; {type:insertBlocks,parentBlockId:null|string,beforeBlockId:null|string,blocks:[Tiptap blocks with unique attrs.blockId]}; {type:deleteBlocks,blockIds:[...]}; {type:updateBlockAttributes,blockId,attributes:{...}}; {type:moveBlocks,blockIds:[...],parentBlockId:null|string,beforeBlockId:null|string}; {type:replaceImage,blockId,assetId}; {type:replaceDiagram,blockId,sourceAssetId,previewAssetId}. JSON strings/keys must be quoted. Empty operations is allowed only when title is supplied. User must confirm the immutable preview.', { documentId: string, requestJson: string, summary: string }, ['documentId', 'requestJson', 'summary'], async args => {
     const documentId = z.uuid().parse(args.documentId) as DocumentId; const summary = z.string().min(1).max(500).parse(args.summary);
     const raw = JSON.parse(z.string().max(150000).parse(args.requestJson)) as Record<string, unknown>;
     const request = documentChangeRequestSchema.parse({ ...raw, idempotencyKey: randomUUID() });
@@ -243,7 +255,7 @@ export class AgentService {
    return { proposal, run, execute: proposal.status === 'executing', replaying: false };
   });
   const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
-  const observation = observer.begin({ kind: 'application', name: accept ? 'confirm_document_change' : 'reject_document_change', sessionId: id, runId: intent.run.id, traceId: intent.run.traceId, spanId: randomBytes(8).toString('hex') });
+  const observation = observer.begin({ kind: 'application', name: accept ? 'confirm_document_change' : 'reject_document_change', sessionId: id, runId: intent.run.id, traceId: randomBytes(16).toString('hex'), relatedTraceId: intent.run.traceId, spanId: randomBytes(8).toString('hex') });
   if (!intent.execute) {
    observation.end({ status: intent.proposal.status === 'applied' ? 'success' : intent.proposal.status === 'expired' ? 'expired' : 'rejected' });
    await this.startNext(actor, id); return publicProposal(intent.proposal);

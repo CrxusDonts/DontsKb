@@ -1,0 +1,189 @@
+import type { Editor } from '@tiptap/react';
+import type { AssetUploadKind } from '../assets/asset-upload-controller';
+import type { InternalLinkItem } from './internal-link-items';
+import type { SlashItemId } from './slash-items';
+
+export interface SlashSession { from: number; to: number }
+export interface InternalLinkSession { from: number; to: number }
+export function slashTextInRange(editor: Editor, session: SlashSession): string | null {
+  const { doc } = editor.state;
+  if (
+    !editor.isEditable
+    || session.from < 0
+    || session.to <= session.from
+    || session.to > doc.content.size
+  ) {
+    return null;
+  }
+
+  const $from = doc.resolve(session.from);
+  const $to = doc.resolve(session.to);
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+    return null;
+  }
+  if (doc.textBetween(session.from, session.from + 1, '', '') !== '/') {
+    return null;
+  }
+
+  return doc.textBetween(session.from + 1, session.to, '', '');
+}
+
+export function slashQuery(editor: Editor, session: SlashSession): string | null {
+  const { selection } = editor.state;
+  if (
+    !selection.empty
+    || selection.from < session.from + 1
+    || selection.from > session.to
+  ) {
+    return null;
+  }
+  return slashTextInRange(editor, session);
+}
+
+export function internalLinkTextInRange(editor: Editor, session: InternalLinkSession): string | null {
+  const { doc } = editor.state;
+  if (
+    !editor.isEditable
+    || session.from < 0
+    || session.to < session.from + 2
+    || session.to > doc.content.size
+  ) {
+    return null;
+  }
+
+  const $from = doc.resolve(session.from);
+  const $to = doc.resolve(session.to);
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+    return null;
+  }
+  if (doc.textBetween(session.from, session.from + 2, '', '') !== '[[') {
+    return null;
+  }
+
+  return doc.textBetween(session.from + 2, session.to, '', '');
+}
+
+export function internalLinkQuery(editor: Editor, session: InternalLinkSession): string | null {
+  const { selection } = editor.state;
+  if (
+    !selection.empty
+    || selection.from < session.from + 2
+    || selection.from > session.to
+  ) {
+    return null;
+  }
+  return internalLinkTextInRange(editor, session);
+}
+
+export function canStartInternalLink(editor: Editor): boolean {
+  const { doc, selection } = editor.state;
+  if (!selection.empty || selection.from <= 0) {
+    return false;
+  }
+  const previousPosition = selection.from - 1;
+  const $previous = doc.resolve(previousPosition);
+  if (!$previous.parent.isTextblock || $previous.parent !== selection.$from.parent) {
+    return false;
+  }
+  return doc.textBetween(previousPosition, selection.from, '', '') === '[';
+}
+
+function currentTextBlockId(editor: Editor): string | undefined {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (node.isTextblock && typeof node.attrs.blockId === 'string') {
+      return node.attrs.blockId;
+    }
+  }
+  return undefined;
+}
+
+export function runSlashCommand(
+  editor: Editor,
+  itemId: SlashItemId,
+  session: SlashSession,
+  requestAsset: (kind: AssetUploadKind) => void,
+): boolean {
+  if (!editor.isEditable || slashQuery(editor, session) === null) {
+    return false;
+  }
+
+  const blockId = currentTextBlockId(editor);
+  const chain = editor.chain().focus().deleteRange({ from: session.from, to: session.to });
+  const idAttributes = blockId === undefined ? {} : { blockId };
+
+  switch (itemId) {
+    case 'paragraph':
+      return chain.setNode('paragraph', idAttributes).run();
+    case 'heading-1':
+    case 'heading-2':
+    case 'heading-3':
+      return chain.setNode('heading', { level: Number(itemId.at(-1)), ...idAttributes }).run();
+    case 'bullet-list':
+      return chain.toggleBulletList().run();
+    case 'ordered-list':
+      return chain.toggleOrderedList().run();
+    case 'task-list':
+      return chain.toggleTaskList().run();
+    case 'quote':
+      return chain.toggleBlockquote().run();
+    case 'diagram':
+      return chain.insertContent({ type: 'diagram' }).run();
+    case 'columns-2':
+      return chain.setColumns(2).run();
+    case 'columns-3':
+      return chain.setColumns(3).run();
+    case 'details':
+      return chain.setDetails().run();
+    case 'table':
+      return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+    case 'callout':
+      return chain.wrapIn('callout', { kind: 'note' }).run();
+    case 'code-block':
+      return chain.setNode('codeBlock', idAttributes).run();
+    case 'image':
+    case 'attachment':
+      if (!chain.run()) return false;
+      requestAsset(itemId);
+      return true;
+    case 'divider':
+      return chain.setHorizontalRule().run();
+  }
+}
+
+export function insertInternalLink(
+  editor: Editor,
+  item: InternalLinkItem,
+  session: InternalLinkSession,
+): boolean {
+  if (!editor.isEditable || internalLinkQuery(editor, session) === null) {
+    return false;
+  }
+  return editor
+    .chain()
+    .focus()
+    .deleteRange({ from: session.from, to: session.to })
+    .insertInternalLink({
+      targetDocumentId: item.documentId,
+      targetBlockId: null,
+      label: item.label,
+    })
+    .run();
+}
+
+export function menuPosition(
+  editor: Editor,
+  session: SlashSession | InternalLinkSession,
+): { left: number; top: number } {
+  try {
+    const caret = editor.view.coordsAtPos(session.from);
+    const editorBounds = editor.view.dom.getBoundingClientRect();
+    return {
+      left: Math.max(0, caret.left - editorBounds.left),
+      top: Math.max(36, caret.bottom - editorBounds.top + 8),
+    };
+  } catch {
+    return { left: 0, top: 36 };
+  }
+}

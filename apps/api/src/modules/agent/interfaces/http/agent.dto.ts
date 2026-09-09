@@ -52,7 +52,7 @@ export class AgentMessageListDto {
 }
 export class AgentRunDto {
  @ApiPropertyOptional({ type: [Object] }) declare timeline?: Record<string, unknown>[];
- @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'number' } }) declare usage?: { inputTokens: number; outputTokens: number; totalTokens: number };
+ @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'number' } }) declare usage?: { inputTokens: number; outputTokens: number; totalTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
  @ApiProperty({ type: String }) declare id: string;
  @ApiProperty({ type: String }) declare conversationId: string;
  @ApiProperty({ type: String }) declare clientOperationId: string;

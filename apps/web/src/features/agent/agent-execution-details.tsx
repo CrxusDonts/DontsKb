@@ -1,7 +1,7 @@
 import type { components } from '@dontskb/api-client';
 import { safeAgentUrl } from './agent-stream';
 import type { AgentEvent } from './agent-types';
-const names: Record<string, string> = { search_knowledge: '搜索知识库', read_document: '读取文章', read_tree: '读取页面目录', prepare_change: '生成内容提案', prepare_page_operation: '生成页面操作提案', web_search: '搜索网页', web_extract: '读取网页' };
+const names: Record<string, string> = { search_knowledge: '搜索知识库', read_attached_context: '读取附加上下文', read_document: '读取文章', read_tree: '读取页面目录', prepare_change: '生成内容提案', prepare_page_operation: '生成页面操作提案', web_search: '搜索网页', web_extract: '读取网页' };
 const statuses: Record<string, string> = { running: '正在执行', completed: '已完成', failed: '失败', started: '已开始', success: '已完成', cancelled: '已停止' };
 function record(value: unknown): Record<string, unknown> | null { return typeof value === 'object' && value !== null ? value as Record<string, unknown> : null; }
 export function AgentExecutionDetails({ run, events, onOpenDocument }: { run: components['schemas']['AgentRunDto']; events: AgentEvent[]; onOpenDocument?: ((id: string) => void) | undefined }) {

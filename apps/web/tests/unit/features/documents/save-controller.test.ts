@@ -244,6 +244,60 @@ describe('SaveController', () => {
     expect(api.updates).toHaveLength(1);
   });
 
+  it('skips obsolete queued drafts and flushes the latest edit after the active write', async () => {
+    const drafts = new MemoryDraftStore();
+    const api = new RecordingDocumentApi({ revision: 3 });
+    const blocked = deferredVoid();
+    const put = drafts.put.bind(drafts);
+    const writes = vi.spyOn(drafts, 'put').mockImplementation(async (draft) => {
+      if (draft.content === documentA) await blocked.promise;
+      await put(draft);
+    });
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
+    const first = controller.edit(documentA);
+    await Promise.resolve();
+    const obsolete = controller.edit(documentB);
+    const flushed = controller.flush();
+    const latest = controller.edit(documentC);
+    expect(controller.hasUnprotectedChanges()).toBe(true);
+    expect(api.updates).toHaveLength(0);
+    blocked.resolve();
+    await Promise.all([first, obsolete, latest, flushed]);
+    expect(writes.mock.calls.map(([draft]) => draft.content)).toEqual([documentA, documentC]);
+    expect(api.updates).toEqual([{ documentId: 'doc-1', baseRevision: 3, content: documentC }]);
+    expect(controller.state().status).toBe('saved');
+  });
+
+  it('retains leave protection when the newest queued draft fails after obsolete edits are skipped', async () => {
+    const drafts = new MemoryDraftStore();
+    const api = new RecordingDocumentApi({ revision: 3 });
+    const blocked = deferredVoid();
+    const put = drafts.put.bind(drafts);
+    let failLatest = true;
+    vi.spyOn(drafts, 'put').mockImplementation(async (draft) => {
+      if (draft.content === documentA) await blocked.promise;
+      if (draft.content === documentC && failLatest) throw new Error('disk unavailable');
+      await put(draft);
+    });
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
+    const first = controller.edit(documentA);
+    await Promise.resolve();
+    const obsolete = controller.edit(documentB);
+    const latest = controller.edit(documentC);
+    const flushed = controller.flush();
+    blocked.resolve();
+    await Promise.all([first, obsolete, latest, flushed]);
+    expect(api.updates).toHaveLength(0);
+    expect(controller.hasUnprotectedChanges()).toBe(true);
+    expect(controller.state().status).toBe('storage-error');
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentA });
+    failLatest = false;
+    await controller.retryDraftStorage();
+    await controller.flush();
+    expect(api.updates[0]?.content).toEqual(documentC);
+    expect(controller.hasUnprotectedChanges()).toBe(false);
+  });
+
   it('persists and coalesces edits before saving the newest content after 800ms idle', async () => {
     const api = new RecordingDocumentApi({ revision: 3 });
     const drafts = new MemoryDraftStore();

@@ -11,6 +11,13 @@ import {
 } from '../../src/content-version';
 
 describe('versioned editor content', () => {
+  it('canonicalizes current content without accepting invalid current snapshots', () => {
+    const upgraded = migrateEditorDocument(version2CalloutFixture, CURRENT_CONTENT_SCHEMA_VERSION);
+    expect(upgraded.content).toEqual(parseEditorDocument(version2CalloutFixture));
+    expect(upgraded.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
+    expect(() => migrateEditorDocument(duplicateBlockIdsFixture, CURRENT_CONTENT_SCHEMA_VERSION)).toThrow(/duplicate blockId/);
+  });
+
   it('keeps legacy assets, internal links and nested lists canonical', () => {
     expect(parseVersionedDocument(version1Fixture, 1)).toEqual(version1Fixture);
   });

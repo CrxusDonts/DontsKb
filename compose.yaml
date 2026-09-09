@@ -38,6 +38,8 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       NODE_ENV: production
+      AGENT_ENVIRONMENT: ${AGENT_ENVIRONMENT:-production}
+      APP_RELEASE: ${APP_RELEASE:-unknown}
       PORT: "3000"
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}

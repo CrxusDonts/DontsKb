@@ -6,7 +6,7 @@ import type { AgentEvent, AgentProposal, AgentSnapshot } from './agent-types';
 import { agentStatusLabels } from './agent-turns';
 
 const toolLabels: Record<string, string> = {
- search_knowledge: '正在搜索知识库', read_document: '正在阅读文章', read_tree: '正在查看文章目录',
+ search_knowledge: '正在搜索知识库', read_attached_context: '读取附加上下文', read_document: '正在阅读文章', read_tree: '正在查看文章目录',
  prepare_change: '正在准备修改', prepare_page_operation: '正在准备页面操作',
  web_search: '正在搜索网页', web_extract: '正在阅读网页',
 };

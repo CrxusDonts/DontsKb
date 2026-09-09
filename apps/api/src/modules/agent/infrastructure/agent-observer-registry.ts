@@ -15,6 +15,7 @@ export class AgentObserverRegistry implements OnApplicationShutdown {
     const previous = this.current;
     const observer = langfuse.enabled && langfuse.publicKey && langfuse.secretKey
       ? createLangfuseAgentObserver({ enabled: true, publicKey: langfuse.publicKey, secretKey: langfuse.secretKey,
+        environment: process.env.AGENT_ENVIRONMENT ?? process.env.NODE_ENV ?? 'development', release: process.env.APP_RELEASE ?? 'unknown',
         region: langfuse.baseUrl === 'https://jp.cloud.langfuse.com' ? 'jp' : langfuse.baseUrl === 'https://us.cloud.langfuse.com' ? 'us' : 'eu' })
       : noopAgentObserver;
     this.current = { workspaceId, fingerprint, observer };

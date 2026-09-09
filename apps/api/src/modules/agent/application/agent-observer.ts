@@ -1,3 +1,5 @@
+import type { AgentUsage } from '../domain/agent-state';
+import type { AgentToolFailureCode } from './agent-tool-failure';
 export type AgentObservationStatus =
   | 'success'
   | 'failed'
@@ -8,7 +10,7 @@ export type AgentObservationStatus =
   | 'conflict'
   | 'unknown';
 
-export type AgentObservationErrorCode =
+export type AgentObservationErrorCode = AgentToolFailureCode
   | 'model_failed'
   | 'tool_failed'
   | 'context_failed'
@@ -33,6 +35,8 @@ export interface AgentObservationStart {
   /** A persisted previous execution span, linked rather than held open. */
   linkedSpan?: { traceId: string; spanId: string };
   model?: string;
+  policyVersion?: string;
+  relatedTraceId?: string;
   attempt?: number;
 }
 
@@ -40,7 +44,9 @@ export interface AgentObservationEnd {
   status: AgentObservationStatus;
   errorCode?: AgentObservationErrorCode;
   /** Final provider usage only; missing values remain unknown. */
-  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+  usage?: Partial<AgentUsage>;
+  firstTokenAt?: number;
+  resultCharacters?: number;
 }
 
 export interface AgentObservation {

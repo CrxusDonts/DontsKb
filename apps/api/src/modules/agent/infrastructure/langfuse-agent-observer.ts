@@ -16,6 +16,8 @@ export interface LangfuseAgentObserverConfig {
   region?: 'eu' | 'us' | 'jp' | 'hipaa';
   publicKey?: string;
   secretKey?: string;
+  environment?: string;
+  release?: string;
 }
 
 const cloudOrigins = {
@@ -25,7 +27,7 @@ const cloudOrigins = {
   hipaa: 'https://hipaa.cloud.langfuse.com',
 };
 const safeStatuses = new Set(['success', 'failed', 'cancelled', 'waiting', 'rejected', 'expired', 'conflict', 'unknown']);
-const safeErrors = new Set(['model_failed', 'tool_failed', 'context_failed', 'write_failed', 'revision_conflict', 'cancelled', 'timeout', 'unknown']);
+const safeErrors = new Set(['model_failed', 'tool_failed', 'context_failed', 'write_failed', 'revision_conflict', 'cancelled', 'timeout', 'unknown', 'invalid_arguments', 'not_found', 'result_too_large', 'access_denied']);
 const validId = (value: string, length: number) =>
   new RegExp(`^[a-f0-9]{${length}}$`).test(value) && !/^0+$/.test(value);
 const tokenCount = (value: number | undefined) =>
@@ -43,8 +45,8 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
       publicKey: config.publicKey,
       secretKey: config.secretKey,
       baseUrl: cloudOrigins[config.region ?? 'eu'],
-      environment: 'dontskb',
-      release: '',
+      environment: config.environment ?? 'development',
+      release: config.release ?? 'unknown',
       flushAt: 64,
       flushInterval: 2,
       timeout: 2,
@@ -87,6 +89,8 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
               }),
               'session.id': input.sessionId,
               'dontskb.run.id': input.runId,
+              ...(input.policyVersion ? { 'dontskb.policy.version': input.policyVersion.slice(0, 80) } : {}),
+              ...(input.relatedTraceId && validId(input.relatedTraceId, 32) ? { 'dontskb.source.trace.id': input.relatedTraceId } : {}),
               ...(input.attempt !== undefined && Number.isSafeInteger(input.attempt) && input.attempt > 0
                 ? { 'dontskb.attempt': input.attempt } : {}),
             },
@@ -106,7 +110,9 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
                 const failure = ['failed', 'conflict', 'unknown'].includes(status);
                 const usage = input.kind === 'model' ? result.usage : undefined;
                 const usageDetails = Object.fromEntries([
-                  ['input', tokenCount(usage?.inputTokens)],
+                  ['input', usage?.inputTokens === undefined ? undefined : tokenCount(usage.inputTokens - (usage.cacheReadTokens ?? 0) - (usage.cacheWriteTokens ?? 0))],
+                  ['input_cached', tokenCount(usage?.cacheReadTokens)],
+                  ['input_cache_creation', tokenCount(usage?.cacheWriteTokens)],
                   ['output', tokenCount(usage?.outputTokens)],
                   ['total', tokenCount(usage?.totalTokens)],
                 ].filter(([, value]) => value !== undefined));
@@ -114,8 +120,10 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
                   level: failure ? 'ERROR' : status === 'success' ? 'DEFAULT' : 'WARNING',
                   statusMessage: errorCode ?? status,
                   ...(Object.keys(usageDetails).length ? { usageDetails } : {}),
+                  ...(input.kind === 'model' && tokenCount(result.firstTokenAt) !== undefined ? { completionStartTime: new Date(result.firstTokenAt!) } : {}),
                 }));
                 span.setAttribute('dontskb.status', status);
+                if (tokenCount(result.resultCharacters) !== undefined) span.setAttribute('dontskb.result.characters', result.resultCharacters!);
                 span.setStatus({ code: failure ? SpanStatusCode.ERROR : SpanStatusCode.OK });
               } catch {
                 // Telemetry never changes the business result, including update failures.

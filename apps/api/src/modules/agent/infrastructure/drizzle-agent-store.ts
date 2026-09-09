@@ -120,7 +120,7 @@ export class DrizzleAgentStore extends AgentStore {
         }
         // Aggregate usage inside SQL; do not assemble the run timeline or message history.
         await tx.execute(sql`update agent_runs set usage = totals.usage from (
-          select jsonb_build_object('inputTokens', sum((payload->'usage'->>'inputTokens')::integer), 'outputTokens', sum((payload->'usage'->>'outputTokens')::integer), 'totalTokens', sum((payload->'usage'->>'totalTokens')::integer)) as usage
+          select jsonb_build_object('inputTokens', sum((payload->'usage'->>'inputTokens')::integer), 'outputTokens', sum((payload->'usage'->>'outputTokens')::integer), 'totalTokens', sum((payload->'usage'->>'totalTokens')::integer), 'cacheReadTokens', sum(coalesce((payload->'usage'->>'cacheReadTokens')::integer, 0)), 'cacheWriteTokens', sum(coalesce((payload->'usage'->>'cacheWriteTokens')::integer, 0))) as usage
           from agent_run_steps where run_id = ${run.id}::uuid and payload->>'type' = 'model_status' and payload->'usage' is not null having count(*) > 0
         ) totals where agent_runs.id = ${run.id}::uuid`);
       }

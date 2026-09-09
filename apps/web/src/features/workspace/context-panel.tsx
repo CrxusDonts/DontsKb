@@ -1,7 +1,8 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { CaretRight, ClockCounterClockwise, LinkSimple, ListBullets, SlidersHorizontal } from '@phosphor-icons/react';
-import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
 
+import { useActiveHeading } from './use-active-heading';
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import { TagEditor } from '../documents/tag-editor';
 import { deriveDocumentOutline } from '../documents/document-outline';
@@ -12,6 +13,7 @@ export type ContextTab = 'Outline' | 'Backlinks' | 'Properties' | 'History';
 
 interface ContextPanelProps {
   onCollapse: () => void;
+  editorRoot?: RefObject<HTMLElement | null> | undefined;
   activeBlockId?: string | undefined;
   documentId?: string | undefined;
   backlinks?: BacklinksState | undefined;
@@ -41,7 +43,8 @@ const emptyBacklinks: BacklinksState = {
 
 export function ContextPanel({
   onCollapse,
-  activeBlockId,
+  editorRoot,
+  activeBlockId: suppliedActiveBlockId,
   documentId,
   backlinks = emptyBacklinks,
   tagsApi,
@@ -53,7 +56,10 @@ export function ContextPanel({
 }: ContextPanelProps) {
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
   const activeTab = controlledActiveTab ?? localActiveTab;
-  const outline = useMemo(() => content === undefined ? [] : deriveDocumentOutline(content), [content]);
+  const fallbackRoot = useRef<HTMLElement | null>(null);
+  const observedActiveBlockId = useActiveHeading(editorRoot ?? fallbackRoot, documentId, activeTab === 'Outline');
+  const activeBlockId = suppliedActiveBlockId ?? observedActiveBlockId;
+  const outline = useMemo(() => activeTab !== 'Outline' || content === undefined ? [] : deriveDocumentOutline(content), [content, activeTab]);
   const tabsId = useId();
   const tabRefs = useRef<Partial<Record<ContextTab, HTMLButtonElement | null>>>({});
   const selectTab = (tab: ContextTab) => {

@@ -295,6 +295,7 @@ export class SaveController {
       }
       const edit = this.pendingEdit;
       if (!await edit.persisted) {
+        if (this.pendingEdit !== edit) continue;
         return;
       }
       if (this.pendingEdit !== edit) {
@@ -378,19 +379,26 @@ export class SaveController {
   }
 
   private persistDraft(edit: PendingEdit): Promise<boolean> {
-    const draft: DocumentDraft = {
-      documentId: this.documentId,
-      baseRevision: edit.baseRevision,
-      draftRevision: edit.draftRevision,
-      content: edit.content,
-      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-      ...(edit.title === undefined ? {} : { title: edit.title }),
-      updatedAt: Date.now(),
-    };
-    const write = this.writeTail.then(() => this.drafts.put(draft));
+    const write = this.writeTail.then(async () => {
+      // Never interrupt a write already in progress. Only skip queued snapshots
+      // superseded by a newer edit, whose own persistence still protects leaving.
+      if (this.pendingEdit !== edit) return false;
+      const draft: DocumentDraft = {
+        documentId: this.documentId,
+        baseRevision: edit.baseRevision,
+        draftRevision: edit.draftRevision,
+        content: edit.content,
+        contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+        ...(edit.title === undefined ? {} : { title: edit.title }),
+        updatedAt: Date.now(),
+      };
+      await this.drafts.put(draft);
+      return true;
+    });
     this.writeTail = write.then(() => undefined, () => undefined);
     return write.then(
-      () => {
+      (persisted) => {
+        if (!persisted) return false;
         edit.draftProtected = true;
         if (this.pendingEdit === edit) {
           this.refreshState();

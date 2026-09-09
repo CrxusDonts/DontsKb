@@ -23,8 +23,8 @@ export abstract class AgentStore {
       if (type === 'model_status' || type === 'tool_status') {
         const steps = current.timeline ??= []; const existingStep = steps.find(step => step.spanId === payload.spanId);
         if (existingStep) Object.assign(existingStep, payload, { updatedAt: new Date().toISOString() }); else steps.push({ type, ...payload, createdAt: new Date().toISOString() });
-        const usages = steps.filter(step => step.type === 'model_status' && step.usage).map(step => step.usage as { inputTokens: number; outputTokens: number; totalTokens: number });
-        if (usages.length) current.usage = usages.reduce((sum, usage) => ({ inputTokens: sum.inputTokens + usage.inputTokens, outputTokens: sum.outputTokens + usage.outputTokens, totalTokens: sum.totalTokens + usage.totalTokens }), { inputTokens: 0, outputTokens: 0, totalTokens: 0 });
+        const usages = steps.filter(step => step.type === 'model_status' && step.usage).map(step => step.usage as import('../domain/agent-state').AgentUsage);
+        if (usages.length) current.usage = usages.reduce((sum, usage) => ({ inputTokens: sum.inputTokens + usage.inputTokens, outputTokens: sum.outputTokens + usage.outputTokens, totalTokens: sum.totalTokens + usage.totalTokens, cacheReadTokens: (sum.cacheReadTokens ?? 0) + (usage.cacheReadTokens ?? 0), cacheWriteTokens: (sum.cacheWriteTokens ?? 0) + (usage.cacheWriteTokens ?? 0) }), { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
       }
       if (type === 'assistant_message') state.messages.push({ id: randomUUID(), runId: run.id, role: 'assistant', text: String(payload.text), contexts: [], createdAt: new Date().toISOString() });
       emit(type, run.id, payload);

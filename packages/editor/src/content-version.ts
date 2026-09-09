@@ -13,7 +13,9 @@ export function migrateEditorDocument(input: unknown, fromVersion: number): {
 } {
   const content = parseVersionedDocument(input, fromVersion);
   return {
-    content: parseVersionedDocument(content, CURRENT_CONTENT_SCHEMA_VERSION),
+    content: fromVersion === CURRENT_CONTENT_SCHEMA_VERSION
+      ? content
+      : parseVersionedDocument(content, CURRENT_CONTENT_SCHEMA_VERSION),
     contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
   };
 }

@@ -63,3 +63,17 @@ describe('Langfuse agent observer', () => {
     await observer.shutdown();
   });
 });
+
+it('exports cached usage, first-token time and a safe failure classification', async () => {
+ captured.spans = [];
+ const observer = createLangfuseAgentObserver(config);
+ const span = observer.begin({ ...root, kind: 'model', name: 'model_request', policyVersion: 'policy-v2' });
+ span.end({ status: 'success', firstTokenAt: 1788910000000, usage: { inputTokens: 36442, cacheReadTokens: 36352, cacheWriteTokens: 0, outputTokens: 54, totalTokens: 36496 } });
+ const attrs = captured.spans[0]!.attributes;
+ expect(JSON.parse(String(attrs['langfuse.observation.usage_details']))).toEqual({ input: 90, input_cached: 36352, input_cache_creation: 0, output: 54, total: 36496 });
+ expect(attrs['langfuse.observation.completion_start_time']).toBeDefined();
+ const tool = observer.begin({ ...root, kind: 'tool', name: 'read_document' });
+ tool.end({ status: 'failed', errorCode: 'result_too_large' });
+ expect(captured.spans[1]!.attributes['langfuse.observation.status_message']).toBe('result_too_large');
+ await observer.shutdown();
+});

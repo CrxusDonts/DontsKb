@@ -2,6 +2,8 @@ import { DocumentNotFoundError, RevisionConflictError } from '../../../../../src
 import { createHash, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { describe, expect, it, vi } from 'vitest';
+import { contextId } from '../../../../../src/modules/agent/application/agent-content-view';
+import { noopAgentObserver, type AgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
 import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
 import { AgentStore } from '../../../../../src/modules/agent/application/agent-store';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
@@ -19,13 +21,13 @@ class MemoryStore extends AgentStore {
  async mutate<T>(_actor: ActorContext, _id: string, fn: (state: AgentState, emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void) => T | Promise<T>): Promise<T> { if (++this.mutationCount === this.failAtMutation) throw new Error('Aggregate commit unavailable'); this.transactionDepth++; try { return await fn(this.state, () => { this.state.sequence++; }); } finally { this.transactionDepth--; } }
  async events() { return []; } async remove() {} async authorize(_actor: ActorContext, sessionId: string) { return this.authorized && !this.revokedSessions.has(sessionId); } async findRun() { return this.state.conversation.id; } async findProposal() { return this.state.conversation.id; }
 }
-function fixture() {
+function fixture(observer: AgentObserver = noopAgentObserver) {
  const store = new MemoryStore(); const change = vi.fn().mockResolvedValue({ document: { revision: 2 }, preview: false });
  const execute = vi.fn().mockResolvedValue(undefined);
  const config = { defaultModelId: 'test', connections: [{ id: 'test', baseUrl: 'https://example.test', apiKey: 'test-key', enabled: true, models: [{ id: 'test', name: 'Test', enabled: true, supportsImages: false, supportsReasoning: false, contextWindow: 32000, maxOutputTokens: 1000 }] }] };
  const settings = { getRuntime: async () => config } as unknown as SettingsService;
  const service = new AgentService(store, { execute } as AgentEngine, settings,
-  {} as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, undefined, { search: vi.fn(), extract: vi.fn() });
+  { get: vi.fn(async () => ({ title: 'Source' })) } as unknown as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, async () => observer, { search: vi.fn(), extract: vi.fn() });
  const runId = randomUUID(); store.state.runs.push({ id: runId, conversationId: store.state.conversation.id, clientOperationId: randomUUID(), sessionId: randomUUID(), status: 'waiting_confirmation', modelId: 'test', modelBinding: { connectionId: 'test', baseUrl: config.connections[0]!.baseUrl, configurationHash: createHash('sha256').update(JSON.stringify({ model: config.connections[0]!.models[0] })).digest('hex') }, networkEnabled: false, traceId: 'a'.repeat(32), createdAt: new Date().toISOString(), leaseOwner: '', leaseExpiresAt: new Date().toISOString(), fencingToken: 1 });
  const proposal = { id: randomUUID(), runId, documentId: randomUUID(), baseRevision: 1, digest: 'b'.repeat(64), summary: 'Rename', request: { baseRevision: 1, idempotencyKey: randomUUID(), title: 'New', operations: [] }, preview: {}, status: 'pending' as AgentState['proposals'][number]['status'], expiresAt: new Date(Date.now() + 50000).toISOString() }; store.state.proposals.push(proposal);
  return { service, store, proposal, change, execute, settings };
@@ -216,14 +218,14 @@ it('persists assistant messages and merges model steps without double-counting u
  f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
   await input.emit('model_status', { spanId: 'first', status: 'running' });
   await input.emit('model_status', { spanId: 'first', status: 'completed', usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } });
-  await input.emit('model_status', { spanId: 'second', status: 'completed', usage: { inputTokens: 7, outputTokens: 11, totalTokens: 18 } });
+  await input.emit('model_status', { spanId: 'second', status: 'completed', usage: { inputTokens: 7, outputTokens: 11, totalTokens: 18, cacheReadTokens: 5, cacheWriteTokens: 1 } });
   await input.emit('tool_status', { spanId: 'tool', status: 'completed' });
   await input.emit('assistant_message', { text: 'Saved answer' });
  });
  await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Continue', contexts: [] });
  await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
  expect(f.store.state.runs.at(-1)?.timeline).toHaveLength(3);
- expect(f.store.state.runs.at(-1)?.usage).toEqual({ inputTokens: 9, outputTokens: 14, totalTokens: 23 });
+ expect(f.store.state.runs.at(-1)?.usage).toEqual({ inputTokens: 9, outputTokens: 14, totalTokens: 23, cacheReadTokens: 5, cacheWriteTokens: 1 });
  expect(f.store.state.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Saved answer', contexts: [] });
 });
 
@@ -278,4 +280,28 @@ describe('Agent message pages and automatic web availability', () => {
   expect(resumed.networkEnabled).toBe(false);
   await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
  });
+});
+
+it('approval has its own trace linked to the originating execution', async () => {
+ const begin = vi.fn(noopAgentObserver.begin); const f = fixture({ begin, shutdown: async () => {} });
+ await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true);
+ const approval = begin.mock.calls.find(([input]) => input.kind === 'application')![0];
+ expect(approval.traceId).not.toBe(f.store.state.runs[0]!.traceId);
+ expect(approval.relatedTraceId).toBe(f.store.state.runs[0]!.traceId);
+ expect(approval.sessionId).toBe(f.store.state.conversation.id);
+});
+
+it('reads frozen context through the simple tool without depending on live document reads', async () => {
+ const f = fixture(); f.store.state.runs[0]!.status = 'completed'; f.proposal.status = 'expired';
+ const context = { kind: 'selection' as const, title: 'Source', documentId: randomUUID(), text: '冻结选区', baseRevision: 1 };
+ f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+  expect(input.prompt).toContain('冻结选区');
+  const tool = input.tools.find(tool => tool.name === 'read_attached_context')!;
+  const result = await tool.execute({ contextId: contextId(context) });
+  expect(result).toMatchObject({ source: 'attached', documentId: context.documentId, text: '冻结选区', nextCursor: null });
+  await expect(tool.execute({ contextId: 'unknown' })).rejects.toThrow('not_found');
+ });
+ await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text: 'Read selection', contexts: [context] });
+ await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
+ expect(f.execute).toHaveBeenCalledTimes(1);
 });

@@ -1,3 +1,5 @@
+import { slashTextInRange, slashQuery, internalLinkTextInRange, internalLinkQuery, canStartInternalLink, runSlashCommand, insertInternalLink, menuPosition, type SlashSession, type InternalLinkSession } from './editor-menu-commands';
+import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
 import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
 import { createColumnsNodeViewExtension } from './columns-node-view';
 import { PagePreview } from './page-preview';
@@ -7,7 +9,7 @@ import {
   repairMissingBlockIds,
   type EditorDocument,
 } from '@dontskb/editor';
-import { Decoration, EditorContent, type Editor, Extension, useEditor } from '@tiptap/react';
+import { EditorContent, type Editor, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
@@ -45,54 +47,7 @@ interface DocumentEditorProps {
   onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
 }
 
-interface SlashSession {
-  from: number;
-  to: number;
-}
-
-interface InternalLinkSession {
-  from: number;
-  to: number;
-}
-
 const emptyInternalLinkItems: readonly InternalLinkItem[] = [];
-
-interface BlockTargetStorage {
-  targetBlockId: string | null;
-}
-
-const BlockTarget = Extension.create<Record<string, never>, BlockTargetStorage>({
-  name: 'blockTarget',
-
-  addStorage() {
-    return { targetBlockId: null };
-  },
-
-  addDecorations() {
-    return {
-      update: 'manual',
-      create: ({ state }) => {
-        const targetBlockId = this.storage.targetBlockId;
-        if (targetBlockId === null) {
-          return [];
-        }
-        const decorations: Decoration[] = [];
-        state.doc.descendants((node, position) => {
-          if (node.attrs.blockId === targetBlockId) {
-            decorations.push(Decoration.Node(
-              position,
-              position + node.nodeSize,
-              { class: 'block-target-flash' },
-            ));
-            return false;
-          }
-          return true;
-        });
-        return decorations;
-      },
-    };
-  },
-});
 
 const normalizedDocumentCache = new WeakMap<EditorDocument, EditorDocument>();
 
@@ -106,189 +61,6 @@ function normalizeDocument(content: EditorDocument): EditorDocument {
   normalizedDocumentCache.set(content, normalized);
   normalizedDocumentCache.set(normalized, normalized);
   return normalized;
-}
-
-function slashTextInRange(editor: Editor, session: SlashSession): string | null {
-  const { doc } = editor.state;
-  if (
-    !editor.isEditable
-    || session.from < 0
-    || session.to <= session.from
-    || session.to > doc.content.size
-  ) {
-    return null;
-  }
-
-  const $from = doc.resolve(session.from);
-  const $to = doc.resolve(session.to);
-  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
-    return null;
-  }
-  if (doc.textBetween(session.from, session.from + 1, '', '') !== '/') {
-    return null;
-  }
-
-  return doc.textBetween(session.from + 1, session.to, '', '');
-}
-
-function slashQuery(editor: Editor, session: SlashSession): string | null {
-  const { selection } = editor.state;
-  if (
-    !selection.empty
-    || selection.from < session.from + 1
-    || selection.from > session.to
-  ) {
-    return null;
-  }
-  return slashTextInRange(editor, session);
-}
-
-function internalLinkTextInRange(editor: Editor, session: InternalLinkSession): string | null {
-  const { doc } = editor.state;
-  if (
-    !editor.isEditable
-    || session.from < 0
-    || session.to < session.from + 2
-    || session.to > doc.content.size
-  ) {
-    return null;
-  }
-
-  const $from = doc.resolve(session.from);
-  const $to = doc.resolve(session.to);
-  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
-    return null;
-  }
-  if (doc.textBetween(session.from, session.from + 2, '', '') !== '[[') {
-    return null;
-  }
-
-  return doc.textBetween(session.from + 2, session.to, '', '');
-}
-
-function internalLinkQuery(editor: Editor, session: InternalLinkSession): string | null {
-  const { selection } = editor.state;
-  if (
-    !selection.empty
-    || selection.from < session.from + 2
-    || selection.from > session.to
-  ) {
-    return null;
-  }
-  return internalLinkTextInRange(editor, session);
-}
-
-function canStartInternalLink(editor: Editor): boolean {
-  const { doc, selection } = editor.state;
-  if (!selection.empty || selection.from <= 0) {
-    return false;
-  }
-  const previousPosition = selection.from - 1;
-  const $previous = doc.resolve(previousPosition);
-  if (!$previous.parent.isTextblock || $previous.parent !== selection.$from.parent) {
-    return false;
-  }
-  return doc.textBetween(previousPosition, selection.from, '', '') === '[';
-}
-
-function currentTextBlockId(editor: Editor): string | undefined {
-  const { $from } = editor.state.selection;
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    const node = $from.node(depth);
-    if (node.isTextblock && typeof node.attrs.blockId === 'string') {
-      return node.attrs.blockId;
-    }
-  }
-  return undefined;
-}
-
-function runSlashCommand(
-  editor: Editor,
-  itemId: SlashItemId,
-  session: SlashSession,
-  requestAsset: (kind: AssetUploadKind) => void,
-): boolean {
-  if (!editor.isEditable || slashQuery(editor, session) === null) {
-    return false;
-  }
-
-  const blockId = currentTextBlockId(editor);
-  const chain = editor.chain().focus().deleteRange({ from: session.from, to: session.to });
-  const idAttributes = blockId === undefined ? {} : { blockId };
-
-  switch (itemId) {
-    case 'paragraph':
-      return chain.setNode('paragraph', idAttributes).run();
-    case 'heading-1':
-    case 'heading-2':
-    case 'heading-3':
-      return chain.setNode('heading', { level: Number(itemId.at(-1)), ...idAttributes }).run();
-    case 'bullet-list':
-      return chain.toggleBulletList().run();
-    case 'ordered-list':
-      return chain.toggleOrderedList().run();
-    case 'task-list':
-      return chain.toggleTaskList().run();
-    case 'quote':
-      return chain.toggleBlockquote().run();
-    case 'diagram':
-      return chain.insertContent({ type: 'diagram' }).run();
-    case 'columns-2':
-      return chain.setColumns(2).run();
-    case 'columns-3':
-      return chain.setColumns(3).run();
-    case 'details':
-      return chain.setDetails().run();
-    case 'table':
-      return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-    case 'callout':
-      return chain.wrapIn('callout', { kind: 'note' }).run();
-    case 'code-block':
-      return chain.setNode('codeBlock', idAttributes).run();
-    case 'image':
-    case 'attachment':
-      if (!chain.run()) return false;
-      requestAsset(itemId);
-      return true;
-    case 'divider':
-      return chain.setHorizontalRule().run();
-  }
-}
-
-function insertInternalLink(
-  editor: Editor,
-  item: InternalLinkItem,
-  session: InternalLinkSession,
-): boolean {
-  if (!editor.isEditable || internalLinkQuery(editor, session) === null) {
-    return false;
-  }
-  return editor
-    .chain()
-    .focus()
-    .deleteRange({ from: session.from, to: session.to })
-    .insertInternalLink({
-      targetDocumentId: item.documentId,
-      targetBlockId: null,
-      label: item.label,
-    })
-    .run();
-}
-
-function menuPosition(
-  editor: Editor,
-  session: SlashSession | InternalLinkSession,
-): { left: number; top: number } {
-  try {
-    const caret = editor.view.coordsAtPos(session.from);
-    const editorBounds = editor.view.dom.getBoundingClientRect();
-    return {
-      left: Math.max(0, caret.left - editorBounds.left),
-      top: Math.max(36, caret.bottom - editorBounds.top + 8),
-    };
-  } catch {
-    return { left: 0, top: 36 };
-  }
 }
 
 export function DocumentEditor({
@@ -336,6 +108,7 @@ export function DocumentEditor({
   const internalLinkItemsRef = useRef(internalLinkItems);
   const editorRef = useRef<Editor | null>(null);
   const composingRef = useRef(false);
+  const localEchoRef = useRef<{ content: EditorDocument; node: Editor['state']['doc'] } | null>(null);
   const onChangeRef = useRef(onChange);
   const onCompositionChangeRef = useRef(onCompositionChange);
   const onOpenInternalLinkRef = useRef(onOpenInternalLink);
@@ -357,9 +130,10 @@ export function DocumentEditor({
   }, [uploadController]);
   const diagramServices = useMemo(() => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onMediaPending }), [assetApi, defaultAssetApi, onMediaPending]);
 
-  const requestAsset = (kind: AssetUploadKind) => {
+  const isComposing = useCallback(() => composingRef.current, []);
+  const requestAsset = useCallback((kind: AssetUploadKind) => {
     (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
-  };
+  }, []);
 
   const uploadFile = (file: File, kind: AssetUploadKind, position?: number) => {
     const currentEditor = editorRef.current;
@@ -626,7 +400,9 @@ export function DocumentEditor({
     },
     onUpdate: ({ editor: updatedEditor }) => {
       if (updatedEditor.isEditable) {
-        onChangeRef.current(parseEditorDocument(updatedEditor.getJSON()));
+        const content = parseEditorDocument(updatedEditor.getJSON());
+        localEchoRef.current = { content, node: updatedEditor.state.doc };
+        onChangeRef.current(content);
       }
     },
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
@@ -722,6 +498,9 @@ export function DocumentEditor({
   }, [editable, editor]);
 
   useEffect(() => {
+    // The session echoes the exact snapshot we emitted. Its immutable document
+    // is already current; rebuilding it would repeat whole-document work.
+    if (localEchoRef.current?.content === content && localEchoRef.current.node === editor.state.doc) return;
     const normalizedContent = normalizeDocument(content);
     // Parsed JSON may reorder text/marks keys or omit default attributes. Compare
     // ProseMirror content so a local echo cannot replace the document and map undo away.
@@ -907,14 +686,14 @@ export function DocumentEditor({
           />
         </>
       ) : null}
-      {editable ? <FormatToolbar documentId={documentId} editor={editor} isComposing={() => composingRef.current} requestAsset={requestAsset} /> : null}
+      {editable ? <FormatToolbar documentId={documentId} editor={editor} isComposing={isComposing} requestAsset={requestAsset} /> : null}
       <DiagramServicesProvider value={diagramServices}><ImageReplacementServicesProvider value={diagramServices}><EditorContent editor={editor} /></ImageReplacementServicesProvider></DiagramServicesProvider>
       <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
-      {editable ? <TableToolbar editor={editor} isComposing={() => composingRef.current} /> : null}
+      {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
       {editable ? (
-        <SelectionToolbar editor={editor} isComposing={() => composingRef.current} />
+        <SelectionToolbar editor={editor} isComposing={isComposing} />
       ) : null}
-      {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={() => composingRef.current} /> : null}
+      {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
       {!slashMenuOpen || slashSession === null ? null : (
         <SlashMenu
           items={filteredItems}
