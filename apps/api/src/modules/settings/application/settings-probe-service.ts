@@ -45,7 +45,7 @@ export class SettingsProbeService {
         const response = await this.fetcher(`${connection.baseUrl.replace(/\/$/, '')}/responses`, {
           method: 'POST', headers: { Authorization: `Bearer ${connection.apiKey}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, signal: AbortSignal.timeout(30_000),
           body: JSON.stringify({ model: modelId, input: tool ? 'Call the diagnostic_ping tool with value ok.' : 'Reply with only OK.', max_output_tokens: 256, stream: true, store: false,
-            ...(tool ? { tools: [{ type: 'function', name: 'diagnostic_ping', description: 'Harmless compatibility diagnostic.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false }, strict: true }], tool_choice: { type: 'function', name: 'diagnostic_ping' } } : {}),
+            ...(tool ? { tools: [{ type: 'function', name: 'diagnostic_ping', description: 'Harmless compatibility diagnostic.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false }, strict: true }], tool_choice: 'auto' } : {}),
           }),
         });
         if (!response.ok || !response.headers.get('content-type')?.includes('text/event-stream')) { await response.body?.cancel(); throw new Error(); }

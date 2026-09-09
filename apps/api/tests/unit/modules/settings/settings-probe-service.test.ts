@@ -26,7 +26,13 @@ describe('explicit settings diagnostics', () => {
     const result = await setup(fetcher).testModel(actor, 'deepseek', 'deepseek-v4-flash-vision-exp');
     expect(result).toMatchObject({ streamingText: true, toolCalling: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetcher.mock.calls[1]![1]!.body as string).tool_choice.name).toBe('diagnostic_ping');
+    expect(JSON.parse(fetcher.mock.calls[1]![1]!.body as string).tool_choice).toBe('auto');
+  });
+  it('does not accept a text answer as a successful automatic tool diagnostic', async () => {
+    const fetcher = vi.fn<typeof safeProviderFetch>()
+      .mockResolvedValueOnce(sse([{ type: 'response.output_text.delta', delta: 'OK' }, { type: 'response.completed', response: { output: [] } }]))
+      .mockResolvedValueOnce(sse([{ type: 'response.completed', response: { output: [{ type: 'message' }] } }]));
+    await expect(setup(fetcher).testModel(actor, 'deepseek', 'deepseek-v4-flash-vision-exp')).rejects.toThrow('compatibility test failed');
   });
   it('does not mark plain JSON or failed SSE streams as compatible or expose response contents', async () => {
     const fetcher = vi.fn<typeof safeProviderFetch>().mockResolvedValue(sse([{ type: 'response.failed', error: { message: 'provider-secret' } }]));
