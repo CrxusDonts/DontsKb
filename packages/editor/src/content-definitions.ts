@@ -36,7 +36,7 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
     ownText: (node, mode) => mode === 'search' ? parseInternalLinkAttributes(node.attrs).label : '',
   }),
   paragraph: textBlock(),
-  heading: textBlock(),
+  heading: definition({ searchable: true, linkSource: true, validateAttributes: node => { z.number().int().min(1).max(6).default(1).parse(node.attrs?.level); } }),
   codeBlock: textBlock(),
   detailsSummary: textBlock(),
   bulletList: definition(),

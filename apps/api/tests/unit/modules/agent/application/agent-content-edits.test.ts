@@ -164,3 +164,17 @@ describe('agent content edit protocol', () => {
   expect(agentContentEditJsonSchema).toMatchObject({ type: 'object', additionalProperties: false, required: ['type'] });
  });
 });
+
+it('composes consecutive text edits on the same block', () => {
+ const source = parseEditorDocument({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: 'alpha beta' }] }] });
+ const edits = parseContentEdits([{ type: 'replace_text', blockId: 'p', find: 'alpha', replace: 'ALPHA' }, { type: 'replace_text', blockId: 'p', find: 'beta', replace: 'BETA' }]);
+ const result = applyContentOperations(source, convertContentEdits(source, edits).operations);
+ expect(result.content.content?.[0]?.content?.[0]?.text).toBe('ALPHA BETA');
+ expect(source.content?.[0]?.content?.[0]?.text).toBe('alpha beta');
+});
+it('removes empty text nodes when deleting all text while preserving the paragraph', () => {
+ const source = parseEditorDocument({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: 'alpha' }] }] });
+ const result = applyContentOperations(source, convertContentEdits(source, parseContentEdits([{ type: 'replace_text', blockId: 'p', find: 'alpha', replace: '' }])).operations);
+ expect(result.content.content?.[0]).toMatchObject({ type: 'paragraph', attrs: { blockId: 'p' } });
+ expect(result.content.content?.[0]?.content ?? []).toEqual([]);
+});

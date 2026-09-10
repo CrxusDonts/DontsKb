@@ -80,3 +80,10 @@ describe('layered content validation', () => {
     expect(getContentCapabilities().nodes.find(node => node.type === 'assetImage')!.assetAttributes).toEqual(['assetId']);
   });
 });
+
+it.each([0, 7, 1.5, '2', null])('rejects unsupported heading level %s', level => {
+ expect(validateContentAttributes('heading', { blockId: 'h', level }).some(issue => issue.code === 'invalid_attributes')).toBe(true);
+});
+it.each([1, 2, 3, 4, 5, 6])('accepts heading level %s', level => {
+ expect(validateContentAttributes('heading', { blockId: 'h', level })).toEqual([]);
+});

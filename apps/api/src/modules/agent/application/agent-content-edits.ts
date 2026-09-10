@@ -161,6 +161,7 @@ export function convertContentEdits(content: EditorDocument, edits: readonly Age
  const warnings: AgentContentEditWarning[] = [];
 
  for (const [editIndex, edit] of edits.entries()) {
+  const operationStart = operations.length;
   const failure = (code: AgentToolFailureCode, detail: AgentToolFailureDetail) => new AgentToolFailure(code, { editIndex, ...detail });
   const requireBlock = (blockId: string): BlockEntry => {
    const entry = index.get(blockId);
@@ -273,7 +274,7 @@ export function convertContentEdits(content: EditorDocument, edits: readonly Age
        : [...occurrences].sort((left, right) => right.start - left.start)
         .reduce((current, occurrence) => `${current.slice(0, occurrence.start)}${replacement}${current.slice(occurrence.start + find.length)}`, text),
      };
-    }),
+    }).filter(child => child.type !== 'text' || child.text !== ''),
    }));
   };
 
@@ -312,6 +313,17 @@ export function convertContentEdits(content: EditorDocument, edits: readonly Age
     requireBlock(edit.blockId!);
     operations.push({ type: 'replaceDiagram', blockId: edit.blockId!, sourceAssetId: edit.sourceAssetId!, previewAssetId: edit.previewAssetId! });
     break;
+  }
+  // Keep content and attributes current for subsequent edits while retaining the
+  // baseline's placement anchors. Clone payloads so later edits cannot rewrite
+  // earlier operations or the caller's document.
+  for (const operation of operations.slice(operationStart)) {
+   if (operation.type === 'replaceBlockContent') {
+    requireBlock(operation.blockId).node.content = structuredClone(operation.content);
+   } else if (operation.type === 'updateBlockAttributes') {
+    const node = requireBlock(operation.blockId).node;
+    node.attrs = { ...node.attrs, ...structuredClone(operation.attributes) };
+   }
   }
  }
  return { operations, warnings };

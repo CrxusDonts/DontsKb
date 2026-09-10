@@ -105,3 +105,18 @@ it('stops a repeated identical tool failure and keeps the evidence on the span',
  expect(f.spans.filter(s => s.start.kind === 'tool').every(s => s.end?.errorFacts?.expected === 17 && s.end.errorFacts.provided === 16)).toBe(true);
  expect(f.spans.filter(s => s.start.kind === 'tool')[1]!.end?.errorFacts).toMatchObject({ repeatedFailures: 2 });
 });
+it.each([{}, { id: 'ok', extra: 'private-value' }])('normalizes Pi schema rejection for model, checkpoint and repeated guard: %j', async args => {
+ const f = fixture();
+ provider.stream.mockImplementationOnce(() => response([{ type: 'toolCall', id: 'bad1', name: 'read', arguments: args }], 'toolUse'))
+  .mockImplementationOnce(() => response([{ type: 'toolCall', id: 'bad2', name: 'read', arguments: args }], 'toolUse'))
+  .mockImplementationOnce(() => response([{ type: 'text', text: 'Stopped' }]));
+ await new PiAgentEngine().execute(f.input);
+ expect(f.execute).not.toHaveBeenCalled();
+ const context = provider.stream.mock.calls[2]?.[1];
+ const errors = context.messages.filter((m: any) => m.role === 'toolResult').map((m: any) => JSON.parse(m.content[0].text).error);
+ expect(errors[0]).toMatchObject({ code: 'invalid_arguments', detail: { issues: expect.any(Array) } });
+ expect(errors[1]).toMatchObject({ retryable: false, detail: { repeatedFailures: 2 } });
+ expect(JSON.stringify(errors)).not.toContain('private-value');
+ const saved = vi.mocked(f.input.checkpoint).mock.calls.at(-1)?.[0] as any[];
+ expect(JSON.parse(saved.filter(m => m.role === 'toolResult').at(-1).content[0].text).error.retryable).toBe(false);
+});

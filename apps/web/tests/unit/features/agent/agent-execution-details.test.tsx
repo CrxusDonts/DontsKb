@@ -114,3 +114,7 @@ it.each([['read_web_page', '读取网页'], ['read_change_receipts', '查看写�
  render(<AgentExecutionDetails run={run} events={[event(1, { spanId: name, name, status: 'completed' }, 'tool_status')]} />);
  expect(screen.getByText(new RegExp(`${label} · 已完成`))).toBeInTheDocument();
 });
+it('shows failed-step notice even if the run completed, without declaring the task failed', () => {
+ render(<AgentExecutionDetails run={run} events={[event(1, { spanId: 'bad', status: 'failed', name: 'read_document', errorCode: 'not_found' }, 'tool_status'), event(2, { spanId: 'good', status: 'completed', name: 'read_document' }, 'tool_status')]} />);
+ expect(screen.getByText('本次有 1 个失败步骤，后续可能已修复；请结合最终答复和提案状态确认结果。')).toBeInTheDocument();
+});

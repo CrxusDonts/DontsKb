@@ -1,10 +1,11 @@
+import { z } from 'zod';
 import { summarizeToolInput, summarizeToolResult } from '../application/agent-step-summary';
 import { randomBytes } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool } from '@earendil-works/pi-agent-core';
 import { createAssistantMessageEventStream, Type, type AssistantMessage, type Model } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-responses';
 import { agentSystemPrompt, agentPolicyVersion } from '../application/agent-policy';
-import { AgentToolFailure, boundedToolResult, createRepeatedFailureGuard, describeToolFailure, failureFacts } from '../application/agent-tool-failure';
+import { AgentToolFailure, boundedToolResult, createRepeatedFailureGuard, describeToolFailure, failureFacts, parseToolArguments } from '../application/agent-tool-failure';
 import { compactAgentContext } from '../application/agent-context-compaction';
 import { AgentExecutionError } from '../application/agent-execution-error';
 import type { AgentObservation, AgentObservationEnd } from '../application/agent-observer';
@@ -32,6 +33,14 @@ export class PiAgentEngine extends AgentEngine {
   const toolResults = new Map<string, { text?: string; failure?: ReturnType<typeof describeToolFailure> }>();
   // Scoped to this run: a failure recorded earlier must not pre-emptively block the same call now.
   const failures = createRepeatedFailureGuard();
+  const rejectedCalls = new Map<string, ReturnType<typeof describeToolFailure>>();
+  const callArguments = new Map<string, unknown>();
+  const normalizeResults = (messages: AgentMessage[]): AgentMessage[] => messages.map(message => {
+   const failure = message.role === 'toolResult' ? rejectedCalls.get(message.toolCallId) : undefined;
+   return failure && message.role === 'toolResult'
+    ? { ...message, content: [{ type: 'text' as const, text: JSON.stringify({ error: failure }) }] }
+    : message;
+  });
   const emit = async (type: string, payload: Record<string, unknown>) => {
    try { await input.emit(type, payload); } catch { streamFailure = new AgentExecutionError('persistence_failed'); throw streamFailure; }
   };
@@ -54,7 +63,7 @@ export class PiAgentEngine extends AgentEngine {
   }));
   const agent = new Agent({ initialState: { model, messages: input.history as AgentMessage[], tools, systemPrompt: agentSystemPrompt }, toolExecution: 'sequential',
    // Applied to the outgoing request only, so the transcript and its checkpoint keep every payload.
-   transformContext: async messages => compactAgentContext(messages),
+   transformContext: async messages => compactAgentContext(normalizeResults(messages)),
    streamFn: async (_model, context, options) => {
     try {
      await input.check(); if (++modelCalls > 12) throw new AgentExecutionError('model_budget_exceeded');
@@ -76,7 +85,7 @@ export class PiAgentEngine extends AgentEngine {
   });
   const abort = () => agent.abort(); input.signal.addEventListener('abort', abort, { once: true });
   const checkpoint = async () => {
-   const messages = structuredClone(agent.state.messages);
+   const messages = structuredClone(normalizeResults(agent.state.messages));
    for (const message of messages) if ('content' in message && Array.isArray(message.content)) for (const part of message.content) if (part.type === 'image') {
     const image = input.imageReferences?.find(image => image.data === part.data);
     if (!image) throw new Error('Untracked image in checkpoint');
@@ -103,6 +112,7 @@ export class PiAgentEngine extends AgentEngine {
     if (!failed) { const text = message.content.filter(part => part.type === 'text').map(part => part.text).join(''); if (text) await emit('assistant_message', { text }); }
    }
    if (event.type === 'tool_execution_start') {
+    callArguments.set(event.toolCallId, event.args);
     const step = newStep(input.observer.begin({ ...trace, kind: 'tool', name: event.toolName, spanId: randomBytes(8).toString('hex'), parentSpanId: turn?.spanId ?? input.parentSpanId, turnIndex, modelCallIndex: modelCalls, toolCallId: event.toolCallId, input: event.args, ...(typeof event.args?.view === 'string' && ['markdown', 'outline', 'blocks'].includes(event.args.view) ? { view: event.args.view } : {}), ...(typeof (event.args?.documentId ?? event.args?.contextId) === 'string' && /^(?:[a-f0-9-]{36}|context-[a-f0-9]{24})$/.test(event.args.documentId ?? event.args.contextId) ? { targetId: event.args.documentId ?? event.args.contextId } : {}) }));
     activeTools.set(event.toolCallId, step);
     await emit('tool_status', { name: event.toolName, inputSummary: summarizeToolInput(event.args), status: 'running', toolCallId: event.toolCallId, ...identity(step) });
@@ -110,7 +120,18 @@ export class PiAgentEngine extends AgentEngine {
    if (event.type === 'tool_execution_end') {
     const step = activeTools.get(event.toolCallId); if (!step) return;
     const captured = toolResults.get(event.toolCallId);
-    const failure = event.isError ? captured?.failure ?? describeToolFailure(new AgentToolFailure(input.tools.some(t => t.name === event.toolName) ? 'invalid_arguments' : 'not_found')) : undefined;
+    let failure = event.isError ? captured?.failure : undefined;
+    if (event.isError && !failure) {
+     const tool = tools.find(tool => tool.name === event.toolName);
+     let error: unknown = new AgentToolFailure(input.signal.aborted ? 'cancelled' : tool ? 'tool_failed' : 'not_found');
+     if (tool) {
+      try { parseToolArguments(z.fromJSONSchema(tool.parameters as Parameters<typeof z.fromJSONSchema>[0]), callArguments.get(event.toolCallId)); }
+      catch (validationError) { error = validationError; }
+     }
+     failure = failures.record(event.toolName, callArguments.get(event.toolCallId), describeToolFailure(error));
+     rejectedCalls.set(event.toolCallId, failure);
+    }
+    callArguments.delete(event.toolCallId);
     const value: unknown = captured?.text ? JSON.parse(captured.text) : undefined;
     const proposalId = value && typeof value === 'object' && 'proposalId' in value && typeof value.proposalId === 'string' ? value.proposalId : undefined;
     step.observation.end({ status: failure ? 'failed' : 'success', ...(failure ? { errorCode: failure.code, errorFacts: failureFacts(failure), output: { error: failure } } : { output: value }), ...(captured?.text ? { resultCharacters: captured.text.length } : {}), ...(proposalId ? { proposalId } : {}), ...(value && typeof value === 'object' && 'nextCursor' in value ? { hasMore: Boolean(value.nextCursor) } : {}) });

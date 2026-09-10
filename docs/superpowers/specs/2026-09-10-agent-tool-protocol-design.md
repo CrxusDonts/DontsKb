@@ -134,7 +134,7 @@ Markdown 中的图片语法在缺少资源上下文时降级为可读文本并�
 
 ## 7. 运行时与可观测性
 
-**上下文分流**（问题 4）：`transformContext` 对较旧的工具调用参数与结果做压缩：保留最近约 12 KiB 完整载荷，更早的替换为白名单事实摘要，同时严格保持 `toolCall` 与 `toolResult` 配对，并始终保留未解决的失败——它是模型唯一的修复输入，压缩它只会导致盲目重试。压缩只作用于发给模型的请求，transcript 与检查点保留完整载荷。
+**上下文分流**（问题 4）：`transformContext` 对较旧的工具调用参数与结果做压缩：保留最近约 12,000 个 JavaScript 字符 完整载荷，更早的替换为白名单事实摘要，同时严格保持 `toolCall` 与 `toolResult` 配对，并始终保留未解决的失败——它是模型唯一的修复输入，压缩它只会导致盲目重试。压缩只作用于发给模型的请求，transcript 与检查点保留完整载荷。
 
 > **实现差异**：原计划的“完整结构化结果放进 `details`”未实施。已按安装版本核实：Pi 0.85.1 把 `details` 写入 `ToolResultMessage`，因此它进入 `agent.state.messages` 和被持久化的检查点，而 `openai-responses-shared.js:210-226` 只序列化 `content`——`details` 既到不了模型，也无法减小检查点；`transformContext` 的返回值同样不落盘，不能用于瘦身。现有消费方（`proposalId`、`hasMore`、`sources`、`resultCharacters`、观测 `output`）都读取已限界的 `content` 文本，填充 `details` 只会让检查点体积近乎翻倍而没有行为收益。`convertToLlm` 同理未改：默认实现已过滤为 `user|assistant|toolResult`，正是本设计需要的集合。
 
@@ -190,6 +190,6 @@ Markdown 中的图片语法在缺少资源上下文时降级为可读文本并�
 - Markdown 无法表达的结构仍需模型使用 `blocks`；该路径比 Markdown 更容易出错，但已不再要求模型编写节点身份。
 - `replace_text` 不支持跨格式 run 的匹配，需回退到整块 `replace`。
 - 阶段二的重复失败守卫按运行计数，跨运行不累积。
-- 守卫位于工具 `execute` 包装内，而不是 `afterToolCall`：已核实 Pi 0.85.1 对“立即失败”（schema 校验不通过、未知工具、abort）不执行 `afterToolCall`（`agent-loop.js:305-317`），且只有 `execute` 抛出的文本会到达模型。代价是 Pi 层 TypeBox 拒绝（`additionalProperties: false`、缺少必填字段）会绕过 `parseToolArguments` 与守卫，模型看到 Pi 的原始校验消息，而不是投影后的字段路径与修复动作。
-- 压缩阈值固定为超过 24 KiB 触发、保留最近 12 KiB，未按模型上下文窗口自适应。
+- Pi 前置校验仍保持严格。`execute` 内处理业务失败；未进入 `execute` 的失败在 `tool_execution_end` 边界投影为结构化错误并计入同一重复失败守卫。下一轮模型上下文和检查点使用按 toolCallId 关联的统一错误结果，不持久化 Pi 原始异常。
+- 压缩阈值固定为超过 24,000 个 JavaScript 字符触发、保留最近 12,000 个字符，未按模型上下文窗口自适应。
 - Langfuse 不再保存完整模型 transcript；需要逐字回放时使用检查点数据。
