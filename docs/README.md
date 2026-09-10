@@ -2,10 +2,19 @@
 
 [返回项目首页](../README.md)
 
-## 使用与开发
+这里是仓库知识的入口。第一次参与项目时，先读[产品与工程共识](product.md)理解稳定取舍，再按任务进入对应专题；无需从历史计划开始通读。
+
+## 如何解释仓库知识
+
+当前行为依次以代码与公开契约、下方“当前产品与工程”专题、可执行测试为依据。专题文档描述已经交付的行为，内容变化时应与代码一起更新。
+
+`superpowers/specs`、`superpowers/plans` 和 `superpowers/reports` 保存设计背景、实施过程及特定版本的验证证据。它们可以解释某项决定，但不自动代表当前功能，也不能覆盖当前代码、专题文档和本次用户要求。
+
+## 当前产品与工程
 
 | 文档 | 适合查阅的内容 |
 | --- | --- |
+| [产品与工程共识](product.md) | 产品定位、体验原则、核心对象、范围和取舍顺序 |
 | [使用指南](user-guide.md) | 编辑器、页面组织、图表、图片布局、导出与登录会话 |
 | [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
 | [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
@@ -13,6 +22,7 @@
 | [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |
 | [架构与数据模型](architecture.md) | 模块和包职责、ER 图、保存与附件授权时序 |
 | [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |
+| [Git 提交规范](commit-convention.md) | 中文提交格式、类型、scope、拆分原则与本地 hook |
 | [生产运维手册](operations.md) | 部署、S3、备份恢复与过期上传清理 |
 | [内容定义与分层校验](content-contracts.md) | 共享节点规则、局部校验、结构化错误与投影边界 |
 | [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
@@ -20,9 +30,9 @@
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
 
-## 设计与历史验收
+## 设计背景与历史验收
 
-[产品与架构设计](superpowers/specs/2026-09-05-dontskb-product-architecture-design.md) 描述产品方向；[设计目录](superpowers/specs/)与[实施计划](superpowers/plans/)保留各阶段决策。设计和计划可能包含未实现目标，当前行为以使用文档和代码为准。
+[早期产品与架构设计](superpowers/specs/2026-09-05-dontskb-product-architecture-design.md)记录项目起点；[设计目录](superpowers/specs/)与[实施计划](superpowers/plans/)保留各阶段决策。设计和计划可能包含未实现目标，当前行为以代码、公开契约和上方专题文档为准。
 
 以下报告记录对应版本和环境的验证结果，不代表后续代码已经重跑相同验证。
 

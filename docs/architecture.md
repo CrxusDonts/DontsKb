@@ -87,7 +87,7 @@ apps/
   web/
     src/
       features/         登录与会话、编辑器、页面、工作区、搜索与附件交互
-      styles/           工作区样式与设计变量
+      styles/           Tailwind 入口、设计变量与工作区基础样式
     tests/unit/         组件、交互、状态与客户端测试
     tests/e2e/          真实服务环境下的 Playwright 测试及专用辅助
     tests/support/      模拟浏览器环境与公共准备
@@ -100,6 +100,8 @@ apps/
         exports/        选中页面的 Markdown 与附件导出
         imports/        Markdown/ZIP 预览、资源映射与批量新建
         assets/         本地上传、S3 直传授权、完成校验与私有读取
+        settings/       模型、搜索和追踪配置的加密保存与运行时读取
+        agent/          Pi Agent 运行、对话历史、工具、提案与追踪适配
       db/               Drizzle 表定义、数据库连接与迁移
       scripts/          过期上传清理 CLI 入口
     scripts/            所有者初始化与 OpenAPI 生成
@@ -107,6 +109,7 @@ apps/
 packages/
   editor/               内容格式、版本迁移、块操作、Markdown 转换与投影
   api-client/           OpenAPI 契约与类型化 HTTP 客户端
+  sdk/                  供脚本、未来 CLI 和外部 Agent 使用的 Node.js 客户端
   shared/               共享类型
   */tests/              按需提供包级 unit 测试与 fixtures，不混入 src
 ops/                    Caddy 配置与运维镜像

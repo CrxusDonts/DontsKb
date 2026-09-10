@@ -18,6 +18,7 @@
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/user-guide.md">使用指南</a> ·
+  <a href="docs/product.md">产品共识</a> ·
   <a href="docs/development.md">本地开发</a> ·
   <a href="docs/operations.md">部署文档</a> ·
   <a href="docs/architecture.md">架构说明</a>
@@ -128,6 +129,7 @@ docs/                 使用、开发、架构与验收文档
 
 | 想了解什么 | 从这里开始 |
 | --- | --- |
+| 产品为什么这样设计、遇到取舍如何判断 | [产品与工程共识](docs/product.md) |
 | 如何写作、整理页面和使用图表 | [使用指南](docs/user-guide.md) |
 | 如何导入、导出和恢复删除的页面 | [使用指南：导出](docs/user-guide.md#导出与跨页面复制) · [导入与回收站](docs/imports-and-trash.md) |
 | 如何搭建开发环境和配置存储 | [开发指南](docs/development.md) |
