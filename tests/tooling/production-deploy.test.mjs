@@ -25,7 +25,7 @@ esac
 `);
   await executable(join(bin, 'flock'), 'exit 0');
   await executable(join(bin, 'curl'), 'printf "http-check\\n" >> "$COMMAND_LOG"; [ "$FAIL_STAGE" != health ]');
-  await executable(join(bin, 'docker'), 'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"');
+  await executable(join(bin, 'docker'), 'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"; if [[ "$*" == *prune* ]]; then [ "$FAIL_STAGE" != cleanup ]; fi');
   await executable(join(root, 'compose'), `
 [[ $APP_RELEASE == '${revision}' ]] || { echo 'Deployment release mismatch.' >&2; exit 1; }
 printf 'compose %s\\n' "$*" >> "$COMMAND_LOG"
@@ -145,4 +145,29 @@ test('failed revision comparison cannot silently skip backup', async (t) => {
   const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '128', DEPLOY_BACKUP: 'auto' });
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('stop api'));
+});
+
+ test('successful deployment prunes only dangling images and bounds unused build cache', async (t) => {
+  const result = await runDeploy(t);
+  assert.equal(result.status, 0, result.stderr);
+  const cleanup = result.commands.split('\n').filter((line) => line.startsWith('docker '));
+  assert.deepEqual(cleanup, ['docker image prune --force', 'docker builder prune --keep-storage 4GB --force']);
+  assert.ok(result.commands.indexOf('docker image prune') > result.commands.lastIndexOf('http-check'));
+ });
+
+for (const stage of ['build', 'migration', 'startup', 'health']) {
+  test(`${stage} failure skips Docker cleanup`, async (t) => {
+    const result = await runDeploy(t, stage);
+    assert.notEqual(result.status, 0);
+    assert.ok(!result.commands.includes('prune --'));
+  });
+}
+
+test('cleanup failure warns but preserves the successful deployment record and attempts both cleanups', async (t) => {
+  const result = await runDeploy(t, 'cleanup');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await readFile(join(result.root, 'deployed-commit'), 'utf8'), `${revision}\n`);
+  assert.match(result.stderr, /WARNING: Docker image cleanup failed/);
+  assert.match(result.stderr, /WARNING: Docker build cache cleanup failed/);
+  assert.ok(result.commands.includes('docker builder prune --keep-storage 4GB --force'));
 });

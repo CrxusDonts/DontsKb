@@ -179,6 +179,16 @@ checks skip this cleanup. The separate `compose run --rm` migration command
 still removes its temporary container; its output remains in the deployment log.
 The next `compose up` recreates the migration service as needed.
 
+成功记录 `deployed-commit` 后，脚本在同一部署锁内执行 `docker image prune --force`
+清理悬空旧镜像，再执行 `docker builder prune --keep-storage 4GB --force`，
+将可回收构建缓存压至约 4GB。保留带标签的镜像、所有容器和数据卷，
+不触碰数据库、附件或备份。这是服务器默认 Docker builder 的清理策略，
+同一 Docker daemon 上的其他构建也会受影响；手动构建应遵守部署锁。
+失败部署跳过清理，便于排查；清理本身失败会输出 WARNING，已验证的发布仍记为成功，
+需在下次部署前检查磁盘。4GB 是清理后的缓存目标，不是 Docker 总占用的硬上限，
+构建期间仍需预留空间。
+
+
 A build, migration-tool or database preflight failure leaves the existing API running. A backup/operations-build
 failure before migration restarts the previous API container. Once migration
 starts, failures require inspection: automation neither rolls back the database

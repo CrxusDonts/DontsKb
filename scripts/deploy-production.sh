@@ -111,3 +111,12 @@ fi
 printf '%s\n' "$revision" > "$root/deployed-commit.tmp"
 mv "$root/deployed-commit.tmp" "$root/deployed-commit"
 printf 'Production deployment verified: %s\n' "$revision"
+
+# Reclaim obsolete layers only after recording a healthy release, under the
+# deployment lock. Never prune tagged images, containers or volumes.
+if ! docker image prune --force; then
+  echo 'WARNING: Docker image cleanup failed; inspect disk usage before the next deployment.' >&2
+fi
+if ! docker builder prune --keep-storage 4GB --force; then
+  echo 'WARNING: Docker build cache cleanup failed; inspect disk usage before the next deployment.' >&2
+fi
