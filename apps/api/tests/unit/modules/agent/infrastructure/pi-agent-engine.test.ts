@@ -28,7 +28,10 @@ it('groups real Pi turns and tool IDs, including input/output and cached usage',
  expect(tool.end).toMatchObject({ status: 'success', output: { text: 'Result' } });
  expect(models[0]!.end?.usage).toMatchObject({ inputTokens: 15, cacheReadTokens: 5, totalTokens: 17 });
  expect(f.spans.every(s => s.end)).toBe(true);
+ expect(f.emit).toHaveBeenCalledWith('model_status', expect.objectContaining({ resultSummary: expect.objectContaining({ excerpt: 'Answer', toolCallCount: 0 }) }));
  expect(f.emit.mock.calls.filter(([type]) => type === 'tool_status')).toHaveLength(2);
+ expect(f.emit).toHaveBeenCalledWith('tool_status', expect.objectContaining({ status: 'completed', resultSummary: { excerpt: 'Result', truncated: false } }));
+ expect(f.emit).toHaveBeenCalledWith('model_status', expect.objectContaining({ status: 'running', inputSummary: expect.objectContaining({ toolCount: 1, maxOutputTokens: 1000 }) }));
 });
 it('records tool validation failure without invoking its handler', async () => {
  const f = fixture(); provider.stream.mockImplementationOnce(() => response([{ type: 'toolCall', id: 'bad', name: 'read', arguments: {} }], 'toolUse')).mockImplementationOnce(() => response([{ type: 'text', text: 'Cannot read' }]));
@@ -47,4 +50,5 @@ it('closes a tool observation if its starting event cannot be persisted', async 
  f.emit.mockImplementation(async (type) => { if (type === 'tool_status') throw new Error('database'); });
  await expect(new PiAgentEngine().execute(f.input)).rejects.toThrow('persistence_failed');
  expect(f.execute).not.toHaveBeenCalled(); expect(f.spans.every(s => s.end)).toBe(true);
+
 });

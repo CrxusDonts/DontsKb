@@ -833,7 +833,9 @@ export interface components {
             createdAt: string;
         };
         AgentRunDto: {
-            timeline?: Record<string, never>[];
+            timeline?: {
+                [key: string]: unknown;
+            }[];
             usage?: {
                 [key: string]: number;
             };

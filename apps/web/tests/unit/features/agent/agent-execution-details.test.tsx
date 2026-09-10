@@ -48,3 +48,19 @@ it.each([
  render(<AgentExecutionDetails run={{ ...run, errorCode }} events={[]} />);
  expect(screen.getByText(message)).toBeInTheDocument();
 });
+
+it('renders persisted input/result summaries and model timing without misleading source placeholders', () => {
+ render(<AgentExecutionDetails run={{ ...run, timeline: [
+  { type: 'tool_status', spanId: 'search', status: 'completed', name: 'search_knowledge', inputSummary: { query: '缓存' }, resultSummary: { itemCount: 2, items: [{ title: '缓存设计' }], hasMore: false } },
+  { type: 'model_status', spanId: 'model', status: 'completed', timeToFirstTokenMs: 1250, usage: { inputTokens: 200, outputTokens: 40, cacheReadTokens: 100 } },
+ ] }} events={[]} />);
+ expect(screen.getByText('缓存')).toBeInTheDocument();
+ expect(screen.getByText('缓存设计')).toBeInTheDocument();
+ expect(screen.getByText(/首字耗时：1.25 秒/)).toBeInTheDocument();
+ expect(screen.getByText(/缓存命中 Token：100/)).toBeInTheDocument();
+ expect(screen.queryByText('此步骤没有来源记录。')).toBeNull();
+});
+it('explains missing summaries in older tool records', () => {
+ render(<AgentExecutionDetails run={{ ...run, timeline: [{ type: 'tool_status', spanId: 'old', name: 'read_document', status: 'completed' }] }} events={[]} />);
+ expect(screen.getByText('此步骤未记录输入与结果摘要。')).toBeInTheDocument();
+});

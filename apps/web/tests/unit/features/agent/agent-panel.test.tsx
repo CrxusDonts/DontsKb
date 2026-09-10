@@ -19,6 +19,7 @@ describe('AgentPanel safe composition', () => {
   const input = screen.getByRole('textbox', { name: '给助手的问题' });
   await waitFor(() => expect(screen.getByRole('option', { name: '测试模型' })).toBeTruthy());
   expect(screen.queryByText('未保存草稿 · 文章甲')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '附加上下文' }));
   fireEvent.click(screen.getByRole('button', { name: '＋ 附加当前文章' })); expect(screen.getByText('未保存草稿 · 文章甲')).toBeTruthy();
   fireEvent.change(input, { target: { value: '解释一下' } }); fireEvent.compositionStart(input); fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
   expect(api.POST).not.toHaveBeenCalled(); fireEvent.compositionEnd(input);
@@ -147,4 +148,23 @@ it('returns focus to the composer when continuing from the review, without apply
  fireEvent.click([...review.querySelectorAll('button')].find(button=>button.textContent==='继续调整')!);
  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'给助手的问题'})));
  expect(screen.getByText('继续调整：修改标题')).toBeTruthy();expect(api.POST).not.toHaveBeenCalled();
+});
+
+
+it('keeps desktop reading interactive and reserves modal behavior for mobile and expanded review', async () => {
+  vi.stubGlobal('innerWidth', 1024);
+  try {
+    render(<div><button>正文操作</button><AgentProvider><AgentPanel open onClose={() => {}} /></AgentProvider></div>);
+    expect(await screen.findByRole('complementary', { name: '助手' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '关闭助手覆盖层' })).toBeNull();
+    expect(screen.getByRole('button', { name: '正文操作' }).inert).not.toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '展开宽阅读模式' }));
+    expect(screen.getByRole('dialog', { name: '助手' })).toHaveAttribute('aria-modal', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '收起宽阅读模式' }));
+    expect(screen.getByRole('button', { name: '正文操作' }).inert).not.toBe(true);
+    vi.stubGlobal('innerWidth', 390);
+    fireEvent(window, new Event('resize'));
+    expect(screen.getByRole('dialog', { name: '助手' })).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('button', { name: '正文操作' }).inert).toBe(true);
+  } finally { cleanup(); vi.unstubAllGlobals(); }
 });

@@ -53,7 +53,7 @@ export class AgentMessageListDto {
  @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
 }
 export class AgentRunDto {
- @ApiPropertyOptional({ type: [Object] }) declare timeline?: Record<string, unknown>[];
+ @ApiPropertyOptional({ type: 'array', items: { type: 'object', additionalProperties: true } }) declare timeline?: Record<string, unknown>[];
  @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'number' } }) declare usage?: { inputTokens: number; outputTokens: number; totalTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
  @ApiProperty({ type: String }) declare id: string;
  @ApiProperty({ type: String }) declare conversationId: string;

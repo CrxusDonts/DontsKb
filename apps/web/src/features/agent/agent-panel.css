@@ -1,6 +1,6 @@
 @layer theme, base, components, utilities;
 @layer components {
-.agent-panel { --agent-width: 400px; position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; flex: 0 0 var(--agent-width); width: var(--agent-width); min-width: 0; height: 100dvh; border-left: 1px solid var(--border-subtle); background: var(--surface-panel); color: var(--text-primary); font-size: 14px; z-index: 50; }
+.agent-panel { --agent-width: 400px; position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; flex: 0 0 var(--agent-width); width: var(--agent-width); min-width: 0; height: 100dvh; border-left: 1px solid var(--border-subtle); background: var(--surface-base); color: var(--text-primary); font-size: 14px; z-index: 50; }
 .agent-panel * { box-sizing: border-box; }
 .agent-backdrop { position: fixed; inset: 0; border: 0; background: color-mix(in srgb, var(--text-primary) 22%, transparent); backdrop-filter: blur(2px); z-index: 49; }
 .agent-panel-overlay { position: fixed; inset: 0 0 0 auto; max-width: calc(100vw - 48px); box-shadow: var(--shadow-overlay); }
@@ -120,5 +120,15 @@
 /* Markdown is rendered by assistant-ui, so its descendant typography stays here. */
 .agent-markdown a { color: var(--accent); text-decoration: underline; }
 .agent-markdown a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.agent-header { background: var(--surface-base); }
+.agent-context-chip > details { min-width: 0; }
+.agent-context-chip > details > summary { padding-block: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-context-chip > details[open] > summary { white-space: normal; }
+.agent-context-chip:has(details[open]) { flex-basis: 100%; }
+.agent-panel:not(.agent-panel-overlay) { animation: agent-panel-enter 200ms cubic-bezier(.2,.8,.2,1); }
+@keyframes agent-panel-enter { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 768px) and (max-width: 1439px) { .agent-panel:not(.agent-panel-overlay) { width: min(var(--agent-width), 44vw); flex-basis: min(var(--agent-width), 44vw); } }
+@media (prefers-reduced-motion: reduce) { .agent-panel:not(.agent-panel-overlay) { animation: none; } }
 
 }

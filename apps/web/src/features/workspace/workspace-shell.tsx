@@ -277,7 +277,7 @@ export function WorkspaceShell({
     return () => window.removeEventListener('keydown', openSearch);
   }, []);
 
-  const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed;
+  const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed && !(agentOpen && isMediumViewport);
   const contextOpen = !agentOpen && (isNarrowViewport
     ? mobilePanel === 'context'
     : isMediumViewport
@@ -298,6 +298,7 @@ export function WorkspaceShell({
   };
 
   const expandPages = () => {
+    if (isMediumViewport) setAgentOpen(false);
     setOutlineFloating(false);
     navigationOrigin.current = shellRef.current?.querySelector('.workspace-main')?.getBoundingClientRect().left ?? null;
     if (isNarrowViewport) {

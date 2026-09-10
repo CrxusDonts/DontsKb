@@ -1,3 +1,4 @@
+import { summarizeToolInput, summarizeToolResult } from '../application/agent-step-summary';
 import { randomBytes } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool } from '@earendil-works/pi-agent-core';
 import { createAssistantMessageEventStream, Type, type AssistantMessage, type Model } from '@earendil-works/pi-ai';
@@ -48,7 +49,7 @@ export class PiAgentEngine extends AgentEngine {
      if (JSON.stringify(context, (key, value: unknown) => key === 'data' && typeof value === 'string' && value.length > 1000 ? '[image]' : value).length > Math.max(4096, (model.contextWindow - model.maxTokens - 2048) * 2)) throw new AgentExecutionError('context_budget_exceeded');
      modelStep = newStep(input.observer.begin({ ...trace, kind: 'model', spanId: randomBytes(8).toString('hex'), name: 'model_request', parentSpanId: turn?.spanId ?? input.parentSpanId, model: model.id, turnIndex, modelCallIndex: modelCalls,
       input: { messages: context.messages, systemPrompt: context.systemPrompt, tools: context.tools, maxOutputTokens: model.maxTokens } }));
-     await emit('model_status', { modelId: model.id, status: 'running', ...identity(modelStep) });
+     await emit('model_status', { modelId: model.id, status: 'running', ...identity(modelStep), inputSummary: { messageCount: context.messages.length, toolCount: context.tools?.length ?? 0, maxOutputTokens: model.maxTokens } });
      return streamSimple(model, context, { ...options, apiKey: await input.getApiKey(), maxTokens: model.maxTokens,
       fetch: async (url, init) => safeProviderFetch(url instanceof Request ? url.url : url, { ...init, signal: input.signal }), maxRetryDelayMs: 0 });
     } catch (error) {
@@ -84,13 +85,13 @@ export class PiAgentEngine extends AgentEngine {
     step?.observation.end(result); modelStep = undefined;
     if (failed) terminal = result;
     await flush();
-    if (step) await emit('model_status', { modelId: model.id, ...identity(step), status: failed ? result.status : 'completed', durationMs: Date.now() - step.startedAt, usage: result.usage, ...(result.errorCode ? { errorCode: result.errorCode } : {}), ...(step.firstTokenAt ? { timeToFirstTokenMs: step.firstTokenAt - step.startedAt } : {}) });
+    if (step) await emit('model_status', { modelId: model.id, ...identity(step), status: failed ? result.status : 'completed', durationMs: Date.now() - step.startedAt, resultSummary: summarizeToolResult({ text: message.content.filter(part => part.type === 'text').map(part => part.text).join(''), toolCallCount: message.content.filter(part => part.type === 'toolCall').length, stopReason: message.stopReason }), usage: result.usage, ...(result.errorCode ? { errorCode: result.errorCode } : {}), ...(step.firstTokenAt ? { timeToFirstTokenMs: step.firstTokenAt - step.startedAt } : {}) });
     if (!failed) { const text = message.content.filter(part => part.type === 'text').map(part => part.text).join(''); if (text) await emit('assistant_message', { text }); }
    }
    if (event.type === 'tool_execution_start') {
     const step = newStep(input.observer.begin({ ...trace, kind: 'tool', name: event.toolName, spanId: randomBytes(8).toString('hex'), parentSpanId: turn?.spanId ?? input.parentSpanId, turnIndex, modelCallIndex: modelCalls, toolCallId: event.toolCallId, input: event.args, ...(typeof event.args?.view === 'string' && ['markdown', 'outline', 'blocks'].includes(event.args.view) ? { view: event.args.view } : {}), ...(typeof (event.args?.documentId ?? event.args?.contextId) === 'string' && /^(?:[a-f0-9-]{36}|context-[a-f0-9]{24})$/.test(event.args.documentId ?? event.args.contextId) ? { targetId: event.args.documentId ?? event.args.contextId } : {}) }));
     activeTools.set(event.toolCallId, step);
-    await emit('tool_status', { name: event.toolName, status: 'running', toolCallId: event.toolCallId, ...identity(step) });
+    await emit('tool_status', { name: event.toolName, inputSummary: summarizeToolInput(event.args), status: 'running', toolCallId: event.toolCallId, ...identity(step) });
    }
    if (event.type === 'tool_execution_end') {
     const step = activeTools.get(event.toolCallId); if (!step) return;
@@ -100,7 +101,7 @@ export class PiAgentEngine extends AgentEngine {
     const proposalId = value && typeof value === 'object' && 'proposalId' in value && typeof value.proposalId === 'string' ? value.proposalId : undefined;
     step.observation.end({ status: failure ? 'failed' : 'success', ...(failure ? { errorCode: failure.code, output: { error: failure } } : { output: value }), ...(captured?.text ? { resultCharacters: captured.text.length } : {}), ...(proposalId ? { proposalId } : {}), ...(value && typeof value === 'object' && 'nextCursor' in value ? { hasMore: Boolean(value.nextCursor) } : {}) });
     activeTools.delete(event.toolCallId); toolResults.delete(event.toolCallId);
-    await emit('tool_status', { name: event.toolName, status: failure ? 'failed' : 'completed', toolCallId: event.toolCallId, ...identity(step), ...(captured?.text ? { resultCharacters: captured.text.length } : {}), durationMs: Date.now() - step.startedAt, ...(failure ? { errorCode: failure.code, retryable: failure.retryable } : {}), ...(proposalId ? { proposalId } : {}), ...(typeof value === 'object' && value !== null && 'sources' in value ? { sources: value.sources } : {}), ...(event.toolName === 'search_knowledge' && typeof value === 'object' && value !== null && 'items' in value ? { sources: value.items } : {}) });
+    await emit('tool_status', { name: event.toolName, ...(!failure ? { resultSummary: summarizeToolResult(value) } : {}), status: failure ? 'failed' : 'completed', toolCallId: event.toolCallId, ...identity(step), ...(captured?.text ? { resultCharacters: captured.text.length } : {}), durationMs: Date.now() - step.startedAt, ...(failure ? { errorCode: failure.code, retryable: failure.retryable } : {}), ...(proposalId ? { proposalId } : {}), ...(typeof value === 'object' && value !== null && 'sources' in value ? { sources: value.sources } : {}), ...(event.toolName === 'search_knowledge' && typeof value === 'object' && value !== null && 'items' in value ? { sources: value.items } : {}) });
    }
    if (event.type === 'turn_end') {
     if (event.message.role === 'assistant' && event.message.stopReason !== 'error' && event.message.stopReason !== 'aborted') await checkpoint();
