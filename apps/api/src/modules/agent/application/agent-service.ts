@@ -18,7 +18,7 @@ import { isActive, type AgentModelBinding, type AgentProposal, type AgentRun, ty
 import type { AgentAttachments } from './agent-attachments';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
-import { noopAgentObserver, type AgentObserver } from './agent-observer';
+import { noopAgentObserver, type AgentObserver, type AgentRunOutcome } from './agent-observer';
 import { AgentPageOperations, agentPageRequestSchema } from './agent-page-operations';
 import { AgentStore } from './agent-store';
 import { createAgentTools } from './agent-tools';
@@ -125,7 +125,7 @@ export class AgentService {
   const heartbeat = setInterval(() => { if (renewing) return; renewing = true; void this.check(actor, id, run, controller.signal).catch(() => controller.abort()).finally(() => { renewing = false; }); }, 5000); heartbeat.unref();
   const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
   const observation = observer.begin({ kind: 'run', name: 'agent_run', traceName: 'agent_run', policyVersion: agentPolicyVersion, sessionId: id, runId: run.id, traceId: run.traceId, spanId: randomBytes(8).toString('hex') });
-  let finalAnswer = ''; let question: string | undefined; let sourceTraceId: string | undefined;
+  let finalAnswer = ''; let question: string | undefined; let sourceTraceId: string | undefined; let failedSteps = 0;
   let contextObservation: import('./agent-observer').AgentObservation | undefined;
   try {
    await this.check(actor, id, run, controller.signal);
@@ -145,17 +145,19 @@ export class AgentService {
    contextOutput = projectAgentContexts(message.contexts);
    contextObservation.end({ status: 'success', output: contextOutput, sources: contextOutput.map(c => ({ kind: c.kind, documentId: c.documentId, revision: c.baseRevision, truncated: c.truncated })), resultCharacters: JSON.stringify(contextOutput).length });
    contextObservation = undefined;
-   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.find(context=>context.proposalId) ? `\n\nContinue the explicitly selected immutable proposal ${message.contexts.find(context=>context.proposalId)!.proposalId}. Use read_proposal for its snapshot and prepare_change with baseProposalId. New operations are relative to that snapshot; do not repeat its existing operations. No approved write has happened.` : '') + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
+   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.find(context=>context.proposalId) ? `\n\nContinue the explicitly selected immutable proposal ${message.contexts.find(context=>context.proposalId)!.proposalId}. The application already binds it to this turn: use read_proposal for its snapshot and prepare_change with that snapshot's baseRevision. New edits are relative to that snapshot; do not repeat its existing operations and do not send proposal identifiers yourself. No approved write has happened.` : '') + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
     getApiKey: async () => {
      const current = await this.settings.getRuntime(actor.workspaceId); const c = current.connections.find(c => c.id === connection.id);
      const m = c?.models.find(m => m.id === model.id);
      if (!c?.enabled || !m?.enabled || !c.apiKey || !sameBinding(modelBinding(c, m), run.modelBinding)) throw new ModelConfigurationChangedError(); return c.apiKey;
     }, check: () => this.check(actor, id, run, controller.signal), tools: createAgentTools({ relations: this.relations, store: this.store, documents: this.documents, changes: this.changes, search: this.search, settings: this.settings, pageOperations: this.pageOperations, network: this.network, check: () => this.check(actor, id, run, controller.signal), assertLease: state => this.assertLease(state, run) }, actor, id, run, controller.signal, Boolean(config.tavily?.enabled && config.tavily.apiKey), state.messages.slice(0, state.messages.findIndex(item => item.id === message.id) + 1).flatMap(item => item.contexts), message.contexts.find(context=>context.proposalId)?.proposalId), observer, conversationId: id, runId: run.id, traceId: run.traceId, parentSpanId: observation.spanId, signal: controller.signal,
-    emit: async (type, payload) => { await this.store.emitRunEvent(actor, id, run, type, payload); if (type === 'assistant_message') finalAnswer = String(payload.text); },
+    emit: async (type, payload) => { await this.store.emitRunEvent(actor, id, run, type, payload); if (type === 'assistant_message') finalAnswer = String(payload.text); if (type === 'tool_status' && payload.status === 'failed') failedSteps++; },
     checkpoint: messages => this.store.saveCheckpoint(actor, id, run, messages),
    });
    const outcome = await this.store.mutateControl(actor, id, (state, emit) => { const current = this.assertLease(state, run); current.status = state.proposals.some(p => p.runId === run.id && p.status === 'pending') ? 'waiting_confirmation' : 'completed'; emit('run_status', run.id, { status: current.status }); return { status: current.status, proposals: state.proposals.filter(p => p.runId === run.id).map(p => ({ proposalId: p.id, summary: p.summary, status: p.status })) }; }).catch(() => { throw new AgentExecutionError('persistence_failed'); });
-   observation.end({ status: outcome.status === 'waiting_confirmation' ? 'waiting' : 'success', ...(sourceTraceId ? { relatedTraceId: sourceTraceId } : {}), input: { question: message.text }, output: { answer: finalAnswer, ...outcome } });
+   // Derived from this run's own steps: finishing is not the same as having completed the request.
+   const runOutcome: AgentRunOutcome = outcome.status === 'waiting_confirmation' ? 'waiting_confirmation' : failedSteps > 0 ? 'answered_with_failed_steps' : 'answered';
+   observation.end({ status: outcome.status === 'waiting_confirmation' ? 'waiting' : 'success', outcome: runOutcome, ...(sourceTraceId ? { relatedTraceId: sourceTraceId } : {}), input: { question: message.text }, output: { answer: finalAnswer, ...outcome } });
   } catch (error) {
    await this.store.mutateControl(actor, id, (state, emit) => { const current = state.runs.find(r => r.id === run.id); if (!current || current.status !== 'running' || current.leaseOwner !== this.owner) return;
     current.status = timedOut ? 'failed' : controller.signal.aborted ? 'cancelled' : 'failed'; current.errorCode = timedOut ? 'timeout' : controller.signal.aborted ? 'cancelled' : error instanceof AgentExecutionError ? error.code : error instanceof ModelConfigurationChangedError ? 'model_configuration_changed' : 'agent_run_failed';

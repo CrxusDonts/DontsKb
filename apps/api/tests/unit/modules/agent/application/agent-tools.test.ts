@@ -1,26 +1,106 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import type { ActorContext } from '@dontskb/shared';
+import { applyContentOperations, createEmptyDocument, parseEditorDocument, type ContentOperation, type EditorDocument } from '@dontskb/editor';
 import { createAgentTools } from '../../../../../src/modules/agent/application/agent-tools';
-import type { AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
-const content={type:'doc',content:[{type:'paragraph',attrs:{blockId:'intro'},content:[{type:'text',text:'第一版'}]}]};
-it('builds an immutable combined preview and forbids selecting another proposal or skipping its identity',async()=>{
- const proposal={id:randomUUID(),runId:randomUUID(),documentId:randomUUID(),baseRevision:1,digest:'digest',summary:'first',status:'rejected' as const,expiresAt:'2099-01-01T00:00:00Z',request:{baseRevision:1,idempotencyKey:randomUUID(),operations:[{type:'replaceBlockContent',blockId:'intro',content:[{type:'text',text:'第一版'}]}]},preview:{document:{title:'标题',content}}};
- const original=structuredClone(proposal);const state={proposals:[proposal]} as AgentState;
- const change=vi.fn(async(..._args:unknown[])=>({document:{title:'标题',content},preview:true}));
- const deps={store:{readControl:async()=>state,mutateControl:async(_actor:unknown,_id:unknown,fn:Function)=>fn(state,()=>{})},documents:{get:async()=>({title:'标题',revision:1,content})},changes:{change},check:async()=>{},assertLease:()=>{}} as unknown as Parameters<typeof createAgentTools>[0];
- const tools=createAgentTools(deps,{} as ActorContext,'conversation',{id:randomUUID()} as AgentRun,new AbortController().signal,false,[],proposal.id);
- const prepare=tools.find(tool=>tool.name==='prepare_change')!;
- const args={documentId:proposal.documentId,summary:'second',requestJson:JSON.stringify({baseRevision:1,operations:[{type:'replaceBlockContent',blockId:'intro',content:[{type:'text',text:'第二版'}]}]}),baseProposalId:proposal.id};
- await prepare.execute(args);
- expect(change).toHaveBeenCalledTimes(1);expect(change.mock.calls[0]?.[3]).toBe(true);
- expect(change.mock.calls[0]?.[2]).toMatchObject({operations:[...proposal.request.operations,{type:'replaceBlockContent',blockId:'intro',content:[{type:'text',text:'第二版'}]}]});
- expect(state.proposals[1]).toMatchObject({status:'pending',preview:{previousProposalId:proposal.id,previous:{title:'标题',content}}});
+import { describeToolFailure } from '../../../../../src/modules/agent/application/agent-tool-failure';
+import type { AgentProposal, AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
+
+const documentId = randomUUID();
+const paragraph = (text: string) => parseEditorDocument({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'intro' }, content: [{ type: 'text', text }] }] });
+const harness = (options: { revision?: number; content?: EditorDocument; proposals?: AgentProposal[]; refinementProposalId?: string; pageOperations?: boolean } = {}) => {
+ const revision = options.revision ?? 1;
+ const content = options.content ?? createEmptyDocument('intro');
+ const state = { proposals: options.proposals ?? [] } as AgentState;
+ const change = vi.fn(async (..._args: unknown[]) => ({ document: { title: '标题', content }, preview: true }));
+ const deps = {
+  store: { readControl: async () => state, mutateControl: async (_actor: unknown, _id: unknown, fn: (current: AgentState, emit: (...args: unknown[]) => void) => unknown) => fn(state, () => {}) },
+  documents: { get: async () => ({ id: documentId, title: '标题', revision, content }) },
+  changes: { change },
+  pageOperations: options.pageOperations ? { preview: async () => ({ treeFingerprint: 'fingerprint' }), apply: async () => ({}) } : undefined,
+  check: async () => {}, assertLease: () => {},
+ } as unknown as Parameters<typeof createAgentTools>[0];
+ const tools = createAgentTools(deps, {} as ActorContext, 'conversation', { id: randomUUID(), networkEnabled: false } as AgentRun, new AbortController().signal, false, [], options.refinementProposalId);
+ const request = () => change.mock.calls[0]?.[2] as { baseRevision: number; operations: ContentOperation[] };
+ const attempt = async (name: string, args: Record<string, unknown>) => {
+  try { return { result: await tools.find(tool => tool.name === name)!.execute(args) as Record<string, unknown> }; }
+  catch (error) { return { failure: describeToolFailure(error) }; }
+ };
+ return { state, change, request, attempt };
+};
+const contentProposal = (overrides: Partial<AgentProposal> = {}): AgentProposal => ({
+ id: randomUUID(), runId: randomUUID(), documentId, baseRevision: 1, digest: 'digest', summary: 'first', status: 'rejected',
+ expiresAt: '2099-01-01T00:00:00Z',
+ request: { baseRevision: 1, idempotencyKey: randomUUID(), operations: [{ type: 'replaceBlockContent', blockId: 'intro', content: [{ type: 'text', text: '第一版' }] }] },
+ preview: { document: { title: '标题', content: paragraph('第一版') } }, ...overrides,
+});
+
+it('prepares prose, a GFM table and Mermaid from one markdown batch', async () => {
+ const { attempt, change, request } = harness({ revision: 3 });
+ const { result } = await attempt('prepare_change', { documentId, baseRevision: 3, summary: '补全索引文章', edits: [
+  { type: 'replace', blockId: 'intro', markdown: '# 最左前缀原则\n\n联合索引按定义顺序匹配查询条件。' },
+  { type: 'insert', afterBlockId: 'intro', markdown: '| 查询条件 | 是否命中 |\n| --- | --- |\n| a = 1 AND b = 2 | 命中 |' },
+  { type: 'insert', at: 'end', markdown: '```mermaid\nflowchart LR\n  A --> B\n```' },
+ ] });
+ expect(result).toMatchObject({ status: 'pending', baseRevision: 3, documentRevision: 3 });
+ expect(change.mock.calls[0]?.[3]).toBe(true);
+ const { content } = applyContentOperations(createEmptyDocument('intro'), request().operations);
+ expect(content.content!.map(block => block.type)).toEqual(['heading', 'paragraph', 'table', 'codeBlock']);
+});
+
+it('reports the authoritative revision pair and writes nothing on a stale declaration', async () => {
+ const { attempt, change } = harness({ revision: 5 });
+ const { failure } = await attempt('prepare_change', { documentId, baseRevision: 4, summary: '摘要', edits: [{ type: 'insert', at: 'end', markdown: '新段落' }] });
+ expect(failure).toMatchObject({ code: 'revision_conflict', retryable: true, detail: { expected: 5, provided: 4 } });
+ expect(change).not.toHaveBeenCalled();
+});
+
+it('combines the bound proposal itself and rejects model-constructed flow state', async () => {
+ const proposal = contentProposal();
+ const original = structuredClone(proposal);
+ const { attempt, change, request, state } = harness({ proposals: [proposal], refinementProposalId: proposal.id, content: paragraph('最初内容') });
+ const { result } = await attempt('prepare_change', { documentId, baseRevision: 1, summary: 'second', edits: [{ type: 'replace', blockId: 'intro', markdown: '第二版' }] });
+ expect(result).toMatchObject({ status: 'pending', baseRevision: 1 });
+ expect(request().operations).toEqual([...(proposal.request as { operations: ContentOperation[] }).operations, { type: 'replaceBlockContent', blockId: 'intro', content: [{ type: 'text', text: '第二版' }] }]);
+ expect(state.proposals[1]).toMatchObject({ status: 'pending', preview: { previousProposalId: proposal.id, previous: { title: '标题' } } });
  expect(proposal).toEqual(original);
- await expect(prepare.execute({...args,baseProposalId:randomUUID()})).rejects.toThrow();
- await expect(prepare.execute({...args,baseProposalId:undefined})).rejects.toThrow();
+ expect((await attempt('prepare_change', { documentId, baseRevision: 1, baseProposalId: randomUUID(), summary: '摘要', edits: [{ type: 'insert', at: 'end', markdown: '追加' }] })).failure)
+  .toMatchObject({ code: 'invalid_arguments', detail: { issues: [{ path: ['baseProposalId'] }] } });
+ expect((await attempt('prepare_change', { documentId, baseRevision: 1, summary: '摘要', requestJson: '{}' })).failure).toMatchObject({ code: 'invalid_arguments' });
  expect(change).toHaveBeenCalledTimes(1);
- const read=tools.find(tool=>tool.name==='read_proposal')!;
- await expect(read.execute({proposalId:randomUUID()})).rejects.toThrow();
- await expect(read.execute({proposalId:proposal.id})).resolves.toMatchObject({proposalId:proposal.id,source:'unapplied-proposal'});
+});
+
+it('starts from the saved article once the bound proposal is no longer refinable', async () => {
+ const applied = contentProposal({ status: 'applied' });
+ const { attempt, change, request } = harness({ proposals: [applied], refinementProposalId: applied.id, revision: 2, content: paragraph('第一版') });
+ const { result } = await attempt('prepare_change', { documentId, baseRevision: 2, summary: '继续', edits: [{ type: 'replace_text', blockId: 'intro', find: '第一版', replace: '第二版' }] });
+ expect(result).toMatchObject({ status: 'pending', baseRevision: 2, documentRevision: 2, refinementBase: { proposalId: applied.id, status: 'applied', refinable: false } });
+ expect(request().operations).toEqual([{ type: 'replaceBlockContent', blockId: 'intro', content: [{ type: 'text', text: '第二版' }] }]);
+ expect(change).toHaveBeenCalledTimes(1);
+});
+
+it('refuses to treat a page proposal as a content refinement base', async () => {
+ const page = contentProposal({ status: 'pending', action: 'create' });
+ const { attempt, change } = harness({ proposals: [page], refinementProposalId: page.id });
+ const { failure } = await attempt('prepare_change', { documentId, baseRevision: 1, summary: '继续', edits: [{ type: 'insert', at: 'end', markdown: '追加' }] });
+ expect(failure).toMatchObject({ code: 'proposal_state_conflict', retryable: false, detail: { proposalState: { proposalId: page.id, action: 'create' } } });
+ expect(change).not.toHaveBeenCalled();
+});
+
+it('prepares page lifecycle proposals from markdown instead of a raw document tree', async () => {
+ const { attempt, state } = harness({ pageOperations: true });
+ const { result } = await attempt('prepare_page_operation', { action: 'create', title: '新文章', markdown: '# 标题\n\n正文', summary: '创建页面' });
+ expect(result).toMatchObject({ action: 'create', status: 'pending' });
+ const created = (state.proposals.at(-1)!.request as { pageRequest: { documentId: string; content: EditorDocument } }).pageRequest;
+ expect(created.documentId).toBeTruthy();
+ expect(created.content.content!.map(block => block.type)).toEqual(['heading', 'paragraph']);
+ expect((await attempt('prepare_page_operation', { action: 'trash', documentId, baseRevision: 2, summary: '移入回收站' })).result).toMatchObject({ action: 'trash', status: 'pending' });
+ expect((await attempt('prepare_page_operation', { action: 'create', title: '缺正文', summary: '创建页面' })).failure).toMatchObject({ code: 'invalid_arguments' });
+});
+
+it('still serves proposal snapshots only from this conversation', async () => {
+ const proposal = contentProposal({ status: 'pending' });
+ const { attempt } = harness({ proposals: [proposal], refinementProposalId: proposal.id });
+ expect((await attempt('read_proposal', { proposalId: randomUUID() })).failure).toMatchObject({ code: 'not_found' });
+ expect((await attempt('read_proposal', { proposalId: proposal.id })).result).toMatchObject({ proposalId: proposal.id, source: 'unapplied-proposal' });
 });

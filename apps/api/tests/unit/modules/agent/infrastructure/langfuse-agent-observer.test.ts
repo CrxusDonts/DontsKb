@@ -1,4 +1,4 @@
-import type { AgentObservationStart } from '../../../../../src/modules/agent/application/agent-observer.js';
+import type { AgentObservationStart, AgentRunOutcome } from '../../../../../src/modules/agent/application/agent-observer.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const captured = vi.hoisted(() => ({ spans: [] as Array<{ name: string; attributes: Record<string, unknown>; spanContext(): { traceId: string; spanId: string }; parentSpanContext?: { spanId: string } }>, fail: false, hang: false }));
@@ -88,5 +88,33 @@ it('propagates trace identity, captures bounded content only when enabled and tr
  const attrs = captured.spans[1]!.attributes;
  expect(attrs['langfuse.observation.type']).toBe('agent'); expect(attrs['langfuse.observation.level']).toBe('DEFAULT');
  expect(JSON.stringify(attrs)).toContain('Read me'); expect(JSON.stringify(attrs)).toContain('Prepared'); expect(JSON.stringify(attrs)).not.toContain('never-export');
+ await observer.shutdown();
+});
+
+it('keeps failure facts as span attributes even when content capture is disabled', async () => {
+ captured.spans = [];
+ const observer = createLangfuseAgentObserver(config);
+ const tool = observer.begin({ ...root, kind: 'tool', name: 'prepare_change' });
+ tool.end({ status: 'failed', errorCode: 'content_invalid', errorFacts: { issueCount: 49, issueCodes: ['missing_block_id', 'invalid_structure'], expected: 17, provided: 16, repeatedFailures: 2 } });
+ const attrs = captured.spans[0]!.attributes;
+ expect(attrs['langfuse.observation.status_message']).toBe('content_invalid');
+ expect(attrs['dontskb.error.issue_count']).toBe(49);
+ expect(attrs['dontskb.error.issue_codes']).toBe('missing_block_id,invalid_structure');
+ expect(attrs['dontskb.error.expected']).toBe(17);
+ expect(attrs['dontskb.error.provided']).toBe(16);
+ expect(attrs['dontskb.error.repeated_failures']).toBe(2);
+ expect(JSON.stringify(attrs)).not.toContain('langfuse.observation.input');
+ await observer.shutdown();
+});
+
+it('records the derived run outcome and drops values outside its vocabulary', async () => {
+ captured.spans = [];
+ const observer = createLangfuseAgentObserver(config);
+ const answered = observer.begin({ ...root, name: 'agent_run' });
+ answered.end({ status: 'success', outcome: 'answered_with_failed_steps' });
+ expect(captured.spans[0]!.attributes['dontskb.run.outcome']).toBe('answered_with_failed_steps');
+ const injected = observer.begin({ ...root, name: 'agent_run' });
+ injected.end({ status: 'success', outcome: 'private database error' as AgentRunOutcome });
+ expect(captured.spans[1]!.attributes['dontskb.run.outcome']).toBeUndefined();
  await observer.shutdown();
 });

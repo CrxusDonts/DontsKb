@@ -368,3 +368,29 @@ it('records root success only after the final transaction commits', async () => 
  expect(endings).toContainEqual({ kind: 'run', status: 'failed' });
  expect(endings).not.toContainEqual({ kind: 'run', status: 'success' });
 });
+
+it('derives the run outcome from its own steps instead of assuming completion', async () => {
+ const outcomes: Array<{ status: string; outcome?: string }> = [];
+ const observe = () => {
+  const f = fixture({ begin: input => ({ traceId: input.traceId, spanId: input.spanId ?? 'a'.repeat(16), end: result => { if (input.kind === 'run') outcomes.push({ status: result.status, ...(result.outcome ? { outcome: result.outcome } : {}) }); } }), shutdown: async () => {} });
+  // send refuses a new message while a proposal awaits confirmation, so start from a settled run.
+  f.store.state.runs[0]!.status = 'completed'; f.proposal.status = 'expired';
+  return f;
+ };
+ const ask = async (f: ReturnType<typeof observe>, text: string) => { await f.service.send(actor, 'session', f.store.state.conversation.id, { clientOperationId: randomUUID(), text, contexts: [] }); };
+ const answered = observe();
+ answered.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => { await input.emit('tool_status', { name: 'read_document', status: 'completed' }); });
+ await ask(answered, 'Read'); await vi.waitFor(() => expect(outcomes.at(-1)).toEqual({ status: 'success', outcome: 'answered' }));
+ const partial = observe();
+ partial.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+  await input.emit('tool_status', { name: 'read_document', status: 'completed' });
+  await input.emit('tool_status', { name: 'prepare_change', status: 'failed', errorCode: 'content_invalid' });
+ });
+ await ask(partial, 'Write'); await vi.waitFor(() => expect(outcomes.at(-1)).toEqual({ status: 'success', outcome: 'answered_with_failed_steps' }));
+ const waiting = observe();
+ waiting.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+  waiting.store.state.proposals.push({ ...waiting.store.state.proposals[0]!, id: randomUUID(), runId: input.runId, status: 'pending' });
+ });
+ await ask(waiting, 'Refine'); await vi.waitFor(() => expect(outcomes.at(-1)).toEqual({ status: 'waiting', outcome: 'waiting_confirmation' }));
+ expect(outcomes).toHaveLength(3);
+});

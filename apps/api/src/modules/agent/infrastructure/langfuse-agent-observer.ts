@@ -29,7 +29,8 @@ const cloudOrigins = {
   hipaa: 'https://hipaa.cloud.langfuse.com',
 };
 const safeStatuses = new Set(['success', 'failed', 'cancelled', 'waiting', 'rejected', 'expired', 'conflict', 'unknown']);
-const safeErrors = new Set(['model_failed', 'tool_failed', 'context_failed', 'write_failed', 'revision_conflict', 'cancelled', 'timeout', 'unknown', 'invalid_arguments', 'not_found', 'result_too_large', 'access_denied', 'persistence_failed', 'model_budget_exceeded', 'context_budget_exceeded']);
+const safeErrors = new Set(['model_failed', 'tool_failed', 'context_failed', 'write_failed', 'revision_conflict', 'cancelled', 'timeout', 'unknown', 'invalid_arguments', 'not_found', 'result_too_large', 'access_denied', 'persistence_failed', 'model_budget_exceeded', 'context_budget_exceeded', 'content_invalid', 'ambiguous_target', 'proposal_state_conflict']);
+const safeOutcomes = new Set(['answered', 'answered_with_failed_steps', 'waiting_confirmation']);
 const validId = (value: string, length: number) =>
   new RegExp(`^[a-f0-9]{${length}}$`).test(value) && !/^0+$/.test(value);
 const tokenCount = (value: number | undefined) =>
@@ -125,8 +126,10 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
                 const status = safeStatuses.has(result.status) ? result.status : 'unknown';
                 const errorCode = result.errorCode && safeErrors.has(result.errorCode) ? result.errorCode : undefined;
                 const failure = ['failed', 'unknown'].includes(status);
-                const output = capture.capture(result.output);
-                const finalInput = capture.capture(result.input);
+                // Failure evidence is what explains a run afterwards, so it draws on its own budget.
+                const captureEnd = failure || status === 'conflict' ? capture.captureDiagnostics : capture.capture;
+                const output = captureEnd(result.output);
+                const finalInput = captureEnd(result.input);
                 const usage = input.kind === 'model' ? result.usage : undefined;
                 const usageDetails = Object.fromEntries([
                   ['input', usage?.inputTokens === undefined ? undefined : tokenCount(usage.inputTokens - (usage.cacheReadTokens ?? 0) - (usage.cacheWriteTokens ?? 0))],
@@ -149,6 +152,17 @@ export function createLangfuseAgentObserver(config: LangfuseAgentObserverConfig)
                 if (result.hasMore !== undefined) span.setAttribute('dontskb.result.has_more', result.hasMore);
                 if (result.proposalId) span.setAttribute('dontskb.proposal.id', result.proposalId);
                 if (tokenCount(result.resultCharacters) !== undefined) span.setAttribute('dontskb.result.characters', result.resultCharacters!);
+                // Failure facts stay on the span even with content capture disabled; codes are the evidence that survives.
+                const facts = result.errorFacts;
+                if (facts) {
+                  if (tokenCount(facts.issueCount) !== undefined) span.setAttribute('dontskb.error.issue_count', facts.issueCount!);
+                  const codes = facts.issueCodes?.filter((code): code is string => typeof code === 'string').slice(0, 10).map((code) => code.slice(0, 40)).join(',').slice(0, 200);
+                  if (codes) span.setAttribute('dontskb.error.issue_codes', codes);
+                  if (tokenCount(facts.expected) !== undefined) span.setAttribute('dontskb.error.expected', facts.expected!);
+                  if (tokenCount(facts.provided) !== undefined) span.setAttribute('dontskb.error.provided', facts.provided!);
+                  if (tokenCount(facts.repeatedFailures) !== undefined) span.setAttribute('dontskb.error.repeated_failures', facts.repeatedFailures!);
+                }
+                if (result.outcome && safeOutcomes.has(result.outcome)) span.setAttribute('dontskb.run.outcome', result.outcome);
                 span.setStatus({ code: failure ? SpanStatusCode.ERROR : SpanStatusCode.OK });
               } catch {
                 // Telemetry never changes the business result, including update failures.

@@ -45,4 +45,20 @@ describe('observation content', () => {
     expect(results[8]).toMatchObject({ originalBytes: 20002, capturedBytes: 0, truncated: true });
     expect(results[8]?.value).toBeUndefined();
   });
+
+  it('keeps a diagnostics budget that large model inputs cannot exhaust', () => {
+    const content = createObservationContent(true);
+    Array.from({ length: 12 }, () => content.capture('x'.repeat(20000)));
+    expect(content.capture('y'.repeat(20000))?.capturedBytes).toBe(0);
+    const issues = Array.from({ length: 49 }, (_, index) => ({ code: 'missing_block_id', path: ['content', index], message: 'addressable block requires a non-empty blockId' }));
+    expect(content.captureDiagnostics({ code: 'content_invalid', issues })).toMatchObject({ truncated: false });
+  });
+
+  it('bounds the diagnostics budget independently and stops when it is spent', () => {
+    const content = createObservationContent(true);
+    const results = Array.from({ length: 4 }, () => content.captureDiagnostics('z'.repeat(20000)));
+    expect(results.reduce((total, result) => total + (result?.capturedBytes ?? 0), 0)).toBe(32 * 1024);
+    expect(results[2]?.capturedBytes).toBe(0);
+    expect(content.capture('still available')).toMatchObject({ truncated: false });
+  });
 });

@@ -5,6 +5,7 @@ import type { AgentEngine } from '../../../../../src/modules/agent/application/a
 import type { AgentObservationEnd, AgentObservationStart } from '../../../../../src/modules/agent/application/agent-observer';
 const provider = vi.hoisted(() => ({ stream: vi.fn() }));
 vi.mock('@earendil-works/pi-ai/api/openai-responses', () => ({ streamSimple: provider.stream }));
+import { AgentToolFailure } from '../../../../../src/modules/agent/application/agent-tool-failure';
 import { PiAgentEngine } from '../../../../../src/modules/agent/infrastructure/pi-agent-engine';
 function response(content: AssistantMessage['content'], reason: AssistantMessage['stopReason'] = 'stop') {
  const message: AssistantMessage = { role: 'assistant', content, api: 'openai-responses', provider: 'openai', model: 'test', timestamp: Date.now(), stopReason: reason, usage: { input: 10, output: 2, cacheRead: 5, cacheWrite: 0, totalTokens: 17, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
@@ -51,4 +52,56 @@ it('closes a tool observation if its starting event cannot be persisted', async 
  await expect(new PiAgentEngine().execute(f.input)).rejects.toThrow('persistence_failed');
  expect(f.execute).not.toHaveBeenCalled(); expect(f.spans.every(s => s.end)).toBe(true);
 
+});
+it('reports context shape instead of the full message history on every model request', async () => {
+ const f = fixture();
+ f.input.history = [{ role: 'user', content: 'Earlier question about a private document body', timestamp: 1 }];
+ provider.stream.mockImplementationOnce(() => response([{ type: 'text', text: 'Answer' }]));
+ await new PiAgentEngine().execute(f.input);
+ const input = f.spans.find(s => s.start.kind === 'model')!.start.input as Record<string, unknown>;
+ expect(JSON.stringify(input)).not.toContain('private document body');
+ expect(input).toMatchObject({ messageCount: 2, toolCount: 1, latestMessage: { role: 'user' } });
+ expect(input.systemPromptCharacters).toBeGreaterThan(0); expect(input.contextCharacters).toBeGreaterThan(0);
+});
+it('compacts older tool payloads before the request but never an unresolved failure', async () => {
+ const f = fixture();
+ const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+ const call = (id: string, args: Record<string, unknown>) => ({ role: 'assistant' as const, content: [{ type: 'toolCall' as const, id, name: 'read', arguments: args }], api: 'openai-responses' as const, provider: 'openai' as const, model: 'test', timestamp: 1, stopReason: 'toolUse' as const, usage });
+ const read = (toolCallId: string, value: unknown, isError = false) => ({ role: 'toolResult' as const, toolCallId, toolName: 'read', content: [{ type: 'text' as const, text: JSON.stringify(value) }], isError, timestamp: 1 });
+ f.input.history = [
+  { role: 'user', content: 'Write it', timestamp: 1 },
+  call('old', { id: 'doc', documentId: 'doc-1', body: 'x'.repeat(30000) }),
+  read('old', { documentId: 'doc-1', revision: 16, text: 'y'.repeat(20000) }),
+  call('mid', { id: 'doc' }),
+  read('mid', { documentId: 'doc-1', revision: 16, text: 'z'.repeat(20000) }),
+  call('bad', { id: 'doc' }),
+  read('bad', { error: { code: 'content_invalid', retryable: true, detail: { issues: [{ code: 'invalid_structure' }] } } }, true),
+ ];
+ provider.stream.mockImplementationOnce(() => response([{ type: 'text', text: 'Answer' }]));
+ await new PiAgentEngine().execute(f.input);
+ const messages = provider.stream.mock.calls[0]![1].messages as Array<{ role: string; toolCallId?: string; content: Array<{ type: string; id?: string; text?: string; arguments?: Record<string, unknown> }> }>;
+ const text = (index: number) => messages[index]!.content[0]!.text ?? '';
+ expect(text(2)).not.toContain('yyyy');
+ expect(JSON.parse(text(2))).toMatchObject({ compacted: expect.any(String), tool: 'read', documentId: 'doc-1', revision: 16 });
+ expect(messages[1]!.content[0]!.arguments).toMatchObject({ compacted: expect.any(String), tool: 'read', documentId: 'doc-1' });
+ expect(JSON.stringify(messages[1]!.content[0]!.arguments)).not.toContain('xxxx');
+ // The recent window and every unresolved failure stay verbatim.
+ expect(text(4)).toContain('zzzz'); expect(text(6)).toContain('invalid_structure');
+ expect(messages.filter(message => message.role === 'toolResult').map(message => message.toolCallId))
+  .toEqual(messages.flatMap(message => message.role === 'assistant' ? message.content.filter(part => part.type === 'toolCall').map(part => part.id) : []));
+});
+it('stops a repeated identical tool failure and keeps the evidence on the span', async () => {
+ const f = fixture();
+ f.execute.mockImplementation(async () => { throw new AgentToolFailure('revision_conflict', { expected: 17, provided: 16 }); });
+ provider.stream.mockImplementationOnce(() => response([{ type: 'toolCall', id: 'c1', name: 'read', arguments: { id: 'doc' } }], 'toolUse'))
+  .mockImplementationOnce(() => response([{ type: 'toolCall', id: 'c2', name: 'read', arguments: { id: 'doc' } }], 'toolUse'))
+  .mockImplementationOnce(() => response([{ type: 'text', text: 'Stopped' }]));
+ await new PiAgentEngine().execute(f.input);
+ const failures = f.emit.mock.calls.filter(([type, payload]) => type === 'tool_status' && (payload as { status: string }).status === 'failed');
+ expect(failures.map(([, payload]) => (payload as { retryable: boolean }).retryable)).toEqual([true, false]);
+ expect(failures[1]![1]).toMatchObject({ errorCode: 'revision_conflict', failureDetail: { expected: 17, provided: 16, repeatedFailures: 2 } });
+ const sent = provider.stream.mock.calls[2]![1].messages as Array<{ toolCallId?: string; content: Array<{ text?: string }> }>;
+ expect(sent.find(message => message.toolCallId === 'c2')!.content[0]!.text).toMatch(/Stop retrying/);
+ expect(f.spans.filter(s => s.start.kind === 'tool').every(s => s.end?.errorFacts?.expected === 17 && s.end.errorFacts.provided === 16)).toBe(true);
+ expect(f.spans.filter(s => s.start.kind === 'tool')[1]!.end?.errorFacts).toMatchObject({ repeatedFailures: 2 });
 });

@@ -1,5 +1,7 @@
 const INPUT_OUTPUT_BYTES = 16 * 1024;
 const RUN_BYTES = 128 * 1024;
+/** Reserved for observations that end in failure; never drawn down by successful model or tool payloads. */
+const DIAGNOSTIC_BYTES = 32 * 1024;
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -102,20 +104,27 @@ function fit(value: JsonValue, budget: number): JsonValue | undefined {
 }
 
 /** Create once per run so root, model and tool observations share a content budget. */
-export function createObservationContent(captureContent: boolean, totalBytes = RUN_BYTES): {
+export function createObservationContent(captureContent: boolean, totalBytes = RUN_BYTES, diagnosticBytes = DIAGNOSTIC_BYTES): {
   capture(value: unknown): CapturedObservationContent | undefined;
+  /** Failure evidence explains a run after the fact; large model inputs must not be able to starve it. */
+  captureDiagnostics(value: unknown): CapturedObservationContent | undefined;
 } {
-  let remaining = Math.min(RUN_BYTES, Math.max(0, totalBytes));
+  const pools = {
+    general: Math.min(RUN_BYTES, Math.max(0, totalBytes)),
+    diagnostics: Math.min(DIAGNOSTIC_BYTES, Math.max(0, diagnosticBytes)),
+  };
+  function take(pool: keyof typeof pools, value: unknown): CapturedObservationContent | undefined {
+    if (!captureContent) return undefined;
+    const safe = project(value);
+    if (safe === undefined) return undefined;
+    const originalBytes = jsonBytes(safe);
+    const captured = fit(safe, Math.min(INPUT_OUTPUT_BYTES, pools[pool]));
+    const capturedBytes = captured === undefined ? 0 : jsonBytes(captured);
+    pools[pool] -= capturedBytes;
+    return { value: captured, originalBytes, capturedBytes, truncated: capturedBytes < originalBytes };
+  }
   return {
-    capture(value) {
-      if (!captureContent) return undefined;
-      const safe = project(value);
-      if (safe === undefined) return undefined;
-      const originalBytes = jsonBytes(safe);
-      const captured = fit(safe, Math.min(INPUT_OUTPUT_BYTES, remaining));
-      const capturedBytes = captured === undefined ? 0 : jsonBytes(captured);
-      remaining -= capturedBytes;
-      return { value: captured, originalBytes, capturedBytes, truncated: capturedBytes < originalBytes };
-    },
+    capture: (value) => take('general', value),
+    captureDiagnostics: (value) => take('diagnostics', value),
   };
 }

@@ -53,11 +53,26 @@ export interface AgentObservationStart {
   attempt?: number;
 }
 
+/** Derived from this run's own steps; never asserts completion the run did not verify. */
+export type AgentRunOutcome = 'answered' | 'answered_with_failed_steps' | 'waiting_confirmation';
+
+/** Failure evidence small enough to stay on the span even when content capture is disabled. */
+export type AgentObservationErrorFacts = {
+  issueCount?: number;
+  issueCodes?: string[];
+  expected?: number;
+  provided?: number;
+  repeatedFailures?: number;
+};
+
 export interface AgentObservationEnd {
   relatedTraceId?: string;
   input?: unknown;
   status: AgentObservationStatus;
   errorCode?: AgentObservationErrorCode;
+  errorFacts?: AgentObservationErrorFacts;
+  /** Run observations only. */
+  outcome?: AgentRunOutcome;
   /** Final provider usage only; missing values remain unknown. */
   usage?: Partial<AgentUsage>;
   firstTokenAt?: number;
