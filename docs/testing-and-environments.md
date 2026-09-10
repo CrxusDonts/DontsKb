@@ -276,3 +276,7 @@ TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests
 ```
 
 真实模型、Tavily 和 Langfuse 验证仅使用隔离账号和无业务数据的少量请求，不将输出逐字匹配作为主要测试。浏览器重点验证预览就绪后才能确认、编辑草稿保护、跨路由输入保留、断线回执核实和窄屏布局。云端凭据不进入测试报告，认证测试不启用 trace/HAR。
+
+### 嵌套 pnpm 版本
+
+根 Turbo 入口把仓库 `scripts/bin` 放到当前子进程 PATH 前面，令 Turbo 调用的 `pnpm` 经 Corepack 解析仓库固定版本。API 构建及产物测试的嵌套命令也显式使用 `corepack pnpm`，避免全局 pnpm 版本覆盖；不修改全局配置。

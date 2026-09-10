@@ -24,7 +24,7 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
   git('init', '-q');
   git('add', '.');
   git('-c', 'user.name=Test fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'baseline');
-  const [executable, ...arguments_] = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).scripts['test:changed'].split(/\s+/);
+  const [executable, ...arguments_] = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).scripts['test:changed'].replace(/^PATH="\$PWD\/scripts\/bin:\$PATH" /, '').split(/\s+/);
   assert.equal(executable, 'turbo');
   const selected = () => {
     const report = JSON.parse(execFileSync(process.execPath, [path.join(root, 'node_modules/turbo/bin/turbo'),

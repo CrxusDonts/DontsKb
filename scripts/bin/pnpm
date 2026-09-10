@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nested workspace commands must honor packageManager through Corepack.
+exec corepack pnpm "$@"
