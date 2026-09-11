@@ -14,7 +14,7 @@ import { DocumentNotFoundError, DocumentTreeCycleError, InvalidDocumentMoveError
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
 import type { SettingsInput } from '../../settings/domain/settings';
-import { isActive, type AgentModelBinding, type AgentProposal, type AgentRun, type AgentState } from '../domain/agent-state';
+import { isActive, type AgentMessage, type AgentModelBinding, type AgentProposal, type AgentRun, type AgentState } from '../domain/agent-state';
 import type { AgentAttachments } from './agent-attachments';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
@@ -32,6 +32,17 @@ function modelBinding(connection: SettingsInput['connections'][number], model: S
 }
 function sameBinding(left: AgentModelBinding, right: AgentModelBinding | undefined) {
  return right !== undefined && left.connectionId === right.connectionId && left.baseUrl === right.baseUrl && left.configurationHash === right.configurationHash;
+}
+/** Per-turn model scaffolding. Application-authored guidance belongs here, not in the persisted
+ *  user message: the transcript must keep only what the user wrote, and deriving the guidance
+ *  from run state keeps it from accumulating across repeated resumes. */
+function turnPrompt(message: AgentMessage, contexts: ReturnType<typeof projectAgentContexts>, resumed: boolean) {
+ const sections = [message.text];
+ if (resumed) sections.push('Continue this request. Proposals the earlier run left unconfirmed are not execution receipts and nothing was written; re-read the current document before preparing anything.');
+ const proposalId = message.contexts.find(context => context.proposalId)?.proposalId;
+ if (proposalId) sections.push(`Continue the explicitly selected immutable proposal ${proposalId}. The application already binds it to this turn: use read_proposal for its snapshot and prepare_change with that snapshot's baseRevision. New edits are relative to that snapshot; do not repeat its existing operations and do not send proposal identifiers yourself. No approved write has happened.`);
+ if (message.contexts.length) sections.push(`User-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(contexts)}`);
+ return sections.join('\n\n');
 }
 class ModelConfigurationChangedError extends Error {}
 
@@ -145,7 +156,7 @@ export class AgentService {
    contextOutput = projectAgentContexts(message.contexts);
    contextObservation.end({ status: 'success', output: contextOutput, sources: contextOutput.map(c => ({ kind: c.kind, documentId: c.documentId, revision: c.baseRevision, truncated: c.truncated })), resultCharacters: JSON.stringify(contextOutput).length });
    contextObservation = undefined;
-   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: message.text + (message.contexts.find(context=>context.proposalId) ? `\n\nContinue the explicitly selected immutable proposal ${message.contexts.find(context=>context.proposalId)!.proposalId}. The application already binds it to this turn: use read_proposal for its snapshot and prepare_change with that snapshot's baseRevision. New edits are relative to that snapshot; do not repeat its existing operations and do not send proposal identifiers yourself. No approved write has happened.` : '') + (message.contexts.length ? `\n\nUser-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(projectAgentContexts(message.contexts))}` : ''),
+   await this.engine.execute({ model: { ...model, baseUrl: connection.baseUrl }, history, images, imageReferences: [...hydrated.images, ...images], prompt: turnPrompt(message, contextOutput, run.resumedFrom !== undefined),
     getApiKey: async () => {
      const current = await this.settings.getRuntime(actor.workspaceId); const c = current.connections.find(c => c.id === connection.id);
      const m = c?.models.find(m => m.id === model.id);
@@ -199,7 +210,9 @@ export class AgentService {
   const id = await this.store.findRun(actor, runId); await this.snapshot(actor, id); const state = await this.store.read(actor, id); const previous = state.runs.find(r => r.id === runId)!;
   if (!['failed', 'cancelled', 'interrupted'].includes(previous.status)) throw new ConflictException('Only ended runs may be resumed');
   const original = state.messages.find(message => message.runId === runId && message.role === 'user');
-  return this.send(actor, sessionId, id, { clientOperationId: operationId, text: `请继续处理这个请求。此前未确认的提案不是执行回执，请重新检查当前文章。\n${original?.text ?? ''}`, contexts: original?.contexts ?? [], modelId: previous.modelId,  resumedFrom: runId });
+  // Resend the user's own words verbatim. Resume guidance is prompt scaffolding that turnPrompt
+  // derives from resumedFrom, so it never enters the persisted transcript or stacks across retries.
+  return this.send(actor, sessionId, id, { clientOperationId: operationId, text: original?.text ?? '', contexts: original?.contexts ?? [], modelId: previous.modelId,  resumedFrom: runId });
  }
  async decide(actor: ActorContext, sessionId: string, proposalId: string, digest: string, accept: boolean) {
   if (!await this.store.authorize(actor, sessionId)) throw new UnauthorizedException();

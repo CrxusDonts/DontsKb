@@ -88,6 +88,35 @@ describe('Agent lifecycle recovery and public responses', () => {
   expect(resumed).not.toHaveProperty('sessionId'); expect(resumed).not.toHaveProperty('leaseOwner'); expect(resumed.resumedFrom).toBe(original.id);
   await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
  });
+ it('keeps a resumed turn in the user\'s own words and moves the guidance into the prompt', async () => {
+  const f = fixture(); const original = f.store.state.runs[0]!;
+  f.store.state.messages.push({ id: randomUUID(), runId: original.id, role: 'user', text: '整理这篇文章的结构', contexts: [], createdAt: new Date().toISOString() });
+  original.status = 'failed';
+  const resumed = await f.service.resume(actor, 'session', original.id, randomUUID());
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  // The transcript is what the user reads back, so it holds only what the user wrote.
+  expect(f.store.state.messages.filter(message => message.role === 'user').map(message => message.text))
+   .toEqual(['整理这篇文章的结构', '整理这篇文章的结构']);
+  const prompt: string = f.execute.mock.calls[0]![0].prompt;
+  expect(prompt.startsWith('整理这篇文章的结构\n\n')).toBe(true);
+  expect(prompt).toContain('not execution receipts');
+  expect(resumed.resumedFrom).toBe(original.id);
+ });
+ it('does not stack resume guidance when a resumed run is resumed again', async () => {
+  const f = fixture(); const original = f.store.state.runs[0]!;
+  f.store.state.messages.push({ id: randomUUID(), runId: original.id, role: 'user', text: 'Question', contexts: [], createdAt: new Date().toISOString() });
+  original.status = 'failed';
+  const first = await f.service.resume(actor, 'session', original.id, randomUUID());
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)?.status).toBe('completed'));
+  f.store.state.runs.find(run => run.id === first.id)!.status = 'failed';
+  await f.service.resume(actor, 'session', first.id, randomUUID());
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+  const prompt: string = f.execute.mock.calls[1]![0].prompt;
+  expect(prompt.match(/not execution receipts/g)).toHaveLength(1);
+  expect(f.store.state.messages.filter(message => message.role === 'user').map(message => message.text))
+   .toEqual(['Question', 'Question', 'Question']);
+ });
 });
 
 describe('Agent intent transaction boundaries', () => {
