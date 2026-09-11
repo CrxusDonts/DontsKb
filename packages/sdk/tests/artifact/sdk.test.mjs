@@ -22,7 +22,7 @@ test('built SDK runs in independent Node without workspace runtime dependencies'
       }});
       await kb.auth.login({email:'artifact@example.test',password:'test-only'});
       assert.deepEqual(await kb.documents.tree(), {items:[]});
-      const prepared = kb.changes.prepare({documentId:'11111111-1111-4111-8111-111111111111',baseRevision:1,title:'Artifact',operations:[]});
+      const prepared = await kb.changes.prepare({documentId:'11111111-1111-4111-8111-111111111111',baseRevision:1,title:'Artifact',operations:[]});
       assert.equal(kb.changes.restore(JSON.parse(JSON.stringify(prepared))).digest, prepared.digest);
       await assert.rejects(kb.documents.tree({signal:AbortSignal.abort()}), {kind:'abort'});
       await new Promise(resolve => setTimeout(resolve, 5));

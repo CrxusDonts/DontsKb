@@ -6,6 +6,8 @@ export type CreateDocumentInput = components['schemas']['CreateDocumentDto'];
 export type MoveDocumentInput = components['schemas']['MoveDocumentDto'];
 export type DocumentLifecycleInput = components['schemas']['DocumentLifecycleDto'];
 export type DocumentBlocksQuery = NonNullable<operations['DocumentChangesController_blocks']['parameters']['query']>;
+export type DocumentContentQuery = NonNullable<operations['DocumentContentController_read']['parameters']['query']>;
+export type DocumentCompileInput = components['schemas']['DocumentContentCompileDto'];
 export type DocumentVersionsQuery = NonNullable<operations['VersionController_list']['parameters']['query']>;
 export type SearchQuery = operations['SearchController_search']['parameters']['query'];
 
@@ -23,6 +25,16 @@ export function createDocuments(ctx: SdkContext) {
       return ctx.call((api) => api.GET('/api/v1/documents/{id}/blocks', {
         params: { path: { id }, query }, ...options,
       }), { ...options, retry: 'safe' });
+    },
+    read(id: string, query: DocumentContentQuery = {}, options: DocumentRequestOptions = {}) {
+      return ctx.call((api) => api.GET('/api/v1/documents/{id}/content', {
+        params: { path: { id }, query }, ...options,
+      }), { ...options, retry: 'safe' });
+    },
+    compile(id: string, body: DocumentCompileInput, options: DocumentRequestOptions = {}) {
+      return ctx.call((api) => api.POST('/api/v1/documents/{id}/edits/compile', {
+        params: { path: { id } }, body, ...options,
+      }), { ...options, retry: 'never' });
     },
     create(body: CreateDocumentInput, options: DocumentRequestOptions = {}) {
       return ctx.call((api) => api.POST('/api/v1/documents', { body, ...options }), { ...options, retry: 'never' });

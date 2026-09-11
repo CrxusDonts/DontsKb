@@ -26,7 +26,7 @@ export async function runWorkflow({baseUrl,login,privateDirectory}) {
  assert(blocks.items.some(block=>block.blockId==='sdk-paragraph'));
  const asset=await kb.assets.upload({filename:'sdk-pixel.png',mimeType:'image/png',bytes});
  assert.deepEqual(await kb.assets.download(asset.id),bytes);
- const prepared=kb.changes.prepare({documentId:doc.id,baseRevision:doc.revision,operations:[{type:'replaceBlockContent',blockId:'sdk-paragraph',content:[{type:'text',text:'SDK integration replacement paragraph'}]},{type:'replaceImage',blockId:'sdk-image',assetId:asset.id}]});
+ const prepared=await kb.changes.prepare({documentId:doc.id,baseRevision:doc.revision,operations:[{type:'replaceBlockContent',blockId:'sdk-paragraph',content:[{type:'text',text:'SDK integration replacement paragraph'}]},{type:'replaceImage',blockId:'sdk-image',assetId:asset.id}]});
  const path=resolve(privateDirectory,'prepared-change.json');await writeFile(path,JSON.stringify(prepared),{mode:0o600});
  const preview=await kb.changes.preview(prepared);
  assert.equal(preview.preview,true);assert.equal((await kb.documents.get(doc.id)).revision,1);

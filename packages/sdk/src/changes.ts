@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@dontskb/api-client';
 import type { SdkContext } from './context.js';
 import { SdkError } from './errors.js';
+import type { Identity } from './session.js';
 
 export type ChangeRequest = components['schemas']['DocumentChangeDto'];
 export type ChangeResult = components['schemas']['DocumentChangeResponseDto'];
@@ -31,6 +32,13 @@ export class ChangeJournalError extends SdkError {
   }
 }
 function invalid(): never { throw new SdkError('invalid_input', 'Invalid or mismatched prepared change.'); }
+/** Identity for binding checks without a network round-trip: memory first, then the
+ * persisted session record (the same identity a refresh would use). */
+async function requireIdentity(ctx: SdkContext): Promise<Identity> {
+  const identity = ctx.session.identity() ?? await ctx.session.storedIdentity();
+  if (!identity) throw new SdkError('session_required', 'An authenticated identity is required.');
+  return identity;
+}
 function object(value: unknown): asserts value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) invalid();
 }
@@ -100,28 +108,31 @@ export function createChanges(ctx: SdkContext, journal?: ChangeJournal) {
     const copy = clone(value); object(copy);
     keys(copy, ['requestFormatVersion', 'baseUrl', 'userId', 'workspaceId', 'documentId', 'request', 'digest']);
     if (copy.requestFormatVersion !== 1 || copy.baseUrl !== baseUrl || typeof copy.documentId !== 'string' || !uuid.test(copy.documentId) || typeof copy.digest !== 'string') invalid();
-    const identity = ctx.session.identity();
-    if (!identity) throw new SdkError('session_required', 'An authenticated identity is required.');
-    if (copy.userId !== identity.userId || copy.workspaceId !== identity.workspaceId) invalid();
+    // Binding to the in-memory identity when it is already known; when it is not, the
+    // caller binds before sending (prepare, preview, commit), so a fresh process can
+    // still restore a prepared change saved by an earlier one.
+    const known = ctx.session.identity();
+    if (known && (copy.userId !== known.userId || copy.workspaceId !== known.workspaceId)) invalid();
     validateRequest(copy.request);
     const { digest: savedDigest, ...payload } = copy;
     if (savedDigest !== digest(payload as Omit<PreparedChange, 'digest'>)) invalid();
     return freeze(copy as PreparedChange);
   }
-  function prepare(input: PrepareChangeInput): PreparedChange {
+  async function prepare(input: PrepareChangeInput): Promise<PreparedChange> {
     const copy = clone(input); object(copy); keys(copy, ['documentId', 'baseRevision', 'operations', 'title']);
-    const identity = ctx.session.identity();
-    if (!identity) throw new SdkError('session_required', 'An authenticated identity is required.');
+    const identity = await requireIdentity(ctx);
     const { documentId, ...request } = copy;
     const payload = { requestFormatVersion: 1 as const, baseUrl, userId: identity.userId, workspaceId: identity.workspaceId, documentId, request: { ...request, idempotencyKey: randomUUID() } };
     return restore({ ...payload, digest: digest(payload) });
   }
   async function preview(value: unknown, options: { signal?: AbortSignal } = {}): Promise<ChangeResult> {
     const prepared = restore(value);
+    await bindBeforeSend(prepared);
     return ctx.call((api) => { restore(prepared); return api.POST('/api/v1/documents/{id}/changes/preview', { params: { path: { id: prepared.documentId } }, body: prepared.request, ...options }); }, { ...options, retry: 'safe' });
   }
   async function commit(value: unknown, options: { signal?: AbortSignal } = {}): Promise<ChangeResult> {
     const prepared = restore(value);
+    await bindBeforeSend(prepared);
     const timeout = AbortSignal.timeout(ctx.timeoutMs);
     const signal = AbortSignal.any([timeout, ctx.session.signal, ...(options.signal ? [options.signal] : [])]);
     if (signal.aborted) throw new SdkError('abort', 'Change canceled.');
@@ -132,6 +143,12 @@ export function createChanges(ctx: SdkContext, journal?: ChangeJournal) {
     const result = await ctx.call((api) => { restore(prepared); return api.POST('/api/v1/documents/{id}/changes', { params: { path: { id: prepared.documentId } }, body: prepared.request, signal }); }, { signal, retry: 'idempotent' });
     if (journal) { try { await waitForJournal(() => journal.markSucceeded(prepared, result), signal); } catch { throw new ChangeJournalError(result); } }
     return result;
+  }
+  /** Resolves the identity (memory or persisted record) and enforces the prepared
+   * change's binding before anything is written or sent. */
+  async function bindBeforeSend(prepared: PreparedChange): Promise<void> {
+    const identity = await requireIdentity(ctx);
+    if (prepared.userId !== identity.userId || prepared.workspaceId !== identity.workspaceId) invalid();
   }
   return { prepare, restore, preview, commit, resume: commit };
 }

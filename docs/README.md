@@ -28,6 +28,7 @@
 | [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
 | [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
+| [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
 
 ## 设计背景与历史验收
@@ -38,6 +39,9 @@
 
 | 验收与复核记录 |
 | --- |
+| [2026-09-11-cli-stage-d-acceptance](superpowers/reports/2026-09-11-cli-stage-d-acceptance.md) |
+| [2026-09-11-cli-stage-c-acceptance](superpowers/reports/2026-09-11-cli-stage-c-acceptance.md) |
+| [2026-09-11-cli-stage-b-acceptance](superpowers/reports/2026-09-11-cli-stage-b-acceptance.md) |
 | [2026-09-08-sidebar](superpowers/reports/2026-09-08-sidebar.md) |
 | [2026-09-08-selected-export](superpowers/reports/2026-09-08-selected-export.md) |
 | [2026-09-08-rich-media](superpowers/reports/2026-09-08-rich-media.md) |

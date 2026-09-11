@@ -3,6 +3,7 @@ import type { SdkContext } from './context.js';
 import { SdkError } from './errors.js';
 
 export type AssetMetadata = components['schemas']['AssetResponseDto'];
+export type AssetAccessBatch = components['schemas']['AssetAccessBatchDto'];
 export type AssetUpload = { filename: string; mimeType: string; bytes: Uint8Array | Blob };
 export type AssetOptions = { signal?: AbortSignal };
 export type DiagramAssets = { source: AssetMetadata; preview: AssetMetadata };
@@ -140,5 +141,8 @@ export function createAssets(ctx: SdkContext) {
       } finally { running = false; }
     } };
   }
-  return { upload, download, createDiagramUpload };
+  async function access(assetIds: string[], options: AssetOptions = {}): Promise<AssetAccessBatch> {
+    return scoped(options, (signal) => ctx.call((api) => api.POST('/api/v1/assets/access', { body: { assetIds } }), { signal, retry: 'safe' }));
+  }
+  return { upload, download, access, createDiagramUpload };
 }

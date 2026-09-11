@@ -17,7 +17,7 @@ await kb.auth.login({ email: process.env.KB_EMAIL!, password: process.env.KB_PAS
 const hits = await kb.search.query({ q: '部署', limit: 20 });
 const document = await kb.documents.get(documentId);
 const blocks = await kb.documents.blocks(document.id);
-const prepared = kb.changes.prepare({
+const prepared = await kb.changes.prepare({
   documentId: document.id,
   baseRevision: document.revision,
   operations: [{ type: 'replaceBlockContent', blockId, content: [{ type: 'text', text: '新的段落内容' }] }],
@@ -41,7 +41,7 @@ Web 的会话、跨标签页协调、IndexedDB 草稿、自动保存和编辑器
 
 ## 可恢复提交
 
-`prepare` 是同步本地操作，需要已验证身份：登录会完成身份读取；从持久会话启动时先执行 `auth.me()`。返回值复制并冻结请求，绑定完整 baseUrl、用户、工作区、文档、修订、请求版本、一次生成的幂等键和摘要。
+`prepare` 是异步本地操作，不需要网络往返：优先使用内存身份，否则读取持久会话记录（与刷新所用的身份一致），因此新进程可直接准备或重放已保存的变更。返回值复制并冻结请求，绑定完整 baseUrl、用户、工作区、文档、修订、请求版本、一次生成的幂等键和摘要。
 
 将 `PreparedChange` 序列化保存后，可使用 `changes.resume(JSON.parse(saved))` 重放。摘要用于检测误修改，不是安全签名；请求可能包含正文，应按知识库数据保护保存位置。摘要不包含凭据，但 SDK 不会替调用者清洗自行写入正文的敏感内容。
 

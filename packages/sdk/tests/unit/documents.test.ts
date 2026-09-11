@@ -23,19 +23,24 @@ describe('document and search endpoints', () => {
   it('routes document, blocks, tree and version reads with cancellation and safe retry', async () => {
     const { ctx, fetcher } = fixture(); const docs = createDocuments(ctx); const signal = new AbortController().signal;
     await docs.get('doc', { signal }); await docs.tree(); await docs.blocks('doc', { blockId: '块 +&' });
+    await docs.read('doc', { view: 'outline', blockId: '块 +&', cursor: 'opaque+/=' });
     await docs.listVersions('doc', { cursor: 'v+/=', limit: 10 }); await docs.getVersion('doc', 'version');
     const urls = fetcher.mock.calls.map(([request]) => new URL((request as Request).url));
-    expect(urls.map((url) => url.pathname)).toEqual(['/prefix/api/v1/documents/doc', '/prefix/api/v1/documents/tree', '/prefix/api/v1/documents/doc/blocks', '/prefix/api/v1/documents/doc/versions', '/prefix/api/v1/documents/doc/versions/version']);
-    expect(urls[2]?.searchParams.get('blockId')).toBe('块 +&'); expect(urls[3]?.searchParams.get('cursor')).toBe('v+/=');
+    expect(urls.map((url) => url.pathname)).toEqual(['/prefix/api/v1/documents/doc', '/prefix/api/v1/documents/tree', '/prefix/api/v1/documents/doc/blocks', '/prefix/api/v1/documents/doc/content', '/prefix/api/v1/documents/doc/versions', '/prefix/api/v1/documents/doc/versions/version']);
+    expect(urls[2]?.searchParams.get('blockId')).toBe('块 +&');
+    expect(urls[3]?.searchParams.get('view')).toBe('outline'); expect(urls[3]?.searchParams.get('cursor')).toBe('opaque+/=');
+    expect(urls[4]?.searchParams.get('cursor')).toBe('v+/=');
     expect(ctx.call).toHaveBeenCalledWith(expect.any(Function), { signal, retry: 'safe' });
   });
   it('sends lifecycle bodies without enabling unsafe write retries', async () => {
     const { ctx, fetcher } = fixture(); const docs = createDocuments(ctx);
     await docs.create({ title: 'New' }); await docs.move('doc', { baseRevision: 3, targetParentId: null, beforeDocumentId: null });
     await docs.trash('doc', { baseRevision: 4 }); await docs.restore('doc', { baseRevision: 5 });
+    await docs.compile('doc', { baseRevision: 6, title: 'Renamed', edits: [{ type: 'replace_text', blockId: 'p1', find: 'a', replace: 'b' }] });
     const requests = fetcher.mock.calls.map(([request]) => request as Request);
-    expect(requests.map((request) => request.method)).toEqual(['POST', 'POST', 'POST', 'POST']);
-    expect(await requests[3]!.json()).toEqual({ baseRevision: 5 });
+    expect(requests.map((request) => request.method)).toEqual(['POST', 'POST', 'POST', 'POST', 'POST']);
+    expect(new URL(requests[4]!.url).pathname).toBe('/prefix/api/v1/documents/doc/edits/compile');
+    expect(await requests[4]!.json()).toEqual({ baseRevision: 6, title: 'Renamed', edits: [{ type: 'replace_text', blockId: 'p1', find: 'a', replace: 'b' }] });
     expect(vi.mocked(ctx.call).mock.calls.every(([, options]) => options?.retry === 'never')).toBe(true);
   });
   it('propagates typed errors unchanged', async () => {

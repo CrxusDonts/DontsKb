@@ -986,6 +986,197 @@
         ]
       }
     },
+    "/api/v1/auth/device/authorize": {
+      "post": {
+        "operationId": "DeviceAuthController_authorize",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAuthorizeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAuthorizationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "authentication"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/auth/device/token": {
+      "post": {
+        "operationId": "DeviceAuthController_token",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "authentication"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/auth/device/inspect": {
+      "post": {
+        "operationId": "DeviceAuthController_inspect",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceInspectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceInspectionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/device/decision": {
+      "post": {
+        "operationId": "DeviceAuthController_decide",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDecisionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/devices": {
+      "get": {
+        "operationId": "DeviceAuthController_listDevices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSessionListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/devices/{id}/revoke": {
+      "post": {
+        "operationId": "DeviceAuthController_revokeDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
     "/api/v1/navigation": {
       "get": {
         "operationId": "NavigationController_list",
@@ -1266,6 +1457,170 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentChangesProblemDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/content": {
+      "get": {
+        "operationId": "DocumentContentController_read",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque continuation from a previous page; bound to the content it was issued from.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blockId",
+            "required": false,
+            "in": "query",
+            "description": "Read one block subtree instead of the whole document.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "description": "Rendered view of the content; defaults to markdown.",
+            "schema": {
+              "enum": [
+                "markdown",
+                "outline",
+                "blocks"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentProblemDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/edits/compile": {
+      "post": {
+        "operationId": "DocumentContentController_compile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentContentCompileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Normalized operations against baseRevision. Nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentCompiledDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentProblemDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContentProblemDto"
                 }
               }
             },
@@ -4070,6 +4425,200 @@
           "workspaceId"
         ]
       },
+      "DeviceAuthorizeDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Untrusted CLI self-reported name shown on the confirmation page."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "displayName"
+        ]
+      },
+      "DeviceAuthorizationResponseDto": {
+        "type": "object",
+        "properties": {
+          "deviceCode": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string",
+            "example": "ABCD-2345"
+          },
+          "verificationUri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "verificationUriComplete": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresIn": {
+            "type": "number"
+          },
+          "interval": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deviceCode",
+          "userCode",
+          "verificationUri",
+          "verificationUriComplete",
+          "expiresIn",
+          "interval"
+        ]
+      },
+      "DeviceTokenDto": {
+        "type": "object",
+        "properties": {
+          "deviceCode": {
+            "type": "string",
+            "description": "Opaque device code returned by /auth/device/authorize."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deviceCode"
+        ]
+      },
+      "DeviceInspectDto": {
+        "type": "object",
+        "properties": {
+          "userCode": {
+            "type": "string",
+            "example": "ABCD-2345"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "userCode"
+        ]
+      },
+      "DeviceInspectionResponseDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "consumed"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "displayName",
+          "status",
+          "createdAt",
+          "expiresAt"
+        ]
+      },
+      "DeviceDecisionDto": {
+        "type": "object",
+        "properties": {
+          "userCode": {
+            "type": "string",
+            "example": "ABCD-2345"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "userCode",
+          "decision"
+        ]
+      },
+      "DeviceDecisionResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "denied"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ]
+      },
+      "DeviceSessionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "clientName",
+          "createdAt",
+          "expiresAt",
+          "revokedAt"
+        ]
+      },
+      "DeviceSessionListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSessionDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
       "NavigationDocumentDto": {
         "type": "object",
         "properties": {
@@ -4675,6 +5224,775 @@
           "changedBlockIds",
           "replayed",
           "preview"
+        ]
+      },
+      "DocumentContentProblemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentEditIssueDto"
+            },
+            "description": "Structured issue list for invalid arguments or invalid content."
+          },
+          "issueCount": {
+            "type": "integer",
+            "description": "Total issue count before truncation."
+          },
+          "editIndex": {
+            "type": "integer",
+            "description": "Zero-based index of the failing edit; absent for input-level failures."
+          },
+          "blockId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail"
+        ]
+      },
+      "ContentEditIssueDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Issue code; absent for argument-level issues."
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "description": "Field path into the failing value; numbers identify array indexes."
+          },
+          "message": {
+            "type": "string"
+          },
+          "blockId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ]
+      },
+      "DocumentContentDto": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "contentSchemaVersion": {
+            "type": "integer",
+            "description": "Content schema version of the snapshot this response was rendered from."
+          },
+          "title": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "outline",
+              "blocks"
+            ]
+          },
+          "totalBlocks": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string",
+            "description": "markdown/outline views: this page of text."
+          },
+          "totalCharacters": {
+            "type": "integer",
+            "description": "markdown/outline views: full length of the rendered text."
+          },
+          "items": {
+            "type": "array",
+            "description": "blocks view: complete block rows for this page.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBlockDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "True when nextCursor is present."
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "assetReferences": {
+            "type": "array",
+            "description": "Asset references inside the presented content scope.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "assetId",
+                "blockId"
+              ],
+              "properties": {
+                "assetId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "blockId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "documentId",
+          "revision",
+          "contentSchemaVersion",
+          "view",
+          "totalBlocks",
+          "hasMore",
+          "assetReferences"
+        ]
+      },
+      "DocumentContentCompiledDto": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "integer"
+          },
+          "contentSchemaVersion": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "parentBlockId",
+                    "beforeBlockId",
+                    "blocks"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "insertBlocks"
+                      ]
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContentBlockDto"
+                      },
+                      "minItems": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "content"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replaceBlockContent"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContentBlockDto"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "attributes"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "updateBlockAttributes"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "attributes": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockIds",
+                    "parentBlockId",
+                    "beforeBlockId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "moveBlocks"
+                      ]
+                    },
+                    "blockIds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockIds"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "deleteBlocks"
+                      ]
+                    },
+                    "blockIds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "assetId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replaceImage"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "assetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "sourceAssetId",
+                    "previewAssetId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replaceDiagram"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sourceAssetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "previewAssetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "editIndex",
+                "code",
+                "message"
+              ],
+              "properties": {
+                "editIndex": {
+                  "type": "integer"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "documentId",
+          "baseRevision",
+          "contentSchemaVersion",
+          "title",
+          "operations",
+          "warnings"
+        ]
+      },
+      "DocumentContentCompileDto": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "description": "New title; omit to keep the current title."
+          },
+          "edits": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Ordered content edits applied to the current snapshot. Omit every blockId in new content; identities are assigned.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "markdown"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replace"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "blocks"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replace"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContentBlockDto"
+                      },
+                      "minItems": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "find",
+                    "replace"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "replace_text"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "find": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "replace": {
+                      "type": "string"
+                    },
+                    "replaceAll": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "markdown"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "insert"
+                      ]
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "afterBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place immediately after this block. One anchor form only."
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place immediately before this block. One anchor form only."
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place inside this block; combine with at."
+                    },
+                    "at": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "end"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blocks"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "insert"
+                      ]
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContentBlockDto"
+                      },
+                      "minItems": 1
+                    },
+                    "afterBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place immediately after this block. One anchor form only."
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place immediately before this block. One anchor form only."
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place inside this block; combine with at."
+                    },
+                    "at": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "end"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockIds"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "delete"
+                      ]
+                    },
+                    "blockIds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockIds"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "move"
+                      ]
+                    },
+                    "blockIds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "afterBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place immediately after this block. One anchor form only."
+                    },
+                    "beforeBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place immediately before this block. One anchor form only."
+                    },
+                    "parentBlockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Place inside this block; combine with at."
+                    },
+                    "at": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "end"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "attributes"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "set_attributes"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "attributes": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "assetId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "set_image"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "assetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "blockId",
+                    "sourceAssetId",
+                    "previewAssetId"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "set_diagram"
+                      ]
+                    },
+                    "blockId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sourceAssetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "previewAssetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "baseRevision"
         ]
       },
       "ProblemDetailsDto": {

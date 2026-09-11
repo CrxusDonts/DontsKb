@@ -35,6 +35,8 @@ export const authSessions = pgTable('auth_sessions', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  clientKind: text('client_kind', { enum: ['web', 'cli'] }).default('web').notNull(),
+  clientName: text('client_name'),
 }, (table) => [index('auth_sessions_user_id_idx').on(table.userId)]);
 
 export const authRefreshTokens = pgTable('auth_refresh_tokens', {
@@ -44,6 +46,24 @@ export const authRefreshTokens = pgTable('auth_refresh_tokens', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   usedAt: timestamp('used_at', { withTimezone: true }),
 }, (table) => [index('auth_refresh_tokens_session_id_idx').on(table.sessionId)]);
+
+export const authDeviceAuthorizations = pgTable('auth_device_authorizations', {
+  id: uuid('id').primaryKey(),
+  deviceCodeDigest: text('device_code_digest').notNull().unique(),
+  userCodeDigest: text('user_code_digest').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'denied', 'consumed'] }).default('pending').notNull(),
+  userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
+  workspaceId: uuid('workspace_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
+  pollIntervalMs: integer('poll_interval_ms').default(5000).notNull(),
+}, (table) => [
+  index('auth_device_authorizations_expires_at_idx').on(table.expiresAt),
+]);
 
 export const account = pgTable('account', {
   id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),

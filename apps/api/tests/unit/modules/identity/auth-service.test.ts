@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { AuthService } from '../../../../src/modules/identity/application/auth-service';
-import type { AuthSessionRepository, RefreshCredential } from '../../../../src/modules/identity/application/auth-ports';
+import type { AuthSessionClientRecord, AuthSessionRepository, RefreshCredential } from '../../../../src/modules/identity/application/auth-ports';
 import type { AuthSession } from '../../../../src/modules/identity/domain/auth-session';
 import { JwtAccessTokens } from '../../../../src/modules/identity/infrastructure/jwt-access-tokens';
 
@@ -18,6 +18,8 @@ class MemorySessions implements AuthSessionRepository {
     credential.usedAt = now; this.credentials.set(next.digest, { ...next, sessionId: session.id }); return session;
   }
   async revoke(digest: string, now: Date) { const c = this.credentials.get(digest); const s = c && this.sessions.get(c.sessionId); if (s) s.revokedAt = now; }
+  async listClientSessions(): Promise<AuthSessionClientRecord[]> { return []; }
+  async revokeUserSession(): Promise<boolean> { return false; }
 }
 function setup() {
   let now = new Date('2026-09-06T00:00:00Z');

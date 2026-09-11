@@ -1,6 +1,7 @@
 import { createAssets } from './assets.js';
 import { createChanges } from './changes.js';
 import type { ChangeJournal } from './changes.js';
+import { createDeviceAuth } from './device.js';
 import { createDocuments, createSearch } from './documents.js';
 import { SessionManager } from './session.js';
 import type { SessionStore } from './session.js';
@@ -29,6 +30,7 @@ export function createDontsKbClient(options: DontsKbClientOptions) {
       me: session.me.bind(session),
       logout: session.logout.bind(session),
       identity: session.identity.bind(session),
+      device: createDeviceAuth(ctx, session, fetcher),
     },
     documents: createDocuments(ctx),
     search: createSearch(ctx),

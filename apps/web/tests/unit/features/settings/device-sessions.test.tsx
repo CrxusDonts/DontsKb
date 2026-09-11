@@ -1,0 +1,80 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { expect, it, vi, beforeEach } from 'vitest';
+
+import { DeviceSessionsSection } from '../../../../src/features/settings/device-sessions';
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+const confirmAction = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction }));
+
+function renderSection() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DeviceSessionsSection />
+    </QueryClientProvider>,
+  );
+}
+
+function session(overrides: Partial<{ id: string; clientName: string | null; revokedAt: string | null }> = {}) {
+  return {
+    id: overrides.id ?? '0b9e6c1e-1111-4222-8333-444455556666',
+    clientName: overrides.clientName !== undefined ? overrides.clientName : 'dontskb CLI on dev-box',
+    createdAt: '2026-09-11T01:00:00.000Z',
+    expiresAt: '2026-09-18T01:00:00.000Z',
+    revokedAt: overrides.revokedAt !== undefined ? overrides.revokedAt : null,
+  };
+}
+
+beforeEach(() => {
+  api.GET.mockReset();
+  api.POST.mockReset();
+  confirmAction.mockReset();
+});
+
+it('lists device sessions with status and timestamps', async () => {
+  api.GET.mockResolvedValue({ data: { items: [session(), session({ id: '0b9e6c1e-aaaa-4222-8333-444455556666', clientName: 'stale', revokedAt: '2026-09-11T02:00:00.000Z' })] } });
+  renderSection();
+  expect(await screen.findByText('dontskb CLI on dev-box')).toBeInTheDocument();
+  expect(screen.getByText('stale')).toBeInTheDocument();
+  expect(screen.getByText('已撤销')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '撤销授权' })).toBeInTheDocument();
+});
+
+it('shows the empty state and marks unnamed clients as self-reported', async () => {
+  api.GET.mockResolvedValue({ data: { items: [] } });
+  renderSection();
+  expect(await screen.findByText(/当前没有已授权的 CLI/)).toBeInTheDocument();
+});
+
+it('revokes after explicit confirmation and refreshes the list', async () => {
+  api.GET.mockResolvedValue({ data: { items: [session()] } });
+  api.POST.mockResolvedValue({ data: undefined });
+  confirmAction.mockResolvedValue(true);
+  renderSection();
+  fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
+  expect(confirmAction).toHaveBeenCalledWith(expect.stringContaining('立即失去访问权限'), expect.objectContaining({ confirmLabel: '撤销授权' }));
+  await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/api/v1/auth/devices/{id}/revoke', { params: { path: { id: '0b9e6c1e-1111-4222-8333-444455556666' } } }));
+  expect(await screen.findByText('已撤销该 CLI 的授权。')).toBeInTheDocument();
+  expect(api.GET).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the session when the user cancels the confirmation', async () => {
+  api.GET.mockResolvedValue({ data: { items: [session()] } });
+  confirmAction.mockResolvedValue(false);
+  renderSection();
+  fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
+  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  expect(api.POST).not.toHaveBeenCalled();
+});
+
+it('reports a failed revoke and restores the button', async () => {
+  api.GET.mockResolvedValue({ data: { items: [session()] } });
+  api.POST.mockRejectedValue(new Error('网络中断'));
+  confirmAction.mockResolvedValue(true);
+  renderSection();
+  fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('网络中断');
+  expect(screen.getByRole('button', { name: '撤销授权' })).toBeEnabled();
+});

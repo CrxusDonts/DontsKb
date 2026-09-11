@@ -1,5 +1,9 @@
-import { ContentOperationError, ContentValidationError, type ContentValidationIssue } from '@dontskb/editor';
+import { ContentOperationError, ContentValidationError } from '@dontskb/editor';
 import { z } from 'zod';
+import { ContentProtocolError, projectContentIssues, projectZodIssues, type ProjectedArgumentIssues } from '../../knowledge/application/content-protocol-errors';
+
+export { projectContentIssues, projectZodIssues };
+export type { ProjectedArgumentIssues };
 
 /** Safe, machine-readable recovery information. Raw exception messages never cross this boundary. */
 export type AgentToolFailureCode = 'invalid_arguments' | 'not_found' | 'revision_conflict' | 'result_too_large' | 'access_denied' | 'cancelled' | 'tool_failed'
@@ -22,16 +26,12 @@ const recovery: Record<AgentToolFailureCode, { retryable: boolean; nextAction: s
 export class AgentToolFailure extends Error {
  constructor(readonly code: AgentToolFailureCode, readonly detail?: AgentToolFailureDetail) { super(code); }
 }
-const MAX_ISSUES = 10;
-/** Only whitelisted structured fields leave the boundary; message text from unknown errors does not. */
-export function projectContentIssues(issues: readonly ContentValidationIssue[]): { code: string; path: (string | number)[]; message: string; blockId?: string }[] {
- return issues.slice(0, MAX_ISSUES).map(issue => ({ code: issue.code, path: issue.path, message: issue.message, ...(issue.blockId === undefined ? {} : { blockId: issue.blockId }) }));
-}
 function describe(code: AgentToolFailureCode, detail?: AgentToolFailureDetail): AgentToolFailureDescription {
  return { code, ...recovery[code], ...(detail === undefined || Object.keys(detail).length === 0 ? {} : { detail }) };
 }
 export function describeToolFailure(error: unknown): AgentToolFailureDescription {
  if (error instanceof AgentToolFailure) return describe(error.code, error.detail);
+ if (error instanceof ContentProtocolError) return describe(error.code, error.detail as AgentToolFailureDetail | undefined);
  if (error instanceof ContentOperationError) {
   const detail: AgentToolFailureDetail = { operationCode: error.code, operationIndex: error.operationIndex, ...(error.blockId === undefined ? {} : { blockId: error.blockId }) };
   if (error.issues?.length) Object.assign(detail, { issueCount: error.issues.length, issues: projectContentIssues(error.issues) });
@@ -48,22 +48,6 @@ export function boundedToolResult(value: unknown): string {
  const text = JSON.stringify(value);
  if (text === undefined || text.length > 100_000) throw new AgentToolFailure('result_too_large');
  return text;
-}
-
-export type ProjectedArgumentIssues = { issueCount: number; issues: { path: (string | number)[]; message: string }[] };
-const pathOf = (path: readonly PropertyKey[]): (string | number)[] => path.map(part => typeof part === 'number' ? part : String(part));
-export function projectZodIssues(error: z.ZodError): ProjectedArgumentIssues {
- const entries: ProjectedArgumentIssues['issues'] = [];
- for (const issue of error.issues) {
-  const keys = Array.isArray((issue as { keys?: unknown }).keys) ? (issue as { keys: unknown[] }).keys : undefined;
-  // Zod collapses every unknown argument into one path-less issue; name each key so the model can drop it.
-  if (issue.code === 'unrecognized_keys' && keys !== undefined) {
-   for (const key of keys) entries.push({ path: [...pathOf(issue.path), String(key)], message: `Unknown argument; remove "${String(key)}".` });
-   continue;
-  }
-  entries.push({ path: pathOf(issue.path), message: issue.message });
- }
- return { issueCount: entries.length, issues: entries.slice(0, MAX_ISSUES) };
 }
 
 /** One argument-parsing boundary for every tool: schema violations always leave as invalid_arguments details. */

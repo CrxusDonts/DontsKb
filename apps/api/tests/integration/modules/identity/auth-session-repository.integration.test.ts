@@ -23,7 +23,7 @@ describeDatabase('auth session transactions in PostgreSQL', () => {
   }
   it('keeps fixed expiry and commits family revocation on consumed token reuse', async () => {
     const { session, first } = await setup(); const next = credential();
-    expect(await repository.rotate(first.digest, next, now)).toEqual(session);
+    expect(await repository.rotate(first.digest, next, now)).toEqual({ ...session, clientKind: 'web', clientName: null });
     expect(await repository.rotate(first.digest, credential(), now)).toBeNull();
     expect(await repository.findActive(session.id, now)).toBeNull();
     expect(await repository.rotate(next.digest, credential(), now)).toBeNull();
@@ -47,6 +47,6 @@ describeDatabase('auth session transactions in PostgreSQL', () => {
     const { session, first } = await setup();
     expect(await repository.rotate(first.digest, credential(), session.expiresAt)).toBeNull();
     await expect(repository.rotate(first.digest, { ...credential(), id: first.id }, now)).rejects.toThrow();
-    expect(await repository.rotate(first.digest, credential(), now)).toEqual(session);
+    expect(await repository.rotate(first.digest, credential(), now)).toEqual({ ...session, clientKind: 'web', clientName: null });
   });
 });

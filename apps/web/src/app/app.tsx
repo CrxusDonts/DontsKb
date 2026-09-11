@@ -21,6 +21,7 @@ import type { AssetApi } from '../features/assets/asset-api';
 import { authSession } from '../features/auth/auth-client';
 import type { AuthSession } from '../features/auth/auth-session';
 import { LoginPage } from '../features/auth/login-page';
+import { AuthorizeDevicePage } from '../features/auth/authorize-device-page';
 import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import type { DocumentDepartureGuard } from '../features/documents/document-departure';
 import { DocumentPage } from '../features/documents/document-page';
@@ -267,7 +268,33 @@ function LoginRoute() {
   return <LoginPage {...(redirectTo === undefined ? {} : { redirectTo })} />;
 }
 
-const routeTree = rootRoute.addChildren([settingsRoute, workspaceRoute, documentRoute, loginRoute]);
+interface AuthorizeDeviceSearch {
+  user_code?: string;
+}
+
+const authorizeDeviceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/authorize-device',
+  beforeLoad: requireSession,
+  validateSearch: (search: Record<string, unknown>): AuthorizeDeviceSearch =>
+    typeof search.user_code === 'string' && search.user_code.length > 0
+      ? { user_code: search.user_code }
+      : {},
+  component: AuthorizeDeviceRoute,
+});
+
+function AuthorizeDeviceRoute() {
+  const { user_code: userCode } = authorizeDeviceRoute.useSearch();
+  return <AuthorizeDevicePage {...(userCode === undefined ? {} : { userCode })} />;
+}
+
+const routeTree = rootRoute.addChildren([
+  settingsRoute,
+  workspaceRoute,
+  documentRoute,
+  authorizeDeviceRoute,
+  loginRoute,
+]);
 
 export function createAppRouter({
   history,

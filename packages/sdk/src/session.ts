@@ -89,6 +89,17 @@ export class SessionManager {
   }
   get signal(): AbortSignal { return this.controller.signal; }
   identity(): Identity | null { return this.current ? { ...this.current } : null; }
+  /** Best-known identity without a network round-trip: the in-memory identity, or the
+   * identity recorded in the persisted session. Returns null when no usable session
+   * exists for this origin; server-side checks still apply on authenticated requests. */
+  async storedIdentity(): Promise<Identity | null> {
+    if (this.current) return { ...this.current };
+    if (this.recovery || this.signal.aborted) return null;
+    let record: SessionRecord | null;
+    try { record = await this.store.read(); } catch { return null; }
+    if (!record || record.state !== 'active' || record.origin !== this.origin) return null;
+    return parseIdentity(record.identity);
+  }
   private assertGeneration(generation: number, signal: AbortSignal) {
     assertSignal(signal);
     if (generation !== this.generation || this.signal.aborted) throw aborted();
@@ -135,6 +146,26 @@ export class SessionManager {
         const existing = await this.store.read(); this.assertGeneration(generation, signal);
         if (existing && existing.origin !== this.origin) throw new SdkError('session_required', 'Session store belongs to another API.');
         const pair = this.parsePair(await this.request('login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, signal));
+        const identity = parseIdentity(await this.request('me', { headers: { Authorization: `Bearer ${pair.accessToken}` } }, signal));
+        await this.persist(pair, identity, generation, signal);
+        this.recovery = false; return { ...identity };
+      }, signal), options?.signal, this.signal);
+    } catch (error) {
+      if (generation === this.generation) { this.access = null; this.current = null; this.recovery = true; }
+      throw error;
+    }
+  }
+  /** Installs a token pair obtained outside this session (for example through device
+   * authorization). The identity is verified before anything is persisted. */
+  async adopt(input: components['schemas']['TokenPairDto'], options?: { signal?: AbortSignal }): Promise<Identity> {
+    const pair = this.parsePair(input);
+    const generation = ++this.generation;
+    this.controller.abort(); this.controller = new AbortController(); this.access = null; this.current = null; this.refreshing = null;
+    try {
+      return await this.bounded(signal => this.exclusive(async () => {
+        this.assertGeneration(generation, signal);
+        const existing = await this.store.read(); this.assertGeneration(generation, signal);
+        if (existing && existing.origin !== this.origin) throw new SdkError('session_required', 'Session store belongs to another API.');
         const identity = parseIdentity(await this.request('me', { headers: { Authorization: `Bearer ${pair.accessToken}` } }, signal));
         await this.persist(pair, identity, generation, signal);
         this.recovery = false; return { ...identity };

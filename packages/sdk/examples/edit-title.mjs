@@ -14,7 +14,7 @@ try {
   } else {
     if (!KB_DOCUMENT_ID || KB_TITLE === undefined) throw new Error('Set KB_DOCUMENT_ID and KB_TITLE.');
     const document = await kb.documents.get(KB_DOCUMENT_ID);
-    const prepared = kb.changes.prepare({ documentId: document.id, baseRevision: document.revision, title: KB_TITLE, operations: [] });
+    const prepared = await kb.changes.prepare({ documentId: document.id, baseRevision: document.revision, title: KB_TITLE, operations: [] });
     await kb.changes.preview(prepared);
     await writeFile(KB_CHANGE_FILE, JSON.stringify(prepared), { mode: 0o600, flag: 'wx' });
     const result = await kb.changes.commit(prepared);

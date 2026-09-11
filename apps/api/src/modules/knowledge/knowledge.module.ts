@@ -8,8 +8,10 @@ import { BacklinkService } from './application/backlink-service';
 import { DocumentChangesService } from './application/document-changes-service';
 import type { DocumentChangesPort } from './application/document-changes-port';
 import { DocumentChangesController } from './interfaces/http/document-changes.controller';
+import { DocumentContentController } from './interfaces/http/document-content.controller';
 import { DocumentChangesFilter } from './interfaces/http/document-changes.filter';
 import { DocumentService } from './application/document-service';
+import { DocumentContentService } from './application/document-content-service';
 import type { DocumentVersionWritePort, DocumentWritePort } from './application/document-write-port';
 import { VersionService } from './application/version-service';
 import { TagService } from './application/tag-service';
@@ -33,7 +35,7 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
 
 @Module({
   imports: [IdentityModule],
-  controllers: [NavigationController, DocumentChangesController, DocumentController, TagController, VersionController],
+  controllers: [NavigationController, DocumentChangesController, DocumentContentController, DocumentController, TagController, VersionController],
   providers: [
     ProblemDetailsFilter,
     DocumentChangesFilter,
@@ -75,6 +77,11 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
       useFactory: (documents: DocumentRepository, writer: DocumentWritePort) => new DocumentService(documents, writer),
     },
     {
+      provide: DocumentContentService,
+      inject: [DOCUMENT_REPOSITORY],
+      useFactory: (documents: DocumentRepository) => new DocumentContentService(documents),
+    },
+    {
       provide: BacklinkService,
       inject: [DOCUMENT_REPOSITORY, DOCUMENT_LINK_REPOSITORY],
       useFactory: (documents: DocumentRepository, links: DocumentLinkRepository) => new BacklinkService(documents, links),
@@ -94,6 +101,6 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
       useFactory: (tags: TagRepository) => new TagService(tags),
     },
   ],
-  exports: [TagService, BacklinkService, DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT, DocumentService, DocumentChangesService, VersionService],
+  exports: [TagService, BacklinkService, DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT, DocumentService, DocumentContentService, DocumentChangesService, VersionService],
 })
 export class KnowledgeModule {}

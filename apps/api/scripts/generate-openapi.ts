@@ -27,7 +27,7 @@ try {
       .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'Opaque refresh credential; use only for refresh and logout.' }, 'refreshToken')
       .addSecurityRequirements('bearer').build(),
   );
-  for (const path of ['/api/v1/auth/login', '/health/live', '/health/ready']) {
+  for (const path of ['/api/v1/auth/login', '/api/v1/auth/device/authorize', '/api/v1/auth/device/token', '/health/live', '/health/ready']) {
     const operation = document.paths[path]?.post ?? document.paths[path]?.get;
     if (operation) operation.security = [];
   }

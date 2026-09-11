@@ -5,13 +5,14 @@ import { useApiClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
 import { DomainField, SecretField, SettingsField } from './settings-controls';
 import { editableSettings, newConfiguredModel, normalizeDefaultModel, secretPatch, validateSettings, type SettingsInput, type SettingsErrors, type Connection } from './settings-form';
-import { ArrowLeft, PlugsConnected, SquaresFour, Sparkle, Globe, ChartLine } from '@phosphor-icons/react';
+import { ArrowLeft, PlugsConnected, SquaresFour, Sparkle, Globe, ChartLine, TerminalWindow } from '@phosphor-icons/react';
 import { Button } from '../../ui/button';
 import { inputClassName } from '../../ui/input';
+import { DeviceSessionsSection } from './device-sessions';
 
-const sections = ['模型连接', '模型列表', '助手', '网络搜索', '观测'] as const;
+const sections = ['模型连接', '模型列表', '助手', '网络搜索', '观测', '已授权 CLI'] as const;
 type Section = typeof sections[number];
-const sectionIcons = { '模型连接': PlugsConnected, '模型列表': SquaresFour, '助手': Sparkle, '网络搜索': Globe, '观测': ChartLine };
+const sectionIcons = { '模型连接': PlugsConnected, '模型列表': SquaresFour, '助手': Sparkle, '网络搜索': Globe, '观测': ChartLine, '已授权 CLI': TerminalWindow };
 export function SettingsPage() {
   const api = useApiClient();
   const cache = useQueryClient();
@@ -164,6 +165,7 @@ export function SettingsPage() {
           <Button type="button" disabled={diagnosticsDisabled || !query.data?.langfuse.publicKeyConfigured || !query.data.langfuse.secretKeyConfigured} onClick={() => void testLangfuse()}>{busy === 'langfuse' ? '发送诊断…' : '发送无正文诊断'}</Button><p className="my-3 break-words text-xs leading-6 text-muted" role="status">{probes.langfuse}</p>{diagnosticTraceId && <><p className="my-3 break-words text-xs leading-6 text-muted">诊断 ID：{diagnosticTraceId}</p><Button type="button" onClick={() => void navigator.clipboard.writeText(diagnosticTraceId)}>复制诊断 ID</Button></>}
         </div>}
       </fieldset>}
+      {section === '已授权 CLI' && <DeviceSessionsSection />}
     </section>
   </main>;
 }

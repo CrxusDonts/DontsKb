@@ -340,6 +340,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/device/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeviceAuthController_authorize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeviceAuthController_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeviceAuthController_inspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeviceAuthController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeviceAuthController_listDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/devices/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeviceAuthController_revokeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/navigation": {
         parameters: {
             query?: never;
@@ -430,6 +526,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["DocumentChangesController_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentContentController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/edits/compile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DocumentContentController_compile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -980,6 +1108,62 @@ export interface components {
             /** Format: uuid */
             workspaceId: string;
         };
+        DeviceAuthorizeDto: {
+            /** @description Untrusted CLI self-reported name shown on the confirmation page. */
+            displayName: string;
+        };
+        DeviceAuthorizationResponseDto: {
+            deviceCode: string;
+            /** @example ABCD-2345 */
+            userCode: string;
+            /** Format: uri */
+            verificationUri: string;
+            /** Format: uri */
+            verificationUriComplete: string;
+            expiresIn: number;
+            interval: number;
+        };
+        DeviceTokenDto: {
+            /** @description Opaque device code returned by /auth/device/authorize. */
+            deviceCode: string;
+        };
+        DeviceInspectDto: {
+            /** @example ABCD-2345 */
+            userCode: string;
+        };
+        DeviceInspectionResponseDto: {
+            displayName: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "denied" | "consumed";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        DeviceDecisionDto: {
+            /** @example ABCD-2345 */
+            userCode: string;
+            /** @enum {string} */
+            decision: "allow" | "deny";
+        };
+        DeviceDecisionResponseDto: {
+            /** @enum {string} */
+            status: "approved" | "denied";
+        };
+        DeviceSessionDto: {
+            /** Format: uuid */
+            id: string;
+            clientName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+        };
+        DeviceSessionListDto: {
+            items: components["schemas"]["DeviceSessionDto"][];
+        };
         NavigationDocumentDto: {
             /** Format: uuid */
             documentId: string;
@@ -1135,6 +1319,195 @@ export interface components {
             changedBlockIds: string[];
             replayed: boolean;
             preview: boolean;
+        };
+        DocumentContentProblemDto: {
+            /** Format: uri */
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+            /** @description Structured issue list for invalid arguments or invalid content. */
+            issues?: components["schemas"]["ContentEditIssueDto"][];
+            /** @description Total issue count before truncation. */
+            issueCount?: number;
+            /** @description Zero-based index of the failing edit; absent for input-level failures. */
+            editIndex?: number;
+            blockId?: string;
+        };
+        ContentEditIssueDto: {
+            /** @description Issue code; absent for argument-level issues. */
+            code?: string;
+            /** @description Field path into the failing value; numbers identify array indexes. */
+            path: (string | number)[];
+            message: string;
+            blockId?: string;
+        };
+        DocumentContentDto: {
+            /** Format: uuid */
+            documentId: string;
+            revision: number;
+            /** @description Content schema version of the snapshot this response was rendered from. */
+            contentSchemaVersion: number;
+            title?: string;
+            /** @enum {string} */
+            view: "markdown" | "outline" | "blocks";
+            totalBlocks: number;
+            /** @description markdown/outline views: this page of text. */
+            text?: string;
+            /** @description markdown/outline views: full length of the rendered text. */
+            totalCharacters?: number;
+            /** @description blocks view: complete block rows for this page. */
+            items?: components["schemas"]["DocumentBlockDto"][];
+            /** @description True when nextCursor is present. */
+            hasMore: boolean;
+            nextCursor?: string | null;
+            /** @description Asset references inside the presented content scope. */
+            assetReferences: {
+                /** Format: uuid */
+                assetId: string;
+                blockId: string;
+            }[];
+        };
+        DocumentContentCompiledDto: {
+            /** Format: uuid */
+            documentId: string;
+            baseRevision: number;
+            contentSchemaVersion: number;
+            title: string | null;
+            operations: ({
+                /** @enum {string} */
+                type: "insertBlocks";
+                parentBlockId: string | null;
+                beforeBlockId: string | null;
+                blocks: components["schemas"]["ContentBlockDto"][];
+            } | {
+                /** @enum {string} */
+                type: "replaceBlockContent";
+                blockId: string;
+                content: components["schemas"]["ContentBlockDto"][];
+            } | {
+                /** @enum {string} */
+                type: "updateBlockAttributes";
+                blockId: string;
+                attributes: {
+                    [key: string]: unknown;
+                };
+            } | {
+                /** @enum {string} */
+                type: "moveBlocks";
+                blockIds: string[];
+                parentBlockId: string | null;
+                beforeBlockId: string | null;
+            } | {
+                /** @enum {string} */
+                type: "deleteBlocks";
+                blockIds: string[];
+            } | {
+                /** @enum {string} */
+                type: "replaceImage";
+                blockId: string;
+                /** Format: uuid */
+                assetId: string;
+            } | {
+                /** @enum {string} */
+                type: "replaceDiagram";
+                blockId: string;
+                /** Format: uuid */
+                sourceAssetId: string;
+                /** Format: uuid */
+                previewAssetId: string;
+            })[];
+            warnings: {
+                editIndex: number;
+                code: string;
+                message: string;
+            }[];
+        };
+        DocumentContentCompileDto: {
+            baseRevision: number;
+            /** @description New title; omit to keep the current title. */
+            title?: string;
+            /** @description Ordered content edits applied to the current snapshot. Omit every blockId in new content; identities are assigned. */
+            edits?: ({
+                /** @enum {string} */
+                type: "replace";
+                blockId: string;
+                markdown: string;
+            } | {
+                /** @enum {string} */
+                type: "replace";
+                blockId: string;
+                blocks: components["schemas"]["ContentBlockDto"][];
+            } | {
+                /** @enum {string} */
+                type: "replace_text";
+                blockId: string;
+                find: string;
+                replace: string;
+                replaceAll?: boolean;
+            } | {
+                /** @enum {string} */
+                type: "insert";
+                markdown: string;
+                /** @description Place immediately after this block. One anchor form only. */
+                afterBlockId?: string;
+                /** @description Place immediately before this block. One anchor form only. */
+                beforeBlockId?: string;
+                /** @description Place inside this block; combine with at. */
+                parentBlockId?: string;
+                /** @enum {string} */
+                at?: "start" | "end";
+            } | {
+                /** @enum {string} */
+                type: "insert";
+                blocks: components["schemas"]["ContentBlockDto"][];
+                /** @description Place immediately after this block. One anchor form only. */
+                afterBlockId?: string;
+                /** @description Place immediately before this block. One anchor form only. */
+                beforeBlockId?: string;
+                /** @description Place inside this block; combine with at. */
+                parentBlockId?: string;
+                /** @enum {string} */
+                at?: "start" | "end";
+            } | {
+                /** @enum {string} */
+                type: "delete";
+                blockIds: string[];
+            } | {
+                /** @enum {string} */
+                type: "move";
+                blockIds: string[];
+                /** @description Place immediately after this block. One anchor form only. */
+                afterBlockId?: string;
+                /** @description Place immediately before this block. One anchor form only. */
+                beforeBlockId?: string;
+                /** @description Place inside this block; combine with at. */
+                parentBlockId?: string;
+                /** @enum {string} */
+                at?: "start" | "end";
+            } | {
+                /** @enum {string} */
+                type: "set_attributes";
+                blockId: string;
+                attributes: {
+                    [key: string]: unknown;
+                };
+            } | {
+                /** @enum {string} */
+                type: "set_image";
+                blockId: string;
+                /** Format: uuid */
+                assetId: string;
+            } | {
+                /** @enum {string} */
+                type: "set_diagram";
+                blockId: string;
+                /** Format: uuid */
+                sourceAssetId: string;
+                /** Format: uuid */
+                previewAssetId: string;
+            })[];
         };
         ProblemDetailsDto: {
             /** Format: uri */
@@ -2080,6 +2453,136 @@ export interface operations {
             };
         };
     };
+    DeviceAuthController_authorize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceAuthorizeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAuthorizationResponseDto"];
+                };
+            };
+        };
+    };
+    DeviceAuthController_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTokenDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPairDto"];
+                };
+            };
+        };
+    };
+    DeviceAuthController_inspect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceInspectDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceInspectionResponseDto"];
+                };
+            };
+        };
+    };
+    DeviceAuthController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDecisionResponseDto"];
+                };
+            };
+        };
+    };
+    DeviceAuthController_listDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSessionListDto"];
+                };
+            };
+        };
+    };
+    DeviceAuthController_revokeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     NavigationController_list: {
         parameters: {
             query?: never;
@@ -2283,6 +2786,108 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["DocumentChangesProblemDto"];
+                };
+            };
+        };
+    };
+    DocumentContentController_read: {
+        parameters: {
+            query?: {
+                /** @description Opaque continuation from a previous page; bound to the content it was issued from. */
+                cursor?: string;
+                /** @description Read one block subtree instead of the whole document. */
+                blockId?: string;
+                /** @description Rendered view of the content; defaults to markdown. */
+                view?: "markdown" | "outline" | "blocks";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentContentProblemDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentContentProblemDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentContentProblemDto"];
+                };
+            };
+        };
+    };
+    DocumentContentController_compile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentContentCompileDto"];
+            };
+        };
+        responses: {
+            /** @description Normalized operations against baseRevision. Nothing is written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentCompiledDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentContentProblemDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentContentProblemDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DocumentContentProblemDto"];
                 };
             };
         };

@@ -28,7 +28,7 @@
 
 DontsKb 面向个人写作和知识整理，提供中文界面、块编辑器和可调整的页面侧栏。正文、附件与历史版本由你自己的服务保存，支持 Docker Compose 部署。
 
-Agent / CLI 的服务端内容基础已提供按块读取、变更预览及幂等原子提交；接口、并发与历史规则见[文档变更 API](docs/content-changes-api.md)。内置 Pi 助手可使用这些能力，经预览和用户确认后写入；配置与使用见[内置助手](docs/internal-agent.md)。CLI 尚未提供。
+Agent / CLI 的服务端内容基础已提供按块读取、变更预览及幂等原子提交；接口、并发与历史规则见[文档变更 API](docs/content-changes-api.md)。内置 Pi 助手可使用这些能力，经预览和用户确认后写入；配置与使用见[内置助手](docs/internal-agent.md)。命令行客户端 `dontskb` 供外部 Agent 经浏览器设备授权后无密码操作知识库（搜索、阅读、原子变更与图片/图表/附件），构建与使用见[CLI 使用指南](docs/cli.md)。
 
 
 目前采用**单用户、单工作区**模式，提供浏览器访问，账号由部署者初始化。
@@ -143,8 +143,8 @@ docs/                 使用、开发、架构与验收文档
 - 本地草稿保护未同步修改，尚不构成完整离线工作区；修订冲突需要手动处理。
 - Markdown 交换可能损失复杂排版，导出会记录转换告警；服务备份与页面导出用途不同。
 - Draw.io 编辑使用官方在线嵌入画布，需要联网，图表内容会加载到该页面。
-- 当前提供 Web 端；原生客户端、多人协作及独立 CLI 尚未提供。真实 R2、物理中文输入法等验收范围以[对应报告](docs/README.md#设计与历史验收)为准。
+- 当前提供 Web 端与本地构建的 `dontskb` CLI（见[CLI 使用指南](docs/cli.md)）；原生客户端与多人协作尚未提供。真实 R2、物理中文输入法等验收范围以[对应报告](docs/README.md#设计与历史验收)为准。
 
 ## SDK
 
-脚本、未来 CLI 和 Agent 可复用仓库内私有 [@dontskb/sdk](packages/sdk/README.md)。无需发布 npm；Web 会话、草稿和自动保存继续由 Web 管理。
+脚本、内置 `dontskb` CLI 和外部 Agent 可复用仓库内私有 [@dontskb/sdk](packages/sdk/README.md)。无需发布 npm；Web 会话、草稿和自动保存继续由 Web 管理。
