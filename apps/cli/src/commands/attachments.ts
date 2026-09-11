@@ -1,8 +1,16 @@
 import { attachmentBlock, attachmentAttributesPatch } from '@dontskb/sdk';
 import type { CommandResult } from '../output.js';
 import {
-  assertTargetRevision, ensureAsset, finishPrepared, inspectAssetFile, prepareResourceEdits,
-  readBlock, requireAnchor, requireBaseRevision, requireBlockType, requireString,
+  assertTargetRevision,
+  ensureAsset,
+  finishPrepared,
+  inspectAssetFile,
+  prepareResourceEdits,
+  readBlock,
+  requireAnchor,
+  requireBaseRevision,
+  requireBlockType,
+  requireString,
 } from '../resources.js';
 import type { CommandContext } from './context.js';
 import { openProfileClient } from '../client.js';

@@ -10,7 +10,11 @@ const unprotectedChangesMessage = '修改尚未安全保存到本地或服务器
 
 /** One decision shared by navigation, creation, history traversal and logout. */
 export async function prepareDocumentDeparture({
-  controller, checkpoint, hasPendingUploads, confirmDiscard, waitForCheckpoint = false,
+  controller,
+  checkpoint,
+  hasPendingUploads,
+  confirmDiscard,
+  waitForCheckpoint = false,
 }: {
   controller: Pick<SaveController, 'flush' | 'state' | 'hasUnprotectedChanges'>;
   checkpoint: () => Promise<unknown>;
@@ -19,13 +23,13 @@ export async function prepareDocumentDeparture({
   waitForCheckpoint?: boolean;
 }): Promise<boolean> {
   const acceptedPendingUploads = hasPendingUploads();
-  if (acceptedPendingUploads && !await confirmDiscard(pendingUploadNavigationMessage)) return false;
+  if (acceptedPendingUploads && !(await confirmDiscard(pendingUploadNavigationMessage))) return false;
   try {
     await controller.flush();
   } catch {
     // A failed server request is safe to leave only when the draft is durable.
   }
-  if (!acceptedPendingUploads && hasPendingUploads() && !await confirmDiscard(pendingUploadNavigationMessage)) {
+  if (!acceptedPendingUploads && hasPendingUploads() && !(await confirmDiscard(pendingUploadNavigationMessage))) {
     return false;
   }
   const hasUnprotectedChanges = controller.hasUnprotectedChanges();

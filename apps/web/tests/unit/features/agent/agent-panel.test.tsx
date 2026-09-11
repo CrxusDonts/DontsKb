@@ -7,154 +7,442 @@ const upload = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({ upload }) }));
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
-vi.mock('../../../../src/features/auth/auth-client', () => ({ authenticatedFetch: vi.fn(() => new Promise(() => {})), authSession: { subscribe: () => () => {} } }));
-vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/settings">{children}</a> }));
+vi.mock('../../../../src/features/auth/auth-client', () => ({
+  authenticatedFetch: vi.fn(() => new Promise(() => {})),
+  authSession: { subscribe: () => () => {} },
+}));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="/settings">{children}</a>,
+}));
 vi.mock('../../../../src/features/editor/document-editor', () => ({ DocumentEditor: () => <div>只读文章</div> }));
-const settings = { connections: [{ id: 'connection', enabled: true, name: '测试连接', models: [{ id: 'model', name: '测试模型', enabled: true }] }], defaultModelId: 'model', tavily: { enabled: false, apiKeyConfigured: false } };
-beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }); upload.mockReset(); api.GET.mockReset(); api.POST.mockReset(); api.GET.mockResolvedValue({ data: settings }); Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }) }); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+const settings = {
+  connections: [
+    { id: 'connection', enabled: true, name: '测试连接', models: [{ id: 'model', name: '测试模型', enabled: true }] },
+  ],
+  defaultModelId: 'model',
+  tavily: { enabled: false, apiKeyConfigured: false },
+};
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  upload.mockReset();
+  api.GET.mockReset();
+  api.POST.mockReset();
+  api.GET.mockResolvedValue({ data: settings });
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }),
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 describe('AgentPanel safe composition', () => {
- it('does not send on Chinese composition enter and requires explicit article attachment', async () => {
-  render(<AgentProvider><AgentPanel open onClose={() => {}} currentDocumentId="article" documentTitle="文章甲" documentContent={{ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'block-1' }, content: [{ type: 'text', text: '草稿内容' }] }] }} saveStatus="dirty" /></AgentProvider>);
-  const input = screen.getByRole('textbox', { name: '给助手的问题' });
-  await waitFor(() => expect(screen.getByRole('option', { name: '测试模型' })).toBeTruthy());
-  expect(screen.queryByText('未保存草稿 · 文章甲')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '附加上下文' }));
-  fireEvent.click(screen.getByRole('button', { name: '＋ 附加当前文章' })); expect(screen.getByText('未保存草稿 · 文章甲')).toBeTruthy();
-  fireEvent.change(input, { target: { value: '解释一下' } }); fireEvent.compositionStart(input); fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
-  expect(api.POST).not.toHaveBeenCalled(); fireEvent.compositionEnd(input);
-  fireEvent.click(screen.getByRole('button', { name: '解释这篇文章' })); expect(api.POST).not.toHaveBeenCalled();
- });
- it('preserves unsent input while closing the panel and visiting a different document', () => {
-  function View({ open, documentId }: { open: boolean; documentId: string }) { return <AgentProvider><AgentPanel open={open} onClose={() => {}} currentDocumentId={documentId} /></AgentProvider>; }
-  const view = render(<View open documentId="first" />);
-  fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), { target: { value: '尚未发送的问题' } });
-  view.rerender(<View open={false} documentId="second" />); view.rerender(<View open documentId="second" />);
-  expect((screen.getByRole('textbox', { name: '给助手的问题' }) as HTMLTextAreaElement).value).toBe('尚未发送的问题');
- });
- it('blocks sending after an attachment upload failure until it is removed', async () => {
-  upload.mockRejectedValue(new Error('文件上传失败，请重试。'));
-  render(<AgentProvider><AgentPanel open onClose={() => {}} /></AgentProvider>);
-  await waitFor(() => expect(screen.getByRole('option', { name: '测试模型' })).toBeTruthy());
-  fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), { target: { value: '请读取附件' } });
-  fireEvent.change(screen.getByLabelText('附加文件'), { target: { files: [new File(['hello'], 'note.txt', { type: 'text/plain' })] } });
-  await waitFor(() => expect(screen.getByText('文件上传失败，请重试。')).toBeTruthy());
-  expect((screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '移除附件' }));
-  expect((screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(false);
- });
- it('shows immutable preview but disables approval for the active dirty article', async () => {
-  const content = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'block-1' }, content: [{ type: 'text', text: '原文' }] }] };
-  const snapshot = { schemaVersion: 1, sequence: 0, conversation: { id: 'conversation', title: '修订文章' }, messages: [], runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'model', networkEnabled: false }], proposals: [{ id: 'proposal', documentId: 'article', runId: 'run', status: 'pending', summary: '修改标题', digest: 'digest', preview: { document: { title: '建议标题', content }, before: { title: '原始标题', content }, changedBlockIds: [] } }] };
-  api.GET.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }));
-  function SelectConversation() { const { setConversationId } = useAgentSessionStore(); useEffect(() => setConversationId('conversation'), []); return <AgentPanel open onClose={() => {}} currentDocumentId="article" saveStatus="dirty" />; }
-  render(<AgentProvider><SelectConversation /></AgentProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: '查看修改' }));
-  expect(await screen.findByText('原始标题')).toBeTruthy();
-  expect(screen.getByRole('textbox', { name: '给助手的问题' })).toBeTruthy();
-  expect(screen.getByText('有一项修改等待你确认。')).toBeTruthy();
-  expect((screen.getByRole('button', { name: '确认修改《建议标题》' }) as HTMLButtonElement).disabled).toBe(true);
-  expect(api.POST).not.toHaveBeenCalled();
- });
+  it('does not send on Chinese composition enter and requires explicit article attachment', async () => {
+    render(
+      <AgentProvider>
+        <AgentPanel
+          open
+          onClose={() => {}}
+          currentDocumentId="article"
+          documentTitle="文章甲"
+          documentContent={{
+            type: 'doc',
+            content: [
+              { type: 'paragraph', attrs: { blockId: 'block-1' }, content: [{ type: 'text', text: '草稿内容' }] },
+            ],
+          }}
+          saveStatus="dirty"
+        />
+      </AgentProvider>,
+    );
+    const input = screen.getByRole('textbox', { name: '给助手的问题' });
+    await waitFor(() => expect(screen.getByRole('option', { name: '测试模型' })).toBeTruthy());
+    expect(screen.queryByText('未保存草稿 · 文章甲')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '附加上下文' }));
+    fireEvent.click(screen.getByRole('button', { name: '＋ 附加当前文章' }));
+    expect(screen.getByText('未保存草稿 · 文章甲')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '解释一下' } });
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(input);
+    fireEvent.click(screen.getByRole('button', { name: '解释这篇文章' }));
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+  it('preserves unsent input while closing the panel and visiting a different document', () => {
+    function View({ open, documentId }: { open: boolean; documentId: string }) {
+      return (
+        <AgentProvider>
+          <AgentPanel open={open} onClose={() => {}} currentDocumentId={documentId} />
+        </AgentProvider>
+      );
+    }
+    const view = render(<View open documentId="first" />);
+    fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), { target: { value: '尚未发送的问题' } });
+    view.rerender(<View open={false} documentId="second" />);
+    view.rerender(<View open documentId="second" />);
+    expect((screen.getByRole('textbox', { name: '给助手的问题' }) as HTMLTextAreaElement).value).toBe('尚未发送的问题');
+  });
+  it('blocks sending after an attachment upload failure until it is removed', async () => {
+    upload.mockRejectedValue(new Error('文件上传失败，请重试。'));
+    render(
+      <AgentProvider>
+        <AgentPanel open onClose={() => {}} />
+      </AgentProvider>,
+    );
+    await waitFor(() => expect(screen.getByRole('option', { name: '测试模型' })).toBeTruthy());
+    fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), { target: { value: '请读取附件' } });
+    fireEvent.change(screen.getByLabelText('附加文件'), {
+      target: { files: [new File(['hello'], 'note.txt', { type: 'text/plain' })] },
+    });
+    await waitFor(() => expect(screen.getByText('文件上传失败，请重试。')).toBeTruthy());
+    expect((screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '移除附件' }));
+    expect((screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it('shows immutable preview but disables approval for the active dirty article', async () => {
+    const content = {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'block-1' }, content: [{ type: 'text', text: '原文' }] }],
+    };
+    const snapshot = {
+      schemaVersion: 1,
+      sequence: 0,
+      conversation: { id: 'conversation', title: '修订文章' },
+      messages: [],
+      runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'model', networkEnabled: false }],
+      proposals: [
+        {
+          id: 'proposal',
+          documentId: 'article',
+          runId: 'run',
+          status: 'pending',
+          summary: '修改标题',
+          digest: 'digest',
+          preview: {
+            document: { title: '建议标题', content },
+            before: { title: '原始标题', content },
+            changedBlockIds: [],
+          },
+        },
+      ],
+    };
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+    );
+    function SelectConversation() {
+      const { setConversationId } = useAgentSessionStore();
+      useEffect(() => setConversationId('conversation'), []);
+      return <AgentPanel open onClose={() => {}} currentDocumentId="article" saveStatus="dirty" />;
+    }
+    render(
+      <AgentProvider>
+        <SelectConversation />
+      </AgentProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '查看修改' }));
+    expect(await screen.findByText('原始标题')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: '给助手的问题' })).toBeTruthy();
+    expect(screen.getByText('有一项修改等待你确认。')).toBeTruthy();
+    expect((screen.getByRole('button', { name: '确认修改《建议标题》' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.POST).not.toHaveBeenCalled();
+  });
 
- it('restores an executing proposal lock and reconciles its original confirmation after a failed connection', async () => {
-  const onApplyingChange = vi.fn(); const onApplied = vi.fn(); const guard = vi.fn();
-  const item = { id: 'original-proposal', documentId: 'article', runId: 'run', status: 'executing', summary: '已批准的修改', digest: 'original-digest', preview: { affectedPages: [{ documentId: 'child' }] } };
-  const snapshot = { schemaVersion: 1, sequence: 0, conversation: { id: 'conversation', title: '修订文章' }, messages: [], runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'model', networkEnabled: false }], proposals: [item] };
-  api.GET.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/settings' ? settings : { ...snapshot, proposals: [{ ...item }] } }));
-  api.POST.mockRejectedValueOnce(new Error('connection lost')).mockImplementationOnce(async () => { item.status = 'applied'; return { data: { ...item } }; });
-  function SelectConversation() { const { setConversationId } = useAgentSessionStore(); useEffect(() => setConversationId('conversation'), []); return <AgentPanel open onClose={() => {}} currentDocumentId="child" onApplyingChange={onApplyingChange} onApplied={onApplied} beforeAgentApply={guard} />; }
-  render(<AgentProvider><SelectConversation /></AgentProvider>);
-  const verify = await screen.findByRole('button', { name: '核实修改结果' });
-  expect(onApplyingChange).toHaveBeenCalledWith('child'); expect(api.POST).not.toHaveBeenCalled();
-  fireEvent.click(verify);
-  await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect((screen.getByRole('button', { name: '核实修改结果' }) as HTMLButtonElement).disabled).toBe(false));
-  expect(onApplyingChange).not.toHaveBeenCalledWith(null); expect(onApplied).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '核实修改结果' }));
-  await waitFor(() => expect(onApplied).toHaveBeenCalledWith('article'));
-  expect(onApplyingChange).toHaveBeenLastCalledWith(null); expect(guard).not.toHaveBeenCalled();
-  for (const call of api.POST.mock.calls) { expect(call[0]).toBe('/api/v1/agent/proposals/{id}/confirm'); expect(call[1].params.path.id).toBe('original-proposal'); expect(call[1].body.digest).toBe('original-digest'); }
-  expect(screen.queryByRole('button', { name: '核实修改结果' })).toBeNull();
- });
-
+  it('restores an executing proposal lock and reconciles its original confirmation after a failed connection', async () => {
+    const onApplyingChange = vi.fn();
+    const onApplied = vi.fn();
+    const guard = vi.fn();
+    const item = {
+      id: 'original-proposal',
+      documentId: 'article',
+      runId: 'run',
+      status: 'executing',
+      summary: '已批准的修改',
+      digest: 'original-digest',
+      preview: { affectedPages: [{ documentId: 'child' }] },
+    };
+    const snapshot = {
+      schemaVersion: 1,
+      sequence: 0,
+      conversation: { id: 'conversation', title: '修订文章' },
+      messages: [],
+      runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'model', networkEnabled: false }],
+      proposals: [item],
+    };
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve({ data: path === '/api/v1/settings' ? settings : { ...snapshot, proposals: [{ ...item }] } }),
+    );
+    api.POST.mockRejectedValueOnce(new Error('connection lost')).mockImplementationOnce(async () => {
+      item.status = 'applied';
+      return { data: { ...item } };
+    });
+    function SelectConversation() {
+      const { setConversationId } = useAgentSessionStore();
+      useEffect(() => setConversationId('conversation'), []);
+      return (
+        <AgentPanel
+          open
+          onClose={() => {}}
+          currentDocumentId="child"
+          onApplyingChange={onApplyingChange}
+          onApplied={onApplied}
+          beforeAgentApply={guard}
+        />
+      );
+    }
+    render(
+      <AgentProvider>
+        <SelectConversation />
+      </AgentProvider>,
+    );
+    const verify = await screen.findByRole('button', { name: '核实修改结果' });
+    expect(onApplyingChange).toHaveBeenCalledWith('child');
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.click(verify);
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: '核实修改结果' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(onApplyingChange).not.toHaveBeenCalledWith(null);
+    expect(onApplied).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '核实修改结果' }));
+    await waitFor(() => expect(onApplied).toHaveBeenCalledWith('article'));
+    expect(onApplyingChange).toHaveBeenLastCalledWith(null);
+    expect(guard).not.toHaveBeenCalled();
+    for (const call of api.POST.mock.calls) {
+      expect(call[0]).toBe('/api/v1/agent/proposals/{id}/confirm');
+      expect(call[1].params.path.id).toBe('original-proposal');
+      expect(call[1].body.digest).toBe('original-digest');
+    }
+    expect(screen.queryByRole('button', { name: '核实修改结果' })).toBeNull();
+  });
 });
 
 it('keeps the same send operation across panel unmount after an unknown response', async () => {
- let conversationId = ''; let attempts = 0;
- api.POST.mockImplementation(async (path: string, request: { body: { clientOperationId: string } }) => {
-  if (path === '/api/v1/agent/conversations') { conversationId = request.body.clientOperationId; return { data: { id: conversationId } }; }
-  if (++attempts === 1) throw new Error('response lost');
-  return { data: { id: 'accepted-run' } };
- });
- api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : { schemaVersion: 1, sequence: 1, conversation: { id: conversationId, title: '已发送' }, messages: [], runs: [], proposals: [] } }));
- const view = render(<AgentProvider><AgentPanel open onClose={() => {}} /></AgentProvider>);
- await screen.findByRole('option', { name: '测试模型' });
- fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), { target: { value: '这条请求只应接收一次' } });
- fireEvent.click(screen.getByRole('button', { name: '发送' }));
- await screen.findByText('response lost');
- view.rerender(<AgentProvider><div>设置页</div></AgentProvider>);
- view.rerender(<AgentProvider><AgentPanel open onClose={() => {}} /></AgentProvider>);
- await screen.findByRole('option', { name: '测试模型' });
- fireEvent.click(screen.getByRole('button', { name: '发送' }));
- await waitFor(() => expect(attempts).toBe(2));
- const creates = api.POST.mock.calls.filter(call => call[0] === '/api/v1/agent/conversations');
- const sends = api.POST.mock.calls.filter(call => call[0] === '/api/v1/agent/conversations/{id}/messages');
- expect(creates[1]?.[1].body.clientOperationId).toBe(creates[0]?.[1].body.clientOperationId);
- expect(sends[1]?.[1].body.clientOperationId).toBe(sends[0]?.[1].body.clientOperationId);
+  let conversationId = '';
+  let attempts = 0;
+  api.POST.mockImplementation(async (path: string, request: { body: { clientOperationId: string } }) => {
+    if (path === '/api/v1/agent/conversations') {
+      conversationId = request.body.clientOperationId;
+      return { data: { id: conversationId } };
+    }
+    if (++attempts === 1) throw new Error('response lost');
+    return { data: { id: 'accepted-run' } };
+  });
+  api.GET.mockImplementation(async (path: string) => ({
+    data:
+      path === '/api/v1/settings'
+        ? settings
+        : {
+            schemaVersion: 1,
+            sequence: 1,
+            conversation: { id: conversationId, title: '已发送' },
+            messages: [],
+            runs: [],
+            proposals: [],
+          },
+  }));
+  const view = render(
+    <AgentProvider>
+      <AgentPanel open onClose={() => {}} />
+    </AgentProvider>,
+  );
+  await screen.findByRole('option', { name: '测试模型' });
+  fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), {
+    target: { value: '这条请求只应接收一次' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await screen.findByText('response lost');
+  view.rerender(
+    <AgentProvider>
+      <div>设置页</div>
+    </AgentProvider>,
+  );
+  view.rerender(
+    <AgentProvider>
+      <AgentPanel open onClose={() => {}} />
+    </AgentProvider>,
+  );
+  await screen.findByRole('option', { name: '测试模型' });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(attempts).toBe(2));
+  const creates = api.POST.mock.calls.filter(call => call[0] === '/api/v1/agent/conversations');
+  const sends = api.POST.mock.calls.filter(call => call[0] === '/api/v1/agent/conversations/{id}/messages');
+  expect(creates[1]?.[1].body.clientOperationId).toBe(creates[0]?.[1].body.clientOperationId);
+  expect(sends[1]?.[1].body.clientOperationId).toBe(sends[0]?.[1].body.clientOperationId);
 });
 
 it('offers keyboard-accessible history paging without automatically draining history, without a manual networking control', async () => {
- const state = { schemaVersion: 1, sequence: 1, conversation: { id: 'conversation', title: '旧对话' }, messages: [{ id: 'recent', role: 'user', text: '最近一条', createdAt: '2026-09-09T00:00:00Z', contexts: [] }], nextMessageCursor: 'recent', runs: [], proposals: [] };
- api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? { ...settings, tavily: { enabled: true, apiKeyConfigured: true } } : path.endsWith('/messages') ? { items: [], nextCursor: null } : state }));
- function View() { const agent = useAgentSessionStore(); useEffect(() => agent.setConversationId('conversation'), []); return <AgentPanel open onClose={() => {}} />; }
- render(<AgentProvider><View /></AgentProvider>);
- const button = await screen.findByRole('button', { name: '加载更早消息' });
- expect(screen.queryByText('自动联网')).toBeNull(); expect(screen.queryByRole('checkbox')).toBeNull();
- expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(0);
- button.focus(); expect(document.activeElement).toBe(button); fireEvent.click(button);
- await waitFor(() => expect(screen.queryByRole('button', { name: '加载更早消息' })).toBeNull());
- expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(1);
+  const state = {
+    schemaVersion: 1,
+    sequence: 1,
+    conversation: { id: 'conversation', title: '旧对话' },
+    messages: [{ id: 'recent', role: 'user', text: '最近一条', createdAt: '2026-09-09T00:00:00Z', contexts: [] }],
+    nextMessageCursor: 'recent',
+    runs: [],
+    proposals: [],
+  };
+  api.GET.mockImplementation(async (path: string) => ({
+    data:
+      path === '/api/v1/settings'
+        ? { ...settings, tavily: { enabled: true, apiKeyConfigured: true } }
+        : path.endsWith('/messages')
+          ? { items: [], nextCursor: null }
+          : state,
+  }));
+  function View() {
+    const agent = useAgentSessionStore();
+    useEffect(() => agent.setConversationId('conversation'), []);
+    return <AgentPanel open onClose={() => {}} />;
+  }
+  render(
+    <AgentProvider>
+      <View />
+    </AgentProvider>,
+  );
+  const button = await screen.findByRole('button', { name: '加载更早消息' });
+  expect(screen.queryByText('自动联网')).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(0);
+  button.focus();
+  expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(screen.queryByRole('button', { name: '加载更早消息' })).toBeNull());
+  expect(api.GET.mock.calls.filter(([path]) => path.endsWith('/messages'))).toHaveLength(1);
 });
 
 it('keeps context, sources and proposals with their own conversational turn', async () => {
- const state = { schemaVersion: 1, sequence: 1, conversation: { id: 'conversation', title: '两轮讨论' }, messages: [
-  { id: 'user-one', runId: 'one', role: 'user', text: '第一轮问题', createdAt: '2026-09-09T00:00:00Z', contexts: [{ kind: 'selection', title: '第一轮选区', text: '被选中的内容' }] },
-  { id: 'assistant-one', runId: 'one', role: 'assistant', text: '第一轮回答', createdAt: '2026-09-09T00:00:01Z', contexts: [] },
-  { id: 'user-two', runId: 'two', role: 'user', text: '第二轮问题', createdAt: '2026-09-09T00:00:02Z', contexts: [] },
- ], runs: [{ id: 'one', status: 'completed', timeline: [{ name: 'web_search', status: 'completed', sources: [{ title: '参考文章', url: 'https://example.com/article' }, { title: '不安全来源', url: 'javascript:alert(1)' }] }] }], proposals: [{ id: 'proposal-one', runId: 'one', status: 'applied', summary: '第一轮修改', preview: {} }] };
- api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : state }));
- function View() { const agent = useAgentSessionStore(); useEffect(() => agent.setConversationId('conversation'), []); return <AgentPanel open onClose={() => {}} />; }
- const view = render(<AgentProvider><View /></AgentProvider>);
- await screen.findByText('第一轮回答');
- const first = view.container.querySelector('[data-message-id="assistant-one"]');
- expect(first?.textContent).toContain('第一轮修改');
- expect(first?.textContent).toContain('参考文章');
- expect(first?.querySelector('.agent-source-list')?.textContent).not.toContain('不安全来源');
- expect(first?.querySelector('a[href^="javascript:"]')).toBeNull();
- expect(view.container.querySelector('[data-message-id="user-one"]')?.textContent).toContain('第一轮选区');
- expect(view.container.querySelector('[data-message-id="user-two"]')?.textContent).not.toContain('第一轮修改');
- expect(view.container.querySelector('[data-message-id="user-one"]')?.getAttribute('data-role')).toBe('user');
+  const state = {
+    schemaVersion: 1,
+    sequence: 1,
+    conversation: { id: 'conversation', title: '两轮讨论' },
+    messages: [
+      {
+        id: 'user-one',
+        runId: 'one',
+        role: 'user',
+        text: '第一轮问题',
+        createdAt: '2026-09-09T00:00:00Z',
+        contexts: [{ kind: 'selection', title: '第一轮选区', text: '被选中的内容' }],
+      },
+      {
+        id: 'assistant-one',
+        runId: 'one',
+        role: 'assistant',
+        text: '第一轮回答',
+        createdAt: '2026-09-09T00:00:01Z',
+        contexts: [],
+      },
+      {
+        id: 'user-two',
+        runId: 'two',
+        role: 'user',
+        text: '第二轮问题',
+        createdAt: '2026-09-09T00:00:02Z',
+        contexts: [],
+      },
+    ],
+    runs: [
+      {
+        id: 'one',
+        status: 'completed',
+        timeline: [
+          {
+            name: 'web_search',
+            status: 'completed',
+            sources: [
+              { title: '参考文章', url: 'https://example.com/article' },
+              { title: '不安全来源', url: 'javascript:alert(1)' },
+            ],
+          },
+        ],
+      },
+    ],
+    proposals: [{ id: 'proposal-one', runId: 'one', status: 'applied', summary: '第一轮修改', preview: {} }],
+  };
+  api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : state }));
+  function View() {
+    const agent = useAgentSessionStore();
+    useEffect(() => agent.setConversationId('conversation'), []);
+    return <AgentPanel open onClose={() => {}} />;
+  }
+  const view = render(
+    <AgentProvider>
+      <View />
+    </AgentProvider>,
+  );
+  await screen.findByText('第一轮回答');
+  const first = view.container.querySelector('[data-message-id="assistant-one"]');
+  expect(first?.textContent).toContain('第一轮修改');
+  expect(first?.textContent).toContain('参考文章');
+  expect(first?.querySelector('.agent-source-list')?.textContent).not.toContain('不安全来源');
+  expect(first?.querySelector('a[href^="javascript:"]')).toBeNull();
+  expect(view.container.querySelector('[data-message-id="user-one"]')?.textContent).toContain('第一轮选区');
+  expect(view.container.querySelector('[data-message-id="user-two"]')?.textContent).not.toContain('第一轮修改');
+  expect(view.container.querySelector('[data-message-id="user-one"]')?.getAttribute('data-role')).toBe('user');
 });
 
-it('returns focus to the composer when continuing from the review, without applying or rejecting immediately',async()=>{
- const content={type:'doc',content:[{type:'paragraph',attrs:{blockId:'one'},content:[{type:'text',text:'原文'}]}]};
- const snapshot={sequence:1,conversation:{id:'conversation'},messages:[],runs:[{id:'run',status:'waiting_confirmation'}],proposals:[{id:'proposal',documentId:'article',runId:'run',status:'pending',summary:'修改标题',preview:{document:{title:'建议标题',content},before:{title:'原标题',content}}}]};
- api.GET.mockImplementation(async(path:string)=>({data:path==='/api/v1/settings'?settings:snapshot}));
- function View(){const agent=useAgentSessionStore();useEffect(()=>agent.setConversationId('conversation'),[]);return <AgentPanel open onClose={()=>{}}/>;}
- render(<AgentProvider><View/></AgentProvider>);
- const trigger=await screen.findByRole('button',{name:'查看修改'});trigger.focus();fireEvent.click(trigger);
- const review=screen.getByRole('region',{name:'修改预览'});
- fireEvent.click([...review.querySelectorAll('button')].find(button=>button.textContent==='继续调整')!);
- await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'给助手的问题'})));
- expect(screen.getByText('继续调整：修改标题')).toBeTruthy();expect(api.POST).not.toHaveBeenCalled();
+it('returns focus to the composer when continuing from the review, without applying or rejecting immediately', async () => {
+  const content = {
+    type: 'doc',
+    content: [{ type: 'paragraph', attrs: { blockId: 'one' }, content: [{ type: 'text', text: '原文' }] }],
+  };
+  const snapshot = {
+    sequence: 1,
+    conversation: { id: 'conversation' },
+    messages: [],
+    runs: [{ id: 'run', status: 'waiting_confirmation' }],
+    proposals: [
+      {
+        id: 'proposal',
+        documentId: 'article',
+        runId: 'run',
+        status: 'pending',
+        summary: '修改标题',
+        preview: { document: { title: '建议标题', content }, before: { title: '原标题', content } },
+      },
+    ],
+  };
+  api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : snapshot }));
+  function View() {
+    const agent = useAgentSessionStore();
+    useEffect(() => agent.setConversationId('conversation'), []);
+    return <AgentPanel open onClose={() => {}} />;
+  }
+  render(
+    <AgentProvider>
+      <View />
+    </AgentProvider>,
+  );
+  const trigger = await screen.findByRole('button', { name: '查看修改' });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const review = screen.getByRole('region', { name: '修改预览' });
+  fireEvent.click([...review.querySelectorAll('button')].find(button => button.textContent === '继续调整')!);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '给助手的问题' })));
+  expect(screen.getByText('继续调整：修改标题')).toBeTruthy();
+  expect(api.POST).not.toHaveBeenCalled();
 });
-
 
 it('keeps desktop reading interactive and reserves modal behavior for mobile and expanded review', async () => {
   vi.stubGlobal('innerWidth', 1024);
   try {
-    render(<div><button>正文操作</button><AgentProvider><AgentPanel open onClose={() => {}} /></AgentProvider></div>);
+    render(
+      <div>
+        <button>正文操作</button>
+        <AgentProvider>
+          <AgentPanel open onClose={() => {}} />
+        </AgentProvider>
+      </div>,
+    );
     expect(await screen.findByRole('complementary', { name: '助手' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '关闭助手覆盖层' })).toBeNull();
     expect(screen.getByRole('button', { name: '正文操作' }).inert).not.toBe(true);
@@ -166,5 +454,8 @@ it('keeps desktop reading interactive and reserves modal behavior for mobile and
     fireEvent(window, new Event('resize'));
     expect(screen.getByRole('dialog', { name: '助手' })).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByRole('button', { name: '正文操作' }).inert).toBe(true);
-  } finally { cleanup(); vi.unstubAllGlobals(); }
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
 });

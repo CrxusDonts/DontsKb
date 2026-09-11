@@ -6,10 +6,24 @@ for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?blocks');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
-    for (const id of ['empty-paragraph', 'empty-h1', 'empty-h2', 'empty-h3', 'empty-quote', 'empty-bullet', 'empty-ordered', 'empty-task', 'empty-callout']) {
+    for (const id of [
+      'empty-paragraph',
+      'empty-h1',
+      'empty-h2',
+      'empty-h3',
+      'empty-quote',
+      'empty-bullet',
+      'empty-ordered',
+      'empty-task',
+      'empty-callout',
+    ]) {
       const block = editor.locator(`[data-blockid="${id}"]`);
       await block.click();
-      await expect.poll(() => block.evaluate(el => getComputedStyle(el, '::before').content), { message: `${id} should show its writing hint` }).toContain('输入 /');
+      await expect
+        .poll(() => block.evaluate(el => getComputedStyle(el, '::before').content), {
+          message: `${id} should show its writing hint`,
+        })
+        .toContain('输入 /');
       await page.keyboard.type('x');
       await expect(block).toHaveText('x');
       expect(await block.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none');
@@ -17,9 +31,17 @@ for (const width of [1440, 375, 320]) {
       await expect(block).toHaveText('');
     }
     await expect(editor.locator('.code-block-toolbar, .callout-toolbar').first()).toBeAttached();
-    expect(await editor.locator('[data-placeholder]').evaluateAll(elements => elements.some(el =>
-      el.querySelector('.code-block-toolbar, .callout-toolbar') !== null && getComputedStyle(el, '::before').content.includes('输入 /'),
-    ))).toBe(false);
+    expect(
+      await editor
+        .locator('[data-placeholder]')
+        .evaluateAll(elements =>
+          elements.some(
+            el =>
+              el.querySelector('.code-block-toolbar, .callout-toolbar') !== null &&
+              getComputedStyle(el, '::before').content.includes('输入 /'),
+          ),
+        ),
+    ).toBe(false);
   });
 
   test(`long content and asset failures remain inside their blocks at ${width}px`, async ({ page }) => {
@@ -33,18 +55,34 @@ for (const width of [1440, 375, 320]) {
     const attachment = editor.locator('.asset-attachment');
     const errorBox = (await attachment.getByRole('alert').boundingBox())!;
     const filenameBox = (await attachment.locator('strong').boundingBox())!;
-    expect(errorBox.y, 'download errors should have a separate row').toBeGreaterThanOrEqual(filenameBox.y + filenameBox.height);
-    expect((await attachment.getByRole('button').boundingBox())!.y, 'download action should remain beside the filename')
-      .toBeLessThan(filenameBox.y + filenameBox.height);
-    expect(await attachment.getByRole('button').evaluate(el => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects().length;
-    }), 'download button label should stay on one line').toBe(1);
-    for (const selector of ['.code-block', '.callout', '.asset-image', '.asset-attachment', '[data-blockid="long-text"]']) {
+    expect(errorBox.y, 'download errors should have a separate row').toBeGreaterThanOrEqual(
+      filenameBox.y + filenameBox.height,
+    );
+    expect(
+      (await attachment.getByRole('button').boundingBox())!.y,
+      'download action should remain beside the filename',
+    ).toBeLessThan(filenameBox.y + filenameBox.height);
+    expect(
+      await attachment.getByRole('button').evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      }),
+      'download button label should stay on one line',
+    ).toBe(1);
+    for (const selector of [
+      '.code-block',
+      '.callout',
+      '.asset-image',
+      '.asset-attachment',
+      '[data-blockid="long-text"]',
+    ]) {
       const blocks = editor.locator(selector);
       for (const block of await blocks.all()) {
-        expect(await block.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${selector} should contain its content`).toBe(true);
+        expect(
+          await block.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+          `${selector} should contain its content`,
+        ).toBe(true);
       }
     }
     const pre = editor.locator('.code-block pre').last();

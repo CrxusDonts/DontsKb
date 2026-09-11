@@ -6,7 +6,11 @@ import { clampImageWidth, ImagePresentationFrame } from '../../../../src/feature
 describe('image presentation controls', () => {
   it('bounds width and supports presets, keyboard and alignment', async () => {
     const change = vi.fn();
-    render(<ImagePresentationFrame width={100} alignment="left" editable onChange={change}><img alt="demo" /></ImagePresentationFrame>);
+    render(
+      <ImagePresentationFrame width={100} alignment="left" editable onChange={change}>
+        <img alt="demo" />
+      </ImagePresentationFrame>,
+    );
     fireEvent.click(screen.getByText('50%'));
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 50 });
     fireEvent.keyDown(screen.getByLabelText('拖动调整图片宽度'), { key: 'ArrowLeft' });
@@ -18,7 +22,11 @@ describe('image presentation controls', () => {
     expect(clampImageWidth(500)).toBe(100);
   });
   it('keeps read only presentation without editing controls', () => {
-    const { container } = render(<ImagePresentationFrame width={50} alignment="right" editable={false} onChange={vi.fn()}><img alt="demo" /></ImagePresentationFrame>);
+    const { container } = render(
+      <ImagePresentationFrame width={50} alignment="right" editable={false} onChange={vi.fn()}>
+        <img alt="demo" />
+      </ImagePresentationFrame>,
+    );
     expect(screen.queryByText('图片设置')).toBeNull();
     expect(container.querySelector('.image-presentation-frame')).toHaveStyle({ width: '50%' });
     expect(container.querySelector('.image-presentation')).toHaveAttribute('data-alignment', 'right');
@@ -28,7 +36,11 @@ describe('image presentation controls', () => {
 it('previews pointer movement, commits once on release and cancels with Escape', () => {
   vi.stubGlobal('PointerEvent', MouseEvent);
   const change = vi.fn();
-  const { container } = render(<ImagePresentationFrame width={100} alignment="left" editable onChange={change}><img alt="drag demo" /></ImagePresentationFrame>);
+  const { container } = render(
+    <ImagePresentationFrame width={100} alignment="left" editable onChange={change}>
+      <img alt="drag demo" />
+    </ImagePresentationFrame>,
+  );
   const frame = container.querySelector('.image-presentation-frame');
   const outer = container.querySelector('.image-presentation')!;
   vi.spyOn(outer, 'getBoundingClientRect').mockReturnValue({ width: 400 } as DOMRect);

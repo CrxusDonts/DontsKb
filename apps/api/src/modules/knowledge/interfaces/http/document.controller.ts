@@ -3,14 +3,42 @@ import { randomUUID } from 'node:crypto';
 import { createEmptyDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, UseFilters } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, getSchemaPath } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiExtraModels,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiTags,
+  getSchemaPath,
+} from '@nestjs/swagger';
 
 import { BacklinkService } from '../../application/backlink-service';
 import { DocumentService } from '../../application/document-service';
 import type { DocumentSnapshot } from '../../domain/document';
 import type { DocumentTreeItem } from '../../domain/document-tree';
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
-import { BacklinkResponseDto, CreateDocumentDto, DocumentLifecycleDto, DocumentResponseDto, DocumentTreeItemDto, DocumentTreeResponseDto, MoveDocumentDto, parseHttpInput, ProblemDetailsDto, TrashedDocumentTreeItemDto, UpdateDocumentDto, createDocumentInputSchema, documentIdSchema, documentLifecycleInputSchema, moveDocumentInputSchema, updateDocumentInputSchema } from './document.dto';
+import {
+  BacklinkResponseDto,
+  CreateDocumentDto,
+  DocumentLifecycleDto,
+  DocumentResponseDto,
+  DocumentTreeItemDto,
+  DocumentTreeResponseDto,
+  MoveDocumentDto,
+  parseHttpInput,
+  ProblemDetailsDto,
+  TrashedDocumentTreeItemDto,
+  UpdateDocumentDto,
+  createDocumentInputSchema,
+  documentIdSchema,
+  documentLifecycleInputSchema,
+  moveDocumentInputSchema,
+  updateDocumentInputSchema,
+} from './document.dto';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
 function toHttpDocument(snapshot: DocumentSnapshot): DocumentResponseDto {
@@ -59,14 +87,16 @@ export class DocumentController {
   @ApiNotFoundResponse(problemDetailsResponse)
   async create(@Body() body: CreateDocumentDto): Promise<DocumentResponseDto> {
     const input = parseHttpInput(createDocumentInputSchema, body);
-    return toHttpDocument(await this.documents.create(this.actor, {
-      id: randomUUID() as DocumentId,
-      title: input.title,
-      content: 'content' in input ? input.content : createEmptyDocument(randomUUID()),
-      ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
-      ...(input.parentId === undefined ? {} : { parentId: input.parentId as DocumentId | null }),
-      now: new Date(),
-    }));
+    return toHttpDocument(
+      await this.documents.create(this.actor, {
+        id: randomUUID() as DocumentId,
+        title: input.title,
+        content: 'content' in input ? input.content : createEmptyDocument(randomUUID()),
+        ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
+        ...(input.parentId === undefined ? {} : { parentId: input.parentId as DocumentId | null }),
+        now: new Date(),
+      }),
+    );
   }
 
   @Get('tree')
@@ -120,12 +150,14 @@ export class DocumentController {
   async move(@Param('id') rawId: string, @Body() body: MoveDocumentDto): Promise<DocumentResponseDto> {
     const id = parseHttpInput(documentIdSchema, rawId) as DocumentId;
     const input = parseHttpInput(moveDocumentInputSchema, body);
-    return toHttpDocument(await this.documents.move(this.actor, id, {
-      baseRevision: input.baseRevision,
-      targetParentId: input.targetParentId as DocumentId | null,
-      beforeDocumentId: input.beforeDocumentId as DocumentId | null,
-      now: new Date(),
-    }));
+    return toHttpDocument(
+      await this.documents.move(this.actor, id, {
+        baseRevision: input.baseRevision,
+        targetParentId: input.targetParentId as DocumentId | null,
+        beforeDocumentId: input.beforeDocumentId as DocumentId | null,
+        now: new Date(),
+      }),
+    );
   }
 
   @Get(':id/backlinks')
@@ -135,7 +167,7 @@ export class DocumentController {
   @ApiBadRequestResponse(problemDetailsResponse)
   async listBacklinks(@Param('id') rawId: string): Promise<BacklinkResponseDto> {
     const id = parseHttpInput(documentIdSchema, rawId) as DocumentId;
-    return { items: [...await this.backlinks.list(this.actor, id)] };
+    return { items: [...(await this.backlinks.list(this.actor, id))] };
   }
 
   @Get(':id')
@@ -158,12 +190,14 @@ export class DocumentController {
   async update(@Param('id') rawId: string, @Body() body: UpdateDocumentDto): Promise<DocumentResponseDto> {
     const id = parseHttpInput(documentIdSchema, rawId) as DocumentId;
     const input = parseHttpInput(updateDocumentInputSchema, body);
-    return toHttpDocument(await this.documents.update(this.actor, id, {
-      now: new Date(),
-      baseRevision: input.baseRevision,
-      ...(input.title === undefined ? {} : { title: input.title }),
-      ...('content' in input ? { content: input.content } : {}),
-      ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
-    }));
+    return toHttpDocument(
+      await this.documents.update(this.actor, id, {
+        now: new Date(),
+        baseRevision: input.baseRevision,
+        ...(input.title === undefined ? {} : { title: input.title }),
+        ...('content' in input ? { content: input.content } : {}),
+        ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
+      }),
+    );
   }
 }

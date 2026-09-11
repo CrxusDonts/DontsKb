@@ -6,11 +6,21 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { DocumentTreeMutation, DocumentWritePort } from '../../../../../../src/modules/knowledge/application/document-write-port';
+import type {
+  DocumentTreeMutation,
+  DocumentWritePort,
+} from '../../../../../../src/modules/knowledge/application/document-write-port';
 import { Document } from '../../../../../../src/modules/knowledge/domain/document';
-import type { Backlink, DocumentLinkRepository } from '../../../../../../src/modules/knowledge/domain/document-link-repository';
+import type {
+  Backlink,
+  DocumentLinkRepository,
+} from '../../../../../../src/modules/knowledge/domain/document-link-repository';
 import type { DocumentRepository } from '../../../../../../src/modules/knowledge/domain/document-repository';
-import type { NormalizedTagName, Tag, TagRepository } from '../../../../../../src/modules/knowledge/domain/tag-repository';
+import type {
+  NormalizedTagName,
+  Tag,
+  TagRepository,
+} from '../../../../../../src/modules/knowledge/domain/tag-repository';
 import {
   ACTOR_CONTEXT,
   DOCUMENT_LINK_REPOSITORY,
@@ -25,11 +35,9 @@ const actor = {
   workspaceId: '00000000-0000-4000-8000-000000000001' as never,
 } satisfies ActorContext;
 
-class InMemoryKnowledgeRepository implements
-  DocumentRepository,
-  DocumentWritePort,
-  DocumentLinkRepository,
-  TagRepository {
+class InMemoryKnowledgeRepository
+  implements DocumentRepository, DocumentWritePort, DocumentLinkRepository, TagRepository
+{
   readonly documents = new Map<DocumentId, Document>();
   private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
   private readonly tagsByWorkspace = new Map<WorkspaceId, Tag[]>();
@@ -37,11 +45,13 @@ class InMemoryKnowledgeRepository implements
   private treeWrite: Promise<unknown> = Promise.resolve();
 
   async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation) {
-    const result = this.treeWrite.catch(() => undefined).then(async () => {
-      const change = mutation((await this.listActive(workspaceId)).map((document) => document.snapshot()));
-      for (const write of change.writes) await this.persist(write);
-      return change.document;
-    });
+    const result = this.treeWrite
+      .catch(() => undefined)
+      .then(async () => {
+        const change = mutation((await this.listActive(workspaceId)).map(document => document.snapshot()));
+        for (const write of change.writes) await this.persist(write);
+        return change.document;
+      });
     this.treeWrite = result;
     return result;
   }
@@ -52,7 +62,7 @@ class InMemoryKnowledgeRepository implements
   }
 
   async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
-    return [...this.documents.values()].filter((document) => {
+    return [...this.documents.values()].filter(document => {
       const snapshot = document.snapshot();
       return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
     });
@@ -75,8 +85,8 @@ class InMemoryKnowledgeRepository implements
         return [];
       }
       return projectedLinks
-        .filter((link) => link.targetDocumentId === targetDocumentId)
-        .map((link) => ({
+        .filter(link => link.targetDocumentId === targetDocumentId)
+        .map(link => ({
           sourceDocumentId,
           sourceTitle: source.title,
           sourceBlockId: link.sourceBlockId,
@@ -86,8 +96,7 @@ class InMemoryKnowledgeRepository implements
   }
 
   async listWorkspaceTags(workspaceId: WorkspaceId, normalizedPrefix: string): Promise<readonly Tag[]> {
-    return (this.tagsByWorkspace.get(workspaceId) ?? [])
-      .filter((tag) => tag.normalizedName.startsWith(normalizedPrefix));
+    return (this.tagsByWorkspace.get(workspaceId) ?? []).filter(tag => tag.normalizedName.startsWith(normalizedPrefix));
   }
 
   async listDocumentTags(workspaceId: WorkspaceId, documentId: DocumentId): Promise<readonly Tag[] | null> {
@@ -95,8 +104,7 @@ class InMemoryKnowledgeRepository implements
       return null;
     }
     const selectedIds = new Set(this.documentTagIds.get(documentId) ?? []);
-    return (this.tagsByWorkspace.get(workspaceId) ?? [])
-      .filter((tag) => selectedIds.has(tag.id));
+    return (this.tagsByWorkspace.get(workspaceId) ?? []).filter(tag => selectedIds.has(tag.id));
   }
 
   async replaceDocumentTags(input: {
@@ -108,8 +116,8 @@ class InMemoryKnowledgeRepository implements
       return null;
     }
     const workspaceTags = this.tagsByWorkspace.get(input.workspaceId) ?? [];
-    const byNormalizedName = new Map(workspaceTags.map((tag) => [tag.normalizedName, tag]));
-    const selected = input.tags.map((name) => {
+    const byNormalizedName = new Map(workspaceTags.map(tag => [tag.normalizedName, tag]));
+    const selected = input.tags.map(name => {
       const existing = byNormalizedName.get(name.normalizedName);
       if (existing !== undefined) {
         return existing;
@@ -124,7 +132,10 @@ class InMemoryKnowledgeRepository implements
       return created;
     });
     this.tagsByWorkspace.set(input.workspaceId, workspaceTags);
-    this.documentTagIds.set(input.documentId, selected.map((tag) => tag.id));
+    this.documentTagIds.set(
+      input.documentId,
+      selected.map(tag => tag.id),
+    );
     return selected;
   }
 }
@@ -173,26 +184,30 @@ describe('TagController', () => {
       .put(path)
       .send({ names: [' TypeScript ', 'typescript', '知识库'] })
       .expect(200)
-      .expect(({ body }) => expect(body.items).toEqual([
-        expect.objectContaining({
-          id: expect.any(String),
-          name: 'TypeScript',
-          normalizedName: 'typescript',
-        }),
-        expect.objectContaining({
-          id: expect.any(String),
-          name: '知识库',
-          normalizedName: '知识库',
-        }),
-      ]));
+      .expect(({ body }) =>
+        expect(body.items).toEqual([
+          expect.objectContaining({
+            id: expect.any(String),
+            name: 'TypeScript',
+            normalizedName: 'typescript',
+          }),
+          expect.objectContaining({
+            id: expect.any(String),
+            name: '知识库',
+            normalizedName: '知识库',
+          }),
+        ]),
+      );
 
     await request(app.getHttpServer())
       .get(path)
       .expect(200)
-      .expect(({ body }) => expect(body.items).toEqual([
-        expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' }),
-        expect.objectContaining({ name: '知识库', normalizedName: '知识库' }),
-      ]));
+      .expect(({ body }) =>
+        expect(body.items).toEqual([
+          expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' }),
+          expect.objectContaining({ name: '知识库', normalizedName: '知识库' }),
+        ]),
+      );
   });
 
   it('lists workspace tags by an optional normalized prefix', async () => {
@@ -205,9 +220,9 @@ describe('TagController', () => {
     await request(app.getHttpServer())
       .get('/api/v1/tags?q=%EF%BC%B4%EF%BC%B9%EF%BC%B0%EF%BC%A5')
       .expect(200)
-      .expect(({ body }) => expect(body.items).toEqual([
-        expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' }),
-      ]));
+      .expect(({ body }) =>
+        expect(body.items).toEqual([expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' })]),
+      );
     await request(app.getHttpServer())
       .get('/api/v1/tags')
       .expect(200)
@@ -216,9 +231,7 @@ describe('TagController', () => {
 
   it('does not change document revision or canonical content when tags change', async () => {
     const document = await createDocument();
-    const before = await request(app.getHttpServer())
-      .get(`/api/v1/documents/${document.body.id}`)
-      .expect(200);
+    const before = await request(app.getHttpServer()).get(`/api/v1/documents/${document.body.id}`).expect(200);
 
     await request(app.getHttpServer())
       .put(`/api/v1/documents/${document.body.id}/tags`)
@@ -228,10 +241,12 @@ describe('TagController', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/documents/${document.body.id}`)
       .expect(200)
-      .expect(({ body }) => expect(body).toMatchObject({
-        revision: before.body.revision,
-        content: before.body.content,
-      }));
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          revision: before.body.revision,
+          content: before.body.content,
+        }),
+      );
   });
 
   it.each([
@@ -239,7 +254,7 @@ describe('TagController', () => {
     { names: ['😀'.repeat(65)] },
     { names: Array.from({ length: 21 }, (_, index) => `tag-${index}`) },
     { names: ['valid'], unexpected: true },
-  ])('rejects an invalid closed replacement body as RFC9457 problem details', async (body) => {
+  ])('rejects an invalid closed replacement body as RFC9457 problem details', async body => {
     const document = await createDocument();
 
     await request(app.getHttpServer())
@@ -247,10 +262,12 @@ describe('TagController', () => {
       .send(body)
       .expect(400)
       .expect('content-type', /application\/problem\+json/)
-      .expect(({ body: problem }) => expect(problem).toMatchObject({
-        status: 400,
-        code: 'INVALID_REQUEST',
-      }));
+      .expect(({ body: problem }) =>
+        expect(problem).toMatchObject({
+          status: 400,
+          code: 'INVALID_REQUEST',
+        }),
+      );
   });
 
   it('rejects unknown tag query parameters and invalid document ids', async () => {
@@ -274,13 +291,16 @@ describe('TagController', () => {
   it('does not reveal whether an unavailable document belongs to another workspace', async () => {
     const missingId = randomUUID();
     const otherWorkspaceDocumentId = randomUUID() as DocumentId;
-    repository.documents.set(otherWorkspaceDocumentId, Document.create({
-      id: otherWorkspaceDocumentId,
-      workspaceId: randomUUID() as WorkspaceId,
-      title: 'Other workspace',
-      content: createEmptyDocument('other-workspace-block'),
-      now: new Date(),
-    }));
+    repository.documents.set(
+      otherWorkspaceDocumentId,
+      Document.create({
+        id: otherWorkspaceDocumentId,
+        workspaceId: randomUUID() as WorkspaceId,
+        title: 'Other workspace',
+        content: createEmptyDocument('other-workspace-block'),
+        now: new Date(),
+      }),
+    );
 
     for (const documentId of [missingId, otherWorkspaceDocumentId]) {
       await request(app.getHttpServer())

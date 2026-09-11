@@ -5,8 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import type { DocumentRepository } from '../../../../../src/modules/knowledge/domain/document-repository';
 import { DocumentTreeCycleError } from '../../../../../src/modules/knowledge/domain/document-tree';
-import type { DocumentTreeMutation, DocumentTreeMutationOptions, DocumentWritePort } from '../../../../../src/modules/knowledge/application/document-write-port';
-import { DocumentNotFoundError, RevisionConflictError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
+import type {
+  DocumentTreeMutation,
+  DocumentTreeMutationOptions,
+  DocumentWritePort,
+} from '../../../../../src/modules/knowledge/application/document-write-port';
+import {
+  DocumentNotFoundError,
+  RevisionConflictError,
+} from '../../../../../src/modules/knowledge/application/knowledge-errors';
 import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
 
 const actor = {
@@ -23,14 +30,18 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
   async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
     const previous = this.treeWrites.get(workspaceId) ?? Promise.resolve();
     const result = previous.then(async () => {
-      const before = new Map([...this.documents].filter(([, document]) => document.snapshot().workspaceId === workspaceId));
+      const before = new Map(
+        [...this.documents].filter(([, document]) => document.snapshot().workspaceId === workspaceId),
+      );
       const savedBefore = new Set(this.saved);
       try {
-        const current = [...this.documents.values()].filter((document) => {
+        const current = [...this.documents.values()].filter(document => {
           const snapshot = document.snapshot();
-          return snapshot.workspaceId === workspaceId && (options?.includeTrashed === true || snapshot.status === 'active');
+          return (
+            snapshot.workspaceId === workspaceId && (options?.includeTrashed === true || snapshot.status === 'active')
+          );
         });
-        const change = mutation(current.map((document) => document.snapshot()));
+        const change = mutation(current.map(document => document.snapshot()));
         for (const write of change.writes) {
           await this.persist(write);
         }
@@ -41,32 +52,41 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
         }
         for (const [id, document] of before) this.documents.set(id, document);
         for (let index = this.saved.length - 1; index >= 0; index -= 1) {
-          if (this.saved[index]!.document.snapshot().workspaceId === workspaceId && !savedBefore.has(this.saved[index]!)) {
+          if (
+            this.saved[index]!.document.snapshot().workspaceId === workspaceId &&
+            !savedBefore.has(this.saved[index]!)
+          ) {
             this.saved.splice(index, 1);
           }
         }
         throw error;
       }
     });
-    this.treeWrites.set(workspaceId, result.then(() => undefined, () => undefined));
+    this.treeWrites.set(
+      workspaceId,
+      result.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
     return result;
   }
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const document = this.documents.get(id);
     const snapshot = document?.snapshot();
-    return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? document ?? null : null;
+    return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? (document ?? null) : null;
   }
 
   async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
-    return [...this.documents.values()].filter((document) => {
+    return [...this.documents.values()].filter(document => {
       const snapshot = document.snapshot();
       return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
     });
   }
 
   async listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]> {
-    return [...this.documents.values()].filter((document) => {
+    return [...this.documents.values()].filter(document => {
       const snapshot = document.snapshot();
       return snapshot.workspaceId === workspaceId && snapshot.status === 'trashed';
     });
@@ -100,33 +120,37 @@ const targetDocumentId = '00000000-0000-4000-8000-000000000002';
 function createLinkedContent(sourceBlockId: string): EditorDocument {
   return {
     type: 'doc',
-    content: [{
-      type: 'paragraph',
-      attrs: { blockId: sourceBlockId },
-      content: [
-        { type: 'text', text: 'See ' },
-        {
-          type: 'internalLink',
-          attrs: { targetDocumentId, targetBlockId: 'target-block', label: 'Architecture' },
-        },
-      ],
-    }],
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: sourceBlockId },
+        content: [
+          { type: 'text', text: 'See ' },
+          {
+            type: 'internalLink',
+            attrs: { targetDocumentId, targetBlockId: 'target-block', label: 'Architecture' },
+          },
+        ],
+      },
+    ],
   };
 }
 
 function createAttachmentContent(assetId: string, blockId: string): EditorDocument {
   return {
     type: 'doc',
-    content: [{
-      type: 'attachment',
-      attrs: {
-        blockId,
-        assetId,
-        filename: 'architecture.pdf',
-        mimeType: 'application/pdf',
-        size: 42,
+    content: [
+      {
+        type: 'attachment',
+        attrs: {
+          blockId,
+          assetId,
+          filename: 'architecture.pdf',
+          mimeType: 'application/pdf',
+          size: 42,
+        },
       },
-    }],
+    ],
   };
 }
 
@@ -137,21 +161,63 @@ describe('DocumentService', () => {
     const createdAt = new Date('2026-09-07T00:00:00Z');
     const trashedAt = new Date('2026-09-07T00:10:00Z');
     const restoredAt = new Date('2026-09-07T00:20:00Z');
-    repository.seed(Document.create({ id: 'root' as DocumentId, workspaceId: actor.workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now: createdAt }));
-    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'root' as DocumentId, now: createdAt }));
-    repository.seed(Document.create({ id: 'grandchild' as DocumentId, workspaceId: actor.workspaceId, title: 'Grandchild', content: createEmptyDocument('grandchild-block'), parentId: 'child' as DocumentId, now: createdAt }));
-    repository.seed(Document.create({ id: 'other' as DocumentId, workspaceId: actor.workspaceId, title: 'Other', content: createEmptyDocument('other-block'), now: createdAt }));
+    repository.seed(
+      Document.create({
+        id: 'root' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Root',
+        content: createEmptyDocument('root-block'),
+        now: createdAt,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'child' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Child',
+        content: createEmptyDocument('child-block'),
+        parentId: 'root' as DocumentId,
+        now: createdAt,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'grandchild' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Grandchild',
+        content: createEmptyDocument('grandchild-block'),
+        parentId: 'child' as DocumentId,
+        now: createdAt,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'other' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Other',
+        content: createEmptyDocument('other-block'),
+        now: createdAt,
+      }),
+    );
 
     const trashed = await service.trash(actor, 'root' as DocumentId, { baseRevision: 1, now: trashedAt });
 
     expect(trashed).toMatchObject({ id: 'root', status: 'trashed', revision: 2, trashedAt });
     expect(await service.listTree(actor)).toMatchObject([{ id: 'other' }]);
-    expect((await service.listTrash(actor)).map(({ id, status, revision, trashedAt: deletedAt }) => ({ id, status, revision, deletedAt })))
-      .toEqual(expect.arrayContaining([
+    expect(
+      (await service.listTrash(actor)).map(({ id, status, revision, trashedAt: deletedAt }) => ({
+        id,
+        status,
+        revision,
+        deletedAt,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
         { id: 'root', status: 'trashed', revision: 2, deletedAt: trashedAt },
         { id: 'child', status: 'trashed', revision: 2, deletedAt: trashedAt },
         { id: 'grandchild', status: 'trashed', revision: 2, deletedAt: trashedAt },
-      ]));
+      ]),
+    );
     await expect(service.get(actor, 'child' as DocumentId)).rejects.toThrow(DocumentNotFoundError);
 
     const restored = await service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 2, now: restoredAt });
@@ -165,13 +231,42 @@ describe('DocumentService', () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);
     const now = new Date('2026-09-07T01:00:00Z');
-    repository.seed(Document.create({ id: 'root' as DocumentId, workspaceId: actor.workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now }));
-    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'root' as DocumentId, now }));
-    repository.seed(Document.create({ id: 'old-trash' as DocumentId, workspaceId: actor.workspaceId, title: 'Old trash', content: createEmptyDocument('old-trash-block'), parentId: 'child' as DocumentId, now }));
+    repository.seed(
+      Document.create({
+        id: 'root' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Root',
+        content: createEmptyDocument('root-block'),
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'child' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Child',
+        content: createEmptyDocument('child-block'),
+        parentId: 'root' as DocumentId,
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'old-trash' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Old trash',
+        content: createEmptyDocument('old-trash-block'),
+        parentId: 'child' as DocumentId,
+        now,
+      }),
+    );
     await service.trash(actor, 'old-trash' as DocumentId, { baseRevision: 1, now: new Date('2026-09-07T01:01:00Z') });
     await service.trash(actor, 'root' as DocumentId, { baseRevision: 1, now: new Date('2026-09-07T01:02:00Z') });
 
-    await service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 2, now: new Date('2026-09-07T01:03:00Z') });
+    await service.restoreFromTrash(actor, 'root' as DocumentId, {
+      baseRevision: 2,
+      now: new Date('2026-09-07T01:03:00Z'),
+    });
 
     expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['root', 'child']);
     expect((await service.listTrash(actor)).map(({ id }) => id)).toEqual(['old-trash']);
@@ -181,14 +276,62 @@ describe('DocumentService', () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);
     const now = new Date('2026-09-07T02:00:00Z');
-    repository.seed(Document.create({ id: 'ancestor' as DocumentId, workspaceId: actor.workspaceId, title: 'Ancestor', content: createEmptyDocument('ancestor-block'), now }));
-    repository.seed(Document.create({ id: 'selected' as DocumentId, workspaceId: actor.workspaceId, title: 'Selected', content: createEmptyDocument('selected-block'), parentId: 'ancestor' as DocumentId, sortOrder: 'a1', now }));
-    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'selected' as DocumentId, now }));
-    repository.seed(Document.create({ id: 'root-sibling' as DocumentId, workspaceId: actor.workspaceId, title: 'Root sibling', content: createEmptyDocument('root-sibling-block'), sortOrder: 'a0', now }));
-    repository.seed(Document.create({ id: 'root-sibling-2' as DocumentId, workspaceId: actor.workspaceId, title: 'Root sibling 2', content: createEmptyDocument('root-sibling-2-block'), sortOrder: 'a0', now }));
+    repository.seed(
+      Document.create({
+        id: 'ancestor' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Ancestor',
+        content: createEmptyDocument('ancestor-block'),
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'selected' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Selected',
+        content: createEmptyDocument('selected-block'),
+        parentId: 'ancestor' as DocumentId,
+        sortOrder: 'a1',
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'child' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Child',
+        content: createEmptyDocument('child-block'),
+        parentId: 'selected' as DocumentId,
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'root-sibling' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Root sibling',
+        content: createEmptyDocument('root-sibling-block'),
+        sortOrder: 'a0',
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'root-sibling-2' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Root sibling 2',
+        content: createEmptyDocument('root-sibling-2-block'),
+        sortOrder: 'a0',
+        now,
+      }),
+    );
     await service.trash(actor, 'ancestor' as DocumentId, { baseRevision: 1, now: new Date('2026-09-07T02:01:00Z') });
 
-    const restored = await service.restoreFromTrash(actor, 'selected' as DocumentId, { baseRevision: 2, now: new Date('2026-09-07T02:02:00Z') });
+    const restored = await service.restoreFromTrash(actor, 'selected' as DocumentId, {
+      baseRevision: 2,
+      now: new Date('2026-09-07T02:02:00Z'),
+    });
 
     expect(restored).toMatchObject({ parentId: null, status: 'active' });
     expect((await service.listTree(actor)).map(({ id, parentId }) => ({ id, parentId }))).toEqual([
@@ -197,7 +340,11 @@ describe('DocumentService', () => {
       { id: 'selected', parentId: null },
       { id: 'child', parentId: 'selected' },
     ]);
-    expect((await service.listTree(actor)).filter(({ parentId }) => parentId === null).every(({ manualSortOrder }) => !manualSortOrder)).toBe(true);
+    expect(
+      (await service.listTree(actor))
+        .filter(({ parentId }) => parentId === null)
+        .every(({ manualSortOrder }) => !manualSortOrder),
+    ).toBe(true);
     expect((await service.listTrash(actor)).map(({ id }) => id)).toEqual(['ancestor']);
   });
 
@@ -205,15 +352,37 @@ describe('DocumentService', () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);
     const now = new Date('2026-09-07T03:00:00Z');
-    repository.seed(Document.create({ id: 'root' as DocumentId, workspaceId: actor.workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now }));
-    repository.seed(Document.create({ id: 'child' as DocumentId, workspaceId: actor.workspaceId, title: 'Child', content: createEmptyDocument('child-block'), parentId: 'root' as DocumentId, now }));
+    repository.seed(
+      Document.create({
+        id: 'root' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Root',
+        content: createEmptyDocument('root-block'),
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'child' as DocumentId,
+        workspaceId: actor.workspaceId,
+        title: 'Child',
+        content: createEmptyDocument('child-block'),
+        parentId: 'root' as DocumentId,
+        now,
+      }),
+    );
 
-    await expect(service.trash(actor, 'root' as DocumentId, { baseRevision: 2, now })).rejects.toThrow(RevisionConflictError);
+    await expect(service.trash(actor, 'root' as DocumentId, { baseRevision: 2, now })).rejects.toThrow(
+      RevisionConflictError,
+    );
     expect((await service.listTree(actor)).map(({ id, revision }) => ({ id, revision }))).toEqual([
-      { id: 'root', revision: 1 }, { id: 'child', revision: 1 },
+      { id: 'root', revision: 1 },
+      { id: 'child', revision: 1 },
     ]);
     await service.trash(actor, 'root' as DocumentId, { baseRevision: 1, now });
-    await expect(service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 1, now })).rejects.toThrow(RevisionConflictError);
+    await expect(service.restoreFromTrash(actor, 'root' as DocumentId, { baseRevision: 1, now })).rejects.toThrow(
+      RevisionConflictError,
+    );
     expect((await service.listTrash(actor)).map(({ revision }) => revision)).toEqual([2, 2]);
   });
   it.each([
@@ -227,15 +396,17 @@ describe('DocumentService', () => {
     const service = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
     for (const id of ['c', 'a', 'b', 'moving', ...(parent ? ['parent'] : [])]) {
-      repository.seed(Document.create({
-        id: id as DocumentId,
-        workspaceId: actor.workspaceId,
-        title: id,
-        content: createEmptyDocument(`block-${id}`),
-        parentId: (['a', 'b', 'c'].includes(id) ? parent : null) as DocumentId | null,
-        sortOrder: 'a0',
-        now,
-      }));
+      repository.seed(
+        Document.create({
+          id: id as DocumentId,
+          workspaceId: actor.workspaceId,
+          title: id,
+          content: createEmptyDocument(`block-${id}`),
+          parentId: (['a', 'b', 'c'].includes(id) ? parent : null) as DocumentId | null,
+          sortOrder: 'a0',
+          now,
+        }),
+      );
     }
 
     await service.move(actor, 'moving' as DocumentId, {
@@ -245,7 +416,7 @@ describe('DocumentService', () => {
       now,
     });
 
-    const siblings = (await service.listTree(actor)).filter((item) => item.parentId === parent);
+    const siblings = (await service.listTree(actor)).filter(item => item.parentId === parent);
     expect(siblings.map(({ id }) => id)).toEqual(want);
     expect(new Set(siblings.map(({ sortOrder }) => sortOrder)).size).toBe(siblings.length);
   });
@@ -255,12 +426,16 @@ describe('DocumentService', () => {
     const firstService = createService(repository);
     const secondService = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
-    const created = await Promise.all([firstService, secondService].map((service, index) => service.create(actor, {
-      id: `created-${index}` as DocumentId,
-      title: index === 0 ? 'Created 10' : 'Created 2',
-      content: createEmptyDocument(`block-${index}`),
-      now,
-    })));
+    const created = await Promise.all(
+      [firstService, secondService].map((service, index) =>
+        service.create(actor, {
+          id: `created-${index}` as DocumentId,
+          title: index === 0 ? 'Created 10' : 'Created 2',
+          content: createEmptyDocument(`block-${index}`),
+          now,
+        }),
+      ),
+    );
 
     expect(created.map(({ manualSortOrder }) => manualSortOrder)).toEqual([false, false]);
     expect((await firstService.listTree(actor)).map(({ id }) => id)).toEqual(['created-1', 'created-0']);
@@ -271,18 +446,28 @@ describe('DocumentService', () => {
     const service = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
     for (const id of ['b', 'a']) {
-      repository.seed(Document.create({
-        id: id as DocumentId, workspaceId: actor.workspaceId, title: id,
-        content: createEmptyDocument(`block-${id}`), manualSortOrder: true, now,
-      }));
+      repository.seed(
+        Document.create({
+          id: id as DocumentId,
+          workspaceId: actor.workspaceId,
+          title: id,
+          content: createEmptyDocument(`block-${id}`),
+          manualSortOrder: true,
+          now,
+        }),
+      );
     }
     await service.create(actor, { id: 'c' as DocumentId, title: 'c', content: createEmptyDocument('block-c'), now });
 
     const repaired = await service.get(actor, 'b' as DocumentId);
     expect(repaired).toMatchObject({ revision: 2, sortOrder: 'a1', content: createEmptyDocument('block-b') });
-    await expect(service.update(actor, 'b' as DocumentId, { baseRevision: 1, title: 'Stale save', now })).rejects.toThrow(RevisionConflictError);
+    await expect(
+      service.update(actor, 'b' as DocumentId, { baseRevision: 1, title: 'Stale save', now }),
+    ).rejects.toThrow(RevisionConflictError);
     expect((await service.listTree(actor)).map(({ id, sortOrder }) => ({ id, sortOrder }))).toEqual([
-      { id: 'a', sortOrder: 'a0' }, { id: 'b', sortOrder: 'a1' }, { id: 'c', sortOrder: 'a2' },
+      { id: 'a', sortOrder: 'a0' },
+      { id: 'b', sortOrder: 'a1' },
+      { id: 'c', sortOrder: 'a2' },
     ]);
   });
 
@@ -295,14 +480,16 @@ describe('DocumentService', () => {
       ['alpha', '页面 A', 'a1'],
       ['two', '页面 2', 'a2'],
     ] as const) {
-      repository.seed(Document.create({
-        id: id as DocumentId,
-        workspaceId: actor.workspaceId,
-        title,
-        content: createEmptyDocument(`block-${id}`),
-        sortOrder,
-        now,
-      }));
+      repository.seed(
+        Document.create({
+          id: id as DocumentId,
+          workspaceId: actor.workspaceId,
+          title,
+          content: createEmptyDocument(`block-${id}`),
+          sortOrder,
+          now,
+        }),
+      );
     }
 
     expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['two', 'ten', 'alpha']);
@@ -333,26 +520,34 @@ describe('DocumentService', () => {
     const services = [createService(repository), createService(repository)];
     const now = new Date('2026-09-05T00:00:00Z');
     for (const id of ['a', 'b']) {
-      repository.seed(Document.create({
-        id: id as DocumentId,
-        workspaceId: actor.workspaceId,
-        title: id,
-        content: createEmptyDocument(`block-${id}`),
-        now,
-      }));
+      repository.seed(
+        Document.create({
+          id: id as DocumentId,
+          workspaceId: actor.workspaceId,
+          title: id,
+          content: createEmptyDocument(`block-${id}`),
+          now,
+        }),
+      );
     }
 
     const results = await Promise.allSettled([
       services[0]!.move(actor, 'a' as DocumentId, {
-        baseRevision: 1, targetParentId: 'b' as DocumentId, beforeDocumentId: null, now,
+        baseRevision: 1,
+        targetParentId: 'b' as DocumentId,
+        beforeDocumentId: null,
+        now,
       }),
       services[1]!.move(actor, 'b' as DocumentId, {
-        baseRevision: 1, targetParentId: 'a' as DocumentId, beforeDocumentId: null, now,
+        baseRevision: 1,
+        targetParentId: 'a' as DocumentId,
+        beforeDocumentId: null,
+        now,
       }),
     ]);
 
     expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
-    const rejected = results.find((result) => result.status === 'rejected');
+    const rejected = results.find(result => result.status === 'rejected');
     expect(rejected?.status === 'rejected' && rejected.reason).toBeInstanceOf(DocumentTreeCycleError);
     const tree = await services[0]!.listTree(actor);
     expect(tree.filter(({ parentId }) => parentId === null)).toHaveLength(1);
@@ -398,7 +593,9 @@ describe('DocumentService', () => {
       now: new Date('2026-09-05T00:00:00Z'),
     });
 
-    expect(repository.saved[0]?.document.snapshot().content).toEqual(createAttachmentContent(assetId, 'attachment-block'));
+    expect(repository.saved[0]?.document.snapshot().content).toEqual(
+      createAttachmentContent(assetId, 'attachment-block'),
+    );
   });
 
   it('reports a missing document only within the actor workspace', async () => {
@@ -443,11 +640,13 @@ describe('DocumentService', () => {
     const before = await service.get(actor, 'doc-1' as never);
     repository.rejectNextSave = true;
 
-    await expect(service.update(actor, 'doc-1' as never, {
-      baseRevision: 1,
-      content: createEmptyDocument('block-2'),
-      now: new Date('2026-09-05T00:01:00Z'),
-    })).rejects.toThrow(RevisionConflictError);
+    await expect(
+      service.update(actor, 'doc-1' as never, {
+        baseRevision: 1,
+        content: createEmptyDocument('block-2'),
+        now: new Date('2026-09-05T00:01:00Z'),
+      }),
+    ).rejects.toThrow(RevisionConflictError);
 
     await expect(service.get(actor, 'doc-1' as never)).resolves.toEqual(before);
   });
@@ -504,13 +703,15 @@ describe('DocumentService', () => {
   it('rejects creating a child below an unknown parent in the actor workspace', async () => {
     const service = createService();
 
-    await expect(service.create(actor, {
-      id: 'child' as never,
-      title: 'Child',
-      content: createEmptyDocument('block-child'),
-      parentId: 'missing-parent' as never,
-      now: new Date('2026-09-05T00:00:00Z'),
-    })).rejects.toThrow(DocumentNotFoundError);
+    await expect(
+      service.create(actor, {
+        id: 'child' as never,
+        title: 'Child',
+        content: createEmptyDocument('block-child'),
+        parentId: 'missing-parent' as never,
+        now: new Date('2026-09-05T00:00:00Z'),
+      }),
+    ).rejects.toThrow(DocumentNotFoundError);
   });
 
   it('lists active pages in parent-before-child tree order', async () => {
@@ -537,24 +738,28 @@ describe('DocumentService', () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
-    repository.seed(Document.create({
-      id: 'upper' as never,
-      workspaceId: actor.workspaceId,
-      title: 'Uppercase key',
-      content: createEmptyDocument('block-upper'),
-      sortOrder: 'aZ',
-      manualSortOrder: true,
-      now,
-    }));
-    repository.seed(Document.create({
-      id: 'lower' as never,
-      workspaceId: actor.workspaceId,
-      title: 'Lowercase key',
-      content: createEmptyDocument('block-lower'),
-      sortOrder: 'aa',
-      manualSortOrder: true,
-      now,
-    }));
+    repository.seed(
+      Document.create({
+        id: 'upper' as never,
+        workspaceId: actor.workspaceId,
+        title: 'Uppercase key',
+        content: createEmptyDocument('block-upper'),
+        sortOrder: 'aZ',
+        manualSortOrder: true,
+        now,
+      }),
+    );
+    repository.seed(
+      Document.create({
+        id: 'lower' as never,
+        workspaceId: actor.workspaceId,
+        title: 'Lowercase key',
+        content: createEmptyDocument('block-lower'),
+        sortOrder: 'aa',
+        manualSortOrder: true,
+        now,
+      }),
+    );
 
     expect('aZ' < 'aa').toBe(true);
     expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['upper', 'lower']);
@@ -594,20 +799,32 @@ describe('DocumentService', () => {
   it('rejects an unknown target parent in the actor workspace', async () => {
     const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
-    await service.create(actor, { id: 'moving' as never, title: 'Moving', content: createEmptyDocument('block-moving'), now });
-
-    await expect(service.move(actor, 'moving' as never, {
-      baseRevision: 1,
-      targetParentId: 'missing-parent' as never,
-      beforeDocumentId: null,
+    await service.create(actor, {
+      id: 'moving' as never,
+      title: 'Moving',
+      content: createEmptyDocument('block-moving'),
       now,
-    })).rejects.toThrow(DocumentNotFoundError);
+    });
+
+    await expect(
+      service.move(actor, 'moving' as never, {
+        baseRevision: 1,
+        targetParentId: 'missing-parent' as never,
+        beforeDocumentId: null,
+        now,
+      }),
+    ).rejects.toThrow(DocumentNotFoundError);
   });
 
   it('rejects a before document outside the target sibling set', async () => {
     const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
-    await service.create(actor, { id: 'parent' as never, title: 'Parent', content: createEmptyDocument('block-parent'), now });
+    await service.create(actor, {
+      id: 'parent' as never,
+      title: 'Parent',
+      content: createEmptyDocument('block-parent'),
+      now,
+    });
     await service.create(actor, {
       id: 'child' as never,
       title: 'Child',
@@ -616,39 +833,55 @@ describe('DocumentService', () => {
       now,
     });
 
-    await expect(service.move(actor, 'child' as never, {
-      baseRevision: 1,
-      targetParentId: 'parent' as never,
-      beforeDocumentId: 'parent' as never,
-      now,
-    })).rejects.toThrow('not a sibling');
+    await expect(
+      service.move(actor, 'child' as never, {
+        baseRevision: 1,
+        targetParentId: 'parent' as never,
+        beforeDocumentId: 'parent' as never,
+        now,
+      }),
+    ).rejects.toThrow('not a sibling');
   });
 
   it('does not accept a target parent from another workspace', async () => {
     const repository = new InMemoryDocumentRepository();
     const service = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
-    await service.create(actor, { id: 'moving' as never, title: 'Moving', content: createEmptyDocument('block-moving'), now });
-    repository.seed(Document.create({
-      id: 'other-workspace-parent' as never,
-      workspaceId: 'ws-2' as never,
-      title: 'Other workspace parent',
-      content: createEmptyDocument('block-other'),
+    await service.create(actor, {
+      id: 'moving' as never,
+      title: 'Moving',
+      content: createEmptyDocument('block-moving'),
       now,
-    }));
+    });
+    repository.seed(
+      Document.create({
+        id: 'other-workspace-parent' as never,
+        workspaceId: 'ws-2' as never,
+        title: 'Other workspace parent',
+        content: createEmptyDocument('block-other'),
+        now,
+      }),
+    );
 
-    await expect(service.move(actor, 'moving' as never, {
-      baseRevision: 1,
-      targetParentId: 'other-workspace-parent' as never,
-      beforeDocumentId: null,
-      now,
-    })).rejects.toThrow(DocumentNotFoundError);
+    await expect(
+      service.move(actor, 'moving' as never, {
+        baseRevision: 1,
+        targetParentId: 'other-workspace-parent' as never,
+        beforeDocumentId: null,
+        now,
+      }),
+    ).rejects.toThrow(DocumentNotFoundError);
   });
 
   it('rejects a move beneath a descendant', async () => {
     const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
-    await service.create(actor, { id: 'parent' as never, title: 'Parent', content: createEmptyDocument('block-parent'), now });
+    await service.create(actor, {
+      id: 'parent' as never,
+      title: 'Parent',
+      content: createEmptyDocument('block-parent'),
+      now,
+    });
     await service.create(actor, {
       id: 'child' as never,
       title: 'Child',
@@ -657,29 +890,38 @@ describe('DocumentService', () => {
       now,
     });
 
-    await expect(service.move(actor, 'parent' as never, {
-      baseRevision: 1,
-      targetParentId: 'child' as never,
-      beforeDocumentId: null,
-      now,
-    })).rejects.toThrow(DocumentTreeCycleError);
+    await expect(
+      service.move(actor, 'parent' as never, {
+        baseRevision: 1,
+        targetParentId: 'child' as never,
+        beforeDocumentId: null,
+        now,
+      }),
+    ).rejects.toThrow(DocumentTreeCycleError);
   });
 
   it('rejects a move from a stale base revision', async () => {
     const service = createService();
     const now = new Date('2026-09-05T00:00:00Z');
-    await service.create(actor, { id: 'moving' as never, title: 'Moving', content: createEmptyDocument('block-moving'), now });
+    await service.create(actor, {
+      id: 'moving' as never,
+      title: 'Moving',
+      content: createEmptyDocument('block-moving'),
+      now,
+    });
     await service.update(actor, 'moving' as never, {
       baseRevision: 1,
       title: 'Updated first',
       now,
     });
 
-    await expect(service.move(actor, 'moving' as never, {
-      baseRevision: 1,
-      targetParentId: null,
-      beforeDocumentId: null,
-      now,
-    })).rejects.toThrow(RevisionConflictError);
+    await expect(
+      service.move(actor, 'moving' as never, {
+        baseRevision: 1,
+        targetParentId: null,
+        beforeDocumentId: null,
+        now,
+      }),
+    ).rejects.toThrow(RevisionConflictError);
   });
 });

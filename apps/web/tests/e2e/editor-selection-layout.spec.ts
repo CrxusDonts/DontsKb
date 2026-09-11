@@ -9,12 +9,22 @@ import { createCredentialSafeApiClient } from './support/credential-safe-api-cli
 import { writeNativeClipboard } from './support/clipboard';
 import { expectCaretAtParagraphEnd } from './support/editor-selection';
 
-const paragraph = (text: string): EditorBlock => ({ type: 'paragraph', attrs: { blockId: randomUUID() }, content: [{ type: 'text', text }] });
-const callout = (): EditorBlock => ({ type: 'callout', attrs: { blockId: randomUUID(), kind: 'note' }, content: [paragraph('Callout content')] });
+const paragraph = (text: string): EditorBlock => ({
+  type: 'paragraph',
+  attrs: { blockId: randomUUID() },
+  content: [{ type: 'text', text }],
+});
+const callout = (): EditorBlock => ({
+  type: 'callout',
+  attrs: { blockId: randomUUID(), kind: 'note' },
+  content: [paragraph('Callout content')],
+});
 
 for (const kind of ['callout', 'codeBlock'] as const) {
   for (const action of ['click', 'ArrowRight'] as const) {
-    test(`${kind} toolbar lets all selection collapse by ${action}, then input paste undo and save`, async ({ page }, testInfo) => {
+    test(`${kind} toolbar lets all selection collapse by ${action}, then input paste undo and save`, async ({
+      page,
+    }, testInfo) => {
       const { accessToken } = await signInThroughUi(page, testInfo);
       const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
       await page.getByRole('button', { name: '新建页面', exact: true }).click();
@@ -23,10 +33,23 @@ for (const kind of ['callout', 'codeBlock'] as const) {
       await page.getByRole('textbox', { name: '页面标题' }).fill(`Selection ${randomUUID()}`);
       await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
       const tail = paragraph('Destination');
-      const block = kind === 'callout' ? callout() : { type: 'codeBlock', attrs: { blockId: randomUUID(), language: 'java' }, content: [{ type: 'text', text: 'class Note {}' }] };
+      const block =
+        kind === 'callout'
+          ? callout()
+          : {
+              type: 'codeBlock',
+              attrs: { blockId: randomUUID(), language: 'java' },
+              content: [{ type: 'text', text: 'class Note {}' }],
+            };
       const content: EditorDocument = { type: 'doc', content: [block, tail] };
       const current = await (await api.get(`/api/v1/documents/${id}`)).json<{ revision: number }>();
-      expect((await api.patch(`/api/v1/documents/${id}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
+      expect(
+        (
+          await api.patch(`/api/v1/documents/${id}`, {
+            data: { baseRevision: current.revision, contentSchemaVersion: 2, content },
+          })
+        ).ok(),
+      ).toBe(true);
       await page.reload();
       const editor = page.getByRole('textbox', { name: '正文编辑器' });
       const destination = editor.locator(`[data-blockid="${tail.attrs!.blockId}"]`);
@@ -34,8 +57,13 @@ for (const kind of ['callout', 'codeBlock'] as const) {
       await writeNativeClipboard(page, ' pasted');
       await destination.click();
       await selectDocumentWithKeyboard(page, editor);
-      await expect.poll(() => editor.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.state.selection.toJSON().type)).toBe('all');
-      if (action === 'click') await destination.click(); // normal center/blank-space click, never a precision text click
+      await expect
+        .poll(() =>
+          editor.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.state.selection.toJSON().type),
+        )
+        .toBe('all');
+      if (action === 'click')
+        await destination.click(); // normal center/blank-space click, never a precision text click
       else await page.keyboard.press('ArrowRight');
       await expectCaretAtParagraphEnd(editor, String(tail.attrs!.blockId), 'Destination');
       await page.keyboard.type(' typed');
@@ -61,7 +89,9 @@ for (const kind of ['callout', 'codeBlock'] as const) {
   }
 }
 
-test('task item aligns its first line and preserves nested ordinary list and callout layout', async ({ page }, testInfo) => {
+test('task item aligns its first line and preserves nested ordinary list and callout layout', async ({
+  page,
+}, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
   await page.getByRole('button', { name: '新建页面', exact: true }).click();
@@ -70,8 +100,41 @@ test('task item aligns its first line and preserves nested ordinary list and cal
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Task layout ${randomUUID()}`);
   await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   const current = await (await api.get(`/api/v1/documents/${id}`)).json<{ revision: number }>();
-  const content: EditorDocument = { type: 'doc', content: [{ type: 'taskList', attrs: { blockId: randomUUID() }, content: [{ type: 'taskItem', attrs: { blockId: randomUUID(), checked: true }, content: [paragraph('Task first line'), { type: 'bulletList', attrs: { blockId: randomUUID() }, content: [{ type: 'listItem', attrs: { blockId: randomUUID() }, content: [paragraph('Nested ordinary list')] }] }, callout(), paragraph('Task last line')] }] }, paragraph('End') ] };
-  expect((await api.patch(`/api/v1/documents/${id}`, { data: { baseRevision: current.revision, contentSchemaVersion: 2, content } })).ok()).toBe(true);
+  const content: EditorDocument = {
+    type: 'doc',
+    content: [
+      {
+        type: 'taskList',
+        attrs: { blockId: randomUUID() },
+        content: [
+          {
+            type: 'taskItem',
+            attrs: { blockId: randomUUID(), checked: true },
+            content: [
+              paragraph('Task first line'),
+              {
+                type: 'bulletList',
+                attrs: { blockId: randomUUID() },
+                content: [
+                  { type: 'listItem', attrs: { blockId: randomUUID() }, content: [paragraph('Nested ordinary list')] },
+                ],
+              },
+              callout(),
+              paragraph('Task last line'),
+            ],
+          },
+        ],
+      },
+      paragraph('End'),
+    ],
+  };
+  expect(
+    (
+      await api.patch(`/api/v1/documents/${id}`, {
+        data: { baseRevision: current.revision, contentSchemaVersion: 2, content },
+      })
+    ).ok(),
+  ).toBe(true);
   await page.reload();
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const item = editor.locator('ul[data-type="taskList"] > li');
@@ -82,7 +145,14 @@ test('task item aligns its first line and preserves nested ordinary list and cal
     const last = el.querySelector(':scope > div > p:last-child')!;
     const ordinary = el.querySelector('ul:not([data-type="taskList"]) > li')!;
     const nestedControl = el.querySelector('.callout-toolbar label');
-    return { labelTop: label.getBoundingClientRect().top, firstTop: first.getBoundingClientRect().top, firstMargin: getComputedStyle(first).marginTop, lastMargin: getComputedStyle(last).marginBottom, ordinaryDisplay: getComputedStyle(ordinary).display, nestedControlDisplay: nestedControl ? getComputedStyle(nestedControl).display : null };
+    return {
+      labelTop: label.getBoundingClientRect().top,
+      firstTop: first.getBoundingClientRect().top,
+      firstMargin: getComputedStyle(first).marginTop,
+      lastMargin: getComputedStyle(last).marginBottom,
+      ordinaryDisplay: getComputedStyle(ordinary).display,
+      nestedControlDisplay: nestedControl ? getComputedStyle(nestedControl).display : null,
+    };
   });
   await writeFile(testInfo.outputPath('task-layout.json'), JSON.stringify(layout, null, 2));
   await page.screenshot({ path: testInfo.outputPath('task-layout.png') });

@@ -3,10 +3,23 @@ import type { EditorDocument } from '@dontskb/editor';
 import { Check, CloudSlash, DotsThree, ListBullets, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { type CSSProperties, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding } from '../editor/format-toolbar';
 import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
-import { WorkspaceAgentPanel as AgentPanel, WorkspaceContextPanel as ContextPanel, WorkspacePageAction } from './workspace-content-regions';
+import {
+  WorkspaceAgentPanel as AgentPanel,
+  WorkspaceContextPanel as ContextPanel,
+  WorkspacePageAction,
+} from './workspace-content-regions';
 
 import { AccountMenu } from '../auth/logout-button';
 import type { SaveStatus } from '../documents/save-controller';
@@ -149,9 +162,22 @@ export function WorkspaceShell({
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentMounted, setAgentMounted] = useState(false);
   const agentTrigger = useRef<HTMLButtonElement>(null);
-  const openAgent = () => { setAgentMounted(true); setAgentOpen(true); };
-  const closeAgent = () => { setAgentOpen(false); requestAnimationFrame(() => agentTrigger.current?.focus()); };
-  useEffect(() => { const open = () => { setAgentMounted(true); setAgentOpen(true); }; window.addEventListener('dontskb:agent-context', open); return () => window.removeEventListener('dontskb:agent-context', open); }, []);
+  const openAgent = () => {
+    setAgentMounted(true);
+    setAgentOpen(true);
+  };
+  const closeAgent = () => {
+    setAgentOpen(false);
+    requestAnimationFrame(() => agentTrigger.current?.focus());
+  };
+  useEffect(() => {
+    const open = () => {
+      setAgentMounted(true);
+      setAgentOpen(true);
+    };
+    window.addEventListener('dontskb:agent-context', open);
+    return () => window.removeEventListener('dontskb:agent-context', open);
+  }, []);
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
@@ -180,8 +206,9 @@ export function WorkspaceShell({
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
   const restoreAccountMenuFocus = useCallback(() => {
     requestAnimationFrame(() => {
-      const trigger = [...(shellRef.current?.querySelectorAll<HTMLButtonElement>('[aria-label="账号菜单"]') ?? [])]
-        .find(button => !button.closest('[hidden], [inert]'));
+      const trigger = [
+        ...(shellRef.current?.querySelectorAll<HTMLButtonElement>('[aria-label="账号菜单"]') ?? []),
+      ].find(button => !button.closest('[hidden], [inert]'));
       trigger?.focus({ preventScroll: true });
     });
   }, []);
@@ -200,29 +227,44 @@ export function WorkspaceShell({
 
   useLayoutEffect(() => {
     if (overlayPanel) {
-      shellRef.current?.querySelector<HTMLButtonElement>(
-        overlayPanel === 'pages' ? '.page-tree .panel-heading button' : '.context-panel .panel-heading button',
-      )?.focus({ preventScroll: true });
+      shellRef.current
+        ?.querySelector<HTMLButtonElement>(
+          overlayPanel === 'pages' ? '.page-tree .panel-heading button' : '.context-panel .panel-heading button',
+        )
+        ?.focus({ preventScroll: true });
     } else if (restorePanelFocus.current) {
-      shellRef.current?.querySelector<HTMLButtonElement>(
-        restorePanelFocus.current === 'pages' ? '.pages-reveal' : '.context-reveal',
-      )?.focus({ preventScroll: true });
+      shellRef.current
+        ?.querySelector<HTMLButtonElement>(restorePanelFocus.current === 'pages' ? '.pages-reveal' : '.context-reveal')
+        ?.focus({ preventScroll: true });
       restorePanelFocus.current = null;
     }
   }, [overlayPanel, pagesCollapsed, contextCollapsed]);
 
   useEffect(() => {
     if (!overlayPanel) return;
-    const dismiss = () => { setMobilePanel(null); setMediumContextOpen(false); };
+    const dismiss = () => {
+      setMobilePanel(null);
+      setMediumContextOpen(false);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented
-        || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
+      if (
+        event.key !== 'Escape' ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest('[role="dialog"]'))
+      )
+        return;
       event.preventDefault();
       restorePanelFocus.current = overlayPanel;
       dismiss();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Element && !event.target.closest('.context-reveal') && shellRef.current?.querySelector('.workspace-main')?.contains(event.target)) dismiss();
+      if (
+        event.target instanceof Element &&
+        !event.target.closest('.context-reveal') &&
+        shellRef.current?.querySelector('.workspace-main')?.contains(event.target)
+      )
+        dismiss();
     };
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -263,10 +305,10 @@ export function WorkspaceShell({
   useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {
       if (
-        !event.isComposing
-        && (event.metaKey || event.ctrlKey)
-        && !event.altKey
-        && event.key.toLocaleLowerCase() === 'k'
+        !event.isComposing &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key.toLocaleLowerCase() === 'k'
       ) {
         event.preventDefault();
         setSearchMounted(true);
@@ -278,11 +320,9 @@ export function WorkspaceShell({
   }, []);
 
   const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed && !(agentOpen && isMediumViewport);
-  const contextOpen = !agentOpen && (isNarrowViewport
-    ? mobilePanel === 'context'
-    : isMediumViewport
-      ? mediumContextOpen
-      : !contextCollapsed);
+  const contextOpen =
+    !agentOpen &&
+    (isNarrowViewport ? mobilePanel === 'context' : isMediumViewport ? mediumContextOpen : !contextCollapsed);
   const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
 
   const collapsePages = () => {
@@ -314,13 +354,23 @@ export function WorkspaceShell({
     const origin = navigationOrigin.current;
     navigationOrigin.current = null;
     if (main && origin !== null && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      main.animate?.([{ transform: `translateX(${origin - main.getBoundingClientRect().left}px)` }, { transform: 'translateX(0)' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      main.animate?.(
+        [{ transform: `translateX(${origin - main.getBoundingClientRect().left}px)` }, { transform: 'translateX(0)' }],
+        { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' },
+      );
     }
   }, [pagesCollapsed, mobilePanel]);
-  useEffect(() => { setOutlineFloating(false); }, [currentDocumentId]);
+  useEffect(() => {
+    setOutlineFloating(false);
+  }, [currentDocumentId]);
   useEffect(() => {
     if (!outlineFloating) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.isComposing) { setOutlineFloating(false); shellRef.current?.querySelector<HTMLButtonElement>('.outline-reveal')?.focus(); } };
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        setOutlineFloating(false);
+        shellRef.current?.querySelector<HTMLButtonElement>('.outline-reveal')?.focus();
+      }
+    };
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [outlineFloating]);
@@ -355,14 +405,25 @@ export function WorkspaceShell({
     setContextCollapsed(false);
   };
 
-  const openFromPanel = onOpenDocument === undefined ? undefined : async (documentId: string, blockId?: string) => {
-    await onOpenDocument(documentId, blockId);
-    setMobilePanel(null);
-    setMediumContextOpen(false);
-  };
+  const openFromPanel =
+    onOpenDocument === undefined
+      ? undefined
+      : async (documentId: string, blockId?: string) => {
+          await onOpenDocument(documentId, blockId);
+          setMobilePanel(null);
+          setMediumContextOpen(false);
+        };
   const accountActions = (
     <>
-      <button className="save-status-trigger account-tool-button" type="button" onClick={() => { if (router) void router.navigate({ to: '/settings' }); }}>设置</button>
+      <button
+        className="save-status-trigger account-tool-button"
+        type="button"
+        onClick={() => {
+          if (router) void router.navigate({ to: '/settings' });
+        }}
+      >
+        设置
+      </button>
       <div className="workspace-export-action">
         <button
           className="save-status-trigger workspace-export-button"
@@ -376,13 +437,19 @@ export function WorkspaceShell({
           导出 Markdown 与附件
         </button>
         {exportDisabledReason === undefined ? null : (
-          <span className="workspace-export-message" role="status">{exportDisabledReason}</span>
+          <span className="workspace-export-message" role="status">
+            {exportDisabledReason}
+          </span>
         )}
       </div>
-      <button className="save-status-trigger account-tool-button" type="button" onClick={() => {
-        setImportedPageCount(null);
-        setImportOpen(true);
-      }}>
+      <button
+        className="save-status-trigger account-tool-button"
+        type="button"
+        onClick={() => {
+          setImportedPageCount(null);
+          setImportOpen(true);
+        }}
+      >
         导入 Markdown
       </button>
       <button className="save-status-trigger account-tool-button" type="button" onClick={() => setTrashOpen(true)}>
@@ -398,183 +465,356 @@ export function WorkspaceShell({
     if (!root || !header || typeof ResizeObserver === 'undefined') return;
     const update = () => root.style.setProperty('--editor-header-height', `${header.getBoundingClientRect().height}px`);
     const observer = new ResizeObserver(update);
-    observer.observe(header); update();
-    return () => { observer.disconnect(); root.style.removeProperty('--editor-header-height'); };
+    observer.observe(header);
+    update();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--editor-header-height');
+    };
   }, []);
   return (
     <EditorToolbarHost.Provider value={setToolbarBinding}>
-    <div
-      ref={shellRef}
-      className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
-      style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
-    >
-      <div className="navigation-slot" data-open={pagesOpen}>
-      <PageTree
-          navigation={<div className="my-2 flex gap-1" role="group" aria-label="导航视图">{(['pages', 'outline'] as const).map(tab => <button key={tab} type="button" aria-pressed={navigationTab === tab} onClick={() => setNavigationTab(tab)} className="min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent">{tab === 'pages' ? '页面' : '本文目录'}</button>)}</div>}
-          showOutline={navigationTab === 'outline'}
-          outline={<DocumentOutlinePanel documentId={currentDocumentId} content={documentContent} editorRoot={shellRef} onOpen={openFromPanel} />}
-          hidden={!pagesOpen}
-          resizeHandle={pageTreeResize.handle}
-          footer={<AccountMenu actions={accountActions} />}
-          favorites={workspaceId ? <FavoritePages workspaceId={workspaceId} currentDocumentId={currentDocumentId} onOpenDocument={openFromPanel} /> : undefined}
-          onCollapse={collapsePages}
-          onSearch={() => {
-            setSearchMounted(true);
-            setSearchOpen(true);
-          }}
-          api={api}
-          workspaceId={workspaceId}
-          currentDocumentId={currentDocumentId}
-          onOpenDocument={openFromPanel}
-          onMoveDocument={onMoveDocument}
-          onCreatePage={onCreatePage}
-          createPageBusy={createPageBusy}
-          createPageError={createPageError}
-        />
-      </div>
-      <main className="workspace-main isolate min-w-0 [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
-        <header className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2">
-          <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
-          {!pagesOpen ? <button className="icon-button pages-reveal" type="button" aria-label="展开页面列表" onClick={expandPages}><SidebarSimple aria-hidden="true" size={18} /></button> : null}
-          <DocumentBreadcrumbs title={documentTitle} api={api} currentId={currentDocumentId}
-            workspaceId={workspaceId} onOpen={openFromPanel} />
-          {workspaceId && currentDocumentId && (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) ? <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} disabled={documentLoading} /> : null}
-          <div className="flex shrink-0">{documentLoading
-            ? <button className="icon-button" type="button" aria-label="页面操作" disabled><DotsThree size={20} aria-hidden="true" /></button>
-            : <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />}</div>
-          <div aria-hidden={documentLoading} style={{ visibility: documentLoading ? 'hidden' : 'visible' }} className={`save-status save-status-${saveStatus}`} aria-label="保存状态" aria-live="polite" title={saveStatusDescription}>
-            {onSaveStatusClick === undefined ? (
-              <>
-                <SaveIcon aria-hidden="true" size={15} weight="bold" />
-                <span>{saveLabel}</span>
-              </>
-            ) : (
-              <button className="save-status-trigger" type="button" aria-label={saveLabel} onClick={onSaveStatusClick}>
-                <SaveIcon aria-hidden="true" size={15} weight="bold" />
-                <span>{saveLabel}</span>
-              </button>
-            )}
-          </div>
-          <button ref={agentTrigger} className="save-status-trigger agent-reveal" type="button" aria-expanded={agentOpen} onClick={agentOpen ? closeAgent : openAgent}>助手</button>
-          <ThemeToggle />
-          {!pagesOpen ? <AccountMenu compact actions={accountActions} /> : null}
-          <button className="icon-button context-reveal" type="button"
-            aria-label={contextOpen ? '收起页面详情' : '展开页面详情'} title="页面详情"
-            aria-expanded={contextOpen} onClick={contextOpen ? collapseContext : expandContext}>
-            <ListBullets size={19} aria-hidden="true" />
-          </button>
-          </div>
-          <div className="editor-toolbar-host">{currentDocumentId || toolbarBinding ? <FormatToolbarView binding={!documentLoading && toolbarBinding?.documentId === currentDocumentId ? toolbarBinding : null} /> : null}</div>
-          <div className={`document-load-progress${documentLoading || documentPreparing ? ' is-pending' : ''}`} aria-hidden="true"><span /></div>
-        </header>
-
-        {importedPageCount === null ? null : (
-          <p className="workspace-import-status" role="status">已导入 {importedPageCount} 个页面</p>
-        )}
-        {exportedPageCount === null ? null : (
-          <p className="workspace-import-status" role="status">已导出 {exportedPageCount} 个页面</p>
-        )}
-        {saveStatusDescription && (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') &&
-          <div className={`save-notice save-notice-${saveStatus}`} role="status">
-            <span>{saveStatusDescription}</span>
-            {onSaveStatusClick && <button type="button" onClick={onSaveStatusClick}>
-              {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
-            </button>}
-          </div>}
-        {!pagesOpen && currentDocumentId ? <DocumentOutlineToggle documentId={currentDocumentId} content={documentContent} expanded={outlineFloating} onToggle={() => setOutlineFloating(value => !value)} /> : null}
-        {outlineFloating && !pagesOpen ? <aside className="outline-float" aria-label="悬浮目录"><div className="flex items-center justify-between px-3 py-2 text-sm"><strong>本文目录</strong><button className="icon-button" type="button" aria-label="固定目录到左侧" onClick={() => { setNavigationTab('outline'); expandPages(); }}><SidebarSimple size={18} /></button><button className="icon-button" type="button" aria-label="关闭本文目录" onClick={() => setOutlineFloating(false)}>×</button></div><DocumentOutlinePanel documentId={currentDocumentId} content={documentContent} editorRoot={shellRef} onOpen={async (id, block) => { await openFromPanel?.(id, block); if (isNarrowViewport) setOutlineFloating(false); }} /></aside> : null}
-        <article className="writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full max-w-[892px] min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12">
-          {onDocumentTitleChange === undefined && !documentLoading ? (
-            <h1 className="mt-0 mb-6 text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">{documentTitle}</h1>
-          ) : (
-            <textarea
-              className="document-title-input"
-              aria-label="页面标题"
-              rows={1}
-              value={documentTitle}
-              disabled={documentLoading || documentEditingDisabled}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') event.preventDefault();
-              }}
-              onChange={(event) => onDocumentTitleChange?.(
-                event.currentTarget.value.replace(/[\r\n]+/g, ' '),
-              )}
-            />
-          )}
-          <div aria-busy={documentLoading || documentPreparing} className="editor-slot min-h-64 text-base leading-[1.7] text-foreground">{editor}</div>
-        </article>
-      </main>
-
-      {agentMounted ? <AgentPanel open={agentOpen} onClose={closeAgent} currentDocumentId={currentDocumentId} documentTitle={documentTitle}
-        documentRevision={documentRevision} documentContent={documentContent} saveStatus={saveStatus} onOpenDocument={onOpenDocument}
-        beforeAgentApply={beforeAgentApply} onApplyingChange={onAgentApplyingChange}
-        onApplied={() => { void queryClient?.invalidateQueries({ predicate: query => ['document', 'document-tree', 'document-navigation', 'document-search', 'document-trash', 'document-versions', 'workspace-tags', 'document-tags', 'backlinks'].includes(String(query.queryKey[0])) }); }} /> : null}
-      {contextOpen ? (
-        <ContextPanel
-          onCollapse={collapseContext}
-          editorRoot={shellRef}
-          documentId={documentLoading ? undefined : currentDocumentId}
-          backlinks={backlinks}
-          tagsApi={tagsApi}
-          onOpenDocument={openFromPanel}
-          content={documentContent}
-          history={history}
-          activeTab={activeContextTab}
-          onActiveTabChange={onActiveContextTabChange}
-        />
-      ) : null}
-
-      {!searchMounted ? null : (
-        <SearchDialog
-          open={searchOpen}
-          query={searchInput}
-          workspaceId={workspaceId}
-          documentApi={api}
-          tagsApi={tagsApi}
-          api={searchApi}
-          onOpen={() => {
-            setSearchMounted(true);
-            setSearchOpen(true);
-          }}
-          onQueryChange={(query) => {
-            setSearchInput(query);
-            onSearchQueryChange?.(query.length === 0 ? undefined : query);
-          }}
-          onClose={(options) => {
-            setSearchOpen(false);
-            setSearchInput('');
-            if (options?.clearQuery !== false) {
-              onSearchQueryChange?.(undefined);
+      <div
+        ref={shellRef}
+        className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
+        style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
+      >
+        <div className="navigation-slot" data-open={pagesOpen}>
+          <PageTree
+            navigation={
+              <div className="my-2 flex gap-1" role="group" aria-label="导航视图">
+                {(['pages', 'outline'] as const).map(tab => (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-pressed={navigationTab === tab}
+                    onClick={() => setNavigationTab(tab)}
+                    className="min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
+                  >
+                    {tab === 'pages' ? '页面' : '本文目录'}
+                  </button>
+                ))}
+              </div>
             }
-          }}
-          onOpenDocument={async (documentId, blockId) => {
-            await onOpenDocument?.(documentId, blockId);
-          }}
-        />
-      )}
-      {!exportOpen || api === undefined ? null : (
-        <ExportDialog
-          treeApi={api}
-          workspaceId={workspaceId}
-          beforeExport={beforeExport}
-          disabledReason={exportDisabledReason}
-          onClose={closeExport}
-          onExported={setExportedPageCount}
-          {...(exportApi === undefined ? {} : { api: exportApi })}
-        />
-      )}
-      {!importOpen ? null : (
-        <ImportDialog
-          open
-          onClose={closeImport}
-          onImported={documents => setImportedPageCount(documents.length)}
-          {...(importApi === undefined ? {} : { api: importApi })}
-        />
-      )}
-      {!trashOpen ? null : (
-        <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />
-      )}
-    </div>
+            showOutline={navigationTab === 'outline'}
+            outline={
+              <DocumentOutlinePanel
+                documentId={currentDocumentId}
+                content={documentContent}
+                editorRoot={shellRef}
+                onOpen={openFromPanel}
+              />
+            }
+            hidden={!pagesOpen}
+            resizeHandle={pageTreeResize.handle}
+            footer={<AccountMenu actions={accountActions} />}
+            favorites={
+              workspaceId ? (
+                <FavoritePages
+                  workspaceId={workspaceId}
+                  currentDocumentId={currentDocumentId}
+                  onOpenDocument={openFromPanel}
+                />
+              ) : undefined
+            }
+            onCollapse={collapsePages}
+            onSearch={() => {
+              setSearchMounted(true);
+              setSearchOpen(true);
+            }}
+            api={api}
+            workspaceId={workspaceId}
+            currentDocumentId={currentDocumentId}
+            onOpenDocument={openFromPanel}
+            onMoveDocument={onMoveDocument}
+            onCreatePage={onCreatePage}
+            createPageBusy={createPageBusy}
+            createPageError={createPageError}
+          />
+        </div>
+        <main className="workspace-main isolate min-w-0 [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
+          <header className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2">
+            <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
+              {!pagesOpen ? (
+                <button
+                  className="icon-button pages-reveal"
+                  type="button"
+                  aria-label="展开页面列表"
+                  onClick={expandPages}
+                >
+                  <SidebarSimple aria-hidden="true" size={18} />
+                </button>
+              ) : null}
+              <DocumentBreadcrumbs
+                title={documentTitle}
+                api={api}
+                currentId={currentDocumentId}
+                workspaceId={workspaceId}
+                onOpen={openFromPanel}
+              />
+              {workspaceId &&
+              currentDocumentId &&
+              (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) ? (
+                <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} disabled={documentLoading} />
+              ) : null}
+              <div className="flex shrink-0">
+                {documentLoading ? (
+                  <button className="icon-button" type="button" aria-label="页面操作" disabled>
+                    <DotsThree size={20} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+                )}
+              </div>
+              <div
+                aria-hidden={documentLoading}
+                style={{ visibility: documentLoading ? 'hidden' : 'visible' }}
+                className={`save-status save-status-${saveStatus}`}
+                aria-label="保存状态"
+                aria-live="polite"
+                title={saveStatusDescription}
+              >
+                {onSaveStatusClick === undefined ? (
+                  <>
+                    <SaveIcon aria-hidden="true" size={15} weight="bold" />
+                    <span>{saveLabel}</span>
+                  </>
+                ) : (
+                  <button
+                    className="save-status-trigger"
+                    type="button"
+                    aria-label={saveLabel}
+                    onClick={onSaveStatusClick}
+                  >
+                    <SaveIcon aria-hidden="true" size={15} weight="bold" />
+                    <span>{saveLabel}</span>
+                  </button>
+                )}
+              </div>
+              <button
+                ref={agentTrigger}
+                className="save-status-trigger agent-reveal"
+                type="button"
+                aria-expanded={agentOpen}
+                onClick={agentOpen ? closeAgent : openAgent}
+              >
+                助手
+              </button>
+              <ThemeToggle />
+              {!pagesOpen ? <AccountMenu compact actions={accountActions} /> : null}
+              <button
+                className="icon-button context-reveal"
+                type="button"
+                aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
+                title="页面详情"
+                aria-expanded={contextOpen}
+                onClick={contextOpen ? collapseContext : expandContext}
+              >
+                <ListBullets size={19} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="editor-toolbar-host">
+              {currentDocumentId || toolbarBinding ? (
+                <FormatToolbarView
+                  binding={!documentLoading && toolbarBinding?.documentId === currentDocumentId ? toolbarBinding : null}
+                />
+              ) : null}
+            </div>
+            <div
+              className={`document-load-progress${documentLoading || documentPreparing ? ' is-pending' : ''}`}
+              aria-hidden="true"
+            >
+              <span />
+            </div>
+          </header>
+
+          {importedPageCount === null ? null : (
+            <p className="workspace-import-status" role="status">
+              已导入 {importedPageCount} 个页面
+            </p>
+          )}
+          {exportedPageCount === null ? null : (
+            <p className="workspace-import-status" role="status">
+              已导出 {exportedPageCount} 个页面
+            </p>
+          )}
+          {saveStatusDescription &&
+            (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') && (
+              <div className={`save-notice save-notice-${saveStatus}`} role="status">
+                <span>{saveStatusDescription}</span>
+                {onSaveStatusClick && (
+                  <button type="button" onClick={onSaveStatusClick}>
+                    {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
+                  </button>
+                )}
+              </div>
+            )}
+          {!pagesOpen && currentDocumentId ? (
+            <DocumentOutlineToggle
+              documentId={currentDocumentId}
+              content={documentContent}
+              expanded={outlineFloating}
+              onToggle={() => setOutlineFloating(value => !value)}
+            />
+          ) : null}
+          {outlineFloating && !pagesOpen ? (
+            <aside className="outline-float" aria-label="悬浮目录">
+              <div className="flex items-center justify-between px-3 py-2 text-sm">
+                <strong>本文目录</strong>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="固定目录到左侧"
+                  onClick={() => {
+                    setNavigationTab('outline');
+                    expandPages();
+                  }}
+                >
+                  <SidebarSimple size={18} />
+                </button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="关闭本文目录"
+                  onClick={() => setOutlineFloating(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <DocumentOutlinePanel
+                documentId={currentDocumentId}
+                content={documentContent}
+                editorRoot={shellRef}
+                onOpen={async (id, block) => {
+                  await openFromPanel?.(id, block);
+                  if (isNarrowViewport) setOutlineFloating(false);
+                }}
+              />
+            </aside>
+          ) : null}
+          <article className="writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full max-w-[892px] min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12">
+            {onDocumentTitleChange === undefined && !documentLoading ? (
+              <h1 className="mt-0 mb-6 text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">
+                {documentTitle}
+              </h1>
+            ) : (
+              <textarea
+                className="document-title-input"
+                aria-label="页面标题"
+                rows={1}
+                value={documentTitle}
+                disabled={documentLoading || documentEditingDisabled}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') event.preventDefault();
+                }}
+                onChange={event => onDocumentTitleChange?.(event.currentTarget.value.replace(/[\r\n]+/g, ' '))}
+              />
+            )}
+            <div
+              aria-busy={documentLoading || documentPreparing}
+              className="editor-slot min-h-64 text-base leading-[1.7] text-foreground"
+            >
+              {editor}
+            </div>
+          </article>
+        </main>
+
+        {agentMounted ? (
+          <AgentPanel
+            open={agentOpen}
+            onClose={closeAgent}
+            currentDocumentId={currentDocumentId}
+            documentTitle={documentTitle}
+            documentRevision={documentRevision}
+            documentContent={documentContent}
+            saveStatus={saveStatus}
+            onOpenDocument={onOpenDocument}
+            beforeAgentApply={beforeAgentApply}
+            onApplyingChange={onAgentApplyingChange}
+            onApplied={() => {
+              void queryClient?.invalidateQueries({
+                predicate: query =>
+                  [
+                    'document',
+                    'document-tree',
+                    'document-navigation',
+                    'document-search',
+                    'document-trash',
+                    'document-versions',
+                    'workspace-tags',
+                    'document-tags',
+                    'backlinks',
+                  ].includes(String(query.queryKey[0])),
+              });
+            }}
+          />
+        ) : null}
+        {contextOpen ? (
+          <ContextPanel
+            onCollapse={collapseContext}
+            editorRoot={shellRef}
+            documentId={documentLoading ? undefined : currentDocumentId}
+            backlinks={backlinks}
+            tagsApi={tagsApi}
+            onOpenDocument={openFromPanel}
+            content={documentContent}
+            history={history}
+            activeTab={activeContextTab}
+            onActiveTabChange={onActiveContextTabChange}
+          />
+        ) : null}
+
+        {!searchMounted ? null : (
+          <SearchDialog
+            open={searchOpen}
+            query={searchInput}
+            workspaceId={workspaceId}
+            documentApi={api}
+            tagsApi={tagsApi}
+            api={searchApi}
+            onOpen={() => {
+              setSearchMounted(true);
+              setSearchOpen(true);
+            }}
+            onQueryChange={query => {
+              setSearchInput(query);
+              onSearchQueryChange?.(query.length === 0 ? undefined : query);
+            }}
+            onClose={options => {
+              setSearchOpen(false);
+              setSearchInput('');
+              if (options?.clearQuery !== false) {
+                onSearchQueryChange?.(undefined);
+              }
+            }}
+            onOpenDocument={async (documentId, blockId) => {
+              await onOpenDocument?.(documentId, blockId);
+            }}
+          />
+        )}
+        {!exportOpen || api === undefined ? null : (
+          <ExportDialog
+            treeApi={api}
+            workspaceId={workspaceId}
+            beforeExport={beforeExport}
+            disabledReason={exportDisabledReason}
+            onClose={closeExport}
+            onExported={setExportedPageCount}
+            {...(exportApi === undefined ? {} : { api: exportApi })}
+          />
+        )}
+        {!importOpen ? null : (
+          <ImportDialog
+            open
+            onClose={closeImport}
+            onImported={documents => setImportedPageCount(documents.length)}
+            {...(importApi === undefined ? {} : { api: importApi })}
+          />
+        )}
+        {!trashOpen ? null : (
+          <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />
+        )}
+      </div>
     </EditorToolbarHost.Provider>
   );
 }

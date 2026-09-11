@@ -5,7 +5,14 @@ import type { DocumentSnapshot } from './document';
 
 export type DocumentVersionId = string & { readonly __brand: 'DocumentVersionId' };
 export type DocumentVersionSource = 'web' | 'api';
-export type DocumentVersionReason = 'initial' | 'interval' | 'checkpoint' | 'before-restore' | 'restore' | 'before-change' | 'change';
+export type DocumentVersionReason =
+  | 'initial'
+  | 'interval'
+  | 'checkpoint'
+  | 'before-restore'
+  | 'restore'
+  | 'before-change'
+  | 'change';
 
 export type DocumentVersionMetadata = {
   id: DocumentVersionId;
@@ -47,20 +54,22 @@ export class DocumentVersion {
   private constructor(private readonly state: DocumentVersionSnapshot) {}
 
   static create(input: CreateDocumentVersionInput): DocumentVersion {
-    return new DocumentVersion(cloneSnapshot({
-      id: input.id as DocumentVersionId,
-      documentId: input.document.id,
-      workspaceId: input.document.workspaceId,
-      revision: input.document.revision,
-      contentSchemaVersion: input.document.contentSchemaVersion,
-      title: input.document.title,
-      content: input.document.content,
-      actorId: input.actorId,
-      source: input.source,
-      reason: input.reason,
-      summary: input.summary,
-      createdAt: input.createdAt,
-    }));
+    return new DocumentVersion(
+      cloneSnapshot({
+        id: input.id as DocumentVersionId,
+        documentId: input.document.id,
+        workspaceId: input.document.workspaceId,
+        revision: input.document.revision,
+        contentSchemaVersion: input.document.contentSchemaVersion,
+        title: input.document.title,
+        content: input.document.content,
+        actorId: input.actorId,
+        source: input.source,
+        reason: input.reason,
+        summary: input.summary,
+        createdAt: input.createdAt,
+      }),
+    );
   }
 
   static hydrate(snapshot: DocumentVersionSnapshot): DocumentVersion {
@@ -85,8 +94,10 @@ export function hasSameVersionContent(
   version: Pick<DocumentVersionSnapshot, 'title' | 'content' | 'contentSchemaVersion'>,
   document: DocumentSnapshot,
 ): boolean {
-  return version.title === document.title
-    && version.contentSchemaVersion === document.contentSchemaVersion
-    && JSON.stringify(parseVersionedDocument(version.content, version.contentSchemaVersion))
-      === JSON.stringify(parseVersionedDocument(document.content, document.contentSchemaVersion));
+  return (
+    version.title === document.title &&
+    version.contentSchemaVersion === document.contentSchemaVersion &&
+    JSON.stringify(parseVersionedDocument(version.content, version.contentSchemaVersion)) ===
+      JSON.stringify(parseVersionedDocument(document.content, document.contentSchemaVersion))
+  );
 }

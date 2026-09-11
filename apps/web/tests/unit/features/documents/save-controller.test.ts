@@ -21,7 +21,7 @@ interface DeferredVoid {
 
 function deferredVoid(): DeferredVoid {
   let resolve!: () => void;
-  const promise = new Promise<void>((settle) => {
+  const promise = new Promise<void>(settle => {
     resolve = settle;
   });
   return { promise, resolve };
@@ -99,7 +99,7 @@ interface DeferredResponse {
 
 function deferredResponse(): DeferredResponse {
   let resolve!: DeferredResponse['resolve'];
-  const promise = new Promise<DocumentUpdateResult>((settle) => {
+  const promise = new Promise<DocumentUpdateResult>(settle => {
     resolve = settle;
   });
   return { promise, resolve };
@@ -201,10 +201,12 @@ describe('SaveController', () => {
     await editAndPersist(controller, documentA);
     let moved = false;
 
-    await expect(controller.mutateRevision(async () => {
-      moved = true;
-      return { revision: 4 };
-    })).rejects.toThrow('Save the current document before moving it.');
+    await expect(
+      controller.mutateRevision(async () => {
+        moved = true;
+        return { revision: 4 };
+      }),
+    ).rejects.toThrow('Save the current document before moving it.');
 
     expect(moved).toBe(false);
     expect(await drafts.get('doc-1')).toMatchObject({ content: documentA, baseRevision: 3 });
@@ -215,7 +217,7 @@ describe('SaveController', () => {
     const api = new RecordingDocumentApi({ revision: 3 });
     const storedDrafts = new MemoryDraftStore();
     let releaseWrite!: () => void;
-    const writeGate = new Promise<void>((resolve) => {
+    const writeGate = new Promise<void>(resolve => {
       releaseWrite = resolve;
     });
     const drafts = {
@@ -224,9 +226,8 @@ describe('SaveController', () => {
         await storedDrafts.put(draft);
       },
       delete: (documentId: string, draftRevision: string) => storedDrafts.delete(documentId, draftRevision),
-      rebase: (documentId: string, draftRevision: string, baseRevision: number) => (
-        storedDrafts.rebase(documentId, draftRevision, baseRevision)
-      ),
+      rebase: (documentId: string, draftRevision: string, baseRevision: number) =>
+        storedDrafts.rebase(documentId, draftRevision, baseRevision),
     };
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
 
@@ -249,7 +250,7 @@ describe('SaveController', () => {
     const api = new RecordingDocumentApi({ revision: 3 });
     const blocked = deferredVoid();
     const put = drafts.put.bind(drafts);
-    const writes = vi.spyOn(drafts, 'put').mockImplementation(async (draft) => {
+    const writes = vi.spyOn(drafts, 'put').mockImplementation(async draft => {
       if (draft.content === documentA) await blocked.promise;
       await put(draft);
     });
@@ -274,7 +275,7 @@ describe('SaveController', () => {
     const blocked = deferredVoid();
     const put = drafts.put.bind(drafts);
     let failLatest = true;
-    vi.spyOn(drafts, 'put').mockImplementation(async (draft) => {
+    vi.spyOn(drafts, 'put').mockImplementation(async draft => {
       if (draft.content === documentA) await blocked.promise;
       if (draft.content === documentC && failLatest) throw new Error('disk unavailable');
       await put(draft);

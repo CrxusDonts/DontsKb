@@ -30,7 +30,7 @@ async function readStoredDraft(databaseName: string, documentId: string): Promis
 }
 
 afterEach(async () => {
-  await Promise.all(databaseNames.splice(0).map((databaseName) => Dexie.delete(databaseName)));
+  await Promise.all(databaseNames.splice(0).map(databaseName => Dexie.delete(databaseName)));
 });
 
 describe('DraftStore', () => {
@@ -53,8 +53,16 @@ describe('DraftStore', () => {
   it('round-trips a version 4 colored table and preserves its identities when reopening', async () => {
     const store = createStore();
     const imported = fromMarkdown('| A | B |\n| --- | --- |\n| MinIO | S3 |');
-    imported.content.content![0]!.content![1]!.content![0]!.content![0]!.content![0]!.marks = [{ type: 'textColor', attrs: { color: '#245ea8' } }];
-    const draft: DocumentDraft = { ...imported, documentId: 'table', baseRevision: 1, draftRevision: 'table-draft', updatedAt: 1 };
+    imported.content.content![0]!.content![1]!.content![0]!.content![0]!.content![0]!.marks = [
+      { type: 'textColor', attrs: { color: '#245ea8' } },
+    ];
+    const draft: DocumentDraft = {
+      ...imported,
+      documentId: 'table',
+      baseRevision: 1,
+      draftRevision: 'table-draft',
+      updatedAt: 1,
+    };
     await store.put(draft);
     expect(await store.get('table')).toMatchObject({ content: imported.content, contentSchemaVersion: 7 });
     await store.put({ ...draft, draftRevision: 'next' });
@@ -113,15 +121,17 @@ describe('DraftStore', () => {
     await seedStoredDraft(databaseName, futureDraft);
     const store = new DraftStore(databaseName);
 
-    await expect(store.put({
-      documentId: 'doc-future',
-      baseRevision: 3,
-      draftRevision: 'draft-current',
-      content: createEmptyDocument('current-block'),
-      contentSchemaVersion: 2,
-      title: 'Current title',
-      updatedAt: 1_725_000_000_001,
-    })).rejects.toThrow(/unsupported.*999/i);
+    await expect(
+      store.put({
+        documentId: 'doc-future',
+        baseRevision: 3,
+        draftRevision: 'draft-current',
+        content: createEmptyDocument('current-block'),
+        contentSchemaVersion: 2,
+        title: 'Current title',
+        updatedAt: 1_725_000_000_001,
+      }),
+    ).rejects.toThrow(/unsupported.*999/i);
     await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
   });
 
@@ -171,7 +181,14 @@ describe('DraftStore', () => {
 
 it('updates a stored v6 draft without rejecting it as a future version', async () => {
   const store = createStore();
-  const draft: DocumentDraft = { documentId: 'v6', baseRevision: 1, draftRevision: 'first', content: createEmptyDocument('v6-block'), contentSchemaVersion: 6, updatedAt: 1 };
+  const draft: DocumentDraft = {
+    documentId: 'v6',
+    baseRevision: 1,
+    draftRevision: 'first',
+    content: createEmptyDocument('v6-block'),
+    contentSchemaVersion: 6,
+    updatedAt: 1,
+  };
   await store.put(draft);
   await expect(store.get('v6')).resolves.toEqual({ ...draft, contentSchemaVersion: 7 });
   await store.put({ ...draft, draftRevision: 'second' });

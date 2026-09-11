@@ -5,7 +5,16 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { assets, documentAssetReferences, documentTags, documentVersions, documents, tags, user, workspaces } from '../../../../../src/db/schema';
+import {
+  assets,
+  documentAssetReferences,
+  documentTags,
+  documentVersions,
+  documents,
+  tags,
+  user,
+  workspaces,
+} from '../../../../../src/db/schema';
 import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
 import { InvalidTagNameError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
 import type { DocumentWrite } from '../../../../../src/modules/knowledge/application/document-write-port';
@@ -37,7 +46,12 @@ function prepareWrite(document: Document, actorId: UserId, tagsToWrite?: readonl
 function attachmentContent(assetId: string): EditorDocument {
   return {
     type: 'doc',
-    content: [{ type: 'attachment', attrs: { blockId: 'attachment-block', assetId, filename: 'kept.pdf', mimeType: 'application/pdf', size: 4 } }],
+    content: [
+      {
+        type: 'attachment',
+        attrs: { blockId: 'attachment-block', assetId, filename: 'kept.pdf', mimeType: 'application/pdf', size: 4 },
+      },
+    ],
   };
 }
 
@@ -51,13 +65,53 @@ describe('Drizzle document lifecycle', () => {
     const assetId = randomUUID();
     const actor = { workspaceId, userId };
     const createdAt = new Date('2026-09-07T04:00:00.000Z');
-    await client.db.insert(user).values({ id: userId, name: 'Lifecycle owner', email: `lifecycle-${userId}@example.test`, emailVerified: true, createdAt, updatedAt: createdAt });
-    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Lifecycle workspace', createdAt, updatedAt: createdAt });
-    await client.db.insert(assets).values({ id: assetId, workspaceId, uploadedBy: userId, filename: 'kept.pdf', mimeType: 'application/pdf', size: 4, sha256: 'a'.repeat(64), storageKey: `workspaces/${workspaceId}/assets/2026/09/07/${assetId}/original.pdf`, status: 'active', createdAt });
+    await client.db.insert(user).values({
+      id: userId,
+      name: 'Lifecycle owner',
+      email: `lifecycle-${userId}@example.test`,
+      emailVerified: true,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await client.db
+      .insert(workspaces)
+      .values({ id: workspaceId, name: 'Lifecycle workspace', createdAt, updatedAt: createdAt });
+    await client.db.insert(assets).values({
+      id: assetId,
+      workspaceId,
+      uploadedBy: userId,
+      filename: 'kept.pdf',
+      mimeType: 'application/pdf',
+      size: 4,
+      sha256: 'a'.repeat(64),
+      storageKey: `workspaces/${workspaceId}/assets/2026/09/07/${assetId}/original.pdf`,
+      status: 'active',
+      createdAt,
+    });
 
-    const root = Document.create({ id: rootId, workspaceId, title: 'Root', content: createEmptyDocument('root-block'), now: createdAt });
-    const child = Document.create({ id: childId, workspaceId, title: 'Child', content: attachmentContent(assetId), parentId: rootId, now: createdAt });
-    const oldTrash = Document.create({ id: oldTrashId, workspaceId, title: 'Old trash', content: createEmptyDocument('old-trash-block'), parentId: childId, now: createdAt });
+    const root = Document.create({
+      id: rootId,
+      workspaceId,
+      title: 'Root',
+      content: createEmptyDocument('root-block'),
+      now: createdAt,
+    });
+    const child = Document.create({
+      id: childId,
+      workspaceId,
+      title: 'Child',
+      content: attachmentContent(assetId),
+      parentId: rootId,
+      now: createdAt,
+    });
+    const oldTrash = Document.create({
+      id: oldTrashId,
+      workspaceId,
+      title: 'Old trash',
+      content: createEmptyDocument('old-trash-block'),
+      parentId: childId,
+      now: createdAt,
+    });
     await writer.persist(prepareWrite(root, userId));
     const childWrite = prepareWrite(child, userId, ['Architecture', '  architecture  ', 'Reference']);
     await writer.persist(childWrite);
@@ -68,10 +122,12 @@ describe('Drizzle document lifecycle', () => {
     await expect(repository.findById(workspaceId, childId)).resolves.toBeNull();
     await expect(tagRepository.listDocumentTags(workspaceId, childId)).resolves.toBeNull();
 
-    const [rootTrashed, childTrashed, independentlyTrashed] = await Promise.all([rootId, childId, oldTrashId].map(async (id) => {
-      const [row] = await client.db.select().from(documents).where(eq(documents.id, id));
-      return row!;
-    }));
+    const [rootTrashed, childTrashed, independentlyTrashed] = await Promise.all(
+      [rootId, childId, oldTrashId].map(async id => {
+        const [row] = await client.db.select().from(documents).where(eq(documents.id, id));
+        return row!;
+      }),
+    );
     if (rootTrashed === undefined || childTrashed === undefined || independentlyTrashed === undefined) {
       throw new Error('Expected every lifecycle document to remain stored after trashing.');
     }
@@ -82,15 +138,33 @@ describe('Drizzle document lifecycle', () => {
 
     await expect(repository.findById(workspaceId, childId)).resolves.toMatchObject({ snapshot: expect.any(Function) });
     expect((await repository.findById(workspaceId, childId))!.snapshot()).toMatchObject({
-      status: 'active', revision: 3, parentId: rootId, content: attachmentContent(assetId),
+      status: 'active',
+      revision: 3,
+      parentId: rootId,
+      content: attachmentContent(assetId),
     });
-    expect((await repository.listTrashed(workspaceId)).map((document) => document.snapshot().id)).toEqual([oldTrashId]);
-    await expect(client.db.select({ name: tags.name }).from(documentTags).innerJoin(tags, eq(tags.id, documentTags.tagId)).where(eq(documentTags.documentId, childId)))
-      .resolves.toEqual(expect.arrayContaining([{ name: 'Architecture' }, { name: 'Reference' }]));
-    await expect(client.db.select().from(documentAssetReferences).where(and(eq(documentAssetReferences.workspaceId, workspaceId), eq(documentAssetReferences.documentId, childId))))
-      .resolves.toHaveLength(1);
-    await expect(client.db.select().from(documentVersions).where(and(eq(documentVersions.workspaceId, workspaceId), eq(documentVersions.documentId, childId))))
-      .resolves.toHaveLength(1);
+    expect((await repository.listTrashed(workspaceId)).map(document => document.snapshot().id)).toEqual([oldTrashId]);
+    await expect(
+      client.db
+        .select({ name: tags.name })
+        .from(documentTags)
+        .innerJoin(tags, eq(tags.id, documentTags.tagId))
+        .where(eq(documentTags.documentId, childId)),
+    ).resolves.toEqual(expect.arrayContaining([{ name: 'Architecture' }, { name: 'Reference' }]));
+    await expect(
+      client.db
+        .select()
+        .from(documentAssetReferences)
+        .where(
+          and(eq(documentAssetReferences.workspaceId, workspaceId), eq(documentAssetReferences.documentId, childId)),
+        ),
+    ).resolves.toHaveLength(1);
+    await expect(
+      client.db
+        .select()
+        .from(documentVersions)
+        .where(and(eq(documentVersions.workspaceId, workspaceId), eq(documentVersions.documentId, childId))),
+    ).resolves.toHaveLength(1);
 
     await client.db.delete(documents).where(eq(documents.workspaceId, workspaceId));
     await client.db.delete(assets).where(eq(assets.workspaceId, workspaceId));
@@ -102,15 +176,38 @@ describe('Drizzle document lifecycle', () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const userId = randomUUID() as UserId;
     const createdAt = new Date('2026-09-07T05:00:00.000Z');
-    await client.db.insert(user).values({ id: userId, name: 'Batch owner', email: `batch-${userId}@example.test`, emailVerified: true, createdAt, updatedAt: createdAt });
-    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Batch workspace', createdAt, updatedAt: createdAt });
-    const first = Document.create({ id: randomUUID() as DocumentId, workspaceId, title: 'First', content: createEmptyDocument('first-block'), now: createdAt });
-    const second = Document.create({ id: randomUUID() as DocumentId, workspaceId, title: 'Second', content: createEmptyDocument('second-block'), now: createdAt });
+    await client.db.insert(user).values({
+      id: userId,
+      name: 'Batch owner',
+      email: `batch-${userId}@example.test`,
+      emailVerified: true,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await client.db
+      .insert(workspaces)
+      .values({ id: workspaceId, name: 'Batch workspace', createdAt, updatedAt: createdAt });
+    const first = Document.create({
+      id: randomUUID() as DocumentId,
+      workspaceId,
+      title: 'First',
+      content: createEmptyDocument('first-block'),
+      now: createdAt,
+    });
+    const second = Document.create({
+      id: randomUUID() as DocumentId,
+      workspaceId,
+      title: 'Second',
+      content: createEmptyDocument('second-block'),
+      now: createdAt,
+    });
 
-    await expect(writer.mutateTree(workspaceId, () => ({
-      document: first.snapshot(),
-      writes: [prepareWrite(first, userId, ['Committed only together']), prepareWrite(second, userId, ['   '])],
-    }))).rejects.toBeInstanceOf(InvalidTagNameError);
+    await expect(
+      writer.mutateTree(workspaceId, () => ({
+        document: first.snapshot(),
+        writes: [prepareWrite(first, userId, ['Committed only together']), prepareWrite(second, userId, ['   '])],
+      })),
+    ).rejects.toBeInstanceOf(InvalidTagNameError);
 
     await expect(client.db.select().from(documents).where(eq(documents.workspaceId, workspaceId))).resolves.toEqual([]);
     await expect(client.db.select().from(tags).where(eq(tags.workspaceId, workspaceId))).resolves.toEqual([]);

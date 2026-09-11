@@ -1,25 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": [
-    "tsconfig.base.json"
-  ],
+  "globalDependencies": ["tsconfig.base.json"],
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "env": [
-        "NODE_ENV",
-        "VITE_*"
-      ],
-      "outputs": [
-        "dist/**"
-      ]
+      "dependsOn": ["^build"],
+      "env": ["NODE_ENV", "VITE_*"],
+      "outputs": ["dist/**"]
     },
     "check": {
-      "dependsOn": [
-        "^check"
-      ],
+      "dependsOn": ["^check"],
       "cache": false
     },
     "test": {
@@ -27,22 +16,14 @@
       "cache": false
     },
     "@dontskb/cli#test": {
-      "dependsOn": [
-        "@dontskb/sdk#build"
-      ],
+      "dependsOn": ["@dontskb/sdk#build"],
       "outputs": [],
       "cache": false
     },
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": [
-        "DATABASE_URL",
-        "APP_ORIGIN",
-        "BETTER_AUTH_SECRET",
-        "JWT_SECRET",
-        "ASSET_STORAGE_PATH"
-      ]
+      "passThroughEnv": ["DATABASE_URL", "APP_ORIGIN", "BETTER_AUTH_SECRET", "JWT_SECRET", "ASSET_STORAGE_PATH"]
     }
   }
 }

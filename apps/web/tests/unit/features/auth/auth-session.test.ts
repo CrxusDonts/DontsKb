@@ -5,14 +5,31 @@ import { createAuthenticatedFetch } from '../../../../src/features/auth/authenti
 const key = 'dontskb:auth:refresh:v1';
 function fixture() {
   const data = new Map<string, string>();
-  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); }, removeItem: (key: string) => { data.delete(key); } };
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
+  };
   const queues = new Map<string, Promise<void>>();
-  const lock = async <T,>(run: () => Promise<T>, scope = 'refresh'): Promise<T> => {
+  const lock = async <T>(run: () => Promise<T>, scope = 'refresh'): Promise<T> => {
     const previous = queues.get(scope) ?? Promise.resolve();
     let release = () => {};
-    queues.set(scope, new Promise<void>((resolve) => { release = resolve; }));
+    queues.set(
+      scope,
+      new Promise<void>(resolve => {
+        release = resolve;
+      }),
+    );
     await previous;
-    try { return await run(); } finally { release(); }
+    try {
+      return await run();
+    } finally {
+      release();
+    }
   };
   let refreshes = 0;
   let currentRefresh = '';
@@ -20,14 +37,21 @@ function fixture() {
   let networkFailure = false;
   let status = 200;
   const requests: Request[] = [];
-  const pair = () => ({ tokenType: 'Bearer', accessToken: `access-${refreshes}`, expiresIn: 900, refreshToken: currentRefresh = `refresh-${refreshes}`, refreshExpiresAt: '2026-10-06T00:00:00Z' });
+  const pair = () => ({
+    tokenType: 'Bearer',
+    accessToken: `access-${refreshes}`,
+    expiresIn: 900,
+    refreshToken: (currentRefresh = `refresh-${refreshes}`),
+    refreshExpiresAt: '2026-10-06T00:00:00Z',
+  });
   const transport: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     requests.push(request.clone());
     if (networkFailure) throw new TypeError('offline');
     if (request.url.endsWith('/login')) return Response.json(pair());
     if (request.url.endsWith('/refresh')) {
-      if (request.headers.get('Authorization') !== `Bearer ${currentRefresh}`) return new Response(null, { status: 401 });
+      if (request.headers.get('Authorization') !== `Bearer ${currentRefresh}`)
+        return new Response(null, { status: 401 });
       refreshes++;
       return Response.json(pair());
     }
@@ -35,7 +59,21 @@ function fixture() {
     return new Response(await request.text(), { status });
   };
   const dependencies = { storage, lock, fetch: transport, now: () => now, apiOrigin: 'https://kb.test' };
-  return { storage, dependencies, requests, refreshes: () => refreshes, fail: () => { networkFailure = true; }, status: (value: number) => { status = value; }, expire: () => { now += 900_000; } };
+  return {
+    storage,
+    dependencies,
+    requests,
+    refreshes: () => refreshes,
+    fail: () => {
+      networkFailure = true;
+    },
+    status: (value: number) => {
+      status = value;
+    },
+    expire: () => {
+      now += 900_000;
+    },
+  };
 }
 
 describe('persistent authentication', () => {
@@ -43,15 +81,23 @@ describe('persistent authentication', () => {
     const f = fixture();
     await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
     expect(await createAuthSession(f.dependencies).hasSession()).toBe(true);
-    expect(JSON.parse(f.storage.getItem(key)!)).toEqual({ refreshToken: 'refresh-1', refreshExpiresAt: '2026-10-06T00:00:00Z' });
-    expect(f.requests.every((request) => request.credentials === 'omit')).toBe(true);
+    expect(JSON.parse(f.storage.getItem(key)!)).toEqual({
+      refreshToken: 'refresh-1',
+      refreshExpiresAt: '2026-10-06T00:00:00Z',
+    });
+    expect(f.requests.every(request => request.credentials === 'omit')).toBe(true);
   });
   it('singleflights one page and serializes rotation across two pages with reread inside lock', async () => {
     const f = fixture();
     await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
     const a = createAuthSession(f.dependencies);
     const b = createAuthSession(f.dependencies);
-    expect(await Promise.all([a.hasSession(), a.hasSession(), b.hasSession(), b.hasSession()])).toEqual([true, true, true, true]);
+    expect(await Promise.all([a.hasSession(), a.hasSession(), b.hasSession(), b.hasSession()])).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
     expect(f.refreshes()).toBe(2);
     expect(await a.hasSession()).toBe(true);
   });
@@ -62,21 +108,35 @@ describe('persistent authentication', () => {
     f.fail();
     await expect(createAuthSession(f.dependencies).hasSession()).rejects.toThrow();
     expect(f.storage.getItem(key)).toBe(saved);
-    await expect(createAuthSession({ ...f.dependencies, lock: undefined }).hasSession()).rejects.toThrow(/无法安全协调登录状态/);
-    expect((await createAuthSession({ ...f.dependencies, lock: undefined }).signIn('owner@example.test', 'password')).error).toMatch(/无法安全协调登录状态/);
+    await expect(createAuthSession({ ...f.dependencies, lock: undefined }).hasSession()).rejects.toThrow(
+      /无法安全协调登录状态/,
+    );
+    expect(
+      (await createAuthSession({ ...f.dependencies, lock: undefined }).signIn('owner@example.test', 'password')).error,
+    ).toMatch(/无法安全协调登录状态/);
   });
   it('does not resurrect from refresh response arriving after logout', async () => {
     const f = fixture();
     await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
     let release = () => {};
     let started = () => {};
-    const entered = new Promise<void>((resolve) => { started = resolve; });
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const session = createAuthSession({ ...f.dependencies, fetch: async (input, init) => {
-      const response = await f.dependencies.fetch(input, init);
-      if (String(input).endsWith('/refresh')) { started(); await gate; }
-      return response;
-    } });
+    const entered = new Promise<void>(resolve => {
+      started = resolve;
+    });
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const session = createAuthSession({
+      ...f.dependencies,
+      fetch: async (input, init) => {
+        const response = await f.dependencies.fetch(input, init);
+        if (String(input).endsWith('/refresh')) {
+          started();
+          await gate;
+        }
+        return response;
+      },
+    });
     const restoring = session.hasSession();
     await entered;
     const logout = session.logout();
@@ -99,13 +159,23 @@ describe('persistent authentication', () => {
     const f = fixture();
     let release = () => {};
     let started = () => {};
-    const entered = new Promise<void>((resolve) => { started = resolve; });
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const session = createAuthSession({ ...f.dependencies, fetch: async (input, init) => {
-      const response = await f.dependencies.fetch(input, init);
-      if (String(input).endsWith('/login')) { started(); await gate; }
-      return response;
-    } });
+    const entered = new Promise<void>(resolve => {
+      started = resolve;
+    });
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const session = createAuthSession({
+      ...f.dependencies,
+      fetch: async (input, init) => {
+        const response = await f.dependencies.fetch(input, init);
+        if (String(input).endsWith('/login')) {
+          started();
+          await gate;
+        }
+        return response;
+      },
+    });
     const signingIn = session.signIn('owner@example.test', 'password');
     await entered;
     await session.logout();
@@ -123,7 +193,10 @@ describe('persistent authentication', () => {
     expect(await session.hasSession()).toBe(true);
     expect(f.refreshes()).toBe(1);
     const saved = f.storage.getItem(key);
-    const unavailable = createAuthSession({ ...f.dependencies, fetch: async () => new Response(null, { status: 503 }) });
+    const unavailable = createAuthSession({
+      ...f.dependencies,
+      fetch: async () => new Response(null, { status: 503 }),
+    });
     await expect(unavailable.hasSession()).rejects.toThrow();
     expect(f.storage.getItem(key)).toBe(saved);
     f.storage.setItem(key, JSON.stringify({ refreshToken: 'invalid', refreshExpiresAt: '2026-10-06T00:00:00Z' }));
@@ -155,8 +228,12 @@ describe('persistent authentication', () => {
     await a.signIn('owner@example.test', 'password');
     const saved = f.storage.getItem(key);
     let release = () => {};
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const storageBusy = f.dependencies.lock(async () => { await gate; }, 'storage');
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const storageBusy = f.dependencies.lock(async () => {
+      await gate;
+    }, 'storage');
     const loggingOut = a.logout();
     const loggingIn = b.signIn('owner@example.test', 'password');
     expect(await a.getAccessToken()).toBeNull();
@@ -171,37 +248,60 @@ describe('persistent authentication', () => {
 });
 
 describe('authenticated request transport', () => {
-  it.each(['initial', 'replay'] as const)('cancels the %s response body when logout happens after headers', async (phase) => {
-    const f = fixture();
-    const session = createAuthSession(f.dependencies);
-    await session.signIn('owner@example.test', 'password');
-    let sent = 0;
-    let cancelled = false;
-    let networkSignal: AbortSignal | undefined;
-    const send = createAuthenticatedFetch({ session, apiOrigin: 'https://kb.test', fetch: async (input, init) => {
-      networkSignal = new Request(input, init).signal;
-      if (++sent === 1 && phase === 'replay') return new Response('discarded', { status: 401 });
-      return new Response(new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }));
-    } });
-    const response = await send('/api/v1/documents');
-    const body = response.text();
-    const rejected = expect(body).rejects.toMatchObject({ name: 'AbortError' });
-    await session.logout();
-    expect(networkSignal?.aborted).toBe(true);
-    await rejected;
-    expect(cancelled).toBe(true);
-  });
+  it.each(['initial', 'replay'] as const)(
+    'cancels the %s response body when logout happens after headers',
+    async phase => {
+      const f = fixture();
+      const session = createAuthSession(f.dependencies);
+      await session.signIn('owner@example.test', 'password');
+      let sent = 0;
+      let cancelled = false;
+      let networkSignal: AbortSignal | undefined;
+      const send = createAuthenticatedFetch({
+        session,
+        apiOrigin: 'https://kb.test',
+        fetch: async (input, init) => {
+          networkSignal = new Request(input, init).signal;
+          if (++sent === 1 && phase === 'replay') return new Response('discarded', { status: 401 });
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                cancelled = true;
+              },
+            }),
+          );
+        },
+      });
+      const response = await send('/api/v1/documents');
+      const body = response.text();
+      const rejected = expect(body).rejects.toMatchObject({ name: 'AbortError' });
+      await session.logout();
+      expect(networkSignal?.aborted).toBe(true);
+      await rejected;
+      expect(cancelled).toBe(true);
+    },
+  );
 
-  it.each(['initial', 'replay'] as const)('cancels the %s body on caller abort after headers', async (phase) => {
+  it.each(['initial', 'replay'] as const)('cancels the %s body on caller abort after headers', async phase => {
     const f = fixture();
     const session = createAuthSession(f.dependencies);
     await session.signIn('owner@example.test', 'password');
     let sent = 0;
     let cancelled = false;
-    const send = createAuthenticatedFetch({ session, apiOrigin: 'https://kb.test', fetch: async () => {
-      if (++sent === 1 && phase === 'replay') return new Response(null, { status: 401 });
-      return new Response(new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }));
-    } });
+    const send = createAuthenticatedFetch({
+      session,
+      apiOrigin: 'https://kb.test',
+      fetch: async () => {
+        if (++sent === 1 && phase === 'replay') return new Response(null, { status: 401 });
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        );
+      },
+    });
     const controller = new AbortController();
     const response = await send('/api/v1/documents', { signal: controller.signal });
     const rejected = expect(response.json()).rejects.toMatchObject({ name: 'AbortError' });
@@ -210,56 +310,93 @@ describe('authenticated request transport', () => {
     expect(cancelled).toBe(true);
   });
 
-  it.each([204, 205, 304])('accepts native %s responses exposing an empty stream', async (status) => {
+  it.each([204, 205, 304])('accepts native %s responses exposing an empty stream', async status => {
     const f = fixture();
     const session = createAuthSession(f.dependencies);
     await session.signIn('owner@example.test', 'password');
     let listeners = 0;
-    const measuredSession = { ...session, subscribe: (listener: Parameters<typeof session.subscribe>[0]) => {
-      listeners++;
-      const stop = session.subscribe(listener);
-      return () => { listeners--; stop(); };
-    } };
+    const measuredSession = {
+      ...session,
+      subscribe: (listener: Parameters<typeof session.subscribe>[0]) => {
+        listeners++;
+        const stop = session.subscribe(listener);
+        return () => {
+          listeners--;
+          stop();
+        };
+      },
+    };
     // Chromium exposes a stream on native no-content responses even though a
     // constructed Response must have a null body for these status codes.
-    const native = new Response(new ReadableStream({ start(controller) { controller.close(); } }));
+    const native = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.close();
+        },
+      }),
+    );
     Object.defineProperty(native, 'status', { value: status });
-    const send = createAuthenticatedFetch({ session: measuredSession, apiOrigin: 'https://kb.test', fetch: async () => native });
+    const send = createAuthenticatedFetch({
+      session: measuredSession,
+      apiOrigin: 'https://kb.test',
+      fetch: async () => native,
+    });
     const response = await send('/api/v1/documents/id/favorite', { method: 'PUT' });
     expect(response.status).toBe(status);
     expect(await response.text()).toBe('');
     expect(listeners).toBe(0);
   });
 
-  it.each(['complete', 'error', 'cancel', 'empty', 'closed-unread'] as const)('releases the body-lifetime logout listener after %s', async (ending) => {
-    const f = fixture();
-    const session = createAuthSession(f.dependencies);
-    await session.signIn('owner@example.test', 'password');
-    let listeners = 0;
-    const measuredSession = { ...session, subscribe: (listener: Parameters<typeof session.subscribe>[0]) => {
-      listeners++;
-      const stop = session.subscribe(listener);
-      return () => { listeners--; stop(); };
-    } };
-    let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const send = createAuthenticatedFetch({ session: measuredSession, apiOrigin: 'https://kb.test', fetch: async () => ending === 'empty'
-      ? new Response(null, { status: 204 })
-      : new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller; if (ending === 'closed-unread') controller.close(); } })) });
-    const response = await send('/api/v1/documents');
-    if (ending !== 'empty' && ending !== 'closed-unread') expect(listeners).toBe(1);
-    if (ending === 'complete') {
-      stream!.enqueue(new TextEncoder().encode('private document'));
-      stream!.close();
-      expect(await response.text()).toBe('private document');
-    } else if (ending === 'error') {
-      const rejected = expect(response.text()).rejects.toThrow('body failed');
-      stream!.error(new Error('body failed'));
-      await rejected;
-    } else if (ending === 'cancel') {
-      await response.body!.cancel();
-    }
-    expect(listeners).toBe(0);
-  });
+  it.each(['complete', 'error', 'cancel', 'empty', 'closed-unread'] as const)(
+    'releases the body-lifetime logout listener after %s',
+    async ending => {
+      const f = fixture();
+      const session = createAuthSession(f.dependencies);
+      await session.signIn('owner@example.test', 'password');
+      let listeners = 0;
+      const measuredSession = {
+        ...session,
+        subscribe: (listener: Parameters<typeof session.subscribe>[0]) => {
+          listeners++;
+          const stop = session.subscribe(listener);
+          return () => {
+            listeners--;
+            stop();
+          };
+        },
+      };
+      let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const send = createAuthenticatedFetch({
+        session: measuredSession,
+        apiOrigin: 'https://kb.test',
+        fetch: async () =>
+          ending === 'empty'
+            ? new Response(null, { status: 204 })
+            : new Response(
+                new ReadableStream<Uint8Array>({
+                  start(controller) {
+                    stream = controller;
+                    if (ending === 'closed-unread') controller.close();
+                  },
+                }),
+              ),
+      });
+      const response = await send('/api/v1/documents');
+      if (ending !== 'empty' && ending !== 'closed-unread') expect(listeners).toBe(1);
+      if (ending === 'complete') {
+        stream!.enqueue(new TextEncoder().encode('private document'));
+        stream!.close();
+        expect(await response.text()).toBe('private document');
+      } else if (ending === 'error') {
+        const rejected = expect(response.text()).rejects.toThrow('body failed');
+        stream!.error(new Error('body failed'));
+        await rejected;
+      } else if (ending === 'cancel') {
+        await response.body!.cancel();
+      }
+      expect(listeners).toBe(0);
+    },
+  );
 
   it('cancels a discarded 401 body and removes its logout listener when refresh fails', async () => {
     const f = fixture();
@@ -267,16 +404,31 @@ describe('authenticated request transport', () => {
     await session.signIn('owner@example.test', 'password');
     let listeners = 0;
     let cancelled = false;
-    const send = createAuthenticatedFetch({ apiOrigin: 'https://kb.test', session: {
-      ...session, subscribe: (listener) => {
-        listeners++;
-        const stop = session.subscribe(listener);
-        return () => { listeners--; stop(); };
+    const send = createAuthenticatedFetch({
+      apiOrigin: 'https://kb.test',
+      session: {
+        ...session,
+        subscribe: listener => {
+          listeners++;
+          const stop = session.subscribe(listener);
+          return () => {
+            listeners--;
+            stop();
+          };
+        },
       },
-    }, fetch: async () => {
-      f.fail();
-      return new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 401 });
-    } });
+      fetch: async () => {
+        f.fail();
+        return new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 401 },
+        );
+      },
+    });
     await expect(send('/api/v1/documents')).rejects.toThrow('offline');
     expect(cancelled).toBe(true);
     expect(listeners).toBe(0);
@@ -288,13 +440,33 @@ describe('authenticated request transport', () => {
     await session.signIn('owner@example.test', 'password');
     let sent = 0;
     let discarded = false;
-    const send = createAuthenticatedFetch({ session, apiOrigin: 'https://kb.test', fetch: async () => {
-      if (++sent === 1) return new Response(new ReadableStream({ cancel() { discarded = true; } }), { status: 401 });
-      expect(discarded).toBe(true);
-      const response = new Response('exact bytes', { status: 206, statusText: 'Partial Content', headers: { 'X-Content': 'present' } });
-      Object.defineProperties(response, { url: { value: 'https://kb.test/api/v1/documents' }, type: { value: 'basic' }, redirected: { value: false } });
-      return response;
-    } });
+    const send = createAuthenticatedFetch({
+      session,
+      apiOrigin: 'https://kb.test',
+      fetch: async () => {
+        if (++sent === 1)
+          return new Response(
+            new ReadableStream({
+              cancel() {
+                discarded = true;
+              },
+            }),
+            { status: 401 },
+          );
+        expect(discarded).toBe(true);
+        const response = new Response('exact bytes', {
+          status: 206,
+          statusText: 'Partial Content',
+          headers: { 'X-Content': 'present' },
+        });
+        Object.defineProperties(response, {
+          url: { value: 'https://kb.test/api/v1/documents' },
+          type: { value: 'basic' },
+          redirected: { value: false },
+        });
+        return response;
+      },
+    });
     const response = await send('/api/v1/documents');
     expect(response).toBeInstanceOf(Response);
     expect(response.status).toBe(206);
@@ -320,16 +492,20 @@ describe('authenticated request transport', () => {
     const send = createAuthenticatedFetch({ session, fetch: f.dependencies.fetch, apiOrigin: 'https://kb.test' });
     const body = new FormData();
     body.append('file', new File(['exact bytes'], 'notes.txt'));
-    const response = await send('https://kb.test/api/v1/assets', { method: 'POST', body, headers: { 'X-Test': 'yes' } });
+    const response = await send('https://kb.test/api/v1/assets', {
+      method: 'POST',
+      body,
+      headers: { 'X-Test': 'yes' },
+    });
     expect(response.status).toBe(401);
-    const writes = f.requests.filter((r) => r.url.endsWith('/assets'));
+    const writes = f.requests.filter(r => r.url.endsWith('/assets'));
     expect(writes).toHaveLength(2);
     expect(await writes[0]!.text()).toBe(await writes[1]!.text());
     expect(writes[1]!.headers.get('X-Test')).toBe('yes');
     expect(writes[1]!.headers.get('Authorization')).toBe('Bearer access-1');
     expect(f.refreshes()).toBe(1);
   });
-  it.each([403, 500])('does not refresh for %i', async (status) => {
+  it.each([403, 500])('does not refresh for %i', async status => {
     const f = fixture();
     const session = createAuthSession(f.dependencies);
     await session.signIn('owner@example.test', 'password');
@@ -343,24 +519,38 @@ describe('authenticated request transport', () => {
     const session = createAuthSession(f.dependencies);
     await session.signIn('owner@example.test', 'password');
     const send = createAuthenticatedFetch({ session, fetch: f.dependencies.fetch, apiOrigin: 'https://kb.test' });
-    await send('https://foreign.test/api/v1/documents', { headers: { Authorization: 'Bearer secret' }, credentials: 'include' });
+    await send('https://foreign.test/api/v1/documents', {
+      headers: { Authorization: 'Bearer secret' },
+      credentials: 'include',
+    });
     const foreign = f.requests.at(-1)!;
     expect(foreign.headers.has('Authorization')).toBe(false);
     expect(foreign.credentials).toBe('omit');
     const controller = new AbortController();
     controller.abort();
-    await expect(send('https://kb.test/api/v1/documents', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(send('https://kb.test/api/v1/documents', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
   });
   it('aborts promptly while awaiting shared refresh without cancelling the other waiting request', async () => {
     const f = fixture();
     await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
     let release = () => {};
     let started = () => {};
-    const entered = new Promise<void>((resolve) => { started = resolve; });
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const session = createAuthSession({ ...f.dependencies, fetch: async (input, init) => {
-      started(); await gate; return f.dependencies.fetch(input, init);
-    } });
+    const entered = new Promise<void>(resolve => {
+      started = resolve;
+    });
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const session = createAuthSession({
+      ...f.dependencies,
+      fetch: async (input, init) => {
+        started();
+        await gate;
+        return f.dependencies.fetch(input, init);
+      },
+    });
     const send = createAuthenticatedFetch({ session, fetch: f.dependencies.fetch, apiOrigin: 'https://kb.test' });
     const controller = new AbortController();
     const aborted = send('/api/v1/documents', { signal: controller.signal });
@@ -377,16 +567,22 @@ describe('authenticated request transport', () => {
     const session = createAuthSession(f.dependencies);
     await session.signIn('owner@example.test', 'password');
     let started = () => {};
-    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const entered = new Promise<void>(resolve => {
+      started = resolve;
+    });
     let sends = 0;
-    const send = createAuthenticatedFetch({ session, apiOrigin: 'https://kb.test', fetch: async (input, init) => {
-      const request = new Request(input, init);
-      if (++sends === 1) return new Response(null, { status: 401 });
-      started();
-      return new Promise<Response>((_resolve, reject) => {
-        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
-      });
-    } });
+    const send = createAuthenticatedFetch({
+      session,
+      apiOrigin: 'https://kb.test',
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        if (++sends === 1) return new Response(null, { status: 401 });
+        started();
+        return new Promise<Response>((_resolve, reject) => {
+          request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
+        });
+      },
+    });
     const request = send('/api/v1/documents');
     await entered;
     await session.logout();

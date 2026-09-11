@@ -34,9 +34,16 @@ for (const width of [1600, 390]) {
     await panel.getByRole('button', { name: '章节 8', exact: true }).click();
     const target = editor.locator('[data-blockid="section-7"]');
     await expect(target).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => target.evaluate(el => Math.abs(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 - innerHeight / 2))).toBeLessThan(80);
+    await expect
+      .poll(() =>
+        target.evaluate(el =>
+          Math.abs(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 - innerHeight / 2),
+        ),
+      )
+      .toBeLessThan(80);
     if (width < 1440) await expect(panel).toHaveCount(0);
-    await editor.hover(); await page.mouse.wheel(0, 2500);
+    await editor.hover();
+    await page.mouse.wheel(0, 2500);
     await expect(target).not.toBeInViewport();
     if (width < 1440) await page.getByRole('button', { name: '展开页面详情' }).click();
     await panel.getByRole('button', { name: '章节 8', exact: true }).click();

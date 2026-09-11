@@ -30,9 +30,7 @@ class TestDocumentTagsApi implements DocumentTagsApi {
   workspaceTags: DocumentTag[] = [];
   readonly replacements: string[][] = [];
   listDocumentTagsImplementation: (() => Promise<readonly DocumentTag[]>) | undefined;
-  listWorkspaceTagsImplementation:
-    | ((query?: string) => Promise<readonly DocumentTag[]>)
-    | undefined;
+  listWorkspaceTagsImplementation: ((query?: string) => Promise<readonly DocumentTag[]>) | undefined;
   replaceImplementation: ((names: readonly string[]) => Promise<readonly DocumentTag[]>) | undefined;
 
   async listWorkspaceTags(query?: string): Promise<readonly DocumentTag[]> {
@@ -40,7 +38,7 @@ class TestDocumentTagsApi implements DocumentTagsApi {
       return this.listWorkspaceTagsImplementation(query);
     }
     const normalizedQuery = query?.trim().normalize('NFKC').toLocaleLowerCase() ?? '';
-    return this.workspaceTags.filter((tag) => tag.normalizedName.startsWith(normalizedQuery));
+    return this.workspaceTags.filter(tag => tag.normalizedName.startsWith(normalizedQuery));
   }
 
   async listDocumentTags(): Promise<readonly DocumentTag[]> {
@@ -127,9 +125,7 @@ describe('TagEditor', () => {
   it('commits the raw input when a deferred suggestion arrives before Enter', async () => {
     const api = new TestDocumentTagsApi();
     const suggestionResponse = deferred<readonly DocumentTag[]>();
-    api.listWorkspaceTagsImplementation = async (query) => (
-      query === undefined ? [] : suggestionResponse.promise
-    );
+    api.listWorkspaceTagsImplementation = async query => (query === undefined ? [] : suggestionResponse.promise);
     renderEditor(api);
     const input = await screen.findByRole('combobox', { name: '添加标签' });
 

@@ -5,7 +5,11 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
-import type { SearchPort, SearchPortPage, SearchRequest } from '../../../../../../src/modules/search/application/search-port';
+import type {
+  SearchPort,
+  SearchPortPage,
+  SearchRequest,
+} from '../../../../../../src/modules/search/application/search-port';
 import { SEARCH_PORT, SearchModule } from '../../../../../../src/modules/search/search.module';
 
 const actor = {
@@ -20,15 +24,17 @@ class RecordingSearchPort implements SearchPort {
   readonly requests: SearchRequest[] = [];
 
   response: SearchPortPage = {
-    items: [{
-      documentId,
-      title: 'Architecture',
-      snippet: 'Architecture search result',
-      sourceBlockId: 'architecture-block',
-      matchedBy: 'title',
-      score: 1000,
-      updatedAt,
-    }],
+    items: [
+      {
+        documentId,
+        title: 'Architecture',
+        snippet: 'Architecture search result',
+        sourceBlockId: 'architecture-block',
+        matchedBy: 'title',
+        score: 1000,
+        updatedAt,
+      },
+    ],
     nextCursor: {
       documentId,
       score: 1000,
@@ -70,23 +76,27 @@ describe('SearchController', () => {
       .expect(200);
 
     expect(response.body).toEqual({
-      items: [{
-        documentId,
-        title: 'Architecture',
-        snippet: 'Architecture search result',
-        sourceBlockId: 'architecture-block',
-        matchedBy: 'title',
-        score: 1000,
-        updatedAt: '2026-09-05T04:00:00.000Z',
-      }],
+      items: [
+        {
+          documentId,
+          title: 'Architecture',
+          snippet: 'Architecture search result',
+          sourceBlockId: 'architecture-block',
+          matchedBy: 'title',
+          score: 1000,
+          updatedAt: '2026-09-05T04:00:00.000Z',
+        },
+      ],
       nextCursor: expect.any(String),
     });
-    expect(port.requests).toEqual([{
-      workspaceId: actor.workspaceId,
-      query: 'Architecture',
-      limit: 1,
-      cursor: null,
-    }]);
+    expect(port.requests).toEqual([
+      {
+        workspaceId: actor.workspaceId,
+        query: 'Architecture',
+        limit: 1,
+        cursor: null,
+      },
+    ]);
 
     await request(app.getHttpServer())
       .get('/api/v1/search')
@@ -96,11 +106,20 @@ describe('SearchController', () => {
   });
 
   it('accepts combined filters and reports cursor scope mismatch as a validation error', async () => {
-    const response = await request(app.getHttpServer()).get('/api/v1/search')
-      .query({ q: 'architecture', tag: ' ＡPI ', rootDocumentId: documentId, updatedAfter: '2026-09-01T00:00:00.000Z' }).expect(200);
-    expect(port.requests.at(-1)).toMatchObject({ tag: 'api', rootDocumentId: documentId, updatedAfter: new Date('2026-09-01T00:00:00.000Z') });
-    await request(app.getHttpServer()).get('/api/v1/search')
-      .query({ q: 'architecture', tag: 'other', cursor: response.body.nextCursor }).expect(400).expect('Content-Type', /application\/problem\+json/);
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: 'architecture', tag: ' ＡPI ', rootDocumentId: documentId, updatedAfter: '2026-09-01T00:00:00.000Z' })
+      .expect(200);
+    expect(port.requests.at(-1)).toMatchObject({
+      tag: 'api',
+      rootDocumentId: documentId,
+      updatedAfter: new Date('2026-09-01T00:00:00.000Z'),
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: 'architecture', tag: 'other', cursor: response.body.nextCursor })
+      .expect(400)
+      .expect('Content-Type', /application\/problem\+json/);
   });
 
   it('returns an empty page without touching the port for blank q', async () => {
@@ -127,10 +146,12 @@ describe('SearchController', () => {
       .query(query)
       .expect(400)
       .expect('content-type', /application\/problem\+json/)
-      .expect(({ body }) => expect(body).toMatchObject({
-        status: 400,
-        code: 'INVALID_REQUEST',
-      }));
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          status: 400,
+          code: 'INVALID_REQUEST',
+        }),
+      );
 
     expect(port.requests).toEqual([]);
   });

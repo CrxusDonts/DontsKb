@@ -11,11 +11,13 @@ describe('block id repair', () => {
         { type: 'heading', attrs: { level: 2, blockId: 'kept-heading' } },
         {
           type: 'taskList',
-          content: [{
-            type: 'taskItem',
-            attrs: { checked: false },
-            content: [{ type: 'paragraph' }],
-          }],
+          content: [
+            {
+              type: 'taskItem',
+              attrs: { checked: false },
+              content: [{ type: 'paragraph' }],
+            },
+          ],
         },
       ],
     } as EditorDocument;
@@ -28,11 +30,13 @@ describe('block id repair', () => {
         {
           type: 'taskList',
           attrs: { blockId: 'new-list' },
-          content: [{
-            type: 'taskItem',
-            attrs: { checked: false, blockId: 'new-item' },
-            content: [{ type: 'paragraph', attrs: { blockId: 'new-paragraph' } }],
-          }],
+          content: [
+            {
+              type: 'taskItem',
+              attrs: { checked: false, blockId: 'new-item' },
+              content: [{ type: 'paragraph', attrs: { blockId: 'new-paragraph' } }],
+            },
+          ],
         },
       ],
     });
@@ -52,22 +56,26 @@ describe('block id repair', () => {
     const source = {
       type: 'bulletList',
       attrs: { blockId: 'source-list' },
-      content: [{
-        type: 'listItem',
-        attrs: { blockId: 'source-item' },
-        content: [{ type: 'paragraph', attrs: { blockId: 'source-paragraph' } }],
-      }],
+      content: [
+        {
+          type: 'listItem',
+          attrs: { blockId: 'source-item' },
+          content: [{ type: 'paragraph', attrs: { blockId: 'source-paragraph' } }],
+        },
+      ],
     };
     const ids = ['copy-list', 'copy-item', 'copy-paragraph'];
 
     expect(duplicateBlockWithFreshIds(source, () => ids.shift() ?? 'unexpected')).toEqual({
       type: 'bulletList',
       attrs: { blockId: 'copy-list' },
-      content: [{
-        type: 'listItem',
-        attrs: { blockId: 'copy-item' },
-        content: [{ type: 'paragraph', attrs: { blockId: 'copy-paragraph' } }],
-      }],
+      content: [
+        {
+          type: 'listItem',
+          attrs: { blockId: 'copy-item' },
+          content: [{ type: 'paragraph', attrs: { blockId: 'copy-paragraph' } }],
+        },
+      ],
     });
     expect(source.attrs.blockId).toBe('source-list');
   });
@@ -76,26 +84,31 @@ describe('block id repair', () => {
     const assetId = '00000000-0000-4000-8000-000000000010';
     const imported = {
       type: 'doc',
-      content: [{
-        type: 'attachment',
-        attrs: { assetId, filename: 'notes.pdf', mimeType: 'application/pdf', size: 42 },
-      }],
+      content: [
+        {
+          type: 'attachment',
+          attrs: { assetId, filename: 'notes.pdf', mimeType: 'application/pdf', size: 42 },
+        },
+      ],
     } as EditorDocument;
     const repaired = repairMissingBlockIds(imported, () => 'attachment-block');
 
     expect(repaired.content?.[0]?.attrs?.blockId).toBe('attachment-block');
-    expect(duplicateBlockWithFreshIds(repaired.content![0]!, () => 'attachment-copy').attrs?.blockId)
-      .toBe('attachment-copy');
+    expect(duplicateBlockWithFreshIds(repaired.content![0]!, () => 'attachment-copy').attrs?.blockId).toBe(
+      'attachment-copy',
+    );
   });
 
   it('repairs and duplicates callout containers without replacing child ids', () => {
     const imported = {
       type: 'doc',
-      content: [{
-        type: 'callout',
-        attrs: { kind: 'note' },
-        content: [{ type: 'paragraph', attrs: { blockId: 'kept-child' } }],
-      }],
+      content: [
+        {
+          type: 'callout',
+          attrs: { kind: 'note' },
+          content: [{ type: 'paragraph', attrs: { blockId: 'kept-child' } }],
+        },
+      ],
     } as EditorDocument;
     const repaired = repairMissingBlockIds(imported, () => 'callout-id');
 

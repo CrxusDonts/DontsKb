@@ -16,7 +16,8 @@ for (const width of [1440, 375]) {
       const state = { loadingFlash: false };
       Object.assign(window, { creationFrames: state });
       const observer = new MutationObserver(() => {
-        if ([...document.querySelectorAll('[role="status"]')].some(el => el.textContent === '正在加载文档…')) state.loadingFlash = true;
+        if ([...document.querySelectorAll('[role="status"]')].some(el => el.textContent === '正在加载文档…'))
+          state.loadingFlash = true;
       });
       observer.observe(document.getElementById('root')!, { subtree: true, childList: true, characterData: true });
     });
@@ -25,8 +26,19 @@ for (const width of [1440, 375]) {
     await expect(title).toHaveValue('未命名页面');
     await expect(title).toBeEnabled();
     await expect(page.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
-    await expect.poll(() => page.locator('.document-editor-content p').first().evaluate(el => getComputedStyle(el, '::before').content)).toContain('输入 /');
-    expect(await page.evaluate(() => (window as unknown as { creationFrames: { loadingFlash: boolean } }).creationFrames.loadingFlash)).toBe(false);
+    await expect
+      .poll(() =>
+        page
+          .locator('.document-editor-content p')
+          .first()
+          .evaluate(el => getComputedStyle(el, '::before').content),
+      )
+      .toContain('输入 /');
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { creationFrames: { loadingFlash: boolean } }).creationFrames.loadingFlash,
+      ),
+    ).toBe(false);
     if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
     const parent = page.locator('[data-page-id="fixture-parent"]');
     await parent.hover();

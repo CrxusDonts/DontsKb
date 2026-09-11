@@ -1,11 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { editableSettings, normalizeDefaultModel, secretPatch, validateSettings, type Settings } from '../../../../src/features/settings/settings-form';
+import {
+  editableSettings,
+  normalizeDefaultModel,
+  secretPatch,
+  validateSettings,
+  type Settings,
+} from '../../../../src/features/settings/settings-form';
 const saved: Settings = {
-  encryptionAvailable: true, updatedAt: null,
-  connections: [{ id: 'connection', name: 'Example', baseUrl: 'https://example.com', enabled: true, protocol: 'responses', apiKeyConfigured: true, models: [{ id: 'model', name: 'Model', enabled: true, supportsImages: true, supportsReasoning: false, contextWindow: 32768, maxOutputTokens: 4096 }] }],
+  encryptionAvailable: true,
+  updatedAt: null,
+  connections: [
+    {
+      id: 'connection',
+      name: 'Example',
+      baseUrl: 'https://example.com',
+      enabled: true,
+      protocol: 'responses',
+      apiKeyConfigured: true,
+      models: [
+        {
+          id: 'model',
+          name: 'Model',
+          enabled: true,
+          supportsImages: true,
+          supportsReasoning: false,
+          contextWindow: 32768,
+          maxOutputTokens: 4096,
+        },
+      ],
+    },
+  ],
   defaultModelId: 'model',
-  tavily: { enabled: true, apiKeyConfigured: true, searchDepth: 'basic', maxResults: 5, includeDomains: [], excludeDomains: [] },
-  langfuse: { enabled: true, baseUrl: 'https://jp.cloud.langfuse.com', publicKeyConfigured: true, secretKeyConfigured: true, captureContent: false },
+  tavily: {
+    enabled: true,
+    apiKeyConfigured: true,
+    searchDepth: 'basic',
+    maxResults: 5,
+    includeDomains: [],
+    excludeDomains: [],
+  },
+  langfuse: {
+    enabled: true,
+    baseUrl: 'https://jp.cloud.langfuse.com',
+    publicKeyConfigured: true,
+    secretKeyConfigured: true,
+    captureContent: false,
+  },
 };
 describe('settings editing', () => {
   it('keeps saved keys omitted while editing unrelated fields; clear and replacement are explicit', () => {

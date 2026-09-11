@@ -108,7 +108,16 @@ function cloneSnapshot(snapshot: DocumentSnapshot): DocumentSnapshot {
 export class Document {
   private constructor(private state: DocumentSnapshot) {}
 
-  static create({ id, workspaceId, title, content, now, parentId = null, sortOrder = 'a0', manualSortOrder = false }: CreateDocumentProps): Document {
+  static create({
+    id,
+    workspaceId,
+    title,
+    content,
+    now,
+    parentId = null,
+    sortOrder = 'a0',
+    manualSortOrder = false,
+  }: CreateDocumentProps): Document {
     return new Document({
       id,
       workspaceId,
@@ -159,7 +168,13 @@ export class Document {
     this.advanceRevision(now);
   }
 
-  move({ parentId, sortOrder, manualSortOrder = this.state.manualSortOrder, baseRevision, now }: MoveDocumentProps): void {
+  move({
+    parentId,
+    sortOrder,
+    manualSortOrder = this.state.manualSortOrder,
+    baseRevision,
+    now,
+  }: MoveDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
     this.state.parentId = parentId;
     this.state.sortOrder = sortOrder;
@@ -175,7 +190,13 @@ export class Document {
     this.advanceRevision(now);
   }
 
-  restoreFromTrash({ parentId, sortOrder, manualSortOrder = this.state.manualSortOrder, baseRevision, now }: RestoreFromTrashProps): void {
+  restoreFromTrash({
+    parentId,
+    sortOrder,
+    manualSortOrder = this.state.manualSortOrder,
+    baseRevision,
+    now,
+  }: RestoreFromTrashProps): void {
     this.assertExpectedRevision(baseRevision);
     this.state.status = 'active';
     this.state.trashedAt = null;

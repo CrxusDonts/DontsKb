@@ -44,7 +44,7 @@ function repairNode(node: EditorBlock, createId: () => string): [EditorBlock, bo
   let content = node.content;
 
   if (content !== undefined) {
-    const repairedChildren = content.map((child) => {
+    const repairedChildren = content.map(child => {
       const [repaired, childChanged] = repairNode(child, createId);
       changed ||= childChanged;
       return repaired;
@@ -58,11 +58,14 @@ function repairNode(node: EditorBlock, createId: () => string): [EditorBlock, bo
     return [node, false];
   }
 
-  return [{
-    ...node,
-    ...(content === undefined ? {} : { content }),
-    ...(repairedAttrs === undefined ? {} : { attrs: repairedAttrs }),
-  }, true];
+  return [
+    {
+      ...node,
+      ...(content === undefined ? {} : { content }),
+      ...(repairedAttrs === undefined ? {} : { attrs: repairedAttrs }),
+    },
+    true,
+  ];
 }
 
 export function repairMissingBlockIds(
@@ -73,21 +76,21 @@ export function repairMissingBlockIds(
   return repaired as EditorDocument;
 }
 
-export function duplicateBlockWithFreshIds(
-  block: EditorBlock,
-  createId: () => string = createBlockId,
-): EditorBlock {
+export function duplicateBlockWithFreshIds(block: EditorBlock, createId: () => string = createBlockId): EditorBlock {
   return {
     ...block,
     ...(block.attrs === undefined ? {} : { attrs: { ...block.attrs } }),
-    ...(blockIdNodeTypes.has(block.type)
-      ? { attrs: { ...block.attrs, blockId: createId() } }
-      : {}),
+    ...(blockIdNodeTypes.has(block.type) ? { attrs: { ...block.attrs, blockId: createId() } } : {}),
     ...(block.content === undefined
       ? {}
-      : { content: block.content.map((child) => duplicateBlockWithFreshIds(child, createId)) }),
+      : { content: block.content.map(child => duplicateBlockWithFreshIds(child, createId)) }),
     ...(block.marks === undefined
       ? {}
-      : { marks: block.marks.map((mark) => ({ ...mark, ...(mark.attrs === undefined ? {} : { attrs: { ...mark.attrs } }) })) }),
+      : {
+          marks: block.marks.map(mark => ({
+            ...mark,
+            ...(mark.attrs === undefined ? {} : { attrs: { ...mark.attrs } }),
+          })),
+        }),
   };
 }

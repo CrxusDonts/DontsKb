@@ -4,18 +4,69 @@ import {
   normalizeSafeLink,
   parseEditorDocument,
   repairMissingBlockIds,
-  type EditorDocument
+  type EditorDocument,
 } from '@dontskb/editor';
 import { DOMParser as ProseMirrorDOMParser, type Schema } from '@tiptap/pm/model';
 
-const allowedTags = new Set(['details','summary','p','div','span','aside','h1','h2','h3','h4','h5','h6','strong','b','em','i','s','del','strike','u','mark','a','ul','ol','li','blockquote','pre','code','br','hr','table','thead','tbody','tfoot','tr','td','th']);
-const discardedTags = new Set(['script','style','iframe','object','embed','svg','math','template','noscript','head']);
+const allowedTags = new Set([
+  'details',
+  'summary',
+  'p',
+  'div',
+  'span',
+  'aside',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'strong',
+  'b',
+  'em',
+  'i',
+  's',
+  'del',
+  'strike',
+  'u',
+  'mark',
+  'a',
+  'ul',
+  'ol',
+  'li',
+  'blockquote',
+  'pre',
+  'code',
+  'br',
+  'hr',
+  'table',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'td',
+  'th',
+]);
+const discardedTags = new Set([
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'svg',
+  'math',
+  'template',
+  'noscript',
+  'head',
+]);
 const internalClipboardAttribute = 'data-dontskb-clipboard';
 
 export function markerPayload(html: string): string {
   const source = document.createElement('template');
   source.innerHTML = html;
-  return source.content.querySelector(`[${internalClipboardAttribute}]`)?.getAttribute(internalClipboardAttribute) ?? '';
+  return (
+    source.content.querySelector(`[${internalClipboardAttribute}]`)?.getAttribute(internalClipboardAttribute) ?? ''
+  );
 }
 
 export function markedClipboardHtml(dom: HTMLElement, payload: string): string {
@@ -50,11 +101,19 @@ export function structuredHtml(html: string, schema: Schema): EditorDocument {
     let target = parent;
     if (allowedTags.has(tag)) {
       target = document.createElement(tag);
-      if (tag === 'div' && node.getAttribute('data-type') === 'detailsContent') target.setAttribute('data-type', 'detailsContent');
+      if (tag === 'div' && node.getAttribute('data-type') === 'detailsContent')
+        target.setAttribute('data-type', 'detailsContent');
       const textAlign = (node as HTMLElement).style?.textAlign;
-      if (textAlign && ['left', 'center', 'right'].includes(textAlign) && ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'summary'].includes(tag)) target.style.textAlign = textAlign;
-      if (tag === 'span' && isEditorColor(node.getAttribute('data-text-color'))) target.setAttribute('data-text-color', node.getAttribute('data-text-color')!);
-      if (tag === 'mark' && isEditorColor(node.getAttribute('data-color'), true)) target.setAttribute('data-color', node.getAttribute('data-color')!);
+      if (
+        textAlign &&
+        ['left', 'center', 'right'].includes(textAlign) &&
+        ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'summary'].includes(tag)
+      )
+        target.style.textAlign = textAlign;
+      if (tag === 'span' && isEditorColor(node.getAttribute('data-text-color')))
+        target.setAttribute('data-text-color', node.getAttribute('data-text-color')!);
+      if (tag === 'mark' && isEditorColor(node.getAttribute('data-color'), true))
+        target.setAttribute('data-color', node.getAttribute('data-color')!);
       if (tag === 'td' || tag === 'th') {
         for (const name of ['colspan', 'rowspan']) {
           const value = Number(node.getAttribute(name));
@@ -77,13 +136,14 @@ export function structuredHtml(html: string, schema: Schema): EditorDocument {
         const href = /^(?:https?:|mailto:)/i.test(sourceHref) ? normalizeSafeLink(sourceHref) : null;
         if (href !== null) target.setAttribute('href', href);
       }
-      if (tag === 'ol' && /^\d+$/.test(node.getAttribute('start') ?? '')) target.setAttribute('start', node.getAttribute('start')!);
+      if (tag === 'ol' && /^\d+$/.test(node.getAttribute('start') ?? ''))
+        target.setAttribute('start', node.getAttribute('start')!);
       if (tag === 'code') {
         const language = /(?:^|\s)language-([\w#+.-]+)(?:\s|$)/.exec(node.getAttribute('class') ?? '')?.[1];
         if (language) target.className = `language-${language}`;
       }
       parent.append(target);
-    } else if (['tr','td','th'].includes(tag)) {
+    } else if (['tr', 'td', 'th'].includes(tag)) {
       target = document.createElement('p');
       parent.append(target);
     }

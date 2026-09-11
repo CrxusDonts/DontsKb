@@ -46,13 +46,15 @@ describe('document departure policy', () => {
   it('does not make a saved page switch wait for checkpoint metadata', async () => {
     const options = setup();
     let finishCheckpoint!: () => void;
-    options.checkpoint.mockReturnValue(new Promise<void>((resolve) => {
-      finishCheckpoint = resolve;
-    }));
+    options.checkpoint.mockReturnValue(
+      new Promise<void>(resolve => {
+        finishCheckpoint = resolve;
+      }),
+    );
 
     const result = await Promise.race([
       prepareDocumentDeparture(options),
-      new Promise<'blocked'>((resolve) => setTimeout(() => resolve('blocked'), 0)),
+      new Promise<'blocked'>(resolve => setTimeout(() => resolve('blocked'), 0)),
     ]);
 
     expect(result).toBe(true);
@@ -63,14 +65,16 @@ describe('document departure policy', () => {
   it('can wait for checkpoint metadata before ending the authenticated session', async () => {
     const options = setup();
     let finishCheckpoint!: () => void;
-    options.checkpoint.mockReturnValue(new Promise<void>((resolve) => {
-      finishCheckpoint = resolve;
-    }));
+    options.checkpoint.mockReturnValue(
+      new Promise<void>(resolve => {
+        finishCheckpoint = resolve;
+      }),
+    );
 
     const departure = prepareDocumentDeparture({ ...options, waitForCheckpoint: true });
     const pending = await Promise.race([
       departure.then(() => 'finished' as const),
-      new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 0)),
+      new Promise<'pending'>(resolve => setTimeout(() => resolve('pending'), 0)),
     ]);
 
     expect(pending).toBe('pending');

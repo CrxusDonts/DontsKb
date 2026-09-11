@@ -14,11 +14,11 @@ export class DrizzleAssetRepository implements AssetRepository {
   }
 
   async findById(workspaceId: WorkspaceId, id: string): Promise<Asset | null> {
-    const [row] = await this.db.select().from(assets).where(and(
-      eq(assets.workspaceId, workspaceId),
-      eq(assets.id, id),
-      eq(assets.status, 'active'),
-    )).limit(1);
+    const [row] = await this.db
+      .select()
+      .from(assets)
+      .where(and(eq(assets.workspaceId, workspaceId), eq(assets.id, id), eq(assets.status, 'active')))
+      .limit(1);
     if (row === undefined) return null;
     return {
       ...row,

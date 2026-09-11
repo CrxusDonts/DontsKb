@@ -11,8 +11,16 @@ type CommandSpec = {
 };
 
 const EXIT_CODES: Record<string, number> = {
-  ok: 0, internal_or_renderer: 1, usage: 2, auth_required: 3, access_denied: 4,
-  not_found: 5, conflict: 6, unknown_outcome: 7, network_or_busy: 8, canceled: 130,
+  ok: 0,
+  internal_or_renderer: 1,
+  usage: 2,
+  auth_required: 3,
+  access_denied: 4,
+  not_found: 5,
+  conflict: 6,
+  unknown_outcome: 7,
+  network_or_busy: 8,
+  canceled: 130,
 };
 
 /** `schema [group[.command]]` — machine-readable command and contract reference. */
@@ -24,7 +32,8 @@ export function schemaCommand(
   const name = typeof values._positional === 'string' ? values._positional.trim() : '';
   if (name === '' || name === 'commands') {
     const commands = Object.entries(registry).flatMap(([group, specs]) =>
-      Object.keys(specs).map(command => ({ command: `${group}.${command}`, description: specs[command]!.description })));
+      Object.keys(specs).map(command => ({ command: `${group}.${command}`, description: specs[command]!.description })),
+    );
     return {
       data: {
         schemaVersion: 1,
@@ -42,7 +51,9 @@ export function schemaCommand(
   }
   const optionNames = Object.keys(spec.options).sort();
   const flags = optionNames.map(option => `[--${option}${spec.options[option]?.type === 'string' ? ' <value>' : ''}]`);
-  const usage = spec.usage ?? `dontskb ${group} ${command}${spec.positionals ? ` ${spec.positionals}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`;
+  const usage =
+    spec.usage ??
+    `dontskb ${group} ${command}${spec.positionals ? ` ${spec.positionals}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`;
   const data: Record<string, unknown> = {
     schemaVersion: 1,
     command: name,

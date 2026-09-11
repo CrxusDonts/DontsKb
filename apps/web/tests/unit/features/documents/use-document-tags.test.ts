@@ -15,11 +15,13 @@ describe('document tags API', () => {
         body: request.method === 'PUT' ? await request.clone().json() : undefined,
       });
       return Response.json({
-        items: [{
-          id: '00000000-0000-4000-8000-000000000001',
-          name: 'TypeScript',
-          normalizedName: 'typescript',
-        }],
+        items: [
+          {
+            id: '00000000-0000-4000-8000-000000000001',
+            name: 'TypeScript',
+            normalizedName: 'typescript',
+          },
+        ],
       });
     };
     const api = createDocumentTagsApi(createApiClient('https://api.example.test', fetch));
@@ -46,16 +48,19 @@ describe('document tags API', () => {
 
   it('omits an empty workspace tag query and surfaces problem details', async () => {
     const requestedUrls: string[] = [];
-    const fetch: typeof globalThis.fetch = async (input) => {
+    const fetch: typeof globalThis.fetch = async input => {
       const request = input instanceof Request ? input : new Request(input);
       requestedUrls.push(request.url);
-      return Response.json({
-        type: 'https://dontskb.local/problems/document-not-found',
-        title: 'Document not found',
-        status: 404,
-        code: 'DOCUMENT_NOT_FOUND',
-        detail: 'Document missing was not found.',
-      }, { status: 404 });
+      return Response.json(
+        {
+          type: 'https://dontskb.local/problems/document-not-found',
+          title: 'Document not found',
+          status: 404,
+          code: 'DOCUMENT_NOT_FOUND',
+          detail: 'Document missing was not found.',
+        },
+        { status: 404 },
+      );
     };
     const api = createDocumentTagsApi(createApiClient('https://api.example.test', fetch));
 

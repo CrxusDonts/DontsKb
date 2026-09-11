@@ -26,15 +26,18 @@ afterEach(() => {
 describe('Better Auth environment configuration', () => {
   const database = {} as DatabaseClient;
 
-  it.each(['http://localhost:8080', 'https://kb.example.test'])('preserves the internal bootstrap origin %s', (origin) => {
-    setEnvironment('NODE_ENV', 'production');
-    setEnvironment('APP_ORIGIN', origin);
-    setEnvironment('BETTER_AUTH_SECRET', 'test-secret-with-at-least-32-characters');
+  it.each(['http://localhost:8080', 'https://kb.example.test'])(
+    'preserves the internal bootstrap origin %s',
+    origin => {
+      setEnvironment('NODE_ENV', 'production');
+      setEnvironment('APP_ORIGIN', origin);
+      setEnvironment('BETTER_AUTH_SECRET', 'test-secret-with-at-least-32-characters');
 
-    const auth = createAuth(database);
-    expect(auth.options.baseURL).toBe(origin);
-    expect(auth.options.emailAndPassword?.disableSignUp).toBe(true);
-  });
+      const auth = createAuth(database);
+      expect(auth.options.baseURL).toBe(origin);
+      expect(auth.options.emailAndPassword?.disableSignUp).toBe(true);
+    },
+  );
 
   it('requires APP_ORIGIN in production', () => {
     setEnvironment('NODE_ENV', 'production');
@@ -44,27 +47,30 @@ describe('Better Auth environment configuration', () => {
     expect(() => createAuth(database)).toThrow('APP_ORIGIN is required in production.');
   });
 
-  it.each([
-    'localhost:5173',
-    'ftp://example.test',
-  ])('rejects invalid production APP_ORIGIN %s', (appOrigin) => {
-    expect(() => resolveAuthOrigin({
-      nodeEnv: 'production',
-      appOrigin,
-    })).toThrow('APP_ORIGIN must be an absolute HTTP(S) URL.');
+  it.each(['localhost:5173', 'ftp://example.test'])('rejects invalid production APP_ORIGIN %s', appOrigin => {
+    expect(() =>
+      resolveAuthOrigin({
+        nodeEnv: 'production',
+        appOrigin,
+      }),
+    ).toThrow('APP_ORIGIN must be an absolute HTTP(S) URL.');
   });
 
   it('uses the exact localhost fallback only outside production', () => {
-    expect(resolveAuthOrigin({
-      nodeEnv: 'development',
-      appOrigin: undefined,
-    })).toBe('http://localhost:3000');
+    expect(
+      resolveAuthOrigin({
+        nodeEnv: 'development',
+        appOrigin: undefined,
+      }),
+    ).toBe('http://localhost:3000');
   });
 
   it('canonicalizes a configured HTTP origin', () => {
-    expect(resolveAuthOrigin({
-      nodeEnv: 'production',
-      appOrigin: 'https://kb.example.test/application/path',
-    })).toBe('https://kb.example.test');
+    expect(
+      resolveAuthOrigin({
+        nodeEnv: 'production',
+        appOrigin: 'https://kb.example.test/application/path',
+      }),
+    ).toBe('https://kb.example.test');
   });
 });

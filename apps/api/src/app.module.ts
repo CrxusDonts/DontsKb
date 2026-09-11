@@ -12,7 +12,16 @@ import { ExportsModule } from './modules/exports/exports.module';
 import { ImportsModule } from './modules/imports/imports.module';
 
 @Module({
-  imports: [AgentModule, SettingsModule, IdentityModule, AssetsModule, ExportsModule, ImportsModule, KnowledgeModule, SearchModule],
+  imports: [
+    AgentModule,
+    SettingsModule,
+    IdentityModule,
+    AssetsModule,
+    ExportsModule,
+    ImportsModule,
+    KnowledgeModule,
+    SearchModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule implements NestModule {

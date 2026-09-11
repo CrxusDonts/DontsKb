@@ -1,5 +1,10 @@
 export interface DirectAssetStorage {
-  signUpload(key: string, mimeType: string, expiresAt: Date, now: Date): Promise<{ url: string; headers: Record<string, string> }>;
+  signUpload(
+    key: string,
+    mimeType: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<{ url: string; headers: Record<string, string> }>;
   signRead(key: string, expiresAt: Date, now: Date): Promise<string>;
   inspect(key: string): Promise<{ size: number; mimeType: string; etag: string } | null>;
   read(key: string, etag: string): Promise<Uint8Array>;

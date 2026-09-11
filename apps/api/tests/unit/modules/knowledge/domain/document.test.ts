@@ -28,25 +28,32 @@ function makeDocumentAtRevision(revision: number): Document {
 }
 
 describe('Document', () => {
-  it.each(['  标题  ', ` ${'界'.repeat(500)} `])('normalizes titles consistently on create, rename, update and restore: %s', (title) => {
-    const now = new Date('2026-09-08T00:00:00Z');
-    const content = createEmptyDocument('title-block');
-    const document = Document.create({ id: documentId, workspaceId, title, content, now });
-    expect(document.snapshot().title).toBe(title.trim());
-    document.rename({ title, baseRevision: 1, now });
-    document.update({ title, baseRevision: 2, now });
-    document.restore({ title, content, baseRevision: 3, now });
-    expect(document.snapshot()).toMatchObject({ title: title.trim(), revision: 4 });
-  });
+  it.each(['  标题  ', ` ${'界'.repeat(500)} `])(
+    'normalizes titles consistently on create, rename, update and restore: %s',
+    title => {
+      const now = new Date('2026-09-08T00:00:00Z');
+      const content = createEmptyDocument('title-block');
+      const document = Document.create({ id: documentId, workspaceId, title, content, now });
+      expect(document.snapshot().title).toBe(title.trim());
+      document.rename({ title, baseRevision: 1, now });
+      document.update({ title, baseRevision: 2, now });
+      document.restore({ title, content, baseRevision: 3, now });
+      expect(document.snapshot()).toMatchObject({ title: title.trim(), revision: 4 });
+    },
+  );
 
-  it.each(['', ' \t\n ', '界'.repeat(501)])('rejects invalid titles without changing aggregate state: %s', (title) => {
+  it.each(['', ' \t\n ', '界'.repeat(501)])('rejects invalid titles without changing aggregate state: %s', title => {
     const document = makeDocumentAtRevision(1);
     const before = document.snapshot();
     const now = new Date();
     expect(() => Document.create({ ...before, title, now })).toThrow('Document title');
     expect(() => document.rename({ title, baseRevision: 1, now })).toThrow('Document title');
-    expect(() => document.update({ title, content: createEmptyDocument('new'), baseRevision: 1, now })).toThrow('Document title');
-    expect(() => document.restore({ title, content: createEmptyDocument('new'), baseRevision: 1, now })).toThrow('Document title');
+    expect(() => document.update({ title, content: createEmptyDocument('new'), baseRevision: 1, now })).toThrow(
+      'Document title',
+    );
+    expect(() => document.restore({ title, content: createEmptyDocument('new'), baseRevision: 1, now })).toThrow(
+      'Document title',
+    );
     expect(document.snapshot()).toEqual(before);
   });
 
@@ -84,11 +91,13 @@ describe('Document', () => {
     const document = makeDocumentAtRevision(2);
     const before = document.snapshot();
 
-    expect(() => document.replaceContent({
-      content: createEmptyDocument('block-2'),
-      baseRevision: 1,
-      now: new Date('2026-09-05T00:02:00Z'),
-    })).toThrow(RevisionConflictError);
+    expect(() =>
+      document.replaceContent({
+        content: createEmptyDocument('block-2'),
+        baseRevision: 1,
+        now: new Date('2026-09-05T00:02:00Z'),
+      }),
+    ).toThrow(RevisionConflictError);
 
     expect(document.snapshot()).toEqual(before);
   });

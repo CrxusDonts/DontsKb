@@ -10,7 +10,8 @@ export type AgentObservationStatus =
   | 'conflict'
   | 'unknown';
 
-export type AgentObservationErrorCode = AgentToolFailureCode
+export type AgentObservationErrorCode =
+  | AgentToolFailureCode
   | 'model_failed'
   | 'tool_failed'
   | 'context_failed'
@@ -97,6 +98,6 @@ export interface AgentObserver {
 }
 
 export const noopAgentObserver: AgentObserver = {
-  begin: (input) => ({ traceId: input.traceId, spanId: input.spanId ?? '', end: () => {} }),
+  begin: input => ({ traceId: input.traceId, spanId: input.spanId ?? '', end: () => {} }),
   shutdown: async () => {},
 };

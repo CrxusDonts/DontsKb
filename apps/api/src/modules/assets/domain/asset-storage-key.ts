@@ -1,11 +1,20 @@
 import type { AllowedAssetMimeType } from './asset';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const keyPattern = new RegExp(`^workspaces/${uuid}/assets/(\\d{4})/(0[1-9]|1[0-2])/(0[1-9]|[12]\\d|3[01])/${uuid}/original\\.(png|jpg|gif|webp|pdf|txt|md|csv|json|zip)$`);
+const keyPattern = new RegExp(
+  `^workspaces/${uuid}/assets/(\\d{4})/(0[1-9]|1[0-2])/(0[1-9]|[12]\\d|3[01])/${uuid}/original\\.(png|jpg|gif|webp|pdf|txt|md|csv|json|zip)$`,
+);
 const extensions = {
-  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
-  'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md', 'text/csv': 'csv',
-  'application/json': 'json', 'application/zip': 'zip',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'text/csv': 'csv',
+  'application/json': 'json',
+  'application/zip': 'zip',
 } satisfies Record<AllowedAssetMimeType, string>;
 
 export function isAssetStorageKey(key: unknown): key is string {
@@ -18,7 +27,10 @@ export function isAssetStorageKey(key: unknown): key is string {
 }
 
 export function createAssetStorageKey(input: {
-  workspaceId: string; assetId: string; createdAt: Date; mimeType: AllowedAssetMimeType;
+  workspaceId: string;
+  assetId: string;
+  createdAt: Date;
+  mimeType: AllowedAssetMimeType;
 }): string {
   const date = input.createdAt.toISOString().slice(0, 10).replaceAll('-', '/');
   const key = `workspaces/${input.workspaceId}/assets/${date}/${input.assetId}/original.${extensions[input.mimeType]}`;

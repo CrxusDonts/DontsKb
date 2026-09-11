@@ -25,12 +25,7 @@ function backlinksState(overrides: Partial<BacklinksState> = {}): BacklinksState
 describe('BacklinksPanel', () => {
   it('renders API titles and source-block context, then opens the source block', async () => {
     const onOpenDocument = vi.fn();
-    render(
-      <BacklinksPanel
-        backlinks={backlinksState({ items: [backlink] })}
-        onOpenDocument={onOpenDocument}
-      />,
-    );
+    render(<BacklinksPanel backlinks={backlinksState({ items: [backlink] })} onOpenDocument={onOpenDocument} />);
 
     expect(screen.getByText('来自块 source-block')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Architecture notes' }));
@@ -39,9 +34,7 @@ describe('BacklinksPanel', () => {
   });
 
   it('shows an accurate empty state only after the query completes', () => {
-    const { rerender } = render(
-      <BacklinksPanel backlinks={backlinksState({ isPending: true })} />,
-    );
+    const { rerender } = render(<BacklinksPanel backlinks={backlinksState({ isPending: true })} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('正在加载反向链接');
     expect(screen.queryByText('暂无反向链接。')).not.toBeInTheDocument();
@@ -52,11 +45,7 @@ describe('BacklinksPanel', () => {
 
   it('offers a real query retry after a failure', async () => {
     const retry = vi.fn();
-    render(
-      <BacklinksPanel
-        backlinks={backlinksState({ error: new Error('offline'), retry })}
-      />,
-    );
+    render(<BacklinksPanel backlinks={backlinksState({ error: new Error('offline'), retry })} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent('无法加载反向链接');
     await userEvent.click(screen.getByRole('button', { name: '重试' }));

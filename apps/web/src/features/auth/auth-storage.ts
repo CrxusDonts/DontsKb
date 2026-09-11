@@ -12,12 +12,20 @@ export function readRefresh(storage: AuthStorage): RefreshCredential | null {
   if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(raw);
-    if (typeof value === 'object' && value !== null
-      && 'refreshToken' in value && typeof value.refreshToken === 'string' && value.refreshToken.length > 0
-      && 'refreshExpiresAt' in value && typeof value.refreshExpiresAt === 'string'
-      && Number.isFinite(Date.parse(value.refreshExpiresAt))) {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'refreshToken' in value &&
+      typeof value.refreshToken === 'string' &&
+      value.refreshToken.length > 0 &&
+      'refreshExpiresAt' in value &&
+      typeof value.refreshExpiresAt === 'string' &&
+      Number.isFinite(Date.parse(value.refreshExpiresAt))
+    ) {
       return { refreshToken: value.refreshToken, refreshExpiresAt: value.refreshExpiresAt };
     }
-  } catch { /* An invalid stored credential cannot restore a session. */ }
+  } catch {
+    /* An invalid stored credential cannot restore a session. */
+  }
   return null;
 }

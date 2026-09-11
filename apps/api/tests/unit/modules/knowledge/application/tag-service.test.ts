@@ -1,11 +1,7 @@
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import { describe, expect, it } from 'vitest';
 
-import type {
-  NormalizedTagName,
-  Tag,
-  TagRepository,
-} from '../../../../../src/modules/knowledge/domain/tag-repository';
+import type { NormalizedTagName, Tag, TagRepository } from '../../../../../src/modules/knowledge/domain/tag-repository';
 import {
   InvalidTagNameError,
   TooManyDocumentTagsError,
@@ -32,26 +28,18 @@ class InMemoryTagRepository implements TagRepository {
     normalizedPrefix: string;
   }> = [];
 
-  async listWorkspaceTags(
-    workspaceId: WorkspaceId,
-    normalizedPrefix: string,
-  ): Promise<readonly Tag[]> {
+  async listWorkspaceTags(workspaceId: WorkspaceId, normalizedPrefix: string): Promise<readonly Tag[]> {
     this.listWorkspaceRequests.push({ workspaceId, normalizedPrefix });
-    return (this.tagsByWorkspace.get(workspaceId) ?? [])
-      .filter((tag) => tag.normalizedName.startsWith(normalizedPrefix));
+    return (this.tagsByWorkspace.get(workspaceId) ?? []).filter(tag => tag.normalizedName.startsWith(normalizedPrefix));
   }
 
-  async listDocumentTags(
-    workspaceId: WorkspaceId,
-    documentId: DocumentId,
-  ): Promise<readonly Tag[] | null> {
+  async listDocumentTags(workspaceId: WorkspaceId, documentId: DocumentId): Promise<readonly Tag[] | null> {
     if (this.documents.get(documentId) !== workspaceId) {
       return null;
     }
 
     const tagIds = new Set(this.documentTagIds.get(documentId) ?? []);
-    return (this.tagsByWorkspace.get(workspaceId) ?? [])
-      .filter((tag) => tagIds.has(tag.id));
+    return (this.tagsByWorkspace.get(workspaceId) ?? []).filter(tag => tagIds.has(tag.id));
   }
 
   async replaceDocumentTags(input: {
@@ -65,10 +53,8 @@ class InMemoryTagRepository implements TagRepository {
     }
 
     const workspaceTags = this.tagsByWorkspace.get(input.workspaceId) ?? [];
-    const tagsByNormalizedName = new Map(
-      workspaceTags.map((tag) => [tag.normalizedName, tag]),
-    );
-    const selected = input.tags.map((candidate) => {
+    const tagsByNormalizedName = new Map(workspaceTags.map(tag => [tag.normalizedName, tag]));
+    const selected = input.tags.map(candidate => {
       const existing = tagsByNormalizedName.get(candidate.normalizedName);
       if (existing !== undefined) {
         return existing;
@@ -83,7 +69,10 @@ class InMemoryTagRepository implements TagRepository {
       return created;
     });
     this.tagsByWorkspace.set(input.workspaceId, workspaceTags);
-    this.documentTagIds.set(input.documentId, selected.map((tag) => tag.id));
+    this.documentTagIds.set(
+      input.documentId,
+      selected.map(tag => tag.id),
+    );
     return selected;
   }
 }
@@ -98,11 +87,9 @@ describe('TagService', () => {
     const documentId = 'document-1' as DocumentId;
     repository.documents.set(documentId, actor.workspaceId);
 
-    await expect(service.replaceDocumentTags(
-      actor,
-      documentId,
-      [' TypeScript ', 'typescript', 'ＫＢ', '知识库'],
-    )).resolves.toEqual([
+    await expect(
+      service.replaceDocumentTags(actor, documentId, [' TypeScript ', 'typescript', 'ＫＢ', '知识库']),
+    ).resolves.toEqual([
       {
         id: 'tag-1',
         workspaceId: actor.workspaceId,
@@ -122,15 +109,17 @@ describe('TagService', () => {
         normalizedName: '知识库',
       },
     ]);
-    expect(repository.replaceRequests).toEqual([{
-      workspaceId: actor.workspaceId,
-      documentId,
-      tags: [
-        { name: 'TypeScript', normalizedName: 'typescript' },
-        { name: 'ＫＢ', normalizedName: 'kb' },
-        { name: '知识库', normalizedName: '知识库' },
-      ],
-    }]);
+    expect(repository.replaceRequests).toEqual([
+      {
+        workspaceId: actor.workspaceId,
+        documentId,
+        tags: [
+          { name: 'TypeScript', normalizedName: 'typescript' },
+          { name: 'ＫＢ', normalizedName: 'kb' },
+          { name: '知识库', normalizedName: '知识库' },
+        ],
+      },
+    ]);
   });
 
   it('keeps the display name from the first workspace insertion', async () => {
@@ -142,28 +131,31 @@ describe('TagService', () => {
 
     await service.replaceDocumentTags(actor, firstDocumentId, ['TypeScript']);
 
-    await expect(service.replaceDocumentTags(actor, secondDocumentId, ['TYPESCRIPT']))
-      .resolves.toEqual([
-        expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' }),
-      ]);
+    await expect(service.replaceDocumentTags(actor, secondDocumentId, ['TYPESCRIPT'])).resolves.toEqual([
+      expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' }),
+    ]);
   });
 
   it('normalizes a workspace tag prefix and scopes it to the actor workspace', async () => {
     const { repository, service } = createService();
-    repository.tagsByWorkspace.set(actor.workspaceId, [{
-      id: 'tag-1',
-      workspaceId: actor.workspaceId,
-      name: 'TypeScript',
-      normalizedName: 'typescript',
-    }]);
+    repository.tagsByWorkspace.set(actor.workspaceId, [
+      {
+        id: 'tag-1',
+        workspaceId: actor.workspaceId,
+        name: 'TypeScript',
+        normalizedName: 'typescript',
+      },
+    ]);
 
     await expect(service.listWorkspaceTags(actor, ' ＴＹＰＥ ')).resolves.toEqual([
       expect.objectContaining({ name: 'TypeScript' }),
     ]);
-    expect(repository.listWorkspaceRequests).toEqual([{
-      workspaceId: actor.workspaceId,
-      normalizedPrefix: 'type',
-    }]);
+    expect(repository.listWorkspaceRequests).toEqual([
+      {
+        workspaceId: actor.workspaceId,
+        normalizedPrefix: 'type',
+      },
+    ]);
   });
 
   it.each([
@@ -175,8 +167,7 @@ describe('TagService', () => {
     const documentId = 'document-1' as DocumentId;
     repository.documents.set(documentId, actor.workspaceId);
 
-    await expect(service.replaceDocumentTags(actor, documentId, [name]))
-      .rejects.toThrow(ErrorType);
+    await expect(service.replaceDocumentTags(actor, documentId, [name])).rejects.toThrow(ErrorType);
     expect(repository.replaceRequests).toEqual([]);
   });
 
@@ -185,10 +176,9 @@ describe('TagService', () => {
     const documentId = 'document-1' as DocumentId;
     repository.documents.set(documentId, actor.workspaceId);
 
-    await expect(service.replaceDocumentTags(actor, documentId, ['😀'.repeat(64)]))
-      .resolves.toEqual([
-        expect.objectContaining({ name: '😀'.repeat(64) }),
-      ]);
+    await expect(service.replaceDocumentTags(actor, documentId, ['😀'.repeat(64)])).resolves.toEqual([
+      expect.objectContaining({ name: '😀'.repeat(64) }),
+    ]);
   });
 
   it('rejects more than twenty document tags before touching storage', async () => {
@@ -196,11 +186,13 @@ describe('TagService', () => {
     const documentId = 'document-1' as DocumentId;
     repository.documents.set(documentId, actor.workspaceId);
 
-    await expect(service.replaceDocumentTags(
-      actor,
-      documentId,
-      Array.from({ length: 21 }, (_, index) => `tag-${index}`),
-    )).rejects.toThrow(TooManyDocumentTagsError);
+    await expect(
+      service.replaceDocumentTags(
+        actor,
+        documentId,
+        Array.from({ length: 21 }, (_, index) => `tag-${index}`),
+      ),
+    ).rejects.toThrow(TooManyDocumentTagsError);
     expect(repository.replaceRequests).toEqual([]);
   });
 
@@ -209,13 +201,13 @@ describe('TagService', () => {
     const documentId = 'document-1' as DocumentId;
     repository.documents.set(documentId, actor.workspaceId);
 
-    await expect(service.replaceDocumentTags(
-      actor,
-      documentId,
-      Array.from({ length: 21 }, () => ' Same tag '),
-    )).resolves.toEqual([
-      expect.objectContaining({ name: 'Same tag', normalizedName: 'same tag' }),
-    ]);
+    await expect(
+      service.replaceDocumentTags(
+        actor,
+        documentId,
+        Array.from({ length: 21 }, () => ' Same tag '),
+      ),
+    ).resolves.toEqual([expect.objectContaining({ name: 'Same tag', normalizedName: 'same tag' })]);
   });
 
   it('reports the same not-found result for missing and cross-workspace documents', async () => {
@@ -225,10 +217,8 @@ describe('TagService', () => {
     repository.documents.set(otherWorkspaceDocumentId, 'workspace-2' as WorkspaceId);
 
     for (const documentId of [missingDocumentId, otherWorkspaceDocumentId]) {
-      await expect(service.listDocumentTags(actor, documentId))
-        .rejects.toThrow(DocumentNotFoundError);
-      await expect(service.replaceDocumentTags(actor, documentId, ['Private']))
-        .rejects.toThrow(DocumentNotFoundError);
+      await expect(service.listDocumentTags(actor, documentId)).rejects.toThrow(DocumentNotFoundError);
+      await expect(service.replaceDocumentTags(actor, documentId, ['Private'])).rejects.toThrow(DocumentNotFoundError);
     }
   });
 

@@ -1,12 +1,7 @@
 import { posix } from 'node:path';
 import { normalizeDocumentTitle } from '../../knowledge/domain/document-title';
 
-import {
-  extractAssetReferences,
-  fromMarkdown,
-  type ConversionWarning,
-  type EditorDocument,
-} from '@dontskb/editor';
+import { extractAssetReferences, fromMarkdown, type ConversionWarning, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId } from '@dontskb/shared';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 
@@ -19,7 +14,7 @@ import {
   ImportArchiveInvalidError,
   type ImportWarning,
   type ParsedImportDocument,
-  type ParsedWorkspaceImport
+  type ParsedWorkspaceImport,
 } from './workspace-import-parser';
 
 type CompiledDocument = ParsedImportDocument & { id: DocumentId; content: EditorDocument };
@@ -42,13 +37,18 @@ export function currentTreePaths(current: readonly DocumentSnapshot[]): Set<stri
   return new Set(current.map(pathFor));
 }
 
-export function duplicateWarnings(parsed: ParsedWorkspaceImport, current: readonly DocumentSnapshot[]): ImportWarning[] {
+export function duplicateWarnings(
+  parsed: ParsedWorkspaceImport,
+  current: readonly DocumentSnapshot[],
+): ImportWarning[] {
   const warnings: ImportWarning[] = [];
   const existing = currentTreePaths(current);
   const seen = new Set<string>();
   for (const document of parsed.documents) {
-    if (existing.has(document.displayPath)) warnings.push({ path: document.path, message: '工作区已存在同层级同名页面；导入时仍会创建新页面。' });
-    if (seen.has(document.displayPath)) warnings.push({ path: document.path, message: '导入内容包含同层级同名页面；每个页面都会使用新 ID 创建。' });
+    if (existing.has(document.displayPath))
+      warnings.push({ path: document.path, message: '工作区已存在同层级同名页面；导入时仍会创建新页面。' });
+    if (seen.has(document.displayPath))
+      warnings.push({ path: document.path, message: '导入内容包含同层级同名页面；每个页面都会使用新 ID 创建。' });
     seen.add(document.displayPath);
   }
   return warnings;
@@ -64,26 +64,35 @@ export function localReference(sourcePath: string, href: string): { path: string
   const query = href.indexOf('?');
   const cut = Math.min(...[hash, query].filter(index => index >= 0), href.length);
   let pathname: string;
-  try { pathname = decodeURIComponent(href.slice(0, cut)).normalize('NFC'); }
-  catch { throw new ImportArchiveInvalidError(`Markdown 引用包含无效编码：${sourcePath} → ${href}。`); }
+  try {
+    pathname = decodeURIComponent(href.slice(0, cut)).normalize('NFC');
+  } catch {
+    throw new ImportArchiveInvalidError(`Markdown 引用包含无效编码：${sourcePath} → ${href}。`);
+  }
   if (pathname.includes('\\') || pathname.startsWith('/') || /^[A-Za-z]:/.test(pathname) || pathname.includes('\0')) {
     throw new ImportArchiveInvalidError(`Markdown 包含不安全的本地引用：${sourcePath} → ${href}。`);
   }
-  const resolved = pathname
-    ? posix.normalize(posix.join(posix.dirname(sourcePath), pathname))
-    : sourcePath;
-  if (resolved === '..' || resolved.startsWith('../')) throw new ImportArchiveInvalidError(`Markdown 本地引用越出归档：${sourcePath} → ${href}。`);
+  const resolved = pathname ? posix.normalize(posix.join(posix.dirname(sourcePath), pathname)) : sourcePath;
+  if (resolved === '..' || resolved.startsWith('../'))
+    throw new ImportArchiveInvalidError(`Markdown 本地引用越出归档：${sourcePath} → ${href}。`);
   return { path: resolved, fragment: hash < 0 ? null : href.slice(hash + 1) || null };
 }
 
 export function validateDocumentMetadata(documents: readonly ParsedImportDocument[]): void {
   for (const document of documents) {
-    try { normalizeDocumentTitle(document.title); }
-    catch { throw new ImportArchiveInvalidError(`页面标题无效：${document.sourcePath}。`); }
+    try {
+      normalizeDocumentTitle(document.title);
+    } catch {
+      throw new ImportArchiveInvalidError(`页面标题无效：${document.sourcePath}。`);
+    }
     let tags: Set<string>;
-    try { tags = new Set(document.tags.map(tag => normalizeTagName(tag).normalizedName)); }
-    catch { throw new ImportArchiveInvalidError(`页面包含无效标签：${document.path}。`); }
-    if (tags.size > maxDocumentTags) throw new ImportArchiveInvalidError(`页面标签超过 ${maxDocumentTags} 个上限：${document.path}。`);
+    try {
+      tags = new Set(document.tags.map(tag => normalizeTagName(tag).normalizedName));
+    } catch {
+      throw new ImportArchiveInvalidError(`页面包含无效标签：${document.path}。`);
+    }
+    if (tags.size > maxDocumentTags)
+      throw new ImportArchiveInvalidError(`页面标签超过 ${maxDocumentTags} 个上限：${document.path}。`);
   }
 }
 
@@ -101,8 +110,11 @@ export function orderDocuments(documents: readonly ParsedImportDocument[]): Pars
   }
   for (const siblings of children.values()) {
     siblings.sort((left, right) => {
-      if (left.document.sortOrder !== undefined && right.document.sortOrder !== undefined
-        && left.document.sortOrder !== right.document.sortOrder) {
+      if (
+        left.document.sortOrder !== undefined &&
+        right.document.sortOrder !== undefined &&
+        left.document.sortOrder !== right.document.sortOrder
+      ) {
         return left.document.sortOrder < right.document.sortOrder ? -1 : 1;
       }
       return left.index - right.index;
@@ -130,7 +142,10 @@ export function prepareExistingRepair(document: Document, expectedRevision: numb
   };
 }
 
-export function normalizedRoots(current: readonly DocumentSnapshot[], now: Date): { roots: DocumentSnapshot[]; writes: DocumentWrite[] } {
+export function normalizedRoots(
+  current: readonly DocumentSnapshot[],
+  now: Date,
+): { roots: DocumentSnapshot[]; writes: DocumentWrite[] } {
   const originals = current.filter(document => document.parentId === null).sort(compareDocumentTreeOrder);
   let roots = normalizeSiblingOrder(originals);
   try {
@@ -154,61 +169,65 @@ export function warningFor(document: ParsedImportDocument, warning: ConversionWa
 }
 
 export function unusedAssetWarnings(parsed: ParsedWorkspaceImport, referenced: ReadonlySet<string>): ImportWarning[] {
-  return parsed.assets.flatMap(asset => referenced.has(asset.sourcePath)
-    ? []
-    : [{ path: asset.sourcePath, message: '归档资源未被任何导入页面引用，已跳过。' }]);
+  return parsed.assets.flatMap(asset =>
+    referenced.has(asset.sourcePath)
+      ? []
+      : [{ path: asset.sourcePath, message: '归档资源未被任何导入页面引用，已跳过。' }],
+  );
 }
 
 export function compileImport(
-    parsed: ParsedWorkspaceImport,
-    ids: ReadonlyMap<string, DocumentId>,
-    assets: ReadonlyMap<string, AssetMetadata>,
-  ): { documents: CompiledDocument[]; warnings: ImportWarning[]; referencedAssetPaths: Set<string> } {
-    const documentBySourcePath = new Map(parsed.documents.map(document => [document.sourcePath, document]));
-    const warnings: ImportWarning[] = [];
-    const assetPathById = new Map([...assets].map(([path, asset]) => [asset.id, path]));
-    const referencedAssetPaths = new Set<string>();
-    const documents = parsed.documents.map(document => {
-      let result: ReturnType<typeof fromMarkdown>;
-      try {
-        result = fromMarkdown(document.markdown, {
-          documentReference: (href, label) => {
-            const local = localReference(document.sourcePath, href);
-            if (local === null) return null;
-            const target = documentBySourcePath.get(local.path);
-            if (target === undefined) {
-              if (/\.md$/i.test(local.path) || local.path.endsWith('/')) {
-                throw new ImportArchiveInvalidError(`Markdown 引用了缺失页面：${document.sourcePath} → ${local.path}。`);
-              }
-              return null;
+  parsed: ParsedWorkspaceImport,
+  ids: ReadonlyMap<string, DocumentId>,
+  assets: ReadonlyMap<string, AssetMetadata>,
+): { documents: CompiledDocument[]; warnings: ImportWarning[]; referencedAssetPaths: Set<string> } {
+  const documentBySourcePath = new Map(parsed.documents.map(document => [document.sourcePath, document]));
+  const warnings: ImportWarning[] = [];
+  const assetPathById = new Map([...assets].map(([path, asset]) => [asset.id, path]));
+  const referencedAssetPaths = new Set<string>();
+  const documents = parsed.documents.map(document => {
+    let result: ReturnType<typeof fromMarkdown>;
+    try {
+      result = fromMarkdown(document.markdown, {
+        documentReference: (href, label) => {
+          const local = localReference(document.sourcePath, href);
+          if (local === null) return null;
+          const target = documentBySourcePath.get(local.path);
+          if (target === undefined) {
+            if (/\.md$/i.test(local.path) || local.path.endsWith('/')) {
+              throw new ImportArchiveInvalidError(`Markdown 引用了缺失页面：${document.sourcePath} → ${local.path}。`);
             }
-            if (local.fragment !== null) warnings.push({ path: document.path, message: `块定位 #${local.fragment} 无法保留，已链接到目标页面。` });
-            return { targetDocumentId: ids.get(target.sourceKey)!, targetBlockId: null, label: label || target.title };
-          },
-          assetReference: (href, kind, label) => {
-            const local = localReference(document.sourcePath, href);
-            if (local === null) return null;
-            const asset = assets.get(local.path);
-            if (asset === undefined) throw new ImportArchiveInvalidError(`Markdown 引用了缺失资源：${document.sourcePath} → ${local.path}。`);
-            return {
-              assetId: asset.id,
-              filename: asset.filename,
-              mimeType: asset.mimeType,
-              size: asset.size,
-              alt: kind === 'image' ? label || asset.filename : null,
-            };
-          },
-        });
-      } catch (error) {
-        if (error instanceof ImportArchiveInvalidError) throw error;
-        throw new ImportArchiveInvalidError(`Markdown 无法安全解析：${document.sourcePath}。`);
-      }
-      warnings.push(...result.warnings.map(warning => warningFor(document, warning)));
-      for (const reference of extractAssetReferences(result.content)) {
-        const sourcePath = assetPathById.get(reference.assetId);
-        if (sourcePath !== undefined) referencedAssetPaths.add(sourcePath);
-      }
-      return { ...document, id: ids.get(document.sourceKey)!, content: result.content };
-    });
-    return { documents, warnings, referencedAssetPaths };
-  }
+            return null;
+          }
+          if (local.fragment !== null)
+            warnings.push({ path: document.path, message: `块定位 #${local.fragment} 无法保留，已链接到目标页面。` });
+          return { targetDocumentId: ids.get(target.sourceKey)!, targetBlockId: null, label: label || target.title };
+        },
+        assetReference: (href, kind, label) => {
+          const local = localReference(document.sourcePath, href);
+          if (local === null) return null;
+          const asset = assets.get(local.path);
+          if (asset === undefined)
+            throw new ImportArchiveInvalidError(`Markdown 引用了缺失资源：${document.sourcePath} → ${local.path}。`);
+          return {
+            assetId: asset.id,
+            filename: asset.filename,
+            mimeType: asset.mimeType,
+            size: asset.size,
+            alt: kind === 'image' ? label || asset.filename : null,
+          };
+        },
+      });
+    } catch (error) {
+      if (error instanceof ImportArchiveInvalidError) throw error;
+      throw new ImportArchiveInvalidError(`Markdown 无法安全解析：${document.sourcePath}。`);
+    }
+    warnings.push(...result.warnings.map(warning => warningFor(document, warning)));
+    for (const reference of extractAssetReferences(result.content)) {
+      const sourcePath = assetPathById.get(reference.assetId);
+      if (sourcePath !== undefined) referencedAssetPaths.add(sourcePath);
+    }
+    return { ...document, id: ids.get(document.sourceKey)!, content: result.content };
+  });
+  return { documents, warnings, referencedAssetPaths };
+}

@@ -33,27 +33,30 @@ export function useCreatePage(providedApi?: DocumentApi) {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const createNewPage = useCallback(async (parentId: string | null) => {
-    if (creating) {
-      return;
-    }
-    setCreating(true);
-    setError(null);
-    try {
-      await createPage({
-        api,
-        queryClient,
-        parentId,
-        navigate: async (documentId) => {
-          await navigate({ to: '/documents/$documentId', params: { documentId } });
-        },
-      });
-    } catch {
-      setError('创建页面失败，请重试。');
-    } finally {
-      setCreating(false);
-    }
-  }, [api, creating, navigate, queryClient]);
+  const createNewPage = useCallback(
+    async (parentId: string | null) => {
+      if (creating) {
+        return;
+      }
+      setCreating(true);
+      setError(null);
+      try {
+        await createPage({
+          api,
+          queryClient,
+          parentId,
+          navigate: async documentId => {
+            await navigate({ to: '/documents/$documentId', params: { documentId } });
+          },
+        });
+      } catch {
+        setError('创建页面失败，请重试。');
+      } finally {
+        setCreating(false);
+      }
+    },
+    [api, creating, navigate, queryClient],
+  );
 
   return { api, creating, createPage: createNewPage, error };
 }

@@ -27,74 +27,87 @@ function normalizeVersionedContent(
 }
 
 const titleSchema = z.string().transform((value, context) => {
-  try { return normalizeDocumentTitle(value); }
-  catch (error) {
+  try {
+    return normalizeDocumentTitle(value);
+  } catch (error) {
     context.addIssue({ code: 'custom', message: error instanceof Error ? error.message : 'Invalid document title.' });
     return z.NEVER;
   }
 });
 
-export const createDocumentInputSchema = z.object({
-  title: titleSchema,
-  content: z.unknown().optional(),
-  contentSchemaVersion: z.number().int().positive().optional(),
-  parentId: z.uuid().nullable().optional(),
-}).strict().transform((value, context) => {
-  if (value.content === undefined) {
-    if (value.contentSchemaVersion !== undefined) {
-      context.addIssue({ code: 'custom', message: 'contentSchemaVersion requires content.' });
-      return z.NEVER;
+export const createDocumentInputSchema = z
+  .object({
+    title: titleSchema,
+    content: z.unknown().optional(),
+    contentSchemaVersion: z.number().int().positive().optional(),
+    parentId: z.uuid().nullable().optional(),
+  })
+  .strict()
+  .transform((value, context) => {
+    if (value.content === undefined) {
+      if (value.contentSchemaVersion !== undefined) {
+        context.addIssue({ code: 'custom', message: 'contentSchemaVersion requires content.' });
+        return z.NEVER;
+      }
+      return {
+        title: value.title,
+        ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
+      };
     }
+    const normalized = normalizeVersionedContent(value.content, value.contentSchemaVersion, context);
+    if (normalized === z.NEVER) return z.NEVER;
     return {
       title: value.title,
+      content: normalized.content,
+      contentSchemaVersion: normalized.contentSchemaVersion,
       ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
     };
-  }
-  const normalized = normalizeVersionedContent(value.content, value.contentSchemaVersion, context);
-  if (normalized === z.NEVER) return z.NEVER;
-  return {
-    title: value.title,
-    content: normalized.content,
-    contentSchemaVersion: normalized.contentSchemaVersion,
-    ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
-  };
-});
+  });
 
-export const updateDocumentInputSchema = z.object({
-  baseRevision: z.number().int().positive(),
-  title: titleSchema.optional(),
-  content: z.unknown().optional(),
-  contentSchemaVersion: z.number().int().positive().optional(),
-}).strict().refine(
-  ({ title, content }) => title !== undefined || content !== undefined,
-  'Document update requires title or content.',
-).superRefine(({ content, contentSchemaVersion }, context) => {
-  if (content === undefined && contentSchemaVersion !== undefined) {
-    context.addIssue({ code: 'custom', message: 'contentSchemaVersion requires content.' });
-  }
-}).transform((value, context) => {
-  if (value.content === undefined) {
-    return { baseRevision: value.baseRevision, ...(value.title === undefined ? {} : { title: value.title }) };
-  }
-  const normalized = normalizeVersionedContent(value.content, value.contentSchemaVersion, context);
-  if (normalized === z.NEVER) return z.NEVER;
-  return {
-    baseRevision: value.baseRevision,
-    ...(value.title === undefined ? {} : { title: value.title }),
-    content: normalized.content,
-    contentSchemaVersion: normalized.contentSchemaVersion,
-  };
-});
+export const updateDocumentInputSchema = z
+  .object({
+    baseRevision: z.number().int().positive(),
+    title: titleSchema.optional(),
+    content: z.unknown().optional(),
+    contentSchemaVersion: z.number().int().positive().optional(),
+  })
+  .strict()
+  .refine(
+    ({ title, content }) => title !== undefined || content !== undefined,
+    'Document update requires title or content.',
+  )
+  .superRefine(({ content, contentSchemaVersion }, context) => {
+    if (content === undefined && contentSchemaVersion !== undefined) {
+      context.addIssue({ code: 'custom', message: 'contentSchemaVersion requires content.' });
+    }
+  })
+  .transform((value, context) => {
+    if (value.content === undefined) {
+      return { baseRevision: value.baseRevision, ...(value.title === undefined ? {} : { title: value.title }) };
+    }
+    const normalized = normalizeVersionedContent(value.content, value.contentSchemaVersion, context);
+    if (normalized === z.NEVER) return z.NEVER;
+    return {
+      baseRevision: value.baseRevision,
+      ...(value.title === undefined ? {} : { title: value.title }),
+      content: normalized.content,
+      contentSchemaVersion: normalized.contentSchemaVersion,
+    };
+  });
 
-export const moveDocumentInputSchema = z.object({
-  baseRevision: z.number().int().positive(),
-  targetParentId: z.uuid().nullable(),
-  beforeDocumentId: z.uuid().nullable(),
-}).strict();
+export const moveDocumentInputSchema = z
+  .object({
+    baseRevision: z.number().int().positive(),
+    targetParentId: z.uuid().nullable(),
+    beforeDocumentId: z.uuid().nullable(),
+  })
+  .strict();
 
-export const documentLifecycleInputSchema = z.object({
-  baseRevision: z.number().int().positive(),
-}).strict();
+export const documentLifecycleInputSchema = z
+  .object({
+    baseRevision: z.number().int().positive(),
+  })
+  .strict();
 
 export const documentIdSchema = z.uuid();
 
@@ -120,7 +133,11 @@ export class CreateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS, example: CURRENT_CONTENT_SCHEMA_VERSION })
+  @ApiPropertyOptional({
+    type: Number,
+    enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS,
+    example: CURRENT_CONTENT_SCHEMA_VERSION,
+  })
   contentSchemaVersion?: ContentSchemaVersion;
 
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
@@ -137,7 +154,11 @@ export class UpdateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS, example: CURRENT_CONTENT_SCHEMA_VERSION })
+  @ApiPropertyOptional({
+    type: Number,
+    enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS,
+    example: CURRENT_CONTENT_SCHEMA_VERSION,
+  })
   contentSchemaVersion?: ContentSchemaVersion;
 }
 

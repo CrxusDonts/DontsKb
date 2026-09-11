@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // Extracts the intent-edit and content-operation schemas from the public OpenAPI
 // contract so the CLI's `schema` command serves the authoritative definitions
 // instead of maintaining a private copy.
-const contract = JSON.parse(readFileSync(new URL('../../../packages/api-client/openapi.json', import.meta.url), 'utf8'));
+const contract = JSON.parse(
+  readFileSync(new URL('../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),
+);
 const intentEdits = contract.components.schemas.DocumentContentCompileDto.properties.edits.items.oneOf;
 const operations = contract.components.schemas.DocumentContentCompiledDto.properties.operations.items.oneOf;
 if (!Array.isArray(intentEdits) || intentEdits.length === 0 || !Array.isArray(operations) || operations.length === 0) {

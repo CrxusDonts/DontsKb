@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { cleanupAssets, parseAssetCleanupArguments } from '../../../../../src/modules/assets/application/cleanup-assets';
+import {
+  cleanupAssets,
+  parseAssetCleanupArguments,
+} from '../../../../../src/modules/assets/application/cleanup-assets';
 
 it('defaults to preview and applies a 24 hour grace and 100 item bound', async () => {
   const run = vi.fn().mockResolvedValue({ candidates: 1, deleted: 0, failed: 0, blocked: 0 });

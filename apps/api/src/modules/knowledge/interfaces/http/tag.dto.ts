@@ -13,30 +13,35 @@ const tagNameSchema = z.string().superRefine((value, context) => {
   }
 });
 
-export const listWorkspaceTagsQuerySchema = z.object({
-  q: z.string().superRefine((value, context) => {
-    if ([...value.trim()].length > maxTagNameCodePoints) {
-      context.addIssue({
-        code: 'custom',
-        message: `Tag prefixes may contain at most ${maxTagNameCodePoints} Unicode code points.`,
-      });
-    }
-  }).optional(),
-}).strict();
+export const listWorkspaceTagsQuerySchema = z
+  .object({
+    q: z
+      .string()
+      .superRefine((value, context) => {
+        if ([...value.trim()].length > maxTagNameCodePoints) {
+          context.addIssue({
+            code: 'custom',
+            message: `Tag prefixes may contain at most ${maxTagNameCodePoints} Unicode code points.`,
+          });
+        }
+      })
+      .optional(),
+  })
+  .strict();
 
-export const replaceDocumentTagsInputSchema = z.object({
-  names: z.array(tagNameSchema).superRefine((names, context) => {
-    const normalizedNames = new Set(
-      names.map((name) => name.trim().normalize('NFKC').toLocaleLowerCase()),
-    );
-    if (normalizedNames.size > maxDocumentTags) {
-      context.addIssue({
-        code: 'custom',
-        message: `A document can have at most ${maxDocumentTags} tags.`,
-      });
-    }
-  }),
-}).strict();
+export const replaceDocumentTagsInputSchema = z
+  .object({
+    names: z.array(tagNameSchema).superRefine((names, context) => {
+      const normalizedNames = new Set(names.map(name => name.trim().normalize('NFKC').toLocaleLowerCase()));
+      if (normalizedNames.size > maxDocumentTags) {
+        context.addIssue({
+          code: 'custom',
+          message: `A document can have at most ${maxDocumentTags} tags.`,
+        });
+      }
+    }),
+  })
+  .strict();
 
 const closedReplaceDocumentTagsSchema = {
   name: 'ReplaceDocumentTagsDto',

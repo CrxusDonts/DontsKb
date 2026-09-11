@@ -27,7 +27,7 @@ export class DrizzleDocumentRepository implements DocumentRepository {
 
     return documentRows
       .map(toDocument)
-      .sort((left, right) => left.snapshot().sortOrder < right.snapshot().sortOrder ? -1 : 1);
+      .sort((left, right) => (left.snapshot().sortOrder < right.snapshot().sortOrder ? -1 : 1));
   }
 
   async listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]> {
@@ -36,15 +36,14 @@ export class DrizzleDocumentRepository implements DocumentRepository {
       .from(documents)
       .where(and(eq(documents.workspaceId, workspaceId), eq(documents.status, 'trashed')));
 
-    return documentRows
-      .map(toDocument)
-      .sort((left, right) => {
-        const leftSnapshot = left.snapshot();
-        const rightSnapshot = right.snapshot();
-        const deletedDifference = (rightSnapshot.trashedAt?.getTime() ?? 0) - (leftSnapshot.trashedAt?.getTime() ?? 0);
-        if (deletedDifference !== 0) return deletedDifference;
-        if (leftSnapshot.sortOrder !== rightSnapshot.sortOrder) return leftSnapshot.sortOrder < rightSnapshot.sortOrder ? -1 : 1;
-        return leftSnapshot.id < rightSnapshot.id ? -1 : leftSnapshot.id > rightSnapshot.id ? 1 : 0;
-      });
+    return documentRows.map(toDocument).sort((left, right) => {
+      const leftSnapshot = left.snapshot();
+      const rightSnapshot = right.snapshot();
+      const deletedDifference = (rightSnapshot.trashedAt?.getTime() ?? 0) - (leftSnapshot.trashedAt?.getTime() ?? 0);
+      if (deletedDifference !== 0) return deletedDifference;
+      if (leftSnapshot.sortOrder !== rightSnapshot.sortOrder)
+        return leftSnapshot.sortOrder < rightSnapshot.sortOrder ? -1 : 1;
+      return leftSnapshot.id < rightSnapshot.id ? -1 : leftSnapshot.id > rightSnapshot.id ? 1 : 0;
+    });
   }
 }

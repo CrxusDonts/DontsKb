@@ -16,13 +16,18 @@ class NavigationResponseDto {
   @ApiProperty({ type: [NavigationDocumentDto] }) declare favorites: NavigationDocumentDto[];
   @ApiProperty({ type: [NavigationDocumentDto] }) declare recent: NavigationDocumentDto[];
 }
-class FavoriteInputDto { @ApiProperty({ type: Boolean }) declare favorite: boolean; }
+class FavoriteInputDto {
+  @ApiProperty({ type: Boolean }) declare favorite: boolean;
+}
 
 @ApiTags('navigation')
 @UseFilters(ProblemDetailsFilter)
 @Controller()
 export class NavigationController {
-  constructor(@Inject(NavigationService) private readonly navigation: NavigationService, @InjectActorContext() private readonly actor: ActorContext) {}
+  constructor(
+    @Inject(NavigationService) private readonly navigation: NavigationService,
+    @InjectActorContext() private readonly actor: ActorContext,
+  ) {}
   @Get('navigation')
   @ApiOkResponse({ type: NavigationResponseDto })
   async list(): Promise<NavigationResponseDto> {

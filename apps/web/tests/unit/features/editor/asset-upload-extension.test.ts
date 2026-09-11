@@ -54,10 +54,13 @@ afterEach(() => {
 describe('asset upload editor integration', () => {
   it('maps a transient placeholder while typing and inserts only stable metadata on success', async () => {
     const pending = deferred<AssetMetadata>();
-    const controller = new AssetUploadController({ upload: () => pending.promise }, {
-      createObjectURL: () => 'blob:preview',
-      revokeObjectURL: vi.fn(),
-    });
+    const controller = new AssetUploadController(
+      { upload: () => pending.promise },
+      {
+        createObjectURL: () => 'blob:preview',
+        revokeObjectURL: vi.fn(),
+      },
+    );
     const editor = createTestEditor(controller);
     editors.push(editor);
 
@@ -73,7 +76,8 @@ describe('asset upload editor integration', () => {
     await waitFor(() => expect(editor.getJSON().content?.[0]?.type).toBe('assetImage'));
     expect(editor.getJSON().content?.[0]?.attrs).toEqual({
       blockId: expect.any(String),
-      widthPercent: 100, alignment: 'left',
+      widthPercent: 100,
+      alignment: 'left',
       assetId: metadata.id,
       filename: metadata.filename,
       mimeType: metadata.mimeType,
@@ -89,22 +93,18 @@ describe('asset upload editor integration', () => {
   it('exposes retry and removal without letting a removed upload reappear', async () => {
     const first = deferred<AssetMetadata>();
     const second = deferred<AssetMetadata>();
-    const upload = vi.fn<AssetApi['upload']>()
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
-    const controller = new AssetUploadController({ upload }, {
-      createObjectURL: () => 'blob:preview',
-      revokeObjectURL: vi.fn(),
-    });
+    const upload = vi.fn<AssetApi['upload']>().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const controller = new AssetUploadController(
+      { upload },
+      {
+        createObjectURL: () => 'blob:preview',
+        revokeObjectURL: vi.fn(),
+      },
+    );
     const editor = createTestEditor(controller);
     editors.push(editor);
 
-    const firstId = startAssetUpload(
-      editor,
-      controller,
-      new File(['bad'], 'bad.png', { type: 'image/png' }),
-      'image',
-    );
+    const firstId = startAssetUpload(editor, controller, new File(['bad'], 'bad.png', { type: 'image/png' }), 'image');
     first.reject(new Error('offline'));
     await waitFor(() => expect(document.querySelector('[aria-label="重试上传"]')).not.toBeNull());
     expect(retryAssetUpload(editor, controller, firstId)).toBe(true);
@@ -115,7 +115,7 @@ describe('asset upload editor integration', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(editor.getJSON().content?.some((node) => node.type === 'assetImage')).toBe(false);
+    expect(editor.getJSON().content?.some(node => node.type === 'assetImage')).toBe(false);
     expect(document.querySelector('[role="status"][aria-label="图片上传状态"]')).toBeNull();
   });
 });

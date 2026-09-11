@@ -6,7 +6,9 @@ import { createContentExtensions } from '../../src/tiptap/create-content-extensi
 import { nextSelectionScope } from '../../src/tiptap/progressive-select-all';
 const schema = getSchema(createContentExtensions());
 const p = (text: string) => schema.nodes.paragraph!.create({ blockId: text }, text ? schema.text(text) : null);
-function advance(state: EditorState) { return state.apply(state.tr.setSelection(nextSelectionScope(state))); }
+function advance(state: EditorState) {
+  return state.apply(state.tr.setSelection(nextSelectionScope(state)));
+}
 
 describe('progressive select all', () => {
   it('selects the current text, then column, columns and document without mutating content', () => {
@@ -46,12 +48,18 @@ describe('progressive select all', () => {
     expect(state.selection).toBeInstanceOf(AllSelection);
   });
   it('expands list text through its item and list', () => {
-    const list = schema.nodes.bulletList!.create(null, [schema.nodes.listItem!.create(null, p('one')), schema.nodes.listItem!.create(null, p('two'))]);
+    const list = schema.nodes.bulletList!.create(null, [
+      schema.nodes.listItem!.create(null, p('one')),
+      schema.nodes.listItem!.create(null, p('two')),
+    ]);
     const doc = schema.nodes.doc!.create(null, list);
     let state = EditorState.create({ doc, selection: TextSelection.create(doc, 4) });
-    state = advance(state); expect(state.selection).toBeInstanceOf(TextSelection);
-    state = advance(state); expect((state.selection as NodeSelection).node.type.name).toBe('listItem');
-    state = advance(state); expect((state.selection as NodeSelection).node.type.name).toBe('bulletList');
+    state = advance(state);
+    expect(state.selection).toBeInstanceOf(TextSelection);
+    state = advance(state);
+    expect((state.selection as NodeSelection).node.type.name).toBe('listItem');
+    state = advance(state);
+    expect((state.selection as NodeSelection).node.type.name).toBe('bulletList');
     expect(advance(state).selection).toBeInstanceOf(AllSelection);
   });
   it('handles a reversed full text selection and resets naturally after moving the cursor', () => {
@@ -66,7 +74,8 @@ describe('progressive select all', () => {
     const code = schema.nodes.codeBlock!.create({ language: 'typescript' }, schema.text('const a = 1;\nconst b = 2;'));
     const doc = schema.nodes.doc!.create(null, [code, p(''), schema.nodes.horizontalRule!.create()]);
     let state = EditorState.create({ doc, selection: TextSelection.create(doc, 2) });
-    state = advance(state); expect(state.selection.to).toBe(code.nodeSize - 1);
+    state = advance(state);
+    expect(state.selection.to).toBe(code.nodeSize - 1);
     expect(advance(state).selection).toBeInstanceOf(AllSelection);
     state = state.apply(state.tr.setSelection(TextSelection.create(doc, code.nodeSize + 1)));
     expect(advance(state).selection).toBeInstanceOf(AllSelection);

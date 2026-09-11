@@ -29,17 +29,19 @@ describe('SelectionToolbar', () => {
   it('does not show text formatting for a selected image node', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',
-      content: [{
-        type: 'assetImage',
-        attrs: {
-          blockId: 'image-block',
-          assetId: '11111111-1111-4111-8111-111111111111',
-          filename: 'diagram.png',
-          mimeType: 'image/png',
-          size: 8,
-          alt: '',
+      content: [
+        {
+          type: 'assetImage',
+          attrs: {
+            blockId: 'image-block',
+            assetId: '11111111-1111-4111-8111-111111111111',
+            filename: 'diagram.png',
+            mimeType: 'image/png',
+            size: 8,
+            alt: '',
+          },
         },
-      }],
+      ],
     });
 
     currentEditor.commands.focus();
@@ -51,11 +53,13 @@ describe('SelectionToolbar', () => {
   it('does not show a stale text toolbar while focus remains in the sidebar', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'paragraph-block' },
-        content: [{ type: 'text', text: 'Selected text' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'paragraph-block' },
+          content: [{ type: 'text', text: 'Selected text' }],
+        },
+      ],
     });
     screen.getByRole('button', { name: '侧栏操作' }).focus();
 
@@ -68,11 +72,13 @@ describe('SelectionToolbar', () => {
   it('keeps a valid text selection and editor focus when applying bold', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'paragraph-block' },
-        content: [{ type: 'text', text: 'Selected text' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'paragraph-block' },
+          content: [{ type: 'text', text: 'Selected text' }],
+        },
+      ],
     });
     currentEditor.commands.focus();
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
@@ -89,11 +95,13 @@ describe('SelectionToolbar', () => {
   it('opens the accessible link editor for selected text and applies without changing block identity', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'link-paragraph' },
-        content: [{ type: 'text', text: 'Selected text' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'link-paragraph' },
+          content: [{ type: 'text', text: 'Selected text' }],
+        },
+      ],
     });
     currentEditor.view.focus();
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
@@ -113,11 +121,13 @@ describe('SelectionToolbar', () => {
   it('highlights selected text while preserving focus, selection and block identity', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'highlight-paragraph' },
-        content: [{ type: 'text', text: 'Selected text' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'highlight-paragraph' },
+          content: [{ type: 'text', text: 'Selected text' }],
+        },
+      ],
     });
     currentEditor.commands.focus();
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });

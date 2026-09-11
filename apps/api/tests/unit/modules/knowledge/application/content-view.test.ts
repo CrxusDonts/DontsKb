@@ -2,8 +2,17 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { readContentView, type ContentSnapshot } from '../../../../../src/modules/knowledge/application/content-view';
 
-const paragraph = (blockId: string, text: string) => ({ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] });
-const snapshot = (content: unknown, revision = 1): ContentSnapshot => ({ documentId: '00000000-0000-4000-8000-00000000000a', revision, title: 'Page', content });
+const paragraph = (blockId: string, text: string) => ({
+  type: 'paragraph',
+  attrs: { blockId },
+  content: [{ type: 'text', text }],
+});
+const snapshot = (content: unknown, revision = 1): ContentSnapshot => ({
+  documentId: '00000000-0000-4000-8000-00000000000a',
+  revision,
+  title: 'Page',
+  content,
+});
 
 describe('readContentView', () => {
   const minimal = { type: 'doc', content: [paragraph('p0', 'anchor')] };
@@ -20,16 +29,24 @@ describe('readContentView', () => {
   it('rejects unknown views and malformed cursors', () => {
     expect(() => readContentView(snapshot(minimal), { view: 'html' })).toThrowError(/invalid_arguments/);
     expect(() => readContentView(snapshot(minimal), { cursor: '!!!' })).toThrowError(/invalid_arguments/);
-    const binding = createHash('sha256').update(JSON.stringify({ source: snapshot(minimal), view: 'markdown', blockId: undefined })).digest('hex').slice(0, 24);
+    const binding = createHash('sha256')
+      .update(JSON.stringify({ source: snapshot(minimal), view: 'markdown', blockId: undefined }))
+      .digest('hex')
+      .slice(0, 24);
     const bound = (offset: unknown) => Buffer.from(JSON.stringify({ binding, offset })).toString('base64url');
     expect(() => readContentView(snapshot(minimal), { cursor: bound('x') })).toThrowError(/invalid_arguments/);
     expect(() => readContentView(snapshot(minimal), { cursor: bound(-1) })).toThrowError(/invalid_arguments/);
     // A parseable cursor without a binding cannot be bound to any content: treat it as stale.
-    expect(() => readContentView(snapshot(minimal), { cursor: Buffer.from(JSON.stringify({ offset: 0 })).toString('base64url') })).toThrowError(/revision_conflict/);
+    expect(() =>
+      readContentView(snapshot(minimal), { cursor: Buffer.from(JSON.stringify({ offset: 0 })).toString('base64url') }),
+    ).toThrowError(/revision_conflict/);
   });
 
   it('rejects out-of-range offsets', () => {
-    const binding = createHash('sha256').update(JSON.stringify({ source: snapshot(minimal), view: 'markdown', blockId: undefined })).digest('hex').slice(0, 24);
+    const binding = createHash('sha256')
+      .update(JSON.stringify({ source: snapshot(minimal), view: 'markdown', blockId: undefined }))
+      .digest('hex')
+      .slice(0, 24);
     const cursor = Buffer.from(JSON.stringify({ binding, offset: 99 })).toString('base64url');
     expect(() => readContentView(snapshot(minimal), { cursor })).toThrowError(/invalid_arguments/);
   });
@@ -51,8 +68,12 @@ describe('readContentView', () => {
   it('invalidates cursors when content or view changed', () => {
     const content = { type: 'doc', content: [paragraph('p1', 'y'.repeat(20_000))] };
     const first = readContentView(snapshot(content, 1));
-    expect(() => readContentView(snapshot(content, 2), { cursor: first.nextCursor! })).toThrowError(/revision_conflict/);
-    expect(() => readContentView(snapshot(content, 1), { view: 'outline', cursor: first.nextCursor! })).toThrowError(/revision_conflict/);
+    expect(() => readContentView(snapshot(content, 2), { cursor: first.nextCursor! })).toThrowError(
+      /revision_conflict/,
+    );
+    expect(() => readContentView(snapshot(content, 1), { view: 'outline', cursor: first.nextCursor! })).toThrowError(
+      /revision_conflict/,
+    );
   });
 
   it('does not split surrogate pairs at the page boundary', () => {
@@ -63,7 +84,13 @@ describe('readContentView', () => {
   });
 
   it('selects one block subtree by blockId and reports missing blocks as not_found', () => {
-    const content = { type: 'doc', content: [paragraph('p1', 'first'), { type: 'blockquote', attrs: { blockId: 'q1' }, content: [paragraph('p2', 'nested')] }] };
+    const content = {
+      type: 'doc',
+      content: [
+        paragraph('p1', 'first'),
+        { type: 'blockquote', attrs: { blockId: 'q1' }, content: [paragraph('p2', 'nested')] },
+      ],
+    };
     const selected = readContentView(snapshot(content), { blockId: 'q1' });
     expect(selected.text).toContain('nested');
     expect(selected.text).not.toContain('first');
@@ -72,7 +99,14 @@ describe('readContentView', () => {
   });
 
   it('returns complete block rows in the blocks view without truncating JSON', () => {
-    const content = { type: 'doc', content: [paragraph('p1', 'first'), { type: 'blockquote', attrs: { blockId: 'q1' }, content: [paragraph('p2', 'nested')] }, paragraph('p2root', 'sibling')] };
+    const content = {
+      type: 'doc',
+      content: [
+        paragraph('p1', 'first'),
+        { type: 'blockquote', attrs: { blockId: 'q1' }, content: [paragraph('p2', 'nested')] },
+        paragraph('p2root', 'sibling'),
+      ],
+    };
     const page = readContentView(snapshot(content), { view: 'blocks' });
     expect(page.items).toHaveLength(3);
     expect(page.items![0]).toMatchObject({ blockId: 'p1', parentBlockId: null });
@@ -84,12 +118,17 @@ describe('readContentView', () => {
   });
 
   it('paginates block roots and keeps nextCursor bound to the view', () => {
-    const content = { type: 'doc', content: [paragraph('p1', 'a'.repeat(7_000)), paragraph('p2', 'b'.repeat(7_000)), paragraph('p3', 'c')] };
+    const content = {
+      type: 'doc',
+      content: [paragraph('p1', 'a'.repeat(7_000)), paragraph('p2', 'b'.repeat(7_000)), paragraph('p3', 'c')],
+    };
     const first = readContentView(snapshot(content), { view: 'blocks' });
     expect(first.items!.map(row => row.blockId)).toEqual(['p1']);
     const second = readContentView(snapshot(content), { view: 'blocks', cursor: first.nextCursor! });
     expect(second.items!.map(row => row.blockId)).toEqual(['p2', 'p3']);
-    expect(() => readContentView(snapshot(content, 2), { view: 'blocks', cursor: first.nextCursor! })).toThrowError(/revision_conflict/);
+    expect(() => readContentView(snapshot(content, 2), { view: 'blocks', cursor: first.nextCursor! })).toThrowError(
+      /revision_conflict/,
+    );
   });
 
   it('rejects a single block larger than one page as result_too_large', () => {
@@ -102,7 +141,17 @@ describe('readContentView', () => {
       type: 'doc',
       content: [
         paragraph('p1', 'plain'),
-        { type: 'assetImage', attrs: { blockId: 'img1', assetId: '00000000-0000-4000-8000-0000000000b1', filename: 'photo.png', mimeType: 'image/png', size: 12_345, alt: 'photo' } },
+        {
+          type: 'assetImage',
+          attrs: {
+            blockId: 'img1',
+            assetId: '00000000-0000-4000-8000-0000000000b1',
+            filename: 'photo.png',
+            mimeType: 'image/png',
+            size: 12_345,
+            alt: 'photo',
+          },
+        },
         { type: 'blockquote', attrs: { blockId: 'q1' }, content: [paragraph('p2', 'nested')] },
       ],
     };

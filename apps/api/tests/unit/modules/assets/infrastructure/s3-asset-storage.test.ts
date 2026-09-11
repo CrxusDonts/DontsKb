@@ -8,15 +8,37 @@ import { S3AssetStorage } from '../../../../../src/modules/assets/infrastructure
 // These are hostile-response transport tests, NOT the signature-verifying S3 integration suite.
 describe('S3 bounded response handling', () => {
   const dispose: Array<() => Promise<void> | void> = [];
-  afterEach(async () => { for (const close of dispose.reverse()) await close(); dispose.length = 0; });
+  afterEach(async () => {
+    for (const close of dispose.reverse()) await close();
+    dispose.length = 0;
+  });
   async function setup(handler: RequestListener) {
     const server = createServer(handler);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    dispose.push(() => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }));
-    const storage = new S3AssetStorage({ driver: 's3', endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, region: 'us-east-1', bucket: 'test', accessKeyId: 'local-test', secretAccessKey: 'local-test', prefix: 'isolated', forcePathStyle: true, uploadTtlSeconds: 600, readTtlSeconds: 300 });
-    dispose.push(() => storage.close()); return storage;
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    dispose.push(
+      () =>
+        new Promise<void>(resolve => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    );
+    const storage = new S3AssetStorage({
+      driver: 's3',
+      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      region: 'us-east-1',
+      bucket: 'test',
+      accessKeyId: 'local-test',
+      secretAccessKey: 'local-test',
+      prefix: 'isolated',
+      forcePathStyle: true,
+      uploadTtlSeconds: 600,
+      readTtlSeconds: 300,
+    });
+    dispose.push(() => storage.close());
+    return storage;
   }
-  const key = 'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
+  const key =
+    'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
   it('signs the exact nested path for PUT and GET and rejects old or unsafe keys', async () => {
     const storage = await setup((_request, response) => response.end());
     const now = new Date('2026-09-07T00:00:00Z');
@@ -33,17 +55,25 @@ describe('S3 bounded response handling', () => {
   it('counts actual stream bytes despite a small HEAD and keeps conditional GET ETag', async () => {
     let conditional = '';
     const storage = await setup((request, response) => {
-      if (request.method === 'HEAD') { response.writeHead(200, { 'Content-Length': '5', 'Content-Type': 'text/plain', ETag: '"original"' }); response.end(); return; }
+      if (request.method === 'HEAD') {
+        response.writeHead(200, { 'Content-Length': '5', 'Content-Type': 'text/plain', ETag: '"original"' });
+        response.end();
+        return;
+      }
       conditional = String(request.headers['if-match']);
       response.writeHead(200, { 'Content-Type': 'text/plain', ETag: '"original"' });
       response.end(Buffer.alloc(MAX_ASSET_SIZE_BYTES + 1));
     });
-    const head = await storage.inspect(key); expect(head?.size).toBe(5);
+    const head = await storage.inspect(key);
+    expect(head?.size).toBe(5);
     await expect(storage.read(key, head!.etag)).rejects.toBeInstanceOf(AssetTooLargeError);
     expect(conditional).toBe('"original"');
   });
   it('maps upstream failures to sanitized errors without exposing request diagnostics', async () => {
-    const storage = await setup((_request, response) => { response.writeHead(403, { 'Content-Type': 'application/xml' }); response.end('<Error><Code>AccessDenied</Code><Message>sensitive upstream diagnostic</Message></Error>'); });
+    const storage = await setup((_request, response) => {
+      response.writeHead(403, { 'Content-Type': 'application/xml' });
+      response.end('<Error><Code>AccessDenied</Code><Message>sensitive upstream diagnostic</Message></Error>');
+    });
     await expect(storage.read(key)).rejects.toBeInstanceOf(AssetStorageError);
     await expect(storage.read(key)).rejects.toThrow('Asset storage is temporarily unavailable.');
     await expect(storage.put(key, Uint8Array.of(1))).rejects.toBeInstanceOf(AssetStorageError);

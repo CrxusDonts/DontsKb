@@ -2,7 +2,10 @@ import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { Document } from '../../../../../src/modules/knowledge/domain/document';
-import type { Backlink, DocumentLinkRepository } from '../../../../../src/modules/knowledge/domain/document-link-repository';
+import type {
+  Backlink,
+  DocumentLinkRepository,
+} from '../../../../../src/modules/knowledge/domain/document-link-repository';
 import type { DocumentRepository } from '../../../../../src/modules/knowledge/domain/document-repository';
 import { DocumentNotFoundError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
 import { BacklinkService } from '../../../../../src/modules/knowledge/application/backlink-service';
@@ -43,12 +46,14 @@ class RecordingDocumentLinkRepository implements DocumentLinkRepository {
 
 describe('BacklinkService', () => {
   it('lists active source backlinks scoped by the actor workspace with block locations', async () => {
-    const backlinks = [{
-      sourceDocumentId: 'source-document' as DocumentId,
-      sourceTitle: 'Source title',
-      sourceBlockId: 'source-block',
-      targetBlockId: 'target-block',
-    }] satisfies readonly Backlink[];
+    const backlinks = [
+      {
+        sourceDocumentId: 'source-document' as DocumentId,
+        sourceTitle: 'Source title',
+        sourceBlockId: 'source-block',
+        targetBlockId: 'target-block',
+      },
+    ] satisfies readonly Backlink[];
     const links = new RecordingDocumentLinkRepository(backlinks);
     const target = {} as Document;
     const service = new BacklinkService(new StubDocumentRepository(target), links);

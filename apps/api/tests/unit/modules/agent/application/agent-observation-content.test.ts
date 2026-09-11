@@ -9,21 +9,51 @@ describe('observation content', () => {
   });
 
   it('preserves readable messages, tool calls and Markdown contexts', () => {
-    const value = { messages: [{ role: 'assistant', content: [{ type: 'text', text: '你好' }, { type: 'toolCall', id: 'call-1', name: 'read_document', arguments: { documentId: 'doc-1' } }] }], context: { markdown: '# 正文', view: 'markdown' } };
-    expect(createObservationContent(true).capture(value)).toEqual({ value, originalBytes: bytes(value), capturedBytes: bytes(value), truncated: false });
+    const value = {
+      messages: [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: '你好' },
+            { type: 'toolCall', id: 'call-1', name: 'read_document', arguments: { documentId: 'doc-1' } },
+          ],
+        },
+      ],
+      context: { markdown: '# 正文', view: 'markdown' },
+    };
+    expect(createObservationContent(true).capture(value)).toEqual({
+      value,
+      originalBytes: bytes(value),
+      capturedBytes: bytes(value),
+      truncated: false,
+    });
   });
 
   it('omits credentials, binary, hidden reasoning and raw errors while cleaning signed URLs', () => {
     const result = createObservationContent(true).capture({
       text: 'See https://assets.example/a?part=2&X-Amz-Signature=secret&X-Amz-Credential=key',
-      password: 'secret', authorization: 'Bearer private', api_key: 'private', refreshToken: 'private',
+      password: 'secret',
+      authorization: 'Bearer private',
+      api_key: 'private',
+      refreshToken: 'private',
       nested: { clientSecret: 'secret', cookie: 'private', title: 'safe' },
-      data: Buffer.from('private'), base64: 'cHJpdmF0ZQ==', image: 'cHJpdmF0ZQ==',
+      data: Buffer.from('private'),
+      base64: 'cHJpdmF0ZQ==',
+      image: 'cHJpdmF0ZQ==',
       error: new Error('private'),
-      content: [{ type: 'thinking', thinking: 'private' }, { type: 'image', data: 'private', mimeType: 'image/png' }, { type: 'text', text: 'visible' }],
+      content: [
+        { type: 'thinking', thinking: 'private' },
+        { type: 'image', data: 'private', mimeType: 'image/png' },
+        { type: 'text', text: 'visible' },
+      ],
       inline: 'data:image/png;base64,cHJpdmF0ZQ==',
     });
-    expect(result?.value).toEqual({ text: 'See https://assets.example/a?part=2', nested: { title: 'safe' }, content: [{ type: 'text', text: 'visible' }], inline: '[omitted binary]' });
+    expect(result?.value).toEqual({
+      text: 'See https://assets.example/a?part=2',
+      nested: { title: 'safe' },
+      content: [{ type: 'text', text: 'visible' }],
+      inline: '[omitted binary]',
+    });
     expect(JSON.stringify(result)).not.toMatch(/secret|private|cHJpdmF0ZQ/);
   });
 
@@ -50,7 +80,11 @@ describe('observation content', () => {
     const content = createObservationContent(true);
     Array.from({ length: 12 }, () => content.capture('x'.repeat(20000)));
     expect(content.capture('y'.repeat(20000))?.capturedBytes).toBe(0);
-    const issues = Array.from({ length: 49 }, (_, index) => ({ code: 'missing_block_id', path: ['content', index], message: 'addressable block requires a non-empty blockId' }));
+    const issues = Array.from({ length: 49 }, (_, index) => ({
+      code: 'missing_block_id',
+      path: ['content', index],
+      message: 'addressable block requires a non-empty blockId',
+    }));
     expect(content.captureDiagnostics({ code: 'content_invalid', issues })).toMatchObject({ truncated: false });
   });
 

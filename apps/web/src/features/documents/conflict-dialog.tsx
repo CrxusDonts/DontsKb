@@ -25,9 +25,15 @@ export function ConflictDialog({
         <p>{message}</p>
         {error === undefined ? null : <p role="alert">{error}</p>}
         <div className="document-dialog-actions">
-          <button type="button" disabled={busy} onClick={onKeepCopy} autoFocus>保留为副本</button>
-          <button type="button" disabled={busy} onClick={onUseServer}>使用服务器版本</button>
-          <button type="button" disabled={busy} onClick={onLater}>稍后处理</button>
+          <button type="button" disabled={busy} onClick={onKeepCopy} autoFocus>
+            保留为副本
+          </button>
+          <button type="button" disabled={busy} onClick={onUseServer}>
+            使用服务器版本
+          </button>
+          <button type="button" disabled={busy} onClick={onLater}>
+            稍后处理
+          </button>
         </div>
       </section>
     </div>

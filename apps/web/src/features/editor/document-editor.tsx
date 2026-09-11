@@ -1,4 +1,15 @@
-import { slashTextInRange, slashQuery, internalLinkTextInRange, internalLinkQuery, canStartInternalLink, runSlashCommand, insertInternalLink, menuPosition, type SlashSession, type InternalLinkSession } from './editor-menu-commands';
+import {
+  slashTextInRange,
+  slashQuery,
+  internalLinkTextInRange,
+  internalLinkQuery,
+  canStartInternalLink,
+  runSlashCommand,
+  insertInternalLink,
+  menuPosition,
+  type SlashSession,
+  type InternalLinkSession,
+} from './editor-menu-commands';
 import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
 import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
 import { createColumnsNodeViewExtension } from './columns-node-view';
@@ -90,9 +101,7 @@ export function DocumentEditor({
       diagram: createDiagramNodeViewExtension(),
       columns: createColumnsNodeViewExtension(),
       codeBlock: createCodeBlockNodeViewExtension(),
-    }).filter((extension) => (
-      extension.name !== 'assetImage' && extension.name !== 'attachment'
-    )),
+    }).filter(extension => extension.name !== 'assetImage' && extension.name !== 'attachment'),
     ...createAssetNodeViewExtensions(),
     createAssetUploadExtension(uploadController),
     ClipboardExtension.configure({ workspaceId }),
@@ -126,11 +135,18 @@ export function DocumentEditor({
   onBlockTargetMissingRef.current = onBlockTargetMissing;
   onPendingUploadsChangeRef.current = onPendingUploadsChange;
   internalLinkItemsRef.current = internalLinkItems;
-  const onMediaPending = useCallback((blockId: string, pending: boolean) => {
-    if (pending) pendingMedia.current.add(blockId); else pendingMedia.current.delete(blockId);
-    onPendingUploadsChangeRef.current?.(pendingMedia.current.size > 0 || uploadController.hasUnfinishedUploads());
-  }, [uploadController]);
-  const diagramServices = useMemo(() => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onMediaPending }), [assetApi, defaultAssetApi, onMediaPending]);
+  const onMediaPending = useCallback(
+    (blockId: string, pending: boolean) => {
+      if (pending) pendingMedia.current.add(blockId);
+      else pendingMedia.current.delete(blockId);
+      onPendingUploadsChangeRef.current?.(pendingMedia.current.size > 0 || uploadController.hasUnfinishedUploads());
+    },
+    [uploadController],
+  );
+  const diagramServices = useMemo(
+    () => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onMediaPending }),
+    [assetApi, defaultAssetApi, onMediaPending],
+  );
 
   const isComposing = useCallback(() => composingRef.current, []);
   const requestAsset = useCallback((kind: AssetUploadKind) => {
@@ -179,12 +195,7 @@ export function DocumentEditor({
       },
       handleKeyDown: (_view, event) => {
         const currentEditor = editorRef.current;
-        if (
-          currentEditor === null
-          || !currentEditor.isEditable
-          || event.isComposing
-          || composingRef.current
-        ) {
+        if (currentEditor === null || !currentEditor.isEditable || event.isComposing || composingRef.current) {
           return false;
         }
 
@@ -211,10 +222,7 @@ export function DocumentEditor({
           if (event.key === 'Enter') {
             event.preventDefault();
             const item = items[internalLinkSelectedIndexRef.current];
-            if (
-              item !== undefined
-              && insertInternalLink(currentEditor, item, currentInternalLinkSession)
-            ) {
+            if (item !== undefined && insertInternalLink(currentEditor, item, currentInternalLinkSession)) {
               updateInternalLinkSession(null);
               updateInternalLinkSelectedIndex(0);
             }
@@ -331,9 +339,9 @@ export function DocumentEditor({
           const currentEditor = editorRef.current;
           const currentSlashSession = slashSessionRef.current;
           if (
-            currentEditor !== null
-            && currentSlashSession !== null
-            && slashQuery(currentEditor, currentSlashSession) !== null
+            currentEditor !== null &&
+            currentSlashSession !== null &&
+            slashQuery(currentEditor, currentSlashSession) !== null
           ) {
             updateSlashSession({ ...currentSlashSession });
             updateSelectedIndex(0);
@@ -343,9 +351,9 @@ export function DocumentEditor({
           }
           const currentInternalLinkSession = internalLinkSessionRef.current;
           if (
-            currentEditor !== null
-            && currentInternalLinkSession !== null
-            && internalLinkQuery(currentEditor, currentInternalLinkSession) !== null
+            currentEditor !== null &&
+            currentInternalLinkSession !== null &&
+            internalLinkQuery(currentEditor, currentInternalLinkSession) !== null
           ) {
             updateInternalLinkSession({ ...currentInternalLinkSession });
             updateInternalLinkSelectedIndex(0);
@@ -363,9 +371,8 @@ export function DocumentEditor({
           return false;
         },
         click: (_view, event) => {
-          const target = event.target instanceof Element
-            ? event.target.closest<HTMLElement>('[data-internal-link]')
-            : null;
+          const target =
+            event.target instanceof Element ? event.target.closest<HTMLElement>('[data-internal-link]') : null;
           const targetDocumentId = target?.dataset.targetDocumentId;
           if (target === null || targetDocumentId === undefined) {
             return false;
@@ -380,8 +387,7 @@ export function DocumentEditor({
         },
       },
       handlePaste: (_view, event) => {
-        const image = [...(event.clipboardData?.files ?? [])]
-          .find((file) => file.type.startsWith('image/'));
+        const image = [...(event.clipboardData?.files ?? [])].find(file => file.type.startsWith('image/'));
         if (image === undefined) return false;
         event.preventDefault();
         uploadFile(image, 'image');
@@ -408,8 +414,8 @@ export function DocumentEditor({
       }
     },
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
-      const documentChanged = transaction.docChanged
-        || appendedTransactions.some((appendedTransaction) => appendedTransaction.docChanged);
+      const documentChanged =
+        transaction.docChanged || appendedTransactions.some(appendedTransaction => appendedTransaction.docChanged);
 
       const currentSlashSession = slashSessionRef.current;
       if (currentSlashSession !== null) {
@@ -427,9 +433,9 @@ export function DocumentEditor({
           updateSlashSession(null);
           updateSelectedIndex(0);
         } else if (
-          documentChanged
-          || mappedSlashSession.from !== currentSlashSession.from
-          || mappedSlashSession.to !== currentSlashSession.to
+          documentChanged ||
+          mappedSlashSession.from !== currentSlashSession.from ||
+          mappedSlashSession.to !== currentSlashSession.to
         ) {
           updateSlashSession(mappedSlashSession);
           updateSelectedIndex(0);
@@ -438,14 +444,13 @@ export function DocumentEditor({
 
       const currentInternalLinkSession = internalLinkSessionRef.current;
       if (currentInternalLinkSession !== null) {
-        const mappedInternalLinkSession = [transaction, ...appendedTransactions]
-          .reduce<InternalLinkSession>(
-            (session, currentTransaction) => ({
-              from: currentTransaction.mapping.map(session.from, -1),
-              to: currentTransaction.mapping.map(session.to, 1),
-            }),
-            currentInternalLinkSession,
-          );
+        const mappedInternalLinkSession = [transaction, ...appendedTransactions].reduce<InternalLinkSession>(
+          (session, currentTransaction) => ({
+            from: currentTransaction.mapping.map(session.from, -1),
+            to: currentTransaction.mapping.map(session.to, 1),
+          }),
+          currentInternalLinkSession,
+        );
         const nextInternalLinkQuery = composingRef.current
           ? internalLinkTextInRange(updatedEditor, mappedInternalLinkSession)
           : internalLinkQuery(updatedEditor, mappedInternalLinkSession);
@@ -453,9 +458,9 @@ export function DocumentEditor({
           updateInternalLinkSession(null);
           updateInternalLinkSelectedIndex(0);
         } else if (
-          documentChanged
-          || mappedInternalLinkSession.from !== currentInternalLinkSession.from
-          || mappedInternalLinkSession.to !== currentInternalLinkSession.to
+          documentChanged ||
+          mappedInternalLinkSession.from !== currentInternalLinkSession.from ||
+          mappedInternalLinkSession.to !== currentInternalLinkSession.to
         ) {
           updateInternalLinkSession(mappedInternalLinkSession);
           updateInternalLinkSelectedIndex(0);
@@ -511,25 +516,16 @@ export function DocumentEditor({
       updateSelectedIndex(0);
       updateInternalLinkSession(null);
       updateInternalLinkSelectedIndex(0);
-      editor
-        .chain()
-        .setContent(normalizedContent, { emitUpdate: false })
-        .setMeta('addToHistory', false)
-        .run();
+      editor.chain().setContent(normalizedContent, { emitUpdate: false }).setMeta('addToHistory', false).run();
     }
-    if (
-      normalizedContent !== content
-      && lastNormalizationNotificationRef.current !== normalizedContent
-    ) {
+    if (normalizedContent !== content && lastNormalizationNotificationRef.current !== normalizedContent) {
       lastNormalizationNotificationRef.current = normalizedContent;
       onChangeRef.current(parseEditorDocument(editor.getJSON()));
     }
   }, [content, editor]);
 
   useEffect(() => {
-    const storage = (editor.storage as unknown as Record<string, BlockTargetStorage>)[
-      BlockTarget.name
-    ]!;
+    const storage = (editor.storage as unknown as Record<string, BlockTargetStorage>)[BlockTarget.name]!;
     const clearTarget = () => {
       if (storage.targetBlockId === targetBlockId) {
         storage.targetBlockId = null;
@@ -544,9 +540,7 @@ export function DocumentEditor({
       return undefined;
     }
 
-    const target = editor.view.dom.querySelector<HTMLElement>(
-      `[data-blockid="${CSS.escape(targetBlockId)}"]`,
-    );
+    const target = editor.view.dom.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(targetBlockId)}"]`);
     if (target === null) {
       onBlockTargetMissingRef.current?.(true);
       return clearTarget;
@@ -569,27 +563,19 @@ export function DocumentEditor({
   }, [editor, targetBlockId, blockNavigationToken]);
 
   const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
-  const filteredItems = useMemo(
-    () => filterSlashItems(currentSlashQuery ?? ''),
-    [currentSlashQuery],
-  );
-  const safeSelectedIndex = filteredItems.length === 0
-    ? 0
-    : Math.min(selectedIndex, filteredItems.length - 1);
+  const filteredItems = useMemo(() => filterSlashItems(currentSlashQuery ?? ''), [currentSlashQuery]);
+  const safeSelectedIndex = filteredItems.length === 0 ? 0 : Math.min(selectedIndex, filteredItems.length - 1);
   const slashMenuOpen = editable && slashSession !== null && currentSlashQuery !== null;
-  const currentInternalLinkQuery = internalLinkSession === null
-    ? null
-    : internalLinkQuery(editor, internalLinkSession);
+  const currentInternalLinkQuery = internalLinkSession === null ? null : internalLinkQuery(editor, internalLinkSession);
   const filteredInternalLinkItems = useMemo(
     () => filterInternalLinkItems(internalLinkItems, currentInternalLinkQuery ?? ''),
     [currentInternalLinkQuery, internalLinkItems],
   );
-  const safeInternalLinkSelectedIndex = filteredInternalLinkItems.length === 0
-    ? 0
-    : Math.min(internalLinkSelectedIndex, filteredInternalLinkItems.length - 1);
-  const internalLinkMenuOpen = editable
-    && internalLinkSession !== null
-    && currentInternalLinkQuery !== null;
+  const safeInternalLinkSelectedIndex =
+    filteredInternalLinkItems.length === 0
+      ? 0
+      : Math.min(internalLinkSelectedIndex, filteredInternalLinkItems.length - 1);
+  const internalLinkMenuOpen = editable && internalLinkSession !== null && currentInternalLinkQuery !== null;
 
   useEffect(() => {
     const editorElement = editor.view.dom;
@@ -603,15 +589,9 @@ export function DocumentEditor({
       return;
     }
 
-    editorElement.setAttribute(
-      'aria-controls',
-      internalLinkMenuOpen ? 'internal-link-menu' : 'slash-menu',
-    );
+    editorElement.setAttribute('aria-controls', internalLinkMenuOpen ? 'internal-link-menu' : 'slash-menu');
     if (selectedInternalLinkItem !== undefined) {
-      editorElement.setAttribute(
-        'aria-activedescendant',
-        `internal-link-item-${selectedInternalLinkItem.documentId}`,
-      );
+      editorElement.setAttribute('aria-activedescendant', `internal-link-item-${selectedInternalLinkItem.documentId}`);
     } else if (selectedSlashItem !== undefined) {
       editorElement.setAttribute('aria-activedescendant', `slash-item-${selectedSlashItem.id}`);
     } else {
@@ -666,7 +646,7 @@ export function DocumentEditor({
             accept="image/png,image/jpeg,image/gif,image/webp"
             tabIndex={-1}
             aria-hidden="true"
-            onChange={(event) => {
+            onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (file !== undefined) uploadFile(file, 'image');
@@ -680,7 +660,7 @@ export function DocumentEditor({
             accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"
             tabIndex={-1}
             aria-hidden="true"
-            onChange={(event) => {
+            onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (file !== undefined) uploadFile(file, 'attachment');
@@ -688,13 +668,23 @@ export function DocumentEditor({
           />
         </>
       ) : null}
-      {showToolbar ? <FormatToolbar enabled={editable} documentId={documentId} editor={editor} isComposing={isComposing} requestAsset={requestAsset} /> : null}
-      <DiagramServicesProvider value={diagramServices}><ImageReplacementServicesProvider value={diagramServices}><EditorContent editor={editor} /></ImageReplacementServicesProvider></DiagramServicesProvider>
+      {showToolbar ? (
+        <FormatToolbar
+          enabled={editable}
+          documentId={documentId}
+          editor={editor}
+          isComposing={isComposing}
+          requestAsset={requestAsset}
+        />
+      ) : null}
+      <DiagramServicesProvider value={diagramServices}>
+        <ImageReplacementServicesProvider value={diagramServices}>
+          <EditorContent editor={editor} />
+        </ImageReplacementServicesProvider>
+      </DiagramServicesProvider>
       <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
       {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
-      {editable ? (
-        <SelectionToolbar editor={editor} isComposing={isComposing} />
-      ) : null}
+      {editable ? <SelectionToolbar editor={editor} isComposing={isComposing} /> : null}
       {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
       {!slashMenuOpen || slashSession === null ? null : (
         <SlashMenu

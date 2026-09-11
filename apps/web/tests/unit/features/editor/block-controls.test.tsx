@@ -8,19 +8,25 @@ import { BlockActionsMenu, blockSupportsTypeConversion } from '../../../../src/f
 
 const nestedListDocument: EditorDocument = {
   type: 'doc',
-  content: [{
-    type: 'bulletList',
-    attrs: { blockId: 'list-1' },
-    content: [{
-      type: 'listItem',
-      attrs: { blockId: 'item-1' },
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'paragraph-1' },
-        content: [{ type: 'text', text: 'Nested item' }],
-      }],
-    }],
-  }],
+  content: [
+    {
+      type: 'bulletList',
+      attrs: { blockId: 'list-1' },
+      content: [
+        {
+          type: 'listItem',
+          attrs: { blockId: 'item-1' },
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'paragraph-1' },
+              content: [{ type: 'text', text: 'Nested item' }],
+            },
+          ],
+        },
+      ],
+    },
+  ],
 };
 
 let editor: Editor | undefined;
@@ -38,7 +44,7 @@ describe('nested block actions', () => {
       content: nestedListDocument,
     });
     let listItem = editor.state.doc;
-    editor.state.doc.descendants((node) => {
+    editor.state.doc.descendants(node => {
       if (node.type.name === 'listItem') {
         listItem = node;
         return false;
@@ -51,7 +57,12 @@ describe('nested block actions', () => {
     render(
       <BlockActionsMenu
         canConvert={blockSupportsTypeConversion(listItem)}
-        onInsert={vi.fn()} onCopyLink={vi.fn()} onMove={vi.fn()} onIndent={vi.fn()} onOutdent={vi.fn()} onClose={vi.fn()}
+        onInsert={vi.fn()}
+        onCopyLink={vi.fn()}
+        onMove={vi.fn()}
+        onIndent={vi.fn()}
+        onOutdent={vi.fn()}
+        onClose={vi.fn()}
         onConvert={vi.fn()}
         onDuplicate={onDuplicate}
         onDelete={onDelete}
@@ -71,11 +82,28 @@ describe('block menu navigation', () => {
   it('focuses the first action, roves with arrows/Home/End and closes on Escape', async () => {
     const user = userEvent.setup();
     const close = vi.fn();
-    render(<BlockActionsMenu canConvert={false} onConvert={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onInsert={vi.fn()} onCopyLink={vi.fn()} onMove={vi.fn()} onIndent={vi.fn()} onOutdent={vi.fn()} onClose={close} />);
+    render(
+      <BlockActionsMenu
+        canConvert={false}
+        onConvert={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+        onInsert={vi.fn()}
+        onCopyLink={vi.fn()}
+        onMove={vi.fn()}
+        onIndent={vi.fn()}
+        onOutdent={vi.fn()}
+        onClose={close}
+      />,
+    );
     expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
-    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: '在下方插入块' })).toHaveFocus();
-    await user.keyboard('{End}'); expect(screen.getByRole('menuitem', { name: '删除块' })).toHaveFocus();
-    await user.keyboard('{ArrowDown}'); expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
-    await user.keyboard('{Escape}'); expect(close).toHaveBeenCalledOnce();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: '在下方插入块' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('menuitem', { name: '删除块' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(close).toHaveBeenCalledOnce();
   });
 });

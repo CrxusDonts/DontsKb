@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page, type Response as PlaywrightResponse } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
-import {
-  createCredentialSafeApiClient,
-  type CredentialSafeApiClient,
-} from './support/credential-safe-api-client';
+import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
 import { expectBearerWithoutCookie } from './support/credential-safe-assertions';
 
 const pngBytes = Buffer.from(
@@ -17,7 +14,7 @@ type UploadedAsset = { id: string; filename: string; mimeType: string; size: num
 
 async function openHistory(page: Page) {
   const historyTab = page.getByRole('tab', { name: '历史' });
-  if (!await historyTab.isVisible()) {
+  if (!(await historyTab.isVisible())) {
     await page.getByRole('button', { name: '展开页面详情' }).click();
   }
   await expect(historyTab).toBeVisible();
@@ -33,11 +30,13 @@ async function uploadAsset(api: CredentialSafeApiClient, file: { name: string; m
 }
 
 function assetContentResponse(page: Page, assetId: string) {
-  return page.waitForResponse((response) => (
-    new URL(response.url()).pathname === `/api/v1/assets/${assetId}/content`
-      && response.request().method() === 'GET'
-      && response.status() === 200
-  ), { timeout: 10_000 });
+  return page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === `/api/v1/assets/${assetId}/content` &&
+      response.request().method() === 'GET' &&
+      response.status() === 200,
+    { timeout: 10_000 },
+  );
 }
 
 async function expectProtectedBytes(response: PlaywrightResponse, bytes: Buffer) {
@@ -81,18 +80,32 @@ test('previews and safely restores an immutable document version', async ({ page
   ]);
   const currentResponse = await api.get(`/api/v1/documents/${documentId}`);
   expect(currentResponse.ok()).toBe(true);
-  const current = await currentResponse.json() as { revision: number };
+  const current = (await currentResponse.json()) as { revision: number };
   const versionAContent = {
     type: 'doc',
     content: [
       { type: 'paragraph', attrs: { blockId: randomUUID() }, content: [{ type: 'text', text: 'Content A' }] },
       {
         type: 'assetImage',
-        attrs: { blockId: randomUUID(), assetId: imageAsset.id, filename: imageAsset.filename, mimeType: imageAsset.mimeType, size: imageAsset.size, alt: '历史一像素图' },
+        attrs: {
+          blockId: randomUUID(),
+          assetId: imageAsset.id,
+          filename: imageAsset.filename,
+          mimeType: imageAsset.mimeType,
+          size: imageAsset.size,
+          alt: '历史一像素图',
+        },
       },
       {
         type: 'attachment',
-        attrs: { blockId: randomUUID(), assetId: attachmentAsset.id, filename: attachmentAsset.filename, mimeType: attachmentAsset.mimeType, size: attachmentAsset.size, alt: null },
+        attrs: {
+          blockId: randomUUID(),
+          assetId: attachmentAsset.id,
+          filename: attachmentAsset.filename,
+          mimeType: attachmentAsset.mimeType,
+          size: attachmentAsset.size,
+          alt: null,
+        },
       },
     ],
   };
@@ -107,20 +120,22 @@ test('previews and safely restores an immutable document version', async ({ page
   await expect(editor.getByRole('group', { name: '附件 historical.txt', exact: true })).toBeVisible();
 
   await openHistory(page);
-  const checkpointResponse = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions`
-      && response.request().method() === 'POST'
-      && response.status() === 201
-  ));
+  const checkpointResponse = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions` &&
+      response.request().method() === 'POST' &&
+      response.status() === 201,
+  );
   await page.getByRole('button', { name: '创建检查点' }).click();
-  const checkpoint = await (await checkpointResponse).json() as { id: string };
+  const checkpoint = (await (await checkpointResponse).json()) as { id: string };
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(versionATitle);
 
   await title.fill(versionBTitle);
   await editor.fill('Content B');
   await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
 
-  const versionA = page.getByRole('list', { name: '版本记录' })
+  const versionA = page
+    .getByRole('list', { name: '版本记录' })
     .getByRole('button')
     .filter({ hasText: versionATitle })
     .first();
@@ -137,16 +152,20 @@ test('previews and safely restores an immutable document version', async ({ page
     attachmentAsset.id,
   );
 
-  const restoredResponse = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions/${checkpoint.id}/restore`
-      && response.request().method() === 'POST'
-      && response.status() === 200
-  ));
+  const restoredResponse = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions/${checkpoint.id}/restore` &&
+      response.request().method() === 'POST' &&
+      response.status() === 200,
+  );
   await page.getByRole('button', { name: '恢复此版本' }).click();
   await expect(page.getByRole('dialog', { name: '恢复历史版本？' })).toBeVisible();
   const restoredImageResponse = assetContentResponse(page, imageAsset.id);
   await page.getByRole('button', { name: '确认恢复' }).click();
-  await Promise.all([restoredResponse, restoredImageResponse.then(response => expectProtectedBytes(response, pngBytes))]);
+  await Promise.all([
+    restoredResponse,
+    restoredImageResponse.then(response => expectProtectedBytes(response, pngBytes)),
+  ]);
   await expect(title).toHaveValue(versionATitle);
   await expect(editor).toContainText('Content A');
   await expect(editor.getByRole('img', { name: '历史一像素图', exact: true })).toBeVisible();
@@ -170,15 +189,14 @@ test('previews and safely restores an immutable document version', async ({ page
 
   const beforeDocumentResponse = await api.get(`/api/v1/documents/${documentId}`);
   expect(beforeDocumentResponse.ok()).toBe(true);
-  const beforeDocument = await beforeDocumentResponse.json() as { revision: number; title: string; content: unknown };
+  const beforeDocument = (await beforeDocumentResponse.json()) as { revision: number; title: string; content: unknown };
   const beforeVersionsResponse = await api.get(`/api/v1/documents/${documentId}/versions?limit=100`);
   expect(beforeVersionsResponse.ok()).toBe(true);
-  const beforeVersions = await beforeVersionsResponse.json() as { items: Array<{ id: string }> };
+  const beforeVersions = (await beforeVersionsResponse.json()) as { items: Array<{ id: string }> };
 
-  const staleRestore = await api.post(
-    `/api/v1/documents/${documentId}/versions/${checkpoint.id}/restore`,
-    { data: { baseRevision: beforeDocument.revision - 1 } },
-  );
+  const staleRestore = await api.post(`/api/v1/documents/${documentId}/versions/${checkpoint.id}/restore`, {
+    data: { baseRevision: beforeDocument.revision - 1 },
+  });
   expect(staleRestore.status()).toBe(409);
 
   const afterDocument = await (await api.get(`/api/v1/documents/${documentId}`)).json();

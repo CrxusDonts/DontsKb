@@ -13,8 +13,14 @@ export async function main(args = process.argv.slice(2), environment = process.e
   const database = createDatabaseClient(environment.DATABASE_URL);
   const storage = config.driver === 's3' ? new S3AssetStorage(config) : new LocalAssetStorage(config.path);
   try {
-    const result = await cleanupAssets({ repository: new DrizzleAssetCleanupRepository(database.db), remove: key => storage.remove(key), execute });
-    process.stdout.write(`Asset cleanup ${result.mode}: ${result.candidates} candidates, ${result.deleted} deleted, ${result.failed} failed, ${result.blocked} blocked (limit ${result.limit}).\n`);
+    const result = await cleanupAssets({
+      repository: new DrizzleAssetCleanupRepository(database.db),
+      remove: key => storage.remove(key),
+      execute,
+    });
+    process.stdout.write(
+      `Asset cleanup ${result.mode}: ${result.candidates} candidates, ${result.deleted} deleted, ${result.failed} failed, ${result.blocked} blocked (limit ${result.limit}).\n`,
+    );
     if (result.failed || result.blocked) process.exitCode = 1;
   } finally {
     if (storage instanceof S3AssetStorage) storage.close();
@@ -22,5 +28,10 @@ export async function main(args = process.argv.slice(2), environment = process.e
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => { process.stderr.write('Asset cleanup failed. Check arguments, storage configuration and database access with credential-safe diagnostics; retry is safe.\n'); process.exitCode = 1; });
+  main().catch(() => {
+    process.stderr.write(
+      'Asset cleanup failed. Check arguments, storage configuration and database access with credential-safe diagnostics; retry is safe.\n',
+    );
+    process.exitCode = 1;
+  });
 }

@@ -1,9 +1,15 @@
-import { compareManualDocumentOrder, hasManualDocumentOrder, orderDocumentSiblings as orderSharedDocumentSiblings, type DocumentId } from '@dontskb/shared';
+import {
+  compareManualDocumentOrder,
+  hasManualDocumentOrder,
+  orderDocumentSiblings as orderSharedDocumentSiblings,
+  type DocumentId,
+} from '@dontskb/shared';
 import { generateNKeysBetween } from 'fractional-indexing';
 
 import type { DocumentSnapshot } from './document';
 
-export type DocumentTreeItem = Pick<DocumentSnapshot,
+export type DocumentTreeItem = Pick<
+  DocumentSnapshot,
   'id' | 'workspaceId' | 'title' | 'parentId' | 'sortOrder' | 'manualSortOrder' | 'revision' | 'status' | 'updatedAt'
 >;
 
@@ -44,7 +50,7 @@ export function assertValidTreeMove(input: {
     return;
   }
 
-  const parents = new Map(input.documents.map((document) => [document.id, document.parentId]));
+  const parents = new Map(input.documents.map(document => [document.id, document.parentId]));
   const visited = new Set<DocumentId>();
   let currentId: DocumentId | null = input.targetParentId;
 

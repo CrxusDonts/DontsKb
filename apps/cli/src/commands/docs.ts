@@ -14,11 +14,16 @@ export function numberArg(args: Record<string, unknown>, name: string): number |
   const value = args[name];
   if (value === undefined || value === false) return undefined;
   const parsed = Number(value);
-  if (typeof value !== 'string' || !Number.isSafeInteger(parsed) || parsed < 1) throw new CliError('usage', `--${name} requires a positive integer.`);
+  if (typeof value !== 'string' || !Number.isSafeInteger(parsed) || parsed < 1)
+    throw new CliError('usage', `--${name} requires a positive integer.`);
   return parsed;
 }
 
-export function requireId(args: Record<string, unknown>, positional: string | undefined, label = 'document id'): string {
+export function requireId(
+  args: Record<string, unknown>,
+  positional: string | undefined,
+  label = 'document id',
+): string {
   if (!positional) throw new CliError('usage', `Missing ${label}.`);
   return positional;
 }
@@ -27,17 +32,23 @@ const VIEWS = new Set(['markdown', 'outline', 'blocks']);
 
 export async function searchCommand(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
   const query = args._positional;
-  if (typeof query !== 'string' || !query.trim()) throw new CliError('usage', 'Missing search query.', { nextAction: 'Usage: dontskb search "<query>" [--tag <tag>] [--cursor <cursor>] [--limit <n>]' });
+  if (typeof query !== 'string' || !query.trim())
+    throw new CliError('usage', 'Missing search query.', {
+      nextAction: 'Usage: dontskb search "<query>" [--tag <tag>] [--cursor <cursor>] [--limit <n>]',
+    });
   const tag = stringArg(args, 'tag');
   const cursor = stringArg(args, 'cursor');
   const limit = numberArg(args, 'limit');
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await client.search.query({
-    q: query,
-    ...(tag === undefined ? {} : { tag }),
-    ...(cursor === undefined ? {} : { cursor }),
-    ...(limit === undefined ? {} : { limit }),
-  }, { signal: ctx.signal });
+  const result = await client.search.query(
+    {
+      q: query,
+      ...(tag === undefined ? {} : { tag }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(limit === undefined ? {} : { limit }),
+    },
+    { signal: ctx.signal },
+  );
   return { data: result, text: `${result.items.length} result(s)${result.nextCursor ? ' (more available)' : ''}` };
 }
 
@@ -53,16 +64,24 @@ export async function docsTree(ctx: CommandContext, args: Record<string, unknown
 export async function docsRead(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
   const id = requireId(args, args._positional as string | undefined);
   const view = stringArg(args, 'view');
-  if (view !== undefined && !VIEWS.has(view)) throw new CliError('usage', `Invalid --view: ${view} (markdown, outline, blocks).`);
+  if (view !== undefined && !VIEWS.has(view))
+    throw new CliError('usage', `Invalid --view: ${view} (markdown, outline, blocks).`);
   const blockId = stringArg(args, 'block-id');
   const cursor = stringArg(args, 'cursor');
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await client.documents.read(id, {
-    ...(view === undefined ? {} : { view: view as 'markdown' | 'outline' | 'blocks' }),
-    ...(blockId === undefined ? {} : { blockId }),
-    ...(cursor === undefined ? {} : { cursor }),
-  }, { signal: ctx.signal });
-  return { data: result, text: `Revision ${result.revision}, ${result.totalBlocks} block(s)${result.hasMore ? ', more pages' : ''}.` };
+  const result = await client.documents.read(
+    id,
+    {
+      ...(view === undefined ? {} : { view: view as 'markdown' | 'outline' | 'blocks' }),
+      ...(blockId === undefined ? {} : { blockId }),
+      ...(cursor === undefined ? {} : { cursor }),
+    },
+    { signal: ctx.signal },
+  );
+  return {
+    data: result,
+    text: `Revision ${result.revision}, ${result.totalBlocks} block(s)${result.hasMore ? ', more pages' : ''}.`,
+  };
 }
 
 export async function docsGet(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
@@ -74,12 +93,18 @@ export async function docsGet(ctx: CommandContext, args: Record<string, unknown>
 
 export async function docsCreate(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
   const title = stringArg(args, 'title');
-  if (!title) throw new CliError('usage', '--title is required.', { nextAction: 'Usage: dontskb docs create --title "New page" [--parent-id <id>]' });
+  if (!title)
+    throw new CliError('usage', '--title is required.', {
+      nextAction: 'Usage: dontskb docs create --title "New page" [--parent-id <id>]',
+    });
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await client.documents.create({
-    title,
-    ...(stringArg(args, 'parent-id') === undefined ? {} : { parentId: stringArg(args, 'parent-id')! }),
-  }, { signal: ctx.signal });
+  const result = await client.documents.create(
+    {
+      title,
+      ...(stringArg(args, 'parent-id') === undefined ? {} : { parentId: stringArg(args, 'parent-id')! }),
+    },
+    { signal: ctx.signal },
+  );
   return { data: result, text: `Created "${result.title}" (${result.id}).` };
 }
 
@@ -90,20 +115,30 @@ export async function docsMove(ctx: CommandContext, args: Record<string, unknown
   const parentId = stringArg(args, 'parent-id');
   const beforeId = stringArg(args, 'before-id');
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await client.documents.move(id, {
-    baseRevision,
-    targetParentId: parentId === 'null' ? null : parentId ?? null,
-    beforeDocumentId: beforeId === 'null' ? null : beforeId ?? null,
-  }, { signal: ctx.signal });
+  const result = await client.documents.move(
+    id,
+    {
+      baseRevision,
+      targetParentId: parentId === 'null' ? null : (parentId ?? null),
+      beforeDocumentId: beforeId === 'null' ? null : (beforeId ?? null),
+    },
+    { signal: ctx.signal },
+  );
   return { data: result, text: `Moved "${result.title}".` };
 }
 
-async function lifecycle(ctx: CommandContext, args: Record<string, unknown>, action: 'trash' | 'restore'): Promise<CommandResult> {
+async function lifecycle(
+  ctx: CommandContext,
+  args: Record<string, unknown>,
+  action: 'trash' | 'restore',
+): Promise<CommandResult> {
   const id = requireId(args, args._positional as string | undefined);
   const baseRevision = numberArg(args, 'base-revision');
   if (baseRevision === undefined) throw new CliError('usage', '--base-revision is required.');
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await (action === 'trash' ? client.documents.trash(id, { baseRevision }, { signal: ctx.signal }) : client.documents.restore(id, { baseRevision }, { signal: ctx.signal }));
+  const result = await (action === 'trash'
+    ? client.documents.trash(id, { baseRevision }, { signal: ctx.signal })
+    : client.documents.restore(id, { baseRevision }, { signal: ctx.signal }));
   return { data: result, text: `${action === 'trash' ? 'Trashed' : 'Restored'} "${result.title}".` };
 }
 
@@ -115,10 +150,14 @@ export async function docsVersions(ctx: CommandContext, args: Record<string, unk
   const cursor = stringArg(args, 'cursor');
   const limit = numberArg(args, 'limit');
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await client.documents.listVersions(id, {
-    ...(cursor === undefined ? {} : { cursor }),
-    ...(limit === undefined ? {} : { limit }),
-  }, { signal: ctx.signal });
+  const result = await client.documents.listVersions(
+    id,
+    {
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(limit === undefined ? {} : { limit }),
+    },
+    { signal: ctx.signal },
+  );
   return { data: result, text: `${result.items.length} version(s).` };
 }
 
@@ -134,8 +173,12 @@ export async function docsVersion(ctx: CommandContext, args: Record<string, unkn
 export async function blocksGet(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
   const id = requireId(args, args._positional as string | undefined);
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = await client.documents.blocks(id, {
-    ...(stringArg(args, 'block-id') === undefined ? {} : { blockId: stringArg(args, 'block-id')! }),
-  }, { signal: ctx.signal });
+  const result = await client.documents.blocks(
+    id,
+    {
+      ...(stringArg(args, 'block-id') === undefined ? {} : { blockId: stringArg(args, 'block-id')! }),
+    },
+    { signal: ctx.signal },
+  );
   return { data: result, text: `Revision ${result.revision}, ${result.items.length} block(s).` };
 }

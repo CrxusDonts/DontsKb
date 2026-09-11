@@ -5,7 +5,10 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ImportArchiveInvalidError, MAX_IMPORT_INPUT_BYTES } from '../../../../../../src/modules/imports/application/workspace-import-parser';
+import {
+  ImportArchiveInvalidError,
+  MAX_IMPORT_INPUT_BYTES,
+} from '../../../../../../src/modules/imports/application/workspace-import-parser';
 import { WorkspaceImportService } from '../../../../../../src/modules/imports/application/workspace-import-service';
 import { ImportProblemDetailsFilter } from '../../../../../../src/modules/imports/interfaces/http/import-problem-details.filter';
 import { WorkspaceImportController } from '../../../../../../src/modules/imports/interfaces/http/workspace-import.controller';
@@ -16,7 +19,10 @@ const actor = {
   workspaceId: '00000000-0000-4000-8000-000000000002',
 } as ActorContext;
 
-async function createApp(service: Pick<WorkspaceImportService, 'preview' | 'commit'>, authenticated = true): Promise<INestApplication> {
+async function createApp(
+  service: Pick<WorkspaceImportService, 'preview' | 'commit'>,
+  authenticated = true,
+): Promise<INestApplication> {
   const module = await Test.createTestingModule({
     controllers: [WorkspaceImportController],
     providers: [
@@ -57,11 +63,13 @@ describe('WorkspaceImportController', () => {
       .attach('files', Buffer.from('# second'), { filename: 'second.md', contentType: 'text/markdown' })
       .expect(200)
       .expect('cache-control', 'no-store')
-      .expect(({ body }) => expect(body).toEqual({
-        documents: [{ path: 'first', title: 'first', parentPath: null, tags: [] }],
-        assetCount: 0,
-        warnings: [],
-      }));
+      .expect(({ body }) =>
+        expect(body).toEqual({
+          documents: [{ path: 'first', title: 'first', parentPath: null, tags: [] }],
+          assetCount: 0,
+          warnings: [],
+        }),
+      );
     expect(preview).toHaveBeenCalledWith(actor, [
       expect.objectContaining({ filename: 'first.md', mimeType: 'text/markdown', bytes: expect.any(Uint8Array) }),
       expect.objectContaining({ filename: 'second.md', mimeType: 'text/markdown', bytes: expect.any(Uint8Array) }),
@@ -99,7 +107,11 @@ describe('WorkspaceImportController', () => {
   });
 
   it('accepts exactly the documented maximum of 100 direct Markdown files', async () => {
-    const preview = vi.fn(async (_actor: ActorContext, files: unknown[]) => ({ documents: [], assetCount: 0, warnings: [{ path: 'count', message: String(files.length) }] }));
+    const preview = vi.fn(async (_actor: ActorContext, files: unknown[]) => ({
+      documents: [],
+      assetCount: 0,
+      warnings: [{ path: 'count', message: String(files.length) }],
+    }));
     app = await createApp({ preview, commit: vi.fn() } as never);
     let call = request(app.getHttpServer()).post('/api/v1/imports/preview');
     for (let index = 0; index < 100; index += 1) {
@@ -111,16 +123,22 @@ describe('WorkspaceImportController', () => {
   });
 
   it('returns stable problem details for missing files and invalid archives', async () => {
-    const invalid = async () => { throw new ImportArchiveInvalidError('bad archive'); };
+    const invalid = async () => {
+      throw new ImportArchiveInvalidError('bad archive');
+    };
     app = await createApp({ preview: invalid, commit: invalid } as never);
 
-    await request(app.getHttpServer()).post('/api/v1/imports/preview').expect(400)
+    await request(app.getHttpServer())
+      .post('/api/v1/imports/preview')
+      .expect(400)
       .expect(({ body }) => expect(body).toMatchObject({ code: 'IMPORT_FILES_REQUIRED' }));
-    await request(app.getHttpServer()).post('/api/v1/imports/preview')
+    await request(app.getHttpServer())
+      .post('/api/v1/imports/preview')
       .attach('files', Buffer.from('bad'), { filename: 'bad.zip', contentType: 'application/zip' })
       .expect(422)
       .expect(({ body }) => expect(body).toMatchObject({ code: 'IMPORT_INVALID', detail: 'bad archive' }));
-    await request(app.getHttpServer()).post('/api/v1/imports/workspace')
+    await request(app.getHttpServer())
+      .post('/api/v1/imports/workspace')
       .attach('files', Buffer.from('bad'), { filename: 'bad.zip', contentType: 'application/zip' })
       .expect(422)
       .expect(({ body }) => expect(body).toMatchObject({ code: 'IMPORT_INVALID', detail: 'bad archive' }));
@@ -130,7 +148,8 @@ describe('WorkspaceImportController', () => {
     const service = { preview: vi.fn(), commit: vi.fn() };
     app = await createApp(service as never, false);
 
-    await request(app.getHttpServer()).post('/api/v1/imports/preview')
+    await request(app.getHttpServer())
+      .post('/api/v1/imports/preview')
       .attach('files', Buffer.from('# first'), { filename: 'first.md', contentType: 'text/markdown' })
       .expect(401);
     expect(service.preview).not.toHaveBeenCalled();

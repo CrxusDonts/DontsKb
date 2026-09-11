@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 const title = (page: Page) => page.getByRole('textbox', { name: '页面标题' });
 const editor = (page: Page) => page.getByRole('textbox', { name: '正文编辑器' });
-const other = (page: Page) => page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '另一页面', exact: true });
+const other = (page: Page) =>
+  page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '另一页面', exact: true });
 for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
   test(`failed IndexedDB keeps edits on rejected ${action}, explicit discard allows departure`, async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/departure.html');
@@ -27,7 +28,7 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
       if (action === 'back') await page.evaluate(() => history.back());
       if (action === 'forward') await page.evaluate(() => history.forward());
       if (action === 'logout') {
-        if (!await page.getByRole('button', { name: '退出登录', exact: true }).isVisible()) {
+        if (!(await page.getByRole('button', { name: '退出登录', exact: true }).isVisible())) {
           await page.getByRole('button', { name: '账号菜单' }).click();
         }
         await page.getByRole('button', { name: '退出登录', exact: true }).click();

@@ -11,24 +11,46 @@ export function MermaidPreview({ source }: { source: string }) {
     let active = true;
     let objectUrl: string | undefined;
     if (source.trim()) {
-      void renderMermaid(source).then(svg => {
-        if (!active) return;
-        objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-        setPreview({ source, url: objectUrl });
-      }).catch(() => { if (active) setPreview({ source, error: true }); });
+      void renderMermaid(source)
+        .then(svg => {
+          if (!active) return;
+          objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+          setPreview({ source, url: objectUrl });
+        })
+        .catch(() => {
+          if (active) setPreview({ source, error: true });
+        });
     }
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [source]);
 
-  if (!source.trim()) return <p className="mermaid-message block-feedback">在源码中输入 Mermaid 语法，再切换到图表。</p>;
-  if (!preview || preview.source !== source) return <p className="mermaid-message block-feedback" role="status">正在绘制图表…</p>;
-  if ('error' in preview) return <p className="mermaid-message block-feedback block-feedback-error" role="alert">
-    无法渲染 Mermaid 图表，请切换到源码检查语法；修改后可重新预览。
-  </p>;
+  if (!source.trim())
+    return <p className="mermaid-message block-feedback">在源码中输入 Mermaid 语法，再切换到图表。</p>;
+  if (!preview || preview.source !== source)
+    return (
+      <p className="mermaid-message block-feedback" role="status">
+        正在绘制图表…
+      </p>
+    );
+  if ('error' in preview)
+    return (
+      <p className="mermaid-message block-feedback block-feedback-error" role="alert">
+        无法渲染 Mermaid 图表，请切换到源码检查语法；修改后可重新预览。
+      </p>
+    );
 
   // An SVG image cannot execute diagram scripts or affect the surrounding page.
-  return <div className="mermaid-preview">
-    <ZoomableImage key={preview.url} src={preview.url} alt="Mermaid 图表"
-      onError={() => setPreview({ source, error: true })} />
-  </div>;
+  return (
+    <div className="mermaid-preview">
+      <ZoomableImage
+        key={preview.url}
+        src={preview.url}
+        alt="Mermaid 图表"
+        onError={() => setPreview({ source, error: true })}
+      />
+    </div>
+  );
 }

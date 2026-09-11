@@ -28,27 +28,21 @@ function requiredEnvironment(name, environment) {
   return value;
 }
 
-export async function restoreBackup({
-  inputDirectory,
-  databaseUrl,
-  assetStoragePath,
-  assetStorage,
-  pgBinDirectory,
-}) {
+export async function restoreBackup({ inputDirectory, databaseUrl, assetStoragePath, assetStorage, pgBinDirectory }) {
   const source = path.resolve(inputDirectory);
   const assetDestination = assetStorage ? undefined : path.resolve(assetStoragePath);
   const manifest = await verifyBackup(source);
   await assertDatabaseEmpty({ databaseUrl, pgBinDirectory });
   if (assetStorage) {
     // Validate every logical key before touching either target.
-    for (const file of manifest.files.filter((file) => file.path.startsWith('assets/'))) {
+    for (const file of manifest.files.filter(file => file.path.startsWith('assets/'))) {
       if (!isAssetStorageKey(file.path.slice('assets/'.length))) {
         throw new Error('S3 restore requires canonical workspace/date/asset storage keys.');
       }
     }
     await assetStorage.assertEmpty();
     try {
-      for (const file of manifest.files.filter((file) => file.path.startsWith('assets/'))) {
+      for (const file of manifest.files.filter(file => file.path.startsWith('assets/'))) {
         const key = file.path.slice('assets/'.length);
         const bytes = await readFile(path.join(source, file.path));
         assertAssetBytes(bytes, file);
@@ -59,11 +53,13 @@ export async function restoreBackup({
       await assertAssetInventory({
         manifest,
         inventory: await readActiveAssets({ databaseUrl, pgBinDirectory }),
-        readAsset: (key) => assetStorage.read(key),
+        readAsset: key => assetStorage.read(key),
       });
       return manifest;
     } catch {
-      throw new Error('Restore failed; partial database or objects may remain. No target data was deleted. Use fresh empty targets and investigate before retrying.');
+      throw new Error(
+        'Restore failed; partial database or objects may remain. No target data was deleted. Use fresh empty targets and investigate before retrying.',
+      );
     }
   }
   await assertAssetDestinationEmpty(assetDestination);
@@ -79,7 +75,7 @@ export async function restoreBackup({
     await assertAssetInventory({
       manifest,
       inventory: await readActiveAssets({ databaseUrl, pgBinDirectory }),
-      readAsset: (key) => readFile(path.join(stagedAssets, key)),
+      readAsset: key => readFile(path.join(stagedAssets, key)),
     });
 
     await assertAssetDestinationEmpty(assetDestination);
@@ -98,10 +94,19 @@ export async function restoreBackup({
 
 async function restoreDatabase({ source, databaseUrl, pgBinDirectory, manifest }) {
   const connection = postgresEnvironment(databaseUrl);
-  await runProcess(pgTool('pg_restore', pgBinDirectory), [
-    '--exit-on-error', '--single-transaction', '--no-owner', '--no-privileges',
-    '--dbname', connection.databaseName, path.join(source, 'database.dump'),
-  ], { env: connection.environment, sensitiveValues: connection.sensitiveValues });
+  await runProcess(
+    pgTool('pg_restore', pgBinDirectory),
+    [
+      '--exit-on-error',
+      '--single-transaction',
+      '--no-owner',
+      '--no-privileges',
+      '--dbname',
+      connection.databaseName,
+      path.join(source, 'database.dump'),
+    ],
+    { env: connection.environment, sensitiveValues: connection.sensitiveValues },
+  );
   const restoredMigrations = await readMigrationLedger({ databaseUrl, pgBinDirectory });
   if (JSON.stringify(restoredMigrations) !== JSON.stringify(manifest.migrations)) {
     throw new Error('Restored PostgreSQL migration ledger does not match the backup manifest.');
@@ -120,11 +125,13 @@ export async function main(arguments_ = process.argv.slice(2), environment = pro
       pgBinDirectory: environment.PG_BIN_DIR,
     });
     process.stdout.write(`Backup restored from ${inputDirectory} (${manifest.files.length} files).\n`);
-  } finally { storage?.close(); }
+  } finally {
+    storage?.close();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  main().catch(error => {
     process.stderr.write(`Restore failed: ${error.message}\n`);
     process.exitCode = 1;
   });

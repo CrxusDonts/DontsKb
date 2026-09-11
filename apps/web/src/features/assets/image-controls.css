@@ -1,66 +1,307 @@
 @layer theme, base, components, utilities;
 @layer components {
-.image-presentation { width: 100%; min-width: 0; }
-.image-presentation-frame { position: relative; max-width: 100%; min-width: 0; }
-.image-presentation[data-alignment="center"] .image-presentation-frame { margin-inline: auto; }
-.image-presentation[data-alignment="right"] .image-presentation-frame { margin-left: auto; }
-.image-presentation-frame .image-preview-trigger { width: 100%; }
-.image-presentation-frame .image-preview-trigger img { width: 100%; height: auto; }
-.image-resize-handle { position: absolute; right: -8px; top: calc(50% - 22px); width: 20px; height: 44px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
-.image-resize-handle::after { content: ''; display: block; width: 5px; height: 28px; margin: auto; border-radius: 4px; background: var(--text-secondary); border: 1px solid white; }
-.image-presentation[data-alignment="right"] .image-resize-handle { right: auto; left: -8px; }
-.image-presentation-controls { font-size: 12px; color: var(--text-secondary); }
-.image-presentation-controls summary { cursor: pointer; padding-block: 6px; }
-.image-presentation-controls [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.image-presentation-controls input { width: 64px; }
-.image-presentation-controls button, .image-presentation-controls select, .image-presentation-controls input { min-height: 32px; }
-.image-presentation-controls button[aria-pressed="true"] { font-weight: 700; }
-@media (pointer: coarse) { .image-resize-handle { width: 44px; right: -10px; } .image-presentation-controls summary, .image-presentation-controls button, .image-presentation-controls select, .image-presentation-controls input { min-height: 44px; } }
+  .image-presentation {
+    width: 100%;
+    min-width: 0;
+  }
+  .image-presentation-frame {
+    position: relative;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .image-presentation[data-alignment="center"] .image-presentation-frame {
+    margin-inline: auto;
+  }
+  .image-presentation[data-alignment="right"] .image-presentation-frame {
+    margin-left: auto;
+  }
+  .image-presentation-frame .image-preview-trigger {
+    width: 100%;
+  }
+  .image-presentation-frame .image-preview-trigger img {
+    width: 100%;
+    height: auto;
+  }
+  .image-resize-handle {
+    position: absolute;
+    right: -8px;
+    top: calc(50% - 22px);
+    width: 20px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .image-resize-handle::after {
+    content: "";
+    display: block;
+    width: 5px;
+    height: 28px;
+    margin: auto;
+    border-radius: 4px;
+    background: var(--text-secondary);
+    border: 1px solid white;
+  }
+  .image-presentation[data-alignment="right"] .image-resize-handle {
+    right: auto;
+    left: -8px;
+  }
+  .image-presentation-controls {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .image-presentation-controls summary {
+    cursor: pointer;
+    padding-block: 6px;
+  }
+  .image-presentation-controls [role="group"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .image-presentation-controls input {
+    width: 64px;
+  }
+  .image-presentation-controls button,
+  .image-presentation-controls select,
+  .image-presentation-controls input {
+    min-height: 32px;
+  }
+  .image-presentation-controls button[aria-pressed="true"] {
+    font-weight: 700;
+  }
+  @media (pointer: coarse) {
+    .image-resize-handle {
+      width: 44px;
+      right: -10px;
+    }
+    .image-presentation-controls summary,
+    .image-presentation-controls button,
+    .image-presentation-controls select,
+    .image-presentation-controls input {
+      min-height: 44px;
+    }
+  }
 
-.image-presentation-controls :is(button, input, select) { border: 1px solid var(--border-subtle); border-radius: 5px; color: var(--text-primary); background: var(--surface-raised); font: inherit; padding: 4px 8px; }
-.image-presentation-controls :is(button, summary) { cursor: pointer; }
-.image-presentation-controls button[aria-pressed="true"] { background: var(--surface-selected); }
-.image-presentation-controls :is(button, input, select, summary):focus-visible, .image-resize-handle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .image-presentation-controls :is(button, input, select) {
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    color: var(--text-primary);
+    background: var(--surface-raised);
+    font: inherit;
+    padding: 4px 8px;
+  }
+  .image-presentation-controls :is(button, summary) {
+    cursor: pointer;
+  }
+  .image-presentation-controls button[aria-pressed="true"] {
+    background: var(--surface-selected);
+  }
+  .image-presentation-controls :is(button, input, select, summary):focus-visible,
+  .image-resize-handle:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
 
-.asset-image-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 6px; font-size: 12px; }
-.asset-image-actions button { min-block-size: var(--block-control-height); padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--surface-raised); color: var(--text-primary); font: inherit; cursor: pointer; }
-.asset-image-actions button:hover:enabled { background: var(--surface-hover); }
-.asset-image-actions button:disabled { opacity: .6; cursor: wait; }
-.asset-image-actions button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.asset-image-actions [role="alert"] { margin: 0; color: var(--status-danger); }
-@media (pointer: coarse) { .asset-image-actions button { min-block-size: 44px; } }
+  .asset-image-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-block: 6px;
+    font-size: 12px;
+  }
+  .asset-image-actions button {
+    min-block-size: var(--block-control-height);
+    padding: 4px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .asset-image-actions button:hover:enabled {
+    background: var(--surface-hover);
+  }
+  .asset-image-actions button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  .asset-image-actions button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .asset-image-actions [role="alert"] {
+    margin: 0;
+    color: var(--status-danger);
+  }
+  @media (pointer: coarse) {
+    .asset-image-actions button {
+      min-block-size: 44px;
+    }
+  }
 
-/* Media selection follows the rendered content, never the full-width block. */
-.document-editor-content .react-renderer.node-assetImage.ProseMirror-selectednode { outline: none; background: transparent; }
-.node-assetImage.ProseMirror-selectednode .image-presentation-frame,
-.image-presentation-frame:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: .625rem; }
-.image-resize-handle { top: auto; bottom: -10px; right: -10px; width: 24px; height: 24px; cursor: nwse-resize; z-index: 2; }
-.image-resize-handle::after { width: 10px; height: 10px; border-radius: 3px; background: var(--surface-raised); border: 2px solid var(--focus-ring); }
-.image-presentation[data-alignment="right"] .image-resize-handle { left: -10px; cursor: nesw-resize; }
-.media-view-action { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--border-subtle); border-radius: .5rem; background: var(--surface-raised); color: var(--text-primary); cursor: pointer; }
-.media-view-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.media-size-feedback { position: absolute; bottom: 8px; right: 16px; padding: 2px 8px; background: var(--surface-raised); color: var(--text-primary); border-radius: 4px; font-size: 12px; pointer-events: none; }
-.image-presentation-controls { position: relative; margin-top: 10px; width: fit-content; max-width: 100%; }
-.image-presentation-controls summary { list-style: none; border: 1px solid var(--border-subtle); border-radius: .5rem; padding: 6px 12px; background: var(--surface-raised); }
-.image-presentation-controls summary::-webkit-details-marker { display: none; }
-.image-presentation-controls[open] [role="group"] { padding: 10px; margin-top: 6px; border: 1px solid var(--border-subtle); border-radius: .5rem; background: var(--surface-raised); }
-.asset-image > :is(.asset-image-caption, figcaption) { width: var(--media-width, 100%); margin-left: var(--media-margin-left, 0); margin-right: var(--media-margin-right, auto); }
-.image-presentation-frame:not(:hover):not(:focus-within) :is(.image-resize-handle, .media-view-action) { opacity: 0; }
-.ProseMirror-selectednode .image-presentation-frame :is(.image-resize-handle, .media-view-action) { opacity: 1; }
-@media (pointer: coarse) { .image-resize-handle { width: 44px; height: 44px; bottom: -16px; } .media-view-action { width: 44px; height: 44px; } }
+  /* Media selection follows the rendered content, never the full-width block. */
+  .document-editor-content .react-renderer.node-assetImage.ProseMirror-selectednode {
+    outline: none;
+    background: transparent;
+  }
+  .node-assetImage.ProseMirror-selectednode .image-presentation-frame,
+  .image-presentation-frame:focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+    border-radius: 0.625rem;
+  }
+  .image-resize-handle {
+    top: auto;
+    bottom: -10px;
+    right: -10px;
+    width: 24px;
+    height: 24px;
+    cursor: nwse-resize;
+    z-index: 2;
+  }
+  .image-resize-handle::after {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--surface-raised);
+    border: 2px solid var(--focus-ring);
+  }
+  .image-presentation[data-alignment="right"] .image-resize-handle {
+    left: -10px;
+    cursor: nesw-resize;
+  }
+  .media-view-action {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  .media-view-action:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .media-size-feedback {
+    position: absolute;
+    bottom: 8px;
+    right: 16px;
+    padding: 2px 8px;
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    border-radius: 4px;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .image-presentation-controls {
+    position: relative;
+    margin-top: 10px;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .image-presentation-controls summary {
+    list-style: none;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
+    padding: 6px 12px;
+    background: var(--surface-raised);
+  }
+  .image-presentation-controls summary::-webkit-details-marker {
+    display: none;
+  }
+  .image-presentation-controls[open] [role="group"] {
+    padding: 10px;
+    margin-top: 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
+    background: var(--surface-raised);
+  }
+  .asset-image > :is(.asset-image-caption, figcaption) {
+    width: var(--media-width, 100%);
+    margin-left: var(--media-margin-left, 0);
+    margin-right: var(--media-margin-right, auto);
+  }
+  .image-presentation-frame:not(:hover):not(:focus-within) :is(.image-resize-handle, .media-view-action) {
+    opacity: 0;
+  }
+  .ProseMirror-selectednode .image-presentation-frame :is(.image-resize-handle, .media-view-action) {
+    opacity: 1;
+  }
+  @media (pointer: coarse) {
+    .image-resize-handle {
+      width: 44px;
+      height: 44px;
+      bottom: -16px;
+    }
+    .media-view-action {
+      width: 44px;
+      height: 44px;
+    }
+  }
 
-.image-presentation-controls[open] [role="group"] { position: absolute; z-index: 28; top: 100%; left: 0; width: min(320px, calc(100vw - 64px)); box-shadow: 0 6px 20px #00000012; }
-.image-presentation-controls .asset-image-actions { flex-basis: 100%; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
-.image-presentation-controls label { display: flex; align-items: center; gap: 6px; }
-.image-presentation-controls label:last-of-type { flex-basis: 100%; }
+  .image-presentation-controls[open] [role="group"] {
+    position: absolute;
+    z-index: 28;
+    top: 100%;
+    left: 0;
+    width: min(320px, calc(100vw - 64px));
+    box-shadow: 0 6px 20px #00000012;
+  }
+  .image-presentation-controls .asset-image-actions {
+    flex-basis: 100%;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .image-presentation-controls label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .image-presentation-controls label:last-of-type {
+    flex-basis: 100%;
+  }
 
-/* ===== 质感提升层 ===== */
-.image-presentation-controls :is(button, input, select), .asset-image-actions button { transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
-.image-presentation-controls button:hover, .asset-image-actions button:hover:enabled { background: var(--surface-hover); }
-.image-presentation-controls[open] [role="group"] { box-shadow: var(--shadow-overlay); border-radius: var(--radius-md); }
-.media-view-action { box-shadow: var(--shadow-float); transition: background-color var(--motion-fast) ease, opacity var(--motion-fast) ease; }
-.media-view-action:hover { background: var(--surface-hover); }
-.image-presentation-frame :is(.image-resize-handle, .media-view-action) { transition: opacity var(--motion-fast) ease; }
-.media-size-feedback { border: 1px solid var(--border-subtle); box-shadow: var(--shadow-float); }
-
+  /* ===== 质感提升层 ===== */
+  .image-presentation-controls :is(button, input, select),
+  .asset-image-actions button {
+    transition:
+      background-color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease;
+  }
+  .image-presentation-controls button:hover,
+  .asset-image-actions button:hover:enabled {
+    background: var(--surface-hover);
+  }
+  .image-presentation-controls[open] [role="group"] {
+    box-shadow: var(--shadow-overlay);
+    border-radius: var(--radius-md);
+  }
+  .media-view-action {
+    box-shadow: var(--shadow-float);
+    transition:
+      background-color var(--motion-fast) ease,
+      opacity var(--motion-fast) ease;
+  }
+  .media-view-action:hover {
+    background: var(--surface-hover);
+  }
+  .image-presentation-frame :is(.image-resize-handle, .media-view-action) {
+    transition: opacity var(--motion-fast) ease;
+  }
+  .media-size-feedback {
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-float);
+  }
 }

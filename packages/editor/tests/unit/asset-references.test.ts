@@ -87,9 +87,11 @@ describe('asset references', () => {
       attrs: { ...imageAttributes, uploadState: 'uploading' },
     },
   ])('rejects an asset node with $name', ({ attrs }) => {
-    expect(() => parseEditorDocument({
-      type: 'doc',
-      content: [{ type: 'assetImage', attrs }],
-    })).toThrow(/Invalid editor document/);
+    expect(() =>
+      parseEditorDocument({
+        type: 'doc',
+        content: [{ type: 'assetImage', attrs }],
+      }),
+    ).toThrow(/Invalid editor document/);
   });
 });

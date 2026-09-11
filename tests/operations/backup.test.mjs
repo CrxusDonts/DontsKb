@@ -23,7 +23,7 @@ async function temporaryDirectory() {
 }
 
 test.afterEach(async () => {
-  await Promise.all([...temporaryDirectories].map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all([...temporaryDirectories].map(directory => rm(directory, { recursive: true, force: true })));
   temporaryDirectories.clear();
 });
 
@@ -132,23 +132,23 @@ test('refuses nonempty asset and database destinations', async () => {
   const fakePsql = path.join(pgBinDirectory, 'psql');
   await writeFile(fakePsql, '#!/bin/sh\nprintf "nonempty\\n"\n');
   await chmod(fakePsql, 0o755);
-  await assert.rejects(assertDatabaseEmpty({
-    databaseUrl: 'postgresql://owner:top-secret@database:5432/destination',
-    pgBinDirectory,
-  }), /empty/i);
+  await assert.rejects(
+    assertDatabaseEmpty({
+      databaseUrl: 'postgresql://owner:top-secret@database:5432/destination',
+      pgBinDirectory,
+    }),
+    /empty/i,
+  );
 });
 
 test('reports subprocess failures without exposing credentials', async () => {
   const password = 'do-not-print-this-password';
   await assert.rejects(
-    runProcess(process.execPath, [
-      '-e',
-      'process.stderr.write(process.env.PGPASSWORD); process.exit(7)',
-    ], {
+    runProcess(process.execPath, ['-e', 'process.stderr.write(process.env.PGPASSWORD); process.exit(7)'], {
       env: { ...process.env, PGPASSWORD: password },
       sensitiveValues: [password],
     }),
-    (error) => {
+    error => {
       assert.match(error.message, /exit code 7/i);
       assert.match(error.message, /\[redacted\]/i);
       assert.doesNotMatch(error.message, new RegExp(password));

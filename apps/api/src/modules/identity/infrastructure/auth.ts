@@ -7,10 +7,12 @@ const DEVELOPMENT_SECRET = 'dontskb-local-development-secret-change-before-produ
 
 export const AUTH_INSTANCE = Symbol('AUTH_INSTANCE');
 
-export function resolveAuthOrigin(environment: Readonly<{
-  nodeEnv: string | undefined;
-  appOrigin: string | undefined;
-}>): string {
+export function resolveAuthOrigin(
+  environment: Readonly<{
+    nodeEnv: string | undefined;
+    appOrigin: string | undefined;
+  }>,
+): string {
   const configuredOrigin = environment.appOrigin;
   if (configuredOrigin === undefined) {
     if (environment.nodeEnv === 'production') {
@@ -31,10 +33,7 @@ export function resolveAuthOrigin(environment: Readonly<{
   return url.origin;
 }
 
-export function createAuth(
-  database: DatabaseClient,
-  options: { allowSignUp?: boolean } = {},
-) {
+export function createAuth(database: DatabaseClient, options: { allowSignUp?: boolean } = {}) {
   const nodeEnv = process.env.NODE_ENV;
   const isProduction = nodeEnv === 'production';
   const appOrigin = resolveAuthOrigin({

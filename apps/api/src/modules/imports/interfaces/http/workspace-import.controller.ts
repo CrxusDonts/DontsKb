@@ -1,10 +1,26 @@
 import type { ActorContext } from '@dontskb/shared';
 import { Controller, Header, HttpCode, Inject, Post, UploadedFiles, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { ApiBadRequestResponse, ApiBody, ApiConsumes, ApiCreatedResponse, ApiExtraModels, ApiOkResponse, ApiPayloadTooLargeResponse, ApiTags, ApiUnsupportedMediaTypeResponse, ApiUnprocessableEntityResponse, getSchemaPath } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiExtraModels,
+  ApiOkResponse,
+  ApiPayloadTooLargeResponse,
+  ApiTags,
+  ApiUnsupportedMediaTypeResponse,
+  ApiUnprocessableEntityResponse,
+  getSchemaPath,
+} from '@nestjs/swagger';
 
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
-import { ImportFilesRequiredError, MAX_IMPORT_INPUT_BYTES, type ImportSourceFile } from '../../application/workspace-import-parser';
+import {
+  ImportFilesRequiredError,
+  MAX_IMPORT_INPUT_BYTES,
+  type ImportSourceFile,
+} from '../../application/workspace-import-parser';
 import { WorkspaceImportService } from '../../application/workspace-import-service';
 import { createBoundedImportStorage } from './bounded-import-storage';
 import { ImportCommitDto, ImportPreviewDto, ImportProblemDetailsDto, ImportUploadDto } from './import.dto';
@@ -15,8 +31,12 @@ type UploadedImportFile = { originalname: string; mimetype: string; buffer: Buff
 function normalizeMultipartFilename(filename: string): string {
   if ([...filename].some(character => character.codePointAt(0)! > 0xff)) return filename;
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(filename, character => character.charCodeAt(0)));
-  } catch { return filename; }
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.from(filename, character => character.charCodeAt(0)),
+    );
+  } catch {
+    return filename;
+  }
 }
 
 function sourceFiles(files?: readonly UploadedImportFile[]): ImportSourceFile[] {
@@ -45,10 +65,12 @@ export class WorkspaceImportController {
   @Post('preview')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @UseInterceptors(FilesInterceptor('files', 100, {
-    storage: createBoundedImportStorage(),
-    limits: { fileSize: MAX_IMPORT_INPUT_BYTES, files: 100, fields: 0, parts: 101 },
-  }))
+  @UseInterceptors(
+    FilesInterceptor('files', 100, {
+      storage: createBoundedImportStorage(),
+      limits: { fileSize: MAX_IMPORT_INPUT_BYTES, files: 100, fields: 0, parts: 101 },
+    }),
+  )
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: ImportUploadDto })
   @ApiOkResponse({ type: ImportPreviewDto })
@@ -62,10 +84,12 @@ export class WorkspaceImportController {
 
   @Post('workspace')
   @Header('Cache-Control', 'no-store')
-  @UseInterceptors(FilesInterceptor('files', 100, {
-    storage: createBoundedImportStorage(),
-    limits: { fileSize: MAX_IMPORT_INPUT_BYTES, files: 100, fields: 0, parts: 101 },
-  }))
+  @UseInterceptors(
+    FilesInterceptor('files', 100, {
+      storage: createBoundedImportStorage(),
+      limits: { fileSize: MAX_IMPORT_INPUT_BYTES, files: 100, fields: 0, parts: 101 },
+    }),
+  )
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: ImportUploadDto })
   @ApiCreatedResponse({ type: ImportCommitDto })

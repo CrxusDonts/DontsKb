@@ -39,7 +39,9 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
 
   beforeAll(async () => {
     await client.db.insert(user).values({ id: userId, name: 'Device auth test', email: `${userId}@example.test` });
-    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Device auth test workspace', createdAt: now, updatedAt: now });
+    await client.db
+      .insert(workspaces)
+      .values({ id: workspaceId, name: 'Device auth test workspace', createdAt: now, updatedAt: now });
     await client.db.insert(workspaceMembers).values({ userId, workspaceId, createdAt: now });
   });
   afterAll(async () => {
@@ -63,23 +65,42 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
     expect(await repository.findByUserCodeDigest(record.userCodeDigest)).toMatchObject({ id: record.id });
     expect(await repository.decide(record.id, 'deny', { userId, workspaceId }, now)).toBe(true);
     expect(await repository.decide(record.id, 'allow', { userId, workspaceId }, now)).toBe(false);
-    expect(await repository.findByDeviceCodeDigest(record.deviceCodeDigest)).toMatchObject({ status: 'denied', userId, workspaceId });
+    expect(await repository.findByDeviceCodeDigest(record.deviceCodeDigest)).toMatchObject({
+      status: 'denied',
+      userId,
+      workspaceId,
+    });
   });
 
   it('claims an approval exactly once and creates one CLI session with its first credential', async () => {
     const record = await approve();
-    const credential = { id: randomUUID(), digest: createHash('sha256').update(randomUUID()).digest('hex'), createdAt: now, usedAt: null };
-    const input = { deviceCodeDigest: record.deviceCodeDigest, userId, workspaceId, sessionId: randomUUID(), credential, now };
-    const results = await Promise.all([repository.claimApproved(input), repository.claimApproved({ ...input, sessionId: randomUUID() })]);
-    const claimed = results.filter((result) => result.outcome === 'claimed');
+    const credential = {
+      id: randomUUID(),
+      digest: createHash('sha256').update(randomUUID()).digest('hex'),
+      createdAt: now,
+      usedAt: null,
+    };
+    const input = {
+      deviceCodeDigest: record.deviceCodeDigest,
+      userId,
+      workspaceId,
+      sessionId: randomUUID(),
+      credential,
+      now,
+    };
+    const results = await Promise.all([
+      repository.claimApproved(input),
+      repository.claimApproved({ ...input, sessionId: randomUUID() }),
+    ]);
+    const claimed = results.filter(result => result.outcome === 'claimed');
     expect(claimed).toHaveLength(1);
-    const other = results.find((result) => result.outcome !== 'claimed');
+    const other = results.find(result => result.outcome !== 'claimed');
     expect(other).toMatchObject({ outcome: 'not_claimable' });
     const winner = claimed[0]!;
     if (winner.outcome !== 'claimed') throw new Error('unreachable');
     expect(winner.displayName).toBe('验收 CLI');
     const created = await sessions.listClientSessions(userId, { kind: 'cli' });
-    expect(created.some((session) => session.id === winner.session.id && session.clientName === '验收 CLI')).toBe(true);
+    expect(created.some(session => session.id === winner.session.id && session.clientName === '验收 CLI')).toBe(true);
     // Re-polling a consumed approval must not re-issue credentials.
     const again = await repository.claimApproved({ ...input, sessionId: randomUUID() });
     expect(again).toMatchObject({ outcome: 'not_claimable' });
@@ -87,16 +108,39 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
 
   it('refuses to claim when approval expired or the membership disappeared', async () => {
     const expired = await approve({ expiresAt: new Date(now.getTime() - 1_000) });
-    const expiredCredential = { id: randomUUID(), digest: createHash('sha256').update(randomUUID()).digest('hex'), createdAt: now, usedAt: null };
-    expect(await repository.claimApproved({ deviceCodeDigest: expired.deviceCodeDigest, userId, workspaceId, sessionId: randomUUID(), credential: expiredCredential, now })).toMatchObject({ outcome: 'not_claimable' });
+    const expiredCredential = {
+      id: randomUUID(),
+      digest: createHash('sha256').update(randomUUID()).digest('hex'),
+      createdAt: now,
+      usedAt: null,
+    };
+    expect(
+      await repository.claimApproved({
+        deviceCodeDigest: expired.deviceCodeDigest,
+        userId,
+        workspaceId,
+        sessionId: randomUUID(),
+        credential: expiredCredential,
+        now,
+      }),
+    ).toMatchObject({ outcome: 'not_claimable' });
 
     await approve();
     const membershipWorkspace = randomUUID();
-    await client.db.insert(workspaces).values({ id: membershipWorkspace, name: 'Membership gone', createdAt: now, updatedAt: now });
+    await client.db
+      .insert(workspaces)
+      .values({ id: membershipWorkspace, name: 'Membership gone', createdAt: now, updatedAt: now });
     const membership = authorizationFixture({ workspaceId: membershipWorkspace });
     await repository.create(membership);
     await repository.decide(membership.id, 'allow', { userId, workspaceId: membershipWorkspace }, now);
-    const missingMembership = await repository.claimApproved({ deviceCodeDigest: membership.deviceCodeDigest, userId, workspaceId: membershipWorkspace, sessionId: randomUUID(), credential: expiredCredential, now });
+    const missingMembership = await repository.claimApproved({
+      deviceCodeDigest: membership.deviceCodeDigest,
+      userId,
+      workspaceId: membershipWorkspace,
+      sessionId: randomUUID(),
+      credential: expiredCredential,
+      now,
+    });
     expect(missingMembership).toMatchObject({ outcome: 'membership_missing' });
     await client.db.delete(workspaces).where(eq(workspaces.id, membershipWorkspace));
   });
@@ -109,17 +153,34 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
 
   it('lists and revokes only own CLI sessions', async () => {
     const record = await approve();
-    const credential = { id: randomUUID(), digest: createHash('sha256').update(randomUUID()).digest('hex'), createdAt: now, usedAt: null };
-    const claimed = await repository.claimApproved({ deviceCodeDigest: record.deviceCodeDigest, userId, workspaceId, sessionId: randomUUID(), credential, now });
+    const credential = {
+      id: randomUUID(),
+      digest: createHash('sha256').update(randomUUID()).digest('hex'),
+      createdAt: now,
+      usedAt: null,
+    };
+    const claimed = await repository.claimApproved({
+      deviceCodeDigest: record.deviceCodeDigest,
+      userId,
+      workspaceId,
+      sessionId: randomUUID(),
+      credential,
+      now,
+    });
     if (claimed.outcome !== 'claimed') throw new Error('expected claim');
     const foreignSessionId = randomUUID();
     await client.db.insert(authDeviceAuthorizations).values({ ...authorizationFixture(), status: 'consumed' });
-    expect((await sessions.listClientSessions(userId, { kind: 'cli' })).every((session) => session.clientKind === 'cli')).toBe(true);
+    expect(
+      (await sessions.listClientSessions(userId, { kind: 'cli' })).every(session => session.clientKind === 'cli'),
+    ).toBe(true);
     expect(await sessions.revokeUserSession(randomUUID(), claimed.session.id, now)).toBe(false);
     expect(await sessions.revokeUserSession(userId, randomUUID(), now)).toBe(false);
     expect(await sessions.revokeUserSession(userId, claimed.session.id, now)).toBe(true);
     expect(await sessions.revokeUserSession(userId, claimed.session.id, now)).toBe(true);
-    expect((await sessions.listClientSessions(userId, { kind: 'cli' })).find((session) => session.id === claimed.session.id)?.revokedAt).not.toBeNull();
+    expect(
+      (await sessions.listClientSessions(userId, { kind: 'cli' })).find(session => session.id === claimed.session.id)
+        ?.revokedAt,
+    ).not.toBeNull();
     void foreignSessionId;
   });
 
@@ -128,7 +189,7 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
     const consumed = authorizationFixture({ status: 'consumed' });
     const livePending = authorizationFixture();
     const oldPending = authorizationFixture({ expiresAt: new Date(now.getTime() - 10 * 24 * 60 * 60_000) });
-    await Promise.all([denied, consumed, livePending, oldPending].map((record) => repository.create(record)));
+    await Promise.all([denied, consumed, livePending, oldPending].map(record => repository.create(record)));
     const removed = await repository.cleanupTerminated(new Date(now.getTime() - 7 * 24 * 60 * 60_000), 50);
     expect(removed).toBeGreaterThanOrEqual(3);
     expect(await repository.findByDeviceCodeDigest(livePending.deviceCodeDigest)).not.toBeNull();

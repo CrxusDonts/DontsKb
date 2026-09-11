@@ -12,19 +12,14 @@ function expectSafe(condition: boolean, diagnostic: string): void {
 }
 
 function storedRefresh(origins: BrowserStorageOrigin[], origin: string) {
-  return origins.find(item => item.origin === origin)?.localStorage
-    .find(item => item.name === refreshStorageKey);
+  return origins.find(item => item.origin === origin)?.localStorage.find(item => item.name === refreshStorageKey);
 }
 
 export function expectNoStoredAuthCookies(cookies: readonly unknown[]): void {
   expectSafe(cookies.length === 0, 'Authentication storage state must not contain cookies.');
 }
 
-export function expectRefreshOnlyStorage(
-  origins: BrowserStorageOrigin[],
-  origin: string,
-  accessToken: string,
-): void {
+export function expectRefreshOnlyStorage(origins: BrowserStorageOrigin[], origin: string, accessToken: string): void {
   expectSafe(accessToken.length > 0, 'Observed access JWT must be non-empty.');
   let serializedOrigins: string;
   try {
@@ -60,9 +55,9 @@ export function expectRefreshOnlyStorage(
     'Stored refresh credential must be a non-empty string.',
   );
   expectSafe(
-    typeof record.refreshExpiresAt === 'string'
-      && /^\d{4}-\d{2}-\d{2}T/.test(record.refreshExpiresAt)
-      && Number.isFinite(Date.parse(record.refreshExpiresAt)),
+    typeof record.refreshExpiresAt === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T/.test(record.refreshExpiresAt) &&
+      Number.isFinite(Date.parse(record.refreshExpiresAt)),
     'Stored refresh expiry must be a valid ISO timestamp.',
   );
 }
@@ -72,10 +67,7 @@ export function expectRefreshStorageValueCleared(value: string | null): void {
 }
 
 export function expectRefreshStorageCleared(origins: BrowserStorageOrigin[], origin: string): void {
-  expectSafe(
-    storedRefresh(origins, origin) === undefined,
-    'Refresh credential storage must be absent after logout.',
-  );
+  expectSafe(storedRefresh(origins, origin) === undefined, 'Refresh credential storage must be absent after logout.');
 }
 
 export function expectBearerWithoutCookie(headers: Record<string, string | undefined>): void {

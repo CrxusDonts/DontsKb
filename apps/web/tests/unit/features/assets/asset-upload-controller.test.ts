@@ -26,9 +26,7 @@ describe('AssetUploadController', () => {
   it('retains a failed file for retry and revokes its preview after success', async () => {
     const first = deferred<AssetMetadata>();
     const second = deferred<AssetMetadata>();
-    const upload = vi.fn<AssetApi['upload']>()
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
+    const upload = vi.fn<AssetApi['upload']>().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const urls = {
       createObjectURL: vi.fn(() => 'blob:preview'),
       revokeObjectURL: vi.fn(),
@@ -62,11 +60,7 @@ describe('AssetUploadController', () => {
     };
     const controller = new AssetUploadController({ upload }, urls);
     const completed = vi.fn();
-    const id = controller.start(
-      new File(['diagram'], 'diagram.png', { type: 'image/png' }),
-      'image',
-      completed,
-    );
+    const id = controller.start(new File(['diagram'], 'diagram.png', { type: 'image/png' }), 'image', completed);
     const signal = upload.mock.calls[0]?.[1];
 
     expect(controller.remove(id)).toBe(true);

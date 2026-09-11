@@ -53,10 +53,16 @@ export async function preflightDatabase(client: QueryClient, expectedMajor: stri
   if (!capabilities) throw new PreflightError('Database capability check returned no result.');
   const major = Math.floor(Number(capabilities.server_version_num) / 10000);
   if (major !== Number(expectedMajor)) {
-    throw new PreflightError('Database major differs from POSTGRES_MAJOR_VERSION; align backup clients before deploying.');
+    throw new PreflightError(
+      'Database major differs from POSTGRES_MAJOR_VERSION; align backup clients before deploying.',
+    );
   }
-  if (!capabilities.public_writable || !capabilities.migration_schema_writable
-    || !capabilities.migration_ledger_writable || !capabilities.owns_tables) {
+  if (
+    !capabilities.public_writable ||
+    !capabilities.migration_schema_writable ||
+    !capabilities.migration_ledger_writable ||
+    !capabilities.owns_tables
+  ) {
     throw new PreflightError('Database role needs migration schema access and ownership of application tables.');
   }
   if (!capabilities.extension_ready) {
@@ -78,9 +84,15 @@ export async function runPreflight(
   let client: ConnectedClient | undefined;
   try {
     if (!environment.DATABASE_URL) throw new PreflightError('DATABASE_URL is required.');
-    const createClient = dependencies.createClient ?? (connectionString => new Client({
-      connectionString, connectionTimeoutMillis: 10_000, statement_timeout: 10_000, query_timeout: 15_000,
-    }));
+    const createClient =
+      dependencies.createClient ??
+      (connectionString =>
+        new Client({
+          connectionString,
+          connectionTimeoutMillis: 10_000,
+          statement_timeout: 10_000,
+          query_timeout: 15_000,
+        }));
     client = createClient(environment.DATABASE_URL);
     await client.connect();
     const { major } = await preflightDatabase(client, environment.POSTGRES_MAJOR_VERSION ?? '17');
@@ -88,8 +100,11 @@ export async function runPreflight(
     return 0;
   } catch (failure) {
     // Driver errors can embed credentials, hostnames or SQL details. Print only controlled messages.
-    error(failure instanceof PreflightError ? failure.message
-      : 'Database preflight failed; check connectivity, TLS and database role permissions.');
+    error(
+      failure instanceof PreflightError
+        ? failure.message
+        : 'Database preflight failed; check connectivity, TLS and database role permissions.',
+    );
     return 1;
   } finally {
     await client?.end().catch(() => undefined);

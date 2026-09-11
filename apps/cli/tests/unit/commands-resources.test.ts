@@ -12,10 +12,35 @@ let stderrWrite: typeof process.stderr.write;
 let stdoutWrite: typeof process.stdout.write;
 const calls: { method: string; path: string; body?: unknown }[] = [];
 
-const TOKEN = { accessToken: 'test-access', refreshToken: 'r2', expiresIn: 600, refreshExpiresAt: '2099-01-02T00:00:00.000Z' };
+const TOKEN = {
+  accessToken: 'test-access',
+  refreshToken: 'r2',
+  expiresIn: 600,
+  refreshExpiresAt: '2099-01-02T00:00:00.000Z',
+};
 const DOCUMENT_ID = '00000000-0000-4000-8000-00000000000d';
-const DOCUMENT = { id: DOCUMENT_ID, workspaceId: 'w1', title: 'Page', parentId: null, sortOrder: 'a0', manualSortOrder: false, content: { type: 'doc', content: [] }, contentSchemaVersion: 7, revision: 3, status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
-const COMPILED = { documentId: DOCUMENT_ID, baseRevision: 3, contentSchemaVersion: 7, title: null, operations: [{ type: 'updateBlockAttributes', blockId: 'b1', attributes: { alt: 'x' } }], warnings: [] };
+const DOCUMENT = {
+  id: DOCUMENT_ID,
+  workspaceId: 'w1',
+  title: 'Page',
+  parentId: null,
+  sortOrder: 'a0',
+  manualSortOrder: false,
+  content: { type: 'doc', content: [] },
+  contentSchemaVersion: 7,
+  revision: 3,
+  status: 'active',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+const COMPILED = {
+  documentId: DOCUMENT_ID,
+  baseRevision: 3,
+  contentSchemaVersion: 7,
+  title: null,
+  operations: [{ type: 'updateBlockAttributes', blockId: 'b1', attributes: { alt: 'x' } }],
+  warnings: [],
+};
 const GRANT_EXPIRES = '2099-01-01T00:00:00.000Z';
 const BLOCK: { type: string; attrs: Record<string, unknown> } = { type: 'paragraph', attrs: { blockId: 'b1' } };
 
@@ -34,11 +59,21 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
   if (path === '/api/v1/assets/uploads' && method === 'POST') {
     uploadCount += 1;
     initiated.set(uploadCount, body as { filename: string; mimeType: string; size: number });
-    return Response.json({ assetId: assetId(uploadCount), uploadUrl: `https://object.example.test/put-${uploadCount}`, method: 'PUT', headers: { 'if-none-match': '*' }, expiresAt: GRANT_EXPIRES });
+    return Response.json({
+      assetId: assetId(uploadCount),
+      uploadUrl: `https://object.example.test/put-${uploadCount}`,
+      method: 'PUT',
+      headers: { 'if-none-match': '*' },
+      expiresAt: GRANT_EXPIRES,
+    });
   }
   if (url?.host === 'object.example.test') {
     const n = Number(path.replace('/put-', ''));
-    if (failPutFor.has(n)) return Response.json({ type: 'about:blank', title: 'err', status: 500, code: 'STORAGE', detail: 'x' }, { status: 500 });
+    if (failPutFor.has(n))
+      return Response.json(
+        { type: 'about:blank', title: 'err', status: 500, code: 'STORAGE', detail: 'x' },
+        { status: 500 },
+      );
     return new Response(null, { status: 200 });
   }
   const complete = path.match(/^\/api\/v1\/assets\/uploads\/([^/]+)\/complete$/);
@@ -49,17 +84,35 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
   }
   if (path === '/api/v1/assets/access' && method === 'POST') {
     const ids = (body as { assetIds: string[] }).assetIds.filter(id => accessKnown.has(id));
-    return Response.json({ assets: ids.map(id => ({ id, url: `/api/v1/assets/${id}/content`, expiresAt: GRANT_EXPIRES })) });
+    return Response.json({
+      assets: ids.map(id => ({ id, url: `/api/v1/assets/${id}/content`, expiresAt: GRANT_EXPIRES })),
+    });
   }
   const content = path.match(/^\/api\/v1\/assets\/([^/]+)\/content$/);
   if (content && method === 'GET') {
-    const bytes = content[1]!.endsWith('a002') || content[1]!.endsWith('002') ? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]) : new TextEncoder().encode('<mxfile/>');
+    const bytes =
+      content[1]!.endsWith('a002') || content[1]!.endsWith('002')
+        ? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+        : new TextEncoder().encode('<mxfile/>');
     return new Response(bytes as unknown as BodyInit, { status: 200 });
   }
   if (path === `/api/v1/documents/${DOCUMENT_ID}/edits/compile`) return Response.json(COMPILED);
-  if (path === `/api/v1/documents/${DOCUMENT_ID}/content`) return Response.json({ documentId: DOCUMENT_ID, revision: 3, contentSchemaVersion: 7, view: 'blocks', totalBlocks: 1, items: [{ blockId: 'b1', parentBlockId: null, block: BLOCK }], hasMore: false, assetReferences: [] });
+  if (path === `/api/v1/documents/${DOCUMENT_ID}/content`)
+    return Response.json({
+      documentId: DOCUMENT_ID,
+      revision: 3,
+      contentSchemaVersion: 7,
+      view: 'blocks',
+      totalBlocks: 1,
+      items: [{ blockId: 'b1', parentBlockId: null, block: BLOCK }],
+      hasMore: false,
+      assetReferences: [],
+    });
   if (path === `/api/v1/documents/${DOCUMENT_ID}`) return Response.json(DOCUMENT);
-  return Response.json({ type: 'about:blank', title: 'Not found', status: 404, code: 'DOCUMENT_NOT_FOUND', detail: 'x' }, { status: 404 });
+  return Response.json(
+    { type: 'about:blank', title: 'Not found', status: 404, code: 'DOCUMENT_NOT_FOUND', detail: 'x' },
+    { status: 404 },
+  );
 }
 
 async function mockFetch(input: unknown, init?: RequestInit): Promise<Response> {
@@ -81,18 +134,38 @@ async function mockFetch(input: unknown, init?: RequestInit): Promise<Response> 
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kb-cli-res-cmds-'));
-  stderr = []; stdout = []; calls.length = 0;
-  uploadCount = 0; initiated.clear(); failPutFor = new Set(); accessKnown = new Set();
-  BLOCK.type = 'paragraph'; BLOCK.attrs = { blockId: 'b1' };
+  stderr = [];
+  stdout = [];
+  calls.length = 0;
+  uploadCount = 0;
+  initiated.clear();
+  failPutFor = new Set();
+  accessKnown = new Set();
+  BLOCK.type = 'paragraph';
+  BLOCK.attrs = { blockId: 'b1' };
   stderrWrite = process.stderr.write;
   stdoutWrite = process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderr.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.stdout.write = ((chunk: unknown) => { stdout.push(String(chunk)); return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: unknown) => {
+    stderr.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  process.stdout.write = ((chunk: unknown) => {
+    stdout.push(String(chunk));
+    return true;
+  }) as typeof process.stdout.write;
   vi.stubGlobal('fetch', vi.fn(mockFetch));
-  await writeJsonAtomic(join(dir, 'config.json'), { version: 1, currentProfile: 'p', profiles: { p: { baseUrl: 'https://kb.example.test' } } });
+  await writeJsonAtomic(join(dir, 'config.json'), {
+    version: 1,
+    currentProfile: 'p',
+    profiles: { p: { baseUrl: 'https://kb.example.test' } },
+  });
   await writeJsonAtomic(join(dir, 'state', 'profiles', 'p', 'session.json'), {
-    version: 1, origin: 'https://kb.example.test', state: 'active',
-    identity: { userId: 'u1', workspaceId: 'w1' }, refreshToken: 'r1', refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+    version: 1,
+    origin: 'https://kb.example.test',
+    state: 'active',
+    identity: { userId: 'u1', workspaceId: 'w1' },
+    refreshToken: 'r1',
+    refreshExpiresAt: '2099-01-01T00:00:00.000Z',
   });
 });
 afterEach(async () => {
@@ -120,14 +193,52 @@ describe('images commands', () => {
   it('inserts an image: revision check, single upload, compiled intent, prepared change', async () => {
     const pic = await writePng('pic.png');
     const out = join(dir, 'prepared.json');
-    expect(await main(args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '3', '--after-block-id', 'p1', '--alt', 'A photo', '--width-percent', '80', '--alignment', 'center', '--out', out]))).toBe(0);
+    expect(
+      await main(
+        args([
+          'images',
+          'insert',
+          DOCUMENT_ID,
+          '--file',
+          pic,
+          '--base-revision',
+          '3',
+          '--after-block-id',
+          'p1',
+          '--alt',
+          'A photo',
+          '--width-percent',
+          '80',
+          '--alignment',
+          'center',
+          '--out',
+          out,
+        ]),
+      ),
+    ).toBe(0);
     expect(compileCalls()).toHaveLength(1);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
-      edits: [{
-        type: 'insert', afterBlockId: 'p1',
-        blocks: [{ type: 'assetImage', attrs: { assetId: assetId(1), filename: 'pic.png', mimeType: 'image/png', size: 11, alt: 'A photo', widthPercent: 80, alignment: 'center' } }],
-      }],
+      edits: [
+        {
+          type: 'insert',
+          afterBlockId: 'p1',
+          blocks: [
+            {
+              type: 'assetImage',
+              attrs: {
+                assetId: assetId(1),
+                filename: 'pic.png',
+                mimeType: 'image/png',
+                size: 11,
+                alt: 'A photo',
+                widthPercent: 80,
+                alignment: 'center',
+              },
+            },
+          ],
+        },
+      ],
     });
     expect(uploadCalls()).toHaveLength(1);
     expect(calls.some(call => call.path === `/api/v1/documents/${DOCUMENT_ID}/changes`)).toBe(false);
@@ -139,43 +250,94 @@ describe('images commands', () => {
 
   it('reuses the cached asset on a second insert without uploading again', async () => {
     const pic = await writePng('pic.png');
-    expect(await main(args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '3', '--after-block-id', 'p1']))).toBe(0);
-    expect(await main(args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '3', '--parent-block-id', 'p0', '--at', 'end']))).toBe(0);
+    expect(
+      await main(
+        args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '3', '--after-block-id', 'p1']),
+      ),
+    ).toBe(0);
+    expect(
+      await main(
+        args([
+          'images',
+          'insert',
+          DOCUMENT_ID,
+          '--file',
+          pic,
+          '--base-revision',
+          '3',
+          '--parent-block-id',
+          'p0',
+          '--at',
+          'end',
+        ]),
+      ),
+    ).toBe(0);
     expect(uploadCalls()).toHaveLength(1);
     expect(compileCalls()).toHaveLength(2);
-    expect((compileCalls()[1]!.body as { edits: { blocks: { attrs: { assetId: string } }[] }[] }).edits[0]!.blocks[0]!.attrs.assetId).toBe(assetId(1));
+    expect(
+      (compileCalls()[1]!.body as { edits: { blocks: { attrs: { assetId: string } }[] }[] }).edits[0]!.blocks[0]!.attrs
+        .assetId,
+    ).toBe(assetId(1));
   });
 
   it('rejects stale revisions, missing anchors and non-image files before uploading', async () => {
     const pic = await writePng('pic.png');
-    expect(await main(args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '2', '--after-block-id', 'p1']))).toBe(6);
+    expect(
+      await main(
+        args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '2', '--after-block-id', 'p1']),
+      ),
+    ).toBe(6);
     expect(errorJson().error.code).toBe('conflict');
     expect(uploadCalls()).toHaveLength(0);
     expect(await main(args(['images', 'insert', DOCUMENT_ID, '--file', pic, '--base-revision', '3']))).toBe(2);
     expect(uploadCalls()).toHaveLength(0);
     const text = join(dir, 'note.txt');
     await writeFile(text, 'hello');
-    expect(await main(args(['images', 'insert', DOCUMENT_ID, '--file', text, '--base-revision', '3', '--after-block-id', 'p1']))).toBe(2);
+    expect(
+      await main(
+        args(['images', 'insert', DOCUMENT_ID, '--file', text, '--base-revision', '3', '--after-block-id', 'p1']),
+      ),
+    ).toBe(2);
     expect(uploadCalls()).toHaveLength(0);
   });
 
   it('replaces only after confirming the target block is an image', async () => {
     const pic = await writePng('pic.png');
-    expect(await main(args(['images', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', pic, '--base-revision', '3']))).toBe(2);
+    expect(
+      await main(args(['images', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', pic, '--base-revision', '3'])),
+    ).toBe(2);
     expect(uploadCalls()).toHaveLength(0);
     BLOCK.type = 'assetImage';
-    expect(await main(args(['images', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', pic, '--base-revision', '3']))).toBe(0);
-    expect(compileCalls()[0]!.body).toEqual({ baseRevision: 3, edits: [{ type: 'set_image', blockId: 'b1', assetId: assetId(1) }] });
+    expect(
+      await main(args(['images', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', pic, '--base-revision', '3'])),
+    ).toBe(0);
+    expect(compileCalls()[0]!.body).toEqual({
+      baseRevision: 3,
+      edits: [{ type: 'set_image', blockId: 'b1', assetId: assetId(1) }],
+    });
     expect(uploadCalls()).toHaveLength(1);
   });
 
   it('updates display attributes without uploading', async () => {
-    expect(await main(args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--width-percent', '50']))).toBe(0);
+    expect(
+      await main(
+        args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--width-percent', '50']),
+      ),
+    ).toBe(0);
     expect(uploadCalls()).toHaveLength(0);
-    expect(compileCalls()[0]!.body).toEqual({ baseRevision: 3, edits: [{ type: 'set_attributes', blockId: 'b1', attributes: { widthPercent: 50 } }] });
+    expect(compileCalls()[0]!.body).toEqual({
+      baseRevision: 3,
+      edits: [{ type: 'set_attributes', blockId: 'b1', attributes: { widthPercent: 50 } }],
+    });
     expect(await main(args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3']))).toBe(2);
-    expect(await main(args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--width-percent', '10']))).toBe(2);
-    expect(await main(args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--alt', '']))).toBe(2);
+    expect(
+      await main(
+        args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--width-percent', '10']),
+      ),
+    ).toBe(2);
+    expect(
+      await main(args(['images', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--alt', ''])),
+    ).toBe(2);
   });
 });
 
@@ -183,24 +345,53 @@ describe('attachments commands', () => {
   it('replaces attachment fields while leaving presentation attributes to the server', async () => {
     const file = join(dir, 'note.txt');
     await writeFile(file, 'attachment bytes');
-    expect(await main(args(['attachments', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', file, '--base-revision', '3']))).toBe(2);
+    expect(
+      await main(
+        args(['attachments', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', file, '--base-revision', '3']),
+      ),
+    ).toBe(2);
     BLOCK.type = 'attachment';
     BLOCK.attrs = { blockId: 'b1', assetId: 'old', filename: 'old.txt', mimeType: 'text/plain', size: 9, alt: 'keep' };
-    expect(await main(args(['attachments', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', file, '--base-revision', '3']))).toBe(0);
+    expect(
+      await main(
+        args(['attachments', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', file, '--base-revision', '3']),
+      ),
+    ).toBe(0);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
-      edits: [{ type: 'set_attributes', blockId: 'b1', attributes: { assetId: assetId(1), filename: 'note.txt', mimeType: 'text/plain', size: 16 } }],
+      edits: [
+        {
+          type: 'set_attributes',
+          blockId: 'b1',
+          attributes: { assetId: assetId(1), filename: 'note.txt', mimeType: 'text/plain', size: 16 },
+        },
+      ],
     });
   });
 
   it('inserts an attachment block from an uploaded file', async () => {
     const file = join(dir, 'report.pdf');
     await writeFile(file, new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 1]));
-    expect(await main(args(['attachments', 'insert', DOCUMENT_ID, '--file', file, '--base-revision', '3', '--before-block-id', 'p1']))).toBe(0);
+    expect(
+      await main(
+        args(['attachments', 'insert', DOCUMENT_ID, '--file', file, '--base-revision', '3', '--before-block-id', 'p1']),
+      ),
+    ).toBe(0);
     expect(uploadCalls()).toHaveLength(1);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
-      edits: [{ type: 'insert', beforeBlockId: 'p1', blocks: [{ type: 'attachment', attrs: { assetId: assetId(1), filename: 'report.pdf', mimeType: 'application/pdf', size: 6 } }] }],
+      edits: [
+        {
+          type: 'insert',
+          beforeBlockId: 'p1',
+          blocks: [
+            {
+              type: 'attachment',
+              attrs: { assetId: assetId(1), filename: 'report.pdf', mimeType: 'application/pdf', size: 6 },
+            },
+          ],
+        },
+      ],
     });
   });
 });
@@ -217,21 +408,95 @@ describe('diagrams commands', () => {
   });
 
   it('inserts a diagram pair and rejects wrong source/preview types', async () => {
-    expect(await main(args(['diagrams', 'insert', DOCUMENT_ID, '--source', source, '--preview', preview, '--base-revision', '3', '--after-block-id', 'p1', '--title', '架构']))).toBe(0);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'insert',
+          DOCUMENT_ID,
+          '--source',
+          source,
+          '--preview',
+          preview,
+          '--base-revision',
+          '3',
+          '--after-block-id',
+          'p1',
+          '--title',
+          '架构',
+        ]),
+      ),
+    ).toBe(0);
     expect(uploadCalls()).toHaveLength(2);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
-      edits: [{ type: 'insert', afterBlockId: 'p1', blocks: [{ type: 'diagram', attrs: { sourceAssetId: assetId(1), previewAssetId: assetId(2), title: '架构' } }] }],
+      edits: [
+        {
+          type: 'insert',
+          afterBlockId: 'p1',
+          blocks: [
+            { type: 'diagram', attrs: { sourceAssetId: assetId(1), previewAssetId: assetId(2), title: '架构' } },
+          ],
+        },
+      ],
     });
     await writeFile(source, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    expect(await main(args(['diagrams', 'insert', DOCUMENT_ID, '--source', source, '--preview', preview, '--base-revision', '3', '--after-block-id', 'p1']))).toBe(2);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'insert',
+          DOCUMENT_ID,
+          '--source',
+          source,
+          '--preview',
+          preview,
+          '--base-revision',
+          '3',
+          '--after-block-id',
+          'p1',
+        ]),
+      ),
+    ).toBe(2);
     expect(uploadCalls()).toHaveLength(2);
   });
 
   it('replaces a diagram only when the block is a diagram', async () => {
-    expect(await main(args(['diagrams', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--source', source, '--preview', preview, '--base-revision', '3']))).toBe(2);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'replace',
+          DOCUMENT_ID,
+          '--block-id',
+          'b1',
+          '--source',
+          source,
+          '--preview',
+          preview,
+          '--base-revision',
+          '3',
+        ]),
+      ),
+    ).toBe(2);
     BLOCK.type = 'diagram';
-    expect(await main(args(['diagrams', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--source', source, '--preview', preview, '--base-revision', '3']))).toBe(0);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'replace',
+          DOCUMENT_ID,
+          '--block-id',
+          'b1',
+          '--source',
+          source,
+          '--preview',
+          preview,
+          '--base-revision',
+          '3',
+        ]),
+      ),
+    ).toBe(0);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
       edits: [{ type: 'set_diagram', blockId: 'b1', sourceAssetId: assetId(1), previewAssetId: assetId(2) }],
@@ -240,30 +505,106 @@ describe('diagrams commands', () => {
 
   it('never re-uploads a known source after a failed preview upload', async () => {
     failPutFor = new Set([2]);
-    expect(await main(args(['diagrams', 'insert', DOCUMENT_ID, '--source', source, '--preview', preview, '--base-revision', '3', '--after-block-id', 'p1']))).not.toBe(0);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'insert',
+          DOCUMENT_ID,
+          '--source',
+          source,
+          '--preview',
+          preview,
+          '--base-revision',
+          '3',
+          '--after-block-id',
+          'p1',
+        ]),
+      ),
+    ).not.toBe(0);
     expect(compileCalls()).toHaveLength(0);
     await expect(readFile(cacheFile(), 'utf8')).resolves.toContain(assetId(1));
     failPutFor = new Set();
-    expect(await main(args(['diagrams', 'insert', DOCUMENT_ID, '--source', source, '--preview', preview, '--base-revision', '3', '--after-block-id', 'p1']))).toBe(0);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'insert',
+          DOCUMENT_ID,
+          '--source',
+          source,
+          '--preview',
+          preview,
+          '--base-revision',
+          '3',
+          '--after-block-id',
+          'p1',
+        ]),
+      ),
+    ).toBe(0);
     // Only the preview is uploaded again: grant #3 (the failed grant #2 never completed).
     expect(uploadCalls()).toHaveLength(3);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
-      edits: [{ type: 'insert', afterBlockId: 'p1', blocks: [{ type: 'diagram', attrs: { sourceAssetId: assetId(1), previewAssetId: assetId(3) } }] }],
+      edits: [
+        {
+          type: 'insert',
+          afterBlockId: 'p1',
+          blocks: [{ type: 'diagram', attrs: { sourceAssetId: assetId(1), previewAssetId: assetId(3) } }],
+        },
+      ],
     });
   });
 
   it('accepts an already-uploaded asset ID pair instead of files', async () => {
-    expect(await main(args(['diagrams', 'insert', DOCUMENT_ID, '--source-asset-id', assetId(1), '--preview-asset-id', assetId(2), '--base-revision', '3', '--after-block-id', 'p1']))).toBe(0);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'insert',
+          DOCUMENT_ID,
+          '--source-asset-id',
+          assetId(1),
+          '--preview-asset-id',
+          assetId(2),
+          '--base-revision',
+          '3',
+          '--after-block-id',
+          'p1',
+        ]),
+      ),
+    ).toBe(0);
     expect(uploadCalls()).toHaveLength(0);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
-      edits: [{ type: 'insert', afterBlockId: 'p1', blocks: [{ type: 'diagram', attrs: { sourceAssetId: assetId(1), previewAssetId: assetId(2) } }] }],
+      edits: [
+        {
+          type: 'insert',
+          afterBlockId: 'p1',
+          blocks: [{ type: 'diagram', attrs: { sourceAssetId: assetId(1), previewAssetId: assetId(2) } }],
+        },
+      ],
     });
   });
 
   it('updates diagram presentation without touching the source', async () => {
-    expect(await main(args(['diagrams', 'update', DOCUMENT_ID, '--block-id', 'b1', '--base-revision', '3', '--title', '新标题', '--alignment', 'center']))).toBe(0);
+    expect(
+      await main(
+        args([
+          'diagrams',
+          'update',
+          DOCUMENT_ID,
+          '--block-id',
+          'b1',
+          '--base-revision',
+          '3',
+          '--title',
+          '新标题',
+          '--alignment',
+          'center',
+        ]),
+      ),
+    ).toBe(0);
     expect(uploadCalls()).toHaveLength(0);
     expect(compileCalls()[0]!.body).toEqual({
       baseRevision: 3,
@@ -275,13 +616,24 @@ describe('diagrams commands', () => {
     BLOCK.type = 'diagram';
     const sourceId = assetId(1);
     const previewId = assetId(2);
-    BLOCK.attrs = { blockId: 'b1', sourceAssetId: sourceId, previewAssetId: previewId, title: '架构', widthPercent: 80 };
+    BLOCK.attrs = {
+      blockId: 'b1',
+      sourceAssetId: sourceId,
+      previewAssetId: previewId,
+      title: '架构',
+      widthPercent: 80,
+    };
     accessKnown = new Set([sourceId, previewId]);
     const outDir = join(dir, 'download');
     expect(await main(args(['diagrams', 'download', DOCUMENT_ID, '--block-id', 'b1', '--dir', outDir]))).toBe(0);
     expect(await readFile(join(outDir, 'b1-source.xml'), 'utf8')).toBe('<mxfile/>');
-    expect(new Uint8Array(await readFile(join(outDir, 'b1-preview.png')))).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
-    expect(lastJson()).toMatchObject({ ok: true, data: { blockId: 'b1', title: '架构', source: { assetId: sourceId }, preview: { assetId: previewId } } });
+    expect(new Uint8Array(await readFile(join(outDir, 'b1-preview.png')))).toEqual(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]),
+    );
+    expect(lastJson()).toMatchObject({
+      ok: true,
+      data: { blockId: 'b1', title: '架构', source: { assetId: sourceId }, preview: { assetId: previewId } },
+    });
   });
 });
 

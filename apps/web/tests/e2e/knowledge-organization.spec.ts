@@ -1,30 +1,31 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
-import {
-  createCredentialSafeApiClient,
-  type CredentialSafeApiClient,
-} from './support/credential-safe-api-client';
+import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
 
 const desktopViewport = { width: 1600, height: 1000 };
 
 test.use({ viewport: desktopViewport });
 
 function savedDocument(page: Page, documentId: string, finalText: string) {
-  return page.waitForResponse(async (response) => {
-    if (response.request().method() !== 'PATCH'
-      || new URL(response.url()).pathname !== `/api/v1/documents/${documentId}`
-      || response.status() !== 200) return false;
-    const saved = await response.json() as { title?: string; content?: unknown };
+  return page.waitForResponse(async response => {
+    if (
+      response.request().method() !== 'PATCH' ||
+      new URL(response.url()).pathname !== `/api/v1/documents/${documentId}` ||
+      response.status() !== 200
+    )
+      return false;
+    const saved = (await response.json()) as { title?: string; content?: unknown };
     return saved.title === finalText || JSON.stringify(saved.content).includes(finalText);
   });
 }
 
 async function createPage(page: Page, title: string, parentId: string | null) {
-  const created = page.waitForResponse((response) => (
-    response.request().method() === 'POST'
-      && new URL(response.url()).pathname === '/api/v1/documents'
-      && response.status() === 201
-  ));
+  const created = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/documents' &&
+      response.status() === 201,
+  );
   if (parentId === null) {
     await page.getByRole('button', { name: '新建页面', exact: true }).click();
   } else {
@@ -33,7 +34,7 @@ async function createPage(page: Page, title: string, parentId: string | null) {
     await parent.getByRole('button', { name: /下新建子页面$/ }).click();
   }
   const response = await created;
-  const document = await response.json() as { id: string; parentId: string | null };
+  const document = (await response.json()) as { id: string; parentId: string | null };
   expect(document.parentId).toBe(parentId);
   await expect(page).toHaveURL(new RegExp(`/documents/${document.id}$`));
   const titleEditor = page.getByRole('textbox', { name: '页面标题', exact: true });
@@ -57,25 +58,30 @@ async function blockIdOf(block: Locator) {
 }
 
 async function rowIndentation(row: Locator) {
-  return row.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingInlineStart));
+  return row.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingInlineStart));
 }
 
 async function expectBlockJump(page: Page, documentId: string, blockId: string, text: string) {
-  await expect(page).toHaveURL((url) => (
-    url.pathname === `/documents/${documentId}`
-      && url.searchParams.get('block') === blockId
-      && !url.searchParams.has('q')
-  ));
-  const block = page.getByRole('textbox', { name: '正文编辑器', exact: true })
-    .locator('[data-blockid]').filter({ hasText: text });
+  await expect(page).toHaveURL(
+    url =>
+      url.pathname === `/documents/${documentId}` &&
+      url.searchParams.get('block') === blockId &&
+      !url.searchParams.has('q'),
+  );
+  const block = page
+    .getByRole('textbox', { name: '正文编辑器', exact: true })
+    .locator('[data-blockid]')
+    .filter({ hasText: text });
   await expect(block).toHaveCount(1);
   await expect(block).toHaveAttribute('data-blockid', blockId);
   await expect(block).toHaveClass(/\bblock-target-flash\b/);
   await expect(block).toBeInViewport({ ratio: 1 });
-  await expect.poll(async () => {
-    const box = await block.boundingBox();
-    return box === null ? Infinity : Math.abs(box.y + box.height / 2 - desktopViewport.height / 2);
-  }).toBeLessThan(80);
+  await expect
+    .poll(async () => {
+      const box = await block.boundingBox();
+      return box === null ? Infinity : Math.abs(box.y + box.height / 2 - desktopViewport.height / 2);
+    })
+    .toBeLessThan(80);
   // A visible block at the top would not prove that navigation actually scrolled.
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
   await expect(block).not.toHaveClass(/\bblock-target-flash\b/, { timeout: 4_000 });
@@ -97,7 +103,7 @@ async function searchAndJump(
   const input = dialog.getByRole('combobox', { name: '搜索页面', exact: true });
   await expect(input).toBeFocused();
   await input.fill(query);
-  await expect(page).toHaveURL((url) => url.searchParams.get('q') === query);
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === query);
   const result = dialog.getByRole('option', { name: `${title} ${blockText} ${matchLabel}`, exact: true });
   await expect(result).toBeVisible();
   // These fixtures intentionally put title/tag terms in the addressed body block
@@ -110,7 +116,7 @@ async function searchAndJump(
 async function latestVersionSnapshot(api: CredentialSafeApiClient, documentId: string) {
   const listed = await api.get(`/api/v1/documents/${documentId}/versions?limit=20`);
   expect(listed.ok()).toBe(true);
-  const pageBody = await listed.json() as { items: Array<{ id: string; revision: number }> };
+  const pageBody = (await listed.json()) as { items: Array<{ id: string; revision: number }> };
   expect(pageBody.items.length).toBeGreaterThan(0);
   const version = pageBody.items[0]!;
   const fetched = await api.get(`/api/v1/documents/${documentId}/versions/${version.id}`);
@@ -118,7 +124,9 @@ async function latestVersionSnapshot(api: CredentialSafeApiClient, documentId: s
   return fetched.json() as Promise<{ revision: number; content: Record<string, unknown> }>;
 }
 
-test('persists the page tree, tags, links, backlinks, and all three search jumps through the real stack', async ({ page }, testInfo) => {
+test('persists the page tree, tags, links, backlinks, and all three search jumps through the real stack', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(120_000);
   expect(page.viewportSize()).toEqual(desktopViewport);
   const runId = Date.now().toString(36);
@@ -156,11 +164,12 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   const tagInput = page.getByRole('combobox', { name: '添加标签', exact: true });
   for (const tag of ['TypeScript', '知识库']) {
     await tagInput.fill(tag);
-    const tagsSaved = page.waitForResponse((response) => (
-      response.request().method() === 'PUT'
-        && new URL(response.url()).pathname === `/api/v1/documents/${notesId}/tags`
-        && response.status() === 200
-    ));
+    const tagsSaved = page.waitForResponse(
+      response =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname === `/api/v1/documents/${notesId}/tags` &&
+        response.status() === 200,
+    );
     await tagInput.press('Enter');
     await tagsSaved;
     await expect(page.getByRole('button', { name: `移除标签：${tag}`, exact: true })).toBeEnabled();
@@ -174,8 +183,10 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await expect(linkPicker.getByRole('option', { name: 'Architecture', exact: true })).toBeVisible();
   await editor.press('Enter');
   await expect(linkPicker).toBeHidden();
-  await expect(editor.getByRole('link', { name: 'Architecture', exact: true }))
-    .toHaveAttribute('href', `/documents/${architectureId}`);
+  await expect(editor.getByRole('link', { name: 'Architecture', exact: true })).toHaveAttribute(
+    'href',
+    `/documents/${architectureId}`,
+  );
   const sourceBlockId = await blockIdOf(editor.locator('p').filter({ hasText: sourceText }));
   await editor.press('Enter');
   await typePadding(editor, 400);
@@ -190,10 +201,16 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await page.reload();
   await architectureRow.click();
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
-  await expect(editor.locator('p').filter({ hasText: architectureText })).toHaveAttribute('data-blockid', architectureBlockId);
+  await expect(editor.locator('p').filter({ hasText: architectureText })).toHaveAttribute(
+    'data-blockid',
+    architectureBlockId,
+  );
   await notesRow.click();
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('TypeScript notes');
-  await expect(editor.getByRole('link', { name: 'Architecture', exact: true })).toHaveAttribute('href', `/documents/${architectureId}`);
+  await expect(editor.getByRole('link', { name: 'Architecture', exact: true })).toHaveAttribute(
+    'href',
+    `/documents/${architectureId}`,
+  );
   await page.getByRole('tab', { name: '属性', exact: true }).click();
   await expect(page.getByRole('button', { name: '移除标签：TypeScript', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: '移除标签：知识库', exact: true })).toBeEnabled();
@@ -206,10 +223,11 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   const targetBox = await architectureRow.boundingBox();
   expect(handleBox).not.toBeNull();
   expect(targetBox).not.toBeNull();
-  const moved = page.waitForResponse((response) => (
-    response.request().method() === 'POST'
-      && new URL(response.url()).pathname === `/api/v1/documents/${notesId}/move`
-  ));
+  const moved = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${notesId}/move`,
+  );
   await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2);
   await page.mouse.down();
   await page.mouse.move(handleBox!.x + handleBox!.width / 2 - 40, targetBox!.y + targetBox!.height / 2, { steps: 12 });
@@ -229,16 +247,37 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await architectureRow.click();
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
   await page.getByRole('tab', { name: '反向链接', exact: true }).click();
-  await page.getByRole('list', { name: '反向链接', exact: true })
-    .getByRole('button', { name: 'TypeScript notes', exact: true }).click();
+  await page
+    .getByRole('list', { name: '反向链接', exact: true })
+    .getByRole('button', { name: 'TypeScript notes', exact: true })
+    .click();
   await expectBlockJump(page, notesId, sourceBlockId, sourceText);
 
-  await searchAndJump(page, 'Architecture', 'Architecture', '标题命中', architectureId, architectureBlockId, architectureText);
+  await searchAndJump(
+    page,
+    'Architecture',
+    'Architecture',
+    '标题命中',
+    architectureId,
+    architectureBlockId,
+    architectureText,
+  );
   await searchAndJump(page, '知识库', 'TypeScript notes', '标签命中', notesId, sourceBlockId, sourceText);
-  await searchAndJump(page, chineseBody, 'Architecture', '正文命中', architectureId, architectureBlockId, architectureText);
+  await searchAndJump(
+    page,
+    chineseBody,
+    'Architecture',
+    '正文命中',
+    architectureId,
+    architectureBlockId,
+    architectureText,
+  );
 
   await page.goto(`/documents/${notesId}`);
-  for (const viewport of [{ width: 768, height: 768 }, { width: 375, height: 812 }]) {
+  for (const viewport of [
+    { width: 768, height: 768 },
+    { width: 375, height: 812 },
+  ]) {
     await page.setViewportSize(viewport);
     await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
     await page.getByRole('tab', { name: '属性', exact: true }).click();
@@ -254,7 +293,9 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   }
 });
 
-test('checkpoints autosaved pages on browser Back and Forward without rolling back the live revision', async ({ page }, testInfo) => {
+test('checkpoints autosaved pages on browser Back and Forward without rolling back the live revision', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(60_000);
   const runId = Date.now().toString(36);
   const titleA = `Traversal A ${runId}`;
@@ -275,11 +316,13 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await editor.pressSequentially(bodyB);
   await savedB;
 
-  const checkpointedB = page.waitForResponse((response) => (
-    response.request().method() === 'POST'
-      && new URL(response.url()).pathname === `/api/v1/documents/${documentB}/versions`
-      && response.status() === 201
-  ), { timeout: 10_000 });
+  const checkpointedB = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${documentB}/versions` &&
+      response.status() === 201,
+    { timeout: 10_000 },
+  );
   await page.evaluate(() => window.history.back());
   await checkpointedB;
   await expect(page).toHaveURL(`/documents/${documentA}`);
@@ -291,11 +334,13 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await editor.click();
   await editor.pressSequentially(bodyC);
   await savedC;
-  const checkpointedA = page.waitForResponse((response) => (
-    response.request().method() === 'POST'
-      && new URL(response.url()).pathname === `/api/v1/documents/${documentA}/versions`
-      && response.status() === 201
-  ), { timeout: 10_000 });
+  const checkpointedA = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${documentA}/versions` &&
+      response.status() === 201,
+    { timeout: 10_000 },
+  );
   await page.evaluate(() => window.history.forward());
   await checkpointedA;
   await expect(page).toHaveURL(`/documents/${documentB}`);
@@ -305,7 +350,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
 
   const liveBeforeEditResponse = await api.get(`/api/v1/documents/${documentB}`);
   expect(liveBeforeEditResponse.ok()).toBe(true);
-  const liveBeforeEdit = await liveBeforeEditResponse.json() as { revision: number };
+  const liveBeforeEdit = (await liveBeforeEditResponse.json()) as { revision: number };
   const finalTitle = `Traversal B after Forward ${runId}`;
   const savedAfterForward = savedDocument(page, documentB, finalTitle);
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill(finalTitle);

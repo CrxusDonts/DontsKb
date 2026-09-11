@@ -1,4 +1,16 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req, UseFilters } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Req,
+  UseFilters,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiNoContentResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { ActorContext } from '@dontskb/shared';
 import { DeviceAuthorizationService } from '../../application/device-authorization-service';
@@ -30,8 +42,11 @@ export class DeviceAuthController {
     @Inject(RequestThrottle) private readonly throttle: RequestThrottle,
   ) {}
 
-  @Post('device/authorize') @HttpCode(200) @Header('Cache-Control', 'no-store')
-  @ApiBody({ type: DeviceAuthorizeDto }) @ApiOkResponse({ type: DeviceAuthorizationResponseDto })
+  @Post('device/authorize')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiBody({ type: DeviceAuthorizeDto })
+  @ApiOkResponse({ type: DeviceAuthorizationResponseDto })
   authorize(@Body() body: unknown, @Req() request: ActorContextRequest) {
     const parsed = deviceAuthorizeSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
@@ -40,8 +55,11 @@ export class DeviceAuthController {
     return this.devices.authorize(parsed.data.displayName);
   }
 
-  @Post('device/token') @HttpCode(200) @Header('Cache-Control', 'no-store')
-  @ApiBody({ type: DeviceTokenDto }) @ApiOkResponse({ type: TokenPairDto })
+  @Post('device/token')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiBody({ type: DeviceTokenDto })
+  @ApiOkResponse({ type: TokenPairDto })
   token(@Body() body: unknown, @Req() request: ActorContextRequest) {
     const parsed = deviceTokenSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
@@ -50,8 +68,12 @@ export class DeviceAuthController {
     return this.devices.poll(parsed.data.deviceCode);
   }
 
-  @Post('device/inspect') @HttpCode(200) @Header('Cache-Control', 'no-store')
-  @ApiBearerAuth() @ApiBody({ type: DeviceInspectDto }) @ApiOkResponse({ type: DeviceInspectionResponseDto })
+  @Post('device/inspect')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth()
+  @ApiBody({ type: DeviceInspectDto })
+  @ApiOkResponse({ type: DeviceInspectionResponseDto })
   async inspect(@Body() body: unknown, @Req() request: ActorContextRequest) {
     const parsed = deviceInspectSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
@@ -66,8 +88,12 @@ export class DeviceAuthController {
     };
   }
 
-  @Post('device/decision') @HttpCode(200) @Header('Cache-Control', 'no-store')
-  @ApiBearerAuth() @ApiBody({ type: DeviceDecisionDto }) @ApiOkResponse({ type: DeviceDecisionResponseDto })
+  @Post('device/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth()
+  @ApiBody({ type: DeviceDecisionDto })
+  @ApiOkResponse({ type: DeviceDecisionResponseDto })
   async decide(@Body() body: unknown, @Req() request: ActorContextRequest) {
     const parsed = deviceDecisionSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException();
@@ -76,13 +102,15 @@ export class DeviceAuthController {
     return this.devices.decide(parsed.data.userCode, parsed.data.decision, actor);
   }
 
-  @Get('devices') @Header('Cache-Control', 'no-store')
-  @ApiBearerAuth() @ApiOkResponse({ type: DeviceSessionListDto })
+  @Get('devices')
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth()
+  @ApiOkResponse({ type: DeviceSessionListDto })
   async listDevices(@Req() request: ActorContextRequest) {
     const actor = requireActor(request);
     const sessions = await this.devices.listDevices(actor.userId);
     return {
-      items: sessions.map((session) => ({
+      items: sessions.map(session => ({
         id: session.id,
         clientName: session.clientName,
         createdAt: session.createdAt.toISOString(),
@@ -92,8 +120,11 @@ export class DeviceAuthController {
     };
   }
 
-  @Post('devices/:id/revoke') @HttpCode(204)
-  @ApiBearerAuth() @ApiParam({ name: 'id', type: String, format: 'uuid' }) @ApiNoContentResponse()
+  @Post('devices/:id/revoke')
+  @HttpCode(204)
+  @ApiBearerAuth()
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiNoContentResponse()
   async revokeDevice(@Param('id') id: string, @Req() request: ActorContextRequest): Promise<void> {
     const actor = requireActor(request);
     await this.devices.revokeDevice(actor.userId, id);

@@ -37,11 +37,7 @@ export function normalizeSearchQuery(query: string): string {
 }
 
 export function decodeSearchCursor(rawCursor: string): SearchCursor {
-  if (
-    rawCursor.length === 0
-    || rawCursor.length > 1024
-    || !base64UrlPattern.test(rawCursor)
-  ) {
+  if (rawCursor.length === 0 || rawCursor.length > 1024 || !base64UrlPattern.test(rawCursor)) {
     throw invalidCursor();
   }
 
@@ -60,16 +56,16 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
     throw invalidCursor();
   }
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).filter((key) => key !== 'scope').sort().join(',') !== cursorKeys.join(',')
-    || (record.scope !== undefined && (typeof record.scope !== 'string' || !/^[a-f0-9]{64}$/.test(record.scope)))) {
+  if (
+    Object.keys(record)
+      .filter(key => key !== 'scope')
+      .sort()
+      .join(',') !== cursorKeys.join(',') ||
+    (record.scope !== undefined && (typeof record.scope !== 'string' || !/^[a-f0-9]{64}$/.test(record.scope)))
+  ) {
     throw invalidCursor();
   }
-  if (
-    typeof record.score !== 'number'
-    || !Number.isFinite(record.score)
-    || record.score < 0
-    || record.score > 1000
-  ) {
+  if (typeof record.score !== 'number' || !Number.isFinite(record.score) || record.score < 0 || record.score > 1000) {
     throw invalidCursor();
   }
   if (typeof record.updatedAt !== 'string') {
@@ -92,12 +88,15 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
 }
 
 export function encodeSearchCursor(cursor: SearchCursor): string {
-  return Buffer.from(JSON.stringify({
-    ...(cursor.scope === undefined ? {} : { scope: cursor.scope }),
-    score: cursor.score,
-    updatedAt: cursor.updatedAt.toISOString(),
-    documentId: cursor.documentId,
-  }), 'utf8').toString('base64url');
+  return Buffer.from(
+    JSON.stringify({
+      ...(cursor.scope === undefined ? {} : { scope: cursor.scope }),
+      score: cursor.score,
+      updatedAt: cursor.updatedAt.toISOString(),
+      documentId: cursor.documentId,
+    }),
+    'utf8',
+  ).toString('base64url');
 }
 
 export class SearchService {
@@ -113,20 +112,28 @@ export class SearchService {
 
     const limit = input.limit ?? defaultSearchLimit;
     if (!Number.isInteger(limit) || limit < 1 || limit > maxSearchLimit) {
-      throw new InvalidSearchRequestError(
-        `Search limits must be integers between 1 and ${maxSearchLimit}.`,
-      );
+      throw new InvalidSearchRequestError(`Search limits must be integers between 1 and ${maxSearchLimit}.`);
     }
     const tag = input.tag?.trim().normalize('NFKC').toLocaleLowerCase();
     const updatedAfter = input.updatedAfter === undefined ? undefined : new Date(input.updatedAfter);
-    if ((tag !== undefined && (tag.length === 0 || [...tag].length > 100))
-      || (input.rootDocumentId !== undefined && !documentIdPattern.test(input.rootDocumentId))
-      || (updatedAfter !== undefined && Number.isNaN(updatedAfter.getTime()))) {
+    if (
+      (tag !== undefined && (tag.length === 0 || [...tag].length > 100)) ||
+      (input.rootDocumentId !== undefined && !documentIdPattern.test(input.rootDocumentId)) ||
+      (updatedAfter !== undefined && Number.isNaN(updatedAfter.getTime()))
+    ) {
       throw new InvalidSearchRequestError('The search filters are invalid.');
     }
-    const scope = createHash('sha256').update(JSON.stringify([
-      actor.workspaceId, query.toLocaleLowerCase(), tag ?? null, input.rootDocumentId ?? null, updatedAfter?.toISOString() ?? null,
-    ])).digest('hex');
+    const scope = createHash('sha256')
+      .update(
+        JSON.stringify([
+          actor.workspaceId,
+          query.toLocaleLowerCase(),
+          tag ?? null,
+          input.rootDocumentId ?? null,
+          updatedAfter?.toISOString() ?? null,
+        ]),
+      )
+      .digest('hex');
     const cursor = input.cursor === undefined ? null : decodeSearchCursor(input.cursor);
 
     if (cursor !== null && cursor.scope !== scope) {
@@ -143,7 +150,8 @@ export class SearchService {
       workspaceId: actor.workspaceId,
       query,
       limit,
-      cursor: cursor === null ? null : { score: cursor.score, updatedAt: cursor.updatedAt, documentId: cursor.documentId },
+      cursor:
+        cursor === null ? null : { score: cursor.score, updatedAt: cursor.updatedAt, documentId: cursor.documentId },
     });
     return {
       items: page.items,

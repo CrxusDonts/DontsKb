@@ -7,8 +7,13 @@ export interface RefreshCredential {
   createdAt: Date;
   usedAt: Date | null;
 }
-export interface CredentialVerifier { verify(email: string, password: string): Promise<string | null>; }
-export interface AuthSessionClient { kind: 'web' | 'cli'; name: string | null; }
+export interface CredentialVerifier {
+  verify(email: string, password: string): Promise<string | null>;
+}
+export interface AuthSessionClient {
+  kind: 'web' | 'cli';
+  name: string | null;
+}
 export interface AuthSessionRepository {
   create(session: AuthSession, credential: RefreshCredential, client?: AuthSessionClient): Promise<void>;
   findActive(id: string, now: Date): Promise<AuthSession | null>;
@@ -27,7 +32,10 @@ export interface AuthSessionClientRecord {
   expiresAt: Date;
   revokedAt: Date | null;
 }
-export interface AccessIdentity { userId: string; sessionId: string; }
+export interface AccessIdentity {
+  userId: string;
+  sessionId: string;
+}
 export interface AccessTokens {
   sign(identity: AccessIdentity, now: Date): Promise<string>;
   verify(token: string, now: Date): Promise<AccessIdentity>;

@@ -66,7 +66,7 @@ describeWithDatabase('authentication boundary', () => {
 
     cleanupUserIds.push(signedUp.user.id);
     cleanupWorkspaceIds.push(workspaceId);
-    await testDatabase.db.transaction(async (transaction) => {
+    await testDatabase.db.transaction(async transaction => {
       await transaction.insert(workspaces).values({
         id: workspaceId,
         name: 'Personal',
@@ -94,44 +94,59 @@ describeWithDatabase('authentication boundary', () => {
   }
 
   async function runBootstrap(email: string, password: string) {
-    return execFileAsync('corepack', [
-      'pnpm',
-      '--filter',
-      '@dontskb/api',
-      'user:bootstrap',
-      '--email',
-      email,
-      '--password-env',
-      'E2E_PASSWORD',
-    ], {
-      cwd: repositoryRoot,
-      env: {
-        ...process.env,
-        DATABASE_URL: databaseUrl,
-        E2E_PASSWORD: password,
+    return execFileAsync(
+      'corepack',
+      ['pnpm', '--filter', '@dontskb/api', 'user:bootstrap', '--email', email, '--password-env', 'E2E_PASSWORD'],
+      {
+        cwd: repositoryRoot,
+        env: {
+          ...process.env,
+          DATABASE_URL: databaseUrl,
+          E2E_PASSWORD: password,
+        },
       },
-    });
+    );
   }
 
   it('rejects document access without a session', async () => {
-    await request(app.getHttpServer())
-      .get(`/api/v1/documents/${randomUUID()}`)
-      .expect(401);
+    await request(app.getHttpServer()).get(`/api/v1/documents/${randomUUID()}`).expect(401);
   });
 
   it('protects every asset grant endpoint and rejects revoked access before signing', async () => {
     await request(app.getHttpServer()).get('/api/v1/assets/config').expect(401);
-    await request(app.getHttpServer()).post('/api/v1/assets/uploads').send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 }).expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/uploads')
+      .send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 })
+      .expect(401);
     await request(app.getHttpServer()).post(`/api/v1/assets/uploads/${randomUUID()}/complete`).expect(401);
     await request(app.getHttpServer()).post('/api/v1/assets/access').send({ assetIds: [] }).expect(401);
     const identity = await createBootstrapIdentity();
-    const login = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: identity.email, password: identity.password }).expect(200);
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: identity.email, password: identity.password })
+      .expect(200);
     const authorization = `Bearer ${login.body.accessToken}`;
     await request(app.getHttpServer()).get('/api/v1/assets/config').set('Authorization', authorization).expect(200);
-    await request(app.getHttpServer()).post('/api/v1/assets/access').set('Authorization', authorization).send({ assetIds: [] }).expect(200).expect('cache-control', 'no-store');
-    await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Authorization', `Bearer ${login.body.refreshToken}`).expect(204);
-    await request(app.getHttpServer()).post('/api/v1/assets/access').set('Authorization', authorization).send({ assetIds: [] }).expect(401);
-    await request(app.getHttpServer()).post('/api/v1/assets/uploads').set('Authorization', authorization).send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 }).expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/access')
+      .set('Authorization', authorization)
+      .send({ assetIds: [] })
+      .expect(200)
+      .expect('cache-control', 'no-store');
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${login.body.refreshToken}`)
+      .expect(204);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/access')
+      .set('Authorization', authorization)
+      .send({ assetIds: [] })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/uploads')
+      .set('Authorization', authorization)
+      .send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 })
+      .expect(401);
   });
 
   it('maps a JWT to its server-owned workspace ActorContext', async () => {
@@ -185,80 +200,149 @@ describeWithDatabase('authentication boundary', () => {
 
   it('rotates without cookies and immediately rejects JWT after logout with the consumed credential', async () => {
     const identity = await createBootstrapIdentity();
-    const login = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: identity.email, password: identity.password }).expect(200);
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: identity.email, password: identity.password })
+      .expect(200);
     expect(login.headers['set-cookie']).toBeUndefined();
     expect(login.headers['cache-control']).toBe('no-store');
     expect(login.body).toMatchObject({ tokenType: 'Bearer', expiresIn: 900 });
-    await request(app.getHttpServer()).get('/api/v1/auth/me').set('Authorization', `Bearer ${login.body.accessToken}`).expect(200)
-      .expect(({ body }) => expect(body).toMatchObject({ workspaceId: identity.workspaceId, userId: expect.any(String) }));
-    await request(app.getHttpServer()).get('/api/v1/auth/me').set('Authorization', `Bearer ${login.body.refreshToken}`).expect(401);
-    const refreshed = await request(app.getHttpServer()).post('/api/v1/auth/refresh').set('Authorization', `Bearer ${login.body.refreshToken}`).expect(200);
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ workspaceId: identity.workspaceId, userId: expect.any(String) }),
+      );
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${login.body.refreshToken}`)
+      .expect(401);
+    const refreshed = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Authorization', `Bearer ${login.body.refreshToken}`)
+      .expect(200);
     expect(refreshed.body.refreshToken).not.toBe(login.body.refreshToken);
     expect(refreshed.body.refreshExpiresAt).toBe(login.body.refreshExpiresAt);
-    await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Authorization', `Bearer ${login.body.refreshToken}`).expect(204);
-    await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Authorization', `Bearer ${login.body.refreshToken}`).expect(204);
-    await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Authorization', `Bearer ${'a'.repeat(43)}`).expect(204);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${login.body.refreshToken}`)
+      .expect(204);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${login.body.refreshToken}`)
+      .expect(204);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${'a'.repeat(43)}`)
+      .expect(204);
     await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Authorization', 'Bearer malformed').expect(401);
     await request(app.getHttpServer()).post('/api/v1/auth/logout').expect(401);
-    await request(app.getHttpServer()).get('/api/v1/auth/me').set('Authorization', `Bearer ${refreshed.body.accessToken}`).expect(401);
-    await request(app.getHttpServer()).post('/api/v1/auth/refresh').set('Authorization', `Bearer ${refreshed.body.refreshToken}`).expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${refreshed.body.accessToken}`)
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Authorization', `Bearer ${refreshed.body.refreshToken}`)
+      .expect(401);
   });
 
   it('rejects a real legacy session Cookie and exposes no public Better Auth login', async () => {
     const identity = await createBootstrapIdentity();
     const old = await createAuth(testDatabase.db).api.signInEmail({ body: identity, asResponse: true });
-    const cookie = old.headers.get('set-cookie'); expect(cookie).toBeTruthy();
+    const cookie = old.headers.get('set-cookie');
+    expect(cookie).toBeTruthy();
     await request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', cookie!).expect(401);
     await request(app.getHttpServer()).post('/api/auth/sign-in/email').send(identity).expect(404);
   });
 
   it('sanitizes bad inputs and invalid credentials, and ignores forged forwarded sources for throttling', async () => {
-    await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: 'bad', password: 'secret' }).expect(400).expect('content-type', /application\/problem\+json/);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'bad', password: 'secret' })
+      .expect(400)
+      .expect('content-type', /application\/problem\+json/);
     await request(app.getHttpServer()).post('/api/v1/auth/refresh').expect(401);
     const identity = await createBootstrapIdentity();
-    const wrong = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: identity.email, password: 'wrong' }).expect(401);
-    const unknown = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: 'unknown@example.test', password: 'wrong' }).expect(401);
+    const wrong = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: identity.email, password: 'wrong' })
+      .expect(401);
+    const unknown = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'unknown@example.test', password: 'wrong' })
+      .expect(401);
     expect(wrong.body).toEqual(unknown.body);
     expect(JSON.stringify(wrong.body)).not.toMatch(/password|wrong|unknown@example/);
-    for (let n = 0; n < 4; n++) await request(app.getHttpServer()).post('/api/v1/auth/login').set('X-Forwarded-For', `10.0.0.${n}`).send({ email: identity.email.toUpperCase(), password: 'wrong' }).expect(401);
-    await request(app.getHttpServer()).post('/api/v1/auth/login').set('X-Forwarded-For', '8.8.8.8').send({ email: identity.email, password: identity.password }).expect(429).expect('cache-control', 'no-store');
+    for (let n = 0; n < 4; n++)
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', `10.0.0.${n}`)
+        .send({ email: identity.email.toUpperCase(), password: 'wrong' })
+        .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '8.8.8.8')
+      .send({ email: identity.email, password: identity.password })
+      .expect(429)
+      .expect('cache-control', 'no-store');
     await request(app.getHttpServer()).get('/health/live').expect(200);
   });
 
   it('enforces the connection limit across different accounts and forged proxy headers', async () => {
-    for (let n = 0; n < 30; n++) await request(app.getHttpServer()).post('/api/v1/auth/login')
-      .set('X-Forwarded-For', `10.0.0.${n}`).send({ email: `missing-${n}@example.test`, password: 'invalid' }).expect(401);
-    await request(app.getHttpServer()).post('/api/v1/auth/login').set('X-Forwarded-For', '8.8.8.8')
-      .send({ email: 'another@example.test', password: 'invalid' }).expect(429);
+    for (let n = 0; n < 30; n++)
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', `10.0.0.${n}`)
+        .send({ email: `missing-${n}@example.test`, password: 'invalid' })
+        .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '8.8.8.8')
+      .send({ email: 'another@example.test', password: 'invalid' })
+      .expect(429);
   });
 
   it('reports database failures as sanitized 500 errors on login and access authentication', async () => {
-    const identity = await createBootstrapIdentity(); const authorization = await signIn(identity);
-    const spy = vi.spyOn(app.get(DatabaseConnection).db, 'select').mockImplementation(() => { throw new Error('postgres://private:secret@database/secret'); });
+    const identity = await createBootstrapIdentity();
+    const authorization = await signIn(identity);
+    const spy = vi.spyOn(app.get(DatabaseConnection).db, 'select').mockImplementation(() => {
+      throw new Error('postgres://private:secret@database/secret');
+    });
     try {
-      for (const operation of [() => request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: identity.email, password: identity.password }), () => request(app.getHttpServer()).get('/api/v1/auth/me').set('Authorization', authorization)]) {
-        const response = await operation().expect(500).expect('content-type', /application\/problem\+json/).expect('cache-control', 'no-store');
-        expect(response.body.code).toBe('INTERNAL_SERVER_ERROR'); expect(JSON.stringify(response.body)).not.toMatch(/postgres|private|secret/);
+      for (const operation of [
+        () =>
+          request(app.getHttpServer())
+            .post('/api/v1/auth/login')
+            .send({ email: identity.email, password: identity.password }),
+        () => request(app.getHttpServer()).get('/api/v1/auth/me').set('Authorization', authorization),
+      ]) {
+        const response = await operation()
+          .expect(500)
+          .expect('content-type', /application\/problem\+json/)
+          .expect('cache-control', 'no-store');
+        expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');
+        expect(JSON.stringify(response.body)).not.toMatch(/postgres|private|secret/);
       }
-    } finally { spy.mockRestore(); }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('rejects a plaintext password command-line argument', async () => {
     const email = `auth-e2e-${randomUUID()}@example.test`;
 
-    await expect(execFileAsync('corepack', [
-      'pnpm',
-      '--filter',
-      '@dontskb/api',
-      'user:bootstrap',
-      '--email',
-      email,
-      '--password',
-      'visible-secret',
-    ], {
-      cwd: repositoryRoot,
-      env: { ...process.env, DATABASE_URL: databaseUrl },
-    })).rejects.toMatchObject({
+    await expect(
+      execFileAsync(
+        'corepack',
+        ['pnpm', '--filter', '@dontskb/api', 'user:bootstrap', '--email', email, '--password', 'visible-secret'],
+        {
+          cwd: repositoryRoot,
+          env: { ...process.env, DATABASE_URL: databaseUrl },
+        },
+      ),
+    ).rejects.toMatchObject({
       stderr: expect.stringContaining('--password is not supported'),
     });
 
@@ -269,24 +353,21 @@ describeWithDatabase('authentication boundary', () => {
   it('limits the password environment escape hatch to automated test runs', async () => {
     const email = `auth-e2e-${randomUUID()}@example.test`;
 
-    await expect(execFileAsync('corepack', [
-      'pnpm',
-      '--filter',
-      '@dontskb/api',
-      'user:bootstrap',
-      '--email',
-      email,
-      '--password-env',
-      'E2E_PASSWORD',
-    ], {
-      cwd: repositoryRoot,
-      env: {
-        ...process.env,
-        DATABASE_URL: databaseUrl,
-        E2E_PASSWORD: `Test-${randomUUID()}`,
-        NODE_ENV: 'production',
-      },
-    })).rejects.toMatchObject({
+    await expect(
+      execFileAsync(
+        'corepack',
+        ['pnpm', '--filter', '@dontskb/api', 'user:bootstrap', '--email', email, '--password-env', 'E2E_PASSWORD'],
+        {
+          cwd: repositoryRoot,
+          env: {
+            ...process.env,
+            DATABASE_URL: databaseUrl,
+            E2E_PASSWORD: `Test-${randomUUID()}`,
+            NODE_ENV: 'production',
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
       stderr: expect.stringContaining('--password-env is only available with NODE_ENV=test'),
     });
 

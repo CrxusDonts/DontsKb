@@ -5,7 +5,12 @@ import { deriveDocumentOutline } from '../documents/document-outline';
 import { useActiveHeading } from './use-active-heading';
 import { useWorkspaceLiveContent } from './workspace-live-content';
 
-export function DocumentOutlinePanel({ documentId, content, editorRoot, onOpen }: {
+export function DocumentOutlinePanel({
+  documentId,
+  content,
+  editorRoot,
+  onOpen,
+}: {
   documentId?: string | undefined;
   content?: EditorDocument | undefined;
   editorRoot: RefObject<HTMLElement | null>;
@@ -13,20 +18,43 @@ export function DocumentOutlinePanel({ documentId, content, editorRoot, onOpen }
 }) {
   const live = useWorkspaceLiveContent(documentId);
   const snapshot = live ? live.documentContent : content;
-  const entries = useMemo(() => snapshot ? deriveDocumentOutline(snapshot) : [], [snapshot]);
+  const entries = useMemo(() => (snapshot ? deriveDocumentOutline(snapshot) : []), [snapshot]);
   const active = useActiveHeading(editorRoot, documentId);
-  return <nav aria-label="本文目录" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-sm">
-    {entries.length ? <ol className="m-0 grid list-none gap-1 p-0">{entries.map(entry => <li key={entry.blockId}>
-      <button type="button" aria-current={active === entry.blockId ? 'location' : undefined}
-        className="min-h-9 w-full cursor-pointer break-words rounded-md border-0 bg-transparent py-2 pr-2 text-left text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
-        style={{ paddingLeft: `${8 + (entry.level - 1) * 12}px` }}
-        onClick={() => { if (documentId) void onOpen?.(documentId, entry.blockId); }}>{entry.title}</button>
-    </li>)}</ol> : <p className="px-2 text-xs text-muted">{documentId ? '添加标题后，这里会显示文章目录。' : '选择一篇文章查看目录。'}</p>}
-  </nav>;
+  return (
+    <nav aria-label="本文目录" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-sm">
+      {entries.length ? (
+        <ol className="m-0 grid list-none gap-1 p-0">
+          {entries.map(entry => (
+            <li key={entry.blockId}>
+              <button
+                type="button"
+                aria-current={active === entry.blockId ? 'location' : undefined}
+                className="min-h-9 w-full cursor-pointer break-words rounded-md border-0 bg-transparent py-2 pr-2 text-left text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
+                style={{ paddingLeft: `${8 + (entry.level - 1) * 12}px` }}
+                onClick={() => {
+                  if (documentId) void onOpen?.(documentId, entry.blockId);
+                }}
+              >
+                {entry.title}
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="px-2 text-xs text-muted">
+          {documentId ? '添加标题后，这里会显示文章目录。' : '选择一篇文章查看目录。'}
+        </p>
+      )}
+    </nav>
+  );
 }
 
-
-export function DocumentOutlineToggle({ documentId, content, expanded, onToggle }: {
+export function DocumentOutlineToggle({
+  documentId,
+  content,
+  expanded,
+  onToggle,
+}: {
   documentId?: string | undefined;
   content?: EditorDocument | undefined;
   expanded: boolean;
@@ -35,5 +63,15 @@ export function DocumentOutlineToggle({ documentId, content, expanded, onToggle 
   const live = useWorkspaceLiveContent(documentId);
   const snapshot = live ? live.documentContent : content;
   const available = useMemo(() => snapshot && deriveDocumentOutline(snapshot).length > 0, [snapshot]);
-  return available ? <button className="outline-reveal icon-button" type="button" aria-label="展开本文目录" aria-expanded={expanded} onClick={onToggle}><ListBullets size={18} /></button> : null;
+  return available ? (
+    <button
+      className="outline-reveal icon-button"
+      type="button"
+      aria-label="展开本文目录"
+      aria-expanded={expanded}
+      onClick={onToggle}
+    >
+      <ListBullets size={18} />
+    </button>
+  ) : null;
 }

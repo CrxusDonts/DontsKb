@@ -106,11 +106,13 @@ describe('AssetService', () => {
     const { repository, service, storage } = createService();
     storage.failNextPut = true;
 
-    await expect(service.upload(actor, {
-      filename: 'diagram.png',
-      mimeType: 'image/png',
-      bytes: pngBytes,
-    })).rejects.toThrow('disk unavailable');
+    await expect(
+      service.upload(actor, {
+        filename: 'diagram.png',
+        mimeType: 'image/png',
+        bytes: pngBytes,
+      }),
+    ).rejects.toThrow('disk unavailable');
     expect(repository.assets.size).toBe(0);
   });
 
@@ -124,8 +126,9 @@ describe('AssetService', () => {
 
     await expect(service.get(actor, uploaded.id)).resolves.toEqual(uploaded);
     await expect(service.download(actor, uploaded.id)).resolves.toEqual({ asset: uploaded, bytes: pngBytes });
-    await expect(service.download({ ...actor, workspaceId: otherWorkspaceId }, uploaded.id))
-      .rejects.toBeInstanceOf(AssetNotFoundError);
+    await expect(service.download({ ...actor, workspaceId: otherWorkspaceId }, uploaded.id)).rejects.toBeInstanceOf(
+      AssetNotFoundError,
+    );
     expect(repository.assets.size).toBe(1);
     expect(storage.files.size).toBe(1);
   });
@@ -133,11 +136,13 @@ describe('AssetService', () => {
   it('rejects a file larger than 20 MiB before storing it', async () => {
     const { repository, service, storage } = createService();
 
-    await expect(service.upload(actor, {
-      filename: 'large.png',
-      mimeType: 'image/png',
-      bytes: new Uint8Array(MAX_ASSET_SIZE_BYTES + 1),
-    })).rejects.toBeInstanceOf(AssetTooLargeError);
+    await expect(
+      service.upload(actor, {
+        filename: 'large.png',
+        mimeType: 'image/png',
+        bytes: new Uint8Array(MAX_ASSET_SIZE_BYTES + 1),
+      }),
+    ).rejects.toBeInstanceOf(AssetTooLargeError);
     expect(repository.assets.size).toBe(0);
     expect(storage.files.size).toBe(0);
   });
@@ -145,22 +150,26 @@ describe('AssetService', () => {
   it('rejects disallowed active-content MIME types before storing them', async () => {
     const { service, storage } = createService();
 
-    await expect(service.upload(actor, {
-      filename: 'payload.svg',
-      mimeType: 'image/svg+xml',
-      bytes: new TextEncoder().encode('<svg></svg>'),
-    })).rejects.toBeInstanceOf(UnsupportedAssetTypeError);
+    await expect(
+      service.upload(actor, {
+        filename: 'payload.svg',
+        mimeType: 'image/svg+xml',
+        bytes: new TextEncoder().encode('<svg></svg>'),
+      }),
+    ).rejects.toBeInstanceOf(UnsupportedAssetTypeError);
     expect(storage.files.size).toBe(0);
   });
 
   it('rejects an image whose bytes do not match its declared MIME type', async () => {
     const { service, storage } = createService();
 
-    await expect(service.upload(actor, {
-      filename: 'fake.png',
-      mimeType: 'image/png',
-      bytes: new TextEncoder().encode('<html>not an image</html>'),
-    })).rejects.toBeInstanceOf(InvalidAssetContentError);
+    await expect(
+      service.upload(actor, {
+        filename: 'fake.png',
+        mimeType: 'image/png',
+        bytes: new TextEncoder().encode('<html>not an image</html>'),
+      }),
+    ).rejects.toBeInstanceOf(InvalidAssetContentError);
     expect(storage.files.size).toBe(0);
   });
 
@@ -194,10 +203,12 @@ describe('AssetService', () => {
   it('rejects active HTML disguised as an allowed text attachment', async () => {
     const { service } = createService();
 
-    await expect(service.upload(actor, {
-      filename: 'unsafe.txt',
-      mimeType: 'text/plain',
-      bytes: new TextEncoder().encode('<!doctype html><html></html>'),
-    })).rejects.toBeInstanceOf(InvalidAssetContentError);
+    await expect(
+      service.upload(actor, {
+        filename: 'unsafe.txt',
+        mimeType: 'text/plain',
+        bytes: new TextEncoder().encode('<!doctype html><html></html>'),
+      }),
+    ).rejects.toBeInstanceOf(InvalidAssetContentError);
   });
 });

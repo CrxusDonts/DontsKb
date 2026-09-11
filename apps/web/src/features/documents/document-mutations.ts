@@ -7,7 +7,9 @@ class DocumentMutations {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
   isPending(documentId: string): boolean {
@@ -26,7 +28,10 @@ class DocumentMutations {
       await previous;
       return operation();
     });
-    const settled = result.then(() => undefined, () => undefined);
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
     // Registration is synchronous, before any flush, request, or route change.
     this.pending.set(documentId, settled);
     this.emit();

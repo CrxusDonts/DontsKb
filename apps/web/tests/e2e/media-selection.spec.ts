@@ -15,23 +15,31 @@ test('image selection hugs media and resizing can be cancelled', async ({ page }
   const before = await page.getByLabel('文档数据').textContent();
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down(); await page.mouse.move(box.x - 100, box.y + 30);
-  await page.keyboard.press('Escape'); await page.mouse.up();
+  await page.mouse.down();
+  await page.mouse.move(box.x - 100, box.y + 30);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
   await expect(page.getByLabel('文档数据')).toHaveText(before!);
   await page.getByRole('button', { name: '查看原图', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('diagram resize persists and undo restores its width', async ({ page }) => {
- await page.goto('/tests/e2e/fixtures/rich-media.html?diagram');
- const diagram = page.locator('[data-blockid="diagram-fixture"]');
- await diagram.getByRole('button', { name: '选中图片：示例图表', exact: true }).click();
- const before = await page.getByLabel('文档数据').textContent();
- const handle = diagram.getByRole('button', { name: '拖动调整图片宽度' });
- const box = (await handle.boundingBox())!;
- await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
- await page.mouse.down(); await page.mouse.move(box.x - 140, box.y + 10, { steps: 8 }); await page.mouse.up();
- await expect(diagram.locator('.image-presentation-frame')).not.toHaveAttribute('style', 'width: 100%;');
- await page.getByRole('button', { name: '撤销测试操作' }).click();
- expect(JSON.parse((await page.getByLabel('文档数据').textContent())!).content.find((node: { type: string }) => node.type === 'diagram')).toEqual(JSON.parse(before!).content.find((node: { type: string }) => node.type === 'diagram'));
+  await page.goto('/tests/e2e/fixtures/rich-media.html?diagram');
+  const diagram = page.locator('[data-blockid="diagram-fixture"]');
+  await diagram.getByRole('button', { name: '选中图片：示例图表', exact: true }).click();
+  const before = await page.getByLabel('文档数据').textContent();
+  const handle = diagram.getByRole('button', { name: '拖动调整图片宽度' });
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 140, box.y + 10, { steps: 8 });
+  await page.mouse.up();
+  await expect(diagram.locator('.image-presentation-frame')).not.toHaveAttribute('style', 'width: 100%;');
+  await page.getByRole('button', { name: '撤销测试操作' }).click();
+  expect(
+    JSON.parse((await page.getByLabel('文档数据').textContent())!).content.find(
+      (node: { type: string }) => node.type === 'diagram',
+    ),
+  ).toEqual(JSON.parse(before!).content.find((node: { type: string }) => node.type === 'diagram'));
 });

@@ -38,7 +38,11 @@ for (const width of [1440, 375]) {
     const title = page.getByRole('textbox', { name: '页面标题' });
     for (const nextWidth of [width, 833, 375]) {
       await page.setViewportSize({ width: nextWidth, height: 812 });
-      await expect.poll(() => title.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect
+        .poll(() =>
+          title.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1),
+        )
+        .toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   });
@@ -66,23 +70,34 @@ for (const width of [1440, 375]) {
     const codeBlock = editor.getByRole('group', { name: '代码块', exact: true });
     await expect(codeBlock).toBeVisible();
     // Decorations live on the React node-view wrapper, outside the toolbar.
-    await expect.poll(() => editor.locator('[data-placeholder]').evaluateAll(elements =>
-      elements.filter(el => el.contains(document.querySelector('.code-block-toolbar')))
-        .some(el => !['none', 'normal', '""'].includes(getComputedStyle(el, '::before').content)),
-    )).toBe(false);
+    await expect
+      .poll(() =>
+        editor
+          .locator('[data-placeholder]')
+          .evaluateAll(elements =>
+            elements
+              .filter(el => el.contains(document.querySelector('.code-block-toolbar')))
+              .some(el => !['none', 'normal', '""'].includes(getComputedStyle(el, '::before').content)),
+          ),
+      )
+      .toBe(false);
     await page.keyboard.type('const answer = 42;');
     await expect(codeBlock.locator('code')).toHaveText('const answer = 42;');
     await page.keyboard.press('Escape');
     // exitCode inserts a paragraph before the editor's existing trailing paragraph.
     const paragraph = editor.locator('p[data-placeholder]');
     await expect(paragraph).toHaveText('');
-    await expect.poll(() => paragraph.evaluate(el => getComputedStyle(el, '::before').content))
-      .toContain('输入 /');
+    await expect.poll(() => paragraph.evaluate(el => getComputedStyle(el, '::before').content)).toContain('输入 /');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
 
-for (const viewport of [{ width: 1440, height: 900 }, { width: 833, height: 790 }, { width: 375, height: 812 }, { width: 667, height: 375 }]) {
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 833, height: 790 },
+  { width: 375, height: 812 },
+  { width: 667, height: 375 },
+]) {
   test(`block controls and menu remain usable at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
@@ -101,12 +116,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 833, height: 790 
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: '在上方插入块', exact: true })).toBeFocused();
     if (viewport.width < 720) {
-      expect((await menu.getByRole('menuitem', { name: '在上方插入块', exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(
+        (await menu.getByRole('menuitem', { name: '在上方插入块', exact: true }).boundingBox())!.height,
+      ).toBeGreaterThanOrEqual(44);
     }
-    await expect.poll(async () => {
-      const box = (await menu.boundingBox())!;
-      return box.x >= 7 && box.y >= 7 && box.x + box.width <= viewport.width - 7 && box.y + box.height <= viewport.height - 7;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const box = (await menu.boundingBox())!;
+        return (
+          box.x >= 7 &&
+          box.y >= 7 &&
+          box.x + box.width <= viewport.width - 7 &&
+          box.y + box.height <= viewport.height - 7
+        );
+      })
+      .toBe(true);
     await page.keyboard.press('End');
     const remove = menu.getByRole('menuitem', { name: '删除块', exact: true });
     await expect(remove).toBeFocused();
@@ -127,8 +151,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 833, height: 790 
     await menu.getByRole('menuitem', { name: '一级标题', exact: true }).click();
     const heading = editor.getByRole('heading', { level: 1 });
     await expect(heading).toHaveText('Last paragraph');
-    expect(await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
-      .toBeLessThan(await page.getByRole('textbox', { name: '页面标题' }).evaluate(el => parseFloat(getComputedStyle(el).fontSize)));
+    expect(await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(
+      await page.getByRole('textbox', { name: '页面标题' }).evaluate(el => parseFloat(getComputedStyle(el).fontSize)),
+    );
     await expect(editor).toBeFocused();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(editor.locator('p')).toHaveText(['First paragraph', 'Last paragraph']);
@@ -184,11 +209,13 @@ for (const width of [1440, 375]) {
     await expect(page.getByRole('tab', { name: '反向链接', exact: true })).toBeFocused();
     const backlinks = page.getByRole('tab', { name: '反向链接', exact: true });
     expect((await backlinks.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect(await backlinks.locator('span').evaluate(el => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects().length;
-    })).toBe(1);
+    expect(
+      await backlinks.locator('span').evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
     await expect(page.getByRole('tabpanel', { name: '反向链接', exact: true })).toBeVisible();
     await page.keyboard.press('End');
     await expect(page.getByRole('tab', { name: '历史', exact: true })).toBeFocused();

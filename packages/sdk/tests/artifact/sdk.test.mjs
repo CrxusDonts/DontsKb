@@ -9,7 +9,9 @@ test('built SDK runs in independent Node without workspace runtime dependencies'
   const directory = await mkdtemp(join(tmpdir(), 'dontskb-sdk-artifact-'));
   try {
     await cp(new URL('../../dist/index.js', import.meta.url), join(directory, 'sdk.mjs'));
-    await writeFile(join(directory, 'consumer.mjs'), `
+    await writeFile(
+      join(directory, 'consumer.mjs'),
+      `
       import { createDontsKbClient, SdkError } from './sdk.mjs';
       import assert from 'node:assert/strict';
       const calls = [];
@@ -28,7 +30,10 @@ test('built SDK runs in independent Node without workspace runtime dependencies'
       await new Promise(resolve => setTimeout(resolve, 5));
       assert.equal(calls.length, 3);
       assert.throws(() => createDontsKbClient({baseUrl:'https://user:secret@kb.example'}), SdkError);
-    `);
+    `,
+    );
     assert.equal(execFileSync(process.execPath, ['consumer.mjs'], { cwd: directory, encoding: 'utf8' }), '');
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

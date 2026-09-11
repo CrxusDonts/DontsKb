@@ -5,12 +5,20 @@ let rendererTheme: 'light' | 'dark' | undefined;
 
 const themeVariablesByTheme = {
   light: {
-    primaryColor: '#eeeee8', primaryTextColor: '#292925', primaryBorderColor: '#888b7b',
-    lineColor: '#747868', secondaryColor: '#f5f3ed', tertiaryColor: '#faf9f6',
+    primaryColor: '#eeeee8',
+    primaryTextColor: '#292925',
+    primaryBorderColor: '#888b7b',
+    lineColor: '#747868',
+    secondaryColor: '#f5f3ed',
+    tertiaryColor: '#faf9f6',
   },
   dark: {
-    primaryColor: '#2c2b23', primaryTextColor: '#eae7dd', primaryBorderColor: '#6b6858',
-    lineColor: '#8a8676', secondaryColor: '#262520', tertiaryColor: '#201f19',
+    primaryColor: '#2c2b23',
+    primaryTextColor: '#eae7dd',
+    primaryBorderColor: '#6b6858',
+    lineColor: '#8a8676',
+    secondaryColor: '#262520',
+    tertiaryColor: '#201f19',
   },
 } as const;
 
@@ -21,24 +29,38 @@ function loadRenderer() {
     return renderer;
   }
   rendererTheme = theme;
-  renderer = import('mermaid').then(({ default: mermaid }) => {
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      suppressErrorRendering: true,
-      maxTextSize: 50_000,
-      maxEdges: 500,
-      htmlLabels: false,
-      theme: 'base',
-      themeCSS: '',
-      fontFamily: 'system-ui, sans-serif',
-      themeVariables: themeVariablesByTheme[theme],
-      // Diagram directives cannot loosen the host's security or inject page CSS.
-      secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
-        'suppressErrorRendering', 'htmlLabels', 'themeCSS', 'fontFamily'],
+  renderer = import('mermaid')
+    .then(({ default: mermaid }) => {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        maxTextSize: 50_000,
+        maxEdges: 500,
+        htmlLabels: false,
+        theme: 'base',
+        themeCSS: '',
+        fontFamily: 'system-ui, sans-serif',
+        themeVariables: themeVariablesByTheme[theme],
+        // Diagram directives cannot loosen the host's security or inject page CSS.
+        secure: [
+          'secure',
+          'securityLevel',
+          'startOnLoad',
+          'maxTextSize',
+          'maxEdges',
+          'suppressErrorRendering',
+          'htmlLabels',
+          'themeCSS',
+          'fontFamily',
+        ],
+      });
+      return mermaid;
+    })
+    .catch((error: unknown) => {
+      renderer = undefined;
+      throw error;
     });
-    return mermaid;
-  }).catch((error: unknown) => { renderer = undefined; throw error; });
   return renderer;
 }
 
@@ -54,7 +76,11 @@ export async function renderMermaid(source: string): Promise<string> {
     const { svg } = await mermaid.render(`mermaid-${crypto.randomUUID()}`, source, container);
     // Percentage SVG dimensions fall back to 300×150 as an <img>, making zoom unreadable.
     const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
-    const box = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+    const box = root
+      .getAttribute('viewBox')
+      ?.trim()
+      .split(/[\s,]+/)
+      .map(Number);
     if (root.localName === 'svg' && box?.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0) {
       root.setAttribute('width', String(box[2]));
       root.setAttribute('height', String(box[3]));

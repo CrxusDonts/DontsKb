@@ -28,7 +28,10 @@ export interface DocumentVersionSnapshot extends DocumentVersionMetadata {
 }
 
 export interface DocumentVersionApi {
-  list(documentId: string, options: { cursor?: string; limit: number }): Promise<{
+  list(
+    documentId: string,
+    options: { cursor?: string; limit: number },
+  ): Promise<{
     items: readonly DocumentVersionMetadata[];
     nextCursor: string | null;
   }>;
@@ -119,10 +122,11 @@ export function useDocumentVersions(documentId: string, api: DocumentVersionApi)
   const list = useInfiniteQuery({
     queryKey: documentVersionsQueryKey(documentId),
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => api.list(documentId, { limit: 20, ...(pageParam === undefined ? {} : { cursor: pageParam }) }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    queryFn: ({ pageParam }) =>
+      api.list(documentId, { limit: 20, ...(pageParam === undefined ? {} : { cursor: pageParam }) }),
+    getNextPageParam: page => page.nextCursor ?? undefined,
   });
-  const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = list.data?.pages.flatMap(page => page.items) ?? [];
 
   useEffect(() => {
     if (selectedId === undefined && items[0] !== undefined) setSelectedId(items[0].id);

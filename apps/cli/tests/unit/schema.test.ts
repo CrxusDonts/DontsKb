@@ -13,12 +13,23 @@ let stdoutWrite: typeof process.stdout.write;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kb-cli-schema-'));
-  stderr = []; stdout = [];
+  stderr = [];
+  stdout = [];
   stderrWrite = process.stderr.write;
   stdoutWrite = process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderr.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.stdout.write = ((chunk: unknown) => { stdout.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  await writeJsonAtomic(join(dir, 'config.json'), { version: 1, currentProfile: 'p', profiles: { p: { baseUrl: 'https://kb.example.test' } } });
+  process.stderr.write = ((chunk: unknown) => {
+    stderr.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  process.stdout.write = ((chunk: unknown) => {
+    stdout.push(String(chunk));
+    return true;
+  }) as typeof process.stdout.write;
+  await writeJsonAtomic(join(dir, 'config.json'), {
+    version: 1,
+    currentProfile: 'p',
+    profiles: { p: { baseUrl: 'https://kb.example.test' } },
+  });
 });
 afterEach(async () => {
   process.stderr.write = stderrWrite;
@@ -33,7 +44,10 @@ const lastJson = (): Record<string, unknown> => JSON.parse(stdout.join('')) as R
 describe('schema command', () => {
   it('lists every command with descriptions and exit codes', async () => {
     expect(await main(args(['schema']))).toBe(0);
-    const data = lastJson().data as { commands: { command: string; description: string }[]; exitCodes: Record<string, number> };
+    const data = lastJson().data as {
+      commands: { command: string; description: string }[];
+      exitCodes: Record<string, number>;
+    };
     const names = data.commands.map(item => item.command);
     expect(names).toContain('changes.prepare');
     expect(names).toContain('images.insert');
@@ -48,13 +62,20 @@ describe('schema command', () => {
     const data = lastJson().data as {
       positionals: string;
       usage: string;
-      input: { '--file': { edits: { properties: { type: { enum: string[] } } }[]; authority: string }; '--operations-file': { operations: { properties: { type: { enum: string[] } } }[] } };
+      input: {
+        '--file': { edits: { properties: { type: { enum: string[] } } }[]; authority: string };
+        '--operations-file': { operations: { properties: { type: { enum: string[] } } }[] };
+      };
     };
     expect(data.positionals).toBe('<documentId>');
     expect(data.usage).toContain('changes prepare <documentId>');
     const editTypes = data.input['--file'].edits.map(edit => edit.properties.type.enum?.[0]);
-    expect(editTypes).toEqual(expect.arrayContaining(['insert', 'replace', 'replace_text', 'delete', 'move', 'set_image', 'set_diagram']));
-    const operationTypes = data.input['--operations-file'].operations.map(operation => operation.properties.type.enum?.[0]);
+    expect(editTypes).toEqual(
+      expect.arrayContaining(['insert', 'replace', 'replace_text', 'delete', 'move', 'set_image', 'set_diagram']),
+    );
+    const operationTypes = data.input['--operations-file'].operations.map(
+      operation => operation.properties.type.enum?.[0],
+    );
     expect(operationTypes).toContain('insertBlocks');
     expect(operationTypes).toContain('replaceDiagram');
     expect(data.input['--file'].authority).toMatch(/OpenAPI contract/);
@@ -78,14 +99,20 @@ describe('schema command', () => {
   });
 
   it('stays in sync with the OpenAPI contract the generated slice came from', async () => {
-    const contract = JSON.parse(await readFile(new URL('../../../../packages/api-client/openapi.json', import.meta.url), 'utf8')) as {
-      components: { schemas: {
-        DocumentContentCompileDto: { properties: { edits: { items: { oneOf: unknown[] } } } };
-        DocumentContentCompiledDto: { properties: { operations: { items: { oneOf: unknown[] } } } };
-      } };
+    const contract = JSON.parse(
+      await readFile(new URL('../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),
+    ) as {
+      components: {
+        schemas: {
+          DocumentContentCompileDto: { properties: { edits: { items: { oneOf: unknown[] } } } };
+          DocumentContentCompiledDto: { properties: { operations: { items: { oneOf: unknown[] } } } };
+        };
+      };
     };
     const { intentEdits, operations } = await import('../../src/intent-schema.generated.js');
     expect(intentEdits).toEqual(contract.components.schemas.DocumentContentCompileDto.properties.edits.items.oneOf);
-    expect(operations).toEqual(contract.components.schemas.DocumentContentCompiledDto.properties.operations.items.oneOf);
+    expect(operations).toEqual(
+      contract.components.schemas.DocumentContentCompiledDto.properties.operations.items.oneOf,
+    );
   });
 });

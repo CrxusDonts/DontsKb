@@ -2,29 +2,39 @@ import { expect, type Page } from '@playwright/test';
 
 export async function prepareNativeClipboard(page: Page) {
   if (page.context().browser()?.browserType().name() === 'chromium') {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
   }
 }
 
 /** Seed only owned test fixtures through the real OS clipboard and trusted activation. */
 export async function writeNativeClipboard(page: Page, plain: string, html?: string) {
   await prepareNativeClipboard(page);
-  await page.evaluate(({ plain, html }) => {
-    const button = document.createElement('button');
-    button.textContent = 'Seed test clipboard';
-    button.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647';
-    button.onclick = async () => {
-      try {
-        if (html === undefined) await navigator.clipboard.writeText(plain);
-        else await navigator.clipboard.write([new ClipboardItem({
-          'text/plain': new Blob([plain], { type: 'text/plain' }),
-          'text/html': new Blob([html], { type: 'text/html' }),
-        })]);
-        button.dataset.result = 'ok';
-      } catch { button.dataset.result = 'failed'; }
-    };
-    document.body.append(button);
-  }, { plain, html });
+  await page.evaluate(
+    ({ plain, html }) => {
+      const button = document.createElement('button');
+      button.textContent = 'Seed test clipboard';
+      button.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647';
+      button.onclick = async () => {
+        try {
+          if (html === undefined) await navigator.clipboard.writeText(plain);
+          else
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                'text/plain': new Blob([plain], { type: 'text/plain' }),
+                'text/html': new Blob([html], { type: 'text/html' }),
+              }),
+            ]);
+          button.dataset.result = 'ok';
+        } catch {
+          button.dataset.result = 'failed';
+        }
+      };
+      document.body.append(button);
+    },
+    { plain, html },
+  );
   const button = page.getByRole('button', { name: 'Seed test clipboard', exact: true });
   await button.click();
   await expect(button).toHaveAttribute('data-result', 'ok');

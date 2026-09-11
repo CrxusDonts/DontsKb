@@ -43,9 +43,12 @@ type OpenApiDocument = {
     };
     '/api/v1/documents/{id}/backlinks': {
       get: {
-        responses: Record<string, {
-          content: Record<string, { schema: OpenApiSchema }>;
-        }>;
+        responses: Record<
+          string,
+          {
+            content: Record<string, { schema: OpenApiSchema }>;
+          }
+        >;
       };
     };
   };
@@ -57,12 +60,18 @@ describe('document OpenAPI contract', () => {
     const openapi = JSON.parse(
       readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),
     ) as OpenApiDocument;
-    expect(openapi.paths['/api/v1/documents/trash'].get.responses['200']?.content['application/json']?.schema)
-      .toEqual({ type: 'array', items: { $ref: '#/components/schemas/TrashedDocumentTreeItemDto' } });
+    expect(openapi.paths['/api/v1/documents/trash'].get.responses['200']?.content['application/json']?.schema).toEqual({
+      type: 'array',
+      items: { $ref: '#/components/schemas/TrashedDocumentTreeItemDto' },
+    });
     for (const path of ['/api/v1/documents/{id}/trash', '/api/v1/documents/{id}/restore'] as const) {
       const operation = openapi.paths[path].post;
-      expect(operation.requestBody.content['application/json'].schema).toEqual({ $ref: '#/components/schemas/DocumentLifecycleDto' });
-      expect(operation.responses['200']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/DocumentResponseDto' });
+      expect(operation.requestBody.content['application/json'].schema).toEqual({
+        $ref: '#/components/schemas/DocumentLifecycleDto',
+      });
+      expect(operation.responses['200']?.content['application/json']?.schema).toEqual({
+        $ref: '#/components/schemas/DocumentResponseDto',
+      });
     }
     expect(openapi.components.schemas.DocumentLifecycleDto).toMatchObject({
       type: 'object',
@@ -76,12 +85,10 @@ describe('document OpenAPI contract', () => {
     const openapi = JSON.parse(
       readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),
     ) as OpenApiDocument;
-    const requestSchema = openapi.paths['/api/v1/documents/{id}/move']
-      .post.requestBody.content['application/json'].schema;
+    const requestSchema =
+      openapi.paths['/api/v1/documents/{id}/move'].post.requestBody.content['application/json'].schema;
     const schemaName = requestSchema.$ref?.split('/').at(-1);
-    const moveSchema = schemaName === undefined
-      ? requestSchema
-      : openapi.components.schemas[schemaName];
+    const moveSchema = schemaName === undefined ? requestSchema : openapi.components.schemas[schemaName];
 
     expect(moveSchema).toMatchObject({
       type: 'object',
@@ -132,12 +139,19 @@ describe('document OpenAPI contract', () => {
       .map(([name, schema]) => ({ name, property: schema.properties?.contentSchemaVersion }))
       .filter((entry): entry is { name: string; property: OpenApiSchema } => entry.property?.enum !== undefined);
 
-    expect(published.map(entry => entry.name)).toEqual(expect.arrayContaining([
-      'CreateDocumentDto', 'UpdateDocumentDto', 'DocumentResponseDto',
-      'DocumentVersionMetadataDto', 'DocumentVersionSnapshotDto',
-    ]));
+    expect(published.map(entry => entry.name)).toEqual(
+      expect.arrayContaining([
+        'CreateDocumentDto',
+        'UpdateDocumentDto',
+        'DocumentResponseDto',
+        'DocumentVersionMetadataDto',
+        'DocumentVersionSnapshotDto',
+      ]),
+    );
     for (const { name, property } of published) {
-      expect(property.enum, `${name} publishes a content schema version list of its own`).toEqual([...SUPPORTED_CONTENT_SCHEMA_VERSIONS]);
+      expect(property.enum, `${name} publishes a content schema version list of its own`).toEqual([
+        ...SUPPORTED_CONTENT_SCHEMA_VERSIONS,
+      ]);
       expect(property.example, `${name} publishes a current version of its own`).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
     }
   });

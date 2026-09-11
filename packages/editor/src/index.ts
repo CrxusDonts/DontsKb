@@ -45,7 +45,13 @@ export {
   type InternalLinkAttributes,
 } from './tiptap/internal-link';
 
-export { blockLink, transformSelectedBlocks, moveSelectedBlocksTo, type BlockDirection, type BlockOperation } from './tiptap/block-commands';
+export {
+  blockLink,
+  transformSelectedBlocks,
+  moveSelectedBlocksTo,
+  type BlockDirection,
+  type BlockOperation,
+} from './tiptap/block-commands';
 export { selectedBlockRange, NodeRangeSelection, isNodeRangeSelection } from './tiptap/block-range-selection';
 
 export {
@@ -74,7 +80,15 @@ export {
   type ContentOperationErrorCode,
 } from './content-operations';
 
-export { validateContentAttributes, validateContentNode, validateDocumentContent, getContentCapabilities, ContentValidationError, type ContentValidationIssue, type ContentValidationCode } from './content-validation';
+export {
+  validateContentAttributes,
+  validateContentNode,
+  validateDocumentContent,
+  getContentCapabilities,
+  ContentValidationError,
+  type ContentValidationIssue,
+  type ContentValidationCode,
+} from './content-validation';
 
 export { buildImageReplacement, buildDiagramReplacement } from './media-operations';
 export { summarizeContentChanges, type ContentChangeSummary, type ContentChangeKind } from './content-change-summary';

@@ -10,7 +10,11 @@ import { ContextPanel } from '../../../../src/features/workspace/context-panel';
 const content: EditorDocument = {
   type: 'doc',
   content: [
-    { type: 'heading', attrs: { blockId: 'stable-heading', level: 2 }, content: [{ type: 'text', text: 'Live notes' }] },
+    {
+      type: 'heading',
+      attrs: { blockId: 'stable-heading', level: 2 },
+      content: [{ type: 'text', text: 'Live notes' }],
+    },
   ],
 };
 

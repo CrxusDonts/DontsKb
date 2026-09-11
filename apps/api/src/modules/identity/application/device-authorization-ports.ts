@@ -45,7 +45,12 @@ export interface DeviceAuthorizationRepository {
   /** Records the latest poll and the interval guidance; idempotent per authorization. */
   markPolled(id: string, at: Date, pollIntervalMs: number): Promise<void>;
   /** Grants or refuses a still-pending, unexpired authorization; returns false when it raced. */
-  decide(id: string, decision: 'allow' | 'deny', actor: { userId: string; workspaceId: string }, now: Date): Promise<boolean>;
+  decide(
+    id: string,
+    decision: 'allow' | 'deny',
+    actor: { userId: string; workspaceId: string },
+    now: Date,
+  ): Promise<boolean>;
   /** Locks the authorization row, re-checks status/expiry/membership, and creates the CLI session,
    * first refresh credential and the consumed marker in one transaction. Concurrent claims succeed once. */
   claimApproved(input: DeviceClaimInput): Promise<DeviceClaimResult>;

@@ -27,9 +27,7 @@ function isSearchBlockRecord(value: unknown): value is SearchBlockRecord {
     return false;
   }
   const record = value as Record<string, unknown>;
-  return typeof record.blockId === 'string'
-    && record.blockId.length > 0
-    && typeof record.text === 'string';
+  return typeof record.blockId === 'string' && record.blockId.length > 0 && typeof record.text === 'string';
 }
 
 type ComparableToken = {
@@ -43,7 +41,7 @@ type TextMatch = {
 
 function tokenizeComparable(value: string): ComparableToken[] {
   const comparable = normalizeComparable(value);
-  return [...comparable.matchAll(/[\p{L}\p{N}]+/gu)].map((match) => ({
+  return [...comparable.matchAll(/[\p{L}\p{N}]+/gu)].map(match => ({
     value: match[0],
     start: [...comparable.slice(0, match.index)].length,
   }));
@@ -69,7 +67,7 @@ function orderedTrigrams(value: string): PositionalTrigram[] {
 }
 
 function wordSimilarityExtent(query: string, text: string): { score: number; start: number } | null {
-  const queryTrigrams = new Set(orderedTrigrams(query).map((trigram) => trigram.value));
+  const queryTrigrams = new Set(orderedTrigrams(query).map(trigram => trigram.value));
   const textTrigrams = orderedTrigrams(text);
   if (queryTrigrams.size === 0 || textTrigrams.length === 0) {
     return null;
@@ -105,9 +103,8 @@ function wordSimilarityExtent(query: string, text: string): { score: number; sta
       extentUniqueCount = 1;
     }
 
-    const similarity = (common: number, extent: number): number => Math.fround(
-      common / (queryTrigrams.size + extent - common),
-    );
+    const similarity = (common: number, extent: number): number =>
+      Math.fround(common / (queryTrigrams.size + extent - common));
     let currentScore = similarity(matchingUniqueCount, extentUniqueCount);
     let temporaryMatchingCount = matchingUniqueCount;
     let temporaryExtentCount = extentUniqueCount;
@@ -134,7 +131,7 @@ function wordSimilarityExtent(query: string, text: string): { score: number; sta
     if (best === null || currentScore > best.score) {
       const firstMatchingTrigram = textTrigrams
         .slice(lower, upper + 1)
-        .find((candidate) => queryTrigrams.has(candidate.value));
+        .find(candidate => queryTrigrams.has(candidate.value));
       best = {
         score: currentScore,
         start: firstMatchingTrigram?.start ?? trigram.start,
@@ -165,11 +162,11 @@ function findTextMatch(text: string, query: string): TextMatch | null {
   const textTokens = tokenizeComparable(text);
   const queryTokens = tokenizeComparable(query);
   if (queryTokens.length > 0) {
-    const textLexemes = new Set(textTokens.map((token) => token.value));
-    if (queryTokens.every((token) => textLexemes.has(token.value))) {
-      const firstQueryToken = textTokens.find((token) => (
-        queryTokens.some((queryToken) => queryToken.value === token.value)
-      ));
+    const textLexemes = new Set(textTokens.map(token => token.value));
+    if (queryTokens.every(token => textLexemes.has(token.value))) {
+      const firstQueryToken = textTokens.find(token =>
+        queryTokens.some(queryToken => queryToken.value === token.value),
+      );
       return { start: firstQueryToken?.start ?? 0 };
     }
   }
@@ -200,9 +197,7 @@ export function selectSearchBlockPresentation(
   bodyText: string,
   query: string,
 ): { sourceBlockId: string | null; snippet: string } {
-  const blocks = Array.isArray(serializedBlocks)
-    ? serializedBlocks.filter(isSearchBlockRecord)
-    : [];
+  const blocks = Array.isArray(serializedBlocks) ? serializedBlocks.filter(isSearchBlockRecord) : [];
   for (const block of blocks) {
     const match = findTextMatch(block.text, query);
     if (match !== null) {
@@ -291,21 +286,26 @@ export class PostgresSearchAdapter implements SearchPort {
         updatedAt: documentSearch.updatedAt,
       })
       .from(documentSearch)
-      .innerJoin(documents, and(
-        eq(documents.id, documentSearch.documentId),
-        eq(documents.workspaceId, documentSearch.workspaceId),
-      ))
-      .where(and(
-        eq(documentSearch.workspaceId, input.workspaceId),
-        eq(documents.workspaceId, input.workspaceId),
-        eq(documents.status, 'active'),
-        input.tag === undefined ? undefined : sql`exists (
+      .innerJoin(
+        documents,
+        and(eq(documents.id, documentSearch.documentId), eq(documents.workspaceId, documentSearch.workspaceId)),
+      )
+      .where(
+        and(
+          eq(documentSearch.workspaceId, input.workspaceId),
+          eq(documents.workspaceId, input.workspaceId),
+          eq(documents.status, 'active'),
+          input.tag === undefined
+            ? undefined
+            : sql`exists (
           select 1 from ${documentTags} inner join ${tags} on ${tags.id} = ${documentTags.tagId}
           where ${documentTags.documentId} = ${documents.id}
             and ${tags.workspaceId} = ${input.workspaceId} and ${tags.normalizedName} = ${input.tag}
         )`,
-        input.updatedAfter === undefined ? undefined : sql`${documentSearch.updatedAt} >= ${input.updatedAfter}`,
-        input.rootDocumentId === undefined ? undefined : sql`${documents.id} in (
+          input.updatedAfter === undefined ? undefined : sql`${documentSearch.updatedAt} >= ${input.updatedAfter}`,
+          input.rootDocumentId === undefined
+            ? undefined
+            : sql`${documents.id} in (
           with recursive subtree as (
             select id from documents where id = ${input.rootDocumentId}::uuid
               and workspace_id = ${input.workspaceId}::uuid and status = 'active'
@@ -314,16 +314,18 @@ export class PostgresSearchAdapter implements SearchPort {
               where child.workspace_id = ${input.workspaceId}::uuid and child.status = 'active'
           ) select id from subtree
         )`,
-        sql<boolean>`(${titleFuzzyMatch} OR ${tagMatch} OR ${bodyMatch})`,
-      ))
+          sql<boolean>`(${titleFuzzyMatch} OR ${tagMatch} OR ${bodyMatch})`,
+        ),
+      )
       .as('ranked_search');
 
     const rows = await this.db
       .select()
       .from(ranked)
-      .where(input.cursor === null
-        ? undefined
-        : sql<boolean>`(
+      .where(
+        input.cursor === null
+          ? undefined
+          : sql<boolean>`(
           ${ranked.score} < ${input.cursor.score}
           OR (${ranked.score} = ${input.cursor.score} AND ${ranked.updatedAt} < ${input.cursor.updatedAt})
           OR (
@@ -331,7 +333,8 @@ export class PostgresSearchAdapter implements SearchPort {
             AND ${ranked.updatedAt} = ${input.cursor.updatedAt}
             AND ${ranked.documentId} > ${input.cursor.documentId}
           )
-        )`)
+        )`,
+      )
       .orderBy(desc(ranked.score), desc(ranked.updatedAt), asc(ranked.documentId))
       .limit(input.limit + 1);
 
@@ -352,13 +355,14 @@ export class PostgresSearchAdapter implements SearchPort {
 
     return {
       items,
-      nextCursor: last === undefined
-        ? null
-        : {
-            score: last.score,
-            updatedAt: last.updatedAt,
-            documentId: last.documentId as DocumentId,
-          },
+      nextCursor:
+        last === undefined
+          ? null
+          : {
+              score: last.score,
+              updatedAt: last.updatedAt,
+              documentId: last.documentId as DocumentId,
+            },
     };
   }
 }

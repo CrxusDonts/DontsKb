@@ -28,7 +28,11 @@ export interface DocumentWritePort {
   persist(input: DocumentWrite): Promise<void>;
 
   /** Serialize same-workspace tree writes, read fresh state, then atomically apply every CAS and projection. */
-  mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions): Promise<DocumentSnapshot>;
+  mutateTree(
+    workspaceId: WorkspaceId,
+    mutation: DocumentTreeMutation,
+    options?: DocumentTreeMutationOptions,
+  ): Promise<DocumentSnapshot>;
 }
 
 export interface DocumentVersionWritePort {

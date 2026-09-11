@@ -21,11 +21,12 @@ type ExportManifest = {
 };
 
 async function createPage(page: Page, title: string, parentId: string | null = null): Promise<string> {
-  const created = page.waitForResponse((response) => (
-    response.request().method() === 'POST'
-      && new URL(response.url()).pathname === '/api/v1/documents'
-      && response.status() === 201
-  ));
+  const created = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/documents' &&
+      response.status() === 201,
+  );
   if (parentId === null) {
     await page.getByRole('button', { name: '新建页面', exact: true }).click();
   } else {
@@ -34,7 +35,7 @@ async function createPage(page: Page, title: string, parentId: string | null = n
     await parent.getByRole('button', { name: /下新建子页面$/ }).click();
   }
   const response = await created;
-  const document = await response.json() as { id: string; parentId: string | null };
+  const document = (await response.json()) as { id: string; parentId: string | null };
   expect(document.parentId).toBe(parentId);
   await expect(page).toHaveURL(new RegExp(`/documents/${document.id}$`));
   const titleInput = page.getByRole('textbox', { name: '页面标题', exact: true });
@@ -84,15 +85,18 @@ test('keeps Cmd+K and native focus inside selected export, including while pendi
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.exportState)).toBe('pending');
 
   await page.keyboard.press('Tab');
-  expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.textContent))
-    .toContain('导出 Markdown 与附件');
+  expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.textContent)).toContain(
+    '导出 Markdown 与附件',
+  );
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(accountTrigger).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.exportState)).toBe('aborted');
 });
 
-test('downloads only the selected hierarchy with newest Markdown and exact attachment bytes', async ({ page }, testInfo) => {
+test('downloads only the selected hierarchy with newest Markdown and exact attachment bytes', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(60_000);
   const { accessToken } = await signInThroughUi(page, testInfo);
   const apiOrigin = new URL(page.url()).origin;
@@ -117,8 +121,10 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   const linkPicker = page.getByRole('listbox', { name: '链接到页面', exact: true });
   await expect(linkPicker.getByRole('option', { name: targetTitle, exact: true })).toBeVisible();
   await editor.press('Enter');
-  await expect(editor.getByRole('link', { name: targetTitle, exact: true }))
-    .toHaveAttribute('href', `/documents/${targetId}`);
+  await expect(editor.getByRole('link', { name: targetTitle, exact: true })).toHaveAttribute(
+    'href',
+    `/documents/${targetId}`,
+  );
 
   await editor.press('Enter');
   await editor.pressSequentially('/attachment');
@@ -142,10 +148,14 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
 
   let releaseFinalSave!: () => void;
   let finalSaveIntercepted!: () => void;
-  const finalSaveGate = new Promise<void>((resolve) => { releaseFinalSave = resolve; });
-  const intercepted = new Promise<void>((resolve) => { finalSaveIntercepted = resolve; });
+  const finalSaveGate = new Promise<void>(resolve => {
+    releaseFinalSave = resolve;
+  });
+  const intercepted = new Promise<void>(resolve => {
+    finalSaveIntercepted = resolve;
+  });
   let gateNextSave = true;
-  await page.route(`**/api/v1/documents/${sourceId}`, async (route) => {
+  await page.route(`**/api/v1/documents/${sourceId}`, async route => {
     if (route.request().method() === 'PATCH' && gateNextSave) {
       gateNextSave = false;
       finalSaveIntercepted();
@@ -162,12 +172,12 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
     const urls = new Set<string>();
     const createObjectURL = URL.createObjectURL.bind(URL);
     const revokeObjectURL = URL.revokeObjectURL.bind(URL);
-    URL.createObjectURL = (blob) => {
+    URL.createObjectURL = blob => {
       const url = createObjectURL(blob);
       urls.add(url);
       return url;
     };
-    URL.revokeObjectURL = (url) => {
+    URL.revokeObjectURL = url => {
       urls.delete(url);
       revokeObjectURL(url);
     };
@@ -192,15 +202,14 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   const archivePath = await download.path();
   if (archivePath === null) throw new Error('Browser download did not expose a completed archive path.');
 
-  const entries = execFileSync('/usr/bin/unzip', ['-Z1', archivePath], { encoding: 'utf8' })
-    .trim().split('\n');
+  const entries = execFileSync('/usr/bin/unzip', ['-Z1', archivePath], { encoding: 'utf8' }).trim().split('\n');
   expect(entries).toContain('README.md');
   expect(entries).toContain('manifest.json');
   const manifest = JSON.parse(readZipEntry(archivePath, 'manifest.json').toString('utf8')) as ExportManifest;
   expect(manifest.formatVersion).toBe(1);
-  const source = manifest.documents.find((document) => document.title === sourceTitle);
-  const parent = manifest.documents.find((document) => document.title === parentTitle);
-  const asset = manifest.assets.find((entry) => entry.originalFilename === attachmentName);
+  const source = manifest.documents.find(document => document.title === sourceTitle);
+  const parent = manifest.documents.find(document => document.title === parentTitle);
+  const asset = manifest.assets.find(entry => entry.originalFilename === attachmentName);
   expect(manifest.documents.map(document => document.id).sort()).toEqual([parentId, sourceId].sort());
   expect(source).toMatchObject({ id: sourceId, path: `documents/${sourceId}.md` });
   expect(source).toMatchObject({ parentId });
@@ -217,13 +226,17 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   expect(sourceMarkdown).toContain(`](${documentHref})`);
   expect(sourceMarkdown).toContain(`](${assetHref})`);
   expect(posix.normalize(posix.join(posix.dirname(source!.path), assetHref))).toBe(asset!.path);
-  expect(source!.warnings).toEqual(expect.arrayContaining([
-    expect.objectContaining({ code: 'LOSSY_FORMAT', message: expect.stringContaining('not included') }),
-  ]));
+  expect(source!.warnings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: 'LOSSY_FORMAT', message: expect.stringContaining('not included') }),
+    ]),
+  );
   expect(readZipEntry(archivePath, asset!.path)).toEqual(attachmentBytes);
-  await expect.poll(() => page.evaluate(() => (
-    window as unknown as { activeExportBlobUrls: () => number }
-  ).activeExportBlobUrls())).toBe(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { activeExportBlobUrls: () => number }).activeExportBlobUrls()),
+    )
+    .toBe(0);
 
   await editor.locator('p').last().click();
   await editor.press('End');
@@ -243,10 +256,12 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   await expect(narrowDialog.getByRole('searchbox', { name: '搜索页面', exact: true })).toBeFocused();
   await expect(narrowDialog.getByText('已选择 0 个页面，将导出 0 个页面', { exact: true })).toBeVisible();
   await expect(narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true })).toBeDisabled();
-  await narrowDialog.getByRole('checkbox', {
-    name: `${parentTitle} / ${sourceTitle}`,
-    exact: true,
-  }).click();
+  await narrowDialog
+    .getByRole('checkbox', {
+      name: `${parentTitle} / ${sourceTitle}`,
+      exact: true,
+    })
+    .click();
   await narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true }).scrollIntoViewIfNeeded();
   await expect(narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true })).toBeInViewport();
   const bounds = await narrowDialog.boundingBox();

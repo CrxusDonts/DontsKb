@@ -11,9 +11,9 @@ if (!image) throw new Error('MIGRATION_TEST_IMAGE must name the locally built mi
 async function runOffline(command) {
   const name = `dontskb-migrate-test-${randomUUID()}`;
   try {
-    return await execute('docker', [
-      'run', '--rm', '--name', name, '--network', 'none', image, ...command,
-    ], { timeout: 20000 });
+    return await execute('docker', ['run', '--rm', '--name', name, '--network', 'none', image, ...command], {
+      timeout: 20000,
+    });
   } finally {
     // Also remove our own container if a timeout interrupted the Docker client.
     await execute('docker', ['rm', '-f', name]).catch(() => {});
@@ -24,7 +24,13 @@ test('the non-root migration image can run its pinned tools without network acce
   const { stdout: uid } = await runOffline(['node', '-p', 'process.getuid()']);
   assert.notEqual(uid.trim(), '0');
   const { stdout } = await runOffline([
-    'corepack', 'pnpm', '--filter', '@dontskb/api', 'exec', 'drizzle-kit', '--version',
+    'corepack',
+    'pnpm',
+    '--filter',
+    '@dontskb/api',
+    'exec',
+    'drizzle-kit',
+    '--version',
   ]);
   assert.match(stdout, /drizzle-kit:/);
 });

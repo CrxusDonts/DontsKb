@@ -20,9 +20,13 @@ export interface DontsKbClientOptions {
 export function createDontsKbClient(options: DontsKbClientOptions) {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? 30_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) throw new SdkError('invalid_input', 'timeoutMs must be a positive bounded integer.');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)
+    throw new SdkError('invalid_input', 'timeoutMs must be a positive bounded integer.');
   const fetcher = options.fetch ?? globalThis.fetch;
-  const session = new SessionManager(baseUrl, fetcher, { timeoutMs, ...(options.sessionStore ? { store: options.sessionStore } : {}) });
+  const session = new SessionManager(baseUrl, fetcher, {
+    timeoutMs,
+    ...(options.sessionStore ? { store: options.sessionStore } : {}),
+  });
   const ctx = createContext(baseUrl, fetcher, session, timeoutMs, options.objectFetch ?? fetcher);
   return {
     auth: {

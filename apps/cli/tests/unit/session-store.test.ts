@@ -6,13 +6,20 @@ import { fileSessionStore, readSessionFile, withFileLock, LockBusy } from '../..
 import type { SessionRecord } from '@dontskb/sdk';
 
 let dir: string;
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'kb-cli-lock-')); });
-afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'kb-cli-lock-'));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
 
 const record = (origin: string): SessionRecord => ({
-  version: 1, origin, state: 'active',
+  version: 1,
+  origin,
+  state: 'active',
   identity: { userId: 'u', workspaceId: 'w' },
-  refreshToken: 'refresh-token', refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+  refreshToken: 'refresh-token',
+  refreshExpiresAt: '2099-01-01T00:00:00.000Z',
 });
 
 describe('file session store', () => {
@@ -45,11 +52,12 @@ describe('file session store', () => {
     const events: Array<[string, number, number]> = [];
     const a = fileSessionStore(file);
     const b = fileSessionStore(file);
-    const track = (name: string, store: typeof a) => store.withExclusiveLock(async () => {
-      const start = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, 120));
-      events.push([name, start, Date.now()]);
-    });
+    const track = (name: string, store: typeof a) =>
+      store.withExclusiveLock(async () => {
+        const start = Date.now();
+        await new Promise(resolve => setTimeout(resolve, 120));
+        events.push([name, start, Date.now()]);
+      });
     await Promise.all([track('a', a), track('b', b)]);
     events.sort((x, y) => x[1] - y[1]);
     expect(events).toHaveLength(2);
@@ -58,8 +66,15 @@ describe('file session store', () => {
   it('reports busy when the lock cannot be acquired within the wait window', async () => {
     const file = join(dir, 'p5', 'session.json');
     let releaseHold!: () => void;
-    const holder = withFileLock(file, { stale: 60_000, update: 5_000, waitMs: 60_000 }, () => new Promise<void>((resolve) => { releaseHold = resolve; }));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const holder = withFileLock(
+      file,
+      { stale: 60_000, update: 5_000, waitMs: 60_000 },
+      () =>
+        new Promise<void>(resolve => {
+          releaseHold = resolve;
+        }),
+    );
+    await new Promise(resolve => setTimeout(resolve, 100));
     const store = fileSessionStore(file, { stale: 60_000, update: 5_000, waitMs: 200 });
     await expect(store.withExclusiveLock(async () => 'x')).rejects.toBeInstanceOf(LockBusy);
     releaseHold();

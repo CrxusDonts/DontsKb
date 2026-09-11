@@ -11,7 +11,11 @@ import {
 
 const refreshStorageKey = 'dontskb:auth:refresh:v1';
 
-test('restores from refresh-only storage and remains logged out after reopening', async ({ page, context, browser }, testInfo) => {
+test('restores from refresh-only storage and remains logged out after reopening', async ({
+  page,
+  context,
+  browser,
+}, testInfo) => {
   test.setTimeout(180_000);
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
@@ -37,22 +41,24 @@ test('restores from refresh-only storage and remains logged out after reopening'
   let reopenedClosed = false;
   try {
     const reopenedPage = await reopened.newPage();
-    const refreshed = reopenedPage.waitForResponse((response) => (
-      new URL(response.url()).pathname === '/api/v1/auth/refresh'
-        && response.request().method() === 'POST'
-        && response.status() === 200
-    ));
+    const refreshed = reopenedPage.waitForResponse(
+      response =>
+        new URL(response.url()).pathname === '/api/v1/auth/refresh' &&
+        response.request().method() === 'POST' &&
+        response.status() === 200,
+    );
     await reopenedPage.goto(privatePageUrl);
     const refreshResponse = await refreshed;
     expectBearerWithoutCookie(refreshResponse.request().headers());
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleText);
     await expect(reopenedPage.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText(bodyText);
 
-    const loggedOut = reopenedPage.waitForResponse((response) => (
-      new URL(response.url()).pathname === '/api/v1/auth/logout'
-        && response.request().method() === 'POST'
-        && response.status() === 204
-    ));
+    const loggedOut = reopenedPage.waitForResponse(
+      response =>
+        new URL(response.url()).pathname === '/api/v1/auth/logout' &&
+        response.request().method() === 'POST' &&
+        response.status() === 204,
+    );
     await reopenedPage.getByRole('button', { name: '账号菜单' }).click();
     await reopenedPage.getByRole('button', { name: '退出登录', exact: true }).click();
     const logoutResponse = await loggedOut;
@@ -60,9 +66,7 @@ test('restores from refresh-only storage and remains logged out after reopening'
     await expect(reopenedPage.getByRole('heading', { name: '欢迎回来', exact: true })).toBeVisible();
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveCount(0);
     await expect(reopenedPage.getByRole('textbox', { name: '正文编辑器', exact: true })).toHaveCount(0);
-    expectRefreshStorageValueCleared(
-      await reopenedPage.evaluate(key => localStorage.getItem(key), refreshStorageKey),
-    );
+    expectRefreshStorageValueCleared(await reopenedPage.evaluate(key => localStorage.getItem(key), refreshStorageKey));
 
     const invalidated = await api.get('/api/v1/auth/me');
     expect(invalidated.status()).toBe(401);

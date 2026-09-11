@@ -70,104 +70,116 @@ describe('flattenDocumentTree', () => {
 });
 
 describe('projectDocumentDrop', () => {
-  const roots = flattenDocumentTree([
-    item('root-a', null, 'a'),
-    item('root-b', null, 'b'),
-    item('root-c', null, 'c'),
-  ], new Set());
+  const roots = flattenDocumentTree(
+    [item('root-a', null, 'a'), item('root-b', null, 'b'), item('root-c', null, 'c')],
+    new Set(),
+  );
 
   it('projects a drag before a root sibling', () => {
-    expect(projectDocumentDrop({
-      items: roots,
-      activeId: 'root-c',
-      overId: 'root-b',
-      horizontalOffset: 0,
-      indentationWidth: 18,
-    })).toEqual({ targetParentId: null, beforeDocumentId: 'root-b' });
+    expect(
+      projectDocumentDrop({
+        items: roots,
+        activeId: 'root-c',
+        overId: 'root-b',
+        horizontalOffset: 0,
+        indentationWidth: 18,
+      }),
+    ).toEqual({ targetParentId: null, beforeDocumentId: 'root-b' });
   });
 
   it('projects indentation under the previous sibling', () => {
-    expect(projectDocumentDrop({
-      items: roots,
-      activeId: 'root-c',
-      overId: 'root-b',
-      horizontalOffset: 18,
-      indentationWidth: 18,
-    })).toEqual({ targetParentId: 'root-a', beforeDocumentId: null });
+    expect(
+      projectDocumentDrop({
+        items: roots,
+        activeId: 'root-c',
+        overId: 'root-b',
+        horizontalOffset: 18,
+        indentationWidth: 18,
+      }),
+    ).toEqual({ targetParentId: 'root-a', beforeDocumentId: null });
   });
 
   it('indents the last of two roots without changing the hovered row', () => {
-    expect(projectDocumentDrop({
-      items: roots.slice(0, 2),
-      activeId: 'root-b',
-      overId: 'root-b',
-      horizontalOffset: 18,
-      indentationWidth: 18,
-    })).toEqual({ targetParentId: 'root-a', beforeDocumentId: null });
+    expect(
+      projectDocumentDrop({
+        items: roots.slice(0, 2),
+        activeId: 'root-b',
+        overId: 'root-b',
+        horizontalOffset: 18,
+        indentationWidth: 18,
+      }),
+    ).toEqual({ targetParentId: 'root-a', beforeDocumentId: null });
   });
 
   it('outdents on the same row while keeping the next root sibling after it', () => {
-    const nested = flattenDocumentTree([
-      item('root-a', null, 'a'),
-      item('child-a', 'root-a', 'a'),
-      item('root-b', null, 'b'),
-    ], new Set());
+    const nested = flattenDocumentTree(
+      [item('root-a', null, 'a'), item('child-a', 'root-a', 'a'), item('root-b', null, 'b')],
+      new Set(),
+    );
 
-    expect(projectDocumentDrop({
-      items: nested,
-      activeId: 'child-a',
-      overId: 'child-a',
-      horizontalOffset: -18,
-      indentationWidth: 18,
-    })).toEqual({ targetParentId: null, beforeDocumentId: 'root-b' });
+    expect(
+      projectDocumentDrop({
+        items: nested,
+        activeId: 'child-a',
+        overId: 'child-a',
+        horizontalOffset: -18,
+        indentationWidth: 18,
+      }),
+    ).toEqual({ targetParentId: null, beforeDocumentId: 'root-b' });
   });
 
   it('rejects drops that keep both the parent and sibling position unchanged', () => {
-    expect(projectDocumentDrop({
-      items: roots,
-      activeId: 'root-b',
-      overId: 'root-b',
-      horizontalOffset: 0,
-      indentationWidth: 18,
-    })).toBeNull();
-    expect(projectDocumentDrop({
-      items: roots,
-      activeId: 'root-a',
-      overId: 'root-a',
-      horizontalOffset: 18,
-      indentationWidth: 18,
-    })).toBeNull();
+    expect(
+      projectDocumentDrop({
+        items: roots,
+        activeId: 'root-b',
+        overId: 'root-b',
+        horizontalOffset: 0,
+        indentationWidth: 18,
+      }),
+    ).toBeNull();
+    expect(
+      projectDocumentDrop({
+        items: roots,
+        activeId: 'root-a',
+        overId: 'root-a',
+        horizontalOffset: 18,
+        indentationWidth: 18,
+      }),
+    ).toBeNull();
   });
 
   it('projects an outdent back to the root', () => {
-    const nested = flattenDocumentTree([
-      item('root-a', null, 'a'),
-      item('child-a', 'root-a', 'a'),
-      item('root-b', null, 'b'),
-    ], new Set());
+    const nested = flattenDocumentTree(
+      [item('root-a', null, 'a'), item('child-a', 'root-a', 'a'), item('root-b', null, 'b')],
+      new Set(),
+    );
 
-    expect(projectDocumentDrop({
-      items: nested,
-      activeId: 'child-a',
-      overId: 'root-b',
-      horizontalOffset: -18,
-      indentationWidth: 18,
-    })).toEqual({ targetParentId: null, beforeDocumentId: null });
+    expect(
+      projectDocumentDrop({
+        items: nested,
+        activeId: 'child-a',
+        overId: 'root-b',
+        horizontalOffset: -18,
+        indentationWidth: 18,
+      }),
+    ).toEqual({ targetParentId: null, beforeDocumentId: null });
   });
 
   it('rejects an attempted drop onto the dragged node descendant', () => {
-    const nested = flattenDocumentTree([
-      item('root-a', null, 'a'),
-      item('child-a', 'root-a', 'a'),
-      item('root-b', null, 'b'),
-    ], new Set());
+    const nested = flattenDocumentTree(
+      [item('root-a', null, 'a'), item('child-a', 'root-a', 'a'), item('root-b', null, 'b')],
+      new Set(),
+    );
 
-    expect(projectDocumentDrop({
-      items: nested,
-      activeId: 'root-a',
-      overId: 'child-a',
-      horizontalOffset: 18,
-      indentationWidth: 18,
-    })).toBeNull();
+    expect(
+      projectDocumentDrop({
+        items: nested,
+        activeId: 'root-a',
+        overId: 'child-a',
+        horizontalOffset: 18,
+        indentationWidth: 18,
+      }),
+    ).toBeNull();
   });
 });

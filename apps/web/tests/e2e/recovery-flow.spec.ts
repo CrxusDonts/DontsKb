@@ -3,19 +3,30 @@ import { expect, test } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 
-test('recovers an offline draft after closing its tab and preserves both sides of a revision conflict', async ({ page, context }, testInfo) => {
+test('recovers an offline draft after closing its tab and preserves both sides of a revision conflict', async ({
+  page,
+  context,
+}, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
 
-  const created = await api.post('/api/v1/documents', { data: {
-    title: `恢复与冲突检查 ${randomUUID()}`,
-    content: { type: 'doc', content: [{
-      type: 'paragraph', attrs: { blockId: randomUUID() },
-      content: [{ type: 'text', text: '初始服务器内容' }],
-    }] },
-  } });
+  const created = await api.post('/api/v1/documents', {
+    data: {
+      title: `恢复与冲突检查 ${randomUUID()}`,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: randomUUID() },
+            content: [{ type: 'text', text: '初始服务器内容' }],
+          },
+        ],
+      },
+    },
+  });
   expect(created.status()).toBe(201);
-  const document = await created.json() as { id: string };
+  const document = (await created.json()) as { id: string };
   const url = `/documents/${document.id}`;
   const endpoint = `/api/v1/documents/${document.id}`;
   await page.goto(url);
@@ -44,10 +55,14 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   await second.getByRole('textbox', { name: '页面标题', exact: true }).fill('标签页二保留的冲突版本');
   await expect(second.getByRole('dialog', { name: '保存冲突', exact: true })).toBeVisible();
   expect((await (await api.get(endpoint)).json<{ title: string }>()).title).toBe('标签页一已确认版本');
-  const copied = second.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/api/v1/documents' && response.status() === 201);
+  const copied = second.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/documents' &&
+      response.status() === 201,
+  );
   await second.getByRole('button', { name: '保留为副本', exact: true }).click();
-  const copy = await (await copied).json() as { id: string; title: string };
+  const copy = (await (await copied).json()) as { id: string; title: string };
   expect(copy.id).not.toBe(document.id);
   expect(copy.title).toContain('标签页二保留的冲突版本');
   expect((await (await api.get(endpoint)).json<{ title: string }>()).title).toBe('标签页一已确认版本');

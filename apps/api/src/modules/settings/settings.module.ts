@@ -8,5 +8,27 @@ import { safeProviderFetch } from './infrastructure/safe-provider-fetch';
 import { CredentialCipher } from './infrastructure/credential-cipher';
 import { PostgresSettingsStore } from './infrastructure/postgres-settings-store';
 import { SettingsController } from './interfaces/http/settings.controller';
-@Module({ imports: [IdentityModule], controllers: [SettingsController], providers: [{ provide: SettingsProbeService, inject: [SettingsService], useFactory: (settings: SettingsService) => new SettingsProbeService(settings, safeProviderFetch, diagnoseLangfuse) }, { provide: SettingsService, inject: [DatabaseConnection], useFactory: (connection: DatabaseConnection) => new SettingsService(new PostgresSettingsStore(connection.db), new CredentialCipher(process.env.SETTINGS_ENCRYPTION_KEY), process.env) }], exports: [SettingsService] })
+@Module({
+  imports: [IdentityModule],
+  controllers: [SettingsController],
+  providers: [
+    {
+      provide: SettingsProbeService,
+      inject: [SettingsService],
+      useFactory: (settings: SettingsService) =>
+        new SettingsProbeService(settings, safeProviderFetch, diagnoseLangfuse),
+    },
+    {
+      provide: SettingsService,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) =>
+        new SettingsService(
+          new PostgresSettingsStore(connection.db),
+          new CredentialCipher(process.env.SETTINGS_ENCRYPTION_KEY),
+          process.env,
+        ),
+    },
+  ],
+  exports: [SettingsService],
+})
 export class SettingsModule {}

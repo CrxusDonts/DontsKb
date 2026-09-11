@@ -114,9 +114,9 @@ export class SaveController {
     }
     this.paused = false;
     if (
-      this.pendingEdit?.draftProtected === true
-      && this.saveLoop === undefined
-      && this.currentState.status !== 'conflict'
+      this.pendingEdit?.draftProtected === true &&
+      this.saveLoop === undefined &&
+      this.currentState.status !== 'conflict'
     ) {
       this.scheduleSave();
     }
@@ -140,11 +140,11 @@ export class SaveController {
 
     const wasPersisted = await edit.persisted;
     if (
-      wasPersisted
-      && this.pendingEdit === edit
-      && this.saveLoop === undefined
-      && !this.paused
-      && this.currentState.status !== 'conflict'
+      wasPersisted &&
+      this.pendingEdit === edit &&
+      this.saveLoop === undefined &&
+      !this.paused &&
+      this.currentState.status !== 'conflict'
     ) {
       this.scheduleSave();
     }
@@ -157,7 +157,7 @@ export class SaveController {
     }
 
     edit.persisted = this.persistDraft(edit);
-    if (!await edit.persisted || this.pendingEdit !== edit) {
+    if (!(await edit.persisted) || this.pendingEdit !== edit) {
       return;
     }
     this.updateState('dirty');
@@ -176,7 +176,7 @@ export class SaveController {
   // Moves share the document revision with content saves. Reserve this boundary
   // before flushing so edits/navigation during the request cannot save an old revision.
   mutateRevision<T extends DocumentUpdateResult>(mutate: (revision: number) => Promise<T>): Promise<T> {
-    return this.coordinateRevision(async (revision) => {
+    return this.coordinateRevision(async revision => {
       const result = await mutate(revision);
       this.currentState = { ...this.currentState, revision: result.revision };
       await this.rebasePendingDraft(result.revision);
@@ -198,7 +198,10 @@ export class SaveController {
       }
       return mutate(this.currentState.revision);
     });
-    const settled = mutation.then(() => undefined, () => undefined);
+    const settled = mutation.then(
+      () => undefined,
+      () => undefined,
+    );
     this.revisionMutation = settled;
     return mutation.finally(() => {
       if (this.revisionMutation === settled) {
@@ -215,7 +218,7 @@ export class SaveController {
     while (this.pendingEdit !== undefined) {
       const edit = this.pendingEdit;
       edit.baseRevision = revision;
-      if (!await edit.persisted) {
+      if (!(await edit.persisted)) {
         if (this.pendingEdit !== edit) continue;
         this.updateState('storage-error');
         return;
@@ -294,7 +297,7 @@ export class SaveController {
         return;
       }
       const edit = this.pendingEdit;
-      if (!await edit.persisted) {
+      if (!(await edit.persisted)) {
         if (this.pendingEdit !== edit) continue;
         return;
       }
@@ -329,7 +332,7 @@ export class SaveController {
         await this.drafts.delete(this.documentId, edit.draftRevision);
         const newerEdit = this.pendingEdit;
         if (newerEdit !== undefined && newerEdit !== edit) {
-          if (!await newerEdit.persisted) {
+          if (!(await newerEdit.persisted)) {
             if (this.pendingEdit !== newerEdit) {
               continue;
             }
@@ -338,11 +341,7 @@ export class SaveController {
             return;
           }
           if (this.pendingEdit === newerEdit) {
-            const rebased = await this.drafts.rebase(
-              this.documentId,
-              newerEdit.draftRevision,
-              saved.revision,
-            );
+            const rebased = await this.drafts.rebase(this.documentId, newerEdit.draftRevision, saved.revision);
             if (this.pendingEdit !== newerEdit) {
               continue;
             }
@@ -395,9 +394,12 @@ export class SaveController {
       await this.drafts.put(draft);
       return true;
     });
-    this.writeTail = write.then(() => undefined, () => undefined);
+    this.writeTail = write.then(
+      () => undefined,
+      () => undefined,
+    );
     return write.then(
-      (persisted) => {
+      persisted => {
         if (!persisted) return false;
         edit.draftProtected = true;
         if (this.pendingEdit === edit) {

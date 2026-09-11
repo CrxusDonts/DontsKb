@@ -26,7 +26,7 @@ for (const kind of ['paragraph', 'heading', 'bulletList']) {
       await page.keyboard.press('Enter');
       await expect(editor.locator('hr')).toHaveCount(1);
       await expect(editor).toHaveText('前文后文');
-      const snapshot = JSON.parse(await page.getByLabel('文档数据').textContent() ?? '{}');
+      const snapshot = JSON.parse((await page.getByLabel('文档数据').textContent()) ?? '{}');
       const ids: string[] = [];
       const collect = (node: { attrs?: { blockId?: string }; content?: unknown[] }) => {
         if (node.attrs?.blockId) ids.push(node.attrs.blockId);

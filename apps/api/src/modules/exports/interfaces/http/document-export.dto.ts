@@ -3,13 +3,16 @@ import { BadRequestException } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { z } from 'zod';
 
-export const documentExportInputSchema = z.object({
-  documentIds: z.array(z.uuid()).min(1).max(100).refine(
-    ids => new Set(ids).size === ids.length,
-    'documentIds must contain unique values.',
-  ),
-  includeDescendants: z.boolean().default(false),
-}).strict();
+export const documentExportInputSchema = z
+  .object({
+    documentIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(100)
+      .refine(ids => new Set(ids).size === ids.length, 'documentIds must contain unique values.'),
+    includeDescendants: z.boolean().default(false),
+  })
+  .strict();
 
 export type DocumentExportInput = {
   documentIds: readonly DocumentId[];

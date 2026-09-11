@@ -3,7 +3,11 @@ import type { ActorContext, DocumentId } from '@dontskb/shared';
 import type { DocumentSnapshot } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
 import type { DocumentVersion, DocumentVersionId, DocumentVersionMetadata } from '../domain/document-version';
-import type { DocumentVersionCursor, DocumentVersionPage, DocumentVersionRepository } from '../domain/document-version-repository';
+import type {
+  DocumentVersionCursor,
+  DocumentVersionPage,
+  DocumentVersionRepository,
+} from '../domain/document-version-repository';
 import { DocumentNotFoundError, DocumentVersionNotFoundError } from './knowledge-errors';
 import type { DocumentVersionWritePort } from './document-write-port';
 
@@ -63,7 +67,7 @@ export class VersionService {
   }
 
   private async requireDocument(actor: ActorContext, documentId: DocumentId): Promise<void> {
-    if (await this.documents.findById(actor.workspaceId, documentId) === null) {
+    if ((await this.documents.findById(actor.workspaceId, documentId)) === null) {
       throw new DocumentNotFoundError(documentId);
     }
   }

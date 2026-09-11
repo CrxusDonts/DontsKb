@@ -17,13 +17,16 @@ describe('asset block nodes', () => {
         size: 128,
         alt: 'System diagram',
       },
-      dom: ['img', {
-        src: `/api/v1/assets/${assetId}/content`,
-        alt: 'System diagram',
-        'data-blockid': 'image-block',
-        'data-asset-id': assetId,
-        'data-filename': 'diagram.png',
-      }],
+      dom: [
+        'img',
+        {
+          src: `/api/v1/assets/${assetId}/content`,
+          alt: 'System diagram',
+          'data-blockid': 'image-block',
+          'data-asset-id': assetId,
+          'data-filename': 'diagram.png',
+        },
+      ],
     },
     {
       type: 'attachment',
@@ -34,12 +37,16 @@ describe('asset block nodes', () => {
         mimeType: 'application/pdf',
         size: 256,
       },
-      dom: ['a', {
-        href: `/api/v1/assets/${assetId}/content`,
-        'data-blockid': 'attachment-block',
-        'data-asset-id': assetId,
-        download: 'architecture.pdf',
-      }, 'architecture.pdf'],
+      dom: [
+        'a',
+        {
+          href: `/api/v1/assets/${assetId}/content`,
+          'data-blockid': 'attachment-block',
+          'data-asset-id': assetId,
+          download: 'architecture.pdf',
+        },
+        'architecture.pdf',
+      ],
     },
   ])('registers $type as a selectable block atom', ({ type, attrs, dom }) => {
     const schema = getSchema(createEditorExtensions());

@@ -10,14 +10,8 @@ export type Tag = {
 export type NormalizedTagName = Pick<Tag, 'name' | 'normalizedName'>;
 
 export interface TagRepository {
-  listWorkspaceTags(
-    workspaceId: WorkspaceId,
-    normalizedPrefix: string,
-  ): Promise<readonly Tag[]>;
-  listDocumentTags(
-    workspaceId: WorkspaceId,
-    documentId: DocumentId,
-  ): Promise<readonly Tag[] | null>;
+  listWorkspaceTags(workspaceId: WorkspaceId, normalizedPrefix: string): Promise<readonly Tag[]>;
+  listDocumentTags(workspaceId: WorkspaceId, documentId: DocumentId): Promise<readonly Tag[] | null>;
   replaceDocumentTags(input: {
     workspaceId: WorkspaceId;
     documentId: DocumentId;

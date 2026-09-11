@@ -2,7 +2,10 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
-import { createDocumentVersion, hasSameVersionContent } from '../../../../../src/modules/knowledge/domain/document-version';
+import {
+  createDocumentVersion,
+  hasSameVersionContent,
+} from '../../../../../src/modules/knowledge/domain/document-version';
 
 describe('document version', () => {
   it('keeps an immutable copy of title and structured content', () => {

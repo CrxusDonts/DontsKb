@@ -1,4 +1,7 @@
-import { CaretRight, Columns, FlowArrow,
+import {
+  CaretRight,
+  Columns,
+  FlowArrow,
   Table,
   File,
   Image,
@@ -57,32 +60,38 @@ export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMen
       style={{ left: position.left, top: position.top }}
     >
       {items.length === 0 ? (
-        <div className="slash-menu-empty" role="status">没有找到匹配的内容块</div>
-      ) : items.map((item, index) => {
-        const Icon = icons[item.id];
-        return (
-          <Fragment key={item.id}>
-            {items[index - 1]?.category === item.category ? null : (
-              <div className="slash-menu-label">{slashItemCategoryLabels[item.category]}</div>
-            )}
-            <button
-              className="slash-menu-item"
-              id={`slash-item-${item.id}`}
-              type="button"
-              role="option"
-              aria-selected={index === selectedIndex}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => onSelect(item)}
-            >
-              <span className="slash-menu-icon"><Icon aria-hidden size={18} /></span>
-              <span>
-                <span className="slash-menu-item-label">{item.label}</span>
-                <span className="slash-menu-item-description">{item.description}</span>
-              </span>
-            </button>
-          </Fragment>
-        );
-      })}
+        <div className="slash-menu-empty" role="status">
+          没有找到匹配的内容块
+        </div>
+      ) : (
+        items.map((item, index) => {
+          const Icon = icons[item.id];
+          return (
+            <Fragment key={item.id}>
+              {items[index - 1]?.category === item.category ? null : (
+                <div className="slash-menu-label">{slashItemCategoryLabels[item.category]}</div>
+              )}
+              <button
+                className="slash-menu-item"
+                id={`slash-item-${item.id}`}
+                type="button"
+                role="option"
+                aria-selected={index === selectedIndex}
+                onPointerDown={event => event.preventDefault()}
+                onClick={() => onSelect(item)}
+              >
+                <span className="slash-menu-icon">
+                  <Icon aria-hidden size={18} />
+                </span>
+                <span>
+                  <span className="slash-menu-item-label">{item.label}</span>
+                  <span className="slash-menu-item-description">{item.description}</span>
+                </span>
+              </button>
+            </Fragment>
+          );
+        })
+      )}
     </div>
   );
 }

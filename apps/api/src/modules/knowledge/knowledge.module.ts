@@ -29,13 +29,36 @@ import { DocumentController } from './interfaces/http/document.controller';
 import { ProblemDetailsFilter } from './interfaces/http/problem-details.filter';
 import { TagController } from './interfaces/http/tag.controller';
 import { VersionController } from './interfaces/http/version.controller';
-import { DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_VERSION_REPOSITORY, DOCUMENT_WRITE_PORT, TAG_REPOSITORY } from './knowledge.tokens';
+import {
+  DOCUMENT_CHANGES_PORT,
+  DOCUMENT_LINK_REPOSITORY,
+  DOCUMENT_REPOSITORY,
+  DOCUMENT_VERSION_REPOSITORY,
+  DOCUMENT_WRITE_PORT,
+  TAG_REPOSITORY,
+} from './knowledge.tokens';
 
-export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_REPOSITORY, DOCUMENT_REPOSITORY, DOCUMENT_VERSION_REPOSITORY, DOCUMENT_WRITE_PORT, TAG_REPOSITORY } from './knowledge.tokens';
+export {
+  ACTOR_CONTEXT,
+  DATABASE_CLIENT,
+  DOCUMENT_CHANGES_PORT,
+  DOCUMENT_LINK_REPOSITORY,
+  DOCUMENT_REPOSITORY,
+  DOCUMENT_VERSION_REPOSITORY,
+  DOCUMENT_WRITE_PORT,
+  TAG_REPOSITORY,
+} from './knowledge.tokens';
 
 @Module({
   imports: [IdentityModule],
-  controllers: [NavigationController, DocumentChangesController, DocumentContentController, DocumentController, TagController, VersionController],
+  controllers: [
+    NavigationController,
+    DocumentChangesController,
+    DocumentContentController,
+    DocumentController,
+    TagController,
+    VersionController,
+  ],
   providers: [
     ProblemDetailsFilter,
     DocumentChangesFilter,
@@ -43,33 +66,44 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
     {
       provide: DocumentChangesService,
       inject: [DOCUMENT_REPOSITORY, DOCUMENT_CHANGES_PORT],
-      useFactory: (documents: DocumentRepository, writer: DocumentChangesPort) => new DocumentChangesService(documents, writer),
+      useFactory: (documents: DocumentRepository, writer: DocumentChangesPort) =>
+        new DocumentChangesService(documents, writer),
     },
-    { provide: NavigationService, inject: [DatabaseConnection], useFactory: (connection: DatabaseConnection) => new NavigationService(new DrizzleNavigationRepository(connection.db)) },
+    {
+      provide: NavigationService,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) =>
+        new NavigationService(new DrizzleNavigationRepository(connection.db)),
+    },
     {
       provide: DOCUMENT_REPOSITORY,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): DocumentRepository => new DrizzleDocumentRepository(databaseConnection.db),
+      useFactory: (databaseConnection: DatabaseConnection): DocumentRepository =>
+        new DrizzleDocumentRepository(databaseConnection.db),
     },
     {
       provide: DOCUMENT_WRITE_PORT,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): DocumentWritePort => new DrizzleDocumentWriteAdapter(databaseConnection.db),
+      useFactory: (databaseConnection: DatabaseConnection): DocumentWritePort =>
+        new DrizzleDocumentWriteAdapter(databaseConnection.db),
     },
     {
       provide: DOCUMENT_LINK_REPOSITORY,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): DocumentLinkRepository => new DrizzleDocumentLinkRepository(databaseConnection.db),
+      useFactory: (databaseConnection: DatabaseConnection): DocumentLinkRepository =>
+        new DrizzleDocumentLinkRepository(databaseConnection.db),
     },
     {
       provide: DOCUMENT_VERSION_REPOSITORY,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): DocumentVersionRepository => new DrizzleDocumentVersionRepository(databaseConnection.db),
+      useFactory: (databaseConnection: DatabaseConnection): DocumentVersionRepository =>
+        new DrizzleDocumentVersionRepository(databaseConnection.db),
     },
     {
       provide: TAG_REPOSITORY,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): TagRepository => new DrizzleTagRepository(databaseConnection.db),
+      useFactory: (databaseConnection: DatabaseConnection): TagRepository =>
+        new DrizzleTagRepository(databaseConnection.db),
     },
     {
       provide: DocumentService,
@@ -84,7 +118,8 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
     {
       provide: BacklinkService,
       inject: [DOCUMENT_REPOSITORY, DOCUMENT_LINK_REPOSITORY],
-      useFactory: (documents: DocumentRepository, links: DocumentLinkRepository) => new BacklinkService(documents, links),
+      useFactory: (documents: DocumentRepository, links: DocumentLinkRepository) =>
+        new BacklinkService(documents, links),
     },
     {
       provide: VersionService,
@@ -101,6 +136,15 @@ export { ACTOR_CONTEXT, DATABASE_CLIENT, DOCUMENT_CHANGES_PORT, DOCUMENT_LINK_RE
       useFactory: (tags: TagRepository) => new TagService(tags),
     },
   ],
-  exports: [TagService, BacklinkService, DOCUMENT_REPOSITORY, DOCUMENT_WRITE_PORT, DocumentService, DocumentContentService, DocumentChangesService, VersionService],
+  exports: [
+    TagService,
+    BacklinkService,
+    DOCUMENT_REPOSITORY,
+    DOCUMENT_WRITE_PORT,
+    DocumentService,
+    DocumentContentService,
+    DocumentChangesService,
+    VersionService,
+  ],
 })
 export class KnowledgeModule {}

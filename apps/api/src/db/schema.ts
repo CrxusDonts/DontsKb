@@ -1,6 +1,21 @@
 import type { EditorDocument, SearchBlock } from '@dontskb/editor';
 import { sql } from 'drizzle-orm';
-import { boolean, check, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  customType,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 const tsvector = customType<{ data: string }>({
   dataType: () => 'tsvector',
@@ -13,88 +28,128 @@ export const user = pgTable('user', {
   emailVerified: boolean('email_verified').default(false).notNull(),
   image: text('image'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
 });
 
-export const session = pgTable('session', {
-  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
-  expiresAt: timestamp('expires_at').notNull(),
-  token: text('token').notNull().unique(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').$onUpdate(() => new Date()).notNull(),
-  ipAddress: text('ip_address'),
-  userAgent: text('user_agent'),
-  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-}, (table) => [
-  index('session_user_id_idx').on(table.userId),
-]);
+export const session = pgTable(
+  'session',
+  {
+    id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    expiresAt: timestamp('expires_at').notNull(),
+    token: text('token').notNull().unique(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .$onUpdate(() => new Date())
+      .notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+  },
+  table => [index('session_user_id_idx').on(table.userId)],
+);
 
-export const authSessions = pgTable('auth_sessions', {
-  id: uuid('id').primaryKey(),
-  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  revokedAt: timestamp('revoked_at', { withTimezone: true }),
-  clientKind: text('client_kind', { enum: ['web', 'cli'] }).default('web').notNull(),
-  clientName: text('client_name'),
-}, (table) => [index('auth_sessions_user_id_idx').on(table.userId)]);
+export const authSessions = pgTable(
+  'auth_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    clientKind: text('client_kind', { enum: ['web', 'cli'] })
+      .default('web')
+      .notNull(),
+    clientName: text('client_name'),
+  },
+  table => [index('auth_sessions_user_id_idx').on(table.userId)],
+);
 
-export const authRefreshTokens = pgTable('auth_refresh_tokens', {
-  id: uuid('id').primaryKey(),
-  sessionId: uuid('session_id').notNull().references(() => authSessions.id, { onDelete: 'cascade' }),
-  digest: text('digest').notNull().unique(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  usedAt: timestamp('used_at', { withTimezone: true }),
-}, (table) => [index('auth_refresh_tokens_session_id_idx').on(table.sessionId)]);
+export const authRefreshTokens = pgTable(
+  'auth_refresh_tokens',
+  {
+    id: uuid('id').primaryKey(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => authSessions.id, { onDelete: 'cascade' }),
+    digest: text('digest').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  table => [index('auth_refresh_tokens_session_id_idx').on(table.sessionId)],
+);
 
-export const authDeviceAuthorizations = pgTable('auth_device_authorizations', {
-  id: uuid('id').primaryKey(),
-  deviceCodeDigest: text('device_code_digest').notNull().unique(),
-  userCodeDigest: text('user_code_digest').notNull().unique(),
-  displayName: text('display_name').notNull(),
-  status: text('status', { enum: ['pending', 'approved', 'denied', 'consumed'] }).default('pending').notNull(),
-  userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
-  workspaceId: uuid('workspace_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  decidedAt: timestamp('decided_at', { withTimezone: true }),
-  consumedAt: timestamp('consumed_at', { withTimezone: true }),
-  lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
-  pollIntervalMs: integer('poll_interval_ms').default(5000).notNull(),
-}, (table) => [
-  index('auth_device_authorizations_expires_at_idx').on(table.expiresAt),
-]);
+export const authDeviceAuthorizations = pgTable(
+  'auth_device_authorizations',
+  {
+    id: uuid('id').primaryKey(),
+    deviceCodeDigest: text('device_code_digest').notNull().unique(),
+    userCodeDigest: text('user_code_digest').notNull().unique(),
+    displayName: text('display_name').notNull(),
+    status: text('status', { enum: ['pending', 'approved', 'denied', 'consumed'] })
+      .default('pending')
+      .notNull(),
+    userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
+    workspaceId: uuid('workspace_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
+    pollIntervalMs: integer('poll_interval_ms').default(5000).notNull(),
+  },
+  table => [index('auth_device_authorizations_expires_at_idx').on(table.expiresAt)],
+);
 
-export const account = pgTable('account', {
-  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
-  issuer: text('issuer').notNull(),
-  accountId: text('account_id').notNull(),
-  providerId: text('provider_id').notNull(),
-  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  accessToken: text('access_token'),
-  refreshToken: text('refresh_token'),
-  idToken: text('id_token'),
-  accessTokenExpiresAt: timestamp('access_token_expires_at'),
-  refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
-  scope: text('scope'),
-  password: text('password'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').$onUpdate(() => new Date()).notNull(),
-}, (table) => [
-  index('account_user_id_idx').on(table.userId),
-  uniqueIndex('account_issuer_account_id_uidx').on(table.issuer, table.accountId),
-]);
+export const account = pgTable(
+  'account',
+  {
+    id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    issuer: text('issuer').notNull(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: timestamp('access_token_expires_at'),
+    refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  table => [
+    index('account_user_id_idx').on(table.userId),
+    uniqueIndex('account_issuer_account_id_uidx').on(table.issuer, table.accountId),
+  ],
+);
 
-export const verification = pgTable('verification', {
-  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
-  identifier: text('identifier').notNull(),
-  value: text('value').notNull(),
-  expiresAt: timestamp('expires_at').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull(),
-}, (table) => [
-  index('verification_identifier_idx').on(table.identifier),
-]);
+export const verification = pgTable(
+  'verification',
+  {
+    id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  table => [index('verification_identifier_idx').on(table.identifier)],
+);
 
 export const workspaces = pgTable('workspaces', {
   id: uuid('id').primaryKey(),
@@ -103,335 +158,568 @@ export const workspaces = pgTable('workspaces', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
 
-export const workspaceMembers = pgTable('workspace_members', {
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.workspaceId, table.userId] }),
-  uniqueIndex('workspace_members_user_id_uidx').on(table.userId),
-]);
+export const workspaceMembers = pgTable(
+  'workspace_members',
+  {
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.workspaceId, table.userId] }),
+    uniqueIndex('workspace_members_user_id_uidx').on(table.userId),
+  ],
+);
 
-export const documents = pgTable('documents', {
-  id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull(),
-  title: text('title').notNull(),
-  parentId: uuid('parent_id'),
-  sortOrder: text('sort_order').notNull().default('a0'),
-  manualSortOrder: boolean('manual_sort_order').notNull().default(false),
-  content: jsonb('content').$type<EditorDocument>().notNull(),
-  // No default: the current version lives only in packages/editor, and a silent
-  // fallback would label v7 content as whatever number was last hardcoded here.
-  contentSchemaVersion: integer('content_schema_version').notNull(),
-  revision: integer('revision').notNull(),
-  status: text('status').notNull().default('active'),
-  trashedAt: timestamp('trashed_at', { withTimezone: true }),
-  trashBatchId: uuid('trash_batch_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  unique('documents_workspace_id_id_unique').on(table.workspaceId, table.id),
-  foreignKey({
-    columns: [table.workspaceId, table.parentId],
-    foreignColumns: [table.workspaceId, table.id],
-    name: 'documents_parent_workspace_fk',
-  }).onDelete('restrict'),
-  index('documents_workspace_parent_sort_idx')
-    .on(table.workspaceId, table.parentId, table.sortOrder)
-    .where(sql`${table.status} = 'active'`),
-  index('documents_workspace_trashed_at_idx')
-    .on(table.workspaceId, table.trashedAt.desc(), table.id)
-    .where(sql`${table.status} = 'trashed'`),
-  check('documents_lifecycle_check', sql`(
+export const documents = pgTable(
+  'documents',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    title: text('title').notNull(),
+    parentId: uuid('parent_id'),
+    sortOrder: text('sort_order').notNull().default('a0'),
+    manualSortOrder: boolean('manual_sort_order').notNull().default(false),
+    content: jsonb('content').$type<EditorDocument>().notNull(),
+    // No default: the current version lives only in packages/editor, and a silent
+    // fallback would label v7 content as whatever number was last hardcoded here.
+    contentSchemaVersion: integer('content_schema_version').notNull(),
+    revision: integer('revision').notNull(),
+    status: text('status').notNull().default('active'),
+    trashedAt: timestamp('trashed_at', { withTimezone: true }),
+    trashBatchId: uuid('trash_batch_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    unique('documents_workspace_id_id_unique').on(table.workspaceId, table.id),
+    foreignKey({
+      columns: [table.workspaceId, table.parentId],
+      foreignColumns: [table.workspaceId, table.id],
+      name: 'documents_parent_workspace_fk',
+    }).onDelete('restrict'),
+    index('documents_workspace_parent_sort_idx')
+      .on(table.workspaceId, table.parentId, table.sortOrder)
+      .where(sql`${table.status} = 'active'`),
+    index('documents_workspace_trashed_at_idx')
+      .on(table.workspaceId, table.trashedAt.desc(), table.id)
+      .where(sql`${table.status} = 'trashed'`),
+    check(
+      'documents_lifecycle_check',
+      sql`(
     (${table.status} = 'active' AND ${table.trashedAt} IS NULL AND ${table.trashBatchId} IS NULL)
     OR (${table.status} = 'trashed' AND ${table.trashedAt} IS NOT NULL AND ${table.trashBatchId} IS NOT NULL)
-  )`),
-]);
+  )`,
+    ),
+  ],
+);
 
-export const documentLinks = pgTable('document_links', {
-  workspaceId: uuid('workspace_id').notNull(),
-  sourceDocumentId: uuid('source_document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
-  sourceBlockId: text('source_block_id').notNull(),
-  targetDocumentId: uuid('target_document_id').notNull(),
-  targetBlockId: text('target_block_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  unique('document_links_unique_source_target_block')
-    .on(table.sourceDocumentId, table.sourceBlockId, table.targetDocumentId, table.targetBlockId)
-    .nullsNotDistinct(),
-  index('document_links_workspace_target_idx').on(table.workspaceId, table.targetDocumentId),
-]);
+export const documentLinks = pgTable(
+  'document_links',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    sourceDocumentId: uuid('source_document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    sourceBlockId: text('source_block_id').notNull(),
+    targetDocumentId: uuid('target_document_id').notNull(),
+    targetBlockId: text('target_block_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    unique('document_links_unique_source_target_block')
+      .on(table.sourceDocumentId, table.sourceBlockId, table.targetDocumentId, table.targetBlockId)
+      .nullsNotDistinct(),
+    index('document_links_workspace_target_idx').on(table.workspaceId, table.targetDocumentId),
+  ],
+);
 
-export const tags = pgTable('tags', {
-  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  normalizedName: text('normalized_name').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  unique('tags_workspace_id_normalized_name_unique').on(table.workspaceId, table.normalizedName),
-]);
+export const tags = pgTable(
+  'tags',
+  {
+    id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    normalizedName: text('normalized_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [unique('tags_workspace_id_normalized_name_unique').on(table.workspaceId, table.normalizedName)],
+);
 
-export const documentTags = pgTable('document_tags', {
-  documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
-  tagId: uuid('tag_id').notNull().references(() => tags.id, { onDelete: 'cascade' }),
-}, (table) => [
-  primaryKey({ columns: [table.documentId, table.tagId] }),
-  index('document_tags_tag_id_idx').on(table.tagId),
-]);
+export const documentTags = pgTable(
+  'document_tags',
+  {
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+  },
+  table => [
+    primaryKey({ columns: [table.documentId, table.tagId] }),
+    index('document_tags_tag_id_idx').on(table.tagId),
+  ],
+);
 
-export const documentSearch = pgTable('document_search', {
-  documentId: uuid('document_id').primaryKey().references(() => documents.id, { onDelete: 'cascade' }),
-  workspaceId: uuid('workspace_id').notNull(),
-  title: text('title').notNull(),
-  bodyText: text('body_text').notNull(),
-  blocks: jsonb('blocks').$type<readonly SearchBlock[]>().notNull().default(sql`'[]'::jsonb`),
-  searchVector: tsvector('search_vector').generatedAlwaysAs(sql`
+export const documentSearch = pgTable(
+  'document_search',
+  {
+    documentId: uuid('document_id')
+      .primaryKey()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id').notNull(),
+    title: text('title').notNull(),
+    bodyText: text('body_text').notNull(),
+    blocks: jsonb('blocks').$type<readonly SearchBlock[]>().notNull().default(sql`'[]'::jsonb`),
+    searchVector: tsvector('search_vector').generatedAlwaysAs(sql`
     setweight(to_tsvector('simple', coalesce("title", '')), 'A') ||
     setweight(to_tsvector('simple', coalesce("body_text", '')), 'B')
   `),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  index('document_search_vector_idx').using('gin', table.searchVector),
-  index('document_search_title_trgm_idx').using('gin', table.title.op('gin_trgm_ops')),
-  index('document_search_body_trgm_idx').using('gin', table.bodyText.op('gin_trgm_ops')),
-]);
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    index('document_search_vector_idx').using('gin', table.searchVector),
+    index('document_search_title_trgm_idx').using('gin', table.title.op('gin_trgm_ops')),
+    index('document_search_body_trgm_idx').using('gin', table.bodyText.op('gin_trgm_ops')),
+  ],
+);
 
-export const assets = pgTable('assets', {
-  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  uploadedBy: uuid('uploaded_by').notNull().references(() => user.id, { onDelete: 'restrict' }),
-  filename: text('filename').notNull(),
-  mimeType: text('mime_type').notNull(),
-  size: integer('size').notNull(),
-  sha256: text('sha256').notNull(),
-  storageKey: text('storage_key').notNull().unique(),
-  status: text('status').notNull().default('active'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  unique('assets_workspace_id_id_unique').on(table.workspaceId, table.id),
-  index('assets_workspace_created_at_idx').on(table.workspaceId, table.createdAt),
-]);
+export const assets = pgTable(
+  'assets',
+  {
+    id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    filename: text('filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    size: integer('size').notNull(),
+    sha256: text('sha256').notNull(),
+    storageKey: text('storage_key').notNull().unique(),
+    status: text('status').notNull().default('active'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    unique('assets_workspace_id_id_unique').on(table.workspaceId, table.id),
+    index('assets_workspace_created_at_idx').on(table.workspaceId, table.createdAt),
+  ],
+);
 
-export const assetUploads = pgTable('asset_uploads', {
-  id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  uploadedBy: uuid('uploaded_by').notNull().references(() => user.id, { onDelete: 'restrict' }),
-  storageKey: text('storage_key').notNull().unique(),
-  filename: text('filename').notNull(),
-  mimeType: text('mime_type').notNull(),
-  expectedSize: integer('expected_size').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  status: text('status').notNull().default('pending'),
-}, (table) => [
-  check('asset_uploads_size_check', sql`${table.expectedSize} > 0 AND ${table.expectedSize} <= 20971520`),
-  check('asset_uploads_status_check', sql`${table.status} IN ('pending', 'completed')`),
-  index('asset_uploads_pending_expiry_idx').on(table.expiresAt).where(sql`${table.status} = 'pending'`),
-]);
+export const assetUploads = pgTable(
+  'asset_uploads',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    storageKey: text('storage_key').notNull().unique(),
+    filename: text('filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    expectedSize: integer('expected_size').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    status: text('status').notNull().default('pending'),
+  },
+  table => [
+    check('asset_uploads_size_check', sql`${table.expectedSize} > 0 AND ${table.expectedSize} <= 20971520`),
+    check('asset_uploads_status_check', sql`${table.status} IN ('pending', 'completed')`),
+    index('asset_uploads_pending_expiry_idx').on(table.expiresAt).where(sql`${table.status} = 'pending'`),
+  ],
+);
 
-export const documentAssetReferences = pgTable('document_asset_references', {
-  workspaceId: uuid('workspace_id').notNull(),
-  documentId: uuid('document_id').notNull(),
-  blockId: text('block_id').notNull(),
-  assetId: uuid('asset_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.documentId, table.blockId, table.assetId] }),
-  foreignKey({
-    columns: [table.workspaceId, table.documentId],
-    foreignColumns: [documents.workspaceId, documents.id],
-    name: 'document_asset_references_document_workspace_fk',
-  }).onDelete('cascade'),
-  foreignKey({
-    columns: [table.workspaceId, table.assetId],
-    foreignColumns: [assets.workspaceId, assets.id],
-    name: 'document_asset_references_asset_workspace_fk',
-  }).onDelete('restrict'),
-  index('document_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
-]);
+export const documentAssetReferences = pgTable(
+  'document_asset_references',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    blockId: text('block_id').notNull(),
+    assetId: uuid('asset_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.documentId, table.blockId, table.assetId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.documentId],
+      foreignColumns: [documents.workspaceId, documents.id],
+      name: 'document_asset_references_document_workspace_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: 'document_asset_references_asset_workspace_fk',
+    }).onDelete('restrict'),
+    index('document_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
+  ],
+);
 
-export const documentVersions = pgTable('document_versions', {
-  id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
-  workspaceId: uuid('workspace_id').notNull(),
-  documentId: uuid('document_id').notNull(),
-  revision: integer('revision').notNull(),
-  contentSchemaVersion: integer('content_schema_version').notNull(),
-  title: text('title').notNull(),
-  content: jsonb('content').$type<EditorDocument>().notNull(),
-  actorId: uuid('actor_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
-  source: text('source').notNull(),
-  reason: text('reason').notNull(),
-  summary: text('summary').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, (table) => [
-  foreignKey({
-    columns: [table.workspaceId, table.documentId],
-    foreignColumns: [documents.workspaceId, documents.id],
-    name: 'document_versions_document_workspace_fk',
-  }).onDelete('cascade'),
-  check('document_versions_source_check', sql`${table.source} in ('web', 'api')`),
-  check('document_versions_reason_check', sql`${table.reason} in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore', 'before-change', 'change')`),
-  index('document_versions_workspace_document_created_id_idx').on(
-    table.workspaceId,
-    table.documentId,
-    table.createdAt.desc(),
-    table.id.desc(),
-  ),
-]);
-
+export const documentVersions = pgTable(
+  'document_versions',
+  {
+    id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    revision: integer('revision').notNull(),
+    contentSchemaVersion: integer('content_schema_version').notNull(),
+    title: text('title').notNull(),
+    content: jsonb('content').$type<EditorDocument>().notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    source: text('source').notNull(),
+    reason: text('reason').notNull(),
+    summary: text('summary').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    foreignKey({
+      columns: [table.workspaceId, table.documentId],
+      foreignColumns: [documents.workspaceId, documents.id],
+      name: 'document_versions_document_workspace_fk',
+    }).onDelete('cascade'),
+    check('document_versions_source_check', sql`${table.source} in ('web', 'api')`),
+    check(
+      'document_versions_reason_check',
+      sql`${table.reason} in ('initial', 'interval', 'checkpoint', 'before-restore', 'restore', 'before-change', 'change')`,
+    ),
+    index('document_versions_workspace_document_created_id_idx').on(
+      table.workspaceId,
+      table.documentId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+  ],
+);
 
 // Immutable successful command receipts; the result supports safe lost-response retries.
-export const documentChanges = pgTable('document_changes', {
-  workspaceId: uuid('workspace_id').notNull(),
-  documentId: uuid('document_id').notNull(),
-  actorId: uuid('actor_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
-  idempotencyKey: uuid('idempotency_key').notNull(),
-  requestHash: text('request_hash').notNull(),
-  source: text('source').notNull(),
-  baseRevision: integer('base_revision').notNull(),
-  resultingRevision: integer('resulting_revision').notNull(),
-  response: jsonb('response').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, table => [
-  primaryKey({ columns: [table.workspaceId, table.documentId, table.actorId, table.idempotencyKey] }),
-  foreignKey({ columns: [table.workspaceId, table.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'document_changes_document_workspace_fk' }).onDelete('cascade'),
-  check('document_changes_source_check', sql`${table.source} = 'api'`),
-  check('document_changes_revision_check', sql`${table.baseRevision} > 0 AND ${table.resultingRevision} = ${table.baseRevision} + 1`),
-]);
+export const documentChanges = pgTable(
+  'document_changes',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    idempotencyKey: uuid('idempotency_key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    source: text('source').notNull(),
+    baseRevision: integer('base_revision').notNull(),
+    resultingRevision: integer('resulting_revision').notNull(),
+    response: jsonb('response').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.workspaceId, table.documentId, table.actorId, table.idempotencyKey] }),
+    foreignKey({
+      columns: [table.workspaceId, table.documentId],
+      foreignColumns: [documents.workspaceId, documents.id],
+      name: 'document_changes_document_workspace_fk',
+    }).onDelete('cascade'),
+    check('document_changes_source_check', sql`${table.source} = 'api'`),
+    check(
+      'document_changes_revision_check',
+      sql`${table.baseRevision} > 0 AND ${table.resultingRevision} = ${table.baseRevision} + 1`,
+    ),
+  ],
+);
 
-export const documentNavigation = pgTable('document_navigation', {
-  workspaceId: uuid('workspace_id').notNull(),
-  userId: uuid('user_id').notNull(),
-  documentId: uuid('document_id').notNull(),
-  favoritedAt: timestamp('favorited_at', { withTimezone: true }),
-  visitedAt: timestamp('visited_at', { withTimezone: true }),
-}, (table) => [
-  primaryKey({ columns: [table.workspaceId, table.userId, table.documentId] }),
-  foreignKey({ columns: [table.workspaceId, table.userId], foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId] }).onDelete('cascade'),
-  foreignKey({ columns: [table.workspaceId, table.documentId], foreignColumns: [documents.workspaceId, documents.id] }).onDelete('cascade'),
-  index('document_navigation_recent_idx').on(table.workspaceId, table.userId, table.visitedAt.desc()),
-]);
+export const documentNavigation = pgTable(
+  'document_navigation',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    favoritedAt: timestamp('favorited_at', { withTimezone: true }),
+    visitedAt: timestamp('visited_at', { withTimezone: true }),
+  },
+  table => [
+    primaryKey({ columns: [table.workspaceId, table.userId, table.documentId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.documentId],
+      foreignColumns: [documents.workspaceId, documents.id],
+    }).onDelete('cascade'),
+    index('document_navigation_recent_idx').on(table.workspaceId, table.userId, table.visitedAt.desc()),
+  ],
+);
 
 export const workspaceSettings = pgTable('workspace_settings', {
-  workspaceId: uuid('workspace_id').primaryKey().references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: uuid('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
   value: jsonb('value').$type<unknown>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
 
 // Relational conversation state; JSONB is limited to individual variable payloads.
-export const agentConversations = pgTable('agent_conversations', {
-  id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  title: text('title').notNull(),
-  archived: boolean('archived').notNull().default(false),
-  sequence: integer('sequence').notNull().default(0),
-  messageSequence: integer('message_sequence').notNull().default(0),
-  runSequence: integer('run_sequence').notNull().default(0),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, table => [index('agent_conversations_owner_updated_idx').on(table.workspaceId, table.userId, table.updatedAt.desc(), table.id),
-  unique('agent_conversations_workspace_id_unique').on(table.workspaceId, table.id),
-  foreignKey({ columns: [table.workspaceId, table.userId], foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId] }).onDelete('cascade'),
-]);
-export const agentRuns = pgTable('agent_runs', {
-  id: uuid('id').primaryKey(),
-  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
-  sequence: integer('sequence').notNull(),
-  clientOperationId: uuid('client_operation_id').notNull(),
-  sessionId: uuid('session_id').notNull(),
-  status: text('status').$type<import('../modules/agent/domain/agent-state').RunStatus>().notNull(),
-  modelId: text('model_id').notNull(),
-  modelBinding: jsonb('model_binding').$type<import('../modules/agent/domain/agent-state').AgentModelBinding>(),
-  networkEnabled: boolean('network_enabled').notNull(),
-  traceId: text('trace_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  errorCode: text('error_code'),
-  leaseOwner: text('lease_owner').notNull(),
-  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }).notNull(),
-  fencingToken: integer('fencing_token').notNull(),
-  resumedFrom: uuid('resumed_from'),
-  usage: jsonb('usage').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentRun['usage']>>(),
-}, table => [unique('agent_runs_conversation_id_unique').on(table.conversationId, table.id),
-  unique('agent_runs_operation_unique').on(table.conversationId, table.clientOperationId),
-  unique('agent_runs_sequence_unique').on(table.conversationId, table.sequence),
-  foreignKey({ columns: [table.conversationId, table.resumedFrom], foreignColumns: [table.conversationId, table.id], name: 'agent_runs_resumed_from_fk' }).onDelete('cascade'),
-  index('agent_runs_status_lease_idx').on(table.status, table.leaseExpiresAt),
-]);
-export const agentMessages = pgTable('agent_messages', {
-  id: uuid('id').primaryKey(),
-  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
-  runId: uuid('run_id').notNull(), sequence: integer('sequence').notNull(),
-  role: text('role').$type<'user' | 'assistant'>().notNull(), text: text('text').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, table => [unique('agent_messages_conversation_id_unique').on(table.conversationId, table.id),
-  unique('agent_messages_sequence_unique').on(table.conversationId, table.sequence),
-  foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
-  index('agent_messages_run_idx').on(table.conversationId, table.runId),
-]);
-export const agentMessageContexts = pgTable('agent_message_contexts', {
-  conversationId: uuid('conversation_id').notNull(), messageId: uuid('message_id').notNull(), sequence: integer('sequence').notNull(),
-  payload: jsonb('payload').$type<import('../modules/agent/domain/agent-state').AgentContext>().notNull(),
-}, table => [primaryKey({ columns: [table.messageId, table.sequence] }),
-  foreignKey({ columns: [table.conversationId, table.messageId], foreignColumns: [agentMessages.conversationId, agentMessages.id] }).onDelete('cascade'),
-  index('agent_message_contexts_conversation_idx').on(table.conversationId),
-]);
-export const agentRunSteps = pgTable('agent_run_steps', {
-  conversationId: uuid('conversation_id').notNull(), runId: uuid('run_id').notNull(), spanId: text('span_id').notNull(), sequence: integer('sequence').notNull(),
-  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
-}, table => [primaryKey({ columns: [table.runId, table.spanId] }),
-  foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
-  index('agent_run_steps_order_idx').on(table.conversationId, table.runId, table.sequence),
-]);
-export const agentProposals = pgTable('agent_proposals', {
-  id: uuid('id').primaryKey(), conversationId: uuid('conversation_id').notNull(), runId: uuid('run_id').notNull(),
-  sequence: integer('sequence').notNull(), action: text('action').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentProposal['action']>>(),
-  documentId: uuid('document_id').notNull(), baseRevision: integer('base_revision').notNull(), digest: text('digest').notNull(), summary: text('summary').notNull(),
-  request: jsonb('request').$type<unknown>().notNull(), preview: jsonb('preview').$type<unknown>().notNull(),
-  status: text('status').$type<import('../modules/agent/domain/agent-state').AgentProposal['status']>().notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(), receipt: jsonb('receipt').$type<unknown>(),
-}, table => [foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
-  index('agent_proposals_conversation_idx').on(table.conversationId, table.sequence), index('agent_proposals_run_idx').on(table.conversationId, table.runId),
-]);
-export const agentCheckpointEntries = pgTable('agent_checkpoint_entries', {
-  id: uuid('id').primaryKey(), conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
-  parentId: uuid('parent_id'), depth: integer('depth').notNull(), messageHash: text('message_hash').notNull(), message: jsonb('message').$type<unknown>().notNull(),
-}, table => [unique('agent_checkpoint_entries_conversation_id_unique').on(table.conversationId, table.id),
-  foreignKey({ columns: [table.conversationId, table.parentId], foreignColumns: [table.conversationId, table.id], name: 'agent_checkpoint_entries_parent_fk' }).onDelete('cascade'),
-  index('agent_checkpoint_entries_parent_idx').on(table.conversationId, table.parentId),
-]);
-export const agentCheckpoints = pgTable('agent_checkpoints', {
-  conversationId: uuid('conversation_id').notNull(), runId: uuid('run_id').primaryKey(), leafId: uuid('leaf_id'),
-}, table => [foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
-  foreignKey({ columns: [table.conversationId, table.leafId], foreignColumns: [agentCheckpointEntries.conversationId, agentCheckpointEntries.id] }).onDelete('cascade'),
-  index('agent_checkpoints_conversation_idx').on(table.conversationId),
-]);
-export const agentEvents = pgTable('agent_events', {
-  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
-  sequence: integer('sequence').notNull(), runId: uuid('run_id'), type: text('type').notNull(),
-  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, table => [primaryKey({ columns: [table.conversationId, table.sequence] }), index('agent_events_created_idx').on(table.createdAt),
-  foreignKey({ columns: [table.conversationId, table.runId], foreignColumns: [agentRuns.conversationId, agentRuns.id] }).onDelete('cascade'),
-]);
+export const agentConversations = pgTable(
+  'agent_conversations',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    archived: boolean('archived').notNull().default(false),
+    sequence: integer('sequence').notNull().default(0),
+    messageSequence: integer('message_sequence').notNull().default(0),
+    runSequence: integer('run_sequence').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    index('agent_conversations_owner_updated_idx').on(
+      table.workspaceId,
+      table.userId,
+      table.updatedAt.desc(),
+      table.id,
+    ),
+    unique('agent_conversations_workspace_id_unique').on(table.workspaceId, table.id),
+    foreignKey({
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete('cascade'),
+  ],
+);
+export const agentRuns = pgTable(
+  'agent_runs',
+  {
+    id: uuid('id').primaryKey(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: 'cascade' }),
+    sequence: integer('sequence').notNull(),
+    clientOperationId: uuid('client_operation_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    status: text('status').$type<import('../modules/agent/domain/agent-state').RunStatus>().notNull(),
+    modelId: text('model_id').notNull(),
+    modelBinding: jsonb('model_binding').$type<import('../modules/agent/domain/agent-state').AgentModelBinding>(),
+    networkEnabled: boolean('network_enabled').notNull(),
+    traceId: text('trace_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    errorCode: text('error_code'),
+    leaseOwner: text('lease_owner').notNull(),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }).notNull(),
+    fencingToken: integer('fencing_token').notNull(),
+    resumedFrom: uuid('resumed_from'),
+    usage: jsonb('usage').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentRun['usage']>>(),
+  },
+  table => [
+    unique('agent_runs_conversation_id_unique').on(table.conversationId, table.id),
+    unique('agent_runs_operation_unique').on(table.conversationId, table.clientOperationId),
+    unique('agent_runs_sequence_unique').on(table.conversationId, table.sequence),
+    foreignKey({
+      columns: [table.conversationId, table.resumedFrom],
+      foreignColumns: [table.conversationId, table.id],
+      name: 'agent_runs_resumed_from_fk',
+    }).onDelete('cascade'),
+    index('agent_runs_status_lease_idx').on(table.status, table.leaseExpiresAt),
+  ],
+);
+export const agentMessages = pgTable(
+  'agent_messages',
+  {
+    id: uuid('id').primaryKey(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    role: text('role').$type<'user' | 'assistant'>().notNull(),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    unique('agent_messages_conversation_id_unique').on(table.conversationId, table.id),
+    unique('agent_messages_sequence_unique').on(table.conversationId, table.sequence),
+    foreignKey({
+      columns: [table.conversationId, table.runId],
+      foreignColumns: [agentRuns.conversationId, agentRuns.id],
+    }).onDelete('cascade'),
+    index('agent_messages_run_idx').on(table.conversationId, table.runId),
+  ],
+);
+export const agentMessageContexts = pgTable(
+  'agent_message_contexts',
+  {
+    conversationId: uuid('conversation_id').notNull(),
+    messageId: uuid('message_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    payload: jsonb('payload').$type<import('../modules/agent/domain/agent-state').AgentContext>().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.messageId, table.sequence] }),
+    foreignKey({
+      columns: [table.conversationId, table.messageId],
+      foreignColumns: [agentMessages.conversationId, agentMessages.id],
+    }).onDelete('cascade'),
+    index('agent_message_contexts_conversation_idx').on(table.conversationId),
+  ],
+);
+export const agentRunSteps = pgTable(
+  'agent_run_steps',
+  {
+    conversationId: uuid('conversation_id').notNull(),
+    runId: uuid('run_id').notNull(),
+    spanId: text('span_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.runId, table.spanId] }),
+    foreignKey({
+      columns: [table.conversationId, table.runId],
+      foreignColumns: [agentRuns.conversationId, agentRuns.id],
+    }).onDelete('cascade'),
+    index('agent_run_steps_order_idx').on(table.conversationId, table.runId, table.sequence),
+  ],
+);
+export const agentProposals = pgTable(
+  'agent_proposals',
+  {
+    id: uuid('id').primaryKey(),
+    conversationId: uuid('conversation_id').notNull(),
+    runId: uuid('run_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    action: text('action').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentProposal['action']>>(),
+    documentId: uuid('document_id').notNull(),
+    baseRevision: integer('base_revision').notNull(),
+    digest: text('digest').notNull(),
+    summary: text('summary').notNull(),
+    request: jsonb('request').$type<unknown>().notNull(),
+    preview: jsonb('preview').$type<unknown>().notNull(),
+    status: text('status').$type<import('../modules/agent/domain/agent-state').AgentProposal['status']>().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    receipt: jsonb('receipt').$type<unknown>(),
+  },
+  table => [
+    foreignKey({
+      columns: [table.conversationId, table.runId],
+      foreignColumns: [agentRuns.conversationId, agentRuns.id],
+    }).onDelete('cascade'),
+    index('agent_proposals_conversation_idx').on(table.conversationId, table.sequence),
+    index('agent_proposals_run_idx').on(table.conversationId, table.runId),
+  ],
+);
+export const agentCheckpointEntries = pgTable(
+  'agent_checkpoint_entries',
+  {
+    id: uuid('id').primaryKey(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id'),
+    depth: integer('depth').notNull(),
+    messageHash: text('message_hash').notNull(),
+    message: jsonb('message').$type<unknown>().notNull(),
+  },
+  table => [
+    unique('agent_checkpoint_entries_conversation_id_unique').on(table.conversationId, table.id),
+    foreignKey({
+      columns: [table.conversationId, table.parentId],
+      foreignColumns: [table.conversationId, table.id],
+      name: 'agent_checkpoint_entries_parent_fk',
+    }).onDelete('cascade'),
+    index('agent_checkpoint_entries_parent_idx').on(table.conversationId, table.parentId),
+  ],
+);
+export const agentCheckpoints = pgTable(
+  'agent_checkpoints',
+  {
+    conversationId: uuid('conversation_id').notNull(),
+    runId: uuid('run_id').primaryKey(),
+    leafId: uuid('leaf_id'),
+  },
+  table => [
+    foreignKey({
+      columns: [table.conversationId, table.runId],
+      foreignColumns: [agentRuns.conversationId, agentRuns.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.conversationId, table.leafId],
+      foreignColumns: [agentCheckpointEntries.conversationId, agentCheckpointEntries.id],
+    }).onDelete('cascade'),
+    index('agent_checkpoints_conversation_idx').on(table.conversationId),
+  ],
+);
+export const agentEvents = pgTable(
+  'agent_events',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: 'cascade' }),
+    sequence: integer('sequence').notNull(),
+    runId: uuid('run_id'),
+    type: text('type').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.conversationId, table.sequence] }),
+    index('agent_events_created_idx').on(table.createdAt),
+    foreignKey({
+      columns: [table.conversationId, table.runId],
+      foreignColumns: [agentRuns.conversationId, agentRuns.id],
+    }).onDelete('cascade'),
+  ],
+);
 
-export const agentAssetReferences = pgTable('agent_asset_references', {
-  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
-  workspaceId: uuid('workspace_id').notNull(),
-  assetId: uuid('asset_id').notNull(),
-}, table => [primaryKey({ columns: [table.conversationId, table.assetId] }),
-  foreignKey({ columns: [table.workspaceId, table.assetId], foreignColumns: [assets.workspaceId, assets.id], name: 'agent_asset_references_asset_workspace_fk' }).onDelete('restrict'),
-  foreignKey({ columns: [table.workspaceId, table.conversationId], foreignColumns: [agentConversations.workspaceId, agentConversations.id] }).onDelete('cascade'),
-  index('agent_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
-]);
+export const agentAssetReferences = pgTable(
+  'agent_asset_references',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentConversations.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id').notNull(),
+    assetId: uuid('asset_id').notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.conversationId, table.assetId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: 'agent_asset_references_asset_workspace_fk',
+    }).onDelete('restrict'),
+    foreignKey({
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [agentConversations.workspaceId, agentConversations.id],
+    }).onDelete('cascade'),
+    index('agent_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
+  ],
+);
 
 // Retained independently of conversation deletion for lost-response verification.
-export const agentOperations = pgTable('agent_operations', {
- workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
- actorId: uuid('actor_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
- operationKey: uuid('operation_key').notNull(),
- requestHash: text('request_hash').notNull(),
- response: jsonb('response').notNull(),
- createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-}, table => [primaryKey({ columns: [table.workspaceId, table.actorId, table.operationKey] })]);
+export const agentOperations = pgTable(
+  'agent_operations',
+  {
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    operationKey: uuid('operation_key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    response: jsonb('response').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [primaryKey({ columns: [table.workspaceId, table.actorId, table.operationKey] })],
+);

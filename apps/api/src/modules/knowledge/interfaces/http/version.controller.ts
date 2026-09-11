@@ -1,6 +1,29 @@
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseFilters } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, getSchemaPath } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  UseFilters,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiExtraModels,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+  getSchemaPath,
+} from '@nestjs/swagger';
 
 import { VersionService } from '../../application/version-service';
 import type { DocumentVersionMetadata, DocumentVersionSnapshot } from '../../domain/document-version';
@@ -8,7 +31,16 @@ import { decodeVersionCursor } from '../../infrastructure/drizzle-document-versi
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { DocumentResponseDto, ProblemDetailsDto, documentIdSchema, parseHttpInput } from './document.dto';
 import { ProblemDetailsFilter } from './problem-details.filter';
-import { DocumentVersionCommandDto, DocumentVersionListResponseDto, DocumentVersionMetadataDto, DocumentVersionSnapshotDto, parseVersionInput, versionCommandSchema, versionIdSchema, versionListQuerySchema } from './version.dto';
+import {
+  DocumentVersionCommandDto,
+  DocumentVersionListResponseDto,
+  DocumentVersionMetadataDto,
+  DocumentVersionSnapshotDto,
+  parseVersionInput,
+  versionCommandSchema,
+  versionIdSchema,
+  versionListQuerySchema,
+} from './version.dto';
 
 function toMetadata(snapshot: DocumentVersionMetadata): DocumentVersionMetadataDto {
   return { ...snapshot, createdAt: snapshot.createdAt.toISOString() };
@@ -46,8 +78,11 @@ export class VersionController {
     const cursor = query.cursor === undefined ? undefined : decodeVersionCursor(query.cursor);
     if (query.cursor !== undefined && cursor === null) {
       throw new BadRequestException({
-        type: 'https://dontskb.local/problems/invalid-request', title: 'Invalid request', status: 400,
-        code: 'INVALID_REQUEST', detail: 'The version cursor is invalid.',
+        type: 'https://dontskb.local/problems/invalid-request',
+        title: 'Invalid request',
+        status: 400,
+        code: 'INVALID_REQUEST',
+        detail: 'The version cursor is invalid.',
       });
     }
     const result = await this.versions.list(this.actor, documentId, {
@@ -63,7 +98,10 @@ export class VersionController {
   @ApiOkResponse({ type: DocumentVersionSnapshotDto })
   @ApiBadRequestResponse(problemDetailsResponse)
   @ApiNotFoundResponse(problemDetailsResponse)
-  async get(@Param('id') rawDocumentId: string, @Param('versionId') rawVersionId: string): Promise<DocumentVersionSnapshotDto> {
+  async get(
+    @Param('id') rawDocumentId: string,
+    @Param('versionId') rawVersionId: string,
+  ): Promise<DocumentVersionSnapshotDto> {
     const documentId = parseHttpInput(documentIdSchema, rawDocumentId) as DocumentId;
     const versionId = parseVersionInput(versionIdSchema, rawVersionId) as never;
     return toVersion((await this.versions.get(this.actor, documentId, versionId)).snapshot());
@@ -76,7 +114,10 @@ export class VersionController {
   @ApiBadRequestResponse(problemDetailsResponse)
   @ApiConflictResponse(problemDetailsResponse)
   @ApiNotFoundResponse(problemDetailsResponse)
-  async checkpoint(@Param('id') rawDocumentId: string, @Body() body: DocumentVersionCommandDto): Promise<DocumentVersionMetadataDto> {
+  async checkpoint(
+    @Param('id') rawDocumentId: string,
+    @Body() body: DocumentVersionCommandDto,
+  ): Promise<DocumentVersionMetadataDto> {
     const documentId = parseHttpInput(documentIdSchema, rawDocumentId) as DocumentId;
     const input = parseVersionInput(versionCommandSchema, body);
     return toMetadata(await this.versions.checkpoint(this.actor, documentId, { ...input, now: new Date() }));
@@ -91,7 +132,11 @@ export class VersionController {
   @ApiBadRequestResponse(problemDetailsResponse)
   @ApiConflictResponse(problemDetailsResponse)
   @ApiNotFoundResponse(problemDetailsResponse)
-  async restore(@Param('id') rawDocumentId: string, @Param('versionId') rawVersionId: string, @Body() body: DocumentVersionCommandDto): Promise<DocumentResponseDto> {
+  async restore(
+    @Param('id') rawDocumentId: string,
+    @Param('versionId') rawVersionId: string,
+    @Body() body: DocumentVersionCommandDto,
+  ): Promise<DocumentResponseDto> {
     const documentId = parseHttpInput(documentIdSchema, rawDocumentId) as DocumentId;
     const versionId = parseVersionInput(versionIdSchema, rawVersionId) as never;
     const input = parseVersionInput(versionCommandSchema, body);

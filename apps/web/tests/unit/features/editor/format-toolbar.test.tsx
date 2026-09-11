@@ -5,7 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import { createEmptyDocument } from '@dontskb/editor';
-import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding, FormatToolbar } from '../../../../src/features/editor/format-toolbar';
+import {
+  EditorToolbarHost,
+  FormatToolbarView,
+  type ToolbarBinding,
+  FormatToolbar,
+} from '../../../../src/features/editor/format-toolbar';
 let editor: Editor;
 afterEach(() => editor?.destroy());
 it('formats the retained selection, clears marks and inserts a table from the header', async () => {
@@ -49,13 +54,34 @@ it('does not evaluate closed menu commands until the menu opens', async () => {
 it('keeps the same toolbar controls while unbinding an old editor and preparing a new document', async () => {
   const onChange = vi.fn();
   const content = createEmptyDocument('toolbar-block');
-  function Workspace({ id, editable = true, preview = false }: { id: string | null; editable?: boolean; preview?: boolean }) {
+  function Workspace({
+    id,
+    editable = true,
+    preview = false,
+  }: {
+    id: string | null;
+    editable?: boolean;
+    preview?: boolean;
+  }) {
     const [binding, setBinding] = useState<ToolbarBinding | null>(null);
-    return <EditorToolbarHost.Provider value={setBinding}>
-      <FormatToolbarView binding={binding} />
-      {id ? <DocumentEditor showToolbar key={id} documentId={id} content={content} onChange={onChange} editable={editable} /> : null}
-      {preview ? <DocumentEditor content={content} onChange={onChange} editable={false} ariaLabel="历史预览" /> : null}
-    </EditorToolbarHost.Provider>;
+    return (
+      <EditorToolbarHost.Provider value={setBinding}>
+        <FormatToolbarView binding={binding} />
+        {id ? (
+          <DocumentEditor
+            showToolbar
+            key={id}
+            documentId={id}
+            content={content}
+            onChange={onChange}
+            editable={editable}
+          />
+        ) : null}
+        {preview ? (
+          <DocumentEditor content={content} onChange={onChange} editable={false} ariaLabel="历史预览" />
+        ) : null}
+      </EditorToolbarHost.Provider>
+    );
   }
   const { rerender } = render(<Workspace id="first" />);
   const toolbar = screen.getByRole('group', { name: '编辑工具栏' });

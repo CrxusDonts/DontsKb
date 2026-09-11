@@ -3,16 +3,17 @@ import type { AssetUploadKind } from '../assets/asset-upload-controller';
 import type { InternalLinkItem } from './internal-link-items';
 import type { SlashItemId } from './slash-items';
 
-export interface SlashSession { from: number; to: number }
-export interface InternalLinkSession { from: number; to: number }
+export interface SlashSession {
+  from: number;
+  to: number;
+}
+export interface InternalLinkSession {
+  from: number;
+  to: number;
+}
 export function slashTextInRange(editor: Editor, session: SlashSession): string | null {
   const { doc } = editor.state;
-  if (
-    !editor.isEditable
-    || session.from < 0
-    || session.to <= session.from
-    || session.to > doc.content.size
-  ) {
+  if (!editor.isEditable || session.from < 0 || session.to <= session.from || session.to > doc.content.size) {
     return null;
   }
 
@@ -30,11 +31,7 @@ export function slashTextInRange(editor: Editor, session: SlashSession): string 
 
 export function slashQuery(editor: Editor, session: SlashSession): string | null {
   const { selection } = editor.state;
-  if (
-    !selection.empty
-    || selection.from < session.from + 1
-    || selection.from > session.to
-  ) {
+  if (!selection.empty || selection.from < session.from + 1 || selection.from > session.to) {
     return null;
   }
   return slashTextInRange(editor, session);
@@ -42,12 +39,7 @@ export function slashQuery(editor: Editor, session: SlashSession): string | null
 
 export function internalLinkTextInRange(editor: Editor, session: InternalLinkSession): string | null {
   const { doc } = editor.state;
-  if (
-    !editor.isEditable
-    || session.from < 0
-    || session.to < session.from + 2
-    || session.to > doc.content.size
-  ) {
+  if (!editor.isEditable || session.from < 0 || session.to < session.from + 2 || session.to > doc.content.size) {
     return null;
   }
 
@@ -65,11 +57,7 @@ export function internalLinkTextInRange(editor: Editor, session: InternalLinkSes
 
 export function internalLinkQuery(editor: Editor, session: InternalLinkSession): string | null {
   const { selection } = editor.state;
-  if (
-    !selection.empty
-    || selection.from < session.from + 2
-    || selection.from > session.to
-  ) {
+  if (!selection.empty || selection.from < session.from + 2 || selection.from > session.to) {
     return null;
   }
   return internalLinkTextInRange(editor, session);
@@ -152,11 +140,7 @@ export function runSlashCommand(
   }
 }
 
-export function insertInternalLink(
-  editor: Editor,
-  item: InternalLinkItem,
-  session: InternalLinkSession,
-): boolean {
+export function insertInternalLink(editor: Editor, item: InternalLinkItem, session: InternalLinkSession): boolean {
   if (!editor.isEditable || internalLinkQuery(editor, session) === null) {
     return false;
   }

@@ -19,9 +19,8 @@ export function extractInternalDocumentLinks(document: EditorDocument): Internal
 
   function visit(node: EditorBlock, sourceBlockId: string | undefined): void {
     const blockId = node.attrs?.blockId;
-    const nextSourceBlockId = getContentTypeDefinition(node.type)?.linkSource && typeof blockId === 'string'
-      ? blockId
-      : sourceBlockId;
+    const nextSourceBlockId =
+      getContentTypeDefinition(node.type)?.linkSource && typeof blockId === 'string' ? blockId : sourceBlockId;
 
     if (node.type === 'internalLink' && typeof sourceBlockId === 'string') {
       const { targetDocumentId, targetBlockId } = parseInternalLinkAttributes(node.attrs);

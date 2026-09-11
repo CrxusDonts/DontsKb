@@ -3,7 +3,11 @@ import { FileText } from '@phosphor-icons/react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export function PageNameButton({ title, current, onOpen }: {
+export function PageNameButton({
+  title,
+  current,
+  onOpen,
+}: {
   title: string;
   depth: number;
   current: boolean;
@@ -16,7 +20,10 @@ export function PageNameButton({ title, current, onOpen }: {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tooltipId = useId();
   const cancelTimer = () => clearTimeout(timer.current);
-  const close = () => { cancelTimer(); setOpen(false); };
+  const close = () => {
+    cancelTimer();
+    setOpen(false);
+  };
   const show = () => {
     cancelTimer();
     const label = labelRef.current;
@@ -37,20 +44,26 @@ export function PageNameButton({ title, current, onOpen }: {
     let active = true;
     const cleanup = autoUpdate(row, tooltip, () => {
       void computePosition(row, tooltip, {
-        strategy: 'fixed', placement: 'right',
+        strategy: 'fixed',
+        placement: 'right',
         middleware: [offset(8), flip({ fallbackPlacements: ['bottom', 'top'], padding: 8 }), shift({ padding: 8 })],
       }).then(({ x, y }) => {
         if (active) Object.assign(tooltip.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
       });
     });
-    const dismiss = () => { clearTimeout(timer.current); setOpen(false); };
+    const dismiss = () => {
+      clearTimeout(timer.current);
+      setOpen(false);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
       dismiss();
     };
-    const onScroll = (event: Event) => { if (!(event.target instanceof Node) || !tooltip.contains(event.target)) dismiss(); };
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node) || !tooltip.contains(event.target)) dismiss();
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', dismiss);
@@ -63,27 +76,48 @@ export function PageNameButton({ title, current, onOpen }: {
     };
   }, [open, title]);
 
-  return <>
-    <button ref={buttonRef} type="button" className="page-link flex min-w-0 min-h-9 flex-1 items-center gap-2 rounded-md border-0 bg-transparent px-1 text-left text-[13px] text-foreground cursor-pointer aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle aria-[current=page]:[&_svg]:text-accent [&_span]:min-w-0 [&_span]:truncate"
-      aria-current={current ? 'page' : undefined}
-      aria-describedby={open ? tooltipId : undefined}
-      onPointerEnter={event => {
-        if (event.pointerType === 'touch') return;
-        cancelTimer();
-        timer.current = setTimeout(show, 350);
-      }}
-      onPointerLeave={leave}
-      onFocus={event => { if (event.currentTarget.matches(':focus-visible')) show(); }}
-      onBlur={close}
-      onClick={() => { close(); onOpen(); }}>
-      <FileText aria-hidden="true" size={16} />
-      <span ref={labelRef}>{title}</span>
-    </button>
-    {open ? createPortal(
-      <div ref={tooltipRef} id={tooltipId} role="tooltip" className="page-name-tooltip"
-        style={{ position: 'fixed', visibility: 'hidden' }}
-        onPointerEnter={cancelTimer} onPointerLeave={leave}>{title}</div>,
-      document.body,
-    ) : null}
-  </>;
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="page-link flex min-w-0 min-h-9 flex-1 items-center gap-2 rounded-md border-0 bg-transparent px-1 text-left text-[13px] text-foreground cursor-pointer aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle aria-[current=page]:[&_svg]:text-accent [&_span]:min-w-0 [&_span]:truncate"
+        aria-current={current ? 'page' : undefined}
+        aria-describedby={open ? tooltipId : undefined}
+        onPointerEnter={event => {
+          if (event.pointerType === 'touch') return;
+          cancelTimer();
+          timer.current = setTimeout(show, 350);
+        }}
+        onPointerLeave={leave}
+        onFocus={event => {
+          if (event.currentTarget.matches(':focus-visible')) show();
+        }}
+        onBlur={close}
+        onClick={() => {
+          close();
+          onOpen();
+        }}
+      >
+        <FileText aria-hidden="true" size={16} />
+        <span ref={labelRef}>{title}</span>
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={tooltipRef}
+              id={tooltipId}
+              role="tooltip"
+              className="page-name-tooltip"
+              style={{ position: 'fixed', visibility: 'hidden' }}
+              onPointerEnter={cancelTimer}
+              onPointerLeave={leave}
+            >
+              {title}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
 }

@@ -54,8 +54,15 @@ function createService(options: { existing?: Document[]; failWrite?: boolean } =
     upload: vi.fn(async (_actor: ActorContext, input: Parameters<AssetService['upload']>[1]) => {
       uploads.push(input.filename);
       const id = input.filename === 'plot.png' ? newImageId : newPdfId;
-      const mimeType = input.filename === 'plot.png' ? 'image/png' as const : 'application/pdf' as const;
-      return { id, filename: input.filename, mimeType, size: input.bytes.byteLength, sha256: createHash('sha256').update(input.bytes).digest('hex'), createdAt: now };
+      const mimeType = input.filename === 'plot.png' ? ('image/png' as const) : ('application/pdf' as const);
+      return {
+        id,
+        filename: input.filename,
+        mimeType,
+        size: input.bytes.byteLength,
+        sha256: createHash('sha256').update(input.bytes).digest('hex'),
+        createdAt: now,
+      };
     }),
   } satisfies Pick<AssetService, 'upload'>;
   const writer = {
@@ -85,16 +92,28 @@ function createService(options: { existing?: Document[]; failWrite?: boolean } =
 
 describe('WorkspaceImportService', () => {
   it('previews content and duplicate names without uploading assets or opening a write transaction', async () => {
-    const existing = Document.create({ id: '00000000-0000-4000-8000-000000000099' as DocumentId, workspaceId: actor.workspaceId, title: 'Parent', content: createEmptyDocument('existing'), now });
+    const existing = Document.create({
+      id: '00000000-0000-4000-8000-000000000099' as DocumentId,
+      workspaceId: actor.workspaceId,
+      title: 'Parent',
+      content: createEmptyDocument('existing'),
+      now,
+    });
     const { service, assets, writer } = createService({ existing: [existing] });
 
     const preview = await service.preview(actor, genericArchive());
 
-    expect(preview).toMatchObject({ assetCount: 2, documents: [
-      { path: 'parent.md', title: 'Parent', parentPath: null, tags: [] },
-      { path: 'child.md', title: 'Child', parentPath: null, tags: [] },
-    ] });
-    expect(preview.warnings).toContainEqual({ path: 'parent.md', message: '工作区已存在同层级同名页面；导入时仍会创建新页面。' });
+    expect(preview).toMatchObject({
+      assetCount: 2,
+      documents: [
+        { path: 'parent.md', title: 'Parent', parentPath: null, tags: [] },
+        { path: 'child.md', title: 'Child', parentPath: null, tags: [] },
+      ],
+    });
+    expect(preview.warnings).toContainEqual({
+      path: 'parent.md',
+      message: '工作区已存在同层级同名页面；导入时仍会创建新页面。',
+    });
     expect(assets.upload).not.toHaveBeenCalled();
     expect(writer.mutateTree).not.toHaveBeenCalled();
   });
@@ -113,14 +132,29 @@ describe('WorkspaceImportService', () => {
     expect(plans[0]?.writes).toHaveLength(2);
     const parentWrite = plans[0]!.writes[0]!;
     const childWrite = plans[0]!.writes[1]!;
-    expect(nodes(parentWrite.document.snapshot().content)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: 'internalLink', attrs: expect.objectContaining({ targetDocumentId: newDocumentIds[1], label: 'Child' }) }),
-      expect.objectContaining({ type: 'assetImage', attrs: expect.objectContaining({ assetId: newImageId, filename: 'plot.png' }) }),
-    ]));
-    expect(nodes(childWrite.document.snapshot().content)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: 'attachment', attrs: expect.objectContaining({ assetId: newPdfId, filename: 'report.pdf' }) }),
-    ]));
-    expect(plans[0]!.writes.every(write => write.history?.reason === 'initial' && write.history.actorId === actor.userId)).toBe(true);
+    expect(nodes(parentWrite.document.snapshot().content)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'internalLink',
+          attrs: expect.objectContaining({ targetDocumentId: newDocumentIds[1], label: 'Child' }),
+        }),
+        expect.objectContaining({
+          type: 'assetImage',
+          attrs: expect.objectContaining({ assetId: newImageId, filename: 'plot.png' }),
+        }),
+      ]),
+    );
+    expect(nodes(childWrite.document.snapshot().content)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'attachment',
+          attrs: expect.objectContaining({ assetId: newPdfId, filename: 'report.pdf' }),
+        }),
+      ]),
+    );
+    expect(
+      plans[0]!.writes.every(write => write.history?.reason === 'initial' && write.history.actorId === actor.userId),
+    ).toBe(true);
     expect(plans[0]!.writes.every(write => write.tags?.length === 0)).toBe(true);
   });
 
@@ -182,9 +216,42 @@ describe('WorkspaceImportService', () => {
     const manifest = {
       formatVersion: 1,
       documents: [
-        { id: childSourceId, title: 'Child', parentId: parentSourceId, sortOrder: 'a0', status: 'active', revision: 1, contentSchemaVersion: 3, tags: ['child-tag'], path: 'documents/child.md', warnings: [] },
-        { id: parentSourceId, title: 'Parent', parentId: null, sortOrder: 'a0', status: 'active', revision: 1, contentSchemaVersion: 3, tags: ['Parent Tag'], path: 'documents/parent.md', warnings: [] },
-        { id: earlyChildSourceId, title: 'Early child', parentId: parentSourceId, sortOrder: 'Zz', status: 'active', revision: 1, contentSchemaVersion: 3, tags: [], path: 'documents/early.md', warnings: [] },
+        {
+          id: childSourceId,
+          title: 'Child',
+          parentId: parentSourceId,
+          sortOrder: 'a0',
+          status: 'active',
+          revision: 1,
+          contentSchemaVersion: 3,
+          tags: ['child-tag'],
+          path: 'documents/child.md',
+          warnings: [],
+        },
+        {
+          id: parentSourceId,
+          title: 'Parent',
+          parentId: null,
+          sortOrder: 'a0',
+          status: 'active',
+          revision: 1,
+          contentSchemaVersion: 3,
+          tags: ['Parent Tag'],
+          path: 'documents/parent.md',
+          warnings: [],
+        },
+        {
+          id: earlyChildSourceId,
+          title: 'Early child',
+          parentId: parentSourceId,
+          sortOrder: 'Zz',
+          status: 'active',
+          revision: 1,
+          contentSchemaVersion: 3,
+          tags: [],
+          path: 'documents/early.md',
+          warnings: [],
+        },
       ],
       assets: [],
       warnings: [],
@@ -199,46 +266,82 @@ describe('WorkspaceImportService', () => {
 
     await service.commit(actor, files);
 
-    expect(plans[0]!.writes.map(write => ({
-      title: write.document.snapshot().title,
-      parentId: write.document.snapshot().parentId,
-      tags: write.tags,
-    }))).toEqual([
+    expect(
+      plans[0]!.writes.map(write => ({
+        title: write.document.snapshot().title,
+        parentId: write.document.snapshot().parentId,
+        tags: write.tags,
+      })),
+    ).toEqual([
       { title: 'Parent', parentId: null, tags: ['Parent Tag'] },
       { title: 'Early child', parentId: newDocumentIds[0], tags: [] },
       { title: 'Child', parentId: newDocumentIds[0], tags: ['child-tag'] },
     ]);
   });
 
-  it.each(['  标题  ', ` ${'界'.repeat(500)} `, '', ' \t ', '界'.repeat(501)])('applies the domain title boundary to manifest imports with source diagnostics', async (title) => {
-    const files = uploadZip({
-      'manifest.json': strToU8(JSON.stringify({
-        formatVersion: 1,
-        documents: [{ id: '00000000-0000-4000-8000-000000000301', title, parentId: null, sortOrder: 'a0', status: 'active', revision: 1, contentSchemaVersion: 3, tags: [], path: 'documents/page.md', warnings: [] }],
-        assets: [], warnings: [],
-      })),
-      'documents/page.md': strToU8('# Page\n\nbody'),
-    });
-    const { service, assets, writer } = createService();
-    if (title.trim().length > 0 && title.trim().length <= 500) {
-      const result = await service.commit(actor, files);
-      expect(result.documents[0]?.title).toBe(title.trim());
-    } else {
-      await expect(service.commit(actor, files)).rejects.toThrow('documents/page.md');
-      expect(assets.upload).not.toHaveBeenCalled();
-      expect(writer.mutateTree).not.toHaveBeenCalled();
-    }
-  });
+  it.each(['  标题  ', ` ${'界'.repeat(500)} `, '', ' \t ', '界'.repeat(501)])(
+    'applies the domain title boundary to manifest imports with source diagnostics',
+    async title => {
+      const files = uploadZip({
+        'manifest.json': strToU8(
+          JSON.stringify({
+            formatVersion: 1,
+            documents: [
+              {
+                id: '00000000-0000-4000-8000-000000000301',
+                title,
+                parentId: null,
+                sortOrder: 'a0',
+                status: 'active',
+                revision: 1,
+                contentSchemaVersion: 3,
+                tags: [],
+                path: 'documents/page.md',
+                warnings: [],
+              },
+            ],
+            assets: [],
+            warnings: [],
+          }),
+        ),
+        'documents/page.md': strToU8('# Page\n\nbody'),
+      });
+      const { service, assets, writer } = createService();
+      if (title.trim().length > 0 && title.trim().length <= 500) {
+        const result = await service.commit(actor, files);
+        expect(result.documents[0]?.title).toBe(title.trim());
+      } else {
+        await expect(service.commit(actor, files)).rejects.toThrow('documents/page.md');
+        expect(assets.upload).not.toHaveBeenCalled();
+        expect(writer.mutateTree).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it('rejects invalid manifest tags before assets or page writes', async () => {
     const id = '00000000-0000-4000-8000-000000000301';
     const files = uploadZip({
-      'manifest.json': strToU8(JSON.stringify({
-        formatVersion: 1,
-        documents: [{ id, title: 'Page', parentId: null, sortOrder: 'a0', status: 'active', revision: 1, contentSchemaVersion: 3, tags: ['   '], path: 'documents/page.md', warnings: [] }],
-        assets: [],
-        warnings: [],
-      })),
+      'manifest.json': strToU8(
+        JSON.stringify({
+          formatVersion: 1,
+          documents: [
+            {
+              id,
+              title: 'Page',
+              parentId: null,
+              sortOrder: 'a0',
+              status: 'active',
+              revision: 1,
+              contentSchemaVersion: 3,
+              tags: ['   '],
+              path: 'documents/page.md',
+              warnings: [],
+            },
+          ],
+          assets: [],
+          warnings: [],
+        }),
+      ),
       'documents/page.md': strToU8('# Page\n\nbody'),
     });
     const { service, assets, writer } = createService();

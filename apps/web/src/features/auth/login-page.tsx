@@ -7,9 +7,7 @@ export type LoginPageAuth = {
 };
 
 function isSiteAbsolutePath(value: string): boolean {
-  return value.startsWith('/')
-    && !value.startsWith('//')
-    && !/[\\\u0000-\u001F\u007F]/.test(value);
+  return value.startsWith('/') && !value.startsWith('//') && !/[\\\u0000-\u001F\u007F]/.test(value);
 }
 
 function safeRedirectPath(redirectTo: string | undefined): string {
@@ -82,7 +80,7 @@ export function LoginPage({
         <p className="login-wordmark">DontsKb</p>
         <h1 id="login-title">欢迎回来</h1>
         <p className="login-intro">登录以继续使用你的私人知识库。</p>
-        <form className="login-form" onSubmit={(event) => void handleSubmit(event)}>
+        <form className="login-form" onSubmit={event => void handleSubmit(event)}>
           <div className="login-field">
             <label htmlFor="login-email">邮箱</label>
             <input

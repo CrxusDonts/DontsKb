@@ -12,21 +12,19 @@ type ApiClient = ReturnType<typeof createApiClient>;
 class UploadProblem extends Error {}
 
 function requestError(error: unknown): Error {
-  if (
-    typeof error === 'object'
-    && error !== null
-    && 'detail' in error
-    && typeof error.detail === 'string'
-  ) {
+  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
     return new UploadProblem(error.detail);
   }
   return new Error('文件上传失败，请重试。');
 }
 
-export function createAssetApi(apiClient: ApiClient, options: {
-  fetch?: typeof fetch;
-  access?: ReturnType<typeof createAssetAccess>;
-} = {}): AssetApi {
+export function createAssetApi(
+  apiClient: ApiClient,
+  options: {
+    fetch?: typeof fetch;
+    access?: ReturnType<typeof createAssetAccess>;
+  } = {},
+): AssetApi {
   const access = options.access ?? assetAccess;
   const rawFetch: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   return {
@@ -36,7 +34,8 @@ export function createAssetApi(apiClient: ApiClient, options: {
         if (await access.capability(apiClient, signal)) {
           signal.throwIfAborted();
           const { data: grant, error: grantError } = await apiClient.POST('/api/v1/assets/uploads', {
-            body: { filename: file.name, mimeType: file.type || 'application/octet-stream', size: file.size }, signal,
+            body: { filename: file.name, mimeType: file.type || 'application/octet-stream', size: file.size },
+            signal,
           });
           signal.throwIfAborted();
           if (grant === undefined) throw requestError(grantError);
@@ -46,13 +45,19 @@ export function createAssetApi(apiClient: ApiClient, options: {
           const url = new URL(grant.uploadUrl);
           if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
           const response = await rawFetch(url.href, {
-            method: grant.method, headers, body: file, signal, credentials: 'omit', redirect: 'error',
+            method: grant.method,
+            headers,
+            body: file,
+            signal,
+            credentials: 'omit',
+            redirect: 'error',
           });
           signal.throwIfAborted();
           void response.body?.cancel().catch(() => {});
           if (!response.ok && response.status !== 412) throw new Error();
           const { data, error } = await apiClient.POST('/api/v1/assets/uploads/{id}/complete', {
-            params: { path: { id: grant.assetId } }, signal,
+            params: { path: { id: grant.assetId } },
+            signal,
           });
           signal.throwIfAborted();
           if (data === undefined) throw requestError(error);

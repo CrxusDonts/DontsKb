@@ -77,7 +77,7 @@ describe('credential-safe native E2E API client', () => {
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
   });
 
   it('sends same-origin Bearer JSON without cookies and preserves response behavior', async () => {

@@ -4,8 +4,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SdkError } from '@dontskb/sdk';
 import {
-  ALLOWED_MIME_TYPES, ensureAsset, inspectAssetFile, registerAsset,
-  readAssetCache, assetCachePath,
+  ALLOWED_MIME_TYPES,
+  ensureAsset,
+  inspectAssetFile,
+  registerAsset,
+  readAssetCache,
+  assetCachePath,
 } from '../../src/resources.js';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -107,14 +111,23 @@ describe('inspectAssetFile', () => {
     await expect(inspectAssetFile(image, { expect: 'diagram-source' })).rejects.toMatchObject({ code: 'usage' });
     const source = join(dir, 'source.drawio');
     await writeFile(source, '<mxfile/>');
-    await expect(inspectAssetFile(source, { expect: 'diagram-source' })).resolves.toMatchObject({ mimeType: 'text/plain' });
+    await expect(inspectAssetFile(source, { expect: 'diagram-source' })).resolves.toMatchObject({
+      mimeType: 'text/plain',
+    });
     await expect(inspectAssetFile(source, { expect: 'diagram-preview' })).rejects.toMatchObject({ code: 'usage' });
     await expect(inspectAssetFile(source, { expect: 'image' })).rejects.toMatchObject({ code: 'usage' });
   });
 });
 
 describe('asset cache', () => {
-  const layout = { profile: (name: string) => ({ dir: join(dir, 'state', 'profiles', name), session: '', journal: '', commandLock: '' }) } as never;
+  const layout = {
+    profile: (name: string) => ({
+      dir: join(dir, 'state', 'profiles', name),
+      session: '',
+      journal: '',
+      commandLock: '',
+    }),
+  } as never;
 
   it('round-trips entries and treats missing or corrupt caches as empty', async () => {
     await expect(readAssetCache(layout, 'p')).resolves.toEqual({ version: 1, entries: {} });
@@ -137,7 +150,10 @@ describe('asset cache', () => {
     await writeFile(png, PNG);
     const info = await inspectAssetFile(png);
     let uploads = 0;
-    const upload = async (): Promise<never> => { uploads += 1; throw new Error('should not upload'); };
+    const upload = async (): Promise<never> => {
+      uploads += 1;
+      throw new Error('should not upload');
+    };
     await registerAsset(layout, 'p', info, '22222222-2222-4222-8222-222222222222');
     const client = { assets: { upload } } as never;
     const ctx = { signal: new AbortController().signal } as never;
@@ -149,8 +165,12 @@ describe('asset cache', () => {
     await writeFile(fresh, new Uint8Array([...PNG, 0x42]));
     const freshInfo = await inspectAssetFile(fresh);
     const uploading = async (input: { filename: string }) => ({
-      id: '33333333-3333-4333-8333-333333333333', filename: input.filename, mimeType: 'image/png',
-      size: freshInfo.size, sha256: freshInfo.sha256, createdAt: '2026-01-01T00:00:00.000Z',
+      id: '33333333-3333-4333-8333-333333333333',
+      filename: input.filename,
+      mimeType: 'image/png',
+      size: freshInfo.size,
+      sha256: freshInfo.sha256,
+      createdAt: '2026-01-01T00:00:00.000Z',
     });
     const client2 = { assets: { upload: uploading } } as never;
     const stored = await ensureAsset(ctx, client2, layout, 'p', freshInfo);
@@ -165,10 +185,14 @@ describe('asset cache', () => {
     const png = join(dir, 'unknown.png');
     await writeFile(png, PNG);
     const info = await inspectAssetFile(png);
-    const failing = async (): Promise<never> => { throw new SdkError('unknown_outcome', 'Asset operation was cancelled.'); };
+    const failing = async (): Promise<never> => {
+      throw new SdkError('unknown_outcome', 'Asset operation was cancelled.');
+    };
     const ctx = { signal: new AbortController().signal } as never;
-    await expect(ensureAsset(ctx, { assets: { upload: failing } } as never, layout, 'p', info))
-      .rejects.toMatchObject({ code: 'unknown_outcome', retryable: true });
+    await expect(ensureAsset(ctx, { assets: { upload: failing } } as never, layout, 'p', info)).rejects.toMatchObject({
+      code: 'unknown_outcome',
+      retryable: true,
+    });
     await expect(readAssetCache(layout, 'p')).resolves.toEqual({ version: 1, entries: {} });
   });
 });

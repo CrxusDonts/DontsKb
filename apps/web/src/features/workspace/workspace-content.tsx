@@ -1,4 +1,13 @@
-import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext, useLayoutEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createWorkspaceLiveContent, WorkspaceLiveContext } from './workspace-live-content';
 
 import { WorkspaceShell, type WorkspaceShellProps } from './workspace-shell';
@@ -12,7 +21,9 @@ export function DocumentWorkspaceHost({ children }: { children: ReactNode }) {
   const [live] = useState(createWorkspaceLiveContent);
   return (
     <WorkspaceChrome.Provider value={setChrome}>
-      <WorkspaceLiveContext.Provider value={live}><WorkspaceShell {...chrome} editor={children} /></WorkspaceLiveContext.Provider>
+      <WorkspaceLiveContext.Provider value={live}>
+        <WorkspaceShell {...chrome} editor={children} />
+      </WorkspaceLiveContext.Provider>
     </WorkspaceChrome.Provider>
   );
 }
@@ -41,9 +52,12 @@ export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
       }
       stable[key] = callback;
     }
-    setChrome?.(previous => Object.keys(previous).length === Object.keys(stable).length
-      && Object.keys(stable).every(key => Object.is((previous as Record<string, unknown>)[key], stable[key]))
-      ? previous : stable as ChromeProps);
+    setChrome?.(previous =>
+      Object.keys(previous).length === Object.keys(stable).length &&
+      Object.keys(stable).every(key => Object.is((previous as Record<string, unknown>)[key], stable[key]))
+        ? previous
+        : (stable as ChromeProps),
+    );
   });
   return editor;
 }

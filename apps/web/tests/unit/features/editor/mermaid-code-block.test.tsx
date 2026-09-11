@@ -10,26 +10,47 @@ vi.mock('../../../../src/features/editor/mermaid-renderer', () => ({ renderMerma
 let editor: Editor;
 const source = 'flowchart LR\n  A[开始] --> B[完成]';
 function mount(editable = true, text = source) {
-  const content: EditorDocument = { type: 'doc', content: [{ type: 'codeBlock', attrs: { blockId: 'diagram-stable', language: 'mermaid' }, ...(text ? { content: [{ type: 'text', text }] } : {}) }, { type: 'paragraph', attrs: { blockId: 'after' } }] };
-  editor = new Editor({ extensions: createEditorExtensions({ codeBlock: createCodeBlockNodeViewExtension() }), content, editable });
+  const content: EditorDocument = {
+    type: 'doc',
+    content: [
+      {
+        type: 'codeBlock',
+        attrs: { blockId: 'diagram-stable', language: 'mermaid' },
+        ...(text ? { content: [{ type: 'text', text }] } : {}),
+      },
+      { type: 'paragraph', attrs: { blockId: 'after' } },
+    ],
+  };
+  editor = new Editor({
+    extensions: createEditorExtensions({ codeBlock: createCodeBlockNodeViewExtension() }),
+    content,
+    editable,
+  });
   const result = render(<EditorContent editor={editor} />);
   return result;
 }
 beforeEach(() => {
-  renderDiagram.mockReset().mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text>diagram</text></svg>');
+  renderDiagram
+    .mockReset()
+    .mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text>diagram</text></svg>');
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:diagram'), revokeObjectURL: vi.fn() }));
 });
-afterEach(() => { editor?.destroy(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  editor?.destroy();
+  vi.unstubAllGlobals();
+});
 
 describe('Mermaid code blocks', () => {
   it('previews existing Mermaid source without changing document JSON, and keeps source editable', async () => {
-    mount(); const before = editor.getJSON();
+    mount();
+    const before = editor.getJSON();
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('Mermaid');
     const code = screen.getByRole('group', { name: '代码块' }).querySelector('pre')!;
     expect(code).not.toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
-    expect(code).toBeVisible(); expect(code).toHaveTextContent('flowchart LR');
+    expect(code).toBeVisible();
+    expect(code).toHaveTextContent('flowchart LR');
     await userEvent.click(screen.getByRole('button', { name: '查看图表' }));
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(editor.getJSON()).toEqual(before);
@@ -40,28 +61,39 @@ describe('Mermaid code blocks', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('无法渲染');
     await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
     expect(document.querySelector('pre')).toBeVisible();
-    act(() => { editor.commands.setTextSelection({ from: 1, to: editor.state.doc.firstChild!.nodeSize - 1 }); editor.commands.insertContent('flowchart LR\nA --> C'); });
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: editor.state.doc.firstChild!.nodeSize - 1 });
+      editor.commands.insertContent('flowchart LR\nA --> C');
+    });
     await userEvent.click(screen.getByRole('button', { name: '查看图表' }));
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(renderDiagram).toHaveBeenLastCalledWith('flowchart LR\nA --> C');
   });
   it('supports source inspection in read-only history without mutating content', async () => {
-    mount(false); const before = editor.getJSON();
+    mount(false);
+    const before = editor.getJSON();
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
     expect(document.querySelector('pre')).toBeVisible();
-    expect(editor.isEditable).toBe(false); expect(editor.getJSON()).toEqual(before);
+    expect(editor.isEditable).toBe(false);
+    expect(editor.getJSON()).toEqual(before);
   });
   it('does not render empty blocks and lets the user enter source', async () => {
     mount(true, '');
     expect(await screen.findByRole('button', { name: '查看源码' })).toHaveAttribute('aria-pressed', 'true');
-    expect(document.querySelector('pre')).toBeVisible(); expect(renderDiagram).not.toHaveBeenCalled();
+    expect(document.querySelector('pre')).toBeVisible();
+    expect(renderDiagram).not.toHaveBeenCalled();
   });
   it('discards pending renders when switching to source and releases preview URLs', async () => {
     let finish!: (svg: string) => void;
-    renderDiagram.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
-    mount(); await waitFor(() => expect(renderDiagram).toHaveBeenCalled());
+    renderDiagram.mockReturnValueOnce(
+      new Promise<string>(resolve => {
+        finish = resolve;
+      }),
+    );
+    mount();
+    await waitFor(() => expect(renderDiagram).toHaveBeenCalled());
     await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
     await act(async () => finish('<svg/>'));
     expect(screen.queryByRole('img', { name: 'Mermaid 图表' })).not.toBeInTheDocument();

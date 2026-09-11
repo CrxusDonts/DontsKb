@@ -32,7 +32,7 @@ it('explains a missing user code without any API call', () => {
   expect(api.POST).not.toHaveBeenCalled();
 });
 
-it.each(['SHORT', 'ABCD 2345!!', 'abcd-2345x'])('rejects malformed user code %s locally', (code) => {
+it.each(['SHORT', 'ABCD 2345!!', 'abcd-2345x'])('rejects malformed user code %s locally', code => {
   renderPage(code);
   expect(screen.getByText('确认码格式不正确')).toBeInTheDocument();
   expect(api.POST).not.toHaveBeenCalled();
@@ -61,7 +61,9 @@ it('sends the allow decision and reports the grant', async () => {
   renderPage('ABCD-2345');
   fireEvent.click(await screen.findByRole('button', { name: '允许' }));
   expect(await screen.findByText('已允许访问')).toBeInTheDocument();
-  expect(api.POST).toHaveBeenLastCalledWith('/api/v1/auth/device/decision', { body: { userCode: 'ABCD-2345', decision: 'allow' } });
+  expect(api.POST).toHaveBeenLastCalledWith('/api/v1/auth/device/decision', {
+    body: { userCode: 'ABCD-2345', decision: 'allow' },
+  });
 });
 
 it('reports a denial without offering further actions', async () => {

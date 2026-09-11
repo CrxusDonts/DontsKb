@@ -39,7 +39,9 @@ test('renders multiple diagrams, edits source, preserves undo and recovers from 
   await broken.getByRole('button', { name: '查看源码' }).click();
   await page.keyboard.press('ControlOrMeta+Enter');
   await page.keyboard.type('Exit code');
-  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('p').filter({ hasText: 'Exit code' })).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('p').filter({ hasText: 'Exit code' }),
+  ).toBeVisible();
 });
 
 test('read-only diagrams fit a narrow viewport and source remains available', async ({ page }) => {
@@ -49,7 +51,9 @@ test('read-only diagrams fit a narrow viewport and source remains available', as
   await expect(editor).toHaveAttribute('contenteditable', 'false');
   const flow = page.locator('[data-blockid="diagram-flow"]');
   await expect(flow.getByRole('img')).toBeVisible();
-  await expect.poll(() => flow.getByRole('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect
+    .poll(() => flow.getByRole('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
   expect(await flow.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(flow.getByRole('combobox')).toHaveCount(0);

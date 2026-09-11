@@ -14,11 +14,12 @@ function mockViewport(width: number) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: vi.fn().mockImplementation((media: string) => ({
-      matches: media === '(max-width: 719px)'
-        ? width <= 719
-        : media === '(min-width: 720px) and (max-width: 1439px)'
-          ? width >= 720 && width <= 1439
-          : false,
+      matches:
+        media === '(max-width: 719px)'
+          ? width <= 719
+          : media === '(min-width: 720px) and (max-width: 1439px)'
+            ? width >= 720 && width <= 1439
+            : false,
       media,
       onchange: null,
       addEventListener: vi.fn(),
@@ -44,14 +45,16 @@ function documentApi(): DocumentApi {
     getDocument: async () => snapshot,
     updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
     createDocument: async () => snapshot,
-    listDocumentTree: async () => [{
-      id: snapshot.id,
-      workspaceId: snapshot.workspaceId,
-      title: snapshot.title,
-      parentId: null,
-      sortOrder: 'a',
-      revision: snapshot.revision,
-    }],
+    listDocumentTree: async () => [
+      {
+        id: snapshot.id,
+        workspaceId: snapshot.workspaceId,
+        title: snapshot.title,
+        parentId: null,
+        sortOrder: 'a',
+        revision: snapshot.revision,
+      },
+    ],
     listBacklinks: async () => [],
     moveDocument: async input => ({
       ...snapshot,
@@ -181,11 +184,7 @@ it('does not dismiss the panel for a composing Escape', async () => {
 
 it('shows the current document and save status without adding dashboard chrome', () => {
   render(
-    <WorkspaceShell
-      editor={<div aria-label="正文编辑器" />}
-      documentTitle="Recovered notes"
-      saveStatus="offline"
-    />,
+    <WorkspaceShell editor={<div aria-label="正文编辑器" />} documentTitle="Recovered notes" saveStatus="offline" />,
   );
 
   expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
@@ -199,7 +198,11 @@ it('opens export outside the account menu and restores focus with a quiet succes
   render(
     <QueryClientProvider client={new QueryClient()}>
       <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell editor={<div aria-label="current editor">Home</div>} api={documentApi()} exportApi={exportApi} />
+        <WorkspaceShell
+          editor={<div aria-label="current editor">Home</div>}
+          api={documentApi()}
+          exportApi={exportApi}
+        />
       </SessionBoundary>
     </QueryClientProvider>,
   );
@@ -214,10 +217,15 @@ it('opens export outside the account menu and restores focus with a quiet succes
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Home page' }));
   await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
 
-  await waitFor(() => expect(download).toHaveBeenCalledWith({
-    documentIds: ['doc-1'],
-    includeDescendants: false,
-  }, expect.any(AbortSignal)));
+  await waitFor(() =>
+    expect(download).toHaveBeenCalledWith(
+      {
+        documentIds: ['doc-1'],
+        includeDescendants: false,
+      },
+      expect.any(AbortSignal),
+    ),
+  );
   expect(await screen.findByText('已导出 1 个页面')).toHaveAttribute('role', 'status');
   expect(screen.getByLabelText('current editor')).toHaveTextContent('Home');
   await waitFor(() => expect(trigger).toHaveFocus());
@@ -287,30 +295,33 @@ it('keeps Cmd/Ctrl+K inside a selected export after search has mounted, includin
   await waitFor(() => expect(accountTrigger).toHaveFocus());
 });
 
-it.each([false, true])('opens import and trash and restores the visible account trigger (collapsed=%s)', async (collapsed) => {
-  const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell editor={<div />} trashApi={trashApi} />
-      </SessionBoundary>
-    </QueryClientProvider>,
-  );
-  if (collapsed) await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
-  const trigger = screen.getByRole('button', { name: '账号菜单' });
-  await userEvent.click(trigger);
-  await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));
-  expect(screen.getByRole('dialog', { name: '导入 Markdown' })).toBeVisible();
-  expect(screen.getByLabelText('选择 Markdown 或 ZIP 文件')).toHaveFocus();
-  await userEvent.click(screen.getByRole('button', { name: '取消' }));
-  await waitFor(() => expect(trigger).toHaveFocus());
+it.each([false, true])(
+  'opens import and trash and restores the visible account trigger (collapsed=%s)',
+  async collapsed => {
+    const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionBoundary session={{ hasSession: async () => true }}>
+          <WorkspaceShell editor={<div />} trashApi={trashApi} />
+        </SessionBoundary>
+      </QueryClientProvider>,
+    );
+    if (collapsed) await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
+    const trigger = screen.getByRole('button', { name: '账号菜单' });
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));
+    expect(screen.getByRole('dialog', { name: '导入 Markdown' })).toBeVisible();
+    expect(screen.getByLabelText('选择 Markdown 或 ZIP 文件')).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
 
-  await userEvent.click(trigger);
-  await userEvent.click(screen.getByRole('button', { name: '回收站' }));
-  expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '关闭' }));
-  await waitFor(() => expect(trigger).toHaveFocus());
-});
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('button', { name: '回收站' }));
+    expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+);
 
 it('shows a quiet success status after import without replacing the current editor', async () => {
   const importApi: WorkspaceImportApi = {
@@ -351,11 +362,7 @@ it('uses a multiline title textbox so a long mobile title remains readable', () 
   const rename = vi.fn();
   const title = '这是一个在手机宽度下仍然需要完整显示的很长页面标题';
   render(
-    <WorkspaceShell
-      editor={<div aria-label="正文编辑器" />}
-      documentTitle={title}
-      onDocumentTitleChange={rename}
-    />,
+    <WorkspaceShell editor={<div aria-label="正文编辑器" />} documentTitle={title} onDocumentTitleChange={rename} />,
   );
 
   const titleEditor = screen.getByRole('textbox', { name: '页面标题' });
@@ -363,7 +370,7 @@ it('uses a multiline title textbox so a long mobile title remains readable', () 
   expect(titleEditor).toHaveValue(title);
 });
 
-it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow screens', async (width) => {
+it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow screens', async width => {
   mockViewport(width);
   const openDocument = vi.fn();
   const snapshot = {
@@ -379,16 +386,18 @@ it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow s
     getDocument: async () => snapshot,
     updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
     createDocument: async () => snapshot,
-    listDocumentTree: async () => [{
-      id: snapshot.id,
-      workspaceId: snapshot.workspaceId,
-      title: snapshot.title,
-      parentId: null,
-      sortOrder: 'a',
-      revision: snapshot.revision,
-    }],
+    listDocumentTree: async () => [
+      {
+        id: snapshot.id,
+        workspaceId: snapshot.workspaceId,
+        title: snapshot.title,
+        parentId: null,
+        sortOrder: 'a',
+        revision: snapshot.revision,
+      },
+    ],
     listBacklinks: async () => [],
-    moveDocument: async (input) => ({
+    moveDocument: async input => ({
       ...snapshot,
       id: snapshot.id,
       workspaceId: snapshot.workspaceId,
@@ -466,12 +475,27 @@ it('restores the real sidebar search trigger after Escape closes the dialog', as
   expect(trigger).toHaveFocus();
 });
 
-
 it('keeps the page tree mounted across directory mode and supports a non-modal floating outline', async () => {
   const user = userEvent.setup();
   const open = vi.fn();
-  const content = { type: 'doc' as const, content: [{ type: 'heading', attrs: { blockId: 'section-1', level: 2 }, content: [{ type: 'text', text: '阅读章节' }] }] };
-  render(<WorkspaceShell currentDocumentId="doc-1" documentContent={content} onOpenDocument={open} editor={<div><button>正文中的操作</button></div>} />);
+  const content = {
+    type: 'doc' as const,
+    content: [
+      { type: 'heading', attrs: { blockId: 'section-1', level: 2 }, content: [{ type: 'text', text: '阅读章节' }] },
+    ],
+  };
+  render(
+    <WorkspaceShell
+      currentDocumentId="doc-1"
+      documentContent={content}
+      onOpenDocument={open}
+      editor={
+        <div>
+          <button>正文中的操作</button>
+        </div>
+      }
+    />,
+  );
   const tree = screen.getByRole('tree', { name: '工作区页面' });
   await user.click(screen.getByRole('button', { name: '本文目录' }));
   await user.click(screen.getByRole('button', { name: '阅读章节' }));
@@ -493,7 +517,19 @@ it('keeps the page tree mounted across directory mode and supports a non-modal f
 it('closes the mobile directory after selecting a heading', async () => {
   mockViewport(390);
   const open = vi.fn();
-  render(<WorkspaceShell currentDocumentId="doc-1" onOpenDocument={open} documentContent={{ type: 'doc', content: [{ type: 'heading', attrs: { blockId: 'h-1', level: 1 }, content: [{ type: 'text', text: '移动目录' }] }] }} editor={<div />} />);
+  render(
+    <WorkspaceShell
+      currentDocumentId="doc-1"
+      onOpenDocument={open}
+      documentContent={{
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { blockId: 'h-1', level: 1 }, content: [{ type: 'text', text: '移动目录' }] },
+        ],
+      }}
+      editor={<div />}
+    />,
+  );
   await userEvent.click(screen.getByRole('button', { name: '展开本文目录' }));
   await userEvent.click(screen.getByRole('button', { name: '移动目录' }));
   await waitFor(() => expect(screen.queryByRole('complementary', { name: '悬浮目录' })).toBeNull());

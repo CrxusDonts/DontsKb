@@ -12,7 +12,12 @@ import {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  return { promise: new Promise<T>(done => { resolve = done; }), resolve };
+  return {
+    promise: new Promise<T>(done => {
+      resolve = done;
+    }),
+    resolve,
+  };
 }
 
 function renderDialog(api: WorkspaceImportApi, onClose = vi.fn(), onImported = vi.fn()) {
@@ -30,13 +35,22 @@ function choose(files: File[]) {
 }
 
 it('previews hierarchy, tags, asset count and warnings before an explicit import confirmation', async () => {
-  const files = [new File(['# Parent'], 'parent.md', { type: 'text/markdown' }), new File(['# Child'], 'child.md', { type: 'text/markdown' })];
+  const files = [
+    new File(['# Parent'], 'parent.md', { type: 'text/markdown' }),
+    new File(['# Child'], 'child.md', { type: 'text/markdown' }),
+  ];
   const preview = vi.fn(async () => ({
     documents: [{ path: 'notes/child.md', title: '子页面', parentPath: 'notes', tags: ['项目'] }],
     assetCount: 2,
-    warnings: [{ path: 'notes/child.md', message: '与现有页面重名，将创建新页面。' }, { path: 'notes/child.md', message: '块定位会降级为页面链接。' }],
+    warnings: [
+      { path: 'notes/child.md', message: '与现有页面重名，将创建新页面。' },
+      { path: 'notes/child.md', message: '块定位会降级为页面链接。' },
+    ],
   }));
-  const importWorkspace = vi.fn(async () => ({ documents: [{ id: 'new-1', title: '子页面', path: 'notes/child.md' }], warnings: [] }));
+  const importWorkspace = vi.fn(async () => ({
+    documents: [{ id: 'new-1', title: '子页面', path: 'notes/child.md' }],
+    warnings: [],
+  }));
   const { onImported } = renderDialog({ preview, importWorkspace });
   choose(files);
 
@@ -71,13 +85,23 @@ it('rejects mixed ZIP/Markdown selection and input over 20 MiB before preview tr
 
 it('guards duplicate preview and commit requests while preserving errors', async () => {
   let resolvePreview!: (value: { documents: []; assetCount: number; warnings: [] }) => void;
-  const preview = vi.fn(() => new Promise<{ documents: []; assetCount: number; warnings: [] }>((resolve) => { resolvePreview = resolve; }));
-  const importWorkspace = vi.fn(async () => { throw new Error('导入内容无效。'); });
+  const preview = vi.fn(
+    () =>
+      new Promise<{ documents: []; assetCount: number; warnings: [] }>(resolve => {
+        resolvePreview = resolve;
+      }),
+  );
+  const importWorkspace = vi.fn(async () => {
+    throw new Error('导入内容无效。');
+  });
   renderDialog({ preview, importWorkspace });
   choose([new File(['# Note'], 'note.md')]);
   const previewButton = screen.getByRole('button', { name: '预览导入' });
 
-  await act(async () => { previewButton.click(); previewButton.click(); });
+  await act(async () => {
+    previewButton.click();
+    previewButton.click();
+  });
   expect(preview).toHaveBeenCalledTimes(1);
   resolvePreview({ documents: [], assetCount: 0, warnings: [] });
   await screen.findByRole('button', { name: '确认导入' });
@@ -88,9 +112,15 @@ it('guards duplicate preview and commit requests while preserving errors', async
 });
 
 it('does not retry an uncertain commit and tells the user to verify the workspace', async () => {
-  const importWorkspace = vi.fn(async () => { throw new ImportOutcomeUnknownError(); });
+  const importWorkspace = vi.fn(async () => {
+    throw new ImportOutcomeUnknownError();
+  });
   const { queryClient } = renderDialog({
-    preview: async () => ({ documents: [{ path: 'note.md', title: 'Note', parentPath: null, tags: [] }], assetCount: 0, warnings: [] }),
+    preview: async () => ({
+      documents: [{ path: 'note.md', title: 'Note', parentPath: null, tags: [] }],
+      assetCount: 0,
+      warnings: [],
+    }),
     importWorkspace,
   });
   const affectedQueries = [
@@ -144,7 +174,9 @@ it('does not abort an active preview when a parent rerenders with a new close ca
   let resolve!: (value: { documents: []; assetCount: number; warnings: [] }) => void;
   const preview = vi.fn((_files: readonly File[], requestSignal?: AbortSignal) => {
     signal = requestSignal;
-    return new Promise<{ documents: []; assetCount: number; warnings: [] }>(done => { resolve = done; });
+    return new Promise<{ documents: []; assetCount: number; warnings: [] }>(done => {
+      resolve = done;
+    });
   });
   const api = { preview, importWorkspace: vi.fn() };
   const view = render(
@@ -166,29 +198,59 @@ it('does not abort an active preview when a parent rerenders with a new close ca
 });
 
 it('ignores a late preview response after the selected files change', async () => {
-  let resolve!: (value: { documents: [{ path: string; title: string; parentPath: null; tags: [] }]; assetCount: number; warnings: [] }) => void;
-  const preview = vi.fn(() => new Promise<{ documents: [{ path: string; title: string; parentPath: null; tags: [] }]; assetCount: number; warnings: [] }>(done => { resolve = done; }));
+  let resolve!: (value: {
+    documents: [{ path: string; title: string; parentPath: null; tags: [] }];
+    assetCount: number;
+    warnings: [];
+  }) => void;
+  const preview = vi.fn(
+    () =>
+      new Promise<{
+        documents: [{ path: string; title: string; parentPath: null; tags: [] }];
+        assetCount: number;
+        warnings: [];
+      }>(done => {
+        resolve = done;
+      }),
+  );
   renderDialog({ preview, importWorkspace: vi.fn() });
   choose([new File(['# Old'], 'old.md')]);
   fireEvent.click(screen.getByRole('button', { name: '预览导入' }));
   choose([new File(['# New'], 'new.md')]);
   resolve({ documents: [{ path: 'old.md', title: 'Old', parentPath: null, tags: [] }], assetCount: 0, warnings: [] });
 
-  await act(async () => { await Promise.resolve(); });
+  await act(async () => {
+    await Promise.resolve();
+  });
   expect(screen.queryByText('Old')).not.toBeInTheDocument();
 });
 
 it('starts with an empty selection after a successful import closes and the dialog reopens', async () => {
   const file = new File(['# Note'], 'note.md');
   const api: WorkspaceImportApi = {
-    preview: async () => ({ documents: [{ path: 'note.md', title: 'Note', parentPath: null, tags: [] }], assetCount: 0, warnings: [] }),
+    preview: async () => ({
+      documents: [{ path: 'note.md', title: 'Note', parentPath: null, tags: [] }],
+      assetCount: 0,
+      warnings: [],
+    }),
     importWorkspace: async () => ({ documents: [{ id: 'doc', title: 'Note', path: 'note.md' }], warnings: [] }),
   };
   function Harness() {
     const [open, setOpen] = useState(true);
-    return <><button type="button" onClick={() => setOpen(true)}>打开导入</button>{open ? <ImportDialog open api={api} onClose={() => setOpen(false)} /> : null}</>;
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          打开导入
+        </button>
+        {open ? <ImportDialog open api={api} onClose={() => setOpen(false)} /> : null}
+      </>
+    );
   }
-  render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Harness />
+    </QueryClientProvider>,
+  );
   choose([file]);
   await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
   await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));

@@ -4,7 +4,10 @@ import type { AuthEvent } from '../auth/auth-session';
 
 type ApiClient = ReturnType<typeof createApiClient>;
 type Grant = components['schemas']['AssetAccessDto'];
-interface Cached<T> { value: T; expiresAt: number }
+interface Cached<T> {
+  value: T;
+  expiresAt: number;
+}
 interface Entry<T> {
   controller: AbortController;
   pending: Promise<Cached<T>>;
@@ -17,17 +20,29 @@ interface Entry<T> {
 function requestCache<K, V>(now: () => number) {
   const entries = new Map<K, Entry<V>>();
   return {
-    clear() { for (const entry of entries.values()) entry.controller.abort(); entries.clear(); },
-    invalidate(key: K) { entries.delete(key); },
+    clear() {
+      for (const entry of entries.values()) entry.controller.abort();
+      entries.clear();
+    },
+    invalidate(key: K) {
+      entries.delete(key);
+    },
     get(key: K, signal: AbortSignal, load: (signal: AbortSignal) => Promise<Cached<V>>): Promise<V> {
       signal.throwIfAborted();
       let entry = entries.get(key);
       if (entry?.result !== undefined && entry.result.expiresAt > now()) return Promise.resolve(entry.result.value);
-      if (entry?.result !== undefined || entry?.controller.signal.aborted) { entries.delete(key); entry = undefined; }
+      if (entry?.result !== undefined || entry?.controller.signal.aborted) {
+        entries.delete(key);
+        entry = undefined;
+      }
       if (entry === undefined) {
         const controller = new AbortController();
-        const created: Entry<V> = { controller, consumers: 0, pending: Promise.resolve().then(() => load(controller.signal)) };
-        created.pending = created.pending.then((result) => {
+        const created: Entry<V> = {
+          controller,
+          consumers: 0,
+          pending: Promise.resolve().then(() => load(controller.signal)),
+        };
+        created.pending = created.pending.then(result => {
           controller.signal.throwIfAborted();
           created.result = result;
           return result;
@@ -52,19 +67,34 @@ function requestCache<K, V>(now: () => number) {
             if (entries.get(key) === current) entries.delete(key);
           }
         };
-        const abort = () => { finish(); reject(signal.reason); };
+        const abort = () => {
+          finish();
+          reject(signal.reason);
+        };
         signal.addEventListener('abort', abort, { once: true });
-        current.pending.then(({ value }) => {
-          if (signal.aborted) { abort(); return; }
-          finish(); resolve(value);
-        }, (error: unknown) => { finish(); reject(error); });
+        current.pending.then(
+          ({ value }) => {
+            if (signal.aborted) {
+              abort();
+              return;
+            }
+            finish();
+            resolve(value);
+          },
+          (error: unknown) => {
+            finish();
+            reject(error);
+          },
+        );
       });
     },
   };
 }
 
 class ContentStatusError extends Error {
-  constructor(readonly status: number) { super('无法加载文件，请重试。'); }
+  constructor(readonly status: number) {
+    super('无法加载文件，请重试。');
+  }
 }
 interface AssetAccessDependencies {
   apiClient: ApiClient;
@@ -80,8 +110,11 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
   const grants = requestCache<string, Grant>(deps.now);
   let generation = new AbortController();
   let blocked = false;
-  const unsubscribe = deps.subscribe((event) => {
-    if (event === 'signed-in') { blocked = false; return; }
+  const unsubscribe = deps.subscribe(event => {
+    if (event === 'signed-in') {
+      blocked = false;
+      return;
+    }
     blocked = true;
     generation.abort();
     generation = new AbortController();
@@ -94,13 +127,16 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
   };
   const access = (assetId: string, signal: AbortSignal) => {
     const epoch = generation.signal;
-    return grants.get(assetId, signal, async (requestSignal) => {
+    return grants.get(assetId, signal, async requestSignal => {
       const combined = AbortSignal.any([epoch, requestSignal]);
       combined.throwIfAborted();
       try {
-        const { data, response } = await deps.apiClient.POST('/api/v1/assets/access', { body: { assetIds: [assetId] }, signal: combined });
+        const { data, response } = await deps.apiClient.POST('/api/v1/assets/access', {
+          body: { assetIds: [assetId] },
+          signal: combined,
+        });
         combined.throwIfAborted();
-        const grant = data?.assets.find((asset) => asset.id === assetId);
+        const grant = data?.assets.find(asset => asset.id === assetId);
         if (grant === undefined) throw new ContentStatusError(response.status);
         const expiresAt = Date.parse(grant.expiresAt);
         if (!Number.isFinite(expiresAt) || expiresAt <= deps.now()) throw new Error();
@@ -113,10 +149,16 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
   };
   return {
     scope,
-    dispose() { blocked = true; generation.abort(); capabilities.clear(); grants.clear(); unsubscribe(); },
+    dispose() {
+      blocked = true;
+      generation.abort();
+      capabilities.clear();
+      grants.clear();
+      unsubscribe();
+    },
     async capability(apiClient: ApiClient, signal: AbortSignal) {
       const epoch = generation.signal;
-      return capabilities.get(apiClient, signal, async (requestSignal) => {
+      return capabilities.get(apiClient, signal, async requestSignal => {
         const combined = AbortSignal.any([epoch, requestSignal]);
         combined.throwIfAborted();
         const { data } = await apiClient.GET('/api/v1/assets/config', { signal: combined });
@@ -131,8 +173,13 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
       const grant = await access(assetId, signal);
       signal.throwIfAborted();
       let url: URL;
-      try { url = new URL(grant.url, deps.origin); } catch { throw new Error('无法加载文件，请重试。'); }
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('无法加载文件，请重试。');
+      try {
+        url = new URL(grant.url, deps.origin);
+      } catch {
+        throw new Error('无法加载文件，请重试。');
+      }
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+        throw new Error('无法加载文件，请重试。');
       // Native anonymous images omit credentials only across origins. Keep local
       // endpoints and other same-origin grants on the controlled fetch path.
       if (url.origin === deps.origin) return this.load(assetId, signal);
@@ -148,11 +195,15 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
           const url = new URL(grant.url, deps.origin);
           const localPath = `/api/v1/assets/${encodeURIComponent(assetId)}/content`;
           const local = grant.url === localPath && url.origin === deps.origin;
-          if (!local && (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)) throw new Error('无法加载文件，请重试。');
+          if (!local && (!['http:', 'https:'].includes(url.protocol) || url.username || url.password))
+            throw new Error('无法加载文件，请重试。');
           const response = local
             ? await deps.fetch(localPath, { signal })
             : await deps.rawFetch(url.href, { signal, credentials: 'omit', redirect: 'error', cache: 'no-store' });
-          if (!response.ok) { void response.body?.cancel().catch(() => {}); throw new ContentStatusError(response.status); }
+          if (!response.ok) {
+            void response.body?.cancel().catch(() => {});
+            throw new ContentStatusError(response.status);
+          }
           const blob = await response.blob();
           signal.throwIfAborted();
           return blob;
@@ -160,7 +211,8 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
           signal.throwIfAborted();
           if (error instanceof DOMException && error.name === 'AbortError') throw error;
           grants.invalidate(assetId);
-          if (attempt > 0 || (error instanceof ContentStatusError && error.status === 401)) throw new Error('无法加载文件，请重试。');
+          if (attempt > 0 || (error instanceof ContentStatusError && error.status === 401))
+            throw new Error('无法加载文件，请重试。');
         }
       }
       throw new Error('无法加载文件，请重试。');

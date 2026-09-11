@@ -1,13 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  readFile,
-  readdir,
-  stat,
-} from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { isAssetStorageKey } from './asset-storage-key.mjs';
@@ -129,9 +122,13 @@ export function runProcess(command, arguments_, options = {}) {
     let stderr = '';
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
-    child.once('error', (error) => {
+    child.stdout.on('data', chunk => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
+    child.once('error', error => {
       reject(new Error(`Could not start ${path.basename(command)}: ${redact(error.message, sensitiveValues)}`));
     });
     child.once('close', (code, signal) => {
@@ -152,31 +149,31 @@ function postgresExecutable(name, pgBinDirectory) {
 
 export async function queryPostgres({ databaseUrl, pgBinDirectory, query }) {
   const connection = postgresEnvironment(databaseUrl);
-  return runProcess(postgresExecutable('psql', pgBinDirectory), [
-    '--no-psqlrc',
-    '--no-align',
-    '--tuples-only',
-    '--field-separator',
-    '\t',
-    '--command',
-    query,
-  ], {
-    env: connection.environment,
-    sensitiveValues: connection.sensitiveValues,
-  });
+  return runProcess(
+    postgresExecutable('psql', pgBinDirectory),
+    ['--no-psqlrc', '--no-align', '--tuples-only', '--field-separator', '\t', '--command', query],
+    {
+      env: connection.environment,
+      sensitiveValues: connection.sensitiveValues,
+    },
+  );
 }
 
 export async function readMigrationLedger({ databaseUrl, pgBinDirectory }) {
   const { stdout } = await queryPostgres({ databaseUrl, pgBinDirectory, query: MIGRATION_QUERY });
-  return stdout.trim().split('\n').filter(Boolean).map((line) => {
-    const [rawId, hash, rawCreatedAt] = line.split('\t');
-    const id = Number(rawId);
-    const createdAt = Number(rawCreatedAt);
-    if (!Number.isInteger(id) || !hash || !Number.isSafeInteger(createdAt)) {
-      throw new Error('The PostgreSQL migration ledger returned an invalid row.');
-    }
-    return { id, hash, createdAt };
-  });
+  return stdout
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map(line => {
+      const [rawId, hash, rawCreatedAt] = line.split('\t');
+      const id = Number(rawId);
+      const createdAt = Number(rawCreatedAt);
+      if (!Number.isInteger(id) || !hash || !Number.isSafeInteger(createdAt)) {
+        throw new Error('The PostgreSQL migration ledger returned an invalid row.');
+      }
+      return { id, hash, createdAt };
+    });
 }
 
 export async function assertDatabaseEmpty({ databaseUrl, pgBinDirectory }) {
@@ -225,7 +222,7 @@ async function listRegularFiles(rootDirectory, relativeDirectory = '') {
     const metadata = await lstat(absolutePath);
     if (metadata.isSymbolicLink()) throw new Error(`Symbolic links are not supported in backups: ${relativePath}`);
     if (metadata.isDirectory()) {
-      files.push(...await listRegularFiles(rootDirectory, relativePath));
+      files.push(...(await listRegularFiles(rootDirectory, relativePath)));
     } else if (metadata.isFile()) {
       files.push(relativePath);
     } else {
@@ -245,31 +242,37 @@ async function describeFile(rootDirectory, relativePath) {
   };
 }
 
-export async function createManifest({ rootDirectory, createdAt = new Date(), migrations, assetMimeTypes = new Map() }) {
-  const files = [
-    ...await listRegularFiles(rootDirectory, 'assets'),
-    'database.dump',
-  ].sort((left, right) => left.localeCompare(right, 'en'));
+export async function createManifest({
+  rootDirectory,
+  createdAt = new Date(),
+  migrations,
+  assetMimeTypes = new Map(),
+}) {
+  const files = [...(await listRegularFiles(rootDirectory, 'assets')), 'database.dump'].sort((left, right) =>
+    left.localeCompare(right, 'en'),
+  );
   return {
     formatVersion: FORMAT_VERSION,
     createdAt: createdAt.toISOString(),
     migrations,
-    files: await Promise.all(files.map(async (relativePath) => ({
-      ...await describeFile(rootDirectory, relativePath),
-      ...(assetMimeTypes.has(relativePath) ? { mimeType: assetMimeTypes.get(relativePath) } : {}),
-    }))),
+    files: await Promise.all(
+      files.map(async relativePath => ({
+        ...(await describeFile(rootDirectory, relativePath)),
+        ...(assetMimeTypes.has(relativePath) ? { mimeType: assetMimeTypes.get(relativePath) } : {}),
+      })),
+    ),
   };
 }
 
 function validateRelativePath(relativePath) {
   if (
-    typeof relativePath !== 'string'
-    || relativePath.length === 0
-    || relativePath.includes('\\')
-    || path.posix.isAbsolute(relativePath)
-    || path.posix.normalize(relativePath) !== relativePath
-    || relativePath === '.'
-    || (!relativePath.startsWith('assets/') && relativePath !== 'database.dump')
+    typeof relativePath !== 'string' ||
+    relativePath.length === 0 ||
+    relativePath.includes('\\') ||
+    path.posix.isAbsolute(relativePath) ||
+    path.posix.normalize(relativePath) !== relativePath ||
+    relativePath === '.' ||
+    (!relativePath.startsWith('assets/') && relativePath !== 'database.dump')
   ) {
     throw new Error(`Unsafe backup path in manifest: ${String(relativePath)}`);
   }
@@ -283,13 +286,17 @@ function validateManifest(manifest) {
   if (typeof manifest.createdAt !== 'string' || Number.isNaN(Date.parse(manifest.createdAt))) {
     throw new Error('Backup manifest has an invalid creation timestamp.');
   }
-  if (!Array.isArray(manifest.migrations) || !manifest.migrations.every((migration) => (
-    isPlainObject(migration)
-    && Number.isInteger(migration.id)
-    && typeof migration.hash === 'string'
-    && migration.hash.length > 0
-    && Number.isSafeInteger(migration.createdAt)
-  ))) {
+  if (
+    !Array.isArray(manifest.migrations) ||
+    !manifest.migrations.every(
+      migration =>
+        isPlainObject(migration) &&
+        Number.isInteger(migration.id) &&
+        typeof migration.hash === 'string' &&
+        migration.hash.length > 0 &&
+        Number.isSafeInteger(migration.createdAt),
+    )
+  ) {
     throw new Error('Backup manifest has an invalid migration ledger.');
   }
   if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
@@ -300,8 +307,12 @@ function validateManifest(manifest) {
   for (const file of manifest.files) {
     if (!isPlainObject(file)) throw new Error('Backup manifest has an invalid file entry.');
     validateRelativePath(file.path);
-    if (file.mimeType !== undefined && (!file.path.startsWith('assets/')
-      || typeof file.mimeType !== 'string' || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(file.mimeType))) {
+    if (
+      file.mimeType !== undefined &&
+      (!file.path.startsWith('assets/') ||
+        typeof file.mimeType !== 'string' ||
+        !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(file.mimeType))
+    ) {
       throw new Error('Invalid optional asset MIME type in backup manifest.');
     }
     if (paths.has(file.path)) throw new Error(`Duplicate backup path in manifest: ${file.path}`);
@@ -338,12 +349,12 @@ export async function verifyBackup(rootDirectory) {
       throw new Error(`Backup entry is not a regular file: ${file.path}`);
     }
     if (metadata.size !== file.size) throw new Error(`Size mismatch for backup file: ${file.path}`);
-    if (await hashFile(absolutePath) !== file.sha256) {
+    if ((await hashFile(absolutePath)) !== file.sha256) {
       throw new Error(`Checksum mismatch for backup file: ${file.path}`);
     }
   }
 
-  const actualPaths = new Set([...await listRegularFiles(rootDirectory, 'assets'), 'database.dump']);
+  const actualPaths = new Set([...(await listRegularFiles(rootDirectory, 'assets')), 'database.dump']);
   for (const actualPath of actualPaths) {
     if (!listedPaths.has(actualPath)) throw new Error(`Backup file is not listed in manifest: ${actualPath}`);
   }
@@ -366,21 +377,34 @@ export function pgTool(name, pgBinDirectory) {
 // Inventory all active metadata, not just current document references: immutable history
 // may be the only remaining reference. Pending upload objects are intentionally excluded.
 export async function readActiveAssets(options) {
-  const { stdout } = await queryPostgres({ ...options, query: `
+  const { stdout } = await queryPostgres({
+    ...options,
+    query: `
     SELECT coalesce(json_agg(row ORDER BY row."storageKey"), '[]'::json)::text FROM (
       SELECT storage_key AS "storageKey", size, sha256, mime_type AS "mimeType"
       FROM assets WHERE status = 'active'
     ) row
-  ` });
+  `,
+  });
   let inventory;
-  try { inventory = JSON.parse(stdout); } catch { throw new Error('Invalid active asset inventory.'); }
+  try {
+    inventory = JSON.parse(stdout);
+  } catch {
+    throw new Error('Invalid active asset inventory.');
+  }
   if (!Array.isArray(inventory)) throw new Error('Invalid active asset inventory.');
   const keys = new Set();
   for (const asset of inventory) {
-    if (!isAssetStorageKey(asset.storageKey)
-      || keys.has(asset.storageKey) || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > 20971520
-      || !/^[a-f0-9]{64}$/.test(asset.sha256) || typeof asset.mimeType !== 'string'
-      || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(asset.mimeType)) {
+    if (
+      !isAssetStorageKey(asset.storageKey) ||
+      keys.has(asset.storageKey) ||
+      !Number.isSafeInteger(asset.size) ||
+      asset.size < 1 ||
+      asset.size > 20971520 ||
+      !/^[a-f0-9]{64}$/.test(asset.sha256) ||
+      typeof asset.mimeType !== 'string' ||
+      !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(asset.mimeType)
+    ) {
       throw new Error('Invalid active asset inventory.');
     }
     keys.add(asset.storageKey);
@@ -398,11 +422,15 @@ export function assertAssetBytes(bytes, asset) {
 // Version 1 archives may omit MIME metadata and contain unreferenced local files.
 // Every active database asset must still be represented by the exact bytes.
 export async function assertAssetInventory({ manifest, inventory, readAsset }) {
-  const files = new Map(manifest.files.map((file) => [file.path, file]));
+  const files = new Map(manifest.files.map(file => [file.path, file]));
   for (const asset of inventory) {
     const file = files.get(`assets/${asset.storageKey}`);
-    if (!file || file.size !== asset.size || file.sha256 !== asset.sha256
-      || (file.mimeType !== undefined && file.mimeType !== asset.mimeType)) {
+    if (
+      !file ||
+      file.size !== asset.size ||
+      file.sha256 !== asset.sha256 ||
+      (file.mimeType !== undefined && file.mimeType !== asset.mimeType)
+    ) {
       throw new Error('Active asset metadata does not match the archive.');
     }
     if (readAsset) assertAssetBytes(await readAsset(asset.storageKey), asset);

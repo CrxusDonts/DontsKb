@@ -14,7 +14,9 @@ import type {
 } from '../../../../src/features/search/use-document-search';
 
 const navigation = vi.hoisted(() => ({ recent: [], isLoading: false, error: null as Error | null, retry: vi.fn() }));
-vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({ useDocumentNavigation: () => navigation }));
+vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
+  useDocumentNavigation: () => navigation,
+}));
 
 function result(overrides: Partial<DocumentSearchResult> = {}): DocumentSearchResult {
   return {
@@ -62,7 +64,9 @@ function Harness({
   const [query, setQuery] = useState(initialQuery);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>打开搜索</button>
+      <button type="button" onClick={() => setOpen(true)}>
+        打开搜索
+      </button>
       <textarea aria-label="正文编辑器" />
       {sibling}
       <SearchDialog
@@ -88,11 +92,14 @@ function renderDialog(props: Parameters<typeof Harness>[0]) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return { queryClient, ...render(
-    <QueryClientProvider client={queryClient}>
-      <Harness {...props} />
-    </QueryClientProvider>,
-  ) };
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <Harness {...props} />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 async function advance(milliseconds: number) {
@@ -112,9 +119,16 @@ describe('SearchDialog', () => {
     vi.useFakeTimers();
     const pending = deferred<DocumentSearchPage>();
     const onOpenDocument = vi.fn();
-    renderDialog({ initiallyOpen: true, initialQuery: 'alpha', onOpenDocument,
-      api: { searchDocuments: async (query) => query === 'alpha' ? { items: [result()], nextCursor: null } : pending.promise } });
-    await advance(200); await advance(0);
+    renderDialog({
+      initiallyOpen: true,
+      initialQuery: 'alpha',
+      onOpenDocument,
+      api: {
+        searchDocuments: async query => (query === 'alpha' ? { items: [result()], nextCursor: null } : pending.promise),
+      },
+    });
+    await advance(200);
+    await advance(0);
     const input = screen.getByRole('combobox', { name: '搜索页面' });
     fireEvent.change(input, { target: { value: 'beta' } });
     const option = screen.getByRole('option');
@@ -124,7 +138,10 @@ describe('SearchDialog', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onOpenDocument).not.toHaveBeenCalled();
     await advance(200);
-    await act(async () => { pending.resolve({ items: [result()], nextCursor: null }); await pending.promise; });
+    await act(async () => {
+      pending.resolve({ items: [result()], nextCursor: null });
+      await pending.promise;
+    });
     await advance(0);
     expect(screen.getByRole('option')).toBeEnabled();
   });
@@ -188,8 +205,17 @@ describe('SearchDialog', () => {
 
   it('keeps unavailable selected pages and tags explicit instead of showing all', async () => {
     const user = userEvent.setup();
-    const item = { id: 'page-a', workspaceId: 'workspace', title: 'Selected page', parentId: null, sortOrder: 'a', revision: 1 };
-    const unexpectedWrite = async (): Promise<never> => { throw new Error('Search must not edit documents.'); };
+    const item = {
+      id: 'page-a',
+      workspaceId: 'workspace',
+      title: 'Selected page',
+      parentId: null,
+      sortOrder: 'a',
+      revision: 1,
+    };
+    const unexpectedWrite = async (): Promise<never> => {
+      throw new Error('Search must not edit documents.');
+    };
     const documentApi: DocumentApi = {
       listDocumentTree: async () => [item],
       getDocument: unexpectedWrite,
@@ -203,12 +229,21 @@ describe('SearchDialog', () => {
       listDocumentTags: async () => [],
       replaceDocumentTags: unexpectedWrite,
     };
-    const rendered = renderDialog({ api: { searchDocuments: async () => ({ items: [], nextCursor: null }) }, documentApi, tagsApi, workspaceId: 'workspace', initiallyOpen: true });
+    const rendered = renderDialog({
+      api: { searchDocuments: async () => ({ items: [], nextCursor: null }) },
+      documentApi,
+      tagsApi,
+      workspaceId: 'workspace',
+      initiallyOpen: true,
+    });
     await user.click(screen.getByLabelText('筛选页面子树'));
     await user.click(await screen.findByRole('option', { name: 'Selected page（含子页面）' }));
     await user.click(screen.getByLabelText('筛选标签'));
     await user.click(screen.getByRole('option', { name: 'API' }));
-    act(() => { rendered.queryClient.setQueryData(['document-tree'], []); rendered.queryClient.setQueryData(['workspace-tags', ''], []); });
+    act(() => {
+      rendered.queryClient.setQueryData(['document-tree'], []);
+      rendered.queryClient.setQueryData(['workspace-tags', ''], []);
+    });
     expect(await screen.findByRole('combobox', { name: '筛选页面子树' })).toHaveTextContent('所选页面已不可用');
     expect(screen.getByLabelText('筛选标签')).toHaveTextContent('所选标签已不可用（api）');
     expect(screen.getByLabelText('筛选页面子树')).toHaveTextContent('所选页面已不可用');
@@ -232,7 +267,11 @@ describe('SearchDialog', () => {
     renderDialog({ api: { searchDocuments }, initiallyOpen: true, initialQuery: 'notes' });
     await user.click(screen.getByRole('combobox', { name: '筛选更新时间' }));
     await user.click(screen.getByRole('option', { name: '最近 7 天' }));
-    await waitFor(() => expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { updatedAfter: expect.any(String) }));
+    await waitFor(() =>
+      expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), {
+        updatedAfter: expect.any(String),
+      }),
+    );
     await user.keyboard('{Escape}');
     await user.keyboard('{Control>}k{/Control}');
     expect(screen.getByRole('combobox', { name: '筛选更新时间' })).toHaveTextContent('最近 7 天');
@@ -244,10 +283,7 @@ describe('SearchDialog', () => {
     const user = userEvent.setup();
     const api: DocumentSearchApi = {
       searchDocuments: async () => ({
-        items: [
-          result(),
-          result({ documentId: 'document-2', title: 'Architecture decisions' }),
-        ],
+        items: [result(), result({ documentId: 'document-2', title: 'Architecture decisions' })],
         nextCursor: null,
       }),
     };
@@ -284,7 +320,8 @@ describe('SearchDialog', () => {
   });
 
   it('renders a retryable error and loads a successful retry', async () => {
-    const searchDocuments = vi.fn()
+    const searchDocuments = vi
+      .fn()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ items: [result()], nextCursor: null });
     const user = userEvent.setup();
@@ -307,9 +344,8 @@ describe('SearchDialog', () => {
     const duplicate = result({ title: 'Duplicate', documentId: 'document-1' });
     const second = result({ title: 'Architecture decisions', documentId: 'document-2' });
     const api: DocumentSearchApi = {
-      searchDocuments: async (_query, cursor) => cursor === null
-        ? { items: [first], nextCursor: 'cursor-2' }
-        : { items: [duplicate, second], nextCursor: null },
+      searchDocuments: async (_query, cursor) =>
+        cursor === null ? { items: [first], nextCursor: 'cursor-2' } : { items: [duplicate, second], nextCursor: null },
     };
     const user = userEvent.setup();
     const { container } = renderDialog({

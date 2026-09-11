@@ -1,6 +1,17 @@
 import type { ActorContext } from '@dontskb/shared';
 import { Body, Controller, Header, HttpCode, Inject, Post, Res, StreamableFile, UseFilters } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBody, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiPayloadTooLargeResponse, ApiProduces, ApiTags, ApiUnprocessableEntityResponse, getSchemaPath } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiExtraModels,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiPayloadTooLargeResponse,
+  ApiProduces,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
@@ -35,14 +46,19 @@ export class WorkspaceExportController {
     content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } },
     headers: {
       'Cache-Control': { schema: { type: 'string', example: 'no-store' } },
-      'Content-Disposition': { schema: { type: 'string', example: 'attachment; filename="dontskb-export-2026-09-07.zip"' } },
+      'Content-Disposition': {
+        schema: { type: 'string', example: 'attachment; filename="dontskb-export-2026-09-07.zip"' },
+      },
     },
   })
   @ApiBadRequestResponse(problemDetailsResponse)
   @ApiNotFoundResponse(problemDetailsResponse)
   @ApiPayloadTooLargeResponse(problemDetailsResponse)
   @ApiUnprocessableEntityResponse(problemDetailsResponse)
-  async documents(@Body() body: DocumentExportDto, @Res({ passthrough: true }) response: Response): Promise<StreamableFile> {
+  async documents(
+    @Body() body: DocumentExportDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
     const archive = await this.exports.create(this.actor, parseDocumentExportInput(body));
     return new StreamableFile(Buffer.from(archive.bytes), {
       type: 'application/zip',

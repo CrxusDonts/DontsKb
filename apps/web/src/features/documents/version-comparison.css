@@ -1,19 +1,75 @@
 @layer theme, base, components, utilities;
 @layer components {
-.version-comparison { margin-block: 1rem; padding: .85rem; border: 1px solid var(--border-subtle); border-radius: .65rem; font-size: .8rem; }
-.version-comparison h3 { margin: 0 0 .5rem; font-size: .9rem; }
-.version-comparison p { margin: .4rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.version-comparison-note { color: var(--text-muted); line-height: 1.6; }
-.version-comparison-title { display: grid; gap: .35rem; margin-block: .7rem; overflow-wrap: anywhere; }
-.version-comparison-title del, .version-comparison-before { background: var(--syntax-deleted); }
-.version-comparison-title ins, .version-comparison-after { background: var(--syntax-added); }
-.version-comparison-blocks { padding: 0; list-style: none; display: grid; gap: .7rem; }
-.version-comparison-blocks > li { min-width: 0; padding-block: .6rem; border-top: 1px solid var(--border-subtle); }
-.version-comparison-before, .version-comparison-after { padding: .4rem .6rem; margin-top: .35rem; border-radius: .3rem; }
-.version-comparison details { margin-top: .5rem; }
-.version-comparison summary { cursor: pointer; }
-.version-comparison pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .7rem; }
-.version-comparison-assets { border-top: 1px solid var(--border-subtle); padding-top: .65rem; overflow-wrap: anywhere; }
-.version-comparison-assets ul { padding-left: 1.1rem; }
-
+  .version-comparison {
+    margin-block: 1rem;
+    padding: 0.85rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.65rem;
+    font-size: 0.8rem;
+  }
+  .version-comparison h3 {
+    margin: 0 0 0.5rem;
+    font-size: 0.9rem;
+  }
+  .version-comparison p {
+    margin: 0.4rem 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .version-comparison-note {
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+  .version-comparison-title {
+    display: grid;
+    gap: 0.35rem;
+    margin-block: 0.7rem;
+    overflow-wrap: anywhere;
+  }
+  .version-comparison-title del,
+  .version-comparison-before {
+    background: var(--syntax-deleted);
+  }
+  .version-comparison-title ins,
+  .version-comparison-after {
+    background: var(--syntax-added);
+  }
+  .version-comparison-blocks {
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.7rem;
+  }
+  .version-comparison-blocks > li {
+    min-width: 0;
+    padding-block: 0.6rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .version-comparison-before,
+  .version-comparison-after {
+    padding: 0.4rem 0.6rem;
+    margin-top: 0.35rem;
+    border-radius: 0.3rem;
+  }
+  .version-comparison details {
+    margin-top: 0.5rem;
+  }
+  .version-comparison summary {
+    cursor: pointer;
+  }
+  .version-comparison pre {
+    max-height: 16rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.7rem;
+  }
+  .version-comparison-assets {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 0.65rem;
+    overflow-wrap: anywhere;
+  }
+  .version-comparison-assets ul {
+    padding-left: 1.1rem;
+  }
 }

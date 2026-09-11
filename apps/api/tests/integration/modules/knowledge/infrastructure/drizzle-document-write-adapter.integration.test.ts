@@ -5,7 +5,15 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { assets, documentAssetReferences, documentLinks, documentSearch, documents as documentRows, user, workspaces } from '../../../../../src/db/schema';
+import {
+  assets,
+  documentAssetReferences,
+  documentLinks,
+  documentSearch,
+  documents as documentRows,
+  user,
+  workspaces,
+} from '../../../../../src/db/schema';
 import { AssetNotFoundError } from '../../../../../src/modules/assets/domain/asset';
 import { Document, RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentLinkRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-link-repository';
@@ -27,12 +35,29 @@ afterAll(async () => {
   await client.close();
 });
 
-function linkedContent(blockId: string, targetDocumentId: string, text = 'Link', targetBlockId: string | null = null): EditorDocument {
-  return { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId }, content: [{ type: 'internalLink', attrs: { targetDocumentId, targetBlockId, label: text } }] }] };
+function linkedContent(
+  blockId: string,
+  targetDocumentId: string,
+  text = 'Link',
+  targetBlockId: string | null = null,
+): EditorDocument {
+  return {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId },
+        content: [{ type: 'internalLink', attrs: { targetDocumentId, targetBlockId, label: text } }],
+      },
+    ],
+  };
 }
 
 function attachmentContent(assetId: string, blockId: string, filename: string): EditorDocument {
-  return { type: 'doc', content: [{ type: 'attachment', attrs: { assetId, blockId, filename, mimeType: 'application/pdf', size: 10 } }] };
+  return {
+    type: 'doc',
+    content: [{ type: 'attachment', attrs: { assetId, blockId, filename, mimeType: 'application/pdf', size: 10 } }],
+  };
 }
 
 describe('DrizzleDocumentWriteAdapter', () => {
@@ -106,25 +131,33 @@ describe('DrizzleDocumentWriteAdapter', () => {
         now: new Date('2026-09-05T00:01:00.000Z'),
       });
 
-      await expect(writer.persist({
-        document: update,
-        expectedRevision: before.revision,
-      })).rejects.toBeInstanceOf(AssetNotFoundError);
+      await expect(
+        writer.persist({
+          document: update,
+          expectedRevision: before.revision,
+        }),
+      ).rejects.toBeInstanceOf(AssetNotFoundError);
 
       const after = (await documents.findById(workspaceId, id))!.snapshot();
       expect(after.revision).toBe(before.revision);
       expect(after.title).toBe(before.title);
-      await expect(client.db.select({
-        assetId: documentAssetReferences.assetId,
-        blockId: documentAssetReferences.blockId,
-      }).from(documentAssetReferences).where(and(
-        eq(documentAssetReferences.documentId, id),
-        eq(documentAssetReferences.workspaceId, workspaceId),
-      ))).resolves.toEqual([{ assetId: validAssetId, blockId: 'original-block' }]);
-      await expect(client.db.select({
-        bodyText: documentSearch.bodyText,
-      }).from(documentSearch).where(eq(documentSearch.documentId, id)))
-        .resolves.toEqual([{ bodyText: 'Original projection' }]);
+      await expect(
+        client.db
+          .select({
+            assetId: documentAssetReferences.assetId,
+            blockId: documentAssetReferences.blockId,
+          })
+          .from(documentAssetReferences)
+          .where(and(eq(documentAssetReferences.documentId, id), eq(documentAssetReferences.workspaceId, workspaceId))),
+      ).resolves.toEqual([{ assetId: validAssetId, blockId: 'original-block' }]);
+      await expect(
+        client.db
+          .select({
+            bodyText: documentSearch.bodyText,
+          })
+          .from(documentSearch)
+          .where(eq(documentSearch.documentId, id)),
+      ).resolves.toEqual([{ bodyText: 'Original projection' }]);
     }
 
     await client.db.delete(documentRows).where(eq(documentRows.id, id));
@@ -172,10 +205,12 @@ describe('DrizzleDocumentWriteAdapter', () => {
       baseRevision: 1,
       now: new Date('2026-09-05T00:02:00.000Z'),
     });
-    await expect(writer.persist({
-      document: stale,
-      expectedRevision: 1,
-    })).rejects.toMatchObject({
+    await expect(
+      writer.persist({
+        document: stale,
+        expectedRevision: 1,
+      }),
+    ).rejects.toMatchObject({
       constructor: RevisionConflictError,
       expectedRevision: 1,
       actualRevision: 2,
@@ -187,30 +222,35 @@ describe('DrizzleDocumentWriteAdapter', () => {
       revision: 2,
     });
     await expect(links.listBacklinks(workspaceId, linkA)).resolves.toEqual([]);
-    await expect(links.listBacklinks(workspaceId, linkB)).resolves.toEqual([{
-      sourceDocumentId: id,
-      sourceTitle: 'Updated title',
-      sourceBlockId: 'source-b',
-      targetBlockId: 'target-b',
-    }]);
+    await expect(links.listBacklinks(workspaceId, linkB)).resolves.toEqual([
+      {
+        sourceDocumentId: id,
+        sourceTitle: 'Updated title',
+        sourceBlockId: 'source-b',
+        targetBlockId: 'target-b',
+      },
+    ]);
     await expect(links.listBacklinks(workspaceId, linkC)).resolves.toEqual([]);
-    await expect(client.db
-      .select({
-        workspaceId: documentSearch.workspaceId,
-        title: documentSearch.title,
-        bodyText: documentSearch.bodyText,
-        blocks: documentSearch.blocks,
-        updatedAt: documentSearch.updatedAt,
-      })
-      .from(documentSearch)
-      .where(eq(documentSearch.documentId, id)))
-      .resolves.toEqual([{
+    await expect(
+      client.db
+        .select({
+          workspaceId: documentSearch.workspaceId,
+          title: documentSearch.title,
+          bodyText: documentSearch.bodyText,
+          blocks: documentSearch.blocks,
+          updatedAt: documentSearch.updatedAt,
+        })
+        .from(documentSearch)
+        .where(eq(documentSearch.documentId, id)),
+    ).resolves.toEqual([
+      {
         workspaceId,
         title: 'Updated title',
         bodyText: 'Projected body B',
         blocks: [{ blockId: 'source-b', text: 'Projected body B' }],
         updatedAt: new Date('2026-09-05T00:01:00.000Z'),
-      }]);
+      },
+    ]);
   });
 
   it('keeps a differently scoped dirty projection when replacing links for a source document', async () => {
@@ -261,10 +301,12 @@ describe('DrizzleDocumentWriteAdapter', () => {
       .from(documentLinks)
       .where(eq(documentLinks.sourceDocumentId, id));
     expect(storedLinks).toHaveLength(2);
-    expect(storedLinks).toEqual(expect.arrayContaining([
-      { workspaceId: dirtyWorkspaceId, sourceBlockId: 'dirty-source', targetDocumentId: dirtyTargetId },
-      { workspaceId, sourceBlockId: 'replacement-source', targetDocumentId: replacementTargetId },
-    ]));
+    expect(storedLinks).toEqual(
+      expect.arrayContaining([
+        { workspaceId: dirtyWorkspaceId, sourceBlockId: 'dirty-source', targetDocumentId: dirtyTargetId },
+        { workspaceId, sourceBlockId: 'replacement-source', targetDocumentId: replacementTargetId },
+      ]),
+    );
   });
 
   it('rolls back a successful CAS update and link replacement when history insertion fails', async () => {
@@ -293,23 +335,27 @@ describe('DrizzleDocumentWriteAdapter', () => {
       now: new Date('2026-09-05T00:21:00.000Z'),
     });
 
-    await expect(writer.persist({
-      document: updated,
-      expectedRevision: 1,
-      history: { actorId: randomUUID() as UserId, source: 'web', reason: 'initial', now: new Date() },
-    })).rejects.toMatchObject({ cause: { code: '23503', constraint: 'document_versions_actor_id_user_id_fk' } });
+    await expect(
+      writer.persist({
+        document: updated,
+        expectedRevision: 1,
+        history: { actorId: randomUUID() as UserId, source: 'web', reason: 'initial', now: new Date() },
+      }),
+    ).rejects.toMatchObject({ cause: { code: '23503', constraint: 'document_versions_actor_id_user_id_fk' } });
 
     expect((await documents.findById(workspaceId, id))?.snapshot()).toMatchObject({
       title: 'Original title',
       content: originalContent,
       revision: 1,
     });
-    await expect(links.listBacklinks(workspaceId, originalTargetId)).resolves.toEqual([{
-      sourceDocumentId: id,
-      sourceTitle: 'Original title',
-      sourceBlockId: 'original-source',
-      targetBlockId: null,
-    }]);
+    await expect(links.listBacklinks(workspaceId, originalTargetId)).resolves.toEqual([
+      {
+        sourceDocumentId: id,
+        sourceTitle: 'Original title',
+        sourceBlockId: 'original-source',
+        targetBlockId: null,
+      },
+    ]);
     await expect(links.listBacklinks(workspaceId, duplicateTargetId)).resolves.toEqual([]);
   });
 
@@ -333,15 +379,22 @@ describe('DrizzleDocumentWriteAdapter', () => {
       [newestLowId, 'Newest low id', newestAt, 'active'],
       [trashedId, 'Trashed', newestAt, 'trashed'],
     ] as const) {
-      const active = Document.create({ id, workspaceId, title, content: linkedContent(`source-${id}`, targetDocumentId), now });
-      const document = status === 'active'
-        ? active
-        : Document.hydrate({
-          ...active.snapshot(),
-          status: 'trashed',
-          trashedAt: now,
-          trashBatchId: randomUUID(),
-        });
+      const active = Document.create({
+        id,
+        workspaceId,
+        title,
+        content: linkedContent(`source-${id}`, targetDocumentId),
+        now,
+      });
+      const document =
+        status === 'active'
+          ? active
+          : Document.hydrate({
+              ...active.snapshot(),
+              status: 'trashed',
+              trashedAt: now,
+              trashBatchId: randomUUID(),
+            });
       await writer.persist({
         document,
         expectedRevision: null,

@@ -18,25 +18,19 @@ function cleanEnvironment(overrides = {}) {
 }
 
 async function listTests(overrides = {}) {
-  return execFileAsync('corepack', [
-    'pnpm',
-    '--filter',
-    '@dontskb/web',
-    'exec',
-    'playwright',
-    'test',
-    '--list',
-  ], {
+  return execFileAsync('corepack', ['pnpm', '--filter', '@dontskb/web', 'exec', 'playwright', 'test', '--list'], {
     cwd: repositoryRoot,
     env: cleanEnvironment(overrides),
   });
 }
 
 async function loadConfig(overrides = {}) {
-  const { stdout } = await execFileAsync(process.execPath, [
-    '--input-type=module',
-    '--eval',
-    `const { default: config } = await import(${JSON.stringify(configUrl)});
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `const { default: config } = await import(${JSON.stringify(configUrl)});
 process.stdout.write(JSON.stringify({
   baseURL: config.use.baseURL,
   ignoreHTTPSErrors: config.use.ignoreHTTPSErrors,
@@ -45,10 +39,12 @@ process.stdout.write(JSON.stringify({
   screenshot: config.use.screenshot,
   projectTraces: config.projects.map((project) => project.use.trace ?? config.use.trace),
 }));`,
-  ], {
-    cwd: repositoryRoot,
-    env: cleanEnvironment(overrides),
-  });
+    ],
+    {
+      cwd: repositoryRoot,
+      env: cleanEnvironment(overrides),
+    },
+  );
   return JSON.parse(stdout);
 }
 
@@ -71,13 +67,10 @@ test('lists both portable browser engines when E2E_BROWSER is all', async () => 
 });
 
 test('rejects an unknown E2E_BROWSER value before running tests', async () => {
-  await assert.rejects(
-    listTests({ E2E_BROWSER: 'firefox' }),
-    (error) => {
-      assert.match(`${error.stdout}\n${error.stderr}`, /Unknown E2E_BROWSER value: firefox/);
-      return true;
-    },
-  );
+  await assert.rejects(listTests({ E2E_BROWSER: 'firefox' }), error => {
+    assert.match(`${error.stdout}\n${error.stderr}`, /Unknown E2E_BROWSER value: firefox/);
+    return true;
+  });
 });
 
 test('keeps the localhost HTTP base URL and TLS verification defaults', async () => {
@@ -95,15 +88,25 @@ test('disables credential-bearing traces for every selected browser and retains 
 });
 
 test('allows TLS errors only through the explicit flag for a local test URL', async () => {
-  assert.equal((await loadConfig({
-    E2E_BASE_URL: 'https://localhost:8443',
-    E2E_IGNORE_HTTPS_ERRORS: 'true',
-  })).ignoreHTTPSErrors, true);
+  assert.equal(
+    (
+      await loadConfig({
+        E2E_BASE_URL: 'https://localhost:8443',
+        E2E_IGNORE_HTTPS_ERRORS: 'true',
+      })
+    ).ignoreHTTPSErrors,
+    true,
+  );
 
-  assert.equal((await loadConfig({
-    E2E_BASE_URL: 'https://localhost:8443',
-    E2E_IGNORE_HTTPS_ERRORS: 'false',
-  })).ignoreHTTPSErrors, false);
+  assert.equal(
+    (
+      await loadConfig({
+        E2E_BASE_URL: 'https://localhost:8443',
+        E2E_IGNORE_HTTPS_ERRORS: 'false',
+      })
+    ).ignoreHTTPSErrors,
+    false,
+  );
 });
 
 test('rejects disabling TLS verification for a non-local URL', async () => {
@@ -112,7 +115,7 @@ test('rejects disabling TLS verification for a non-local URL', async () => {
       E2E_BASE_URL: 'https://dontskb.example',
       E2E_IGNORE_HTTPS_ERRORS: 'true',
     }),
-    (error) => {
+    error => {
       assert.match(error.stderr, /E2E_IGNORE_HTTPS_ERRORS=true is limited to local test URLs/);
       return true;
     },

@@ -17,16 +17,24 @@ async function runDeploy(t, failure = '', sha = revision, options = {}) {
   await mkdir(join(root, 'app'));
   await writeFile(join(root, '.env.prod'), '# private configuration\n');
   const executable = async (path, content) => writeFile(path, `#!/bin/bash\nset -eu\n${content}\n`, { mode: 0o755 });
-  await executable(join(bin, 'git'), `
+  await executable(
+    join(bin, 'git'),
+    `
 case "$*" in
   *"diff --quiet"*"apps/api/src/db"*) exit "$MIGRATION_CHANGE" ;;
   *"rev-parse HEAD"*) printf '%s\\n' '${'b'.repeat(40)}' ;;
 esac
-`);
+`,
+  );
   await executable(join(bin, 'flock'), 'exit 0');
   await executable(join(bin, 'curl'), 'printf "http-check\\n" >> "$COMMAND_LOG"; [ "$FAIL_STAGE" != health ]');
-  await executable(join(bin, 'docker'), 'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"; if [[ "$*" == *prune* ]]; then [ "$FAIL_STAGE" != cleanup ]; fi');
-  await executable(join(root, 'compose'), `
+  await executable(
+    join(bin, 'docker'),
+    'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"; if [[ "$*" == *prune* ]]; then [ "$FAIL_STAGE" != cleanup ]; fi',
+  );
+  await executable(
+    join(root, 'compose'),
+    `
 [[ $APP_RELEASE == '${revision}' ]] || { echo 'Deployment release mismatch.' >&2; exit 1; }
 printf 'compose %s\\n' "$*" >> "$COMMAND_LOG"
 if [[ " $* " == *" run "* && " $* " == *" --no-build "* ]]; then
@@ -42,16 +50,25 @@ case "$*" in
   "run --rm --no-deps migrate") [ "$FAIL_STAGE" != migration ] ;;
   "up -d --no-build --wait --wait-timeout 180") [ "$FAIL_STAGE" != startup ] ;;
 esac
-`);
+`,
+  );
   const result = spawnSync('bash', [script, sha], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, DEPLOY_ROOT: root, COMMAND_LOG: log, FAIL_STAGE: failure, MIGRATION_CHANGE: "1", ...options },
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      DEPLOY_ROOT: root,
+      COMMAND_LOG: log,
+      FAIL_STAGE: failure,
+      MIGRATION_CHANGE: '1',
+      ...options,
+    },
   });
   const commands = await readFile(log, 'utf8').catch(() => '');
   return { ...result, root, commands };
 }
 
-test('production deployment backs up stopped writers before migrating and records the verified revision', async (t) => {
+test('production deployment backs up stopped writers before migrating and records the verified revision', async t => {
   const result = await runDeploy(t);
   assert.equal(result.status, 0, result.stderr);
   const steps = result.commands;
@@ -68,7 +85,7 @@ test('production deployment backs up stopped writers before migrating and record
 });
 
 for (const stage of ['migration', 'startup', 'health']) {
-  test(`a ${stage} failure preserves the Compose migration container for inspection`, async (t) => {
+  test(`a ${stage} failure preserves the Compose migration container for inspection`, async t => {
     const result = await runDeploy(t, stage);
     assert.notEqual(result.status, 0);
     assert.ok(!result.commands.includes('compose rm'));
@@ -76,14 +93,14 @@ for (const stage of ['migration', 'startup', 'health']) {
   });
 }
 
-test('a failed image build leaves the existing API running', async (t) => {
+test('a failed image build leaves the existing API running', async t => {
   const result = await runDeploy(t, 'build');
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('stop api'));
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 
-test('unusable migration tools leave the existing API running and prevent backup or migration', async (t) => {
+test('unusable migration tools leave the existing API running and prevent backup or migration', async t => {
   const result = await runDeploy(t, 'migration-tools');
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('stop api'));
@@ -91,14 +108,14 @@ test('unusable migration tools leave the existing API running and prevent backup
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 
-test('a failed backup restarts the previous API container and prevents migration', async (t) => {
+test('a failed backup restarts the previous API container and prevents migration', async t => {
   const result = await runDeploy(t, 'backup');
   assert.notEqual(result.status, 0);
   assert.ok(result.commands.includes('docker start previous-api-container'));
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 
-test('an inaccessible or unprepared database leaves the previous API running', async (t) => {
+test('an inaccessible or unprepared database leaves the previous API running', async t => {
   const result = await runDeploy(t, 'database-preflight');
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('stop api'));
@@ -106,7 +123,7 @@ test('an inaccessible or unprepared database leaves the previous API running', a
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
 });
 
-test('a migration failure does not restart an old API against a potentially changed database', async (t) => {
+test('a migration failure does not restart an old API against a potentially changed database', async t => {
   const result = await runDeploy(t, 'migration');
   assert.notEqual(result.status, 0);
   assert.ok(result.commands.includes('compose run --rm --no-deps migrate\n'));
@@ -114,56 +131,55 @@ test('a migration failure does not restart an old API against a potentially chan
   assert.ok(!result.commands.includes('up -d'));
 });
 
-test('invalid revisions are rejected before contacting Docker', async (t) => {
+test('invalid revisions are rejected before contacting Docker', async t => {
   const result = await runDeploy(t, '', 'main; unexpected-command');
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /40-character commit SHA/);
   assert.equal(result.commands, '');
 });
 
-test('an already stopped production API requires inspection instead of skipping the backup', async (t) => {
+test('an already stopped production API requires inspection instead of skipping the backup', async t => {
   const result = await runDeploy(t, 'stopped-api');
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
   assert.ok(!result.commands.includes('build migrate'));
 });
 
-
-test('ordinary deployment skips backup and retention', async (t) => {
+test('ordinary deployment skips backup and retention', async t => {
   const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '0', DEPLOY_BACKUP: 'auto' });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(!result.commands.includes('scripts/backup.mjs'));
   assert.ok(!result.commands.includes('scripts/prune-backups.mjs'));
 });
-test('explicit backup covers planned bulk data operations even without migration changes', async (t) => {
+test('explicit backup covers planned bulk data operations even without migration changes', async t => {
   const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '0', DEPLOY_BACKUP: 'always' });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.commands.includes('scripts/backup.mjs'));
   assert.ok(result.commands.indexOf('scripts/prune-backups.mjs') > result.commands.lastIndexOf('http-check'));
 });
-test('failed revision comparison cannot silently skip backup', async (t) => {
+test('failed revision comparison cannot silently skip backup', async t => {
   const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '128', DEPLOY_BACKUP: 'auto' });
   assert.notEqual(result.status, 0);
   assert.ok(!result.commands.includes('stop api'));
 });
 
- test('successful deployment prunes only dangling images and bounds unused build cache', async (t) => {
+test('successful deployment prunes only dangling images and bounds unused build cache', async t => {
   const result = await runDeploy(t);
   assert.equal(result.status, 0, result.stderr);
-  const cleanup = result.commands.split('\n').filter((line) => line.startsWith('docker '));
+  const cleanup = result.commands.split('\n').filter(line => line.startsWith('docker '));
   assert.deepEqual(cleanup, ['docker image prune --force', 'docker builder prune --keep-storage 4GB --force']);
   assert.ok(result.commands.indexOf('docker image prune') > result.commands.lastIndexOf('http-check'));
- });
+});
 
 for (const stage of ['build', 'migration', 'startup', 'health']) {
-  test(`${stage} failure skips Docker cleanup`, async (t) => {
+  test(`${stage} failure skips Docker cleanup`, async t => {
     const result = await runDeploy(t, stage);
     assert.notEqual(result.status, 0);
     assert.ok(!result.commands.includes('prune --'));
   });
 }
 
-test('cleanup failure warns but preserves the successful deployment record and attempts both cleanups', async (t) => {
+test('cleanup failure warns but preserves the successful deployment record and attempts both cleanups', async t => {
   const result = await runDeploy(t, 'cleanup');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(await readFile(join(result.root, 'deployed-commit'), 'utf8'), `${revision}\n`);

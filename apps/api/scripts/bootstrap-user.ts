@@ -107,11 +107,8 @@ async function readHiddenPassword(): Promise<string> {
 export async function bootstrapUser(input: BootstrapUserInput): Promise<{ created: boolean; workspaceId: string }> {
   const database = createDatabaseClient(input.databaseUrl);
   try {
-    const existingUsers = await database.db
-      .select({ id: user.id, email: user.email })
-      .from(user)
-      .limit(2);
-    const existingUser = existingUsers.find((candidate) => candidate.email === input.email);
+    const existingUsers = await database.db.select({ id: user.id, email: user.email }).from(user).limit(2);
+    const existingUser = existingUsers.find(candidate => candidate.email === input.email);
 
     if (existingUsers.length > 0 && existingUser === undefined) {
       throw new Error('Bootstrap is already complete for another user.');
@@ -144,7 +141,7 @@ export async function bootstrapUser(input: BootstrapUserInput): Promise<{ create
 
     const workspaceId = randomUUID();
     const now = new Date();
-    await database.db.transaction(async (transaction) => {
+    await database.db.transaction(async transaction => {
       await transaction.insert(workspaces).values({
         id: workspaceId,
         name: 'Personal',
@@ -174,9 +171,7 @@ async function main(): Promise<void> {
     throw new Error('--password-env is only available with NODE_ENV=test.');
   }
 
-  const password = arguments_.passwordEnvironment === undefined
-    ? await readHiddenPassword()
-    : process.env.E2E_PASSWORD;
+  const password = arguments_.passwordEnvironment === undefined ? await readHiddenPassword() : process.env.E2E_PASSWORD;
   if (password === undefined || password.length === 0) {
     throw new Error('E2E_PASSWORD is required when --password-env E2E_PASSWORD is used.');
   }
@@ -186,9 +181,11 @@ async function main(): Promise<void> {
     email: arguments_.email,
     password,
   });
-  process.stdout.write(result.created
-    ? `Created the owner and personal workspace ${result.workspaceId}.\n`
-    : `Bootstrap already complete for personal workspace ${result.workspaceId}.\n`);
+  process.stdout.write(
+    result.created
+      ? `Created the owner and personal workspace ${result.workspaceId}.\n`
+      : `Bootstrap already complete for personal workspace ${result.workspaceId}.\n`,
+  );
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

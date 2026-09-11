@@ -58,7 +58,10 @@ export function ContextPanel({
   };
 
   return (
-    <aside aria-label="页面详情" className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-surface px-3 py-4 max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-3 max-[1439px]:w-[min(288px,calc(100vw-1rem))] max-[1439px]:shadow-xl">
+    <aside
+      aria-label="页面详情"
+      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-surface px-3 py-4 max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-3 max-[1439px]:w-[min(288px,calc(100vw-1rem))] max-[1439px]:shadow-xl"
+    >
       <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
         <span className="panel-title text-sm font-semibold tracking-tight">页面详情</span>
         <button className="icon-button" type="button" aria-label="关闭页面详情面板" onClick={onCollapse}>
@@ -66,7 +69,11 @@ export function ContextPanel({
         </button>
       </div>
 
-      <div className="context-tabs my-4 grid shrink-0 grid-cols-3 gap-1 border-0 border-b border-solid border-subtle pb-2" role="tablist" aria-label="页面详情分类">
+      <div
+        className="context-tabs my-4 grid shrink-0 grid-cols-3 gap-1 border-0 border-b border-solid border-subtle pb-2"
+        role="tablist"
+        aria-label="页面详情分类"
+      >
         {contextTabs.map((tab, index) => {
           const Icon = tabIcons[tab];
           const isActive = activeTab === tab;
@@ -78,16 +85,25 @@ export function ContextPanel({
               type="button"
               role="tab"
               id={`${tabsId}-${tab}`}
-              ref={element => { tabRefs.current[tab] = element; }}
+              ref={element => {
+                tabRefs.current[tab] = element;
+              }}
               aria-selected={isActive}
               aria-controls={isActive ? `${tabsId}-panel` : undefined}
               tabIndex={isActive ? 0 : -1}
               onClick={() => selectTab(tab)}
               onKeyDown={event => {
                 if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-                const next = event.key === 'ArrowRight' ? (index + 1) % contextTabs.length
-                  : event.key === 'ArrowLeft' ? (index - 1 + contextTabs.length) % contextTabs.length
-                  : event.key === 'Home' ? 0 : event.key === 'End' ? contextTabs.length - 1 : null;
+                const next =
+                  event.key === 'ArrowRight'
+                    ? (index + 1) % contextTabs.length
+                    : event.key === 'ArrowLeft'
+                      ? (index - 1 + contextTabs.length) % contextTabs.length
+                      : event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? contextTabs.length - 1
+                          : null;
                 if (next === null) return;
                 event.preventDefault();
                 const target = contextTabs[next]!;
@@ -102,19 +118,22 @@ export function ContextPanel({
         })}
       </div>
 
-      <div className="context-content min-h-0 flex-1 overflow-auto overscroll-contain text-[13px] leading-relaxed text-muted [&_p]:m-0" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0}>
+      <div
+        className="context-content min-h-0 flex-1 overflow-auto overscroll-contain text-[13px] leading-relaxed text-muted [&_p]:m-0"
+        role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-${activeTab}`}
+        tabIndex={0}
+      >
         {activeTab === 'Backlinks' && (
-          <BacklinksPanel
-            key={documentId ?? 'no-document'}
-            backlinks={backlinks}
-            onOpenDocument={onOpenDocument}
-          />
+          <BacklinksPanel key={documentId ?? 'no-document'} backlinks={backlinks} onOpenDocument={onOpenDocument} />
         )}
-        {activeTab === 'Properties' && (
-          documentId === undefined
-            ? <p>选择页面后可编辑属性。</p>
-            : <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
-        )}
+        {activeTab === 'Properties' &&
+          (documentId === undefined ? (
+            <p>选择页面后可编辑属性。</p>
+          ) : (
+            <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+          ))}
         {activeTab === 'History' && (history ?? <p className="context-empty">选择页面后可查看版本历史。</p>)}
       </div>
     </aside>

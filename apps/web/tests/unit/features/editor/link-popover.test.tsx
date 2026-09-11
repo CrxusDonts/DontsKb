@@ -9,11 +9,13 @@ import { LinkPopover } from '../../../../src/features/editor/link-popover';
 
 const content: EditorDocument = {
   type: 'doc',
-  content: [{
-    type: 'paragraph',
-    attrs: { blockId: 'paragraph-link' },
-    content: [{ type: 'text', text: 'Selected text' }],
-  }],
+  content: [
+    {
+      type: 'paragraph',
+      attrs: { blockId: 'paragraph-link' },
+      content: [{ type: 'text', text: 'Selected text' }],
+    },
+  ],
 };
 
 let editor: Editor | undefined;
@@ -60,7 +62,9 @@ describe('LinkPopover', () => {
     await userEvent.type(screen.getByRole('textbox', { name: '链接地址' }), 'https://example.test');
     await userEvent.keyboard('{Enter}');
 
-    expect(currentEditor.getHTML()).toContain('X<a target="_blank" rel="noopener noreferrer nofollow" href="https://example.test">Selected</a> text');
+    expect(currentEditor.getHTML()).toContain(
+      'X<a target="_blank" rel="noopener noreferrer nofollow" href="https://example.test">Selected</a> text',
+    );
   });
 
   it('shows validation without changing content or abandoning input focus', async () => {
@@ -94,14 +98,18 @@ describe('LinkPopover', () => {
   it('replaces an existing link on Enter without changing its text or block id', async () => {
     const linked: EditorDocument = {
       ...content,
-      content: [{
-        ...content.content![0]!,
-        content: [{
-          type: 'text',
-          text: 'Selected text',
-          marks: [{ type: 'link', attrs: { href: 'https://old.example' } }],
-        }],
-      }],
+      content: [
+        {
+          ...content.content![0]!,
+          content: [
+            {
+              type: 'text',
+              text: 'Selected text',
+              marks: [{ type: 'link', attrs: { href: 'https://old.example' } }],
+            },
+          ],
+        },
+      ],
     };
     editor = new Editor({ extensions: createEditorExtensions(), content: linked });
     editor.view.focus();
@@ -116,7 +124,7 @@ describe('LinkPopover', () => {
           <LinkPopover
             editor={editor!}
             open={open}
-            onOpenChange={(nextOpen) => {
+            onOpenChange={nextOpen => {
               onOpenChange(nextOpen);
               setOpen(nextOpen);
             }}
@@ -144,14 +152,18 @@ describe('LinkPopover', () => {
   it('prefills and removes an existing link without changing the selected text', async () => {
     const linked: EditorDocument = {
       ...content,
-      content: [{
-        ...content.content![0]!,
-        content: [{
-          type: 'text',
-          text: 'Selected text',
-          marks: [{ type: 'link', attrs: { href: 'https://old.example' } }],
-        }],
-      }],
+      content: [
+        {
+          ...content.content![0]!,
+          content: [
+            {
+              type: 'text',
+              text: 'Selected text',
+              marks: [{ type: 'link', attrs: { href: 'https://old.example' } }],
+            },
+          ],
+        },
+      ],
     };
     const { editor: currentEditor } = renderPopover(linked);
     const input = screen.getByRole('textbox', { name: '链接地址' });

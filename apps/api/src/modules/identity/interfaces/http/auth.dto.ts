@@ -1,10 +1,12 @@
 import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import { z } from 'zod';
 
-export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
-  password: z.string().min(1).max(1024),
-}).strict();
+export const loginSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+    password: z.string().min(1).max(1024),
+  })
+  .strict();
 
 const closedLoginSchema = { name: 'LoginDto', additionalProperties: false };
 

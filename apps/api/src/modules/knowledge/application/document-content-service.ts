@@ -4,22 +4,26 @@ import { z } from 'zod';
 import type { DocumentRepository } from '../domain/document-repository';
 import type { DocumentSnapshot } from '../domain/document';
 import { DocumentNotFoundError, RevisionConflictError } from './knowledge-errors';
-import {
-  contentEditsSchema,
-  convertContentEdits,
-  type ContentEdit,
-  type ContentEditWarning,
-} from './content-edits';
+import { contentEditsSchema, convertContentEdits, type ContentEdit, type ContentEditWarning } from './content-edits';
 import { ContentProtocolError, parseContentInput } from './content-protocol-errors';
-import { readContentView, contentViewBlockRows, type ContentSnapshot, type ContentViewOptions, type ContentViewResult } from './content-view';
+import {
+  readContentView,
+  contentViewBlockRows,
+  type ContentSnapshot,
+  type ContentViewOptions,
+  type ContentViewResult,
+} from './content-view';
 
-export const contentCompileInputSchema = z.object({
-  baseRevision: z.number().int().positive(),
-  title: z.string().optional(),
-  edits: contentEditsSchema.optional(),
-}).strict().refine(input => (input.edits?.length ?? 0) > 0 || input.title !== undefined, {
-  message: 'Provide at least one edit or a new title.',
-});
+export const contentCompileInputSchema = z
+  .object({
+    baseRevision: z.number().int().positive(),
+    title: z.string().optional(),
+    edits: contentEditsSchema.optional(),
+  })
+  .strict()
+  .refine(input => (input.edits?.length ?? 0) > 0 || input.title !== undefined, {
+    message: 'Provide at least one edit or a new title.',
+  });
 
 export type ContentCompileInput = z.input<typeof contentCompileInputSchema>;
 export type ContentReadResult = ContentViewResult & {
@@ -47,7 +51,12 @@ export class DocumentContentService {
 
   async read(actor: ActorContext, documentId: DocumentId, options: ContentViewOptions): Promise<ContentReadResult> {
     const snapshot = await this.activeSnapshot(actor, documentId);
-    const source: ContentSnapshot = { documentId, revision: snapshot.revision, title: snapshot.title, content: snapshot.content };
+    const source: ContentSnapshot = {
+      documentId,
+      revision: snapshot.revision,
+      title: snapshot.title,
+      content: snapshot.content,
+    };
     const result = readContentView(source, options);
     const references = extractAssetReferences(this.referenceScope(snapshot, options, result));
     return {
@@ -60,16 +69,22 @@ export class DocumentContentService {
 
   /** References for exactly the content this response presents: a selected subtree, the returned block page, or the whole document. */
   private referenceScope(snapshot: DocumentSnapshot, options: ContentViewOptions, result: ContentViewResult) {
-    if (result.items !== undefined) return parseEditorDocument({ type: 'doc', content: result.items.map(row => row.block) });
+    if (result.items !== undefined)
+      return parseEditorDocument({ type: 'doc', content: result.items.map(row => row.block) });
     const rows = readSelection(snapshot.content, options.blockId);
     if (rows) return rows;
     return parseEditorDocument(snapshot.content);
   }
 
-  async compile(actor: ActorContext, documentId: DocumentId, input: ContentCompileInput): Promise<ContentCompileOutput> {
+  async compile(
+    actor: ActorContext,
+    documentId: DocumentId,
+    input: ContentCompileInput,
+  ): Promise<ContentCompileOutput> {
     const parsed = parseContentInput(contentCompileInputSchema, input);
     const snapshot = await this.activeSnapshot(actor, documentId);
-    if (parsed.baseRevision !== snapshot.revision) throw new RevisionConflictError(parsed.baseRevision, snapshot.revision);
+    if (parsed.baseRevision !== snapshot.revision)
+      throw new RevisionConflictError(parsed.baseRevision, snapshot.revision);
     const edits: ContentEdit[] = parsed.edits ?? [];
     const converted = convertContentEdits(snapshot.content, edits);
     if (converted.operations.length === 0 && parsed.title === undefined) {

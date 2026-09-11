@@ -28,11 +28,11 @@ if (databaseUrl === undefined) {
 const repositoryPath = '../../../../../src/modules/knowledge/infrastructure/drizzle-document-' + 'repository';
 const writerPath = '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-' + 'adapter';
 const clientPath = '../../../../../src/db/' + 'client';
-const [{ DrizzleDocumentRepository }, { DrizzleDocumentWriteAdapter }, { createDatabaseClient }] = await Promise.all([
+const [{ DrizzleDocumentRepository }, { DrizzleDocumentWriteAdapter }, { createDatabaseClient }] = (await Promise.all([
   import(repositoryPath),
   import(writerPath),
   import(clientPath),
-]) as unknown as [InfrastructureModule, InfrastructureModule, InfrastructureModule];
+])) as unknown as [InfrastructureModule, InfrastructureModule, InfrastructureModule];
 
 const client = createDatabaseClient(databaseUrl);
 const repository = new DrizzleDocumentRepository(client.db);
@@ -113,47 +113,61 @@ describe('DrizzleDocumentRepository', () => {
     const otherWorkspaceParentId = randomUUID() as DocumentId;
     const now = new Date('2026-09-05T01:00:00.000Z');
 
-    await persist(Document.create({
-      id: parentId,
-      workspaceId,
-      title: 'Parent',
-      content: createEmptyDocument('parent-block'),
-      sortOrder: 'aZ',
-      now,
-    }), null);
-    await persist(Document.create({
-      id: childId,
-      workspaceId,
-      title: 'Child',
-      content: createEmptyDocument('child-block'),
-      parentId,
-      sortOrder: 'aa',
-      now,
-    }), null);
-    await persist(Document.create({
-      id: otherWorkspaceParentId,
-      workspaceId: otherWorkspaceId,
-      title: 'Other workspace parent',
-      content: createEmptyDocument('other-parent-block'),
-      sortOrder: 'a0',
-      now,
-    }), null);
+    await persist(
+      Document.create({
+        id: parentId,
+        workspaceId,
+        title: 'Parent',
+        content: createEmptyDocument('parent-block'),
+        sortOrder: 'aZ',
+        now,
+      }),
+      null,
+    );
+    await persist(
+      Document.create({
+        id: childId,
+        workspaceId,
+        title: 'Child',
+        content: createEmptyDocument('child-block'),
+        parentId,
+        sortOrder: 'aa',
+        now,
+      }),
+      null,
+    );
+    await persist(
+      Document.create({
+        id: otherWorkspaceParentId,
+        workspaceId: otherWorkspaceId,
+        title: 'Other workspace parent',
+        content: createEmptyDocument('other-parent-block'),
+        sortOrder: 'a0',
+        now,
+      }),
+      null,
+    );
 
     const listed = await repository.listActive(workspaceId);
 
     expect('aZ' < 'aa').toBe(true);
-    expect(listed.map((document) => document.snapshot())).toMatchObject([
+    expect(listed.map(document => document.snapshot())).toMatchObject([
       { id: parentId, workspaceId, parentId: null, sortOrder: 'aZ' },
       { id: childId, workspaceId, parentId, sortOrder: 'aa' },
     ]);
 
-    await expect(persist(Document.create({
-      id: randomUUID() as DocumentId,
-      workspaceId,
-      title: 'Invalid cross-workspace child',
-      content: createEmptyDocument('invalid-child-block'),
-      parentId: otherWorkspaceParentId,
-      now,
-    }), null)).rejects.toThrow();
+    await expect(
+      persist(
+        Document.create({
+          id: randomUUID() as DocumentId,
+          workspaceId,
+          title: 'Invalid cross-workspace child',
+          content: createEmptyDocument('invalid-child-block'),
+          parentId: otherWorkspaceParentId,
+          now,
+        }),
+        null,
+      ),
+    ).rejects.toThrow();
   });
 });

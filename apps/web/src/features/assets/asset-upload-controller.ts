@@ -34,14 +34,12 @@ export class AssetUploadController {
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
-  start(
-    file: File,
-    kind: AssetUploadKind,
-    onUploaded: (id: string, asset: AssetMetadata) => void,
-  ): string {
+  start(file: File, kind: AssetUploadKind, onUploaded: (id: string, asset: AssetMetadata) => void): string {
     const id = crypto.randomUUID();
     let previewUrl: string | undefined;
     if (kind === 'image') {
@@ -73,7 +71,7 @@ export class AssetUploadController {
   }
 
   all(): readonly AssetUploadSnapshot[] {
-    return [...this.uploads.values()].map((entry) => this.snapshot(entry));
+    return [...this.uploads.values()].map(entry => this.snapshot(entry));
   }
 
   hasUnfinishedUploads(): boolean {
@@ -131,7 +129,7 @@ export class AssetUploadController {
     const attempt = entry.attempt;
     const signal = entry.abortController.signal;
     void this.api.upload(entry.file, signal).then(
-      (asset) => {
+      asset => {
         const current = this.uploads.get(entry.id);
         if (current !== entry || current.attempt !== attempt || signal.aborted) {
           return;

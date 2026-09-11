@@ -19,7 +19,11 @@ function resourceKeys(node: EditorBlock): Set<string> {
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object') {
-    return `{${Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(',')}}`;
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+      .join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
 }
@@ -54,11 +58,20 @@ function stableIds(ids: string[], positions: Map<string, number>): Set<string> {
   });
   const stable = new Set<string>();
   let cursor = tails.at(-1) ?? -1;
-  while (cursor >= 0) { stable.add(ids[cursor]!); cursor = previous[cursor]!; }
+  while (cursor >= 0) {
+    stable.add(ids[cursor]!);
+    cursor = previous[cursor]!;
+  }
   return stable;
 }
 function localText(node: EditorBlock): string {
-  return (node.text ?? '') + (node.content ?? []).filter(child => typeof child.attrs?.blockId !== 'string').map(localText).join('');
+  return (
+    (node.text ?? '') +
+    (node.content ?? [])
+      .filter(child => typeof child.attrs?.blockId !== 'string')
+      .map(localText)
+      .join('')
+  );
 }
 function localAttributes(node: EditorBlock): unknown {
   const children = (node.content ?? []).filter(child => typeof child.attrs?.blockId !== 'string');
@@ -74,10 +87,12 @@ function localAttributes(node: EditorBlock): unknown {
     } else inline.push({ value, ...(child.type === 'text' ? { length: child.text?.length ?? 0 } : {}) });
     previousTextStyle = style;
   }
-  const onlyPlainText = children.every(child => child.type === 'text' && !(child.marks?.length));
+  const onlyPlainText = children.every(child => child.type === 'text' && !child.marks?.length);
   return {
     type: node.type,
-    attrs: Object.fromEntries(Object.entries(node.attrs ?? {}).filter(([key]) => key !== 'blockId' && !resourceKeys(node).has(key))),
+    attrs: Object.fromEntries(
+      Object.entries(node.attrs ?? {}).filter(([key]) => key !== 'blockId' && !resourceKeys(node).has(key)),
+    ),
     marks: node.marks ?? [],
     // Addressable descendants own their changes. Text is compared separately.
     content: onlyPlainText ? [] : inline,
@@ -96,7 +111,10 @@ export function summarizeContentChanges(before: Snapshot, after: Snapshot): Cont
   for (const [id, entry] of newEntries) {
     const old = oldEntries.get(id);
     if (!old) continue;
-    if (old.parent !== entry.parent) { moved.add(id); continue; }
+    if (old.parent !== entry.parent) {
+      moved.add(id);
+      continue;
+    }
     const group = siblings.get(entry.parent) ?? [];
     group.push(id);
     siblings.set(entry.parent, group);

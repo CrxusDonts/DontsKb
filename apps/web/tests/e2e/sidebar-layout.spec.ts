@@ -9,10 +9,12 @@ for (const width of [1440, 833]) {
     const sidebar = page.getByRole('navigation', { name: '页面列表' });
     const separator = page.getByRole('separator', { name: '调整页面列表宽度' });
     await expect(separator).toBeVisible();
-    expect(await separator.evaluate(el => {
-      const rect = el.getBoundingClientRect();
-      return el.contains(document.elementFromPoint(rect.right - 1, 400));
-    })).toBe(true);
+    expect(
+      await separator.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.right - 1, 400));
+      }),
+    ).toBe(true);
     const bounds = (await separator.boundingBox())!;
     await page.mouse.move(bounds.x + bounds.width / 2, 400);
     await page.mouse.down();
@@ -73,7 +75,9 @@ for (const width of [1440, 833]) {
     await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
     await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
     const sidebar = page.getByRole('navigation', { name: '页面列表' });
-    await sidebar.evaluate(el => { el.dataset.mountMarker = 'original'; });
+    await sidebar.evaluate(el => {
+      el.dataset.mountMarker = 'original';
+    });
     const scroll = page.getByRole('region', { name: '页面树滚动区域' });
     await page.getByRole('button', { name: '折叠页面：知识工作区', exact: true }).click();
     const requestCount = await page.evaluate(() => document.documentElement.dataset.treeRequests);
@@ -85,7 +89,9 @@ for (const width of [1440, 833]) {
     await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('工程笔记');
     expect(await page.evaluate(() => document.documentElement.dataset.treeRequests)).toBe(requestCount);
     await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
-    await scroll.evaluate(el => { el.scrollTop = 100; });
+    await scroll.evaluate(el => {
+      el.scrollTop = 100;
+    });
     const fail = sidebar.getByRole('button', { name: '加载失败的页面', exact: true });
     await fail.click();
     const position = await scroll.evaluate(el => el.scrollTop);

@@ -51,7 +51,7 @@ export function isDeviceCodeShape(code: string): boolean {
 /** Accepts the code with or without the dash, any case and stray spaces; returns the canonical form. */
 export function normalizeUserCode(input: string): string | null {
   const compact = input.replaceAll(/[\s-]/g, '').toUpperCase();
-  if (compact.length !== USER_CODE_LENGTH || [...compact].some((char) => !USER_CODE_ALPHABET.includes(char))) return null;
+  if (compact.length !== USER_CODE_LENGTH || [...compact].some(char => !USER_CODE_ALPHABET.includes(char))) return null;
   return `${compact.slice(0, 4)}-${compact.slice(4)}`;
 }
 
@@ -61,7 +61,10 @@ export function digestCode(code: string): string {
 
 /** CLI-self-reported, untrusted display text bounded for web rendering. */
 export function normalizeDisplayName(input: string): string | null {
-  const name = input.replaceAll(/[\p{C}]/gu, ' ').trim().replaceAll(/\s+/g, ' ');
+  const name = input
+    .replaceAll(/[\p{C}]/gu, ' ')
+    .trim()
+    .replaceAll(/\s+/g, ' ');
   if (name.length < 1 || name.length > 100) return null;
   return name;
 }
@@ -71,33 +74,53 @@ export function isExpiredAuthorization(authorization: DeviceAuthorization, now: 
 }
 
 export class DeviceCodeInvalid extends Error {
-  constructor() { super('Invalid device code'); }
+  constructor() {
+    super('Invalid device code');
+  }
 }
 export class DeviceUserCodeInvalid extends Error {
-  constructor() { super('Invalid user code'); }
+  constructor() {
+    super('Invalid user code');
+  }
 }
 export class DeviceUserCodeNotFound extends Error {
-  constructor() { super('Unknown user code'); }
+  constructor() {
+    super('Unknown user code');
+  }
 }
 export class DeviceAuthorizationPending extends Error {
-  constructor(readonly intervalMs: number) { super('Authorization pending'); }
+  constructor(readonly intervalMs: number) {
+    super('Authorization pending');
+  }
 }
 export class DeviceAuthorizationSlowDown extends Error {
-  constructor(readonly intervalMs: number) { super('Polling too fast'); }
+  constructor(readonly intervalMs: number) {
+    super('Polling too fast');
+  }
 }
 export class DeviceAuthorizationDenied extends Error {
-  constructor() { super('Authorization denied'); }
+  constructor() {
+    super('Authorization denied');
+  }
 }
 export class DeviceAuthorizationExpired extends Error {
-  constructor() { super('Authorization expired'); }
+  constructor() {
+    super('Authorization expired');
+  }
 }
 /** The approval was claimed already; plaintext credentials are never re-issued, so re-authorize. */
 export class DeviceAuthorizationConsumed extends Error {
-  constructor() { super('Authorization already used'); }
+  constructor() {
+    super('Authorization already used');
+  }
 }
 export class DeviceAuthorizationNotDecidable extends Error {
-  constructor(readonly reason: 'expired' | 'already_decided') { super(`Authorization is ${reason}`); }
+  constructor(readonly reason: 'expired' | 'already_decided') {
+    super(`Authorization is ${reason}`);
+  }
 }
 export class RequestThrottled extends Error {
-  constructor(readonly retryAfterSeconds: number) { super('Too many requests'); }
+  constructor(readonly retryAfterSeconds: number) {
+    super('Too many requests');
+  }
 }

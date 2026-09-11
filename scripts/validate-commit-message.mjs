@@ -19,10 +19,9 @@ const firstLine = readFileSync(messageFile, 'utf8').split(/\r?\n/, 1)[0];
 if (/^(?:Merge\b|Revert ")/.test(firstLine)) process.exit(0);
 
 const header = firstLine.replace(/^(?:(?:fixup|squash)! )+/, '');
-const match = /^(feat|fix|refactor|perf|docs|test|build|ci|chore|revert)(?:\([a-z0-9]+(?:-[a-z0-9]+)*\))?!?: (.+)$/u.exec(header);
+const match =
+  /^(feat|fix|refactor|perf|docs|test|build|ci|chore|revert)(?:\([a-z0-9]+(?:-[a-z0-9]+)*\))?!?: (.+)$/u.exec(header);
 const summary = match?.[2];
 
-if (!summary
-  || !/\p{Script=Han}/u.test(summary)
-  || /[。.!！]$/u.test(summary)
-  || Array.from(header).length > 72) fail();
+if (!summary || !/\p{Script=Han}/u.test(summary) || /[。.!！]$/u.test(summary) || Array.from(header).length > 72)
+  fail();

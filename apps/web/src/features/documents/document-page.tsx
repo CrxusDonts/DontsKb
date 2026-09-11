@@ -110,8 +110,12 @@ function RecoveryDialog({
         <p>上次编辑留下了一份尚未由服务器确认的草稿。请选择要继续使用的版本。</p>
         {error === undefined ? null : <p role="alert">{error}</p>}
         <div className="document-dialog-actions">
-          <button type="button" disabled={busy} onClick={onRestore} autoFocus>恢复草稿</button>
-          <button type="button" disabled={busy} onClick={onUseServer}>使用服务器版本</button>
+          <button type="button" disabled={busy} onClick={onRestore} autoFocus>
+            恢复草稿
+          </button>
+          <button type="button" disabled={busy} onClick={onUseServer}>
+            使用服务器版本
+          </button>
         </div>
       </section>
     </div>
@@ -149,24 +153,67 @@ function LoadedDocumentPage({
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   useRecordDocumentVisit(document.id);
   const documentTree = useDocumentTree(api, document.workspaceId);
-  const internalLinkItems = useMemo(
-    () => createInternalLinkItems(documentTree.items),
-    [documentTree.items],
-  );
+  const internalLinkItems = useMemo(() => createInternalLinkItems(documentTree.items), [documentTree.items]);
   const backlinks = useBacklinks(document.id, api);
   const agentSession = useOptionalAgentSessionStore();
-  const agentApplication = agentSession?.application && affectedDocumentIds(agentSession.application.proposal).includes(document.id) ? agentSession.application : null;
+  const agentApplication =
+    agentSession?.application && affectedDocumentIds(agentSession.application.proposal).includes(document.id)
+      ? agentSession.application
+      : null;
   const agentApplying = applicationIsPending(agentApplication) ? document.id : null;
-  const externalWrite = useMemo(() => agentApplication ? { operationId: agentApplication.proposal.id, status: applicationIsPending(agentApplication) ? 'pending' as const : agentApplication.proposal.status === 'applied' ? 'applied' as const : 'finished' as const } : null, [agentApplication]);
+  const externalWrite = useMemo(
+    () =>
+      agentApplication
+        ? {
+            operationId: agentApplication.proposal.id,
+            status: applicationIsPending(agentApplication)
+              ? ('pending' as const)
+              : agentApplication.proposal.status === 'applied'
+                ? ('applied' as const)
+                : ('finished' as const),
+          }
+        : null,
+    [agentApplication],
+  );
   const {
-    content, title, draftCheckState, regularRecoveryDraft, revisionConflictDraft,
-    unsupportedDraftError, editingDisabled, hasPendingUploads, conflictBusy, conflictActionError,
-    hasConflict, conflictOpen, saveState, edit, rename, updateCompositionState,
-    restoreHistory, restoreDraft, acceptServer, keepConflictCopy,
-    moveDocument, checkpointDocument, guardDeparture, beforeExport, beforeTrash, beforeExternalWrite: beforeAgentApply, exportDisabledReason,
-    retryDraftRead, continueWithServer, showConflict, dismissConflict, setPendingUploads,
-    retryDraftStorage, retrySave, hasUnprotectedChanges, trashDocument,
-    applicationReadError, retryExternalWrite,
+    content,
+    title,
+    draftCheckState,
+    regularRecoveryDraft,
+    revisionConflictDraft,
+    unsupportedDraftError,
+    editingDisabled,
+    hasPendingUploads,
+    conflictBusy,
+    conflictActionError,
+    hasConflict,
+    conflictOpen,
+    saveState,
+    edit,
+    rename,
+    updateCompositionState,
+    restoreHistory,
+    restoreDraft,
+    acceptServer,
+    keepConflictCopy,
+    moveDocument,
+    checkpointDocument,
+    guardDeparture,
+    beforeExport,
+    beforeTrash,
+    beforeExternalWrite: beforeAgentApply,
+    exportDisabledReason,
+    retryDraftRead,
+    continueWithServer,
+    showConflict,
+    dismissConflict,
+    setPendingUploads,
+    retryDraftStorage,
+    retrySave,
+    hasUnprotectedChanges,
+    trashDocument,
+    applicationReadError,
+    retryExternalWrite,
   } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite });
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [preparingCreation, setPreparingCreation] = useState(false);
@@ -204,21 +251,34 @@ function LoadedDocumentPage({
   } else if (draftCheckState === 'error') {
     editor = (
       <section className="document-local-error" role="alert">
-        <p>{unsupportedDraftError === undefined
-          ? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'
-          : `这份本地草稿使用了较新的内容版本（${unsupportedDraftError.contentSchemaVersion}），当前版本无法安全打开或编辑。草稿原始数据仍保留在本机；请升级 DontsKb 后重试。`}</p>
-        <div className="document-dialog-actions">
-          <button type="button" onClick={retryDraftRead}>重试读取草稿</button>
+        <p>
           {unsupportedDraftError === undefined
-            ? <button type="button" onClick={continueWithServer}>继续编辑</button>
-            : null}
+            ? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'
+            : `这份本地草稿使用了较新的内容版本（${unsupportedDraftError.contentSchemaVersion}），当前版本无法安全打开或编辑。草稿原始数据仍保留在本机；请升级 DontsKb 后重试。`}
+        </p>
+        <div className="document-dialog-actions">
+          <button type="button" onClick={retryDraftRead}>
+            重试读取草稿
+          </button>
+          {unsupportedDraftError === undefined ? (
+            <button type="button" onClick={continueWithServer}>
+              继续编辑
+            </button>
+          ) : null}
         </div>
       </section>
     );
   } else {
     editor = (
       <>
-        {applicationReadError ? <p role="alert">助手修改已应用，暂时无法读取最新文章。<button type="button" onClick={retryExternalWrite}>重试读取修改结果</button></p> : null}
+        {applicationReadError ? (
+          <p role="alert">
+            助手修改已应用，暂时无法读取最新文章。
+            <button type="button" onClick={retryExternalWrite}>
+              重试读取修改结果
+            </button>
+          </p>
+        ) : null}
         <DocumentEditor
           showToolbar
           documentId={document.id}
@@ -233,19 +293,27 @@ function LoadedDocumentPage({
           blockNavigationToken={blockNavigationToken}
           onBlockTargetMissing={setMissingBlockTarget}
           assetApi={assetApi}
-          onPendingUploadsChange={(pending) => {
+          onPendingUploadsChange={pending => {
             setPendingUploads(pending);
             onPendingUploadsChange?.(pending);
           }}
         />
-        {draftCheckState === 'checking' ? <span className="sr-only" role="status">正在检查本地草稿…</span> : null}
+        {draftCheckState === 'checking' ? (
+          <span className="sr-only" role="status">
+            正在检查本地草稿…
+          </span>
+        ) : null}
         {!missingBlockTarget ? null : (
-          <p className="block-target-notice" role="status">目标块已不存在</p>
+          <p className="block-target-notice" role="status">
+            目标块已不存在
+          </p>
         )}
         {saveState.status !== 'storage-error' ? null : (
           <div className="document-local-error" role="alert">
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>
-            <button type="button" onClick={() => void retryDraftStorage()}>重试保存草稿</button>
+            <button type="button" onClick={() => void retryDraftStorage()}>
+              重试保存草稿
+            </button>
           </div>
         )}
       </>
@@ -265,15 +333,28 @@ function LoadedDocumentPage({
         onMoveDocument={moveDocument}
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}
-        onSaveStatusClick={hasConflict ? showConflict
-          : saveState.status === 'storage-error' ? () => void retryDraftStorage()
-          : saveState.status === 'offline' ? () => void retrySave() : undefined}
-        saveStatusDescription={hasConflict ? '服务器上有更新版本，请选择如何保留修改。'
-          : saveState.status === 'storage-error' ? '本地草稿保存失败，修改仍在当前页面中，请重试后再离开。'
-          : saveState.status === 'offline' ? (hasUnprotectedChanges
-            ? '修改尚未完整保存，请保持页面打开并重试。'
-            : '修改已保存在本机，暂未同步到服务器。请检查网络后重试。')
-          : saveState.status === 'saved' ? '修改已保存到服务器。' : '正在保存修改…'}
+        onSaveStatusClick={
+          hasConflict
+            ? showConflict
+            : saveState.status === 'storage-error'
+              ? () => void retryDraftStorage()
+              : saveState.status === 'offline'
+                ? () => void retrySave()
+                : undefined
+        }
+        saveStatusDescription={
+          hasConflict
+            ? '服务器上有更新版本，请选择如何保留修改。'
+            : saveState.status === 'storage-error'
+              ? '本地草稿保存失败，修改仍在当前页面中，请重试后再离开。'
+              : saveState.status === 'offline'
+                ? hasUnprotectedChanges
+                  ? '修改尚未完整保存，请保持页面打开并重试。'
+                  : '修改已保存在本机，暂未同步到服务器。请检查网络后重试。'
+                : saveState.status === 'saved'
+                  ? '修改已保存到服务器。'
+                  : '正在保存修改…'
+        }
         onCreatePage={onCreatePage === undefined ? undefined : createPage}
         createPageBusy={createPageBusy || preparingCreation}
         createPageError={createPageError}
@@ -284,19 +365,29 @@ function LoadedDocumentPage({
         onSearchQueryChange={onSearchQueryChange}
         searchApi={searchApi}
         documentContent={content}
-        documentEditingDisabled={editingDisabled || preparingCreation || createPageBusy || agentApplying === document.id}
-        history={(
+        documentEditingDisabled={
+          editingDisabled || preparingCreation || createPageBusy || agentApplying === document.id
+        }
+        history={
           <VersionHistory
             documentId={document.id}
             currentSnapshot={{ title, content }}
             api={versionApi}
-            onCheckpoint={async () => { await checkpointDocument(); }}
+            onCheckpoint={async () => {
+              await checkpointDocument();
+            }}
             onRestore={restoreHistory}
-            restoreDisabledReason={agentApplying === document.id ? '文章修改结果尚待核实，请完成后再操作。' : unsupportedDraftError === undefined
-              ? (hasPendingUploads ? '请先完成或移除正在上传的文件。' : undefined)
-              : '请先升级 DontsKb 并恢复较新版本的本地草稿。'}
+            restoreDisabledReason={
+              agentApplying === document.id
+                ? '文章修改结果尚待核实，请完成后再操作。'
+                : unsupportedDraftError === undefined
+                  ? hasPendingUploads
+                    ? '请先完成或移除正在上传的文件。'
+                    : undefined
+                  : '请先升级 DontsKb 并恢复较新版本的本地草稿。'
+            }
           />
-        )}
+        }
         activeContextTab={activeContextTab}
         onActiveContextTabChange={onActiveContextTabChange}
         exportApi={exportApi}
@@ -305,13 +396,16 @@ function LoadedDocumentPage({
         exportDisabledReason={exportDisabledReason}
         importApi={importApi}
         trashApi={trashApi}
-        currentPageAction={(
+        currentPageAction={
           <CurrentDocumentTrashAction
             title={title}
             beforeTrash={beforeTrash}
-            trash={async () => { await trashDocument(documentTree.items); onTrashed?.(); }}
+            trash={async () => {
+              await trashDocument(documentTree.items);
+              onTrashed?.();
+            }}
           />
-        )}
+        }
       />
       {regularRecoveryDraft === null ? null : (
         <RecoveryDialog
@@ -326,10 +420,16 @@ function LoadedDocumentPage({
           busy={conflictBusy}
           error={conflictActionError}
           title={revisionConflictDraft === null ? undefined : '草稿版本冲突'}
-          message={revisionConflictDraft === null
-            ? undefined
-            : '这份本地草稿基于另一个服务器版本。请选择保留副本或使用服务器版本；DontsKb 不会自动改写结构化内容。'}
-          onKeepCopy={() => void keepConflictCopy().then(copyId => { if (copyId !== undefined) void openDocument(copyId); })}
+          message={
+            revisionConflictDraft === null
+              ? undefined
+              : '这份本地草稿基于另一个服务器版本。请选择保留副本或使用服务器版本；DontsKb 不会自动改写结构化内容。'
+          }
+          onKeepCopy={() =>
+            void keepConflictCopy().then(copyId => {
+              if (copyId !== undefined) void openDocument(copyId);
+            })
+          }
           onUseServer={() => void acceptServer()}
           onLater={dismissConflict}
         />
@@ -372,13 +472,17 @@ function DocumentPageEntry({
   const controllerMounted = useRef(false);
   const onControllerMounted = useCallback(() => {
     controllerMounted.current = true;
-    return () => { controllerMounted.current = false; };
+    return () => {
+      controllerMounted.current = false;
+    };
   }, []);
   const documentQuery = useDocument(documentId, api);
   // Subscribe to the same metadata as the tree and breadcrumbs: it may arrive
   // before the requested document body, including on a direct route load.
   const treeQuery = useQuery<readonly DocumentTreeItem[]>({
-    queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree(), staleTime: 30_000,
+    queryKey: documentTreeQueryKey,
+    queryFn: () => api.listDocumentTree(),
+    staleTime: 30_000,
   });
   const targetPage = treeQuery.data?.find(item => item.id === documentId);
   const pendingTitle = documentQuery.data?.title ?? targetPage?.title ?? '正在打开页面';
@@ -479,5 +583,9 @@ function DocumentPageEntry({
 export function DocumentPage(props: DocumentPageProps) {
   // A returning route must check pending mutations again; an old mounted-page
   // exemption must never leak to a later visit to the same document.
-  return <DocumentWorkspaceHost><DocumentPageEntry key={props.documentId} {...props} /></DocumentWorkspaceHost>;
+  return (
+    <DocumentWorkspaceHost>
+      <DocumentPageEntry key={props.documentId} {...props} />
+    </DocumentWorkspaceHost>
+  );
 }

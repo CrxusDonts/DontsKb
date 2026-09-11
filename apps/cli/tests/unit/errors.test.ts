@@ -26,12 +26,16 @@ describe('error envelope mapping', () => {
   it('maps HTTP statuses and device approval codes', () => {
     expect(toCliError(new SdkError('http', 'No.', { status: 404, code: 'DOCUMENT_NOT_FOUND' })).code).toBe('not_found');
     expect(toCliError(new SdkError('http', 'No.', { status: 403 })).code).toBe('access_denied');
-    expect(toCliError(new SdkError('http', 'Denied.', { status: 400, code: 'ACCESS_DENIED' })).code).toBe('access_denied');
+    expect(toCliError(new SdkError('http', 'Denied.', { status: 400, code: 'ACCESS_DENIED' })).code).toBe(
+      'access_denied',
+    );
     expect(toCliError(new SdkError('http', 'Expired.', { status: 400, code: 'EXPIRED_TOKEN' })).code).toBe('conflict');
     expect(toCliError(new SdkError('http', 'Slow.', { status: 429, code: 'REQUEST_THROTTLED' })).code).toBe('busy');
   });
   it('maps named and unnamed conflicts onto the same envelope', () => {
-    const named = toCliError(new SdkError('revision_conflict', 'Conflict.', { status: 409, code: 'DOCUMENT_REVISION_CONFLICT' }));
+    const named = toCliError(
+      new SdkError('revision_conflict', 'Conflict.', { status: 409, code: 'DOCUMENT_REVISION_CONFLICT' }),
+    );
     const unnamed = toCliError(new SdkError('http', 'Conflict.', { status: 409, code: 'AMBIGUOUS_TARGET' }));
     expect(named.code).toBe('conflict');
     expect(unnamed.code).toBe('conflict');
@@ -63,8 +67,10 @@ describe('profile paths', () => {
       expect(isolated.config).toBe('/tmp/isolated/config.json');
       expect(isolated.stateDir).toBe('/tmp/isolated/state');
     } finally {
-      if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = previousConfig;
-      if (previousState === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previousState;
+      if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previousConfig;
+      if (previousState === undefined) delete process.env.XDG_STATE_HOME;
+      else process.env.XDG_STATE_HOME = previousState;
     }
   });
   it('rejects profile names that could escape the directory', () => {

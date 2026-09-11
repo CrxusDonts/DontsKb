@@ -6,7 +6,9 @@ export { NodeRangeSelection, isNodeRangeSelection };
 // Keep upstream decorations and pointer support, but never steal native text
 // selection shortcuts. BlockCommands owns keyboard entry/exit and extension.
 export const BlockRangeSelection = NodeRange.extend({
-  addKeyboardShortcuts() { return {}; },
+  addKeyboardShortcuts() {
+    return {};
+  },
 }).configure({ key: 'Mod' });
 
 export function selectedBlockRange(state: EditorState): NodeRangeSelection | null {
@@ -27,7 +29,9 @@ export function selectedBlockRange(state: EditorState): NodeRangeSelection | nul
 }
 
 export function adjacentBlockSelection(
-  state: EditorState, direction: 'up' | 'down', extend: boolean,
+  state: EditorState,
+  direction: 'up' | 'down',
+  extend: boolean,
 ): NodeRangeSelection | null {
   const selection = selectedBlockRange(state);
   if (!selection) return null;
@@ -37,21 +41,36 @@ export function adjacentBlockSelection(
   const end = start + parent.content.size;
   const head = selection.head;
   if (extend) {
-    const next = direction === 'up'
-      ? (head > start ? state.doc.resolve(head).nodeBefore : null)
-      : (head < end ? state.doc.resolve(head).nodeAfter : null);
+    const next =
+      direction === 'up'
+        ? head > start
+          ? state.doc.resolve(head).nodeBefore
+          : null
+        : head < end
+          ? state.doc.resolve(head).nodeAfter
+          : null;
     if (!next) return selection;
     const nextHead = head + (direction === 'up' ? -next.nodeSize : next.nodeSize);
     // A range always contains one block; crossing its anchor flips direction.
     if (nextHead === selection.anchor) {
       const other = direction === 'up' ? selection.$from.nodeBefore : selection.$to.nodeAfter;
       if (!other) return selection;
-      return NodeRangeSelection.create(state.doc, selection.head, nextHead + (direction === 'up' ? -other.nodeSize : other.nodeSize), depth);
+      return NodeRangeSelection.create(
+        state.doc,
+        selection.head,
+        nextHead + (direction === 'up' ? -other.nodeSize : other.nodeSize),
+        depth,
+      );
     }
     return NodeRangeSelection.create(state.doc, selection.anchor, nextHead, depth);
   }
   const at = direction === 'up' ? selection.from : selection.to;
   const next = direction === 'up' ? selection.$from.nodeBefore : selection.$to.nodeAfter;
   if (!next) return selection;
-  return NodeRangeSelection.create(state.doc, direction === 'up' ? at - next.nodeSize : at, direction === 'up' ? at : at + next.nodeSize, depth);
+  return NodeRangeSelection.create(
+    state.doc,
+    direction === 'up' ? at - next.nodeSize : at,
+    direction === 'up' ? at : at + next.nodeSize,
+    depth,
+  );
 }

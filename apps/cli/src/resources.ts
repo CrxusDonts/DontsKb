@@ -10,16 +10,36 @@ import type { CommandContext } from './commands/context.js';
 import { numberArg, stringArg } from './commands/docs.js';
 
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
-export const ALLOWED_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain', 'text/markdown', 'text/csv', 'application/json', 'application/zip'] as const;
+export const ALLOWED_MIME_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+  'text/markdown',
+  'text/csv',
+  'application/json',
+  'application/zip',
+] as const;
 
 const TEXT_EXTENSIONS = new Map<string, string>([
-  ['.md', 'text/markdown'], ['.markdown', 'text/markdown'],
-  ['.csv', 'text/csv'], ['.json', 'application/json'],
+  ['.md', 'text/markdown'],
+  ['.markdown', 'text/markdown'],
+  ['.csv', 'text/csv'],
+  ['.json', 'application/json'],
 ]);
 
 const FORBIDDEN_EXTENSIONS = /\.(?:app|bat|cmd|com|dll|dmg|exe|html?|js|msi|ps1|sh|svg)$/i;
 
-export type InspectedFile = { path: string; filename: string; mimeType: string; size: number; sha256: string; bytes: Uint8Array };
+export type InspectedFile = {
+  path: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  bytes: Uint8Array;
+};
 export type ExpectKind = 'image' | 'diagram-source' | 'diagram-preview' | 'any';
 
 function extensionOf(filename: string): string {
@@ -28,7 +48,10 @@ function extensionOf(filename: string): string {
 }
 
 function undetectable(filename: string): CliError {
-  return new CliError('usage', `Cannot detect a supported MIME type for ${filename}. Supported: ${ALLOWED_MIME_TYPES.join(', ')}.`);
+  return new CliError(
+    'usage',
+    `Cannot detect a supported MIME type for ${filename}. Supported: ${ALLOWED_MIME_TYPES.join(', ')}.`,
+  );
 }
 
 /** Binary formats are identified by magic bytes (never by extension); text formats
@@ -41,7 +64,8 @@ function detectMimeType(bytes: Uint8Array, filename: string): string {
   if (starts([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || starts([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])) return 'image/gif';
   if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp';
   if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf';
-  if (starts([0x50, 0x4b, 0x03, 0x04]) || starts([0x50, 0x4b, 0x05, 0x06]) || starts([0x50, 0x4b, 0x07, 0x08])) return 'application/zip';
+  if (starts([0x50, 0x4b, 0x03, 0x04]) || starts([0x50, 0x4b, 0x05, 0x06]) || starts([0x50, 0x4b, 0x07, 0x08]))
+    return 'application/zip';
   if (!bytes.includes(0)) {
     let text: string;
     try {
@@ -81,7 +105,11 @@ export async function inspectAssetFile(path: string, options: { expect?: ExpectK
     throw new CliError('usage', `Cannot read file: ${path}`);
   }
   if (size === 0) throw new CliError('usage', `File is empty: ${path}`);
-  if (size > MAX_ASSET_BYTES) throw new CliError('usage', `File exceeds the ${Math.floor(MAX_ASSET_BYTES / 1024 / 1024)} MiB asset limit: ${path}`);
+  if (size > MAX_ASSET_BYTES)
+    throw new CliError(
+      'usage',
+      `File exceeds the ${Math.floor(MAX_ASSET_BYTES / 1024 / 1024)} MiB asset limit: ${path}`,
+    );
   const bytes = new Uint8Array(await readFile(path));
   const filename = basename(path);
   if (FORBIDDEN_EXTENSIONS.test(filename)) throw undetectable(filename);
@@ -114,12 +142,22 @@ export async function readAssetCache(layout: Layout, profile: string): Promise<A
 }
 
 /** Records a known asset so later commands reuse it instead of re-uploading. */
-export async function registerAsset(layout: Layout, profile: string, info: { filename: string; mimeType: string; size: number; sha256: string }, assetId: string): Promise<void> {
+export async function registerAsset(
+  layout: Layout,
+  profile: string,
+  info: { filename: string; mimeType: string; size: number; sha256: string },
+  assetId: string,
+): Promise<void> {
   try {
     const cache = await readAssetCache(layout, profile);
     cache.entries[cacheKey(info)] = {
-      id: assetId, filename: info.filename, mimeType: info.mimeType, size: info.size,
-      sha256: info.sha256, createdAt: new Date().toISOString(), cachedAt: new Date().toISOString(),
+      id: assetId,
+      filename: info.filename,
+      mimeType: info.mimeType,
+      size: info.size,
+      sha256: info.sha256,
+      createdAt: new Date().toISOString(),
+      cachedAt: new Date().toISOString(),
     };
     await writeJsonAtomic(assetCachePath(layout, profile), cache);
   } catch (error) {
@@ -129,19 +167,37 @@ export async function registerAsset(layout: Layout, profile: string, info: { fil
 
 /** Cache-first upload. Uploads with unknown outcome are never cached and never retried
  * blindly; the error explains how to register a known asset id instead. */
-export async function ensureAsset(ctx: CommandContext, client: DontsKbClient, layout: Layout, profile: string, info: InspectedFile): Promise<AssetMetadata> {
+export async function ensureAsset(
+  ctx: CommandContext,
+  client: DontsKbClient,
+  layout: Layout,
+  profile: string,
+  info: InspectedFile,
+): Promise<AssetMetadata> {
   const cache = await readAssetCache(layout, profile).catch((): AssetCache => ({ version: 1, entries: {} }));
   const hit = cache.entries[cacheKey(info)];
-  if (hit) return { id: hit.id, filename: hit.filename, mimeType: hit.mimeType, size: hit.size, sha256: hit.sha256, createdAt: hit.createdAt };
+  if (hit)
+    return {
+      id: hit.id,
+      filename: hit.filename,
+      mimeType: hit.mimeType,
+      size: hit.size,
+      sha256: hit.sha256,
+      createdAt: hit.createdAt,
+    };
   try {
-    const asset = await client.assets.upload({ filename: info.filename, mimeType: info.mimeType, bytes: info.bytes }, { signal: ctx.signal });
+    const asset = await client.assets.upload(
+      { filename: info.filename, mimeType: info.mimeType, bytes: info.bytes },
+      { signal: ctx.signal },
+    );
     await registerAsset(layout, profile, info, asset.id);
     return asset;
   } catch (error) {
     if (error instanceof SdkError && error.kind === 'unknown_outcome') {
       throw new CliError('unknown_outcome', `The upload of ${info.filename} may or may not have succeeded.`, {
         retryable: true,
-        nextAction: 'Do not re-upload blindly. Check whether the asset exists, then register it with: dontskb assets upload <file> --asset-id <id>',
+        nextAction:
+          'Do not re-upload blindly. Check whether the asset exists, then register it with: dontskb assets upload <file> --asset-id <id>',
       });
     }
     throw error;
@@ -149,19 +205,33 @@ export async function ensureAsset(ctx: CommandContext, client: DontsKbClient, la
 }
 
 /** Verifies the document exists at the expected revision before anything is uploaded. */
-export async function assertTargetRevision(client: DontsKbClient, ctx: CommandContext, documentId: string, baseRevision: number): Promise<void> {
+export async function assertTargetRevision(
+  client: DontsKbClient,
+  ctx: CommandContext,
+  documentId: string,
+  baseRevision: number,
+): Promise<void> {
   const document = await client.documents.get(documentId, { signal: ctx.signal });
   if (document.revision !== baseRevision) {
-    throw new CliError('conflict', `Document is at revision ${document.revision}, but the change targets revision ${baseRevision}.`, {
-      extra: { documentId, currentRevision: document.revision, baseRevision },
-      nextAction: 'Re-read the document and prepare against the current revision.',
-    });
+    throw new CliError(
+      'conflict',
+      `Document is at revision ${document.revision}, but the change targets revision ${baseRevision}.`,
+      {
+        extra: { documentId, currentRevision: document.revision, baseRevision },
+        nextAction: 'Re-read the document and prepare against the current revision.',
+      },
+    );
   }
 }
 
 export type BlockSummary = { blockId: string; type: string; attrs: Record<string, unknown> };
 
-export async function readBlock(client: DontsKbClient, ctx: CommandContext, documentId: string, blockId: string): Promise<BlockSummary> {
+export async function readBlock(
+  client: DontsKbClient,
+  ctx: CommandContext,
+  documentId: string,
+  blockId: string,
+): Promise<BlockSummary> {
   const page = await client.documents.read(documentId, { view: 'blocks', blockId }, { signal: ctx.signal });
   const item = (page.items ?? []).find(entry => entry.blockId === blockId);
   if (!item) throw new CliError('not_found', `Block ${blockId} was not found in document ${documentId}.`);
@@ -169,13 +239,21 @@ export async function readBlock(client: DontsKbClient, ctx: CommandContext, docu
   return {
     blockId,
     type: typeof block.type === 'string' ? block.type : 'unknown',
-    attrs: block.attrs && typeof block.attrs === 'object' && !Array.isArray(block.attrs) ? block.attrs as Record<string, unknown> : {},
+    attrs:
+      block.attrs && typeof block.attrs === 'object' && !Array.isArray(block.attrs)
+        ? (block.attrs as Record<string, unknown>)
+        : {},
   };
 }
 
 export function requireBlockType(block: BlockSummary, expected: 'assetImage' | 'diagram' | 'attachment'): void {
   if (block.type === expected) return;
-  const label = expected === 'assetImage' ? 'an image block' : expected === 'attachment' ? 'an attachment block' : 'a diagram block';
+  const label =
+    expected === 'assetImage'
+      ? 'an image block'
+      : expected === 'attachment'
+        ? 'an attachment block'
+        : 'a diagram block';
   throw new CliError('usage', `Block ${block.blockId} is a ${block.type} block, not ${label}.`);
 }
 
@@ -191,19 +269,34 @@ export function requireString(args: Record<string, unknown>, flag: string, label
   return value;
 }
 
-export function requireAnchor(args: Record<string, unknown>): { afterBlockId?: string; beforeBlockId?: string; parentBlockId?: string; at?: 'start' | 'end' } {
+export function requireAnchor(args: Record<string, unknown>): {
+  afterBlockId?: string;
+  beforeBlockId?: string;
+  parentBlockId?: string;
+  at?: 'start' | 'end';
+} {
   const after = stringArg(args, 'after-block-id');
   const before = stringArg(args, 'before-block-id');
   const parent = stringArg(args, 'parent-block-id');
   const at = stringArg(args, 'at');
   const anchors = [after, before, parent].filter(value => value !== undefined);
-  if (anchors.length > 1) throw new CliError('usage', 'Provide only one of --after-block-id, --before-block-id or --parent-block-id.');
-  if (at !== undefined && at !== 'start' && at !== 'end') throw new CliError('usage', `Invalid --at: ${at} (start, end).`);
-  if (at !== undefined && anchors.length > 0 && parent === undefined) throw new CliError('usage', '--at applies to --parent-block-id or the page root, not to --after-block-id/--before-block-id.');
+  if (anchors.length > 1)
+    throw new CliError('usage', 'Provide only one of --after-block-id, --before-block-id or --parent-block-id.');
+  if (at !== undefined && at !== 'start' && at !== 'end')
+    throw new CliError('usage', `Invalid --at: ${at} (start, end).`);
+  if (at !== undefined && anchors.length > 0 && parent === undefined)
+    throw new CliError(
+      'usage',
+      '--at applies to --parent-block-id or the page root, not to --after-block-id/--before-block-id.',
+    );
   if (anchors.length === 0 && at === undefined) {
-    throw new CliError('usage', 'Provide a location: --after-block-id <id>, --before-block-id <id>, or --parent-block-id <id> (optionally with --at start|end).', {
-      nextAction: 'Read the document with --view outline to pick a block id.',
-    });
+    throw new CliError(
+      'usage',
+      'Provide a location: --after-block-id <id>, --before-block-id <id>, or --parent-block-id <id> (optionally with --at start|end).',
+      {
+        nextAction: 'Read the document with --view outline to pick a block id.',
+      },
+    );
   }
   return {
     ...(after === undefined ? {} : { afterBlockId: after }),
@@ -213,11 +306,16 @@ export function requireAnchor(args: Record<string, unknown>): { afterBlockId?: s
   };
 }
 
-export function requirePresentation(args: Record<string, unknown>): { widthPercent?: number; alignment?: 'left' | 'center' | 'right' } {
+export function requirePresentation(args: Record<string, unknown>): {
+  widthPercent?: number;
+  alignment?: 'left' | 'center' | 'right';
+} {
   const widthPercent = numberArg(args, 'width-percent');
-  if (widthPercent !== undefined && (widthPercent < 20 || widthPercent > 100)) throw new CliError('usage', '--width-percent must be between 20 and 100.');
+  if (widthPercent !== undefined && (widthPercent < 20 || widthPercent > 100))
+    throw new CliError('usage', '--width-percent must be between 20 and 100.');
   const alignment = stringArg(args, 'alignment');
-  if (alignment !== undefined && !['left', 'center', 'right'].includes(alignment)) throw new CliError('usage', `Invalid --alignment: ${alignment} (left, center, right).`);
+  if (alignment !== undefined && !['left', 'center', 'right'].includes(alignment))
+    throw new CliError('usage', `Invalid --alignment: ${alignment} (left, center, right).`);
   return {
     ...(widthPercent === undefined ? {} : { widthPercent }),
     ...(alignment === undefined ? {} : { alignment: alignment as 'left' | 'center' | 'right' }),
@@ -225,8 +323,18 @@ export function requirePresentation(args: Record<string, unknown>): { widthPerce
 }
 
 /** Compiles intent edits against the server snapshot and freezes the resulting change locally. */
-export async function prepareResourceEdits(ctx: CommandContext, client: DontsKbClient, documentId: string, baseRevision: number, edits: unknown[]): Promise<PreparedChange> {
-  const compiled = await client.documents.compile(documentId, { baseRevision, edits: edits as never }, { signal: ctx.signal });
+export async function prepareResourceEdits(
+  ctx: CommandContext,
+  client: DontsKbClient,
+  documentId: string,
+  baseRevision: number,
+  edits: unknown[],
+): Promise<PreparedChange> {
+  const compiled = await client.documents.compile(
+    documentId,
+    { baseRevision, edits: edits as never },
+    { signal: ctx.signal },
+  );
   if (compiled.warnings.length > 0) say(`Compile warnings: ${JSON.stringify(compiled.warnings)}`);
   return client.changes.prepare({ documentId, baseRevision, operations: compiled.operations as never });
 }

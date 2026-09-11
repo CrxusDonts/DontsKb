@@ -54,12 +54,7 @@ export interface DocumentApi extends DocumentSaveApi, BacklinksApi {
 type ApiClient = ReturnType<typeof createApiClient>;
 
 function requestError(error: unknown): Error {
-  if (
-    typeof error === 'object'
-    && error !== null
-    && 'detail' in error
-    && typeof error.detail === 'string'
-  ) {
+  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
     return new Error(error.detail);
   }
   return new Error('The document request failed.');
