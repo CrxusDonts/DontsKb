@@ -1,6 +1,7 @@
 import { normalizeDocumentTitle } from '../../domain/document-title';
 import {
   CURRENT_CONTENT_SCHEMA_VERSION,
+  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
   migrateEditorDocument,
   type ContentSchemaVersion,
   type EditorDocument,
@@ -119,7 +120,7 @@ export class CreateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4, 5, 6, 7], example: 7 })
+  @ApiPropertyOptional({ type: Number, enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS, example: CURRENT_CONTENT_SCHEMA_VERSION })
   contentSchemaVersion?: ContentSchemaVersion;
 
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
@@ -136,7 +137,7 @@ export class UpdateDocumentDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true })
   content?: EditorDocument;
 
-  @ApiPropertyOptional({ type: Number, enum: [1, 2, 3, 4, 5, 6, 7], example: 7 })
+  @ApiPropertyOptional({ type: Number, enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS, example: CURRENT_CONTENT_SCHEMA_VERSION })
   contentSchemaVersion?: ContentSchemaVersion;
 }
 
@@ -190,7 +191,7 @@ export class DocumentResponseDto {
   @ApiProperty({ type: Object, additionalProperties: true })
   content!: EditorDocument;
 
-  @ApiProperty({ type: Number, enum: [1, 2, 3, 4, 5, 6, 7], example: 7 })
+  @ApiProperty({ type: Number, enum: SUPPORTED_CONTENT_SCHEMA_VERSIONS, example: CURRENT_CONTENT_SCHEMA_VERSION })
   contentSchemaVersion!: ContentSchemaVersion;
 
   @ApiProperty({ type: Number, example: 1 })
