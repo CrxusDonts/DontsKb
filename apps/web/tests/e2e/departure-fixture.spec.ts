@@ -59,3 +59,17 @@ test('pending page creation disables body and title until final navigation', asy
   await expect(title(page)).toBeEnabled();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
 });
+
+test('cached page switching stays responsive while checkpoint metadata is pending', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/departure.html');
+  await expect(title(page)).toHaveValue('原页面');
+  await other(page).click();
+  await expect(title(page)).toHaveValue('另一页面');
+
+  await page.getByRole('button', { name: '延迟检查点' }).click();
+  await page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '原页面', exact: true }).click();
+
+  await expect(title(page)).toHaveValue('原页面');
+  await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
+  await page.getByRole('button', { name: '完成检查点' }).click();
+});

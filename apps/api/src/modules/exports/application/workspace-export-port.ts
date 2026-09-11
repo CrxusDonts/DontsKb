@@ -6,6 +6,7 @@ export type ExportDocument = {
   title: string;
   parentId: DocumentId | null;
   sortOrder: string;
+  manualSortOrder: boolean;
   status: 'active' | 'trashed';
   revision: number;
   content: EditorDocument;

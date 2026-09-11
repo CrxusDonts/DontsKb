@@ -437,8 +437,8 @@ describe('DocumentController', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.items).toEqual(expect.arrayContaining([
-          expect.objectContaining({ id: parentId, parentId: null }),
-          expect.objectContaining({ id: childId, parentId }),
+          expect.objectContaining({ id: parentId, parentId: null, manualSortOrder: false }),
+          expect.objectContaining({ id: childId, parentId, manualSortOrder: false }),
         ]));
         expect(body.items[0].updatedAt).toEqual(expect.any(String));
       });
@@ -454,8 +454,20 @@ describe('DocumentController', () => {
       .expect(({ body }) => expect(body).toMatchObject({
         id: childId,
         parentId: null,
+        manualSortOrder: true,
         revision: 2,
       }));
+
+    await request(app.getHttpServer())
+      .get('/api/v1/documents/tree')
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.items.filter((item: { parentId: string | null }) => item.parentId === null))
+          .toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: childId, manualSortOrder: true }),
+            expect.objectContaining({ id: parentId, manualSortOrder: true }),
+          ]));
+      });
   });
 
   it.each([

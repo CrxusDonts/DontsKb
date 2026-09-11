@@ -2,13 +2,13 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
-import { assertValidTreeMove, DocumentTreeCycleError, normalizeSiblingOrder } from '../../../../../src/modules/knowledge/domain/document-tree';
+import { assertValidTreeMove, DocumentTreeCycleError, normalizeSiblingOrder, orderDocumentSiblings } from '../../../../../src/modules/knowledge/domain/document-tree';
 
 const workspaceId = 'ws-1' as never;
 
 describe('normalizeSiblingOrder', () => {
   it('repairs duplicate legacy keys deterministically without mutating the source snapshots', () => {
-    const siblings = [snapshot('c', null), snapshot('a', null), snapshot('b', null)];
+    const siblings = [snapshot('c', null, true), snapshot('a', null, true), snapshot('b', null, true)];
     expect(normalizeSiblingOrder(siblings).map(({ id, sortOrder }) => ({ id, sortOrder }))).toEqual([
       { id: 'a', sortOrder: 'a0' },
       { id: 'b', sortOrder: 'a1' },
@@ -18,18 +18,40 @@ describe('normalizeSiblingOrder', () => {
   });
 
   it('preserves distinct keys and native case-sensitive order', () => {
-    const siblings = [{ ...snapshot('lower', null), sortOrder: 'aa' }, { ...snapshot('upper', null), sortOrder: 'aZ' }];
+    const siblings = [{ ...snapshot('lower', null, true), sortOrder: 'aa' }, { ...snapshot('upper', null, true), sortOrder: 'aZ' }];
     expect(normalizeSiblingOrder(siblings).map(({ sortOrder }) => sortOrder)).toEqual(['aZ', 'aa']);
   });
 });
 
-function snapshot(id: string, parentId: string | null) {
+describe('orderDocumentSiblings', () => {
+  it('uses natural title order while a sibling group has never been manually arranged', () => {
+    const siblings = [
+      { ...snapshot('ten', null), title: '页面 10', sortOrder: 'a0' },
+      { ...snapshot('alpha', null), title: '页面 A', sortOrder: 'a1' },
+      { ...snapshot('two', null), title: '页面 2', sortOrder: 'a2' },
+    ];
+
+    expect(orderDocumentSiblings(siblings).map(({ id }) => id)).toEqual(['two', 'ten', 'alpha']);
+  });
+
+  it('uses persisted ranks after the sibling group has been manually arranged', () => {
+    const siblings = [
+      { ...snapshot('alpha', null, true), title: 'A', sortOrder: 'a2' },
+      { ...snapshot('zulu', null, true), title: 'Z', sortOrder: 'a0' },
+    ];
+
+    expect(orderDocumentSiblings(siblings).map(({ id }) => id)).toEqual(['zulu', 'alpha']);
+  });
+});
+
+function snapshot(id: string, parentId: string | null, manualSortOrder = false) {
   return Document.create({
     id: id as never,
     workspaceId,
     title: id,
     parentId: parentId as never,
     content: createEmptyDocument(`block-${id}`),
+    manualSortOrder,
     now: new Date('2026-09-05T00:00:00Z'),
   }).snapshot();
 }

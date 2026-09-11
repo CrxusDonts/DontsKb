@@ -70,11 +70,11 @@ const secondContent: EditorDocument = {
 function documents(): ExportDocument[] {
   return [
     {
-      id: firstId, title: '同名页面 [一] <script>', parentId: null, status: 'active', revision: 3, sortOrder: 'a0',
+      id: firstId, title: '同名页面 [一] <script>', parentId: null, status: 'active', revision: 3, sortOrder: 'a0', manualSortOrder: false,
       content: firstContent, contentSchemaVersion: 2, tags: ['中文', 'export'],
     },
     {
-      id: secondId, title: '同名页面 [一] <script>', parentId: firstId, status: 'active', revision: 2, sortOrder: 'a1',
+      id: secondId, title: '同名页面 [一] <script>', parentId: firstId, status: 'active', revision: 2, sortOrder: 'a1', manualSortOrder: false,
       content: secondContent, contentSchemaVersion: 2, tags: ['归档'],
     },
   ];
@@ -163,8 +163,8 @@ describe('WorkspaceExportService', () => {
       formatVersion: 1,
       createdAt: '2026-09-07T03:04:05.000Z',
       documents: [
-        { id: firstId, title: '同名页面 [一] <script>', parentId: null, status: 'active', revision: 3, sortOrder: 'a0', contentSchemaVersion: 2, tags: ['中文', 'export'], path: documentExportPath(firstId) },
-        { id: secondId, title: '同名页面 [一] <script>', parentId: firstId, status: 'active', revision: 2, sortOrder: 'a1', contentSchemaVersion: 2, tags: ['归档'], path: documentExportPath(secondId) },
+        { id: firstId, title: '同名页面 [一] <script>', parentId: null, status: 'active', revision: 3, sortOrder: 'a0', manualSortOrder: false, contentSchemaVersion: 2, tags: ['中文', 'export'], path: documentExportPath(firstId) },
+        { id: secondId, title: '同名页面 [一] <script>', parentId: firstId, status: 'active', revision: 2, sortOrder: 'a1', manualSortOrder: false, contentSchemaVersion: 2, tags: ['归档'], path: documentExportPath(secondId) },
       ],
       assets: [{ id: assetId, originalFilename: '../原始/报告.pdf', path: assetPath, size: assetBytes.byteLength, sha256: createHash('sha256').update(assetBytes).digest('hex') }],
     });
@@ -182,6 +182,25 @@ describe('WorkspaceExportService', () => {
         message: expect.stringContaining('Block address is omitted'),
       }),
     ]));
+  });
+
+  it('exports untouched siblings in the same natural title order shown by the page tree', async () => {
+    const [first, second] = documents();
+    const snapshot = [
+      { ...first!, title: '页面 10', parentId: null, sortOrder: 'a0', manualSortOrder: false },
+      { ...second!, title: '页面 2', parentId: null, sortOrder: 'a1', manualSortOrder: false },
+    ];
+    const { service } = createService({ snapshot });
+
+    const files = unzipSync((await service.create(actor, {
+      documentIds: [firstId, secondId],
+      includeDescendants: false,
+    })).bytes);
+    const manifest = JSON.parse(strFromU8(files['manifest.json']!));
+    const readme = strFromU8(files['README.md']!);
+
+    expect(manifest.documents.map((document: { id: string }) => document.id)).toEqual([secondId, firstId]);
+    expect(readme.indexOf('页面 2')).toBeLessThan(readme.indexOf('页面 10'));
   });
 
   it('fails the whole export when referenced asset bytes are missing', async () => {

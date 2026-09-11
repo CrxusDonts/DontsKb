@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { extractAssetReferences, toMarkdown, type ConversionWarning, type EditorBlock } from '@dontskb/editor';
-import type { ActorContext, DocumentId } from '@dontskb/shared';
+import { orderDocumentSiblings, type ActorContext, type DocumentId } from '@dontskb/shared';
 import { strToU8, zipSync } from 'fflate';
 
 import type { AssetService } from '../../assets/application/asset-service';
@@ -67,6 +67,7 @@ type ManifestDocument = {
   title: string;
   parentId: DocumentId | null;
   sortOrder: string;
+  manualSortOrder: boolean;
   status: 'active' | 'trashed';
   revision: number;
   contentSchemaVersion: number;
@@ -127,9 +128,9 @@ function orderDocuments(snapshot: readonly ExportDocument[]): ExportDocument[] {
     siblings.push(document);
     children.set(parentId, siblings);
   }
-  const compare = (left: ExportDocument, right: ExportDocument) =>
-    left.sortOrder === right.sortOrder ? left.id.localeCompare(right.id) : left.sortOrder < right.sortOrder ? -1 : 1;
-  for (const siblings of children.values()) siblings.sort(compare);
+  for (const [parentId, siblings] of children) {
+    children.set(parentId, orderDocumentSiblings(siblings));
+  }
   const ordered: ExportDocument[] = [];
   const visited = new Set<DocumentId>();
   const visit = (document: ExportDocument): void => {
@@ -139,7 +140,7 @@ function orderDocuments(snapshot: readonly ExportDocument[]): ExportDocument[] {
     for (const child of children.get(document.id) ?? []) visit(child);
   };
   for (const root of children.get(null) ?? []) visit(root);
-  for (const document of [...snapshot].sort(compare)) visit(document);
+  for (const document of orderDocumentSiblings(snapshot)) visit(document);
   return ordered;
 }
 
@@ -321,6 +322,7 @@ export class WorkspaceExportService {
         title: document.title,
         parentId: document.parentId,
         sortOrder: document.sortOrder,
+        manualSortOrder: document.manualSortOrder,
         status: document.status,
         revision: document.revision,
         contentSchemaVersion: document.contentSchemaVersion,

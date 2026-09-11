@@ -43,13 +43,39 @@ describe('document departure policy', () => {
     expect(options.confirmDiscard).not.toHaveBeenCalled();
   });
 
-  it('rechecks edits made while the checkpoint was pending', async () => {
+  it('does not make a saved page switch wait for checkpoint metadata', async () => {
     const options = setup();
-    options.checkpoint.mockImplementation(async () => {
-      options.controller.hasUnprotectedChanges.mockReturnValue(true);
-    });
-    expect(await prepareDocumentDeparture(options)).toBe(false);
-    expect(options.confirmDiscard).toHaveBeenCalledWith(expect.stringContaining('尚未安全保存'));
+    let finishCheckpoint!: () => void;
+    options.checkpoint.mockReturnValue(new Promise<void>((resolve) => {
+      finishCheckpoint = resolve;
+    }));
+
+    const result = await Promise.race([
+      prepareDocumentDeparture(options),
+      new Promise<'blocked'>((resolve) => setTimeout(() => resolve('blocked'), 0)),
+    ]);
+
+    expect(result).toBe(true);
+    expect(options.checkpoint).toHaveBeenCalledOnce();
+    finishCheckpoint();
+  });
+
+  it('can wait for checkpoint metadata before ending the authenticated session', async () => {
+    const options = setup();
+    let finishCheckpoint!: () => void;
+    options.checkpoint.mockReturnValue(new Promise<void>((resolve) => {
+      finishCheckpoint = resolve;
+    }));
+
+    const departure = prepareDocumentDeparture({ ...options, waitForCheckpoint: true });
+    const pending = await Promise.race([
+      departure.then(() => 'finished' as const),
+      new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 0)),
+    ]);
+
+    expect(pending).toBe('pending');
+    finishCheckpoint();
+    await expect(departure).resolves.toBe(true);
   });
 
   it('does not flush when the user declines cancelling existing uploads', async () => {
@@ -59,13 +85,14 @@ describe('document departure policy', () => {
     expect(options.controller.flush).not.toHaveBeenCalled();
   });
 
-  it('checks uploads started during the asynchronous checkpoint', async () => {
+  it('checks uploads started while pending edits are flushed', async () => {
     const options = setup();
-    options.checkpoint.mockImplementation(async () => {
+    options.controller.flush.mockImplementation(async () => {
       options.hasPendingUploads.mockReturnValue(true);
     });
     expect(await prepareDocumentDeparture(options)).toBe(false);
     expect(options.confirmDiscard).toHaveBeenCalledWith(expect.stringContaining('文件尚未完成上传'));
+    expect(options.checkpoint).not.toHaveBeenCalled();
   });
 
   it('does not ask twice to cancel the same pending uploads', async () => {

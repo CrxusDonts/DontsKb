@@ -42,13 +42,17 @@ async function createActor(): Promise<ActorContext> {
 const now = new Date('2026-09-05T00:00:00Z');
 
 describe('PostgreSQL atomic document tree writes', () => {
-  it('serializes concurrent sibling creation across two service instances into unique keys', async () => {
+  it('keeps concurrent automatic sibling creation title-sorted without assigning manual ranks', async () => {
     const actor = await createActor();
     const created = await Promise.all(Array.from({ length: 8 }, (_, index) => services[index % 2]!.create(actor, {
       id: randomUUID() as DocumentId, title: `Concurrent ${index}`, content: createEmptyDocument(`block-${index}`), now,
     })));
-    expect(new Set(created.map(({ sortOrder }) => sortOrder)).size).toBe(8);
-    expect((await services[0]!.listTree(actor)).map(({ sortOrder }) => sortOrder)).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']);
+    expect(created.every(({ manualSortOrder }) => !manualSortOrder)).toBe(true);
+    expect(new Set(created.map(({ sortOrder }) => sortOrder))).toEqual(new Set(['a0']));
+    expect((await services[0]!.listTree(actor)).map(({ title }) => title)).toEqual([
+      'Concurrent 0', 'Concurrent 1', 'Concurrent 2', 'Concurrent 3',
+      'Concurrent 4', 'Concurrent 5', 'Concurrent 6', 'Concurrent 7',
+    ]);
   });
 
   it('allows exactly one opposite concurrent move and keeps both documents reachable from a root', async () => {

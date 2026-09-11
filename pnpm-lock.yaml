@@ -180,6 +180,9 @@ importers:
       '@dontskb/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@dontskb/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@floating-ui/dom':
         specifier: 1.8.0
         version: 1.8.0

@@ -135,6 +135,7 @@ export class WorkspaceImportService {
             content: compiledDocument.content,
             parentId: parentId ?? null,
             sortOrder,
+            manualSortOrder: source.manualSortOrder ?? false,
             now: this.now(),
           });
           createdByKey.set(source.sourceKey, document);

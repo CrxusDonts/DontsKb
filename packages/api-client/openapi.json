@@ -5141,6 +5141,9 @@
           "sortOrder": {
             "type": "string"
           },
+          "manualSortOrder": {
+            "type": "boolean"
+          },
           "content": {
             "type": "object",
             "additionalProperties": true
@@ -5184,6 +5187,7 @@
           "title",
           "parentId",
           "sortOrder",
+          "manualSortOrder",
           "content",
           "contentSchemaVersion",
           "revision",
@@ -6079,6 +6083,9 @@
           "sortOrder": {
             "type": "string"
           },
+          "manualSortOrder": {
+            "type": "boolean"
+          },
           "revision": {
             "type": "number",
             "example": 1
@@ -6101,6 +6108,7 @@
           "title",
           "parentId",
           "sortOrder",
+          "manualSortOrder",
           "revision",
           "status",
           "updatedAt"
@@ -6142,6 +6150,9 @@
           "sortOrder": {
             "type": "string"
           },
+          "manualSortOrder": {
+            "type": "boolean"
+          },
           "revision": {
             "type": "number",
             "example": 1
@@ -6168,6 +6179,7 @@
           "title",
           "parentId",
           "sortOrder",
+          "manualSortOrder",
           "revision",
           "status",
           "updatedAt",

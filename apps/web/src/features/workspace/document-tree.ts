@@ -1,9 +1,12 @@
+import { orderDocumentSiblings } from '@dontskb/shared';
+
 export interface DocumentTreeItem {
   id: string;
   workspaceId: string;
   title: string;
   parentId: string | null;
   sortOrder: string;
+  manualSortOrder?: boolean;
   revision: number;
 }
 
@@ -16,17 +19,8 @@ export interface DocumentTreeNode {
   depth: number;
 }
 
-function compareBinary(left: DocumentTreeItem, right: DocumentTreeItem): number {
-  if (left.sortOrder < right.sortOrder) {
-    return -1;
-  }
-  if (left.sortOrder > right.sortOrder) {
-    return 1;
-  }
-  if (left.id < right.id) {
-    return -1;
-  }
-  return left.id > right.id ? 1 : 0;
+export function orderDocumentTreeSiblings<T extends DocumentTreeItem>(siblings: readonly T[]): T[] {
+  return orderDocumentSiblings(siblings);
 }
 
 export function flattenDocumentTree(
@@ -39,8 +33,8 @@ export function flattenDocumentTree(
     siblings.push(item);
     children.set(item.parentId, siblings);
   }
-  for (const siblings of children.values()) {
-    siblings.sort(compareBinary);
+  for (const [parentId, siblings] of children) {
+    children.set(parentId, orderDocumentTreeSiblings(siblings));
   }
 
   const flattened: DocumentTreeNode[] = [];

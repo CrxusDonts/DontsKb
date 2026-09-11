@@ -1,11 +1,11 @@
 import { type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { generateKeyBetween } from 'fractional-indexing';
+import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { randomUUID } from 'node:crypto';
 
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
-import { assertValidTreeMove, compareDocumentTreeOrder, normalizeSiblingOrder, type DocumentTreeItem } from '../domain/document-tree';
+import { assertValidTreeMove, hasManualSiblingOrder, normalizeSiblingOrder, orderDocumentSiblings, type DocumentTreeItem } from '../domain/document-tree';
 import { DocumentNotFoundError, InvalidDocumentMoveError } from './knowledge-errors';
 import type { DocumentWrite, DocumentWritePort } from './document-write-port';
 
@@ -53,20 +53,21 @@ function prepareWrite(
 }
 
 function prepareSiblingRepairs(originals: readonly DocumentSnapshot[], ordered: readonly DocumentSnapshot[], now: Date): DocumentWrite[] {
-  const previousKeys = new Map(originals.map(({ id, sortOrder }) => [id, sortOrder]));
+  const previous = new Map(originals.map(({ id, sortOrder, manualSortOrder }) => [id, { sortOrder, manualSortOrder }]));
   return ordered.flatMap((snapshot) => {
-    if (previousKeys.get(snapshot.id) === snapshot.sortOrder) {
+    const before = previous.get(snapshot.id);
+    if (before?.sortOrder === snapshot.sortOrder && before.manualSortOrder === snapshot.manualSortOrder) {
       return [];
     }
     const document = Document.hydrate(snapshot);
-    document.move({ parentId: snapshot.parentId, sortOrder: snapshot.sortOrder, baseRevision: snapshot.revision, now });
+    document.move({ parentId: snapshot.parentId, sortOrder: snapshot.sortOrder, manualSortOrder: snapshot.manualSortOrder, baseRevision: snapshot.revision, now });
     return [prepareWrite(document, snapshot.revision)];
   });
 }
 
 function toTreeItem(snapshot: DocumentSnapshot): DocumentTreeItem {
-  const { id, workspaceId, title, parentId, sortOrder, revision, status, updatedAt } = snapshot;
-  return { id, workspaceId, title, parentId, sortOrder, revision, status, updatedAt };
+  const { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt } = snapshot;
+  return { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt };
 }
 
 export class DocumentService {
@@ -81,12 +82,19 @@ export class DocumentService {
       if (parentId !== null && !documents.some((document) => document.id === parentId)) {
         throw new DocumentNotFoundError(parentId);
       }
-      const siblings = normalizeSiblingOrder(documents.filter((document) => document.parentId === parentId));
+      const currentSiblings = documents.filter((document) => document.parentId === parentId);
+      const manualSortOrder = hasManualSiblingOrder(currentSiblings);
+      const siblings = manualSortOrder
+        ? normalizeSiblingOrder(currentSiblings)
+        : orderDocumentSiblings(currentSiblings);
       const document = Document.create({
         ...input,
         workspaceId: actor.workspaceId,
         parentId,
-        sortOrder: generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null),
+        sortOrder: manualSortOrder
+          ? generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null)
+          : 'a0',
+        manualSortOrder,
       });
       return {
         document: document.snapshot(),
@@ -116,8 +124,8 @@ export class DocumentService {
       children.push(document);
       childrenByParent.set(parentId, children);
     }
-    for (const children of childrenByParent.values()) {
-      children.sort(compareDocumentTreeOrder);
+    for (const [parentId, children] of childrenByParent) {
+      childrenByParent.set(parentId, orderDocumentSiblings(children));
     }
 
     const tree: DocumentTreeItem[] = [];
@@ -186,19 +194,23 @@ export class DocumentService {
       const parentAvailable = current.parentId !== null && activeIds.has(current.parentId);
       const restoredRootParentId = parentAvailable ? current.parentId : null;
       const activeSiblings = documents.filter((document) => document.status === 'active' && document.parentId === restoredRootParentId);
-      const orderedSiblings = parentAvailable
-        ? normalizeSiblingOrder([...activeSiblings, { ...current, parentId: restoredRootParentId }])
-        : normalizeSiblingOrder(activeSiblings);
-      const restoredRootSortOrder = parentAvailable
-        ? orderedSiblings.find((document) => document.id === id)!.sortOrder
-        : generateKeyBetween(orderedSiblings.at(-1)?.sortOrder ?? null, null);
-      const siblingRepairs = prepareSiblingRepairs(documents, orderedSiblings.filter((document) => document.id !== id), input.now);
+      const targetUsesManualOrder = hasManualSiblingOrder(activeSiblings);
+      const orderedSiblings = targetUsesManualOrder
+        ? normalizeSiblingOrder(activeSiblings)
+        : orderDocumentSiblings(activeSiblings);
+      const restoredRootSortOrder = targetUsesManualOrder
+        ? generateKeyBetween(orderedSiblings.at(-1)?.sortOrder ?? null, null)
+        : 'a0';
+      const siblingRepairs = targetUsesManualOrder
+        ? prepareSiblingRepairs(documents, orderedSiblings, input.now)
+        : [];
       const lifecycleWrites = documents.flatMap((snapshot) => {
         if (!selectedIds.has(snapshot.id)) return [];
         const document = Document.hydrate(snapshot);
         document.restoreFromTrash({
           parentId: snapshot.id === id ? restoredRootParentId : snapshot.parentId,
           sortOrder: snapshot.id === id ? restoredRootSortOrder : snapshot.sortOrder,
+          manualSortOrder: snapshot.id === id ? targetUsesManualOrder : snapshot.manualSortOrder,
           baseRevision: snapshot.revision,
           now: input.now,
         });
@@ -238,8 +250,21 @@ export class DocumentService {
         documents,
       });
 
-      const targetSiblings = normalizeSiblingOrder(documents
-        .filter((document) => document.id !== id && document.parentId === input.targetParentId));
+      const targetGroup = documents.filter((document) => document.parentId === input.targetParentId);
+      const targetUsesManualOrder = hasManualSiblingOrder(targetGroup);
+      const targetSiblingsBeforeMove = documents
+        .filter((document) => document.id !== id && document.parentId === input.targetParentId);
+      const targetSiblings = targetUsesManualOrder
+        ? normalizeSiblingOrder(targetSiblingsBeforeMove).map((sibling) => ({ ...sibling, manualSortOrder: true }))
+        : (() => {
+            const ordered = orderDocumentSiblings(targetSiblingsBeforeMove);
+            const keys = generateNKeysBetween(null, null, ordered.length);
+            return ordered.map((sibling, index) => ({
+              ...sibling,
+              sortOrder: keys[index]!,
+              manualSortOrder: true,
+            }));
+          })();
       const beforeIndex = input.beforeDocumentId === null
         ? targetSiblings.length
         : targetSiblings.findIndex((document) => document.id === input.beforeDocumentId);
@@ -252,6 +277,7 @@ export class DocumentService {
       document.move({
         parentId: input.targetParentId,
         sortOrder: generateKeyBetween(previousKey, nextKey),
+        manualSortOrder: true,
         baseRevision: input.baseRevision,
         now: input.now,
       });

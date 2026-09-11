@@ -23,6 +23,7 @@ import { useTree } from '@headless-tree/react';
 
 import {
   flattenDocumentTree,
+  orderDocumentTreeSiblings,
   projectDocumentDrop,
   type DocumentTreeItem,
   type DocumentTreeNode,
@@ -38,19 +39,6 @@ interface SortablePageTreeProps {
   createPageBusy?: boolean | undefined;
 }
 
-function compareTreeItems(left: DocumentTreeItem, right: DocumentTreeItem): number {
-  if (left.sortOrder < right.sortOrder) {
-    return -1;
-  }
-  if (left.sortOrder > right.sortOrder) {
-    return 1;
-  }
-  if (left.id < right.id) {
-    return -1;
-  }
-  return left.id > right.id ? 1 : 0;
-}
-
 function optimisticTreeItems(
   items: readonly DocumentTreeItem[],
   activeId: string,
@@ -62,16 +50,16 @@ function optimisticTreeItems(
     return [...items];
   }
   const targetSiblings = items
-    .filter((item) => item.parentId === targetParentId && item.id !== activeId)
-    .sort(compareTreeItems);
+    .filter((item) => item.parentId === targetParentId && item.id !== activeId);
+  const orderedTargetSiblings = orderDocumentTreeSiblings(targetSiblings);
   const beforeIndex = beforeDocumentId === null
-    ? targetSiblings.length
-    : targetSiblings.findIndex((item) => item.id === beforeDocumentId);
-  targetSiblings.splice(beforeIndex < 0 ? targetSiblings.length : beforeIndex, 0, {
+    ? orderedTargetSiblings.length
+    : orderedTargetSiblings.findIndex((item) => item.id === beforeDocumentId);
+  orderedTargetSiblings.splice(beforeIndex < 0 ? orderedTargetSiblings.length : beforeIndex, 0, {
     ...active,
     parentId: targetParentId,
   });
-  const optimisticOrder = new Map(targetSiblings.map((item, index) => [
+  const optimisticOrder = new Map(orderedTargetSiblings.map((item, index) => [
     item.id,
     `optimistic-${String(index).padStart(8, '0')}`,
   ]));
@@ -85,6 +73,7 @@ function optimisticTreeItems(
       ...item,
       ...(item.id === activeId ? { parentId: targetParentId } : {}),
       sortOrder,
+      manualSortOrder: true,
     };
   });
 }
@@ -196,13 +185,17 @@ export function SortablePageTree({
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const children = useMemo(() => {
     const result = new Map<string | null, string[]>();
-    for (const item of [...items].sort(compareTreeItems)) {
+    for (const item of items) {
       const siblings = result.get(item.parentId) ?? [];
       siblings.push(item.id);
       result.set(item.parentId, siblings);
     }
+    for (const [parentId, siblingIds] of result) {
+      const siblings = siblingIds.map((id) => byId.get(id)!);
+      result.set(parentId, orderDocumentTreeSiblings(siblings).map((item) => item.id));
+    }
     return result;
-  }, [items]);
+  }, [byId, items]);
   const expandedItems = useMemo(() => [...parentIds].filter(id => !collapsed.has(id)), [parentIds, collapsed]);
   const rootId = '__workspace_root__';
   const keyboardNavigationEnabled = () => !document.activeElement?.closest('.page-drag-handle, .page-add-child, .page-collapse-button');

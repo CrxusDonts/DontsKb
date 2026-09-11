@@ -1,5 +1,5 @@
 {
-  "id": "698b7667-d75d-425c-8e57-5239f20738ce",
+  "id": "15e1f29e-670d-4351-a9a1-7c5857eaaf6c",
   "prevId": "eb53ef5d-5491-4b24-ab50-5b2c0890fb7f",
   "version": "7",
   "dialect": "postgresql",
@@ -1712,144 +1712,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.auth_device_authorizations": {
-      "name": "auth_device_authorizations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "device_code_digest": {
-          "name": "device_code_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_code_digest": {
-          "name": "user_code_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consumed_at": {
-          "name": "consumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_polled_at": {
-          "name": "last_polled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "poll_interval_ms": {
-          "name": "poll_interval_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 5000
-        }
-      },
-      "indexes": {
-        "auth_device_authorizations_expires_at_idx": {
-          "name": "auth_device_authorizations_expires_at_idx",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "auth_device_authorizations_user_id_user_id_fk": {
-          "name": "auth_device_authorizations_user_id_user_id_fk",
-          "tableFrom": "auth_device_authorizations",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "auth_device_authorizations_device_code_digest_unique": {
-          "name": "auth_device_authorizations_device_code_digest_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "device_code_digest"
-          ]
-        },
-        "auth_device_authorizations_user_code_digest_unique": {
-          "name": "auth_device_authorizations_user_code_digest_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_code_digest"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.auth_refresh_tokens": {
       "name": "auth_refresh_tokens",
       "schema": "",
@@ -1962,19 +1824,6 @@
         "revoked_at": {
           "name": "revoked_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_kind": {
-          "name": "client_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'web'"
-        },
-        "client_name": {
-          "name": "client_name",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         }
@@ -2840,6 +2689,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'a0'"
+        },
+        "manual_sort_order": {
+          "name": "manual_sort_order",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "content": {
           "name": "content",

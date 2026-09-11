@@ -17,8 +17,8 @@ function renderDialog(api: TrashDialogApi, onClose = vi.fn()) {
 it('shows trashed hierarchy and restores with the listed revision without permanent-delete controls', async () => {
   const list = vi.fn()
     .mockResolvedValueOnce([
-      { id: 'parent', workspaceId: 'workspace-1', title: '父页面', parentId: null, sortOrder: 'a', revision: 3, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' },
-      { id: 'child', workspaceId: 'workspace-1', title: '子页面', parentId: 'parent', sortOrder: 'a', revision: 5, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' },
+      { id: 'parent', workspaceId: 'workspace-1', title: '父页面', parentId: null, sortOrder: 'a', manualSortOrder: false, revision: 3, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' },
+      { id: 'child', workspaceId: 'workspace-1', title: '子页面', parentId: 'parent', sortOrder: 'a', manualSortOrder: false, revision: 5, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' },
     ])
     .mockResolvedValueOnce([]);
   const restore = vi.fn(async () => ({ revision: 4 }));
@@ -37,7 +37,7 @@ it('guards duplicate restores and keeps an error visible for retry', async () =>
   let reject!: (error: unknown) => void;
   const restore = vi.fn(() => new Promise<{ revision: number }>((_resolve, rejectPromise) => { reject = rejectPromise; }));
   renderDialog({
-    list: async () => [{ id: 'doc', workspaceId: 'workspace-1', title: '失败页面', parentId: null, sortOrder: 'a', revision: 8, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' }],
+    list: async () => [{ id: 'doc', workspaceId: 'workspace-1', title: '失败页面', parentId: null, sortOrder: 'a', manualSortOrder: false, revision: 8, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' }],
     restore,
   });
   const button = await screen.findByRole('button', { name: '恢复失败页面' });
@@ -55,7 +55,7 @@ it('guards duplicate restores and keeps an error visible for retry', async () =>
 
 it('contains reverse tab navigation after the trash list loads', async () => {
   renderDialog({
-    list: async () => [{ id: 'doc', workspaceId: 'workspace-1', title: '页面', parentId: null, sortOrder: 'a', revision: 1, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' }],
+    list: async () => [{ id: 'doc', workspaceId: 'workspace-1', title: '页面', parentId: null, sortOrder: 'a', manualSortOrder: false, revision: 1, status: 'trashed', updatedAt: '2026-09-07T02:00:00.000Z', trashedAt: '2026-09-07T02:00:00.000Z' }],
     restore: vi.fn(),
   });
   const close = await screen.findByRole('button', { name: '关闭' });

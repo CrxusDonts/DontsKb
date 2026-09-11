@@ -118,6 +118,7 @@ export const documents = pgTable('documents', {
   title: text('title').notNull(),
   parentId: uuid('parent_id'),
   sortOrder: text('sort_order').notNull().default('a0'),
+  manualSortOrder: boolean('manual_sort_order').notNull().default(false),
   content: jsonb('content').$type<EditorDocument>().notNull(),
   contentSchemaVersion: integer('content_schema_version').notNull().default(2),
   revision: integer('revision').notNull(),

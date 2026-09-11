@@ -199,6 +199,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
           title: snapshot.title,
           parentId: snapshot.parentId,
           sortOrder: snapshot.sortOrder,
+          manualSortOrder: snapshot.manualSortOrder,
           content: snapshot.content,
           contentSchemaVersion: snapshot.contentSchemaVersion,
           revision: snapshot.revision,

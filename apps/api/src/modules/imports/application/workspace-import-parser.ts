@@ -49,6 +49,7 @@ export type ParsedImportDocument = {
   tags: readonly string[];
   markdown: string;
   sortOrder?: string;
+  manualSortOrder?: boolean;
 };
 
 export type ParsedImportAsset = {
@@ -77,6 +78,7 @@ const manifestSchema = z.object({
     title: z.string(),
     parentId: z.uuid().nullable(),
     sortOrder: z.string().min(1),
+    manualSortOrder: z.boolean().optional().default(true),
     status: z.enum(['active', 'trashed']),
     revision: z.number().int().positive(),
     contentSchemaVersion: z.number().int().positive(),
@@ -351,6 +353,7 @@ function parseManifest(entries: readonly ZipEntry[], manifestBytes: Uint8Array):
       tags: document.tags,
       markdown: stripped.markdown,
       sortOrder: document.sortOrder,
+      manualSortOrder: document.manualSortOrder,
     } satisfies ParsedImportDocument;
   });
   const assets = manifest.assets.map(asset => {

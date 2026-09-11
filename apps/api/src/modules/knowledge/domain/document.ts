@@ -18,6 +18,7 @@ export type DocumentSnapshot = {
   title: string;
   parentId: DocumentId | null;
   sortOrder: string;
+  manualSortOrder: boolean;
   content: EditorDocument;
   contentSchemaVersion: ContentSchemaVersion;
   revision: number;
@@ -36,6 +37,7 @@ type CreateDocumentProps = {
   now: Date;
   parentId?: DocumentId | null;
   sortOrder?: string;
+  manualSortOrder?: boolean;
 };
 
 type RenameDocumentProps = {
@@ -62,6 +64,7 @@ type UpdateDocumentProps = {
 type MoveDocumentProps = {
   parentId: DocumentId | null;
   sortOrder: string;
+  manualSortOrder?: boolean;
   baseRevision: number;
   now: Date;
 };
@@ -75,6 +78,7 @@ type TrashDocumentProps = {
 type RestoreFromTrashProps = {
   parentId: DocumentId | null;
   sortOrder: string;
+  manualSortOrder?: boolean;
   baseRevision: number;
   now: Date;
 };
@@ -104,13 +108,14 @@ function cloneSnapshot(snapshot: DocumentSnapshot): DocumentSnapshot {
 export class Document {
   private constructor(private state: DocumentSnapshot) {}
 
-  static create({ id, workspaceId, title, content, now, parentId = null, sortOrder = 'a0' }: CreateDocumentProps): Document {
+  static create({ id, workspaceId, title, content, now, parentId = null, sortOrder = 'a0', manualSortOrder = false }: CreateDocumentProps): Document {
     return new Document({
       id,
       workspaceId,
       title: normalizeDocumentTitle(title),
       parentId,
       sortOrder,
+      manualSortOrder,
       content: cloneContent(content),
       contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       revision: 1,
@@ -154,10 +159,11 @@ export class Document {
     this.advanceRevision(now);
   }
 
-  move({ parentId, sortOrder, baseRevision, now }: MoveDocumentProps): void {
+  move({ parentId, sortOrder, manualSortOrder = this.state.manualSortOrder, baseRevision, now }: MoveDocumentProps): void {
     this.assertExpectedRevision(baseRevision);
     this.state.parentId = parentId;
     this.state.sortOrder = sortOrder;
+    this.state.manualSortOrder = manualSortOrder;
     this.advanceRevision(now);
   }
 
@@ -169,13 +175,14 @@ export class Document {
     this.advanceRevision(now);
   }
 
-  restoreFromTrash({ parentId, sortOrder, baseRevision, now }: RestoreFromTrashProps): void {
+  restoreFromTrash({ parentId, sortOrder, manualSortOrder = this.state.manualSortOrder, baseRevision, now }: RestoreFromTrashProps): void {
     this.assertExpectedRevision(baseRevision);
     this.state.status = 'active';
     this.state.trashedAt = null;
     this.state.trashBatchId = null;
     this.state.parentId = parentId;
     this.state.sortOrder = sortOrder;
+    this.state.manualSortOrder = manualSortOrder;
     this.advanceRevision(now);
   }
 

@@ -47,8 +47,15 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1789104180301,
-      "tag": "0006_device_authorizations",
+      "when": 1789104789013,
+      "tag": "0006_document_manual_sort",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789142743774,
+      "tag": "0007_device_authorizations",
       "breakpoints": true
     }
   ]

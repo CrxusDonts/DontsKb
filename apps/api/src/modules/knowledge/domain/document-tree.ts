@@ -1,17 +1,22 @@
-import type { DocumentId } from '@dontskb/shared';
+import { compareManualDocumentOrder, hasManualDocumentOrder, orderDocumentSiblings as orderSharedDocumentSiblings, type DocumentId } from '@dontskb/shared';
 import { generateNKeysBetween } from 'fractional-indexing';
 
 import type { DocumentSnapshot } from './document';
 
 export type DocumentTreeItem = Pick<DocumentSnapshot,
-  'id' | 'workspaceId' | 'title' | 'parentId' | 'sortOrder' | 'revision' | 'status' | 'updatedAt'
+  'id' | 'workspaceId' | 'title' | 'parentId' | 'sortOrder' | 'manualSortOrder' | 'revision' | 'status' | 'updatedAt'
 >;
 
 export function compareDocumentTreeOrder(left: DocumentTreeItem, right: DocumentTreeItem): number {
-  if (left.sortOrder !== right.sortOrder) {
-    return left.sortOrder < right.sortOrder ? -1 : 1;
-  }
-  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  return compareManualDocumentOrder(left, right);
+}
+
+export function hasManualSiblingOrder(siblings: readonly DocumentTreeItem[]): boolean {
+  return hasManualDocumentOrder(siblings);
+}
+
+export function orderDocumentSiblings<T extends DocumentTreeItem>(siblings: readonly T[]): T[] {
+  return orderSharedDocumentSiblings(siblings);
 }
 
 export function normalizeSiblingOrder<T extends DocumentTreeItem>(siblings: readonly T[]): T[] {
