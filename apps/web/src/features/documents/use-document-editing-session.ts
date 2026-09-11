@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import type { DocumentTreeItem } from '../workspace/document-tree';
-import { prepareDocumentDeparture } from './document-departure';
+import { prepareDocumentDeparture, type DocumentDepartureOptions } from './document-departure';
 import { UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from './draft-store';
 import { SaveController } from './save-controller';
 import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from './use-document';
@@ -176,11 +176,12 @@ export function useDocumentEditingSession({ document, api, drafts, saveDelayMs, 
     (baseRevision) => versionApi.checkpoint(document.id, baseRevision),
   ), [controller, document.id, versionApi]);
 
-  const guardDeparture = useCallback(() => prepareDocumentDeparture({
+  const guardDeparture = useCallback((options?: DocumentDepartureOptions) => prepareDocumentDeparture({
     controller,
     checkpoint: checkpointDocument,
     hasPendingUploads: () => pendingUploadsRef.current,
     confirmDiscard: message => confirmAction(message),
+    ...options,
   }), [checkpointDocument, controller]);
 
   useEffect(() => {

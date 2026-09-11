@@ -393,6 +393,43 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
   expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
 });
 
+it('opens a cached page without waiting for its saved predecessor checkpoint', async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  seedNavigationDocuments(queryClient);
+  const versions = recordingVersionApi();
+  const originalCheckpoint = versions.api.checkpoint;
+  let finishCheckpoint!: () => void;
+  const checkpointGate = new Promise<void>((resolve) => { finishCheckpoint = resolve; });
+  versions.api.checkpoint = async (...input) => {
+    const result = await originalCheckpoint(...input);
+    await checkpointGate;
+    return result;
+  };
+  const appRouter = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ['/documents/history-b'] }),
+    versionApi: versions.api,
+    sessionAuth: { hasSession: async () => true },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+
+  try {
+    expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
+    await userEvent.click(screen.getByRole('button', { name: 'History A' }));
+
+    await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('History A');
+    expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
+  } finally {
+    finishCheckpoint();
+  }
+});
+
 it('checkpoints saved changes before browser Back and Forward without rolling the live revision backward', async (context) => {
   context.onTestFinished(useNativeWindowPopStateOrdering());
   const queryClient = new QueryClient({

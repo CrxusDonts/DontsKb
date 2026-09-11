@@ -198,7 +198,7 @@ function DocumentRoute() {
   const departureGuardRef = useRef<DocumentDepartureGuard | undefined>(undefined);
   const getDepartureGuard = useCallback(() => departureGuardRef.current, []);
   const registerLogoutDeparture = useLogoutDeparture();
-  useEffect(() => registerLogoutDeparture(() => departureGuardRef.current?.() ?? Promise.resolve(true)), [registerLogoutDeparture]);
+  useEffect(() => registerLogoutDeparture(() => departureGuardRef.current?.({ waitForCheckpoint: true }) ?? Promise.resolve(true)), [registerLogoutDeparture]);
   const registerDepartureGuard = useCallback((guard: DocumentDepartureGuard | undefined) => {
     departureGuardRef.current = guard;
   }, []);
