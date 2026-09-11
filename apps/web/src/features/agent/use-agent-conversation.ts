@@ -75,6 +75,10 @@ export function useAgentConversation() {
   void connect(); return () => { earlierRequest.current?.abort(); controller.abort(); clearTimeout(timer); clearTimeout(refreshTimer); };
  }, [conversationId, refresh]);
  async function act(work: () => Promise<void>) { setBusy(true); setError(''); try { await work(); } catch (failure) { setError(failure instanceof Error ? failure.message : '操作失败'); } finally { setBusy(false); } }
+ const enabledModels = settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled).map(model => ({ ...model, connectionName: connection.name }))) ?? [];
+ // Empty means "let the workspace default apply"; the request must then omit modelId, because the
+ // server resolves it with `??` and an empty string would suppress that default and fail validation.
+ const selectedModelId = session.draft.modelId || settings?.defaultModelId || enabledModels[0]?.id || '';
  async function decide(proposal: AgentProposal, accept: boolean) {
   const endpoint = accept ? '/api/v1/agent/proposals/{id}/confirm' : '/api/v1/agent/proposals/{id}/reject';
   return requireData(await api.POST(endpoint, { params: { path: { id: proposal.id } }, body: { digest: proposal.digest, clientOperationId: crypto.randomUUID() } }));
@@ -89,7 +93,7 @@ export function useAgentConversation() {
    const submission = session.pendingSends.current.get(fingerprint)!; const id = submission.conversationId;
    if (!conversationId) requireData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
    for (const proposal of snapshot?.proposals.filter(item => item.status === 'pending' && !draft.refineProposalId) ?? []) await decide(proposal, false);
-   requireData(await api.POST('/api/v1/agent/conversations/{id}/messages', { params: { path: { id } }, body: { clientOperationId: submission.operationId, text: draft.text.trim(), ...(draft.refineProposalId ? {refineProposalId:draft.refineProposalId} : {}), contexts: draft.contexts, ...{ modelId: draft.modelId || settings?.defaultModelId || settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled))[0]?.id || '' } } }));
+   requireData(await api.POST('/api/v1/agent/conversations/{id}/messages', { params: { path: { id } }, body: { clientOperationId: submission.operationId, text: draft.text.trim(), ...(draft.refineProposalId ? {refineProposalId:draft.refineProposalId} : {}), contexts: draft.contexts, ...(selectedModelId ? { modelId: selectedModelId } : {}) } }));
    session.pendingSends.current.delete(fingerprint); session.clearSubmitted(draft); if (!conversationId && session.selectionVersion.current === selectionVersion) { session.promoteConversation(id, selectionVersion); selected.current = id; } await refresh(id);
   }); } finally { session.endSend(); }
  }
@@ -98,5 +102,5 @@ export function useAgentConversation() {
  async function list(query: string, archived: boolean, cursor?: string) { return requireData(await api.GET('/api/v1/agent/conversations', { params: { query: { query, archived, ...(cursor ? { cursor } : {}) } } })); }
  async function update(conversation: AgentConversation, input: { title?: string; archived?: boolean }) { requireData(await api.PATCH('/api/v1/agent/conversations/{id}', { params: { path: { id: conversation.id } }, body: input })); await refresh(); }
  async function remove(id: string) { const result = await api.DELETE('/api/v1/agent/conversations/{id}', { params: { path: { id } } }); if (result.error) throw new Error('请先停止活动运行并核实结果，再删除对话'); if (conversationId === id) session.setConversationId(null); }
- return { ...session, loadingEarlier, earlierError, loadEarlier, snapshot, settings, events, live, error, setError, connection, busy: busy || session.sending, act, refresh, send, cancel, resume, decide, list, update, remove };
+ return { ...session, loadingEarlier, earlierError, loadEarlier, snapshot, enabledModels, selectedModelId, events, live, error, setError, connection, busy: busy || session.sending, act, refresh, send, cancel, resume, decide, list, update, remove };
 }

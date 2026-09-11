@@ -9,7 +9,7 @@ vi.mock('../../../../src/features/auth/auth-client', () => ({ authenticatedFetch
 function message(id: string) { return { id, runId: id, role: 'user', text: id, createdAt: `2026-09-09T00:00:${id.padStart(2, '0')}.000Z`, contexts: [] }; }
 function snapshot(id = 'a', sequence = 1, ids = ['30', '31']) { return { conversation: { id }, sequence, messages: ids.map(message), nextMessageCursor: ids[0], runs: [], proposals: [] }; }
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
-beforeEach(() => { api.GET.mockReset(); api.GET.mockImplementation(async (path: string, options: { params?: { path?: { id: string } } }) => ({ data: path === '/api/v1/settings' ? {} : snapshot(options?.params?.path?.id) })); });
+beforeEach(() => { api.GET.mockReset(); api.GET.mockImplementation(async (path: string, options: { params?: { path?: { id: string } } }) => ({ data: path === '/api/v1/settings' ? { connections: [], defaultModelId: null } : snapshot(options?.params?.path?.id) })); });
 afterEach(cleanup);
 async function setup() { const view = renderHook(() => useAgentConversation(), { wrapper: AgentProvider }); act(() => view.result.current.setConversationId('a')); await waitFor(() => expect(view.result.current.snapshot?.conversation.id).toBe('a')); return view; }
 it('keeps loaded history on refresh, deduplicates overlapping messages, and ignores an older snapshot', async () => {
@@ -81,4 +81,49 @@ it('sends explicit refinement atomically without first rejecting the selected pr
  expect(api.POST).toHaveBeenCalledTimes(1);
  expect(api.POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/messages',expect.objectContaining({body:expect.objectContaining({refineProposalId:'proposal',text:'保留上一版，再精简结尾'})}));
  expect(result.current.draft.refineProposalId).toBeUndefined();
+});
+
+function sentMessageBody() {
+ const call = api.POST.mock.calls.find((entry: unknown[]) => entry[0] === '/api/v1/agent/conversations/{id}/messages');
+ if (!call) throw new Error('The message request was never sent.');
+ return (call[1] as { body: Record<string, unknown> }).body;
+}
+function settingsWithDefaultModel(modelId: string) { return { connections: [{ id: 'deepseek', name: 'DeepSeek', enabled: true, models: [{ id: modelId, name: modelId, enabled: true, supportsImages: false }] }], defaultModelId: modelId }; }
+async function mountWithSettings(settings: unknown) {
+ api.GET.mockImplementation(async (path: string, options: { params?: { path?: { id: string } } }) => ({ data: path === '/api/v1/settings' ? settings : snapshot(options?.params?.path?.id) }));
+ const view = renderHook(() => useAgentConversation(), { wrapper: AgentProvider });
+ act(() => view.result.current.setConversationId('a'));
+ await waitFor(() => expect(view.result.current.snapshot?.conversation.id).toBe('a'));
+ api.POST.mockResolvedValue({ data: { id: 'run' } });
+ return view;
+}
+
+it('omits modelId while settings are still loading so the workspace default can apply', async () => {
+ api.GET.mockImplementation((path: string, options: { params?: { path?: { id: string } } }) => path === '/api/v1/settings'
+  ? new Promise(() => {})
+  : Promise.resolve({ data: snapshot(options?.params?.path?.id) }));
+ const view = renderHook(() => useAgentConversation(), { wrapper: AgentProvider });
+ act(() => view.result.current.setConversationId('a'));
+ await waitFor(() => expect(view.result.current.snapshot?.conversation.id).toBe('a'));
+ expect(view.result.current.selectedModelId).toBe('');
+ api.POST.mockResolvedValue({ data: { id: 'run' } });
+ act(() => view.result.current.updateDraft({ text: '精简开头' }));
+ await act(() => view.result.current.send());
+ expect(sentMessageBody()).not.toHaveProperty('modelId');
+});
+
+it('sends the workspace default model when the user has not picked one', async () => {
+ const view = await mountWithSettings(settingsWithDefaultModel('deepseek-chat'));
+ await waitFor(() => expect(view.result.current.selectedModelId).toBe('deepseek-chat'));
+ act(() => view.result.current.updateDraft({ text: '精简开头' }));
+ await act(() => view.result.current.send());
+ expect(sentMessageBody().modelId).toBe('deepseek-chat');
+});
+
+it('omits modelId rather than sending an empty string when no model is enabled', async () => {
+ const view = await mountWithSettings({ connections: [], defaultModelId: null });
+ act(() => view.result.current.updateDraft({ text: '精简开头' }));
+ await act(() => view.result.current.send());
+ expect(view.result.current.selectedModelId).toBe('');
+ expect(sentMessageBody()).not.toHaveProperty('modelId');
 });

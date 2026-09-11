@@ -60,8 +60,8 @@ export function AgentPanel(props: AgentPanelProps) {
  const active = snapshot?.runs.find(run => run.status === 'running' || run.status === 'waiting_confirmation'); const pending = snapshot?.proposals.filter(proposal => proposal.status === 'pending') ?? [];
  const proposal = snapshot?.proposals.find(item => item.id === previewId); const preview = useMemo(() => proposal ? readAgentPreview(proposal) : null, [proposal?.preview, proposal?.action]);
  if (proposal && !reviewPositions.current.has(proposal.id)) reviewPositions.current.set(proposal.id, { scrollTop: 0, view: 'changes' });
- const models = agent.settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled).map(model => ({ ...model, connectionName: connection.name }))) ?? [];
- const selectedModel = draft.modelId || agent.settings?.defaultModelId || models[0]?.id || '';
+ const models = agent.enabledModels;
+ const selectedModel = agent.selectedModelId;
  const unsupportedImage = draft.contexts.some(context => context.mimeType?.startsWith('image/')) && !models.find(model => model.id === selectedModel)?.supportsImages;
  const messages = useMemo<ThreadMessageLike[]>(() => [
   ...(snapshot?.messages ?? []).map(message => ({ id: message.id, role: message.role, content: [{ type: 'text' as const, text: message.text }], createdAt: new Date(message.createdAt) })),
