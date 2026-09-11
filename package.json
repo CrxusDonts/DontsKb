@@ -9,7 +9,7 @@
     "build": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run build",
     "check": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check",
     "lint": "biome lint .",
-    "format": "biome format --write .",
+    "format": "biome format --write . && biome format --write .",
     "format:check": "biome format .",
     "test": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --concurrency=2",
     "dev": "PATH=\"$PWD/scripts/bin:$PATH\" node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev --parallel",

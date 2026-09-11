@@ -137,7 +137,17 @@ corepack pnpm format:check
 
 `lint` 检查领域层依赖边界、未使用的导入与变量，秒级完成，`verify` 已把它排在测试与构建之前。`format` 按配置重写格式，`format:check` 只报告漂移。格式化不接入提交钩子，只在编辑器保存或显式运行时生效。
 
+`format` 故意连跑两遍：Biome 单次 `--write` 对方法链等结构不是幂等的，全仓首次格式化时有 16 个文件在第二遍仍被改动。跑两遍才能落到不动点，否则下一次格式化会在没人碰过的文件上产生意外差异。
+
 领域层 `apps/api/src/modules/*/domain/` 禁止引入 NestJS、Drizzle、Express 和环境变量。这条边界只有 lint 拦得住：这些包在工作区可解析，类型检查对领域层里的 `@nestjs/common` 导入完全沉默。共享包反向依赖应用内部路径则由 `rootDir` 和模块解析在类型检查阶段拒绝，不需要额外 lint 规则。
+
+纯排版提交登记在根 `.git-blame-ignore-revs`，使 `git blame` 追溯到真实修改而非格式化。该文件不会自动生效，每个克隆或工作树执行一次：
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+只有不含行为修改的机械化提交才写入该文件。夹带真实修改的提交一旦登记，blame 会连带跳过那些修改。
 
 开发数据库使用 PG 16，与当前云库主版本一致。已有 PG 17 开发库需要逻辑导出后导入新的 PG 16 卷；不能让 PG 16 直接读取 PG 17 的数据目录。旧 `dontskb-dev_postgres-data` 卷不会自动删除。MinIO 卷与数据库连接端口保持不变。
 
