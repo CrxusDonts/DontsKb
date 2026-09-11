@@ -1,4 +1,6 @@
 import { DocumentNotFoundError, RevisionConflictError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
+import { IdempotencyConflictError } from '../../../../../src/modules/knowledge/application/document-changes-errors';
+import { PageTreeChangedError, type AgentPageOperations } from '../../../../../src/modules/agent/application/agent-page-operations';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,23 +23,37 @@ class MemoryStore extends AgentStore {
  async mutate<T>(_actor: ActorContext, _id: string, fn: (state: AgentState, emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void) => T | Promise<T>): Promise<T> { if (++this.mutationCount === this.failAtMutation) throw new Error('Aggregate commit unavailable'); this.transactionDepth++; try { return await fn(this.state, () => { this.state.sequence++; }); } finally { this.transactionDepth--; } }
  async events() { return []; } async remove() {} async authorize(_actor: ActorContext, sessionId: string) { return this.authorized && !this.revokedSessions.has(sessionId); } async findRun() { return this.state.conversation.id; } async findProposal() { return this.state.conversation.id; }
 }
-function fixture(observer: AgentObserver = noopAgentObserver) {
+function fixture(observer: AgentObserver = noopAgentObserver, pageOperations?: AgentPageOperations) {
  const store = new MemoryStore(); const change = vi.fn().mockResolvedValue({ document: { revision: 2 }, preview: false });
  const execute = vi.fn().mockResolvedValue(undefined);
  const config = { defaultModelId: 'test', connections: [{ id: 'test', baseUrl: 'https://example.test', apiKey: 'test-key', enabled: true, models: [{ id: 'test', name: 'Test', enabled: true, supportsImages: false, supportsReasoning: false, contextWindow: 32000, maxOutputTokens: 1000 }] }] };
  const settings = { getRuntime: async () => config } as unknown as SettingsService;
  const documents = { get: vi.fn(async () => ({ title: 'Source', revision: 1 })) };
  const service = new AgentService(store, { execute } as AgentEngine, settings,
-  documents as unknown as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, async () => observer, { search: vi.fn(), extract: vi.fn() });
+  documents as unknown as DocumentService, { change } as unknown as DocumentChangesService, {} as SearchService, async () => observer, { search: vi.fn(), extract: vi.fn() }, undefined, pageOperations);
  const runId = randomUUID(); store.state.runs.push({ id: runId, conversationId: store.state.conversation.id, clientOperationId: randomUUID(), sessionId: randomUUID(), status: 'waiting_confirmation', modelId: 'test', modelBinding: { connectionId: 'test', baseUrl: config.connections[0]!.baseUrl, configurationHash: createHash('sha256').update(JSON.stringify({ model: config.connections[0]!.models[0] })).digest('hex') }, networkEnabled: false, traceId: 'a'.repeat(32), createdAt: new Date().toISOString(), leaseOwner: '', leaseExpiresAt: new Date().toISOString(), fencingToken: 1 });
  const proposal = { id: randomUUID(), runId, documentId: randomUUID(), baseRevision: 1, digest: 'b'.repeat(64), summary: 'Rename', request: { baseRevision: 1, idempotencyKey: randomUUID(), title: 'New', operations: [] }, preview: {}, status: 'pending' as AgentState['proposals'][number]['status'], expiresAt: new Date(Date.now() + 50000).toISOString() }; store.state.proposals.push(proposal);
  return { service, store, proposal, change, execute, settings, documents };
+}
+function asMoveProposal(proposal: AgentState['proposals'][number]) {
+ proposal.action = 'move';
+ proposal.request = { operationKey: randomUUID(), treeFingerprint: 'f'.repeat(64),
+  pageRequest: { action: 'move', documentId: proposal.documentId, baseRevision: proposal.baseRevision, targetParentId: null, beforeDocumentId: null } };
 }
 describe('Agent proposal authorization', () => {
  it('writes only after confirmation and replays the stored success', async () => { const f = fixture(); expect(f.change).not.toHaveBeenCalled(); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(f.change).toHaveBeenCalledTimes(1); expect(f.store.state.proposals[0]?.status).toBe('applied'); });
  it('rejects altered previews and revoked sessions without writing', async () => { const f = fixture(); await expect(f.service.decide(actor, 'session', f.proposal.id, 'c'.repeat(64), true)).rejects.toThrow(); f.store.authorized = false; await expect(f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true)).rejects.toThrow(); expect(f.change).not.toHaveBeenCalled(); });
  it('a rejection never calls the writer and completes the waiting run', async () => { const f = fixture(); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false); expect(f.change).not.toHaveBeenCalled(); expect(f.store.state.proposals[0]?.status).toBe('rejected'); expect(f.store.state.runs[0]?.status).toBe('completed'); });
  it('marks revision conflicts without updating the frozen request', async () => { const f = fixture(); const error = new RevisionConflictError(1, 2); f.change.mockRejectedValue(error); await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true); expect(f.store.state.proposals[0]?.status).toBe('conflict'); expect(f.proposal.request.baseRevision).toBe(1); });
+ it.each([new PageTreeChangedError(), new IdempotencyConflictError()])('settles a page operation rejected before it wrote anything', async (error) => {
+  const apply = vi.fn().mockRejectedValue(error);
+  const f = fixture(noopAgentObserver, { apply } as unknown as AgentPageOperations);
+  asMoveProposal(f.proposal);
+  await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true);
+  expect(apply).toHaveBeenCalledTimes(1); expect(f.change).not.toHaveBeenCalled();
+  expect(f.store.state.proposals[0]?.status).toBe('conflict');
+  expect(f.store.state.runs[0]?.errorCode).toBe('revision_conflict');
+ });
 });
 
 describe('Agent lifecycle recovery and public responses', () => {

@@ -19,7 +19,7 @@ import type { AgentAttachments } from './agent-attachments';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
 import { noopAgentObserver, type AgentObserver, type AgentRunOutcome } from './agent-observer';
-import { AgentPageOperations, agentPageRequestSchema } from './agent-page-operations';
+import { AgentPageOperations, PageTreeChangedError, agentPageRequestSchema } from './agent-page-operations';
 import { AgentStore } from './agent-store';
 import { createAgentTools } from './agent-tools';
 import type { AgentNetwork } from './network-tools';
@@ -247,8 +247,7 @@ export class AgentService {
    // commits. A content receipt may have been cascade-deleted with its document:
    // a missing target on an unknown-outcome replay therefore stays unknown.
    const pageOperation = Boolean(intent.proposal.action && intent.proposal.action !== 'content');
-   const conflict = error instanceof RevisionConflictError
-    || (error instanceof ConflictException && error.name === 'RevisionConflictError')
+   const conflict = error instanceof RevisionConflictError || error instanceof PageTreeChangedError
     || error instanceof AssetNotFoundError || error instanceof InvalidDocumentMoveError
     || error instanceof DocumentTreeCycleError || error instanceof ContentOperationError
     || error instanceof ContentValidationError || error instanceof BlockNotFoundError

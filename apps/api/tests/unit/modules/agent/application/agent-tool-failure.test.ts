@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ConflictException } from '@nestjs/common';
 import { ContentOperationError, ContentValidationError } from '@dontskb/editor';
 import { AgentToolFailure, boundedToolResult, createRepeatedFailureGuard, describeToolFailure, failureFacts } from '../../../../../src/modules/agent/application/agent-tool-failure';
 describe('safe tool recovery protocol', () => {
@@ -14,6 +15,10 @@ describe('safe tool recovery protocol', () => {
   for (const [name, code] of [['ZodError', 'invalid_arguments'], ['RevisionConflictError', 'revision_conflict'], ['UnauthorizedException', 'access_denied']]) {
    const error = new Error('private'); error.name = name!; expect(describeToolFailure(error).code).toBe(code);
   }
+ });
+ it('does not turn a lost run lease into a retryable revision conflict', () => {
+  const result = describeToolFailure(new ConflictException('Run lease is no longer valid'));
+  expect(result.code).toBe('tool_failed'); expect(result.retryable).toBe(false);
  });
  it('keeps caller-supplied locating detail such as conflicting revisions', () => {
   const result = describeToolFailure(new AgentToolFailure('revision_conflict', { expected: 17, provided: 16 }));

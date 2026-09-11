@@ -39,7 +39,7 @@ export function describeToolFailure(error: unknown): AgentToolFailureDescription
  }
  if (error instanceof ContentValidationError) return describe('content_invalid', { issueCount: error.issues.length, issues: projectContentIssues(error.issues) });
  if (error instanceof Error) {
-  const names: Record<string, AgentToolFailureCode> = { ZodError: 'invalid_arguments', SyntaxError: 'invalid_arguments', BadRequestException: 'invalid_arguments', DocumentNotFoundError: 'not_found', BlockNotFoundError: 'not_found', NotFoundException: 'not_found', RevisionConflictError: 'revision_conflict', ConflictException: 'revision_conflict', UnauthorizedException: 'access_denied', ForbiddenException: 'access_denied', AbortError: 'cancelled' };
+  const names: Record<string, AgentToolFailureCode> = { ZodError: 'invalid_arguments', SyntaxError: 'invalid_arguments', BadRequestException: 'invalid_arguments', DocumentNotFoundError: 'not_found', BlockNotFoundError: 'not_found', NotFoundException: 'not_found', RevisionConflictError: 'revision_conflict', UnauthorizedException: 'access_denied', ForbiddenException: 'access_denied', AbortError: 'cancelled' };
   return describe(names[error.name] ?? 'tool_failed');
  }
  return describe('tool_failed');

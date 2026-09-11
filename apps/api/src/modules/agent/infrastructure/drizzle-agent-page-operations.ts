@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
 import { parseEditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { ConflictException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import { agentOperations } from '../../../db/schema';
+import { IdempotencyConflictError } from '../../knowledge/application/document-changes-errors';
 import { DocumentService } from '../../knowledge/application/document-service';
 import { DrizzleDocumentRepository } from '../../knowledge/infrastructure/drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from '../../knowledge/infrastructure/drizzle-document-write-adapter';
-import { AgentPageOperations, agentPageRequestSchema, type AgentPageRequest } from '../application/agent-page-operations';
+import { AgentPageOperations, PageTreeChangedError, agentPageRequestSchema, type AgentPageRequest } from '../application/agent-page-operations';
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 function fingerprint(items: { id: string; parentId: string | null; revision: number; status: string }[]) { return createHash('sha256').update(JSON.stringify(items.map(item => [item.id, item.parentId, item.revision, item.status]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))))).digest('hex'); }
 class PreviewRollback { constructor(readonly preview: unknown) {} }
@@ -39,8 +39,8 @@ export class DrizzleAgentPageOperations extends AgentPageOperations {
   return this.db.transaction(async tx => {
    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${actor.workspaceId}, 0))`);
    const [existing] = await tx.select().from(agentOperations).where(and(eq(agentOperations.workspaceId, actor.workspaceId), eq(agentOperations.actorId, actor.userId), eq(agentOperations.operationKey, operationKey)));
-   if (existing) { if (existing.requestHash !== hash) throw new ConflictException('Operation key belongs to another request'); return { ...(existing.response as object), replayed: true }; }
-   if (expectedTreeFingerprint) { const current = new DocumentService(new DrizzleDocumentRepository(tx), new DrizzleDocumentWriteAdapter(tx)); if (fingerprint([...await current.listTree(actor), ...await current.listTrash(actor)]) !== expectedTreeFingerprint) { const error = new ConflictException('Page tree changed since preview'); error.name = 'RevisionConflictError'; throw error; } }
+   if (existing) { if (existing.requestHash !== hash) throw new IdempotencyConflictError(); return { ...(existing.response as object), replayed: true }; }
+   if (expectedTreeFingerprint) { const current = new DocumentService(new DrizzleDocumentRepository(tx), new DrizzleDocumentWriteAdapter(tx)); if (fingerprint([...await current.listTree(actor), ...await current.listTrash(actor)]) !== expectedTreeFingerprint) throw new PageTreeChangedError(); }
    const result = await this.perform(tx, actor, request);
    // Persist only identifiers/status in the independent receipt, not conversation content.
    const receipt = { documentId: result.document.id, resultingRevision: result.document.revision, action: request.action, status: result.document.status, replayed: false };
