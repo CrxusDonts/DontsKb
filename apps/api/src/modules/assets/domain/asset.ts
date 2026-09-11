@@ -93,8 +93,16 @@ function hasExpectedSignature(mimeType: AllowedAssetMimeType, bytes: Uint8Array)
       return startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])
         || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])
         || startsWith(bytes, [0x50, 0x4b, 0x07, 0x08]);
-    default:
+    // Text formats carry no magic number; validateTextContent is their content check.
+    case 'text/plain':
+    case 'text/markdown':
+    case 'text/csv':
+    case 'application/json':
       return true;
+    default: {
+      const unhandled: never = mimeType;
+      throw new Error(`Asset type ${String(unhandled)} was allowed without a content signature rule.`);
+    }
   }
 }
 

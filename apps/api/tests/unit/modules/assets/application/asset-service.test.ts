@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ActorContext, WorkspaceId } from '@dontskb/shared';
 
 import {
+  ALLOWED_ASSET_MIME_TYPES,
   AssetNotFoundError,
   AssetTooLargeError,
   InvalidAssetContentError,
@@ -163,7 +164,8 @@ describe('AssetService', () => {
     expect(storage.files.size).toBe(0);
   });
 
-  it.each([
+  const approvedTypeSamples = [
+    ['photo.png', 'image/png', pngBytes],
     ['photo.jpg', 'image/jpeg', Uint8Array.from([0xff, 0xd8, 0xff, 1])],
     ['animation.gif', 'image/gif', new TextEncoder().encode('GIF89a!')],
     ['photo.webp', 'image/webp', new TextEncoder().encode('RIFF0000WEBP')],
@@ -173,7 +175,9 @@ describe('AssetService', () => {
     ['notes.csv', 'text/csv', new TextEncoder().encode('name,value')],
     ['notes.json', 'application/json', new TextEncoder().encode('{"ready":true}')],
     ['archive.zip', 'application/zip', Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 1])],
-  ] as const)('accepts the approved %s file type', async (filename, mimeType, bytes) => {
+  ] as const;
+
+  it.each(approvedTypeSamples)('accepts the approved %s file type', async (filename, mimeType, bytes) => {
     const { service } = createService();
 
     await expect(service.upload(actor, { filename, mimeType, bytes })).resolves.toMatchObject({
@@ -181,6 +185,10 @@ describe('AssetService', () => {
       mimeType,
       size: bytes.byteLength,
     });
+  });
+
+  it('keeps a content sample for every approved MIME type', () => {
+    expect(approvedTypeSamples.map(([, mimeType]) => mimeType).sort()).toEqual([...ALLOWED_ASSET_MIME_TYPES].sort());
   });
 
   it('rejects active HTML disguised as an allowed text attachment', async () => {
