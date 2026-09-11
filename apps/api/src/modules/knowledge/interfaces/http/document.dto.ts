@@ -184,6 +184,9 @@ export class DocumentResponseDto {
   @ApiProperty({ type: String })
   sortOrder!: string;
 
+  @ApiProperty({ type: Boolean })
+  manualSortOrder!: boolean;
+
   @ApiProperty({ type: Object, additionalProperties: true })
   content!: EditorDocument;
 
@@ -218,6 +221,9 @@ export class DocumentTreeItemDto {
 
   @ApiProperty({ type: String })
   sortOrder!: string;
+
+  @ApiProperty({ type: Boolean })
+  manualSortOrder!: boolean;
 
   @ApiProperty({ type: Number, example: 1 })
   revision!: number;

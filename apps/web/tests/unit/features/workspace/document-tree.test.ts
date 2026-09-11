@@ -11,6 +11,7 @@ function item(
   parentId: string | null,
   sortOrder: string,
   title = id,
+  manualSortOrder = true,
 ): DocumentTreeItem {
   return {
     id,
@@ -18,6 +19,7 @@ function item(
     title,
     parentId,
     sortOrder,
+    manualSortOrder,
     revision: 1,
   };
 }
@@ -45,6 +47,24 @@ describe('flattenDocumentTree', () => {
     expect(flattenDocumentTree(tree, new Set(['root-a'])).map(({ id, depth }) => ({ id, depth }))).toEqual([
       { id: 'root-a', depth: 0 },
       { id: 'root-b', depth: 0 },
+    ]);
+  });
+
+  it('uses natural title order independently for untouched sibling groups', () => {
+    const automatic = [
+      item('root-10', null, 'a', '页面 10', false),
+      item('root-2', null, 'c', '页面 2', false),
+      item('root-a', null, 'b', '页面 A', false),
+      item('child-z', 'root-a', 'a', '子页面 Z', false),
+      item('child-a', 'root-a', 'z', '子页面 A', false),
+    ];
+
+    expect(flattenDocumentTree(automatic, new Set()).map(({ id }) => id)).toEqual([
+      'root-2',
+      'root-10',
+      'root-a',
+      'child-a',
+      'child-z',
     ]);
   });
 });

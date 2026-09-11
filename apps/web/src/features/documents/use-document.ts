@@ -91,6 +91,7 @@ function toDocumentTreeItem(document: {
   title: string;
   parentId: string | null;
   sortOrder: string;
+  manualSortOrder: boolean;
   revision: number;
 }): DocumentTreeItem {
   return {
@@ -99,6 +100,7 @@ function toDocumentTreeItem(document: {
     title: document.title,
     parentId: document.parentId,
     sortOrder: document.sortOrder,
+    manualSortOrder: document.manualSortOrder,
     revision: document.revision,
   };
 }

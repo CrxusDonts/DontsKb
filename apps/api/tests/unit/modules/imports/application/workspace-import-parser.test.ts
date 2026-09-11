@@ -20,8 +20,8 @@ describe('workspace import parser', () => {
       formatVersion: 1,
       createdAt: '2026-09-07T00:00:00.000Z',
       documents: [
-        { id: '00000000-0000-4000-8000-000000000001', title: 'Parent [one]', parentId: null, sortOrder: 'a0', status: 'active', revision: 1, contentSchemaVersion: 3, tags: ['alpha'], path: 'documents/parent.md', warnings: [] },
-        { id: '00000000-0000-4000-8000-000000000002', title: 'Child', parentId: '00000000-0000-4000-8000-000000000001', sortOrder: 'a0', status: 'trashed', revision: 2, contentSchemaVersion: 3, tags: ['beta'], path: 'documents/child.md', warnings: [] },
+        { id: '00000000-0000-4000-8000-000000000001', title: 'Parent [one]', parentId: null, sortOrder: 'a0', manualSortOrder: false, status: 'active', revision: 1, contentSchemaVersion: 3, tags: ['alpha'], path: 'documents/parent.md', warnings: [] },
+        { id: '00000000-0000-4000-8000-000000000002', title: 'Child', parentId: '00000000-0000-4000-8000-000000000001', sortOrder: 'a0', manualSortOrder: true, status: 'trashed', revision: 2, contentSchemaVersion: 3, tags: ['beta'], path: 'documents/child.md', warnings: [] },
       ],
       assets: [{ id: '00000000-0000-4000-8000-000000000003', originalFilename: 'report.pdf', path: 'assets/report.pdf', size: asset.byteLength, sha256: createHash('sha256').update(asset).digest('hex') }],
       warnings: [],
@@ -43,9 +43,10 @@ describe('workspace import parser', () => {
       title: document.title,
       tags: document.tags,
       markdown: document.markdown,
+      manualSortOrder: document.manualSortOrder,
     }))).toEqual([
-      { sourcePath: 'documents/parent.md', path: 'documents/parent.md', parentPath: null, title: 'Parent [one]', tags: ['alpha'], markdown: 'Body\n\n# Kept' },
-      { sourcePath: 'documents/child.md', path: 'documents/child.md', parentPath: 'documents/parent.md', title: 'Child', tags: ['beta'], markdown: 'Child body' },
+      { sourcePath: 'documents/parent.md', path: 'documents/parent.md', parentPath: null, title: 'Parent [one]', tags: ['alpha'], markdown: 'Body\n\n# Kept', manualSortOrder: false },
+      { sourcePath: 'documents/child.md', path: 'documents/child.md', parentPath: 'documents/parent.md', title: 'Child', tags: ['beta'], markdown: 'Child body', manualSortOrder: true },
     ]);
     expect(parsed.assets).toEqual([expect.objectContaining({ sourcePath: 'assets/report.pdf', sourceId: manifest.assets[0]!.id, filename: 'report.pdf', mimeType: 'application/pdf', bytes: asset })]);
     expect(parsed.warnings).toContainEqual({ path: 'documents/child.md', message: '回收站页面将作为新页面导入。' });

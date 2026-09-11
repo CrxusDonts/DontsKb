@@ -197,7 +197,7 @@ describe('DocumentService', () => {
       { id: 'selected', parentId: null },
       { id: 'child', parentId: 'selected' },
     ]);
-    expect(new Set((await service.listTree(actor)).filter(({ parentId }) => parentId === null).map(({ sortOrder }) => sortOrder)).size).toBe(3);
+    expect((await service.listTree(actor)).filter(({ parentId }) => parentId === null).every(({ manualSortOrder }) => !manualSortOrder)).toBe(true);
     expect((await service.listTrash(actor)).map(({ id }) => id)).toEqual(['ancestor']);
   });
 
@@ -250,19 +250,20 @@ describe('DocumentService', () => {
     expect(new Set(siblings.map(({ sortOrder }) => sortOrder)).size).toBe(siblings.length);
   });
 
-  it('allocates distinct ordered keys for simultaneous creates in one workspace', async () => {
+  it('keeps simultaneous creates automatic and lists them by natural title order', async () => {
     const repository = new InMemoryDocumentRepository();
     const firstService = createService(repository);
     const secondService = createService(repository);
     const now = new Date('2026-09-05T00:00:00Z');
     const created = await Promise.all([firstService, secondService].map((service, index) => service.create(actor, {
       id: `created-${index}` as DocumentId,
-      title: `Created ${index}`,
+      title: index === 0 ? 'Created 10' : 'Created 2',
       content: createEmptyDocument(`block-${index}`),
       now,
     })));
 
-    expect(created.map(({ sortOrder }) => sortOrder)).toEqual(['a0', 'a1']);
+    expect(created.map(({ manualSortOrder }) => manualSortOrder)).toEqual([false, false]);
+    expect((await firstService.listTree(actor)).map(({ id }) => id)).toEqual(['created-1', 'created-0']);
   });
 
   it('repairs legacy keys on create and rejects a stale save that would restore an old sibling key', async () => {
@@ -272,7 +273,7 @@ describe('DocumentService', () => {
     for (const id of ['b', 'a']) {
       repository.seed(Document.create({
         id: id as DocumentId, workspaceId: actor.workspaceId, title: id,
-        content: createEmptyDocument(`block-${id}`), now,
+        content: createEmptyDocument(`block-${id}`), manualSortOrder: true, now,
       }));
     }
     await service.create(actor, { id: 'c' as DocumentId, title: 'c', content: createEmptyDocument('block-c'), now });
@@ -283,6 +284,48 @@ describe('DocumentService', () => {
     expect((await service.listTree(actor)).map(({ id, sortOrder }) => ({ id, sortOrder }))).toEqual([
       { id: 'a', sortOrder: 'a0' }, { id: 'b', sortOrder: 'a1' }, { id: 'c', sortOrder: 'a2' },
     ]);
+  });
+
+  it('freezes the current title order on the first drag and keeps it after later renames', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const now = new Date('2026-09-05T00:00:00Z');
+    for (const [id, title, sortOrder] of [
+      ['ten', '页面 10', 'a0'],
+      ['alpha', '页面 A', 'a1'],
+      ['two', '页面 2', 'a2'],
+    ] as const) {
+      repository.seed(Document.create({
+        id: id as DocumentId,
+        workspaceId: actor.workspaceId,
+        title,
+        content: createEmptyDocument(`block-${id}`),
+        sortOrder,
+        now,
+      }));
+    }
+
+    expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['two', 'ten', 'alpha']);
+
+    await service.move(actor, 'alpha' as DocumentId, {
+      baseRevision: 1,
+      targetParentId: null,
+      beforeDocumentId: 'two' as DocumentId,
+      now: new Date('2026-09-05T00:01:00Z'),
+    });
+    expect((await service.listTree(actor)).map(({ id, manualSortOrder }) => ({ id, manualSortOrder }))).toEqual([
+      { id: 'alpha', manualSortOrder: true },
+      { id: 'two', manualSortOrder: true },
+      { id: 'ten', manualSortOrder: true },
+    ]);
+
+    const ten = await service.get(actor, 'ten' as DocumentId);
+    await service.update(actor, 'ten' as DocumentId, {
+      baseRevision: ten.revision,
+      title: '页面 1',
+      now: new Date('2026-09-05T00:02:00Z'),
+    });
+    expect((await service.listTree(actor)).map(({ id }) => id)).toEqual(['alpha', 'two', 'ten']);
   });
 
   it('serializes opposite concurrent moves so exactly one fails and every page stays reachable', async () => {
@@ -500,6 +543,7 @@ describe('DocumentService', () => {
       title: 'Uppercase key',
       content: createEmptyDocument('block-upper'),
       sortOrder: 'aZ',
+      manualSortOrder: true,
       now,
     }));
     repository.seed(Document.create({
@@ -508,6 +552,7 @@ describe('DocumentService', () => {
       title: 'Lowercase key',
       content: createEmptyDocument('block-lower'),
       sortOrder: 'aa',
+      manualSortOrder: true,
       now,
     }));
 

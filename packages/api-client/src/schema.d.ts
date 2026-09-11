@@ -1111,6 +1111,7 @@ export interface components {
             /** Format: uuid */
             parentId: string | null;
             sortOrder: string;
+            manualSortOrder: boolean;
             content: {
                 [key: string]: unknown;
             };
@@ -1167,6 +1168,7 @@ export interface components {
             /** Format: uuid */
             parentId: string | null;
             sortOrder: string;
+            manualSortOrder: boolean;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -1186,6 +1188,7 @@ export interface components {
             /** Format: uuid */
             parentId: string | null;
             sortOrder: string;
+            manualSortOrder: boolean;
             /** @example 1 */
             revision: number;
             /** @enum {string} */

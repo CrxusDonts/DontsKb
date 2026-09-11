@@ -34,9 +34,11 @@ describe('initial database schema', () => {
         "select tablename from pg_tables where schemaname = 'public' order by tablename",
       );
       expect(tables.rows.map(row => row.tablename)).toEqual([
-        'account', 'asset_uploads', 'assets', 'auth_refresh_tokens', 'auth_sessions', 'document_asset_references',
-        'document_changes', 'document_links', 'document_navigation', 'document_search', 'document_tags', 'document_versions', 'documents',
-        'session', 'tags', 'user', 'verification', 'workspace_members', 'workspaces',
+        'account', 'agent_asset_references', 'agent_checkpoint_entries', 'agent_checkpoints', 'agent_conversations',
+        'agent_events', 'agent_message_contexts', 'agent_messages', 'agent_operations', 'agent_proposals', 'agent_run_steps',
+        'agent_runs', 'asset_uploads', 'assets', 'auth_refresh_tokens', 'auth_sessions', 'document_asset_references',
+        'document_changes', 'document_links', 'document_navigation', 'document_search', 'document_tags', 'document_versions',
+        'documents', 'session', 'tags', 'user', 'verification', 'workspace_members', 'workspace_settings', 'workspaces',
       ]);
       expect((await target.query("select extname from pg_extension where extname = 'pg_trgm'")).rowCount).toBe(1);
       const documentId = randomUUID();

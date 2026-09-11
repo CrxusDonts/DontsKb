@@ -27,7 +27,7 @@ function databaseProbe(rejectCas = false) {
         events.push('read');
         expect(locked).toBe(true);
         expect(params).toEqual([workspaceId, 'active']);
-        return { rows: [[id, workspaceId, 'Fresh after lock', null, 'a0', createEmptyDocument('block'), 1, 1, 'active', now.toISOString(), now.toISOString()]] };
+        return { rows: [[id, workspaceId, 'Fresh after lock', null, 'a0', false, createEmptyDocument('block'), 1, 1, 'active', now.toISOString(), now.toISOString()]] };
       } else if (text.startsWith('update "documents"')) {
         events.push('cas');
         expect(params.slice(-3)).toEqual([id, workspaceId, 1]);

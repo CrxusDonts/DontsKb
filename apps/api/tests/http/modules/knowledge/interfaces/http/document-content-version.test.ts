@@ -50,6 +50,7 @@ describe('document content version boundary', () => {
       title: 'Legacy',
       parentId: null,
       sortOrder: 'a0',
+      manualSortOrder: false,
       content: createEmptyDocument('legacy-block'),
       contentSchemaVersion: 1,
       revision: 1,

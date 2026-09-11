@@ -43,6 +43,13 @@
       "when": 1788914170116,
       "tag": "0005_internal_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789104789013,
+      "tag": "0006_document_manual_sort",
+      "breakpoints": true
     }
   ]
 }
