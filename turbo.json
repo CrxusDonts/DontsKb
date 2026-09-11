@@ -26,6 +26,13 @@
       "outputs": [],
       "cache": false
     },
+    "@dontskb/cli#test": {
+      "dependsOn": [
+        "@dontskb/sdk#build"
+      ],
+      "outputs": [],
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true,
