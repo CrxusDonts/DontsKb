@@ -54,8 +54,8 @@ export function toCliError(error: unknown): CliError {
     }
     if (error.kind === 'abort') return new CliError('canceled', error.message, { retryable: true });
     if (error.kind === 'invalid_input') return new CliError('usage', error.message);
-    // The API reports document-level conflicts as HTTP 409 problem details (e.g. DOCUMENT_REVISION_CONFLICT),
-    // which the SDK keeps as kind 'http'; surface them with the same conflict contract.
+    // Conflicts the SDK cannot name still arrive as kind 'http' 409 (AMBIGUOUS_TARGET problem
+    // details, and the agent module's plain ConflictExceptions); keep the same conflict contract.
     if (error.kind === 'http' && status === 409) return new CliError('conflict', error.message, { extra: { status, problemCode: error.code } });
     if (error.kind === 'http' && (status === 400 || status === 422)) {
       // Server-side argument/content validation (problem details); the structured issue list travels with it.

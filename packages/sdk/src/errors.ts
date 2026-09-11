@@ -14,7 +14,7 @@ export class SdkError extends Error {
 export function httpError(status: number, input: unknown): SdkError {
   const data = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
   const code = typeof data.code === 'string' ? data.code : undefined;
-  const kind = code === 'REVISION_CONFLICT' ? 'revision_conflict' : code === 'IDEMPOTENCY_CONFLICT' ? 'idempotency_conflict' : 'http';
+  const kind = code === 'DOCUMENT_REVISION_CONFLICT' ? 'revision_conflict' : code === 'IDEMPOTENCY_CONFLICT' ? 'idempotency_conflict' : 'http';
   return new SdkError(kind, `Request failed (HTTP ${status}).`, { status,
     ...(code === undefined ? {} : {code}),
     ...(typeof data.operationIndex === 'number' ? {operationIndex:data.operationIndex} : {}),

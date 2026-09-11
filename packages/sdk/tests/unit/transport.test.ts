@@ -44,9 +44,15 @@ describe('transport', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
   it('preserves structured revision errors and does not retry conflict', async () => {
-    const fetcher = vi.fn(async () => Response.json({ code: 'REVISION_CONFLICT', detail: 'hidden' }, { status: 409 }));
+    const fetcher = vi.fn(async () => Response.json({ code: 'DOCUMENT_REVISION_CONFLICT', detail: 'hidden' }, { status: 409 }));
     const { ctx } = setup(fetcher);
-    await expect(read(ctx)).rejects.toMatchObject({ kind: 'revision_conflict', code: 'REVISION_CONFLICT' });
+    await expect(read(ctx)).rejects.toMatchObject({ kind: 'revision_conflict', code: 'DOCUMENT_REVISION_CONFLICT' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('distinguishes an idempotency conflict from an ordinary HTTP failure', async () => {
+    const fetcher = vi.fn(async () => Response.json({ code: 'IDEMPOTENCY_CONFLICT', detail: 'hidden' }, { status: 409 }));
+    const { ctx } = setup(fetcher);
+    await expect(read(ctx)).rejects.toMatchObject({ kind: 'idempotency_conflict', code: 'IDEMPOTENCY_CONFLICT' });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

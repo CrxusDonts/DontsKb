@@ -30,6 +30,13 @@ describe('error envelope mapping', () => {
     expect(toCliError(new SdkError('http', 'Expired.', { status: 400, code: 'EXPIRED_TOKEN' })).code).toBe('conflict');
     expect(toCliError(new SdkError('http', 'Slow.', { status: 429, code: 'REQUEST_THROTTLED' })).code).toBe('busy');
   });
+  it('maps named and unnamed conflicts onto the same envelope', () => {
+    const named = toCliError(new SdkError('revision_conflict', 'Conflict.', { status: 409, code: 'DOCUMENT_REVISION_CONFLICT' }));
+    const unnamed = toCliError(new SdkError('http', 'Conflict.', { status: 409, code: 'AMBIGUOUS_TARGET' }));
+    expect(named.code).toBe('conflict');
+    expect(unnamed.code).toBe('conflict');
+    expect(named.exitCode).toBe(unnamed.exitCode);
+  });
   it('maps lock contention to busy with retry guidance', () => {
     const mapped = toCliError(new LockBusy('/tmp/x.lock'));
     expect(mapped.code).toBe('busy');
