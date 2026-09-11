@@ -120,7 +120,9 @@ export const documents = pgTable('documents', {
   sortOrder: text('sort_order').notNull().default('a0'),
   manualSortOrder: boolean('manual_sort_order').notNull().default(false),
   content: jsonb('content').$type<EditorDocument>().notNull(),
-  contentSchemaVersion: integer('content_schema_version').notNull().default(2),
+  // No default: the current version lives only in packages/editor, and a silent
+  // fallback would label v7 content as whatever number was last hardcoded here.
+  contentSchemaVersion: integer('content_schema_version').notNull(),
   revision: integer('revision').notNull(),
   status: text('status').notNull().default('active'),
   trashedAt: timestamp('trashed_at', { withTimezone: true }),

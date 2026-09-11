@@ -57,6 +57,13 @@
       "when": 1789142743774,
       "tag": "0007_device_authorizations",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1789147148237,
+      "tag": "0008_document_content_schema_version_required",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createEmptyDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ async function seedActor(workspaceId = randomUUID() as WorkspaceId): Promise<Act
 }
 async function seedDocument(actor: ActorContext) {
   const id = randomUUID() as DocumentId;
-  await client.db.insert(documents).values({ id, workspaceId: actor.workspaceId, title: id, content: createEmptyDocument(randomUUID()), revision: 1, createdAt: new Date(), updatedAt: new Date() });
+  await client.db.insert(documents).values({ id, workspaceId: actor.workspaceId, title: id, content: createEmptyDocument(randomUUID()), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, revision: 1, createdAt: new Date(), updatedAt: new Date() });
   return id;
 }
 describe('DrizzleNavigationRepository', () => {

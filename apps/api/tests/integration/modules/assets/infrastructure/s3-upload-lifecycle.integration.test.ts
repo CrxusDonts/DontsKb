@@ -5,6 +5,7 @@ import request from 'supertest';
 import { ASSET_REPOSITORY, ASSET_STORAGE, ASSET_UPLOAD_REPOSITORY, AssetsModule } from '../../../../../src/modules/assets/assets.module';
 import { ACTOR_CONTEXT } from '../../../../../src/modules/knowledge/knowledge.tokens';
 import { randomUUID } from 'node:crypto';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import type { ActorContext, UserId, WorkspaceId } from '@dontskb/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -156,7 +157,7 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
   it('rejects document references to pending assets and accepts the same ID only after completion', async () => {
     const { grant } = await initiate();
     const id = randomUUID(); const now = new Date();
-    await client.db.insert(documents).values({ id, workspaceId: actor.workspaceId, title: 'Pending asset reference', content: { type: 'doc', content: [] }, revision: 1, createdAt: now, updatedAt: now });
+    await client.db.insert(documents).values({ id, workspaceId: actor.workspaceId, title: 'Pending asset reference', content: { type: 'doc', content: [] }, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, revision: 1, createdAt: now, updatedAt: now });
     try {
       const reference = { workspaceId: actor.workspaceId, documentId: id, assetId: grant.assetId, blockId: randomUUID(), createdAt: now };
       await expect(client.db.insert(documentAssetReferences).values(reference)).rejects.toMatchObject({ cause: { code: '23503', constraint: 'document_asset_references_asset_workspace_fk' } });

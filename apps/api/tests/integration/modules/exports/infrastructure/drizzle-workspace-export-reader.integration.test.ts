@@ -1,4 +1,4 @@
-import { createEmptyDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -32,11 +32,11 @@ describe('DrizzleWorkspaceExportReader', () => {
       { id: otherWorkspaceId, name: 'Private', createdAt: now, updatedAt: now },
     ]);
     await client.db.insert(documents).values([
-      { id: parentId, workspaceId, title: 'Parent', sortOrder: 'a0', content: createEmptyDocument('parent'), revision: 2, status: 'active', createdAt: now, updatedAt: now },
-      { id: childId, workspaceId, parentId, title: 'Child', sortOrder: 'a1', content: createEmptyDocument('child'), revision: 3, status: 'active', createdAt: now, updatedAt: now },
-      { id: trashedId, workspaceId, parentId, title: 'Trashed', sortOrder: 'a2', content: createEmptyDocument('trashed'), revision: 1, status: 'trashed', trashedAt: now, trashBatchId: randomUUID(), createdAt: now, updatedAt: now },
+      { id: parentId, workspaceId, title: 'Parent', sortOrder: 'a0', content: createEmptyDocument('parent'), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, revision: 2, status: 'active', createdAt: now, updatedAt: now },
+      { id: childId, workspaceId, parentId, title: 'Child', sortOrder: 'a1', content: createEmptyDocument('child'), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, revision: 3, status: 'active', createdAt: now, updatedAt: now },
+      { id: trashedId, workspaceId, parentId, title: 'Trashed', sortOrder: 'a2', content: createEmptyDocument('trashed'), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, revision: 1, status: 'trashed', trashedAt: now, trashBatchId: randomUUID(), createdAt: now, updatedAt: now },
       { id: unrelatedId, workspaceId, title: 'Unrelated secret', content: { secret: 'x'.repeat(64 * 1024) } as never, contentSchemaVersion: 99, revision: 1, status: 'active', createdAt: now, updatedAt: now },
-      { id: foreignId, workspaceId: otherWorkspaceId, title: 'Foreign', content: createEmptyDocument('foreign'), revision: 1, status: 'active', createdAt: now, updatedAt: now },
+      { id: foreignId, workspaceId: otherWorkspaceId, title: 'Foreign', content: createEmptyDocument('foreign'), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, revision: 1, status: 'active', createdAt: now, updatedAt: now },
     ]);
     await client.db.insert(tags).values({ id: tagId, workspaceId, name: '中文标签', normalizedName: '中文标签', createdAt: now });
     await client.db.insert(tags).values({ id: foreignTagId, workspaceId: otherWorkspaceId, name: 'foreign-secret', normalizedName: 'foreign-secret', createdAt: now });
@@ -77,6 +77,7 @@ describe('DrizzleWorkspaceExportReader', () => {
         }],
       },
       revision: 1,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       status: 'active',
       createdAt: now,
       updatedAt: now,
@@ -101,6 +102,7 @@ describe('DrizzleWorkspaceExportReader', () => {
       title: `Page ${index}`,
       sortOrder: `a${String(index).padStart(3, '0')}`,
       content: createEmptyDocument(`page-${index}`),
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       revision: 1,
       status: 'active',
       createdAt: now,
