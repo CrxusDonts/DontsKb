@@ -28,8 +28,11 @@ describe('bounded model content views', () => {
 it('preserves markdown marks and frozen snapshot identity across pages', () => {
  const context = { kind: 'draft' as const, documentId: 'doc', baseRevision: 4, content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '冻结内容'.repeat(5000), marks: [{ type: 'bold' }] }] }] } };
  const first = readAgentContext(context); const second = readAgentContext(context, { cursor: first.nextCursor! });
+ if (first.text === undefined || second.text === undefined) throw new Error('expected text content views');
  expect(first.text).toMatch(/^\*\*/); expect(second.contextId).toBe(first.contextId); expect(second.documentId).toBe('doc');
  expect(first.text + second.text).toContain('冻结内容'.repeat(5000));
  expect(() => readAgentContext({ ...context, baseRevision: 5 }, { cursor: first.nextCursor! })).toThrow('revision_conflict');
- const outline = readAgentContext(context, { view: 'outline' }); expect(outline.text).toContain('[p paragraph]');
+ const outline = readAgentContext(context, { view: 'outline' });
+ if (outline.text === undefined) throw new Error('expected outline text view');
+ expect(outline.text).toContain('[p paragraph]');
 });

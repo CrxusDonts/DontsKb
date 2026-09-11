@@ -29,7 +29,7 @@ describe('file journal', () => {
     expect(entry?.succeededAt).toBeUndefined();
     await journal.markSucceeded(change, {
       document: {
-        id: change.documentId, workspaceId: 'w', title: 'Page', parentId: null, sortOrder: 'a0',
+        id: change.documentId, workspaceId: 'w', title: 'Page', parentId: null, sortOrder: 'a0', manualSortOrder: false,
         content: {}, contentSchemaVersion: 7, revision: 4, status: 'active' as const,
         createdAt: '2026-09-11T00:00:00.000Z', updatedAt: '2026-09-11T00:00:00.000Z',
       },

@@ -14,7 +14,7 @@ const calls: { method: string; path: string; body?: unknown }[] = [];
 
 const TOKEN = { accessToken: 'test-access', refreshToken: 'r2', expiresIn: 600, refreshExpiresAt: '2099-01-02T00:00:00.000Z' };
 const DOCUMENT_ID = '00000000-0000-4000-8000-00000000000d';
-const DOCUMENT = { id: DOCUMENT_ID, workspaceId: 'w1', title: 'Page', parentId: null, sortOrder: 'a0', content: { type: 'doc', content: [] }, contentSchemaVersion: 7, revision: 3, status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+const DOCUMENT = { id: DOCUMENT_ID, workspaceId: 'w1', title: 'Page', parentId: null, sortOrder: 'a0', manualSortOrder: false, content: { type: 'doc', content: [] }, contentSchemaVersion: 7, revision: 3, status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 const COMPILED = { documentId: DOCUMENT_ID, baseRevision: 3, contentSchemaVersion: 7, title: null, operations: [{ type: 'updateBlockAttributes', blockId: 'b1', attributes: { alt: 'x' } }], warnings: [] };
 const GRANT_EXPIRES = '2099-01-01T00:00:00.000Z';
 const BLOCK: { type: string; attrs: Record<string, unknown> } = { type: 'paragraph', attrs: { blockId: 'b1' } };

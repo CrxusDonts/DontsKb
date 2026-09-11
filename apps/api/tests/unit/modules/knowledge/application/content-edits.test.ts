@@ -64,9 +64,10 @@ describe('convertContentEdits', () => {
     const { operations, warnings } = convertContentEdits(source, [{ type: 'insert', markdown: 'New', afterBlockId: 'p1' }]);
     expect(operations).toHaveLength(1);
     expect(operations[0]).toMatchObject({ type: 'insertBlocks', parentBlockId: null, beforeBlockId: 'p2' });
-    const inserted = (operations[0] as { blocks: { attrs: { blockId: string } }[] }).blocks;
-    expect(inserted[0]!.attrs.blockId).not.toBe('');
-    expect(inserted[0]!.attrs.blockId).not.toBe('p1');
+    const inserted = operations[0];
+    if (inserted?.type !== 'insertBlocks') throw new Error('expected insertBlocks operation');
+    expect(inserted.blocks[0]!.attrs?.blockId).not.toBe('');
+    expect(inserted.blocks[0]!.attrs?.blockId).not.toBe('p1');
     expect(warnings).toEqual([]);
   });
 
@@ -114,8 +115,9 @@ describe('convertContentEdits', () => {
       { type: 'delete', blockIds: ['p2'] },
     ]);
     expect(operations.map(operation => operation.type)).toEqual(['insertBlocks', 'deleteBlocks']);
-    const inserted = operations[0] as { blocks: { attrs: { blockId: string } }[] };
+    const inserted = operations[0];
+    if (inserted?.type !== 'insertBlocks') throw new Error('expected insertBlocks operation');
     expect(operations[1]).toMatchObject({ blockIds: ['p2'] });
-    expect(inserted.blocks[0]!.attrs.blockId).toBeDefined();
+    expect(inserted.blocks[0]!.attrs?.blockId).toBeDefined();
   });
 });

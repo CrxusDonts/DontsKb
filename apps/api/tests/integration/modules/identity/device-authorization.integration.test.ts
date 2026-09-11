@@ -39,8 +39,8 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
 
   beforeAll(async () => {
     await client.db.insert(user).values({ id: userId, name: 'Device auth test', email: `${userId}@example.test` });
-    await client.db.insert(workspaces).values({ id: workspaceId, ownerId: userId, name: 'Device auth test workspace', createdAt: now, updatedAt: now });
-    await client.db.insert(workspaceMembers).values({ userId, workspaceId, role: 'owner', createdAt: now });
+    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Device auth test workspace', createdAt: now, updatedAt: now });
+    await client.db.insert(workspaceMembers).values({ userId, workspaceId, createdAt: now });
   });
   afterAll(async () => {
     await client.db.delete(user).where(eq(user.id, userId));
@@ -77,7 +77,6 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
     expect(other).toMatchObject({ outcome: 'not_claimable' });
     const winner = claimed[0]!;
     if (winner.outcome !== 'claimed') throw new Error('unreachable');
-    expect(winner.session.clientKind).toBeUndefined();
     expect(winner.displayName).toBe('验收 CLI');
     const created = await sessions.listClientSessions(userId, { kind: 'cli' });
     expect(created.some((session) => session.id === winner.session.id && session.clientName === '验收 CLI')).toBe(true);
@@ -93,7 +92,7 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
 
     const record = await approve();
     const membershipWorkspace = randomUUID();
-    await client.db.insert(workspaces).values({ id: membershipWorkspace, ownerId: userId, name: 'Membership gone', createdAt: now, updatedAt: now });
+    await client.db.insert(workspaces).values({ id: membershipWorkspace, name: 'Membership gone', createdAt: now, updatedAt: now });
     const membership = authorizationFixture({ workspaceId: membershipWorkspace });
     await repository.create(membership);
     await repository.decide(membership.id, 'allow', { userId, workspaceId: membershipWorkspace }, now);

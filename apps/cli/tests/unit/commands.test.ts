@@ -13,7 +13,7 @@ let stdoutWrite: typeof process.stdout.write;
 const calls: { method: string; path: string; body?: unknown; query?: Record<string, string> }[] = [];
 
 const TOKEN = { accessToken: 'test-access', refreshToken: 'r2', expiresIn: 600, refreshExpiresAt: '2099-01-02T00:00:00.000Z' };
-const DOCUMENT = { id: '00000000-0000-4000-8000-00000000000d', workspaceId: 'w1', title: 'Page', parentId: null, sortOrder: 'a0', content: { type: 'doc', content: [] }, contentSchemaVersion: 7, revision: 3, status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+const DOCUMENT = { id: '00000000-0000-4000-8000-00000000000d', workspaceId: 'w1', title: 'Page', parentId: null, sortOrder: 'a0', manualSortOrder: false, content: { type: 'doc', content: [] }, contentSchemaVersion: 7, revision: 3, status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 const COMPILED = { documentId: DOCUMENT.id, baseRevision: 3, contentSchemaVersion: 7, title: null, operations: [{ type: 'replaceBlockContent', blockId: 'p1', content: [{ type: 'text', text: 'new' }] }], warnings: [] };
 const CHANGE_RESULT = { document: DOCUMENT, changedBlockIds: ['p1'], replayed: false, preview: false, summary: { titleChanged: false, blocks: [{ blockId: 'p1', changes: ['text'] }] } };
 
