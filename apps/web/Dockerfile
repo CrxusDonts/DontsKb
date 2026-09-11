@@ -13,6 +13,7 @@ RUN corepack pnpm install --frozen-lockfile
 
 COPY apps/web apps/web
 COPY packages/editor packages/editor
+COPY packages/shared packages/shared
 COPY packages/api-client packages/api-client
 RUN corepack pnpm --filter @dontskb/web build
 
