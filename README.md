@@ -92,7 +92,8 @@ corepack pnpm dev
 | `corepack pnpm dev:infra:stop` | 停止开发基础设施，保留数据卷 |
 | `corepack pnpm test:changed` | 测试相对 HEAD 的未提交改动及消费者 |
 | `corepack pnpm check:changed` | 检查对应包的类型 |
-| `corepack pnpm verify` | 包级测试、类型检查、构建及产物、备份和工具检查 |
+| `corepack pnpm lint` | Biome 静态检查：领域层依赖边界与死代码 |
+| `corepack pnpm verify` | 静态检查、包级测试、类型检查、构建及产物、备份和工具检查 |
 
 真实数据库、浏览器和恢复演练按影响范围单独执行。完整命令与环境隔离要求见[测试与环境说明](docs/testing-and-environments.md)。
 

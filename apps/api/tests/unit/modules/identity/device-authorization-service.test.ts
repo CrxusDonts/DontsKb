@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import type { AuthSessionRepository, AuthSessionClientRecord, RefreshCredential } from '../../../../src/modules/identity/application/auth-ports';
+import type { AuthSessionRepository, AuthSessionClientRecord } from '../../../../src/modules/identity/application/auth-ports';
 import type { DeviceClaimInput, DeviceClaimResult, DeviceAuthorizationRepository } from '../../../../src/modules/identity/application/device-authorization-ports';
 import { DeviceAuthorizationService } from '../../../../src/modules/identity/application/device-authorization-service';
 import {

@@ -2,7 +2,7 @@ import { hostname } from 'node:os';
 import { CliError, toCliError } from '../errors.js';
 import { say, type CommandResult } from '../output.js';
 import type { CommandContext } from './context.js';
-import { loadConfig, normalizeBaseUrl, saveConfig } from '../config.js';
+import { loadConfig, saveConfig } from '../config.js';
 import { openProfileClient } from '../client.js';
 import { openBrowser } from '../browser.js';
 import { COMMAND_LOCK_OPTIONS, readSessionFile, withFileLock } from '../session-store.js';

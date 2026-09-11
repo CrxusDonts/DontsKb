@@ -1,6 +1,6 @@
 import { CURRENT_CONTENT_SCHEMA_VERSION, SUPPORTED_CONTENT_SCHEMA_VERSIONS, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import { BadRequestException } from '@nestjs/common';
-import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import { z } from 'zod';
 
 export const versionIdSchema = z.uuid();

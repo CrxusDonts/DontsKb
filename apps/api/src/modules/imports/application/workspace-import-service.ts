@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { compileImport, duplicateWarnings, normalizedRoots, orderDocuments, unusedAssetWarnings, validateDocumentMetadata } from './workspace-import-plan';
 
-import {
-  type EditorDocument
-} from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 
@@ -17,7 +14,6 @@ import {
   parseWorkspaceImport,
   type ImportSourceFile,
   type ImportWarning,
-  type ParsedImportDocument
 } from './workspace-import-parser';
 
 export class ImportCommitFailedError extends Error {
@@ -43,7 +39,6 @@ export class ImportAssetUploadFailedError extends Error {
 }
 
 type ImportOptions = { createId?: () => DocumentId; now?: () => Date };
-type CompiledDocument = ParsedImportDocument & { id: DocumentId; content: EditorDocument };
 
 export type ImportPreview = {
   documents: Array<{ path: string; title: string; parentPath: string | null; tags: readonly string[] }>;

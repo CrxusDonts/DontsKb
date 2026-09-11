@@ -127,6 +127,18 @@ corepack pnpm check:changed
 
 上述命令选择相对 HEAD 的未提交改动及消费者，已提交改动需显式指定比较基点。根级运维与工具测试另行选择 `test:backup` / `test:tooling`。跨包交付使用 `corepack pnpm verify`，真实数据库、浏览器与恢复演练按影响范围追加。
 
+静态检查与格式化由 Biome 单一工具承担，配置在根 `biome.json`：
+
+```bash
+corepack pnpm lint
+corepack pnpm format
+corepack pnpm format:check
+```
+
+`lint` 检查领域层依赖边界、未使用的导入与变量，秒级完成，`verify` 已把它排在测试与构建之前。`format` 按配置重写格式，`format:check` 只报告漂移。格式化不接入提交钩子，只在编辑器保存或显式运行时生效。
+
+领域层 `apps/api/src/modules/*/domain/` 禁止引入 NestJS、Drizzle、Express 和环境变量。这条边界只有 lint 拦得住：这些包在工作区可解析，类型检查对领域层里的 `@nestjs/common` 导入完全沉默。共享包反向依赖应用内部路径则由 `rootDir` 和模块解析在类型检查阶段拒绝，不需要额外 lint 规则。
+
 开发数据库使用 PG 16，与当前云库主版本一致。已有 PG 17 开发库需要逻辑导出后导入新的 PG 16 卷；不能让 PG 16 直接读取 PG 17 的数据目录。旧 `dontskb-dev_postgres-data` 卷不会自动删除。MinIO 卷与数据库连接端口保持不变。
 
 

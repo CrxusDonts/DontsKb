@@ -1,0 +1,84 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.5.13/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!packages/api-client/openapi.json",
+      "!packages/api-client/src/schema.d.ts",
+      "!apps/api/src/db/migrations",
+      "!apps/cli/src/intent-schema.generated.ts",
+      "!**/__snapshots__"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120,
+    "lineEnding": "lf"
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "javascript": {
+    "parser": {
+      "unsafeParameterDecoratorsEnabled": true
+    },
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "double",
+      "quoteProperties": "preserve",
+      "arrowParentheses": "asNeeded",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/api/src/modules/*/domain/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@nestjs/common": "领域层保持纯 TypeScript：协议映射属于 interfaces/http。",
+                  "@nestjs/core": "领域层保持纯 TypeScript：协议映射属于 interfaces/http。",
+                  "@nestjs/swagger": "领域层保持纯 TypeScript：OpenAPI 标注属于 interfaces/http。",
+                  "@nestjs/testing": "领域层保持纯 TypeScript。",
+                  "@nestjs/express": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。",
+                  "@nestjs/platform-express": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。",
+                  "express": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。",
+                  "drizzle-orm": "领域层保持纯 TypeScript：存储访问属于 infrastructure。",
+                  "drizzle-kit": "领域层保持纯 TypeScript：存储访问属于 infrastructure。",
+                  "pg": "领域层保持纯 TypeScript：存储访问属于 infrastructure。",
+                  "@dontskb/api-client": "领域层不依赖自己发布的 HTTP 契约。",
+                  "node:process": "领域层不读环境变量：配置由外层注入。",
+                  "node:http": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

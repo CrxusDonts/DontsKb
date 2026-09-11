@@ -70,11 +70,13 @@ corepack pnpm dev
 | --- | --- |
 | `corepack pnpm test:unit` | 快速包级测试，包含组件和进程内 HTTP，无需数据库 |
 | `corepack pnpm check` / `corepack pnpm build` | 类型检查 / 构建 |
+| `corepack pnpm lint` | Biome 静态检查：领域层依赖边界、未使用导入与变量；秒级，无需数据库 |
+| `corepack pnpm format` / `corepack pnpm format:check` | 按根 `biome.json` 重写格式 / 只报告漂移 |
 | `corepack pnpm test:artifact` | 构建并实际启动 Node API 产物 |
 | `corepack pnpm test:backup` | 备份格式和恢复保护逻辑，无需 Docker |
 | `corepack pnpm test:tooling` | 测试入口、目录及 Compose 配置；需要 Docker CLI/Compose，无需引擎运行 |
 | `corepack pnpm test:docker` | 需要 Docker 引擎及已构建的迁移镜像，通过 `MIGRATION_TEST_IMAGE` 指定；验证非 root 迁移工具完全断网可用 |
-| `corepack pnpm verify` | 常规检查统一入口，不包含 `test:docker`、真实数据库、浏览器或恢复演练 |
+| `corepack pnpm verify` | 常规检查统一入口，按 lint → 测试 → 类型 → 构建 → 产物 → 备份 → 工具顺序；不包含 `test:docker`、真实数据库、浏览器或恢复演练 |
 | `corepack pnpm test:integration` / `corepack pnpm test:auth` | 真实 PostgreSQL 业务 / 认证测试，必须显式设置专用 `TEST_DATABASE_URL` |
 | `corepack pnpm test:e2e:chromium` / `corepack pnpm test:e2e:webkit` | 已运行的隔离服务、测试账号与对应浏览器 |
 | `corepack pnpm test:restore` | 两份专用数据库、附件目录、PG 客户端和 `SMOKE_*` 环境变量 |

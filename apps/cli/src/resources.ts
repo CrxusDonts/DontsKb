@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { SdkError, type AssetMetadata, type DontsKbClient, type PreparedChange } from '@dontskb/sdk';
 import { CliError } from './errors.js';

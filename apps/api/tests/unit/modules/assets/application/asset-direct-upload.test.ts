@@ -97,7 +97,7 @@ describe('direct upload lifecycle', () => {
     expect(active.size).toBe(1);
   });
   it('rejects actual bytes that differ from matching HEAD metadata', async () => {
-    const { service, storage, initiate, pending, files, active, advance } = setup(new Date('2026-09-06T23:59:00Z'));
+    const { service, storage, initiate, pending, files, active } = setup(new Date('2026-09-06T23:59:00Z'));
     const grant = await initiate();
     files.set(pending.get(grant.assetId)!.storageKey, new TextEncoder().encode('more bytes'));
     storage.direct.inspect = async () => ({ size: 5, mimeType: 'text/plain', etag: 'etag' });

@@ -90,7 +90,7 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
     const expiredCredential = { id: randomUUID(), digest: createHash('sha256').update(randomUUID()).digest('hex'), createdAt: now, usedAt: null };
     expect(await repository.claimApproved({ deviceCodeDigest: expired.deviceCodeDigest, userId, workspaceId, sessionId: randomUUID(), credential: expiredCredential, now })).toMatchObject({ outcome: 'not_claimable' });
 
-    const record = await approve();
+    await approve();
     const membershipWorkspace = randomUUID();
     await client.db.insert(workspaces).values({ id: membershipWorkspace, name: 'Membership gone', createdAt: now, updatedAt: now });
     const membership = authorizationFixture({ workspaceId: membershipWorkspace });

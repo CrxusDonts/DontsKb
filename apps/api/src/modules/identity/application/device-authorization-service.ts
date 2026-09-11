@@ -23,7 +23,7 @@ import {
   type DeviceAuthorization,
 } from '../domain/device-authorization';
 import type { AccessTokens, AuthSessionRepository, AuthSessionClientRecord } from './auth-ports';
-import type { DeviceAuthorizationDecision, DeviceAuthorizationGrant, DeviceAuthorizationInspection, DeviceAuthorizationRepository, DeviceClaimInput } from './device-authorization-ports';
+import type { DeviceAuthorizationDecision, DeviceAuthorizationGrant, DeviceAuthorizationInspection, DeviceAuthorizationRepository } from './device-authorization-ports';
 
 export interface ActorScope { userId: string; workspaceId: string; }
 

@@ -4,7 +4,6 @@ import { ContentBlockDto, DocumentBlockDto, operationSchemas } from './document-
 import { ProblemDetailsDto } from './document.dto';
 
 const id = { type: 'string' as const, minLength: 1 };
-const nullableId = { ...id, nullable: true };
 const blockArray = { type: 'array' as const, items: { $ref: getSchemaPath(ContentBlockDto) } };
 const editAnchor = {
   afterBlockId: { type: 'string', minLength: 1, description: 'Place immediately after this block. One anchor form only.' },

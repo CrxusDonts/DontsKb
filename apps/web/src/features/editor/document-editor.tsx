@@ -27,7 +27,7 @@ import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-
 import { InternalLinkMenu } from './internal-link-menu';
 import { TableToolbar } from './table-toolbar';
 import { SelectionToolbar } from './selection-toolbar';
-import { filterSlashItems, type SlashItem, type SlashItemId } from './slash-items';
+import { filterSlashItems, type SlashItem } from './slash-items';
 import { SlashMenu } from './slash-menu';
 
 interface DocumentEditorProps {

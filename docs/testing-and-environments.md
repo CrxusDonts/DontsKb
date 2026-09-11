@@ -83,6 +83,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | --- | --- |
 | `corepack pnpm test` / `test:unit` | 快速包级测试，含进程内 HTTP；不需要数据库或 Docker |
 | `corepack pnpm check` | 业务与测试类型检查 |
+| `corepack pnpm lint` | Biome 静态检查：领域层依赖边界、未使用导入与变量；不需要数据库或 Docker |
 | `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
 | `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
 | `corepack pnpm test:artifact` / `test:artifact:built` | 前者先构建，后者验证已构建的 Node API 与 SDK 产物 |
@@ -91,7 +92,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | `corepack pnpm test:docker` | 设置 `MIGRATION_TEST_IMAGE` 为已构建的迁移镜像；验证普通用户在完全断网时能运行固定版本迁移工具，需要 Docker 引擎 |
 | `corepack pnpm test:restore` | 真实 dump/restore；需要两个专用数据库、PG 工具及全部 `SMOKE_*` 环境变量 |
 | `corepack pnpm test:e2e:chromium` / `test:e2e:webkit` | 已运行的完整服务、隔离测试账号和对应 Playwright 浏览器 |
-| `corepack pnpm verify` | 快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
+| `corepack pnpm verify` | 静态检查、快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
 
 日常可以只运行一个文件：
 

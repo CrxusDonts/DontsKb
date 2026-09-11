@@ -1,6 +1,6 @@
 import { Button } from '../../ui/button';
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { parseEditorDocument, type EditorDocument, type EditorBlock } from '@dontskb/editor';
+import { parseEditorDocument, type EditorBlock } from '@dontskb/editor';
 import { DocumentEditor } from '../editor/document-editor';
 import { AgentTextChanges } from './agent-change-list';
 export { AgentTextChanges } from './agent-change-list';

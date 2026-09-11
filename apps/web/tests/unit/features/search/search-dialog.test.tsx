@@ -268,7 +268,6 @@ describe('SearchDialog', () => {
     const pending = deferred<DocumentSearchPage>();
     const searchDocuments = vi.fn(() => pending.promise);
     const api: DocumentSearchApi = { searchDocuments };
-    const user = userEvent.setup();
     renderDialog({ api, initiallyOpen: true, initialQuery: 'missing' });
 
     expect(screen.getByRole('status')).toHaveTextContent('正在搜索');

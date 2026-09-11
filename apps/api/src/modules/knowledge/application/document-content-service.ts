@@ -11,7 +11,7 @@ import {
   type ContentEditWarning,
 } from './content-edits';
 import { ContentProtocolError, parseContentInput } from './content-protocol-errors';
-import { readContentView, contentViewBlockRows, type ContentSnapshot, type ContentViewName, type ContentViewOptions, type ContentViewResult } from './content-view';
+import { readContentView, contentViewBlockRows, type ContentSnapshot, type ContentViewOptions, type ContentViewResult } from './content-view';
 
 export const contentCompileInputSchema = z.object({
   baseRevision: z.number().int().positive(),
