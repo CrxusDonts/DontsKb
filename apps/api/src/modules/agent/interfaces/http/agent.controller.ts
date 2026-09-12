@@ -1,6 +1,5 @@
 import type { ActorContext } from '@dontskb/shared';
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,6 +12,7 @@ import {
   Query,
   Req,
   Res,
+  UseFilters,
 } from '@nestjs/common';
 import {
   ApiBody,
@@ -22,7 +22,9 @@ import {
   ApiProduces,
   ApiParam,
   ApiQuery,
+  ApiResponse,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -31,11 +33,13 @@ import {
   type ActorContextRequest,
 } from '../../../identity/interfaces/http/actor-context.decorator';
 import { AgentService } from '../../application/agent-service';
+import { InvalidAgentRequestError } from '../../application/agent-errors';
+import { AgentProblemDetailsFilter } from './agent-problem-details.filter';
 import * as dto from './agent.dto';
 const uuid = (value: string) => parse(z.uuid(), value);
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new BadRequestException('Invalid Agent request');
+  if (!result.success) throw new InvalidAgentRequestError('Invalid Agent request');
   return result.data;
 }
 const contextSchema = z
@@ -69,7 +73,24 @@ const sendSchema = z
   .strict();
 const decisionSchema = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), clientOperationId: z.uuid() }).strict();
 @ApiTags('agent')
-@ApiExtraModels(dto.AgentEventDto)
+@ApiExtraModels(dto.AgentEventDto, dto.AgentProblemDetailsDto)
+@ApiResponse({
+  status: 400,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@ApiResponse({
+  status: 401,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@ApiResponse({
+  status: 404,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@ApiResponse({
+  status: 409,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@UseFilters(AgentProblemDetailsFilter)
 @Controller('agent')
 export class AgentController {
   constructor(
@@ -185,7 +206,14 @@ export class AgentController {
   @HttpCode(200)
   confirm(@Param('id') id: string, @Body() body: dto.AgentDecisionDto, @Req() request: ActorContextRequest) {
     const input = parse(decisionSchema, body);
-    return this.service.decide(this.actor, request.authSessionId!, uuid(id), input.digest, true);
+    return this.service.decide(
+      this.actor,
+      request.authSessionId!,
+      uuid(id),
+      input.digest,
+      true,
+      input.clientOperationId,
+    );
   }
   @Post('proposals/:id/reject')
   @ApiParam({ name: 'id', type: String })
@@ -194,7 +222,14 @@ export class AgentController {
   @HttpCode(200)
   reject(@Param('id') id: string, @Body() body: dto.AgentDecisionDto, @Req() request: ActorContextRequest) {
     const input = parse(decisionSchema, body);
-    return this.service.decide(this.actor, request.authSessionId!, uuid(id), input.digest, false);
+    return this.service.decide(
+      this.actor,
+      request.authSessionId!,
+      uuid(id),
+      input.digest,
+      false,
+      input.clientOperationId,
+    );
   }
   @Get('conversations/:id/events')
   @ApiParam({ name: 'id', type: String })

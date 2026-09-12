@@ -55,6 +55,19 @@ it.each([
   await request(app.getHttpServer()).get(`/agent/conversations/${id}/messages?${query}`).expect(400);
   expect(page).not.toHaveBeenCalled();
 });
+it('returns malformed Agent input as Problem Details', async () => {
+  const response = await request(app.getHttpServer())
+    .get(`/agent/conversations/${id}/messages?limit=0`)
+    .expect('Content-Type', /application\/problem\+json/)
+    .expect(400);
+
+  expect(response.body).toMatchObject({
+    type: 'https://dontskb.local/problems/invalid-agent-request',
+    title: 'Invalid Agent request',
+    status: 400,
+    code: 'INVALID_AGENT_REQUEST',
+  });
+});
 it('accepts automatic network selection and rejects client network overrides', async () => {
   const body = { clientOperationId: randomUUID(), text: 'Search recent facts', contexts: [] };
   await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);

@@ -609,6 +609,8 @@ export const agentProposals = pgTable(
     status: text('status').$type<import('../modules/agent/domain/agent-state').AgentProposal['status']>().notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     receipt: jsonb('receipt').$type<unknown>(),
+    decisionOperationId: uuid('decision_operation_id'),
+    decisionHash: text('decision_hash'),
   },
   table => [
     foreignKey({

@@ -1,7 +1,7 @@
-import { ConflictException } from '@nestjs/common';
 import { parseEditorDocument, type EditorDocument } from '@dontskb/editor';
 import type { AgentProposal } from '../domain/agent-state';
 import { documentChangeRequestSchema } from '../../knowledge/application/document-changes-service';
+import { AgentConflictError } from './agent-errors';
 
 export type ProposalBaseline = { title: string; content: EditorDocument };
 export type ProposalRefinementState = {
@@ -34,7 +34,7 @@ export function refinementSnapshot(proposal: AgentProposal): ProposalBaseline {
   const baseline = refinementBaseline(proposal);
   if (baseline) return baseline;
   const reason = refinementState(proposal).reason;
-  throw new ConflictException(
+  throw new AgentConflictError(
     reason === 'page_proposal'
       ? 'Only content proposals support refinement'
       : reason === 'snapshot_unavailable'
@@ -49,7 +49,7 @@ export function combineRefinement(
   refinementSnapshot(proposal);
   const previous = documentChangeRequestSchema.parse(proposal.request);
   if (request.baseRevision !== proposal.baseRevision || previous.baseRevision !== request.baseRevision)
-    throw new ConflictException('Proposal revision changed');
+    throw new AgentConflictError('Proposal revision changed');
   return documentChangeRequestSchema.parse({
     ...request,
     ...(request.title === undefined && previous.title !== undefined ? { title: previous.title } : {}),

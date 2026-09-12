@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { ActorContext } from '@dontskb/shared';
 import type { AgentEvent, AgentRun, AgentState, Conversation } from '../domain/agent-state';
+import { AgentConflictError, InvalidAgentRequestError } from './agent-errors';
 function assertLease(state: AgentState, run: AgentRun) {
   const current = state.runs.find(candidate => candidate.id === run.id);
   if (
@@ -11,7 +11,7 @@ function assertLease(state: AgentState, run: AgentRun) {
     current.fencingToken !== run.fencingToken ||
     Date.parse(current.leaseExpiresAt) < Date.now()
   )
-    throw new ConflictException('Run lease is no longer valid');
+    throw new AgentConflictError('Run lease is no longer valid');
   return current;
 }
 function ancestorCheckpoint(state: AgentState, beforeRunId: string) {
@@ -103,10 +103,10 @@ export abstract class AgentStore {
   }
   async readMessagePage(actor: ActorContext, id: string, before?: string, limit = 30) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-      throw new BadRequestException('Invalid message page limit');
+      throw new InvalidAgentRequestError('Invalid message page limit');
     const state = await this.read(actor, id);
     const end = before ? state.messages.findIndex(message => message.id === before) : state.messages.length;
-    if (end < 0) throw new BadRequestException('Invalid message cursor');
+    if (end < 0) throw new InvalidAgentRequestError('Invalid message cursor');
     const start = Math.max(0, end - limit);
     const items = state.messages.slice(start, end);
     return { items, nextCursor: start > 0 ? items[0]!.id : null };

@@ -69,6 +69,24 @@ describe('authentication OpenAPI contract', () => {
   });
 });
 
+describe('Agent OpenAPI contract', () => {
+  it('publishes Problem Details for every Agent operation', () => {
+    const openapi = readOpenApi();
+    const operations = Object.entries(openapi.paths)
+      .filter(([path]) => path.startsWith('/api/v1/agent/'))
+      .flatMap(([, methods]) => Object.values(methods));
+
+    expect(operations.length).toBeGreaterThan(0);
+    for (const operation of operations) {
+      for (const status of ['400', '401', '404', '409']) {
+        expect(operation.responses[status]?.content?.['application/problem+json']?.schema).toEqual({
+          $ref: '#/components/schemas/AgentProblemDetailsDto',
+        });
+      }
+    }
+  });
+});
+
 describe('document OpenAPI contract', () => {
   it('publishes trash as an array and both lifecycle writes as strict revision-checked operations', () => {
     const openapi = readOpenApi();

@@ -197,6 +197,26 @@ describe('Agent proposal authorization', () => {
     expect(f.store.state.proposals[0]?.status).toBe('rejected');
     expect(f.store.state.runs[0]?.status).toBe('completed');
   });
+  it('replays a rejected decision when the response was lost', async () => {
+    const f = fixture();
+    const operationId = randomUUID();
+
+    const first = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false, operationId);
+    const replay = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false, operationId);
+
+    expect(replay).toEqual(first);
+    expect(f.change).not.toHaveBeenCalled();
+  });
+  it('rejects reusing a decision operation ID with different input', async () => {
+    const f = fixture();
+    const operationId = randomUUID();
+
+    await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false, operationId);
+
+    await expect(
+      f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true, operationId),
+    ).rejects.toThrow('Decision operation does not match');
+  });
   it('marks revision conflicts without updating the frozen request', async () => {
     const f = fixture();
     const error = new RevisionConflictError(1, 2);

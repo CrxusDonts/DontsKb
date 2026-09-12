@@ -117,6 +117,8 @@ export async function projectState(
       expiresAt: p.expiresAt.toISOString(),
       ...(p.action ? { action: p.action } : {}),
       ...(p.receipt !== null ? { receipt: p.receipt } : {}),
+      ...(p.decisionOperationId !== null ? { decisionOperationId: p.decisionOperationId } : {}),
+      ...(p.decisionHash !== null ? { decisionHash: p.decisionHash } : {}),
     })),
   };
 }
@@ -184,14 +186,38 @@ export async function persistState(
         expiresAt: new Date(proposal.expiresAt),
         action: proposal.action ?? null,
         receipt: proposal.receipt ?? null,
+        decisionOperationId: proposal.decisionOperationId ?? null,
+        decisionHash: proposal.decisionHash ?? null,
       });
     else {
-      const { status: _oldStatus, receipt: _oldReceipt, ...oldImmutable } = previous;
-      const { status: _status, receipt: _receipt, ...immutable } = proposal;
+      const {
+        status: _oldStatus,
+        receipt: _oldReceipt,
+        decisionOperationId: _oldDecisionOperationId,
+        decisionHash: _oldDecisionHash,
+        ...oldImmutable
+      } = previous;
+      const {
+        status: _status,
+        receipt: _receipt,
+        decisionOperationId: _decisionOperationId,
+        decisionHash: _decisionHash,
+        ...immutable
+      } = proposal;
       if (!same(oldImmutable, immutable)) throw new Error('Agent proposal payloads are immutable');
       const delta = changed(
-        { status: previous.status, receipt: previous.receipt ?? null },
-        { status: proposal.status, receipt: proposal.receipt ?? null },
+        {
+          status: previous.status,
+          receipt: previous.receipt ?? null,
+          decisionOperationId: previous.decisionOperationId ?? null,
+          decisionHash: previous.decisionHash ?? null,
+        },
+        {
+          status: proposal.status,
+          receipt: proposal.receipt ?? null,
+          decisionOperationId: proposal.decisionOperationId ?? null,
+          decisionHash: proposal.decisionHash ?? null,
+        },
       );
       if (Object.keys(delta).length)
         await tx
