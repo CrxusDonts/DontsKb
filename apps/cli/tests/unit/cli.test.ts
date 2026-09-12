@@ -54,6 +54,11 @@ describe('cli dispatch', () => {
     expect(await main(['--config-dir', dir, '--profile', '../escape', 'auth', 'status'])).toBe(2);
     expect(lastJson(stderr).error).toMatchObject({ code: 'usage' });
   });
+  it('rejects extra positional arguments instead of silently ignoring them', async () => {
+    expect(await main(['--config-dir', dir, 'config', 'use', 'work', 'accidental-extra', '--server', 'https://kb.example.test'])).toBe(2);
+    expect(lastJson(stderr).error).toMatchObject({ code: 'usage' });
+    expect(stderr.join('')).toContain('Expected 1 positional argument');
+  });
   it('reports usage when a profile has no server configured', async () => {
     expect(await main(['--config-dir', dir, 'auth', 'logout'])).toBe(0);
     expect(await main(['--config-dir', dir, '--profile', 'fresh', 'auth', 'login'])).toBe(2);
@@ -84,5 +89,9 @@ describe('cli dispatch', () => {
   it('fails with usage on malformed global flags', async () => {
     expect(await main(['--format', 'yaml', 'config', 'list'])).toBe(2);
     expect(await main(['--timeout', '0', 'config', 'list'])).toBe(2);
+  });
+  it('uses text errors when inline --format=text parsing fails', async () => {
+    expect(await main(['--format=text', 'config', 'use'])).toBe(2);
+    expect(stderr.join('')).toMatch(/^error \[usage\]:/);
   });
 });

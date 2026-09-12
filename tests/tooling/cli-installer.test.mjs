@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import test from 'node:test';
+
+const execFileAsync = promisify(execFile);
+const repositoryRoot = resolve(import.meta.dirname, '../..');
+const installer = join(repositoryRoot, 'scripts/install-cli.sh');
+
+async function makeRelease(root, { corruptChecksum = false } = {}) {
+  const release = join(root, 'release');
+  const staging = join(root, 'staging');
+  await mkdir(release, { recursive: true });
+  await mkdir(staging, { recursive: true });
+  const binary = join(staging, 'dontskb');
+  await writeFile(binary, '#!/bin/sh\n[ "$1" = "--version" ] && printf "0.1.0\\n"\n', { mode: 0o755 });
+  const archiveName = 'dontskb-linux-x64.tar.gz';
+  await execFileAsync('tar', ['-czf', join(release, archiveName), '-C', staging, 'dontskb']);
+  const digest = createHash('sha256').update(await readFile(join(release, archiveName))).digest('hex');
+  const checksum = corruptChecksum ? `${digest[0] === '0' ? '1' : '0'}${digest.slice(1)}` : digest;
+  await writeFile(join(release, 'SHA256SUMS'), `${checksum}  ${archiveName}\n`);
+  return release;
+}
+
+async function makeFakeTools(root, release) {
+  const bin = join(root, 'fake-bin');
+  await mkdir(bin, { recursive: true });
+  const gh = join(bin, 'gh');
+  await writeFile(gh, `#!/bin/sh
+set -eu
+printf '%s\\n' "$*" >> "$FAKE_GH_LOG"
+if [ "$1 $2" = "release view" ]; then
+  printf 'v0.1.0\\n'
+  exit 0
+fi
+destination=''
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "-D" ]; then destination=$2; shift 2; continue; fi
+  shift
+done
+cp "${release}/dontskb-linux-x64.tar.gz" "$destination/"
+cp "${release}/SHA256SUMS" "$destination/"
+`);
+  await chmod(gh, 0o755);
+  const uname = join(bin, 'uname');
+  await writeFile(uname, '#!/bin/sh\n[ "$1" = "-s" ] && printf "Linux\\n" || printf "x86_64\\n"\n', { mode: 0o755 });
+  return bin;
+}
+
+function runInstaller(env) {
+  return new Promise((resolveResult, reject) => {
+    const child = spawn('sh', [installer], { cwd: repositoryRoot, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', (code) => resolveResult({ code, stdout, stderr }));
+  });
+}
+
+test('installer resolves one release tag, verifies the archive, and installs the CLI', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-'));
+  try {
+    const release = await makeRelease(root);
+    const fakeBin = await makeFakeTools(root, release);
+    const installDir = join(root, 'installed');
+    const log = join(root, 'gh.log');
+    const result = await runInstaller({
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      DONTKSB_INSTALL_DIR: installDir,
+      FAKE_GH_LOG: log,
+    });
+    assert.equal(result.code, 0, result.stderr);
+    const installed = join(installDir, 'dontskb');
+    const { stdout } = await execFileAsync(installed, ['--version']);
+    assert.equal(stdout.trim(), '0.1.0');
+    const calls = await readFile(log, 'utf8');
+    assert.match(calls, /release view --repo CrxusDonts\/DontsKb/);
+    assert.match(calls, /release download v0\.1\.0 --repo CrxusDonts\/DontsKb/);
+    assert.match(calls, /-p dontskb-linux-x64\.tar\.gz/);
+    assert.match(result.stdout, /Installed DontsKb CLI 0\.1\.0/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('installer keeps the existing CLI when checksum verification fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-'));
+  try {
+    const release = await makeRelease(root, { corruptChecksum: true });
+    const fakeBin = await makeFakeTools(root, release);
+    const installDir = join(root, 'installed');
+    const log = join(root, 'gh.log');
+    await mkdir(installDir, { recursive: true });
+    const installed = join(installDir, 'dontskb');
+    await writeFile(installed, '#!/bin/sh\nprintf "old\\n"\n', { mode: 0o755 });
+    const result = await runInstaller({
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      DONTKSB_INSTALL_DIR: installDir,
+      FAKE_GH_LOG: log,
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /Checksum verification failed/);
+    const { stdout } = await execFileAsync(installed);
+    assert.equal(stdout.trim(), 'old');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

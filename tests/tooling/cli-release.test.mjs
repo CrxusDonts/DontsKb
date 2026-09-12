@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import test from 'node:test';
+
+const repositoryRoot = resolve(import.meta.dirname, '../..');
+
+test('CLI release targets cover supported macOS and Linux architectures', async () => {
+  const { releaseTargets } = await import('../../apps/cli/scripts/release-targets.mjs');
+  assert.deepEqual(releaseTargets, [
+    { platform: 'darwin-arm64', bunTarget: 'bun-darwin-arm64' },
+    { platform: 'darwin-x64', bunTarget: 'bun-darwin-x64' },
+    { platform: 'linux-x64', bunTarget: 'bun-linux-x64' },
+    { platform: 'linux-arm64', bunTarget: 'bun-linux-arm64' },
+  ]);
+  assert.equal(new Set(releaseTargets.map(({ platform }) => platform)).size, releaseTargets.length);
+});
+
+test('CLI release workflow is tag-only and publishes checksummed installer assets', async () => {
+  const workflow = await readFile(resolve(repositoryRoot, '.github/workflows/release-cli.yml'), 'utf8');
+  const builder = await readFile(resolve(repositoryRoot, 'apps/cli/scripts/build-release.mjs'), 'utf8');
+  assert.match(workflow, /tags:\s*\[['"]v\*['"]\]/);
+  assert.doesNotMatch(workflow, /branches:/);
+  assert.match(workflow, /permissions:\s*\n\s+contents: write/);
+  assert.match(builder, /SHA256SUMS/);
+  assert.match(builder, /scripts\/install-cli\.sh/);
+  assert.match(workflow, /gh release create/);
+});
+
+test('CLI package and executable report the same release version', async () => {
+  const packageJson = JSON.parse(await readFile(resolve(repositoryRoot, 'apps/cli/package.json'), 'utf8'));
+  const source = await readFile(resolve(repositoryRoot, 'apps/cli/src/cli.ts'), 'utf8');
+  const match = source.match(/CLI_VERSION = '([^']+)'/);
+  assert.ok(match, 'CLI_VERSION must be declared in cli.ts');
+  assert.equal(match[1], packageJson.version);
+});

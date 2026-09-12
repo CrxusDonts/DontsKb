@@ -1,6 +1,6 @@
 {
   "name": "@dontskb/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
     "dontskb": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsc --emitDeclarationOnly && esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --external:proper-lockfile --banner:js=\"#!/usr/bin/env node\" --outfile=dist/cli.js && chmod +x dist/cli.js",
+    "build": "tsc --emitDeclarationOnly && esbuild src/bin.ts --bundle --platform=node --format=esm --target=node22 --external:proper-lockfile --banner:js=\"#!/usr/bin/env node\" --outfile=dist/cli.js && chmod +x dist/cli.js",
     "check": "tsc --noEmit && tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run tests/unit",
     "test:process": "npm run build && vitest run tests/process"

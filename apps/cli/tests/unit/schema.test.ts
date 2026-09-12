@@ -40,6 +40,8 @@ describe('schema command', () => {
     expect(names).toContain('diagrams.render');
     expect(names).toContain('schema.get');
     expect(data.exitCodes.conflict).toBe(6);
+    expect(data.exitCodes.journal).toBe(1);
+    expect(data.exitCodes.renderer_unavailable).toBe(1);
     expect(data.exitCodes.canceled).toBe(130);
   });
 
@@ -47,11 +49,27 @@ describe('schema command', () => {
     expect(await main(args(['schema', 'changes.prepare']))).toBe(0);
     const data = lastJson().data as {
       positionals: string;
+      positionalArguments: Array<{ name: string; required: boolean }>;
+      options: Record<string, { type: string; required?: boolean }>;
+      constraints: Array<{ kind: string; options: string[] }>;
+      sideEffect: string;
+      retry: string;
+      components: { schemas: Record<string, unknown> };
+      output: { stdout: { required: string[] }; stderr: { required: string[] } };
       usage: string;
       input: { '--file': { edits: { properties: { type: { enum: string[] } } }[]; authority: string }; '--operations-file': { operations: { properties: { type: { enum: string[] } } }[] } };
     };
     expect(data.positionals).toBe('<documentId>');
+    expect(data.positionalArguments).toEqual([{ name: 'documentId', required: true }]);
     expect(data.usage).toContain('changes prepare <documentId>');
+    expect(data.options['base-revision']).toMatchObject({ type: 'string', required: true, minimum: 1 });
+    expect(data.options['base-revision']).toMatchObject({ description: expect.stringContaining('revision') });
+    expect(data.constraints).toContainEqual({ kind: 'exactlyOne', options: ['file', 'operations-file'] });
+    expect(data.sideEffect).toBe('prepare');
+    expect(data.retry).toBe('safe');
+    expect(data.components.schemas.ContentBlockDto).toBeDefined();
+    expect(data.output.stdout.required).toEqual(['schemaVersion', 'ok', 'data']);
+    expect(data.output.stderr.required).toEqual(['schemaVersion', 'ok', 'error']);
     const editTypes = data.input['--file'].edits.map(edit => edit.properties.type.enum?.[0]);
     expect(editTypes).toEqual(expect.arrayContaining(['insert', 'replace', 'replace_text', 'delete', 'move', 'set_image', 'set_diagram']));
     const operationTypes = data.input['--operations-file'].operations.map(operation => operation.properties.type.enum?.[0]);
@@ -64,11 +82,25 @@ describe('schema command', () => {
     expect(await main(args(['schema', 'images.insert']))).toBe(0);
     const data = lastJson().data as { positionals: string; options: Record<string, { type: string }>; usage: string };
     expect(data.positionals).toBe('<documentId>');
-    expect(data.options['width-percent']).toEqual({ type: 'string' });
+    expect(data.options['width-percent']).toMatchObject({ type: 'string', minimum: 20, maximum: 100 });
+    expect(data.options.alignment).toMatchObject({ enum: ['left', 'center', 'right'] });
     expect(data.usage).toContain('[--alt <value>]');
     stdout.length = 0;
     expect(await main(args(['schema', 'diagrams.render']))).toBe(0);
     expect((lastJson().data as { options: Record<string, unknown> }).options['timeout-ms']).toBeDefined();
+  });
+
+  it('describes alternatives that mix positional arguments and options', async () => {
+    expect(await main(args(['schema', 'changes.resume']))).toBe(0);
+    const data = lastJson().data as { constraints: unknown[]; usage: string };
+    expect(data.constraints).toContainEqual({
+      kind: 'exactlyOneInput',
+      inputs: [
+        { kind: 'positional', name: 'journalId' },
+        { kind: 'option', name: 'file' },
+      ],
+    });
+    expect(data.usage).toContain('<journalId> |');
   });
 
   it('rejects unknown commands with the usage exit code', async () => {

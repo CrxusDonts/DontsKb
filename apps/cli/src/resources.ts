@@ -7,6 +7,7 @@ import { ensureDir, readJsonFile, writeJsonAtomic } from './files.js';
 import type { Layout } from './paths.js';
 import { say, type CommandResult } from './output.js';
 import type { CommandContext } from './commands/context.js';
+import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 import { numberArg, stringArg } from './commands/docs.js';
 
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
@@ -116,15 +117,30 @@ export async function readAssetCache(layout: Layout, profile: string): Promise<A
 /** Records a known asset so later commands reuse it instead of re-uploading. */
 export async function registerAsset(layout: Layout, profile: string, info: { filename: string; mimeType: string; size: number; sha256: string }, assetId: string): Promise<void> {
   try {
-    const cache = await readAssetCache(layout, profile);
-    cache.entries[cacheKey(info)] = {
-      id: assetId, filename: info.filename, mimeType: info.mimeType, size: info.size,
-      sha256: info.sha256, createdAt: new Date().toISOString(), cachedAt: new Date().toISOString(),
-    };
-    await writeJsonAtomic(assetCachePath(layout, profile), cache);
+    const file = assetCachePath(layout, profile);
+    await withFileLock(file, SESSION_LOCK_OPTIONS, async () => {
+      const cache = await readAssetCache(layout, profile);
+      cache.entries[cacheKey(info)] = {
+        id: assetId, filename: info.filename, mimeType: info.mimeType, size: info.size,
+        sha256: info.sha256, createdAt: new Date().toISOString(), cachedAt: new Date().toISOString(),
+      };
+      await writeJsonAtomic(file, cache);
+    });
   } catch (error) {
     say(`Warning: could not update the asset cache (${error instanceof Error ? error.message : String(error)}).`);
   }
+}
+
+async function evictAsset(layout: Layout, profile: string, info: InspectedFile, expectedId: string): Promise<void> {
+  const file = assetCachePath(layout, profile);
+  await withFileLock(file, SESSION_LOCK_OPTIONS, async () => {
+    const cache = await readAssetCache(layout, profile);
+    const key = cacheKey(info);
+    if (cache.entries[key]?.id === expectedId) {
+      delete cache.entries[key];
+      await writeJsonAtomic(file, cache);
+    }
+  });
 }
 
 /** Cache-first upload. Uploads with unknown outcome are never cached and never retried
@@ -132,7 +148,18 @@ export async function registerAsset(layout: Layout, profile: string, info: { fil
 export async function ensureAsset(ctx: CommandContext, client: DontsKbClient, layout: Layout, profile: string, info: InspectedFile): Promise<AssetMetadata> {
   const cache = await readAssetCache(layout, profile).catch((): AssetCache => ({ version: 1, entries: {} }));
   const hit = cache.entries[cacheKey(info)];
-  if (hit) return { id: hit.id, filename: hit.filename, mimeType: hit.mimeType, size: hit.size, sha256: hit.sha256, createdAt: hit.createdAt };
+  if (hit) {
+    try {
+      const grants = await client.assets.access([hit.id], { signal: ctx.signal });
+      if (grants.assets.some(asset => asset.id === hit.id)) {
+        return { id: hit.id, filename: hit.filename, mimeType: hit.mimeType, size: hit.size, sha256: hit.sha256, createdAt: hit.createdAt };
+      }
+      await evictAsset(layout, profile, info, hit.id);
+    } catch (error) {
+      if (!(error instanceof SdkError && error.code === 'ASSET_NOT_FOUND')) throw error;
+      await evictAsset(layout, profile, info, hit.id);
+    }
+  }
   try {
     const asset = await client.assets.upload({ filename: info.filename, mimeType: info.mimeType, bytes: info.bytes }, { signal: ctx.signal });
     await registerAsset(layout, profile, info, asset.id);

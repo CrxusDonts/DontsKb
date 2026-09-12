@@ -1,0 +1,111 @@
+#!/bin/sh
+set -eu
+
+repository=${DONTKSB_REPO:-CrxusDonts/DontsKb}
+install_dir=${DONTKSB_INSTALL_DIR:-"${HOME}/.local/bin"}
+requested_version=${DONTKSB_VERSION:-}
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'Required command not found: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+require_command gh
+require_command tar
+
+if [ -n "$requested_version" ]; then
+  tag=$requested_version
+else
+  tag=$(gh release view --repo "$repository" --json tagName --jq .tagName)
+fi
+
+version=${tag#v}
+major=${version%%.*}
+remainder=${version#*.}
+minor=${remainder%%.*}
+patch=${remainder#*.}
+is_digits() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac
+}
+if [ "$tag" != "v$major.$minor.$patch" ] || ! is_digits "$major" || ! is_digits "$minor" || ! is_digits "$patch"; then
+  printf 'Invalid DontsKb CLI release tag: %s\n' "$tag" >&2
+  exit 1
+fi
+
+case "$(uname -s)" in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  *) printf 'Unsupported operating system: %s\n' "$(uname -s)" >&2; exit 1 ;;
+esac
+
+case "$(uname -m)" in
+  arm64|aarch64) arch=arm64 ;;
+  x86_64|amd64) arch=x64 ;;
+  *) printf 'Unsupported CPU architecture: %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+
+archive="dontskb-${os}-${arch}.tar.gz"
+download_dir=$(mktemp -d "${TMPDIR:-/tmp}/dontskb-install.XXXXXX")
+staged_path=''
+cleanup() {
+  rm -rf "$download_dir"
+  if [ -n "$staged_path" ]; then rm -f "$staged_path"; fi
+}
+trap cleanup EXIT HUP INT TERM
+
+gh release download "$tag" --repo "$repository" -p "$archive" -p SHA256SUMS -D "$download_dir"
+
+expected=''
+while read -r checksum filename; do
+  if [ "$filename" = "$archive" ] || [ "$filename" = "*$archive" ]; then
+    expected=$checksum
+    break
+  fi
+done < "$download_dir/SHA256SUMS"
+if [ -z "$expected" ]; then
+  printf 'No checksum found for %s.\n' "$archive" >&2
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  set -- $(sha256sum "$download_dir/$archive")
+elif command -v shasum >/dev/null 2>&1; then
+  set -- $(shasum -a 256 "$download_dir/$archive")
+else
+  printf 'Required checksum command not found: sha256sum or shasum\n' >&2
+  exit 1
+fi
+actual=$1
+if [ "$actual" != "$expected" ]; then
+  printf 'Checksum verification failed for %s.\n' "$archive" >&2
+  exit 1
+fi
+
+extract_dir="$download_dir/extracted"
+mkdir -p "$extract_dir"
+tar -xzf "$download_dir/$archive" -C "$extract_dir"
+if [ ! -f "$extract_dir/dontskb" ]; then
+  printf 'Release archive does not contain the dontskb executable.\n' >&2
+  exit 1
+fi
+chmod 755 "$extract_dir/dontskb"
+installed_version=$("$extract_dir/dontskb" --version)
+if [ "$installed_version" != "$version" ]; then
+  printf 'Release version mismatch: tag=%s binary=%s.\n' "$version" "$installed_version" >&2
+  exit 1
+fi
+
+mkdir -p "$install_dir"
+staged_path="$install_dir/.dontskb.new.$$"
+cp "$extract_dir/dontskb" "$staged_path"
+chmod 755 "$staged_path"
+mv "$staged_path" "$install_dir/dontskb"
+staged_path=''
+
+printf 'Installed DontsKb CLI %s to %s/dontskb\n' "$version" "$install_dir"
+case ":${PATH:-}:" in
+  *":$install_dir:"*) ;;
+  *) printf 'Add %s to PATH before running dontskb.\n' "$install_dir" ;;
+esac

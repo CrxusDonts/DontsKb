@@ -26,7 +26,8 @@ export async function withFileLock<T>(file: string, options: LockOptions, action
   while (release === undefined) {
     try {
       release = await lockfile.lock(file, { lockfilePath: `${file}.lock`, stale: options.stale, update: options.update, realpath: false, retries: 0 });
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ELOCKED') throw error;
       if (Date.now() >= deadline) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }

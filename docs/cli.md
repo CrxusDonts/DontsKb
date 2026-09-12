@@ -2,7 +2,32 @@
 
 `@dontskb/cli`（命令 `dontskb`）是自托管知识库的命令行客户端，面向外部 Agent 与脚本：通过浏览器完成一次设备授权后，Agent 即可无密码地搜索、阅读、检索历史，并以"准备—预览—提交"的方式原子修改内容与资源。CLI 不嵌入模型，不提供内部 Agent 的聊天/运行/审批入口；授权、编译与校验始终由服务器完成。
 
-## 安装（本地构建）
+## 安装与更新
+
+CLI 通过仓库的私有 GitHub Release 分发，不需要 Node.js、Bun 或 npm。先让 GitHub CLI 登录能访问仓库的账号，再下载 Release 中的安装器：
+
+```bash
+gh auth login
+gh release download \
+  --repo CrxusDonts/DontsKb \
+  --pattern install.sh \
+  --output - | sh
+```
+
+安装器会识别 macOS / Linux 与 arm64 / x64，锁定一个确切的 Release 标签，校验压缩包的 SHA-256 和二进制版本，再原子安装到 `~/.local/bin/dontskb`。若目录不在 `PATH`，安装结果会给出提示。重复运行同一命令即可更新到最新 Release。
+
+可固定版本或修改安装目录：
+
+```bash
+gh release download v0.1.0 \
+  --repo CrxusDonts/DontsKb \
+  --pattern install.sh \
+  --output - | DONTKSB_VERSION=v0.1.0 DONTKSB_INSTALL_DIR="$HOME/bin" sh
+```
+
+安装器还支持 `DONTKSB_REPO`，用于从仓库的镜像或 fork 下载。它只通过已经登录的 `gh` 访问私有 Release，不接收或持久化 GitHub Token。
+
+## 本地开发构建
 
 需要 Node.js 22.22+ 与 Corepack pnpm：
 
@@ -12,17 +37,19 @@ corepack pnpm --filter @dontskb/sdk build
 corepack pnpm --filter @dontskb/cli build
 ```
 
-构建产物为单文件 ESM：`apps/cli/dist/cli.js`（带 `#!/usr/bin/env node`，构建后自动加可执行位）。可直接以路径调用，或用 `npm link` / `pnpm link` 从 `apps/cli` 注册全局 `dontskb` 命令。契约更新后，意图/操作 schema 切片需重新生成（提交前执行）：
+开发构建产物为单文件 ESM：`apps/cli/dist/cli.js`（带 `#!/usr/bin/env node`，构建后自动加可执行位）。可直接以路径调用，或用 `npm link` / `pnpm link` 从 `apps/cli` 注册全局 `dontskb` 命令。Release 使用 Bun 将同一入口编译成自带运行时的原生可执行文件；Bun 只属于发布工具链，不改变日常 pnpm / Node.js 开发流程。契约更新后，意图/操作 schema 切片需重新生成（提交前执行）：
 
 ```bash
 corepack pnpm --filter @dontskb/cli exec node scripts/generate-intent-schema.mjs
 ```
 
+维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.1.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
+
 ## 输出与退出码约定
 
 - stdout 永远只含一个结果 JSON 文档（`--format text` 时为人类可读文本）；进度、链接与确认消息走 stderr。
-- 错误输出一个 JSON 文档（stderr），含 `schemaVersion`、稳定 `code`、`retryable`，需要时附 `nextAction`、`currentRevision`、`issues`、`blockId` 等字段。
-- 退出码：`0` 成功；`1` 内部错误或渲染器不可用；`2` 参数错误；`3` 未授权；`4` 拒绝访问；`5` 未找到；`6` 修订冲突；`7` 未知结果（请求可能已生效）；`8` 网络/服务器忙；`130` 被中断（SIGINT）。
+- 错误输出一个 JSON 文档（stderr），含 `schemaVersion`、稳定 `code`、`retryable`，需要时附 `nextAction`、`outcome`、`receipt`、`currentRevision`、`issues`、`blockId` 等字段。
+- 退出码：`0` 成功；`1` 内部错误、journal 本地落盘失败或渲染器不可用；`2` 参数错误；`3` 未授权；`4` 拒绝访问；`5` 未找到；`6` 修订冲突；`7` 未知结果（请求可能已生效）；`8` 网络/服务器忙；`130` 被中断（SIGINT）。
 - 全局选项：`--profile`、`--config-dir`（隔离全部配置与状态）、`--format json|text`、`--timeout <秒>`、`--version`、`--help`。
 
 ## 认证（浏览器设备授权）
@@ -60,12 +87,16 @@ dontskb docs version <documentId> <versionId>
 dontskb changes prepare <documentId> --base-revision <n> --file edits.json [--title "…"] [--out prepared.json]
 dontskb changes preview --file prepared.json
 dontskb changes commit --file prepared.json
-dontskb changes resume  --file prepared.json   # 提交被打断后重发；永不重新编译
+dontskb changes pending                         # 查找未写入本地成功回执的 journal
+dontskb changes show <journalId>                # 查看 prepared 请求与已有回执
+dontskb changes resume <journalId>              # 使用 journal 中的同一请求与幂等键恢复
+dontskb changes resume --file prepared.json     # 也可直接恢复已保存的 PreparedChange
 ```
 
 - `--file` 接受意图编辑数组（推荐）；`--operations-file` 接受底层操作数组（专家通道），二者互斥。
 - PreparedChange 绑定 `baseRevision`、服务器、用户与幂等键并带 sha256 摘要；修订冲突（退出码 6）不会覆盖他人修改。
 - 同一 prepared 文件重复 `commit`/`resume` 是幂等的（`replayed: true`），不产生额外修改。
+- journal 在发送前写入，按幂等键保存于当前 profile 的状态目录。若服务端已经成功而本地回执写入失败，错误会给出 `outcome: "succeeded"` 和精简 `receipt`，此时禁止重发；若为 `outcome: "not_sent"`，可安全重试同一 PreparedChange。
 - 意图编辑的权威格式来自公开契约，随时可取：
 
 ```bash
@@ -117,7 +148,7 @@ dontskb assets download <assetId> --out <file>
 语义与保护：
 
 - 替换类命令先校验目标块类型与 `baseRevision`，再上传；显示属性与块身份在替换中保留，元数据由服务器资源记录填充。
-- 资产缓存按 `sha256:size:mime` 记录于配置文件目录；同一字节内容跨命令复用，不重复上传。
+- 资产缓存按 `sha256:size:mime` 记录于 profile 状态目录；命中后会向服务端确认资产仍可访问，失效记录自动淘汰并重新上传。配置与缓存更新使用跨进程短锁，多个 Agent 并行运行不会互相覆盖。
 - 上传成功但后续失败时，命令返回已知资产 ID 与本地准备状态，按原请求重试即可，不要盲目重传；结果未知（退出码 7）时先核对再登记，不得臆测。
 - 伪造或不存在的资产引用在服务端事务内校验，提交失败且正文不变。
 - 图表渲染（见下）产出的 PNG 仅是预览；替换后请人工核对预览与源一致。
@@ -135,11 +166,11 @@ dontskb diagrams render --source arch.drawio [--out preview.png] [--page 1] \
 
 ```bash
 dontskb schema                  # 全部命令与退出码
-dontskb schema <group.command>  # 单命令：位置参数、选项、usage
+dontskb schema <group.command>  # 单命令：位置参数、必填/范围/互斥约束、读写及重试语义、输出 envelope
 dontskb schema changes.prepare  # 额外附意图编辑与底层操作的权威 schema
 ```
 
-schema 输出由 CLI 命令表反射，意图/操作 schema 由公开 OpenAPI 契约生成（`apps/cli/scripts/generate-intent-schema.mjs`），不存在第三份手写定义。
+schema 输出由 CLI 命令表反射，参数解析也读取同一份契约；未声明或多余的位置参数会在执行前失败。意图/操作 schema 由公开 OpenAPI 契约生成（`apps/cli/scripts/generate-intent-schema.mjs`），并携带所引用的 `components.schemas`，可独立解析，不存在第三份手写定义。
 
 ## 安全边界
 

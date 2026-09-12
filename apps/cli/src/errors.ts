@@ -1,9 +1,9 @@
-import { SdkError } from '@dontskb/sdk';
+import { ChangeJournalError, SdkError } from '@dontskb/sdk';
 import { LockBusy } from './session-store.js';
 
 export type CliErrorCode =
   | 'usage' | 'auth_required' | 'access_denied' | 'not_found' | 'conflict'
-  | 'unknown_outcome' | 'network' | 'busy' | 'canceled' | 'renderer_unavailable' | 'internal';
+  | 'unknown_outcome' | 'journal' | 'network' | 'busy' | 'canceled' | 'renderer_unavailable' | 'internal';
 
 export class CliError extends Error {
   readonly code: CliErrorCode;
@@ -24,7 +24,7 @@ export class CliError extends Error {
 
 export const EXIT_CODES: Record<CliErrorCode, number> = {
   usage: 2, auth_required: 3, access_denied: 4, not_found: 5, conflict: 6,
-  unknown_outcome: 7, network: 8, busy: 8, canceled: 130, renderer_unavailable: 1, internal: 1,
+  unknown_outcome: 7, journal: 1, network: 8, busy: 8, canceled: 130, renderer_unavailable: 1, internal: 1,
 };
 
 /** Maps any thrown value onto a stable CLI error envelope. */
@@ -32,6 +32,28 @@ export function toCliError(error: unknown): CliError {
   if (error instanceof CliError) return error;
   if (error instanceof LockBusy) {
     return new CliError('busy', error.message, { retryable: true, nextAction: 'Wait for the running command to finish, or remove a stale lock if no command is running.' });
+  }
+  if (error instanceof ChangeJournalError) {
+    if (error.outcome === 'succeeded' && error.result) {
+      return new CliError('journal', error.message, {
+        retryable: false,
+        nextAction: 'Do not resend this change. Read the document to verify the committed revision, then repair or inspect the local journal.',
+        extra: {
+          outcome: 'succeeded',
+          receipt: {
+            documentId: error.result.document.id,
+            revision: error.result.document.revision,
+            changedBlockIds: error.result.changedBlockIds,
+            replayed: error.result.replayed,
+          },
+        },
+      });
+    }
+    return new CliError('journal', error.message, {
+      retryable: true,
+      nextAction: 'Retry the same prepared change; the request was not sent.',
+      extra: { outcome: 'not_sent' },
+    });
   }
   if (error instanceof SdkError) {
     const status = error.status;

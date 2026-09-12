@@ -1,25 +1,37 @@
 import type { CommandContext } from './context.js';
-import { CliError } from '../errors.js';
-import { intentEdits, operations } from '../intent-schema.generated.js';
+import { CliError, EXIT_CODES as CLI_ERROR_EXIT_CODES } from '../errors.js';
+import { components, intentEdits, operations } from '../intent-schema.generated.js';
 import type { ParsedValues } from '../cli.js';
-
-type CommandSpec = {
-  description: string;
-  usage?: string;
-  positionals?: string;
-  options: Record<string, { type?: string }>;
-};
+import { optionSchema, positionalArguments, type CommandContract } from '../command-contract.js';
 
 const EXIT_CODES: Record<string, number> = {
-  ok: 0, internal_or_renderer: 1, usage: 2, auth_required: 3, access_denied: 4,
-  not_found: 5, conflict: 6, unknown_outcome: 7, network_or_busy: 8, canceled: 130,
+  ok: 0,
+  ...CLI_ERROR_EXIT_CODES,
 };
+
+const ERROR_CODES = Object.keys(EXIT_CODES).filter(code => code !== 'ok');
+
+const OUTPUT_CONTRACT = {
+  stdout: {
+    type: 'object',
+    required: ['schemaVersion', 'ok', 'data'],
+    properties: { schemaVersion: { const: 1 }, ok: { const: true }, data: {} },
+  },
+  stderr: {
+    type: 'object',
+    required: ['schemaVersion', 'ok', 'error'],
+    properties: {
+      schemaVersion: { const: 1 }, ok: { const: false },
+      error: { type: 'object', required: ['code', 'message', 'retryable'], properties: { code: { type: 'string', enum: ERROR_CODES }, message: { type: 'string' }, retryable: { type: 'boolean' }, nextAction: { type: 'string' } } },
+    },
+  },
+} as const;
 
 /** `schema [group[.command]]` — machine-readable command and contract reference. */
 export function schemaCommand(
   ctx: CommandContext,
   values: ParsedValues,
-  registry: Record<string, Record<string, CommandSpec>>,
+  registry: Record<string, Record<string, CommandContract>>,
 ): { data: unknown; text?: string } {
   const name = typeof values._positional === 'string' ? values._positional.trim() : '';
   if (name === '' || name === 'commands') {
@@ -41,18 +53,24 @@ export function schemaCommand(
     throw new CliError('usage', `Unknown command: ${name}`, { nextAction: 'Run: dontskb schema' });
   }
   const optionNames = Object.keys(spec.options).sort();
-  const flags = optionNames.map(option => `[--${option}${spec.options[option]?.type === 'string' ? ' <value>' : ''}]`);
+  const flags = optionNames.map(option => `${spec.options[option]?.required ? '' : '['}--${option}${spec.options[option]?.type === 'string' ? ' <value>' : ''}${spec.options[option]?.required ? '' : ']'}`);
   const usage = spec.usage ?? `dontskb ${group} ${command}${spec.positionals ? ` ${spec.positionals}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`;
   const data: Record<string, unknown> = {
     schemaVersion: 1,
     command: name,
     description: spec.description,
     positionals: spec.positionals ?? null,
-    options: Object.fromEntries(optionNames.map(option => [option, { type: spec.options[option]?.type ?? 'string' }])),
+    positionalArguments: positionalArguments(spec.positionals),
+    options: Object.fromEntries(optionNames.map(option => [option, optionSchema(option, spec.options[option]!)])),
+    constraints: spec.constraints ?? [],
+    sideEffect: spec.sideEffect ?? 'none',
+    retry: spec.retry ?? 'safe',
     usage,
     exitCodes: EXIT_CODES,
+    output: OUTPUT_CONTRACT,
   };
   if (group === 'changes' && command === 'prepare') {
+    data.components = components;
     data.input = {
       '--file': {
         description: 'JSON array of intent edits; identities (blockId) inside new content are assigned by the server.',

@@ -45,6 +45,7 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
   if (complete && method === 'POST') {
     const granted = [...initiated.entries()].find(([key]) => assetId(key) === complete[1]);
     const meta = granted?.[1] ?? { filename: 'x', mimeType: 'application/octet-stream', size: 0 };
+    accessKnown.add(complete[1]!);
     return Response.json({ id: complete[1], ...meta, sha256: 'f'.repeat(64), createdAt: '2026-01-01T00:00:00.000Z' });
   }
   if (path === '/api/v1/assets/access' && method === 'POST') {

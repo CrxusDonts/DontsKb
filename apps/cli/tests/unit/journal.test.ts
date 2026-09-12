@@ -44,4 +44,19 @@ describe('file journal', () => {
     expect(await journal.read('00000000-0000-4000-8000-0000000000bb')).toBeNull();
     await expect(journal.read('../escape')).rejects.toThrow();
   });
+  it('lists pending entries in newest-first order without losing their ids', async () => {
+    const journal = fileJournal(dir);
+    const first = prepared('00000000-0000-4000-8000-0000000000aa');
+    const second = prepared('00000000-0000-4000-8000-0000000000bb');
+    await journal.save(first);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await journal.save(second);
+    await journal.markSucceeded(first, { document: { id: first.documentId, revision: 4 }, changedBlockIds: [], replayed: false, preview: false } as never);
+
+    await expect(journal.list({ outcome: 'pending', limit: 10 })).resolves.toMatchObject([
+      { journalId: second.request.idempotencyKey, outcome: 'pending', documentId: second.documentId, baseRevision: 3 },
+    ]);
+    const all = await journal.list({ outcome: 'all', limit: 10 });
+    expect(all.map(entry => entry.journalId)).toEqual([first.request.idempotencyKey, second.request.idempotencyKey]);
+  });
 });

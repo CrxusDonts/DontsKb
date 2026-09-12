@@ -1,7 +1,7 @@
 import type { Layout } from './paths.js';
-import { readSessionFile } from './session-store.js';
 import { readJsonFile, writeJsonAtomic } from './files.js';
 import { CliError } from './errors.js';
+import { readSessionFile, SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 export type ProfileConfig = { baseUrl?: string };
 export type Config = { version: 1; currentProfile: string; profiles: Record<string, ProfileConfig> };
 
@@ -25,6 +25,15 @@ export async function loadConfig(layout: Layout): Promise<Config> {
 
 export async function saveConfig(layout: Layout, config: Config): Promise<void> {
   await writeJsonAtomic(layout.config, config);
+}
+
+export async function mutateConfig<T>(layout: Layout, mutation: (config: Config) => T | Promise<T>): Promise<T> {
+  return withFileLock(layout.config, SESSION_LOCK_OPTIONS, async () => {
+    const config = await loadConfig(layout);
+    const result = await mutation(config);
+    await saveConfig(layout, config);
+    return result;
+  });
 }
 
 export function normalizeBaseUrl(value: string): string {

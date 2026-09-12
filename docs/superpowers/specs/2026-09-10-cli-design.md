@@ -1,6 +1,6 @@
 # DontsKb CLI 整体设计
 
-日期：2026-09-10。状态：设计草案，未实现。本设计采用用户已选定的浏览器授权体验，供外部 Agent 通过终端操作知识库；不暴露内部 Agent 的聊天或运行能力。
+日期：2026-09-10。状态：已实现并持续演进。本设计采用用户已选定的浏览器授权体验，供外部 Agent 通过终端操作知识库；不暴露内部 Agent 的聊天或运行能力。
 
 ## 1. 目标与范围
 
@@ -105,16 +105,17 @@ SDK 增加设备授权入口，并让 TokenPair 接入现有身份验证/持久�
 | changes prepare <id> --base-revision N --file request.json --out change.json | 冻结含标题/operations 的请求，生成一次幂等键 |
 | changes preview <file> | 只校验与预览，不写入正式正文 |
 | changes commit <file> | journal 先落盘，再使用同一 PreparedChange 提交 |
-| changes resume <journal-id> | 恢复同一请求，禁止生成新幂等键 |
+| changes pending / show <journal-id> | 查找未确认 journal、查看同一请求与已有回执 |
+| changes resume <journal-id> / --file <prepared> | 恢复同一请求，禁止生成新幂等键；已存在成功回执时不重发 |
 | assets upload/download | 文件字节交换；下载写显式路径，不把二进制混进 JSON |
 | assets upload-diagram --source file --preview file | 返回 source/preview assetId 供 replaceDiagram 使用 |
 | schema <command> | 版本化命令输入/输出及变更操作 schema |
 
 默认 stdout 输出单个 JSON 对象 `{schemaVersion:1, ok:true, data:...}`，支持 --format text；不按是否 TTY 隐式改变格式。诊断/进度输出 stderr；非交互命令不弹确认问题。stdin 用 --file - 显式启用。分页单次返回 cursor，不默认自动拉完整文档或无限搜集结果。
 
-错误 JSON 为 `{schemaVersion:1, ok:false, error:{code,message,retryable,...}}`。可提供 revision、operationIndex、blockId、journalId、nextAction；不附原始异常、凭据、服务端堆栈或整份正文。退出码：0 成功；2 参数；3 需授权；4 访问拒绝；5 未找到；6 修订/幂等冲突；7 结果未知；8 网络/超时/限流/忙；1 其他失败；130 用户中断。
+错误 JSON 为 `{schemaVersion:1, ok:false, error:{code,message,retryable,...}}`。可提供 revision、operationIndex、blockId、journalId、outcome、精简 receipt、nextAction；不附原始异常、凭据、服务端堆栈或整份正文。退出码：0 成功；2 参数；3 需授权；4 访问拒绝；5 未找到；6 修订/幂等冲突；7 结果未知；8 网络/超时/限流/忙；1 journal/渲染器/其他内部失败；130 用户中断。
 
---help 可直接使用；schema 复用公开契约，新增公开 JSON Schema artifact 由已有 DTO/操作定义生成并做对齐检查，避免 CLI 再手写第三份 operation 定义。提供一份随包交付的 Agent 使用说明，包括读取 cursor、变更与结果恢复示例；不自动修改用户 Agent 的系统配置。
+--help 可直接使用；schema 与参数解析复用同一命令契约，公开位置参数数量、必填/范围/互斥约束、读写及重试语义和输出 envelope。内容 schema 由已有 DTO/操作定义生成，连同所引用的 components 做对齐检查，避免 CLI 再手写第三份 operation 定义。提供一份随包交付的 Agent 使用说明，包括读取 cursor、变更与结果恢复示例；不自动修改用户 Agent 的系统配置。
 
 ## 6. 公共内容阅读
 
@@ -128,7 +129,7 @@ SDK 增加设备授权入口，并让 TokenPair 接入现有身份验证/持久�
 
 首版 changes 的原子范围是单篇文档的一组操作，不承诺跨文档事务或附件上传加正文提交的分布式原子性。
 
-PreparedChange 绑定服务器、身份、文档、baseRevision、固定幂等键及请求摘要。CLI journal 在发送前持久化；成功后保存回执。敏感正文按凭据相同的本地文件权限保护，不入 Git。
+PreparedChange 绑定服务器、身份、文档、baseRevision、固定幂等键及请求摘要。CLI journal 在发送前持久化；成功后保存回执，可通过 pending/show/resume 恢复。敏感正文按凭据相同的本地文件权限保护，不入 Git。
 
 preview 不代表永久可提交；期间有编辑则 commit 返回冲突。读取新修订并由外部 Agent 重新决定修改，不偷偷覆盖。结果未知时返回 journalId 和 resume 命令。服务端已成功但本地 journal 标记失败时明确 outcome=succeeded，不能报告可安全新建请求重试。
 
@@ -140,7 +141,7 @@ preview 不代表永久可提交；期间有编辑则 commit 返回冲突。读�
 
 只新增 /authorize-device 页面和设置中的“已授权 CLI”管理，沿用正在重写的基础组件与样式。授权页展示账号、服务器、名称、确认码和允许/拒绝；完成后无需把 token 传回浏览器。设备列表可撤销指定 CLI，会话名称允许重复，真实身份由 sessionId 区分。
 
-新包 @dontskb/cli 保持 private，bin 名 dontskb。构建 ESM 可执行产物，本地链接安装或分发打包产物；不以发布 npm 为前提。CLI 发布版本与输出 schemaVersion 分离，API 变更同步生成契约。
+新包 @dontskb/cli 保持 private，bin 名 dontskb。日常开发继续构建 Node.js ESM 产物；正式分发由 Bun 从独立 bin 入口编译 macOS / Linux 的 arm64 / x64 单文件可执行产物。GitHub Release 是唯一发布源，不发布 npm 包；私有仓库用户通过已登录的 `gh` 下载安装器，安装器锁定确切标签、验证 SHA-256 与二进制版本后原子写入 `~/.local/bin`。CLI 发布版本与输出 schemaVersion 分离，API 变更同步生成契约。
 
 ## 9. 实施顺序与验收
 

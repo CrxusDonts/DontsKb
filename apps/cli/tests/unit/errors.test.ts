@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SdkError } from '@dontskb/sdk';
+import { ChangeJournalError, SdkError } from '@dontskb/sdk';
 import { toCliError, EXIT_CODES, CliError } from '../../src/errors.js';
 import { LockBusy } from '../../src/session-store.js';
 import { resolveLayout, isValidProfileName } from '../../src/paths.js';
@@ -34,6 +34,32 @@ describe('error envelope mapping', () => {
     const mapped = toCliError(new LockBusy('/tmp/x.lock'));
     expect(mapped.code).toBe('busy');
     expect(mapped.retryable).toBe(true);
+  });
+  it('preserves whether a journal failure happened before send or after success', () => {
+    const beforeSend = toCliError(new ChangeJournalError());
+    expect(beforeSend).toMatchObject({
+      code: 'journal',
+      retryable: true,
+      extra: { outcome: 'not_sent' },
+    });
+    expect(beforeSend.nextAction).toContain('same prepared change');
+
+    const result = {
+      document: { id: 'document-id', revision: 4 },
+      changedBlockIds: ['block-id'],
+      replayed: false,
+      preview: false,
+    } as never;
+    const afterSuccess = toCliError(new ChangeJournalError(result));
+    expect(afterSuccess).toMatchObject({
+      code: 'journal',
+      retryable: false,
+      extra: {
+        outcome: 'succeeded',
+        receipt: { documentId: 'document-id', revision: 4, changedBlockIds: ['block-id'], replayed: false },
+      },
+    });
+    expect(afterSuccess.nextAction).toContain('Do not resend');
   });
   it('passes through CLI errors and wraps unknown values as internal', () => {
     const original = new CliError('usage', 'Bad input');

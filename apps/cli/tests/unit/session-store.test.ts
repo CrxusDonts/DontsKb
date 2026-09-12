@@ -74,6 +74,12 @@ describe('file session store', () => {
     const store = fileSessionStore(file, { stale: 1_000, update: 5_000, waitMs: 2_000 });
     await expect(store.withExclusiveLock(async () => 'recovered')).resolves.toBe('recovered');
   });
+  it('surfaces non-contention lock errors instead of reporting busy', async () => {
+    const invalid = `${join(dir, 'p-invalid', 'session.json')}\0`;
+    const failure = await withFileLock(invalid, { stale: 1_000, update: 500, waitMs: 0 }, async () => 'never').catch(error => error as Error);
+    expect(failure).not.toBeInstanceOf(LockBusy);
+    expect(failure).toBeInstanceOf(Error);
+  });
   it('readSessionFile tolerates garbage without throwing', async () => {
     const file = join(dir, 'p7', 'session.json');
     await mkdir(join(dir, 'p7'), { recursive: true });

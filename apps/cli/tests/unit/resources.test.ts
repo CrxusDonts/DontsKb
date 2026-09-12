@@ -139,7 +139,8 @@ describe('asset cache', () => {
     let uploads = 0;
     const upload = async (): Promise<never> => { uploads += 1; throw new Error('should not upload'); };
     await registerAsset(layout, 'p', info, '22222222-2222-4222-8222-222222222222');
-    const client = { assets: { upload } } as never;
+    const access = async () => ({ assets: [{ id: '22222222-2222-4222-8222-222222222222' }] });
+    const client = { assets: { upload, access } } as never;
     const ctx = { signal: new AbortController().signal } as never;
     const reused = await ensureAsset(ctx, client, layout, 'p', info);
     expect(reused).toMatchObject({ id: '22222222-2222-4222-8222-222222222222', mimeType: 'image/png' });
@@ -152,13 +153,42 @@ describe('asset cache', () => {
       id: '33333333-3333-4333-8333-333333333333', filename: input.filename, mimeType: 'image/png',
       size: freshInfo.size, sha256: freshInfo.sha256, createdAt: '2026-01-01T00:00:00.000Z',
     });
-    const client2 = { assets: { upload: uploading } } as never;
+    const client2 = { assets: { upload: uploading, access: async () => ({ assets: [] }) } } as never;
     const stored = await ensureAsset(ctx, client2, layout, 'p', freshInfo);
     expect(stored).toMatchObject({ id: '33333333-3333-4333-8333-333333333333' });
     const cache = await readAssetCache(layout, 'p');
     expect(Object.values(cache.entries).map(entry => entry.id)).toContain('33333333-3333-4333-8333-333333333333');
-    const again = await ensureAsset(ctx, { assets: { upload: uploading } } as never, layout, 'p', freshInfo);
+    const again = await ensureAsset(ctx, { assets: { upload: uploading, access: async () => ({ assets: [{ id: '33333333-3333-4333-8333-333333333333' }] }) } } as never, layout, 'p', freshInfo);
     expect(again.id).toBe('33333333-3333-4333-8333-333333333333');
+  });
+
+  it('evicts a stale cached asset and uploads the file once', async () => {
+    const png = join(dir, 'stale.png');
+    await writeFile(png, PNG);
+    const info = await inspectAssetFile(png);
+    await registerAsset(layout, 'p', info, '44444444-4444-4444-8444-444444444444');
+    let uploads = 0;
+    const client = { assets: {
+      access: async () => ({ assets: [] }),
+      upload: async () => {
+        uploads += 1;
+        return { id: '55555555-5555-4555-8555-555555555555', filename: info.filename, mimeType: info.mimeType, size: info.size, sha256: info.sha256, createdAt: '2026-01-01T00:00:00.000Z' };
+      },
+    } } as never;
+    const ctx = { signal: new AbortController().signal } as never;
+    await expect(ensureAsset(ctx, client, layout, 'p', info)).resolves.toMatchObject({ id: '55555555-5555-4555-8555-555555555555' });
+    expect(uploads).toBe(1);
+    expect(Object.values((await readAssetCache(layout, 'p')).entries).map(entry => entry.id)).toEqual(['55555555-5555-4555-8555-555555555555']);
+  });
+
+  it('keeps every entry when cache registrations run concurrently', async () => {
+    const files = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
+      const file = join(dir, `asset-${index}.png`);
+      await writeFile(file, new Uint8Array([...PNG, index]));
+      return inspectAssetFile(file);
+    }));
+    await Promise.all(files.map((info, index) => registerAsset(layout, 'p', info, `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`)));
+    expect(Object.keys((await readAssetCache(layout, 'p')).entries)).toHaveLength(files.length);
   });
 
   it('does not cache uploads with unknown outcome and explains recovery', async () => {

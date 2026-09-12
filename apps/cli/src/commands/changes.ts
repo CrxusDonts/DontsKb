@@ -5,8 +5,16 @@ import type { CommandContext } from './context.js';
 import { openProfileClient } from '../client.js';
 import { numberArg, requireId, stringArg } from './docs.js';
 import { writeJsonAtomic } from '../files.js';
+import { fileJournal } from '../journal.js';
 
 type EditValue = Record<string, unknown>;
+const JOURNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function journalIdArg(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !JOURNAL_ID.test(value)) throw new CliError('usage', 'Journal id must be a UUID.');
+  return value;
+}
 
 async function readInputFile(value: string | undefined, flag: string): Promise<string> {
   if (value === undefined) throw new CliError('usage', `--${flag} is required.`);
@@ -97,11 +105,41 @@ export async function changesPreview(ctx: CommandContext, args: Record<string, u
 }
 
 async function commitOrResume(ctx: CommandContext, args: Record<string, unknown>, resume: boolean): Promise<CommandResult> {
+  const journalId = journalIdArg(args._positional);
+  const file = stringArg(args, 'file');
+  if (resume && (journalId === undefined) === (file === undefined)) {
+    throw new CliError('usage', 'Provide exactly one journal id or --file <prepared.json>.');
+  }
+  let prepared: unknown;
+  if (journalId !== undefined) {
+    const entry = await fileJournal(ctx.layout.profile(ctx.profile).journal).read(journalId);
+    if (!entry) throw new CliError('not_found', `Journal entry not found: ${journalId}`);
+    if (entry.succeededAt && entry.result) {
+      return { data: entry.result, text: `Change already succeeded at revision ${entry.result.document.revision}.` };
+    }
+    prepared = entry.prepared;
+  } else {
+    prepared = unwrapPrepared(await readInputFile(file, 'file'));
+  }
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const prepared = unwrapPrepared(await readInputFile(stringArg(args, 'file'), 'file'));
   const result = resume ? await client.changes.resume(prepared, { signal: ctx.signal }) : await client.changes.commit(prepared, { signal: ctx.signal });
   return { data: result, text: `${result.replayed ? 'Replayed previously applied change.' : 'Applied'} revision ${result.document.revision}.` };
 }
 
 export const changesCommit = (ctx: CommandContext, args: Record<string, unknown>) => commitOrResume(ctx, args, false);
 export const changesResume = (ctx: CommandContext, args: Record<string, unknown>) => commitOrResume(ctx, args, true);
+
+export async function changesPending(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
+  const limit = numberArg(args, 'limit') ?? 50;
+  if (limit < 1 || limit > 100) throw new CliError('usage', '--limit must be between 1 and 100.');
+  const items = await fileJournal(ctx.layout.profile(ctx.profile).journal).list({ outcome: 'pending', limit });
+  return { data: { items }, text: items.length ? items.map(item => `${item.journalId}  ${item.documentId}  revision ${item.baseRevision}`).join('\n') : 'No pending changes.' };
+}
+
+export async function changesShow(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
+  const journalId = journalIdArg(requireId(args, args._positional as string | undefined))!;
+  const entry = await fileJournal(ctx.layout.profile(ctx.profile).journal).read(journalId);
+  if (!entry) throw new CliError('not_found', `Journal entry not found: ${journalId}`);
+  const data = { journalId, outcome: entry.succeededAt ? 'succeeded' : 'pending', ...entry };
+  return { data, text: `${journalId}  ${data.outcome}  document ${entry.prepared.documentId}  base revision ${entry.prepared.request.baseRevision}` };
+}

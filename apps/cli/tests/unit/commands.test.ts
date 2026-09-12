@@ -1,9 +1,10 @@
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../src/cli.js';
 import { writeJsonAtomic } from '../../src/files.js';
+import { fileJournal } from '../../src/journal.js';
 
 let dir: string;
 let stderr: string[];
@@ -144,8 +145,41 @@ describe('changes commands', () => {
     stdout.length = 0; stderr.length = 0; calls.length = 0;
     expect(await main(args(['changes', 'commit', '--file', out]))).toBe(0);
     expect(calls.find(call => call.path.endsWith('/changes'))?.body).toMatchObject({ baseRevision: 3, operations: COMPILED.operations });
-    const journalFiles = await readFile(join(dir, 'state', 'profiles', 'p', 'changes-journal.json'), 'utf8').catch(() => null);
-    if (journalFiles !== null) expect(journalFiles.length).toBeGreaterThan(0);
+    const journalDir = join(dir, 'state', 'profiles', 'p', 'journal');
+    const journalFiles = await readdir(journalDir);
+    expect(journalFiles).toHaveLength(1);
+    const journalId = journalFiles[0]!.replace(/\.json$/, '');
+    const receipt = JSON.parse(await readFile(join(journalDir, journalFiles[0]!), 'utf8')) as { succeededAt?: string; result?: unknown };
+    expect(receipt).toMatchObject({ succeededAt: expect.any(String), result: { document: { revision: 3 } } });
+
+    stdout.length = 0; calls.length = 0;
+    expect(await main(args(['changes', 'show', journalId]))).toBe(0);
+    expect(lastJson()).toMatchObject({ data: { journalId, outcome: 'succeeded' } });
+    stdout.length = 0;
+    expect(await main(args(['changes', 'resume', journalId]))).toBe(0);
+    expect(lastJson()).toMatchObject({ data: { replayed: false } });
+    expect(calls.some(call => call.path.endsWith('/changes'))).toBe(false);
+  });
+
+  it('lists pending changes and resumes one by journal id', async () => {
+    const file = join(dir, 'edits.json');
+    await writeFile(file, JSON.stringify(edits));
+    const out = join(dir, 'prepared.json');
+    await main(args(['changes', 'prepare', DOCUMENT.id, '--base-revision', '3', '--file', file, '--out', out]));
+    const prepared = JSON.parse(await readFile(out, 'utf8')) as Parameters<ReturnType<typeof fileJournal>['save']>[0];
+    await fileJournal(join(dir, 'state', 'profiles', 'p', 'journal')).save(prepared);
+
+    stdout.length = 0;
+    expect(await main(args(['changes', 'pending']))).toBe(0);
+    expect(lastJson()).toMatchObject({ data: { items: [{ journalId: prepared.request.idempotencyKey, outcome: 'pending' }] } });
+    stdout.length = 0; calls.length = 0;
+    expect(await main(args(['changes', 'resume', prepared.request.idempotencyKey]))).toBe(0);
+    expect(calls.some(call => call.path.endsWith('/changes'))).toBe(true);
+  });
+
+  it('reports malformed journal ids as usage errors', async () => {
+    expect(await main(args(['changes', 'show', 'not-a-journal-id']))).toBe(2);
+    expect(JSON.parse(stderr.join(''))).toMatchObject({ error: { code: 'usage' } });
   });
 
   it('maps revision conflicts to exit code 6', async () => {

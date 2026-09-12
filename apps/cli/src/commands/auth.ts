@@ -2,7 +2,7 @@ import { hostname } from 'node:os';
 import { CliError, toCliError } from '../errors.js';
 import { say, type CommandResult } from '../output.js';
 import type { CommandContext } from './context.js';
-import { loadConfig, normalizeBaseUrl, saveConfig } from '../config.js';
+import { loadConfig, mutateConfig } from '../config.js';
 import { openProfileClient } from '../client.js';
 import { openBrowser } from '../browser.js';
 import { COMMAND_LOCK_OPTIONS, readSessionFile, withFileLock } from '../session-store.js';
@@ -32,7 +32,7 @@ export async function authLogin(ctx: CommandContext, args: Record<string, unknow
   say(`Open this URL to approve access for "${displayName}":`);
   say(`  ${grant.verificationUriComplete}`);
   say(`Confirmation code: ${grant.userCode}`);
-  if (!noBrowser) say(`Browser: ${openBrowser(grant.verificationUriComplete) ? 'opened' : 'not available, use the URL above'}`);
+  if (!noBrowser) say(`Browser: ${await openBrowser(grant.verificationUriComplete) ? 'opened' : 'not available, use the URL above'}`);
   say('Waiting for approval... (Ctrl+C to cancel)');
 
   const identity = await client.auth.device.awaitApproval(grant, {
@@ -42,9 +42,9 @@ export async function authLogin(ctx: CommandContext, args: Record<string, unknow
   process.stderr.write('\n');
 
   if (serverInput) {
-    const next = await loadConfig(ctx.layout);
-    next.profiles[ctx.profile] = { ...next.profiles[ctx.profile], baseUrl };
-    await saveConfig(ctx.layout, next);
+    await mutateConfig(ctx.layout, next => {
+      next.profiles[ctx.profile] = { ...next.profiles[ctx.profile], baseUrl };
+    });
   }
   return {
     data: { profile: ctx.profile, server: baseUrl, userId: identity.userId, workspaceId: identity.workspaceId },
