@@ -1068,3 +1068,77 @@ it('navigates a newly created page into edit mode through the one-time intent', 
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('未命名页面');
   await waitFor(() => expect(appRouter.state.location.search).not.toContain('mode'));
 });
+
+it('opens the capture inbox with URL filters and marks its workspace navigation active', async () => {
+  const list = vi.fn(async () => ({ items: [], nextCursor: null }));
+  const appRouter = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ['/captures?kind=link&source=cli&query=设计'] }),
+    sessionAuth: { hasSession: async () => true },
+    documentApi: mutableNavigationApi().api,
+    captureApi: { list },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('heading', { name: '收集箱' })).toBeVisible();
+  expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('searchbox', { name: '搜索收集' })).toHaveValue('设计');
+  await waitFor(() =>
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'link', source: 'cli', query: '设计' }),
+      expect.any(AbortSignal),
+    ),
+  );
+  appRouter.history.destroy();
+});
+
+it.each(['/captures', '/captures/capture-1'])('requires authentication for %s', async path => {
+  const appRouter = createAppRouter({
+    history: createMemoryHistory({ initialEntries: [path] }),
+    sessionAuth: { hasSession: async () => false },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('button', { name: '登录' });
+  expect(appRouter.state.location.pathname).toBe('/login');
+  expect(appRouter.state.location.search).toMatchObject({ redirect: path });
+  appRouter.history.destroy();
+});
+
+it('keeps pending document uploads protected when navigating to the capture inbox', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  seedNavigationDocuments(queryClient);
+  const uploads = deferredAssetApi();
+  const versions = recordingVersionApi();
+  const appRouter = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ['/documents/history-a'] }),
+    sessionAuth: { hasSession: async () => true },
+    assetApi: uploads.api,
+    versionApi: versions.api,
+    documentApi: mutableNavigationApi().api,
+    captureApi: { list: async () => ({ items: [], nextCursor: null }) },
+  });
+  const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
+  await enterEditMode();
+  await startPendingImage();
+  await userEvent.click(screen.getByRole('link', { name: '收集箱' }));
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  expect(appRouter.state.location.pathname).toBe('/documents/history-a');
+  expect(uploads.signals[0]?.aborted).toBe(false);
+  confirm.mockResolvedValue(true);
+  await userEvent.click(screen.getByRole('link', { name: '收集箱' }));
+  await screen.findByRole('heading', { name: '收集箱' });
+  expect(uploads.signals[0]?.aborted).toBe(true);
+  expect(versions.checkpoints).toEqual([{ documentId: 'history-a', baseRevision: 1 }]);
+  appRouter.history.destroy();
+});

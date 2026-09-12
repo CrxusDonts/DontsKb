@@ -1,0 +1,126 @@
+.capture-inbox {
+  min-width: 0;
+}
+.capture-inbox-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.capture-search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.capture-inbox input,
+.capture-inbox select,
+.capture-inbox button {
+  min-height: 44px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+.capture-inbox input {
+  width: 100%;
+  min-width: 0;
+}
+.capture-inbox button {
+  cursor: pointer;
+}
+.capture-inbox button:hover,
+.capture-inbox select:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+.capture-inbox :is(input, select, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.capture-inbox button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.capture-inbox .capture-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.capture-inbox .capture-primary:hover {
+  background: var(--accent-hover);
+}
+.capture-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.capture-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 56px 16px;
+  text-align: center;
+}
+.capture-empty p {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+}
+.capture-empty span,
+.capture-list-loading {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.capture-new-content {
+  position: sticky;
+  top: 64px;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.capture-new-content button {
+  box-shadow: var(--shadow-sm);
+}
+.capture-pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+.capture-list-error {
+  color: var(--status-danger);
+  font-size: 14px;
+  margin: 16px 0;
+}
+@media (min-width: 768px) {
+  .capture-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .capture-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 479px) {
+  .capture-search {
+    flex-basis: 100%;
+  }
+  .capture-inbox-toolbar label:not(.capture-search) {
+    flex: 1;
+  }
+  .capture-inbox select {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-inbox :is(input, select, button) {
+    transition-duration: 1ms;
+  }
+}

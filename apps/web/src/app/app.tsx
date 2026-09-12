@@ -4,24 +4,27 @@ import {
   createRoute,
   createRouter,
   Outlet,
-  redirect,
   type RouterHistory,
+  redirect,
   useLocation,
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentProvider } from '../features/agent/agent-provider';
+import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
+import { CaptureInbox } from '../features/captures/capture-inbox';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
 import { SettingsPage } from '../features/settings/settings-page';
+
 export { createPage } from '../features/documents/use-create-page';
 
 import type { AssetApi } from '../features/assets/asset-api';
 import { authSession } from '../features/auth/auth-client';
 import type { AuthSession } from '../features/auth/auth-session';
-import { LoginPage } from '../features/auth/login-page';
 import { AuthorizeDevicePage } from '../features/auth/authorize-device-page';
+import { LoginPage } from '../features/auth/login-page';
 import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
 import type { DocumentDepartureGuard } from '../features/documents/document-departure';
 import { DocumentPage } from '../features/documents/document-page';
@@ -104,6 +107,7 @@ interface RouterContext {
   assetApi?: AssetApi | undefined;
   documentApi?: DocumentApi | undefined;
   versionApi?: DocumentVersionApi | undefined;
+  captureApi?: CaptureApi | undefined;
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
@@ -197,6 +201,85 @@ function WorkspaceRoute() {
       createPageError={error}
       editor={
         error === null ? <p className="document-loading">选择左侧的新建按钮开始写作。</p> : <p role="alert">{error}</p>
+      }
+    />
+  );
+}
+
+function captureSearch(search: Record<string, unknown>): CaptureFilters {
+  return {
+    ...(typeof search.query === 'string' && search.query.length > 0 ? { query: search.query } : {}),
+    ...(search.kind === 'note' || search.kind === 'link' || search.kind === 'quote' || search.kind === 'image'
+      ? { kind: search.kind }
+      : {}),
+    ...(search.source === 'web' || search.source === 'cli' || search.source === 'extension'
+      ? { source: search.source }
+      : {}),
+    ...(search.trashed === true ? { trashed: true } : {}),
+  };
+}
+const capturesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/captures',
+  beforeLoad: requireSession,
+  validateSearch: captureSearch,
+  component: CapturesRoute,
+});
+const captureDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/captures/$captureId',
+  beforeLoad: requireSession,
+  validateSearch: captureSearch,
+  component: CaptureDetailRoute,
+});
+function CapturesRoute() {
+  const { documentApi, captureApi } = capturesRoute.useRouteContext();
+  const filters = capturesRoute.useSearch();
+  const navigate = useNavigate();
+  const { api, creating, createPage, error } = useCreatePage(documentApi);
+  return (
+    <WorkspaceShell
+      contentLayout="collection"
+      documentTitle="收集箱"
+      api={api}
+      onCreatePage={parentId => void createPage(parentId)}
+      createPageBusy={creating}
+      createPageError={error}
+      onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
+      editor={
+        <CaptureInbox
+          api={captureApi}
+          filters={filters}
+          onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
+          onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
+        />
+      }
+    />
+  );
+}
+// The stable route is established before the detail workspace is added in Task 6.
+function CaptureDetailRoute() {
+  const { documentApi } = captureDetailRoute.useRouteContext();
+  const filters = captureDetailRoute.useSearch();
+  const navigate = useNavigate();
+  const { api } = useCreatePage(documentApi);
+  return (
+    <WorkspaceShell
+      contentLayout="collection"
+      documentTitle="收集卡片"
+      api={api}
+      onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
+      editor={
+        <a
+          href="/captures"
+          onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            void navigate({ to: '/captures', search: filters });
+          }}
+        >
+          返回收集箱
+        </a>
       }
     />
   );
@@ -344,6 +427,8 @@ function AuthorizeDeviceRoute() {
 const routeTree = rootRoute.addChildren([
   settingsRoute,
   workspaceRoute,
+  capturesRoute,
+  captureDetailRoute,
   documentRoute,
   authorizeDeviceRoute,
   loginRoute,
@@ -355,6 +440,7 @@ export function createAppRouter({
   assetApi,
   documentApi,
   versionApi,
+  captureApi,
 }: {
   // Browser history must be constructed after our traversal dispatcher.
   history?: RouterHistory | (() => RouterHistory);
@@ -362,6 +448,7 @@ export function createAppRouter({
   assetApi?: AssetApi;
   documentApi?: DocumentApi;
   versionApi?: DocumentVersionApi;
+  captureApi?: CaptureApi;
 } = {}) {
   let historyGuard: ((event: PopStateEvent) => void) | undefined;
   const dispatchHistoryGuard = (event: PopStateEvent) => historyGuard?.(event);
@@ -389,6 +476,7 @@ export function createAppRouter({
       ...(assetApi === undefined ? {} : { assetApi }),
       ...(documentApi === undefined ? {} : { documentApi }),
       ...(versionApi === undefined ? {} : { versionApi }),
+      ...(captureApi === undefined ? {} : { captureApi }),
     },
     history: routerHistory,
   });

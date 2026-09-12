@@ -353,6 +353,7 @@ function LoadedDocumentPage({
         documentPreparing={draftCheckState === 'checking'}
         documentRevision={document.revision}
         onOpenDocument={openDocument}
+        beforeWorkspaceNavigation={guardDeparture}
         onMoveDocument={moveDocument}
         documentTitle={title}
         saveStatus={hasConflict ? 'conflict' : saveState.status}

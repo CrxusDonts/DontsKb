@@ -6,6 +6,7 @@ import {
   ListBulletsIcon,
   SidebarSimpleIcon,
   SpinnerGapIcon,
+  TrayIcon,
   WarningIcon,
 } from '@phosphor-icons/react';
 import { QueryClientContext } from '@tanstack/react-query';
@@ -52,6 +53,8 @@ import { createWorkspacePanelState, workspacePanelReducer } from './workspace-pa
 
 export interface WorkspaceShellProps {
   editor: ReactNode;
+  contentLayout?: 'document' | 'collection';
+  beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
   documentRevision?: number | undefined;
   documentLoading?: boolean;
@@ -137,6 +140,8 @@ const saveStatusDetails = {
 
 export function WorkspaceShell({
   editor,
+  contentLayout = 'document',
+  beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
   documentRevision,
   saveStatus = 'saved',
@@ -178,6 +183,19 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const queryClient = useContext(QueryClientContext);
   const router = useRouter({ warn: false });
+  const workspaceNavigationPending = useRef(false);
+  const openCaptures = async () => {
+    if (!router || workspaceNavigationPending.current) return;
+    workspaceNavigationPending.current = true;
+    try {
+      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+      await router.navigate({ to: '/captures' });
+    } catch {
+      // A failed departure checkpoint keeps the current document mounted.
+    } finally {
+      workspaceNavigationPending.current = false;
+    }
+  };
   const [panels, dispatchPanels] = useReducer(
     workspacePanelReducer,
     searchQuery !== undefined,
@@ -348,6 +366,7 @@ export function WorkspaceShell({
 
   const pagesOpen = isNarrowViewport ? mobilePanel === 'pages' : !pagesCollapsed && !(agentOpen && isMediumViewport);
   const contextOpen =
+    contentLayout === 'document' &&
     !agentOpen &&
     (isNarrowViewport ? mobilePanel === 'context' : isMediumViewport ? mediumContextOpen : !contextCollapsed);
   const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
@@ -522,25 +541,48 @@ export function WorkspaceShell({
     <EditorToolbarHost.Provider value={setToolbarBinding}>
       <div
         ref={shellRef}
-        className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
+        className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${(contextCollapsed || contentLayout === 'collection') && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
         style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
       >
         <div className="navigation-slot" data-open={pagesOpen}>
           <PageTree
             navigation={
-              <div className="state-switch my-2 flex gap-1" role="group" aria-label="导航视图">
-                {(['pages', 'outline'] as const).map(tab => (
-                  <button
-                    key={tab}
-                    type="button"
-                    aria-pressed={navigationTab === tab}
-                    onClick={() => dispatchPanels({ type: 'navigation/select', tab })}
-                    className="state-switch-option min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
-                  >
-                    {tab === 'pages' ? '页面' : '本文目录'}
-                  </button>
-                ))}
-              </div>
+              <>
+                <a
+                  href="/captures"
+                  aria-current={contentLayout === 'collection' ? 'page' : undefined}
+                  className="my-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-muted no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-selected aria-[current=page]:text-accent"
+                  onClick={event => {
+                    if (
+                      !router ||
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return;
+                    event.preventDefault();
+                    void openCaptures();
+                  }}
+                >
+                  <TrayIcon size={18} aria-hidden="true" />
+                  收集箱
+                </a>
+                <div className="state-switch my-2 flex gap-1" role="group" aria-label="导航视图">
+                  {(['pages', 'outline'] as const).map(tab => (
+                    <button
+                      key={tab}
+                      type="button"
+                      aria-pressed={navigationTab === tab}
+                      onClick={() => dispatchPanels({ type: 'navigation/select', tab })}
+                      className="state-switch-option min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
+                    >
+                      {tab === 'pages' ? '页面' : '本文目录'}
+                    </button>
+                  ))}
+                </div>
+              </>
             }
             showOutline={navigationTab === 'outline'}
             outline={
@@ -674,8 +716,8 @@ export function WorkspaceShell({
                 </div>
               ) : null}
               <div
-                aria-hidden={documentLoading}
-                style={{ visibility: documentLoading ? 'hidden' : 'visible' }}
+                aria-hidden={documentLoading || contentLayout === 'collection'}
+                style={{ visibility: documentLoading || contentLayout === 'collection' ? 'hidden' : 'visible' }}
                 className={`save-status save-status-${saveStatus}`}
                 aria-label="保存状态"
                 aria-live="polite"
@@ -708,16 +750,18 @@ export function WorkspaceShell({
                 助手
               </button>
               {!pagesOpen ? <AccountMenu compact actions={accountActions} /> : null}
-              <button
-                className="icon-button context-reveal"
-                type="button"
-                aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                title="页面详情"
-                aria-expanded={contextOpen}
-                onClick={contextOpen ? collapseContext : expandContext}
-              >
-                <ListBulletsIcon size={19} aria-hidden="true" />
-              </button>
+              {contentLayout === 'document' ? (
+                <button
+                  className="icon-button context-reveal"
+                  type="button"
+                  aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
+                  title="页面详情"
+                  aria-expanded={contextOpen}
+                  onClick={contextOpen ? collapseContext : expandContext}
+                >
+                  <ListBulletsIcon size={19} aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
             <div className="editor-toolbar-host">
               {currentDocumentId || toolbarBinding ? (
@@ -799,11 +843,21 @@ export function WorkspaceShell({
             </aside>
           ) : null}
           <article
-            className={`writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[892px]'}`}
+            className={
+              contentLayout === 'collection'
+                ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px]'
+                : `writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[892px]'}`
+            }
             data-reading-width={readingWidth}
           >
             {!documentLoading && (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
-              <h1 className="mt-0 mb-6 py-[2px] text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">
+              <h1
+                className={
+                  contentLayout === 'collection'
+                    ? 'mt-0 mb-6 text-2xl font-semibold tracking-tight'
+                    : 'mt-0 mb-6 py-[2px] text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]'
+                }
+              >
                 {documentTitle}
               </h1>
             ) : (
