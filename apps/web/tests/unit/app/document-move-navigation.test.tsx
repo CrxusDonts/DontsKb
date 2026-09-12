@@ -216,11 +216,15 @@ function fixture({
   };
 }
 
-async function moveB() {
-  await screen.findByRole('textbox', { name: '正文编辑器' });
+async function enterEditMode() {
+  await userEvent.click(await screen.findByRole('button', { name: '编辑' }));
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
+}
+
+async function moveB() {
+  await enterEditMode();
   const handle = await screen.findByRole('button', { name: '移动页面：Page B' });
   const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) =>
@@ -234,6 +238,7 @@ async function moveB() {
 }
 
 async function renameAndFlush(f: ReturnType<typeof fixture>, title: string, destination: string) {
+  await enterEditMode();
   fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: title } });
   await waitFor(() => expect(f.drafts.get(f.b)).resolves.toMatchObject({ title }));
   await userEvent.click(screen.getByRole('button', { name: destination }));
@@ -270,10 +275,7 @@ it.each([
   async ({ entry, cachedB, visitedB }) => {
     const f = fixture({ cachedB });
     if (visitedB) {
-      await screen.findByRole('textbox', { name: '正文编辑器' });
-      await waitFor(() =>
-        expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
-      );
+      await enterEditMode();
       await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
       await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
       await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
@@ -324,10 +326,7 @@ it('releases a failed move gate so an uncached target can load and save normally
   expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
 
   await act(async () => f.releaseMove.resolve());
-  await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
-  );
+  await enterEditMode();
   await renameAndFlush(f, 'B after failed move', 'Page A');
 
   expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(1);
@@ -359,15 +358,13 @@ it('does not replace a newer complete saved snapshot with a delayed older move r
       'Body saved after the move committed',
     ),
   );
+  await enterEditMode();
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Newer saved B');
 });
 
 it('cancels an older in-flight document GET so it cannot overwrite the acknowledged move snapshot', async () => {
   const f = fixture({ cachedB: false, holdFirstBGet: true });
-  await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
-  );
+  await enterEditMode();
   const oldFetch = f.queryClient
     .fetchQuery({ queryKey: ['document', f.b], queryFn: () => f.api.getDocument(f.b) })
     .then(
@@ -387,20 +384,14 @@ it('cancels an older in-flight document GET so it cannot overwrite the acknowled
     content: body(f.blockB, 'Body B v1'),
   });
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
-  await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
-  );
+  await enterEditMode();
   await renameAndFlush(f, 'B after late GET', 'Page A');
   expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(2);
 });
 
 it('preserves the currently mounted editor and its IndexedDB draft through its own pending move', async () => {
   const f = fixture();
-  await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
-  );
+  await enterEditMode();
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });
