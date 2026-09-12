@@ -52,7 +52,9 @@ export const FormatToolbar = memo(function FormatToolbar(props: ToolbarBinding) 
 });
 
 export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null }) {
-  const editor = binding?.enabled === false ? null : (binding?.editor ?? null);
+  // Keep the editor bound in browse mode: format buttons stay disabled through
+  // their own isEditable gates, and 交给助手 must remain available.
+  const editor = binding?.editor ?? null;
   const documentId = binding?.documentId;
   const isComposing = binding?.isComposing;
   const requestAsset = binding?.requestAsset;
@@ -156,12 +158,12 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         )
       ) : (
         <>
-          {documentId && editor && editor.isEditable && !editor.state.selection.empty ? (
+          {documentId && editor && !editor.state.selection.empty ? (
             <button
               type="button"
               onPointerDown={event => event.preventDefault()}
               onClick={() => {
-                if (!editor?.isEditable || isComposing?.()) return;
+                if (!editor || isComposing?.()) return;
                 const { from, to } = editor?.state.selection;
                 const text = editor?.state.doc.textBetween(from, to, '\n');
                 const blockIds: string[] = [];

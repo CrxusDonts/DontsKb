@@ -123,3 +123,32 @@ it('only applies commands to the newly bound editor', () => {
   fireEvent.click(screen.getByRole('button', { name: '加粗' }));
   expect(editor.getHTML()).toContain('<strong>second</strong>');
 });
+
+it('keeps attach-to-agent available in browse mode while format commands stay disabled', () => {
+  editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
+  editor.setEditable(false, false);
+  editor.commands.setTextSelection({ from: 1, to: 12 });
+  const listener = vi.fn();
+  window.addEventListener('dontskb:agent-context', listener);
+  render(
+    <FormatToolbarView
+      binding={{
+        editor,
+        enabled: false,
+        documentId: 'doc-1',
+        isComposing: () => false,
+        requestAsset: () => undefined,
+      }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '下划线' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '交给助手' }));
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect((listener.mock.calls[0]![0] as CustomEvent).detail).toEqual({
+    kind: 'selection',
+    documentId: 'doc-1',
+    text: 'hello world',
+    blockIds: [],
+  });
+  window.removeEventListener('dontskb:agent-context', listener);
+});
