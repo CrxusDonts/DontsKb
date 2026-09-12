@@ -93,6 +93,7 @@ apps/
     tests/support/      模拟浏览器环境与公共准备
   api/
     src/
+      db/               数据库连接生命周期、Drizzle 表定义与增量迁移
       modules/
         identity/       JWT 签发、刷新轮换、会话撤销与当前用户上下文
         knowledge/      页面、页面树、标签、链接与版本历史
@@ -102,14 +103,16 @@ apps/
         assets/         本地上传、S3 直传授权、完成校验与私有读取
         settings/       模型、搜索和追踪配置的加密保存与运行时读取
         agent/          Pi Agent 运行、对话历史、工具、提案与追踪适配
-      db/               Drizzle 表定义、数据库连接与迁移
       scripts/          过期上传清理 CLI 入口
     scripts/            所有者初始化与 OpenAPI 生成
     tests/              unit、http、integration、artifact 和 support
+  cli/                  通过设备授权供外部 Agent 使用的可执行客户端
+    src/                命令协议、文件输入、资源缓存、凭据和恢复日志
+    tests/              命令、进程与发布产物验证
 packages/
   editor/               内容格式、版本迁移、块操作、Markdown 转换与投影
   api-client/           OpenAPI 契约与类型化 HTTP 客户端
-  sdk/                  供脚本、未来 CLI 和外部 Agent 使用的 Node.js 客户端
+  sdk/                  供脚本、dontskb CLI 和外部 Agent 使用的 Node.js 客户端
   shared/               共享类型
   */tests/              按需提供包级 unit 测试与 fixtures，不混入 src
 ops/                    Caddy 配置与运维镜像
@@ -118,7 +121,7 @@ tests/                  工具配置与运维脚本测试
 docs/                   运维手册、设计、计划与验收记录
 ```
 
-知识、搜索、资源和身份模块均按 `interfaces/http`、`application`、`domain`、`infrastructure` 分离 HTTP 接口、应用流程、领域规则与具体存储实现。测试与 `src` 平级；API 的模拟 HTTP、真实数据库和构建产物测试分别执行。
+知识、搜索、资源和身份模块均按 `interfaces/http`、`application`、`domain`、`infrastructure` 分离 HTTP 接口、应用流程、领域规则与具体存储实现。顶层 `DatabaseModule` 统一拥有连接的创建和关闭，各业务模块显式导入它；domain/application 的依赖方向由 Biome 和工具测试约束。测试与 `src` 平级；API 的模拟 HTTP、真实数据库和构建产物测试分别执行。
 
 ### 应用与共享包的关系
 

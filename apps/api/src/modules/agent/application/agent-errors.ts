@@ -1,8 +1,4 @@
-export type AgentErrorCode =
-  | 'INVALID_AGENT_REQUEST'
-  | 'AGENT_UNAUTHORIZED'
-  | 'AGENT_NOT_FOUND'
-  | 'AGENT_CONFLICT';
+export type AgentErrorCode = 'INVALID_AGENT_REQUEST' | 'AGENT_UNAUTHORIZED' | 'AGENT_NOT_FOUND' | 'AGENT_CONFLICT';
 
 export class AgentError extends Error {
   constructor(
