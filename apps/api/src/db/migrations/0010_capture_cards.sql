@@ -76,4 +76,4 @@ CREATE INDEX "capture_asset_references_workspace_asset_idx" ON "capture_asset_re
 CREATE INDEX "capture_document_links_workspace_document_idx" ON "capture_document_links" USING btree ("workspace_id","document_id");--> statement-breakpoint
 CREATE INDEX "capture_preview_jobs_status_available_at_idx" ON "capture_preview_jobs" USING btree ("status","available_at");--> statement-breakpoint
 CREATE INDEX "captures_workspace_actor_trashed_created_id_idx" ON "captures" USING btree ("workspace_id","actor_id","trashed_at","created_at" DESC NULLS LAST,"id" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "captures_workspace_normalized_source_url_idx" ON "captures" USING btree ("workspace_id",lower("source_url")) WHERE "captures"."source_url" IS NOT NULL;
+CREATE INDEX "captures_workspace_source_url_hash_idx" ON "captures" USING btree ("workspace_id",md5("source_url")) WHERE "captures"."source_url" IS NOT NULL;

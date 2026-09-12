@@ -376,8 +376,8 @@ export const captures = pgTable(
       table.createdAt.desc(),
       table.id.desc(),
     ),
-    index('captures_workspace_normalized_source_url_idx')
-      .using('btree', table.workspaceId, sql`lower(${table.sourceUrl})`)
+    index('captures_workspace_source_url_hash_idx')
+      .using('btree', table.workspaceId, sql`md5(${table.sourceUrl})`)
       .where(sql`${table.sourceUrl} IS NOT NULL`),
   ],
 );

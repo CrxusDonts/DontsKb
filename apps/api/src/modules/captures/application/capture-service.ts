@@ -164,7 +164,7 @@ export class CaptureService {
       trashed: input.trashed ?? false,
       kind: input.kind ?? null,
       source: input.source ?? null,
-      query: input.query?.trim().normalize('NFKC') ?? '',
+      query: input.query?.trim() ?? '',
     };
     const scopeHash = hash(scope);
     let cursor: { createdAt: Date; captureId: string } | undefined;

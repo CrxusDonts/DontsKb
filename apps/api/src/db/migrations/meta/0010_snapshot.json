@@ -1,5 +1,5 @@
 {
-  "id": "90329778-5845-4629-ac58-65ed6133689b",
+  "id": "b837c5b5-e45c-4af7-a61c-9129d08b3fa7",
   "prevId": "abb22968-b68c-43e9-95d2-51c1dafc6005",
   "version": "7",
   "dialect": "postgresql",
@@ -2549,8 +2549,8 @@
           "method": "btree",
           "with": {}
         },
-        "captures_workspace_normalized_source_url_idx": {
-          "name": "captures_workspace_normalized_source_url_idx",
+        "captures_workspace_source_url_hash_idx": {
+          "name": "captures_workspace_source_url_hash_idx",
           "columns": [
             {
               "expression": "workspace_id",
@@ -2559,7 +2559,7 @@
               "nulls": "last"
             },
             {
-              "expression": "lower(\"source_url\")",
+              "expression": "md5(\"source_url\")",
               "asc": true,
               "isExpression": true,
               "nulls": "last"

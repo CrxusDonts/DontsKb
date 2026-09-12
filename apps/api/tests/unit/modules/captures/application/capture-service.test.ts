@@ -63,6 +63,11 @@ describe('capture validation and lifecycle', () => {
     await expect(service.create(actor, { ...input(), ...fields } as never)).rejects.toThrow();
     expect(repository.records.size).toBe(0);
   });
+  it('finds original Chinese punctuation with an identical literal query', async () => {
+    const receipt = await service.create(actor, { ...input(), rawText: '进度：完成' });
+    const page = await service.list(actor, { query: '  进度：完成  ' });
+    expect(page.items.map(capture => capture.id)).toEqual([receipt.captureId]);
+  });
   it('counts Unicode code points and preserves raw text exactly', async () => {
     const rawText = '😀'.repeat(20000);
     const receipt = await service.create(actor, { ...input(), rawText });

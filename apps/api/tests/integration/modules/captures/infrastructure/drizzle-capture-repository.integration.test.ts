@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -153,6 +153,26 @@ describe('DrizzleCaptureRepository', () => {
     await client.db
       .insert(workspaceMembers)
       .values({ workspaceId: other.workspaceId, userId: other.userId, createdAt: new Date() });
+  });
+  it('saves high-entropy in-limit 4KB URLs and finds exact duplicates', async () => {
+    const sourceUrl = `https://example.test/${randomBytes(3000).toString('base64url')}`;
+    expect(sourceUrl.length).toBeGreaterThan(4000);
+    expect(sourceUrl.length).toBeLessThanOrEqual(4096);
+    const first = await service.create(actor, { ...input(), rawText: sourceUrl, sourceUrl });
+    const second = await service.create(actor, { ...input(), rawText: sourceUrl, sourceUrl });
+    expect(first.duplicateUrl).toBe(false);
+    expect(second.duplicateUrl).toBe(true);
+    expect(second.captureId).not.toBe(first.captureId);
+    expect((await service.get(actor, first.captureId)).sourceUrl).toBe(sourceUrl);
+    const different = `${sourceUrl}A`;
+    expect((await service.create(actor, { ...input(), rawText: different, sourceUrl: different })).duplicateUrl).toBe(
+      false,
+    );
+  });
+  it('finds stored Chinese punctuation using the identical literal query', async () => {
+    const receipt = await service.create(actor, { ...input(), rawText: '进度：完成' });
+    const page = await service.list(actor, { query: '  进度：完成  ' });
+    expect(page.items.map(capture => capture.id)).toEqual([receipt.captureId]);
   });
   it('paginates ties deterministically and filters query, kind, source and trash', async () => {
     const marker = randomUUID();

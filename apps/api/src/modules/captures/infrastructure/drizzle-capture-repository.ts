@@ -83,6 +83,7 @@ export class DrizzleCaptureRepository implements CaptureStore {
               and(
                 eq(captures.workspaceId, capture.workspaceId),
                 eq(captures.actorId, capture.actorId),
+                sql`md5(${captures.sourceUrl}) = md5(${capture.sourceUrl})`,
                 eq(captures.sourceUrl, capture.sourceUrl),
                 isNull(captures.trashedAt),
               ),
