@@ -219,7 +219,11 @@ export function selectSearchBlockPresentation(
 // Source URLs and URLs embedded in captured text are safe to display only after
 // removing query, fragment and credentials. The authoritative capture is unchanged.
 export function redactSearchUrls(text: string): string {
-  return text.replace(/https?:\/\/[^\s<>"']+/gi, value => {
+  // Captures accept whitespace-free URL sources. Quotes and angle brackets are
+  // valid WHATWG query/fragment characters, so they must not end a candidate:
+  // parsing a shorter prefix would leave sensitive suffixes in the display.
+  // Prefer consuming adjacent punctuation over exposing a query tail.
+  return text.replace(/https?:\/\/\S+/gi, value => {
     try {
       const url = new URL(value);
       return `${url.origin}${url.pathname}`;
@@ -343,7 +347,7 @@ export class PostgresSearchAdapter implements SearchPort {
     const previewTitle = comparable(sql`${captures.previewTitle}`);
     const note = comparable(sql`${captures.note}`);
     const raw = comparable(sql`${captures.rawText}`);
-    const hostname = sql<string>`coalesce(regexp_replace(substring(${captures.sourceUrl} from '^https?://([^/?#]+)'), ':[0-9]+$', ''), '')`;
+    const hostname = sql<string>`coalesce(regexp_replace(substring(lower(${captures.sourceUrl}) from '^https?://([^/?#]+)'), ':[0-9]+$', ''), '')`;
     const host = comparable(hostname);
     const contains = (field: ReturnType<typeof sql<string>>) => sql<boolean>`strpos(${field}, ${normalizedQuery}) > 0`;
     const captureExact = sql<boolean>`${userTitle} = ${normalizedQuery} or ${previewTitle} = ${normalizedQuery}`;

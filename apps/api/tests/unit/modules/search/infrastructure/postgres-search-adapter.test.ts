@@ -139,3 +139,16 @@ it('redacts secrets from URLs embedded in capture text without changing surround
     ),
   ).toBe('记录 https://example.test/path 和 https://other.test/a');
 });
+
+it.each([
+  "https://example.test/article?token='secret'#private",
+  'https://example.test/article?token="secret"#private',
+  'https://example.test/article?token=<secret>#private',
+  "https://example.test/article#token='secret'",
+  'https://example.test/article#token="secret"',
+  'https://example.test/article#token=<secret>',
+  'HTTPS://user:"secret"@example.test/article?token=<secret>#private',
+])('redacts the entire WHATWG URL candidate including quote/angle characters: %s', source => {
+  expect(new URL(source).hostname).toBe('example.test');
+  expect(redactSearchUrls(`记录 ${source} 结束`)).toBe('记录 https://example.test/article 结束');
+});

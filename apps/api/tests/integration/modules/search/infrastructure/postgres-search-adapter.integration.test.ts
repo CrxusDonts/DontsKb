@@ -430,3 +430,59 @@ describe('unified capture search', () => {
     expect((await service.search(actor, { query: '', scope: 'all' })).items).toEqual([]);
   });
 });
+
+describe('capture search URL presentation regressions', () => {
+  it('redacts query/fragment quotes and angles from title/snippet without changing sourceUrl', async () => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const sources = [
+      "https://example.test/article?token='secret'#private",
+      'https://example.test/article?token="secret"#private',
+      'https://example.test/article?token=<secret>#private',
+      "https://example.test/article#token='secret'",
+      'https://example.test/article#token="secret"',
+      'https://example.test/article#token=<secret>',
+    ];
+    for (const source of sources) {
+      const receipt = await captureService.create(actor, {
+        clientOperationId: randomUUID(),
+        source: 'web',
+        rawText: source,
+        userTitle: source,
+        note: source,
+      });
+      expect((await captureService.get(actor, receipt.captureId)).sourceUrl).toBe(source);
+    }
+    const results = await service.search(actor, { query: 'article', scope: 'captures' });
+    expect(results.items).toHaveLength(sources.length);
+    for (const item of results.items) {
+      expect(item).toMatchObject({
+        type: 'capture',
+        title: 'https://example.test/article',
+        snippet: 'https://example.test/article',
+      });
+    }
+  });
+
+  it('searches a hostname and falls back to it for a valid uppercase scheme source', async () => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const sourceUrl = 'HTTPS://Upper-Host.test:8443/article?secret=private';
+    const receipt = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: '不含链接的摘录',
+      sourceUrl,
+    });
+    const results = await service.search(actor, { query: 'upper-host.test', scope: 'captures' });
+    expect(results.items).toMatchObject([
+      {
+        type: 'capture',
+        captureId: receipt.captureId,
+        title: 'upper-host.test',
+        snippet: 'upper-host.test',
+        sourceUrl,
+      },
+    ]);
+  });
+});
