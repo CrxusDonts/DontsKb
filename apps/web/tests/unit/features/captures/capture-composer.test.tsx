@@ -1,7 +1,11 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type CaptureWriterApi, UnknownOutcomeError } from '../../../../src/features/captures/capture-api';
+import {
+  CaptureRejectedError,
+  type CaptureWriterApi,
+  UnknownOutcomeError,
+} from '../../../../src/features/captures/capture-api';
 import { CaptureComposer } from '../../../../src/features/captures/capture-composer';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
 
@@ -300,4 +304,57 @@ it('does not expose the previous session input while reopening recovery is pendi
   vi.spyOn(store, 'latest').mockImplementation(() => new Promise(() => {}));
   view.rerender(<CaptureComposer open {...props} />);
   expect(screen.queryByRole('textbox', { name: '收集内容' })).not.toBeInTheDocument();
+});
+
+it('retires a rejected frozen request so successful correction never restores the rejected input', async () => {
+  const create = vi
+    .fn<CaptureWriterApi['create']>()
+    .mockRejectedValueOnce(new CaptureRejectedError('请修正内容'))
+    .mockResolvedValue(receipt);
+  const view = setup({ create });
+  fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: '被拒绝的输入' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await screen.findByText('请修正内容');
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '收集内容' })).not.toHaveAttribute('readonly'));
+  fireEvent.change(screen.getByRole('textbox', { name: '收集内容' }), { target: { value: '修正后的输入' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await screen.findByRole('button', { name: '已保存' });
+  expect(create.mock.calls[1]![0].clientOperationId).not.toBe(create.mock.calls[0]![0].clientOperationId);
+  expect(await view.store.latest()).toBeUndefined();
+  view.unmount();
+  setup({ store: view.store });
+  expect(await screen.findByRole('textbox', { name: '收集内容' })).toHaveValue('');
+});
+
+it('retains the retry draft when a previous session cleanup resumes after reopening', async () => {
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  stores.push(store);
+  let releaseCleanup: (() => void) | undefined;
+  const nativeClear = store.clearIfUnchanged.bind(store);
+  vi.spyOn(store, 'clearIfUnchanged').mockImplementation(async (...args) => {
+    await new Promise<void>(resolve => {
+      releaseCleanup = resolve;
+    });
+    return nativeClear(...args);
+  });
+  const create = vi
+    .fn<CaptureWriterApi['create']>()
+    .mockResolvedValueOnce(receipt)
+    .mockRejectedValue(new UnknownOutcomeError());
+  const props = { store, onClose: vi.fn(), api: { create, get: vi.fn() }, assetApi: { upload: vi.fn() } };
+  const view = render(<CaptureComposer open {...props} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: '清理中仍保留' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() => expect(releaseCleanup).toBeDefined());
+  view.rerender(<CaptureComposer open={false} {...props} />);
+  view.rerender(<CaptureComposer open {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '重试保存' }));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  await screen.findByRole('button', { name: '重试保存' });
+  await act(async () => releaseCleanup?.());
+  expect((await store.latest())?.submission).toEqual(create.mock.calls[1]![0]);
+  view.rerender(<CaptureComposer open={false} {...props} />);
+  view.rerender(<CaptureComposer open {...props} />);
+  expect(await screen.findByRole('button', { name: '重试保存' })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: '收集内容' })).toHaveValue('清理中仍保留');
 });

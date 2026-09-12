@@ -95,3 +95,71 @@ it('does not revive acknowledged input or reuse its operation id for stale edits
   expect(fork.clientOperationId).not.toBe(base.clientOperationId);
   expect((await other.get(fork.id))?.rawText).toBe('新内容');
 });
+
+it('keeps no per-receipt storage while stale snapshots still receive fresh identities', async () => {
+  const { store, name } = setup();
+  const stale = await store.save({ ...newCaptureDraft(), rawText: '旧标签' });
+  await store.clearIfUnchanged(stale.id, stale.updatedAt);
+  for (let index = 0; index < 30; index++) {
+    const saved = await store.save({ ...newCaptureDraft(), rawText: `内容 ${index}` });
+    await store.clearIfUnchanged(saved.id, saved.updatedAt);
+  }
+  const db = new Dexie(name);
+  await db.open();
+  expect(db.tables.map(table => table.name)).toEqual(['drafts']);
+  expect(await db.table('drafts').count()).toBe(0);
+  db.close();
+  const fork = await store.save({ ...stale, rawText: '旧标签中的新输入' });
+  expect(fork.id).not.toBe(stale.id);
+  expect(fork.clientOperationId).not.toBe(stale.clientOperationId);
+});
+
+it('retires only the matching rejected version and preserves a concurrent divergent row', async () => {
+  const { store } = setup();
+  const base = await store.save({ ...newCaptureDraft(), rawText: '原输入' });
+  const frozen = await store.save({
+    ...base,
+    submission: { clientOperationId: base.clientOperationId, rawText: base.rawText, source: 'web' },
+  });
+  const editable = (await store.releaseRejected(frozen))!;
+  expect(editable.id).toBe(base.id);
+  expect(editable.clientOperationId).not.toBe(base.clientOperationId);
+  expect(editable.submission).toBeUndefined();
+  expect((await store.get(base.id))?.submission).toBeUndefined();
+  const current = await store.save({ ...editable, rawText: '另一个标签的新输入' });
+  const fork = (await store.releaseRejected(frozen))!;
+  expect(fork.id).not.toBe(current.id);
+  expect(fork.rawText).toBe('原输入');
+  expect((await store.get(current.id))?.rawText).toBe('另一个标签的新输入');
+});
+
+it('rolls back deletion and rejection retirement when the request identity changes inside the transaction', async () => {
+  const { store } = setup();
+  const saved = await store.save({ ...newCaptureDraft(), rawText: '保留事务内容' });
+  let checks = 0;
+  expect(await store.clearIfUnchanged(saved.id, saved.updatedAt, () => ++checks === 1)).toBe(false);
+  expect(await store.get(saved.id)).toEqual(saved);
+  checks = 0;
+  expect(await store.releaseRejected(saved, () => ++checks === 1)).toBeUndefined();
+  expect(await store.get(saved.id)).toEqual(saved);
+});
+
+it('upgrades old local drafts with snapshot provenance and removes the receipt table', async () => {
+  const { store, name } = setup();
+  const legacy = new Dexie(name);
+  legacy.version(1).stores({ drafts: 'id, updatedAt' });
+  legacy.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
+  const draft = newCaptureDraft();
+  await legacy.table('drafts').put(draft);
+  await legacy.table('receipts').put({ id: 'retired', fingerprint: 'old-digest' });
+  legacy.close();
+  const restored = (await store.get(draft.id))!;
+  expect(restored.savedFingerprint).toMatch(/^[a-f0-9]{64}$/u);
+  await store.clearIfUnchanged(restored.id, restored.updatedAt);
+  const fork = await store.save({ ...restored, rawText: '旧快照的新内容' });
+  expect(fork.id).not.toBe(draft.id);
+  const upgraded = new Dexie(name);
+  await upgraded.open();
+  expect(upgraded.tables.map(table => table.name)).toEqual(['drafts']);
+  upgraded.close();
+});

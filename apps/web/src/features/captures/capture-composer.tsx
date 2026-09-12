@@ -89,6 +89,7 @@ export function CaptureComposer({
               id: ownPrior.id,
               clientOperationId: ownPrior.clientOperationId,
               updatedAt: ownPrior.updatedAt,
+              ...(ownPrior.savedFingerprint ? { savedFingerprint: ownPrior.savedFingerprint } : {}),
               ...(snapshot.submission
                 ? { submission: { ...snapshot.submission, clientOperationId: ownPrior.clientOperationId } }
                 : {}),
@@ -107,6 +108,7 @@ export function CaptureComposer({
             id: saved.id,
             clientOperationId: saved.clientOperationId,
             updatedAt: saved.updatedAt,
+            ...(saved.savedFingerprint ? { savedFingerprint: saved.savedFingerprint } : {}),
             ...(active.current.submission
               ? { submission: { ...active.current.submission, clientOperationId: saved.clientOperationId } }
               : {}),
@@ -335,7 +337,7 @@ export function CaptureComposer({
       // Receipt is authoritative. Cleanup failure must never re-send as a new operation.
       let cleared = false;
       try {
-        cleared = await store.clearIfUnchanged(submitted.id, submitted.updatedAt);
+        cleared = await store.clearIfUnchanged(submitted.id, submitted.updatedAt, ownsRequest);
       } catch {
         /* retained exact request is safe to replay */
       }
@@ -351,12 +353,18 @@ export function CaptureComposer({
     } catch (reason) {
       if (ownsRequest()) {
         if (reason instanceof CaptureRejectedError) {
-          const { submission: _submission, ...editable } = submitted;
-          display({ ...editable, clientOperationId: crypto.randomUUID() });
-          setStatus('idle');
-          setError(reason.message);
-          setFinalMessage('保存未成功，请检查内容后重试。');
-          if (active.current) await persist(active.current).catch(() => setError('本机草稿保存失败，请保持窗口打开。'));
+          const editable = await store.releaseRejected(submitted, ownsRequest).catch(() => undefined);
+          if (!ownsRequest()) return;
+          if (editable) {
+            display(editable);
+            setStatus('idle');
+            setError(reason.message);
+            setFinalMessage('保存未成功，请检查内容后重试。');
+          } else {
+            setStatus('unknown');
+            setError('保存未成功，本机草稿暂未更新，请重试保存。');
+            setFinalMessage('本机草稿暂未更新。');
+          }
         } else {
           setStatus('unknown');
           setError('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');

@@ -16,6 +16,8 @@ export interface CaptureDraft {
   assetIds: string[];
   uploads: CaptureUploadDraft[];
   updatedAt: number;
+  /** Fingerprint of the last durable snapshot; follows stale tabs without a receipt ledger. */
+  savedFingerprint?: string;
   /** Persist the exact attempted body before the request; retries must not change it. */
   submission?: CaptureCreateInput;
 }
@@ -39,11 +41,11 @@ function supported(draft: StoredDraft | undefined): asserts draft is CaptureDraf
 }
 class CaptureDatabase extends Dexie {
   drafts!: Table<StoredDraft, string>;
-  receipts!: Table<{ id: string; fingerprint: string }, string>;
   constructor(name: string) {
     super(name);
     this.version(1).stores({ drafts: 'id, updatedAt' });
     this.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
+    this.version(3).stores({ drafts: 'id, updatedAt', receipts: null });
   }
 }
 function comparable(draft: CaptureDraft): string {
@@ -81,6 +83,10 @@ function forkDraft(draft: CaptureDraft): CaptureDraft {
       : {}),
   };
 }
+class StaleCaptureSession extends Error {}
+function requireCurrent(isCurrent: () => boolean) {
+  if (!isCurrent()) throw new StaleCaptureSession();
+}
 export class CaptureStore {
   private readonly database: CaptureDatabase;
   constructor(name = 'dontskb-capture-drafts') {
@@ -92,45 +98,83 @@ export class CaptureStore {
   async get(id: string): Promise<CaptureDraft | undefined> {
     const draft = await this.database.drafts.get(id);
     supported(draft);
-    return draft;
+    return draft ? { ...draft, savedFingerprint: draft.savedFingerprint ?? (await fingerprint(draft)) } : undefined;
   }
   async latest(): Promise<CaptureDraft | undefined> {
     const draft = await this.database.drafts.orderBy('updatedAt').last();
     supported(draft);
-    return draft;
+    return draft ? { ...draft, savedFingerprint: draft.savedFingerprint ?? (await fingerprint(draft)) } : undefined;
   }
   async save(draft: CaptureDraft): Promise<CaptureDraft> {
     supported(draft);
-    const digest = await fingerprint(draft);
-    return this.database.transaction('rw', this.database.drafts, this.database.receipts, async () => {
+    const forked = forkDraft(draft);
+    const [digest, forkDigest] = await Promise.all([fingerprint(draft), fingerprint(forked)]);
+    return this.database.transaction('rw', this.database.drafts, async () => {
       const current = await this.database.drafts.get(draft.id);
       supported(current);
-      if (current && comparable(current) === comparable(draft)) return current;
-      const receipt = !current ? await this.database.receipts.get(draft.id) : undefined;
-      // A late checkpoint of the exact acknowledged body must not resurrect it.
-      if (receipt?.fingerprint === digest) return draft;
-      const conflict = Boolean(receipt || (current && (current.updatedAt !== draft.updatedAt || current.submission)));
-      const candidate = conflict ? forkDraft(draft) : draft;
+      if (current && comparable(current) === comparable(draft)) return { ...current, savedFingerprint: digest };
+      // Missing persisted rows were acknowledged elsewhere. An unchanged checkpoint is a no-op;
+      // every changed stale snapshot receives new identities, without retaining deleted IDs.
+      if (!current && draft.savedFingerprint === digest) return draft;
+      const conflict = Boolean(
+        (!current && draft.savedFingerprint) ||
+          (current && (current.updatedAt !== draft.updatedAt || current.submission)),
+      );
+      const candidate = conflict ? forked : draft;
       const saved = {
         ...candidate,
+        savedFingerprint: conflict ? forkDigest : digest,
         updatedAt: Math.max(Date.now(), (current?.updatedAt ?? 0) + 1, draft.updatedAt + 1),
       };
       await this.database.drafts.put(saved);
       return saved;
     });
   }
-  async clearIfUnchanged(id: string, updatedAt: number): Promise<boolean> {
-    const snapshot = await this.get(id);
-    if (!snapshot || snapshot.updatedAt !== updatedAt) return false;
-    const digest = await fingerprint(snapshot);
-    return this.database.transaction('rw', this.database.drafts, this.database.receipts, async () => {
-      const current = await this.database.drafts.get(id);
-      supported(current);
-      if (!current || current.updatedAt !== updatedAt) return false;
-      // Keep only a digest so stale tabs cannot reuse an acknowledged identity for changed input.
-      await this.database.receipts.put({ id, fingerprint: digest });
-      await this.database.drafts.delete(id);
-      return true;
-    });
+  /** An authoritative rejection retires only the exact frozen request; concurrent content is preserved. */
+  async releaseRejected(
+    submitted: CaptureDraft,
+    isCurrent: () => boolean = () => true,
+  ): Promise<CaptureDraft | undefined> {
+    supported(submitted);
+    const { submission: _submission, ...content } = submitted;
+    const editable = { ...content, clientOperationId: crypto.randomUUID() };
+    const forked = { ...editable, id: crypto.randomUUID() };
+    const [digest, forkDigest] = await Promise.all([fingerprint(editable), fingerprint(forked)]);
+    try {
+      return await this.database.transaction('rw', this.database.drafts, async () => {
+        const current = await this.database.drafts.get(submitted.id);
+        supported(current);
+        requireCurrent(isCurrent);
+        const matches = current?.updatedAt === submitted.updatedAt && comparable(current) === comparable(submitted);
+        const saved = {
+          ...(matches ? editable : forked),
+          savedFingerprint: matches ? digest : forkDigest,
+          updatedAt: Math.max(Date.now(), (current?.updatedAt ?? 0) + 1, submitted.updatedAt + 1),
+        };
+        await this.database.drafts.put(saved);
+        requireCurrent(isCurrent);
+        return saved;
+      });
+    } catch (error) {
+      if (error instanceof StaleCaptureSession) return undefined;
+      throw error;
+    }
+  }
+  async clearIfUnchanged(id: string, updatedAt: number, isCurrent: () => boolean = () => true): Promise<boolean> {
+    try {
+      return await this.database.transaction('rw', this.database.drafts, async () => {
+        const current = await this.database.drafts.get(id);
+        supported(current);
+        if (!current || current.updatedAt !== updatedAt) return false;
+        requireCurrent(isCurrent);
+        await this.database.drafts.delete(id);
+        // Throwing here rolls back deletion if the owning form closed while IndexedDB yielded.
+        requireCurrent(isCurrent);
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof StaleCaptureSession) return false;
+      throw error;
+    }
   }
 }
