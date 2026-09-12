@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { CaptureCard } from '../../../../src/features/captures/capture-card';
 import { captureFixture } from './capture-fixture';
 
@@ -41,4 +41,41 @@ it('shows text cards without a source link and exposes full content to their det
   );
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByText('明天研究卡片系统')).toBeInTheDocument();
+});
+
+it('fades only newly completed previews and cancels the local animation when interrupted', () => {
+  const cancel = vi.fn();
+  const animate = vi.fn(() => ({ cancel }));
+  const originalAnimate = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+  try {
+    const { rerender, unmount } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
+    expect(animate).not.toHaveBeenCalled();
+    rerender(<CaptureCard capture={captureFixture()} />);
+    expect(animate).toHaveBeenCalledWith(
+      [{ opacity: 0.55 }, { opacity: 1 }],
+      expect.objectContaining({ duration: 180 }),
+    );
+    rerender(<CaptureCard capture={captureFixture({ previewStatus: 'unavailable' })} />);
+    expect(cancel).toHaveBeenCalledOnce();
+    unmount();
+  } finally {
+    HTMLElement.prototype.animate = originalAnimate;
+  }
+});
+
+it('does not decorate ready previews with animation when reduced motion is requested', () => {
+  const animate = vi.fn();
+  const originalAnimate = HTMLElement.prototype.animate;
+  const originalMatchMedia = window.matchMedia;
+  HTMLElement.prototype.animate = animate;
+  window.matchMedia = vi.fn(() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    const { rerender } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
+    rerender(<CaptureCard capture={captureFixture()} />);
+    expect(animate).not.toHaveBeenCalled();
+  } finally {
+    HTMLElement.prototype.animate = originalAnimate;
+    window.matchMedia = originalMatchMedia;
+  }
 });

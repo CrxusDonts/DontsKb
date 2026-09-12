@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon, ImageIcon, LinkIcon, NoteIcon, QuotesIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
+import { useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { Capture } from './capture-api';
 import './capture-card.css';
@@ -26,6 +27,37 @@ function CaptureImage({ assetId }: { assetId: string }) {
 }
 export function CaptureCard({ capture }: { capture: Capture }) {
   const router = useRouter({ warn: false });
+  const previewRef = useRef<HTMLDivElement>(null);
+  const previousPreview = useRef({ id: capture.id, status: capture.previewStatus });
+  useLayoutEffect(() => {
+    const previous = previousPreview.current;
+    previousPreview.current = { id: capture.id, status: capture.previewStatus };
+    const preview = previewRef.current;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (
+      previous.id !== capture.id ||
+      previous.status !== 'pending' ||
+      capture.previewStatus !== 'ready' ||
+      reducedMotion?.matches ||
+      !preview?.animate
+    )
+      return;
+    const style = getComputedStyle(preview);
+    const durationToken = style.getPropertyValue('--motion-enter').trim();
+    const duration = parseFloat(durationToken) * (durationToken.endsWith('ms') ? 1 : 1000);
+    const animation = preview.animate([{ opacity: 0.55 }, { opacity: 1 }], {
+      duration: Number.isFinite(duration) ? duration : 180,
+      easing: style.getPropertyValue('--motion-ease-out').trim() || 'ease-out',
+    });
+    const stopForReducedMotion = () => {
+      if (reducedMotion?.matches) animation.cancel();
+    };
+    reducedMotion?.addEventListener('change', stopForReducedMotion);
+    return () => {
+      animation.cancel();
+      reducedMotion?.removeEventListener('change', stopForReducedMotion);
+    };
+  }, [capture.id, capture.previewStatus]);
   const Icon = kindIcons[capture.kind];
   const hostname = capture.sourceUrl ? new URL(capture.sourceUrl).hostname : null;
   const imageId = capture.previewImageAssetId ?? (capture.kind === 'image' ? capture.assetIds[0] : undefined);
@@ -46,16 +78,18 @@ export function CaptureCard({ capture }: { capture: Capture }) {
           });
         }}
       >
-        <div className="capture-card-heading">
-          <h2>{capture.displayTitle}</h2>
-          <div className="capture-media" data-testid="capture-media" aria-busy={capture.previewStatus === 'pending'}>
-            {imageId ? <CaptureImage key={imageId} assetId={imageId} /> : <Icon aria-hidden="true" size={24} />}
-            {capture.previewStatus === 'pending' ? (
-              <span className="capture-preview-skeleton" aria-hidden="true" />
-            ) : null}
+        <div className="capture-preview" ref={previewRef}>
+          <div className="capture-card-heading">
+            <h2>{capture.displayTitle}</h2>
+            <div className="capture-media" data-testid="capture-media" aria-busy={capture.previewStatus === 'pending'}>
+              {imageId ? <CaptureImage key={imageId} assetId={imageId} /> : <Icon aria-hidden="true" size={24} />}
+              {capture.previewStatus === 'pending' ? (
+                <span className="capture-preview-skeleton" aria-hidden="true" />
+              ) : null}
+            </div>
           </div>
+          <p className="capture-card-summary">{summary}</p>
         </div>
-        <p className="capture-card-summary capture-preview">{summary}</p>
         <span className="capture-card-meta">
           {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]}
         </span>

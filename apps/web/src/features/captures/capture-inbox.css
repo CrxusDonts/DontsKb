@@ -79,13 +79,16 @@
 }
 .capture-new-content {
   position: sticky;
-  top: 64px;
+  top: calc(var(--editor-header-height, 52px) + 8px);
   z-index: 1;
+  height: 0;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
-  margin-bottom: 16px;
+  pointer-events: none;
 }
 .capture-new-content button {
+  pointer-events: auto;
   box-shadow: var(--shadow-sm);
 }
 .capture-pagination {
