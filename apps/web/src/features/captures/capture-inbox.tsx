@@ -10,6 +10,7 @@ import {
   useCaptureApi,
 } from './capture-api';
 import { CaptureCard, captureKindLabels, captureSourceLabels } from './capture-card';
+import { CaptureComposer } from './capture-composer';
 import './capture-inbox.css';
 
 export interface CaptureInboxProps {
@@ -19,6 +20,16 @@ export interface CaptureInboxProps {
   onCollect: () => void;
 }
 export function CaptureInbox({ api: override, filters, onFiltersChange, onCollect }: CaptureInboxProps) {
+  const [composing, setComposing] = useState(false);
+  useEffect(() => {
+    const open = () => setComposing(true);
+    window.addEventListener('dontskb:capture-compose', open);
+    return () => window.removeEventListener('dontskb:capture-compose', open);
+  }, []);
+  const collect = () => {
+    setComposing(true);
+    onCollect();
+  };
   const api = useCaptureApi(override);
   const client = useQueryClient();
   const key = captureKeys.list(filters);
@@ -128,6 +139,7 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
   ];
   return (
     <section className="capture-inbox" aria-label="收集箱列表">
+      <CaptureComposer open={composing} onClose={() => setComposing(false)} />
       <div className="capture-inbox-toolbar">
         <label className="capture-search">
           <span className="sr-only">搜索收集</span>
@@ -178,7 +190,7 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
             ))}
           </select>
         </label>
-        <button type="button" className="capture-primary" onClick={onCollect}>
+        <button type="button" className="capture-primary" onClick={collect}>
           收集
         </button>
       </div>
@@ -219,7 +231,7 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
         <div className="capture-empty">
           <p>{hasFilters ? '没有找到匹配的卡片' : '把值得留下的内容放在这里'}</p>
           <span>{hasFilters ? '试试其他关键词，或放宽筛选条件。' : '链接、摘录，或一个还没想完整的念头。'}</span>
-          <button type="button" onClick={hasFilters ? () => onFiltersChange({}) : onCollect}>
+          <button type="button" onClick={hasFilters ? () => onFiltersChange({}) : collect}>
             {hasFilters ? '清除筛选' : '收集一张卡片'}
           </button>
         </div>

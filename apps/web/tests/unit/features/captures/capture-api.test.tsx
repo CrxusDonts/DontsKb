@@ -24,3 +24,22 @@ it('uses the generated collection path and forwards filters, cursor and cancella
   controller.abort();
   expect(request.signal.aborted).toBe(true);
 });
+
+it('distinguishes authoritative validation rejection from unknown server outcomes', async () => {
+  const { createCaptureWriterApi, CaptureRejectedError, UnknownOutcomeError } = await import(
+    '../../../../src/features/captures/capture-api'
+  );
+  const body = { clientOperationId: 'op', rawText: 'text', source: 'web' as const };
+  for (const status of [400, 403, 413, 422]) {
+    const api = createCaptureWriterApi(
+      createApiClient('https://kb.test', async () => Response.json({ detail: '请修改输入' }, { status })),
+    );
+    await expect(api.create(body)).rejects.toBeInstanceOf(CaptureRejectedError);
+  }
+  for (const status of [409, 500, 503]) {
+    const api = createCaptureWriterApi(
+      createApiClient('https://kb.test', async () => Response.json({ detail: 'failed' }, { status })),
+    );
+    await expect(api.create(body)).rejects.toBeInstanceOf(UnknownOutcomeError);
+  }
+});

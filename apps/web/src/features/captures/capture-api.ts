@@ -56,3 +56,41 @@ export const captureCreatedEvent = 'dontskb:capture-created';
 export function notifyCaptureCreated(capture?: Capture) {
   window.dispatchEvent(new CustomEvent(captureCreatedEvent, { detail: capture }));
 }
+
+export type CaptureCreateInput = components['schemas']['CreateCaptureDto'];
+export type CaptureReceipt = components['schemas']['CaptureReceiptDto'];
+export interface CaptureWriterApi {
+  create(input: CaptureCreateInput): Promise<CaptureReceipt>;
+  get(id: string): Promise<Capture>;
+}
+export class CaptureRejectedError extends Error {}
+export class UnknownOutcomeError extends Error {
+  constructor() {
+    super('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');
+  }
+}
+export function createCaptureWriterApi(client: ReturnType<typeof createApiClient>): CaptureWriterApi {
+  return {
+    async create(input) {
+      try {
+        const { data, error, response } = await client.POST('/api/v1/captures', { body: input });
+        if (!data && [400, 401, 403, 413, 422].includes(response.status))
+          throw new CaptureRejectedError(
+            typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string'
+              ? error.detail
+              : '保存被拒绝，请检查内容或重新登录后重试。',
+          );
+        if (!data) throw new UnknownOutcomeError();
+        return data;
+      } catch (error) {
+        if (error instanceof CaptureRejectedError) throw error;
+        throw new UnknownOutcomeError();
+      }
+    },
+    async get(id) {
+      const { data } = await client.GET('/api/v1/captures/{id}', { params: { path: { id } } });
+      if (!data) throw new Error('卡片已保存，列表稍后更新。');
+      return data;
+    },
+  };
+}
