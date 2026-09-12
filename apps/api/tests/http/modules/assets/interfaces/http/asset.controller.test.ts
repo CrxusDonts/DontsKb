@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.module';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 import type { Asset } from '../../../../../../src/modules/assets/domain/asset';
 import { MAX_ASSET_SIZE_BYTES } from '../../../../../../src/modules/assets/domain/asset';
 import type { AssetRepository } from '../../../../../../src/modules/assets/domain/asset-repository';

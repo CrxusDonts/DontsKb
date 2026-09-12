@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 import type {
   SearchPort,
   SearchPortPage,

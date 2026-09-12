@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VersionService } from '../../../../../../src/modules/knowledge/application/version-service';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 import { ProblemDetailsFilter } from '../../../../../../src/modules/knowledge/interfaces/http/problem-details.filter';
 import { VersionController } from '../../../../../../src/modules/knowledge/interfaces/http/version.controller';
 import { encodeVersionCursor } from '../../../../../../src/modules/knowledge/infrastructure/drizzle-document-version-repository';

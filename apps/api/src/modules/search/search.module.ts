@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
 import { IdentityModule } from '../identity/identity.module';
-import { DatabaseConnection } from '../knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from '../../db/database-connection';
+import { DatabaseModule } from '../../db/database.module';
 import { ProblemDetailsFilter } from '../knowledge/interfaces/http/problem-details.filter';
 import { SearchService } from './application/search-service';
 import type { SearchPort } from './application/search-port';
@@ -12,7 +13,7 @@ import { SEARCH_PORT } from './search.tokens';
 export { SEARCH_PORT } from './search.tokens';
 
 @Module({
-  imports: [IdentityModule],
+  imports: [DatabaseModule, IdentityModule],
   exports: [SearchService],
   controllers: [SearchController],
   providers: [

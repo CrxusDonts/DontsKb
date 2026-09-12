@@ -27,12 +27,12 @@ import type { DocumentRepository } from '../../../../../../src/modules/knowledge
 import { AssetNotFoundError } from '../../../../../../src/modules/assets/domain/asset';
 import { InMemoryDocumentStore } from '../../../../../support/in-memory-document-store';
 import {
-  ACTOR_CONTEXT,
   DOCUMENT_LINK_REPOSITORY,
   DOCUMENT_REPOSITORY,
   DOCUMENT_WRITE_PORT,
   KnowledgeModule,
 } from '../../../../../../src/modules/knowledge/knowledge.module';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 
 const actor = {
   userId: 'user-1' as never,

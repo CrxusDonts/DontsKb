@@ -6,7 +6,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NavigationService } from '../../../../../../src/modules/knowledge/application/navigation-service';
 import { NavigationController } from '../../../../../../src/modules/knowledge/interfaces/http/navigation.controller';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 describe('navigation HTTP', () => {
   let app: INestApplication;

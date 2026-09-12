@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
 import { IdentityModule } from '../identity/identity.module';
-import { DatabaseConnection } from '../knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from '../../db/database-connection';
+import { DatabaseModule } from '../../db/database.module';
 import { AssetService } from './application/asset-service';
 import type { AssetRepository } from './domain/asset-repository';
 import type { AssetStorage } from './domain/asset-storage';
@@ -20,7 +21,7 @@ export const ASSET_UPLOAD_REPOSITORY = Symbol('ASSET_UPLOAD_REPOSITORY');
 export const ASSET_STORAGE_CONFIG = Symbol('ASSET_STORAGE_CONFIG');
 
 @Module({
-  imports: [IdentityModule],
+  imports: [DatabaseModule, IdentityModule],
   controllers: [AssetController],
   providers: [
     AssetProblemDetailsFilter,

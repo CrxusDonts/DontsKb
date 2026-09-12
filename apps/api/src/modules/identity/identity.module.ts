@@ -2,9 +2,9 @@ import type { ActorContext } from '@dontskb/shared';
 import { Module, Scope, UnauthorizedException } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 
-import { createDatabaseClient } from '../../db/client';
-import { DatabaseConnection, type ManagedDatabaseClient } from '../knowledge/infrastructure/database-connection';
-import { ACTOR_CONTEXT, DATABASE_CLIENT } from '../knowledge/knowledge.tokens';
+import { DatabaseConnection } from '../../db/database-connection';
+import { DatabaseModule } from '../../db/database.module';
+import { ACTOR_CONTEXT } from './identity.tokens';
 import { AuthService } from './application/auth-service';
 import { DeviceAuthorizationService } from './application/device-authorization-service';
 import { DrizzleAuthSessionRepository } from './infrastructure/drizzle-auth-session-repository';
@@ -20,14 +20,9 @@ import type { ActorContextRequest } from './interfaces/http/actor-context.decora
 import { AuthMiddleware } from './interfaces/http/auth.middleware';
 
 @Module({
+  imports: [DatabaseModule],
   controllers: [AuthController, DeviceAuthController],
   providers: [
-    {
-      provide: DATABASE_CLIENT,
-      useFactory: (): ManagedDatabaseClient =>
-        createDatabaseClient(process.env.DATABASE_URL ?? 'postgres://localhost/dontskb'),
-    },
-    DatabaseConnection,
     {
       provide: AuthService,
       inject: [DatabaseConnection],
@@ -64,13 +59,6 @@ import { AuthMiddleware } from './interfaces/http/auth.middleware';
       },
     },
   ],
-  exports: [
-    ACTOR_CONTEXT,
-    AuthService,
-    DeviceAuthorizationService,
-    AuthMiddleware,
-    DatabaseConnection,
-    DATABASE_CLIENT,
-  ],
+  exports: [ACTOR_CONTEXT, AuthService, DeviceAuthorizationService, AuthMiddleware],
 })
 export class IdentityModule {}

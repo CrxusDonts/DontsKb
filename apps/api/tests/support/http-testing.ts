@@ -4,7 +4,7 @@ import { REQUEST } from '@nestjs/core';
 
 import { InvalidCredentials } from '../../src/modules/identity/domain/auth-session';
 import { AuthMiddleware } from '../../src/modules/identity/interfaces/http/auth.middleware';
-import { ACTOR_CONTEXT } from '../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../src/modules/identity/identity.tokens';
 
 export const testActor = {
   userId: '00000000-0000-4000-8000-000000000001',

@@ -13,7 +13,8 @@ import { IdentityModule } from '../identity/identity.module';
 import { SearchModule } from '../search/search.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SettingsService } from '../settings/application/settings-service';
-import { DatabaseConnection } from '../knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from '../../db/database-connection';
+import { DatabaseModule } from '../../db/database.module';
 import { DocumentService } from '../knowledge/application/document-service';
 import { DocumentChangesService } from '../knowledge/application/document-changes-service';
 import { SearchService } from '../search/application/search-service';
@@ -25,7 +26,7 @@ import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from './infrastructure/pi-agent-engine';
 import { AgentController } from './interfaces/http/agent.controller';
 @Module({
-  imports: [AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
+  imports: [DatabaseModule, AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
   controllers: [AgentController],
   providers: [
     {

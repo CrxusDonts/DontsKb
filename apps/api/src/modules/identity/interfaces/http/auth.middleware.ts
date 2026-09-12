@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { NextFunction, Response } from 'express';
 
 import { workspaceMembers } from '../../../../db/schema';
-import { DatabaseConnection } from '../../../knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from '../../../../db/database-connection';
 import { AuthService } from '../../application/auth-service';
 import { InvalidCredentials } from '../../domain/auth-session';
 import { bearerToken, sendAuthProblem } from './auth-problem-details.filter';

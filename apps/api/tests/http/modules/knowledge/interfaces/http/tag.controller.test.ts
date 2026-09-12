@@ -23,13 +23,13 @@ import type {
 } from '../../../../../../src/modules/knowledge/domain/tag-repository';
 import { InMemoryDocumentStore } from '../../../../../support/in-memory-document-store';
 import {
-  ACTOR_CONTEXT,
   DOCUMENT_LINK_REPOSITORY,
   DOCUMENT_REPOSITORY,
   DOCUMENT_WRITE_PORT,
   KnowledgeModule,
   TAG_REPOSITORY,
 } from '../../../../../../src/modules/knowledge/knowledge.module';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 
 const actor = {
   userId: 'user-1' as never,

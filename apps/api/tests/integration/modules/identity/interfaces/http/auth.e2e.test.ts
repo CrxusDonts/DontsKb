@@ -14,7 +14,7 @@ import { createDatabaseClient } from '../../../../../../src/db/client';
 import { documents, user, workspaceMembers, workspaces } from '../../../../../../src/db/schema';
 import { configureHttpApplication } from '../../../../../../src/main';
 import { createAuth } from '../../../../../../src/modules/identity/infrastructure/auth';
-import { DatabaseConnection } from '../../../../../../src/modules/knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from '../../../../../../src/db/database-connection';
 
 const configuredDatabaseUrl = process.env.TEST_DATABASE_URL;
 const databaseUrl = configuredDatabaseUrl ?? '';

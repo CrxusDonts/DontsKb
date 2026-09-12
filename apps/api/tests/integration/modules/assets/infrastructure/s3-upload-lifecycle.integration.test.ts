@@ -8,7 +8,7 @@ import {
   ASSET_UPLOAD_REPOSITORY,
   AssetsModule,
 } from '../../../../../src/modules/assets/assets.module';
-import { ACTOR_CONTEXT } from '../../../../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../../../../src/modules/identity/identity.tokens';
 import { randomUUID } from 'node:crypto';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import type { ActorContext, UserId, WorkspaceId } from '@dontskb/shared';

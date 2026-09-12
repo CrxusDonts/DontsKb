@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentController } from '../../../../../../src/modules/agent/interfaces/http/agent.controller';
 import { AgentService } from '../../../../../../src/modules/agent/application/agent-service';
 import { AgentConversationService } from '../../../../../../src/modules/agent/application/agent-conversation-service';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 const id = randomUUID();
 const before = randomUUID();

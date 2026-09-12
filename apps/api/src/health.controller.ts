@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
-import { DatabaseConnection } from './modules/knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from './db/database-connection';
 
 @Controller('health')
 export class HealthController {
