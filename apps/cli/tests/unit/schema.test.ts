@@ -111,6 +111,13 @@ describe('schema command', () => {
     expect((lastJson().data as { options: Record<string, unknown> }).options['timeout-ms']).toBeDefined();
   });
 
+  it('documents atomic Markdown page creation and stdin support', async () => {
+    expect(await main(args(['schema', 'docs.create']))).toBe(0);
+    const data = lastJson().data as { options: Record<string, { description?: string }>; usage: string };
+    expect(data.options['markdown-file']?.description).toContain('Use - for stdin');
+    expect(data.usage).toContain('--markdown-file');
+  });
+
   it('describes alternatives that mix positional arguments and options', async () => {
     expect(await main(args(['schema', 'changes.resume']))).toBe(0);
     const data = lastJson().data as { constraints: unknown[]; usage: string };

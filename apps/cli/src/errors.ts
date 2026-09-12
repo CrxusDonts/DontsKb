@@ -13,6 +13,7 @@ export type CliErrorCode =
   | 'busy'
   | 'canceled'
   | 'renderer_unavailable'
+  | 'local_io'
   | 'internal';
 
 export class CliError extends Error {
@@ -48,8 +49,11 @@ export const EXIT_CODES: Record<CliErrorCode, number> = {
   busy: 8,
   canceled: 130,
   renderer_unavailable: 1,
+  local_io: 1,
   internal: 1,
 };
+
+const LOCAL_IO_CODES = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EISDIR', 'ENOTDIR', 'ENOENT']);
 
 /** Maps any thrown value onto a stable CLI error envelope. */
 export function toCliError(error: unknown): CliError {
@@ -131,6 +135,18 @@ export function toCliError(error: unknown): CliError {
   }
   if (error instanceof Error && error.name === 'AbortError') {
     return new CliError('canceled', 'Canceled.', { retryable: true });
+  }
+  if (error instanceof Error) {
+    const filesystemError = error as NodeJS.ErrnoException;
+    if (filesystemError.code && LOCAL_IO_CODES.has(filesystemError.code)) {
+      return new CliError('local_io', error.message, {
+        nextAction: 'Check the path and its permissions, or choose a different output directory.',
+        extra: {
+          ...(typeof filesystemError.path === 'string' ? { path: filesystemError.path } : {}),
+          systemCode: filesystemError.code,
+        },
+      });
+    }
   }
   return new CliError('internal', error instanceof Error ? error.message : String(error));
 }

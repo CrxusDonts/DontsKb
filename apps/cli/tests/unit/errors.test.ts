@@ -46,6 +46,20 @@ describe('error envelope mapping', () => {
     expect(mapped.code).toBe('busy');
     expect(mapped.retryable).toBe(true);
   });
+  it('maps local filesystem failures to an actionable local_io error', () => {
+    const failure = Object.assign(new Error("EPERM: operation not permitted, chmod '/private/tmp'"), {
+      code: 'EPERM',
+      path: '/private/tmp',
+    });
+
+    expect(toCliError(failure)).toMatchObject({
+      code: 'local_io',
+      exitCode: 1,
+      retryable: false,
+      nextAction: expect.stringContaining('different output directory'),
+      extra: { path: '/private/tmp', systemCode: 'EPERM' },
+    });
+  });
   it('preserves whether a journal failure happened before send or after success', () => {
     const beforeSend = toCliError(new ChangeJournalError());
     expect(beforeSend).toMatchObject({

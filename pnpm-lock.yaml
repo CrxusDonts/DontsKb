@@ -143,6 +143,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@dontskb/editor':
+        specifier: workspace:*
+        version: link:../../packages/editor
       '@dontskb/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

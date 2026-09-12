@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { CliError } from '../errors.js';
 import { say, type CommandResult } from '../output.js';
 import type { CommandContext } from './context.js';
@@ -6,6 +5,9 @@ import { openProfileClient } from '../client.js';
 import { numberArg, requireId, stringArg } from './docs.js';
 import { writeJsonAtomic } from '../files.js';
 import { fileJournal } from '../journal.js';
+import { readTextInput } from '../input.js';
+import { commitSummary, preparedSummary, previewSummary, previewText } from '../presentation.js';
+import type { ChangeResult, PreparedChange } from '@dontskb/sdk';
 
 type EditValue = Record<string, unknown>;
 const JOURNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,28 +16,6 @@ function journalIdArg(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || !JOURNAL_ID.test(value)) throw new CliError('usage', 'Journal id must be a UUID.');
   return value;
-}
-
-async function readInputFile(value: string | undefined, flag: string): Promise<string> {
-  if (value === undefined) throw new CliError('usage', `--${flag} is required.`);
-  if (value === '-') return readStdin();
-  try {
-    return await readFile(value, 'utf8');
-  } catch {
-    throw new CliError('usage', `Cannot read ${value}.`);
-  }
-}
-
-function readStdin(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let text = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', chunk => {
-      text += chunk;
-    });
-    process.stdin.on('end', () => resolve(text));
-    process.stdin.on('error', reject);
-  });
 }
 
 /** Accepts either a bare PreparedChange or the CLI's own {schemaVersion, ok, data} envelope. */
@@ -82,7 +62,7 @@ export async function changesPrepare(ctx: CommandContext, args: Record<string, u
 
   let operations: EditValue[];
   if (intentFile !== undefined) {
-    const edits = parseEditArray(await readInputFile(intentFile, 'file'), 'file');
+    const edits = parseEditArray(await readTextInput(intentFile, 'file'), 'file');
     const compiled = await client.documents.compile(
       documentId,
       {
@@ -97,7 +77,7 @@ export async function changesPrepare(ctx: CommandContext, args: Record<string, u
     if (title !== undefined && compiled.title !== null)
       say(`Compiled against revision ${compiled.baseRevision}; title "${compiled.title}" replaces the current one.`);
   } else {
-    operations = parseEditArray(await readInputFile(operationsFile!, 'operations-file'), 'operations-file');
+    operations = parseEditArray(await readTextInput(operationsFile!, 'operations-file'), 'operations-file');
   }
 
   const prepared = await client.changes.prepare({
@@ -108,16 +88,24 @@ export async function changesPrepare(ctx: CommandContext, args: Record<string, u
   });
   if (out !== undefined) await writeJsonAtomic(out, prepared);
   return {
-    data: prepared,
+    data:
+      out !== undefined && !ctx.verbose
+        ? preparedSummary(prepared, out)
+        : { ...prepared, webUrl: preparedSummary(prepared).webUrl },
     text: `Prepared ${prepared.request.operations.length} operation(s) against revision ${prepared.request.baseRevision}.${out ? ` Written to ${out}.` : ''} Review it, then run: dontskb changes preview --file <prepared.json>`,
   };
 }
 
 export async function changesPreview(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const prepared = unwrapPrepared(await readInputFile(stringArg(args, 'file'), 'file'));
+  const prepared = client.changes.restore(unwrapPrepared(await readTextInput(stringArg(args, 'file'), 'file')));
   const result = await client.changes.preview(prepared, { signal: ctx.signal });
-  return { data: result, text: 'Preview complete. Nothing was written.' };
+  return {
+    data: ctx.verbose
+      ? { ...result, journalId: prepared.request.idempotencyKey, webUrl: preparedSummary(prepared).webUrl }
+      : previewSummary(prepared, result),
+    text: previewText(prepared, result),
+  };
 }
 
 async function commitOrResume(
@@ -130,24 +118,32 @@ async function commitOrResume(
   if (resume && (journalId === undefined) === (file === undefined)) {
     throw new CliError('usage', 'Provide exactly one journal id or --file <prepared.json>.');
   }
-  let prepared: unknown;
+  let prepared: PreparedChange;
+  let successfulResult: ChangeResult | undefined;
   if (journalId !== undefined) {
     const entry = await fileJournal(ctx.layout.profile(ctx.profile).journal).read(journalId);
     if (!entry) throw new CliError('not_found', `Journal entry not found: ${journalId}`);
     if (entry.succeededAt && entry.result) {
-      return { data: entry.result, text: `Change already succeeded at revision ${entry.result.document.revision}.` };
+      successfulResult = entry.result;
     }
     prepared = entry.prepared;
   } else {
-    prepared = unwrapPrepared(await readInputFile(file, 'file'));
+    prepared = unwrapPrepared(await readTextInput(file, 'file')) as PreparedChange;
   }
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = resume
-    ? await client.changes.resume(prepared, { signal: ctx.signal })
-    : await client.changes.commit(prepared, { signal: ctx.signal });
+  prepared = client.changes.restore(prepared);
+  const result =
+    successfulResult ??
+    (resume
+      ? await client.changes.resume(prepared, { signal: ctx.signal })
+      : await client.changes.commit(prepared, { signal: ctx.signal }));
   return {
-    data: result,
-    text: `${result.replayed ? 'Replayed previously applied change.' : 'Applied'} revision ${result.document.revision}.`,
+    data: ctx.verbose
+      ? { ...result, journalId: prepared.request.idempotencyKey, webUrl: preparedSummary(prepared).webUrl }
+      : commitSummary(prepared, result),
+    text: successfulResult
+      ? `Change already succeeded at revision ${result.document.revision}. ${preparedSummary(prepared).webUrl}`
+      : `${result.replayed ? 'Replayed previously applied change.' : 'Applied'} revision ${result.document.revision}. ${preparedSummary(prepared).webUrl}`,
   };
 }
 

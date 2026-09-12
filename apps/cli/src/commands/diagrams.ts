@@ -104,7 +104,7 @@ export async function diagramsInsert(ctx: CommandContext, args: Record<string, u
     },
   ];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }
 
 export async function diagramsReplace(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
@@ -119,7 +119,7 @@ export async function diagramsReplace(ctx: CommandContext, args: Record<string, 
     { type: 'set_diagram', blockId, sourceAssetId: pair.sourceAssetId, previewAssetId: pair.previewAssetId },
   ];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }
 
 export async function diagramsUpdate(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
@@ -135,7 +135,7 @@ export async function diagramsUpdate(ctx: CommandContext, args: Record<string, u
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
   const edits = [{ type: 'set_attributes', blockId, attributes }];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }
 
 /** Reads a diagram block's asset references and downloads both files locally. */

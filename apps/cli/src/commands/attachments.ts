@@ -27,7 +27,7 @@ export async function attachmentsInsert(ctx: CommandContext, args: Record<string
   const asset = await ensureAsset(ctx, client, ctx.layout, ctx.profile, info);
   const edits = [{ type: 'insert', ...anchor, blocks: [attachmentBlock({ asset })] }];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }
 
 /** Replaces an attachment's asset through set_attributes: identity and presentation stay
@@ -47,5 +47,5 @@ export async function attachmentsReplace(ctx: CommandContext, args: Record<strin
   const asset = await ensureAsset(ctx, client, ctx.layout, ctx.profile, info);
   const edits = [{ type: 'set_attributes', blockId, attributes: attachmentAttributesPatch(block.attrs, asset) }];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }

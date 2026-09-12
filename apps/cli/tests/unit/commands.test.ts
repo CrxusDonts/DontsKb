@@ -42,7 +42,13 @@ const COMPILED = {
   warnings: [],
 };
 const CHANGE_RESULT = {
-  document: DOCUMENT,
+  document: {
+    ...DOCUMENT,
+    content: {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'p1' }, content: [{ type: 'text', text: 'new paragraph' }] }],
+    },
+  },
   changedBlockIds: ['p1'],
   replayed: false,
   preview: false,
@@ -88,6 +94,17 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
   if (path === `/api/v1/documents/${DOCUMENT.id}/changes/preview`)
     return Response.json({ ...CHANGE_RESULT, preview: true });
   if (path === `/api/v1/documents/${DOCUMENT.id}/changes`) return Response.json(CHANGE_RESULT);
+  if (path === '/api/v1/documents' && method === 'POST') {
+    const input = body as { title: string; content?: unknown; contentSchemaVersion?: number; parentId?: string };
+    return Response.json({
+      ...DOCUMENT,
+      title: input.title,
+      parentId: input.parentId ?? null,
+      content: input.content ?? DOCUMENT.content,
+      contentSchemaVersion: input.contentSchemaVersion ?? DOCUMENT.contentSchemaVersion,
+      revision: 1,
+    });
+  }
   if (path === `/api/v1/documents/tree`) return Response.json({ items: [] });
   if (path === `/api/v1/documents/${DOCUMENT.id}`) return Response.json(DOCUMENT);
   return Response.json(
@@ -186,6 +203,62 @@ describe('read and search commands', () => {
     const error = JSON.parse(stderr.join('')) as { error: { code: string } };
     expect(error.error.code).toBe('not_found');
   });
+
+  it('creates a page with Markdown atomically and returns a compact navigable result', async () => {
+    const markdown = join(dir, 'article.md');
+    await writeFile(markdown, '# Architecture\n\nBody.');
+
+    expect(
+      await main(
+        args(['docs', 'create', '--title', 'CLI design', '--markdown-file', markdown, '--parent-id', 'parent']),
+      ),
+    ).toBe(0);
+
+    const create = calls.find(call => call.path === '/api/v1/documents');
+    expect(create?.body).toMatchObject({
+      title: 'CLI design',
+      parentId: 'parent',
+      contentSchemaVersion: 7,
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 1, blockId: expect.any(String) } },
+          { type: 'paragraph', attrs: { blockId: expect.any(String) } },
+        ],
+      },
+    });
+    expect(lastJson()).toMatchObject({
+      ok: true,
+      data: {
+        documentId: DOCUMENT.id,
+        title: 'CLI design',
+        revision: 1,
+        webUrl: `https://kb.example.test/documents/${DOCUMENT.id}`,
+      },
+    });
+    expect((lastJson().data as Record<string, unknown>).content).toBeUndefined();
+  });
+
+  it('accepts Markdown from stdin and exposes the full create response only with --verbose', async () => {
+    const stdin = vi
+      .spyOn(process.stdin, 'on')
+      .mockImplementation((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === 'data') listener('Body from stdin.');
+        if (event === 'end') listener();
+        return process.stdin;
+      });
+
+    expect(await main(args(['--verbose', 'docs', 'create', '--title', 'stdin', '--markdown-file', '-']))).toBe(0);
+
+    expect(lastJson()).toMatchObject({
+      data: {
+        id: DOCUMENT.id,
+        content: { type: 'doc' },
+        webUrl: `https://kb.example.test/documents/${DOCUMENT.id}`,
+      },
+    });
+    stdin.mockRestore();
+  });
 });
 
 describe('changes commands', () => {
@@ -201,13 +274,38 @@ describe('changes commands', () => {
     expect(calls.find(call => call.path.endsWith('/edits/compile'))?.body).toEqual({ baseRevision: 3, edits });
     expect(calls.some(call => call.path.endsWith('/changes'))).toBe(false);
     const prepared = lastJson() as {
-      data: { request: { baseRevision: number; operations: unknown[]; idempotencyKey: string }; digest: string };
+      data: { baseRevision: number; operationCount: number; digest: string; outputFile: string; request?: unknown };
     };
-    expect(prepared.data.request.baseRevision).toBe(3);
-    expect(prepared.data.request.operations).toEqual(COMPILED.operations);
+    expect(prepared.data).toMatchObject({
+      documentId: DOCUMENT.id,
+      baseRevision: 3,
+      operationCount: 1,
+      outputFile: out,
+      webUrl: `https://kb.example.test/documents/${DOCUMENT.id}`,
+    });
+    expect(prepared.data.request).toBeUndefined();
     expect(prepared.data.digest).toMatch(/^[0-9a-f]{64}$/);
     const written = JSON.parse(await readFile(out, 'utf8')) as { digest: string };
     expect(written.digest).toBe(prepared.data.digest);
+  });
+
+  it('returns the full prepared change when requested with --verbose', async () => {
+    const file = join(dir, 'edits.json');
+    await writeFile(file, JSON.stringify(edits));
+    const out = join(dir, 'prepared.json');
+
+    expect(
+      await main(
+        args(['--verbose', 'changes', 'prepare', DOCUMENT.id, '--base-revision', '3', '--file', file, '--out', out]),
+      ),
+    ).toBe(0);
+
+    expect(lastJson()).toMatchObject({
+      data: {
+        documentId: DOCUMENT.id,
+        request: { baseRevision: 3, operations: COMPILED.operations, idempotencyKey: expect.any(String) },
+      },
+    });
   });
 
   it('rejects conflicting input files and honors --operations-file without compiling', async () => {
@@ -255,7 +353,21 @@ describe('changes commands', () => {
     stdout.length = 0;
     stderr.length = 0;
     expect(await main(args(['changes', 'preview', '--file', out]))).toBe(0);
-    expect(lastJson()).toMatchObject({ ok: true, data: { preview: true } });
+    expect(lastJson()).toMatchObject({
+      ok: true,
+      data: {
+        documentId: DOCUMENT.id,
+        baseRevision: 3,
+        resultingRevision: 3,
+        operationCount: 1,
+        changedBlockCount: 1,
+        changeCounts: { text: 1 },
+        affectedBlocks: [{ blockId: 'p1', changes: ['text'], type: 'paragraph', text: 'new paragraph' }],
+        preview: true,
+        webUrl: `https://kb.example.test/documents/${DOCUMENT.id}`,
+      },
+    });
+    expect((lastJson().data as Record<string, unknown>).document).toBeUndefined();
     stdout.length = 0;
     stderr.length = 0;
     calls.length = 0;
@@ -264,6 +376,16 @@ describe('changes commands', () => {
       baseRevision: 3,
       operations: COMPILED.operations,
     });
+    expect(lastJson()).toMatchObject({
+      data: {
+        documentId: DOCUMENT.id,
+        revision: 3,
+        changedBlockCount: 1,
+        journalId: expect.any(String),
+        webUrl: `https://kb.example.test/documents/${DOCUMENT.id}`,
+      },
+    });
+    expect((lastJson().data as Record<string, unknown>).document).toBeUndefined();
     const journalDir = join(dir, 'state', 'profiles', 'p', 'journal');
     const journalFiles = await readdir(journalDir);
     expect(journalFiles).toHaveLength(1);
@@ -282,6 +404,20 @@ describe('changes commands', () => {
     expect(await main(args(['changes', 'resume', journalId]))).toBe(0);
     expect(lastJson()).toMatchObject({ data: { replayed: false } });
     expect(calls.some(call => call.path.endsWith('/changes'))).toBe(false);
+  });
+
+  it('renders an actionable text preview instead of a generic completion line', async () => {
+    const file = join(dir, 'edits.json');
+    await writeFile(file, JSON.stringify(edits));
+    const out = join(dir, 'prepared.json');
+    await main(args(['changes', 'prepare', DOCUMENT.id, '--base-revision', '3', '--file', file, '--out', out]));
+    stdout.length = 0;
+
+    expect(await main(args(['--format', 'text', 'changes', 'preview', '--file', out]))).toBe(0);
+    expect(stdout.join('')).toContain('revision 3 → 3');
+    expect(stdout.join('')).toContain('1 block changed');
+    expect(stdout.join('')).toContain('text: 1');
+    expect(stdout.join('')).toContain('Nothing was written');
   });
 
   it('lists pending changes and resumes one by journal id', async () => {

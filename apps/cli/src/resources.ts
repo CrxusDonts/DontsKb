@@ -3,12 +3,13 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { SdkError, type AssetMetadata, type DontsKbClient, type PreparedChange } from '@dontskb/sdk';
 import { CliError } from './errors.js';
-import { ensureDir, readJsonFile, writeJsonAtomic } from './files.js';
+import { ensureOutputDir, readJsonFile, writeJsonAtomic } from './files.js';
 import type { Layout } from './paths.js';
 import { say, type CommandResult } from './output.js';
 import type { CommandContext } from './commands/context.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 import { numberArg, stringArg } from './commands/docs.js';
+import { preparedSummary } from './presentation.js';
 
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 export const ALLOWED_MIME_TYPES = [
@@ -365,15 +366,22 @@ export async function prepareResourceEdits(
   return client.changes.prepare({ documentId, baseRevision, operations: compiled.operations as never });
 }
 
-export async function finishPrepared(prepared: PreparedChange, out: string | undefined): Promise<CommandResult> {
+export async function finishPrepared(
+  ctx: CommandContext,
+  prepared: PreparedChange,
+  out: string | undefined,
+): Promise<CommandResult> {
   if (out !== undefined) await writeJsonAtomic(out, prepared);
   return {
-    data: prepared,
+    data:
+      out !== undefined && !ctx.verbose
+        ? preparedSummary(prepared, out)
+        : { ...prepared, webUrl: preparedSummary(prepared).webUrl },
     text: `Prepared ${prepared.request.operations.length} operation(s) against revision ${prepared.request.baseRevision}. Nothing was written yet.${out ? ` Written to ${out}.` : ''} Review it, then run: dontskb changes preview --file <prepared.json>`,
   };
 }
 
 export async function writeBytes(file: string, bytes: Uint8Array): Promise<void> {
-  await ensureDir(dirname(file));
+  await ensureOutputDir(dirname(file));
   await writeFile(file, bytes, { mode: 0o600 });
 }
