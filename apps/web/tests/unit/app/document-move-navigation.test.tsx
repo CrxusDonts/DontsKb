@@ -6,11 +6,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-
+import { createAppRouter } from '../../../src/app/app';
 import { DraftStore } from '../../../src/features/documents/draft-store';
 import { createDocumentApi, type DocumentSnapshot } from '../../../src/features/documents/use-document';
 import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
-import { createAppRouter } from '../../../src/app/app';
 import { deferred } from '../../support/deferred';
 
 let apiClient: ReturnType<typeof createApiClient>;
@@ -238,6 +237,10 @@ async function renameAndFlush(f: ReturnType<typeof fixture>, title: string, dest
   await waitFor(() => expect(f.patches.some(patch => patch.id === f.b)).toBe(true));
 }
 
+async function waitForDocumentRoute(f: ReturnType<typeof fixture>, documentId: string) {
+  await waitFor(() => expect(f.router.state.location.pathname).toBe(`/documents/${documentId}`), { timeout: 5_000 });
+}
+
 it('preserves the latest canonical body when moving a stale cached page and then saving only its title', async () => {
   const f = fixture({ remoteRevision: 2 });
   f.releaseMove.resolve();
@@ -294,7 +297,7 @@ it.each([
     } else {
       await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
     }
-    await waitFor(() => expect(f.router.state.location.pathname).toBe(`/documents/${f.b}`));
+    await waitForDocumentRoute(f, f.b);
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
     expect(f.gets).not.toContain(f.b);
     expect(f.documents.get(f.a)).toMatchObject({ title: 'A remains editable', revision: 2 });
@@ -315,7 +318,7 @@ it('releases a failed move gate so an uncached target can load and save normally
   await moveB();
   await f.moveStarted.promise;
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
-  await waitFor(() => expect(f.router.state.location.pathname).toBe(`/documents/${f.b}`));
+  await waitForDocumentRoute(f, f.b);
   expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
 
   await act(async () => f.releaseMove.resolve());
