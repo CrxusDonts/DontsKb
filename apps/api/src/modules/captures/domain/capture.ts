@@ -10,6 +10,7 @@ export interface Capture {
   actorId: string;
   clientOperationId: string;
   kind: CaptureKind;
+  source: CaptureSource;
   rawText: string;
   sourceUrl: string | null;
   userTitle: string | null;
@@ -90,6 +91,7 @@ export function createCapture(input: CreateCaptureInput): Capture {
     actorId: input.actorId,
     clientOperationId: input.clientOperationId,
     kind: input.kind,
+    source: input.source,
     rawText: input.rawText,
     sourceUrl: input.sourceUrl,
     userTitle: input.userTitle,
