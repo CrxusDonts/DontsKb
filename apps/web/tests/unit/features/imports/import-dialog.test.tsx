@@ -119,7 +119,7 @@ it('does not retry an uncertain commit and tells the user to verify the workspac
     ['document-search', 'note'],
     ['workspace-tags'],
     ['document-tags', 'existing-document'],
-    ['backlinks', 'existing-document'],
+    ['document-backlinks', 'existing-document'],
   ] as const;
   affectedQueries.forEach(queryKey => queryClient.setQueryData(queryKey, ['stale']));
   choose([new File(['# Note'], 'note.md')]);

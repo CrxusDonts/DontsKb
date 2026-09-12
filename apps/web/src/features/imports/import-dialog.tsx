@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { queryKeys } from '../../app/query-keys';
 import { containModalFocus } from '../workspace/modal-focus';
 import {
   createWorkspaceImportApi,
@@ -124,10 +125,10 @@ export function ImportDialog({
     const invalidateWorkspace = () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
-        queryClient.invalidateQueries({ queryKey: ['document-search'] }),
-        queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
-        queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
-        queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
       ]);
     try {
       const result = await importApi.importWorkspace(files);

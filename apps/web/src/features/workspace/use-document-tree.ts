@@ -8,9 +8,10 @@ import {
   type MoveDocumentInput,
   type DocumentSnapshot,
 } from '../documents/use-document';
+import { queryKeys } from '../../app/query-keys';
 import type { DocumentTreeItem } from './document-tree';
 
-export const documentTreeQueryKey = ['document-tree'] as const;
+export const documentTreeQueryKey = queryKeys.documents.tree;
 
 export interface DocumentTreeMoveRequest extends MoveDocumentInput {
   optimisticItems: readonly DocumentTreeItem[];
@@ -36,7 +37,7 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
       setMoveError(null);
       await Promise.all([
         queryClient.cancelQueries({ queryKey: documentTreeQueryKey }),
-        queryClient.cancelQueries({ queryKey: ['document', documentId] }),
+        queryClient.cancelQueries({ queryKey: queryKeys.documents.detail(documentId) }),
       ]);
       const snapshot = queryClient.getQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey);
       queryClient.setQueryData<readonly DocumentTreeItem[]>(

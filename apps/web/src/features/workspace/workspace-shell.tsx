@@ -10,6 +10,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -40,6 +41,8 @@ import { DocumentBreadcrumbs } from './document-breadcrumbs';
 import { PageTree } from './page-tree';
 import { ThemeToggle } from './theme-toggle';
 import { usePageTreeResize } from './use-page-tree-resize';
+import { createWorkspacePanelState, workspacePanelReducer } from './workspace-panel-state';
+import { workspaceContentQueryRoots } from '../../app/query-keys';
 
 export interface WorkspaceShellProps {
   editor: ReactNode;
@@ -84,8 +87,6 @@ const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
 const contextPanelPreferenceKey = 'dontskb:context-panel-collapsed';
 const narrowViewportQuery = '(max-width: 719px)';
 const mediumViewportQuery = '(min-width: 720px) and (max-width: 1439px)';
-
-type MobilePanel = 'pages' | 'context' | null;
 
 function readCollapsePreference(key: string) {
   return globalThis.localStorage?.getItem(key) === 'true';
@@ -159,39 +160,44 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const queryClient = useContext(QueryClientContext);
   const router = useRouter({ warn: false });
-  const [agentOpen, setAgentOpen] = useState(false);
-  const [agentMounted, setAgentMounted] = useState(false);
+  const [panels, dispatchPanels] = useReducer(
+    workspacePanelReducer,
+    searchQuery !== undefined,
+    createWorkspacePanelState,
+  );
+  const {
+    agentOpen,
+    agentMounted,
+    mobilePanel,
+    navigationTab,
+    outlineFloating,
+    mediumContextOpen,
+    searchMounted,
+    searchOpen,
+  } = panels;
   const agentTrigger = useRef<HTMLButtonElement>(null);
   const openAgent = () => {
-    setAgentMounted(true);
-    setAgentOpen(true);
+    dispatchPanels({ type: 'agent/open' });
   };
   const closeAgent = () => {
-    setAgentOpen(false);
+    dispatchPanels({ type: 'agent/close' });
     requestAnimationFrame(() => agentTrigger.current?.focus());
   };
   useEffect(() => {
     const open = () => {
-      setAgentMounted(true);
-      setAgentOpen(true);
+      dispatchPanels({ type: 'agent/open' });
     };
     window.addEventListener('dontskb:agent-context', open);
     return () => window.removeEventListener('dontskb:agent-context', open);
   }, []);
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
-  const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
   useEffect(() => {
     // Navigation (including creating a page) dismisses the mobile overlay,
     // while keeping the tree itself mounted with its expansion/scroll state.
-    setMobilePanel(null);
+    dispatchPanels({ type: 'document/change' });
   }, [currentDocumentId]);
-  const [navigationTab, setNavigationTab] = useState<'pages' | 'outline'>('pages');
-  const [outlineFloating, setOutlineFloating] = useState(false);
   const navigationOrigin = useRef<number | null>(null);
-  const [mediumContextOpen, setMediumContextOpen] = useState(false);
-  const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
-  const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportedPageCount, setExportedPageCount] = useState<number | null>(null);
@@ -202,7 +208,7 @@ export function WorkspaceShell({
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
-  const restorePanelFocus = useRef<MobilePanel>(null);
+  const restorePanelFocus = useRef<'pages' | 'context' | null>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
   const restoreAccountMenuFocus = useCallback(() => {
     requestAnimationFrame(() => {
@@ -243,8 +249,7 @@ export function WorkspaceShell({
   useEffect(() => {
     if (!overlayPanel) return;
     const dismiss = () => {
-      setMobilePanel(null);
-      setMediumContextOpen(false);
+      dispatchPanels({ type: 'overlay/dismiss' });
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (
@@ -283,22 +288,16 @@ export function WorkspaceShell({
   }, [contextCollapsed]);
 
   useEffect(() => {
-    if (!isNarrowViewport) {
-      setMobilePanel(null);
-    }
-  }, [isNarrowViewport]);
-
-  useEffect(() => {
-    if (!isMediumViewport) {
-      setMediumContextOpen(false);
-    }
-  }, [isMediumViewport]);
+    dispatchPanels({
+      type: 'viewport/change',
+      viewport: isNarrowViewport ? 'narrow' : isMediumViewport ? 'medium' : 'wide',
+    });
+  }, [isMediumViewport, isNarrowViewport]);
 
   useEffect(() => {
     setSearchInput(searchQuery ?? '');
     if (searchQuery !== undefined) {
-      setSearchMounted(true);
-      setSearchOpen(true);
+      dispatchPanels({ type: 'search/open' });
     }
   }, [searchQuery]);
 
@@ -311,8 +310,7 @@ export function WorkspaceShell({
         event.key.toLocaleLowerCase() === 'k'
       ) {
         event.preventDefault();
-        setSearchMounted(true);
-        setSearchOpen(true);
+        dispatchPanels({ type: 'search/open' });
       }
     };
     window.addEventListener('keydown', openSearch);
@@ -324,12 +322,13 @@ export function WorkspaceShell({
     !agentOpen &&
     (isNarrowViewport ? mobilePanel === 'context' : isMediumViewport ? mediumContextOpen : !contextCollapsed);
   const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
+  const viewport = isNarrowViewport ? 'narrow' : isMediumViewport ? 'medium' : 'wide';
 
   const collapsePages = () => {
     navigationOrigin.current = shellRef.current?.querySelector('.workspace-main')?.getBoundingClientRect().left ?? null;
     if (isNarrowViewport) {
       restorePanelFocus.current = 'pages';
-      setMobilePanel(null);
+      dispatchPanels({ type: 'overlay/dismiss' });
       return;
     }
 
@@ -338,11 +337,9 @@ export function WorkspaceShell({
   };
 
   const expandPages = () => {
-    if (isMediumViewport) setAgentOpen(false);
-    setOutlineFloating(false);
+    dispatchPanels({ type: 'pages/open', viewport });
     navigationOrigin.current = shellRef.current?.querySelector('.workspace-main')?.getBoundingClientRect().left ?? null;
     if (isNarrowViewport) {
-      setMobilePanel('pages');
       return;
     }
 
@@ -361,13 +358,10 @@ export function WorkspaceShell({
     }
   }, [pagesCollapsed, mobilePanel]);
   useEffect(() => {
-    setOutlineFloating(false);
-  }, [currentDocumentId]);
-  useEffect(() => {
     if (!outlineFloating) return;
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.isComposing) {
-        setOutlineFloating(false);
+        dispatchPanels({ type: 'outline/close' });
         shellRef.current?.querySelector<HTMLButtonElement>('.outline-reveal')?.focus();
       }
     };
@@ -378,12 +372,12 @@ export function WorkspaceShell({
   const collapseContext = () => {
     if (isNarrowViewport) {
       restorePanelFocus.current = 'context';
-      setMobilePanel(null);
+      dispatchPanels({ type: 'overlay/dismiss' });
       return;
     }
     if (isMediumViewport) {
       restorePanelFocus.current = 'context';
-      setMediumContextOpen(false);
+      dispatchPanels({ type: 'overlay/dismiss' });
       return;
     }
 
@@ -392,17 +386,8 @@ export function WorkspaceShell({
   };
 
   const expandContext = () => {
-    setAgentOpen(false);
-    if (isNarrowViewport) {
-      setMobilePanel('context');
-      return;
-    }
-    if (isMediumViewport) {
-      setMediumContextOpen(true);
-      return;
-    }
-
-    setContextCollapsed(false);
+    dispatchPanels({ type: 'context/open', viewport });
+    if (!isNarrowViewport && !isMediumViewport) setContextCollapsed(false);
   };
 
   const openFromPanel =
@@ -410,8 +395,7 @@ export function WorkspaceShell({
       ? undefined
       : async (documentId: string, blockId?: string) => {
           await onOpenDocument(documentId, blockId);
-          setMobilePanel(null);
-          setMediumContextOpen(false);
+          dispatchPanels({ type: 'overlay/dismiss' });
         };
   const accountActions = (
     <>
@@ -488,7 +472,7 @@ export function WorkspaceShell({
                     key={tab}
                     type="button"
                     aria-pressed={navigationTab === tab}
-                    onClick={() => setNavigationTab(tab)}
+                    onClick={() => dispatchPanels({ type: 'navigation/select', tab })}
                     className="min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
                   >
                     {tab === 'pages' ? '页面' : '本文目录'}
@@ -519,8 +503,7 @@ export function WorkspaceShell({
             }
             onCollapse={collapsePages}
             onSearch={() => {
-              setSearchMounted(true);
-              setSearchOpen(true);
+              dispatchPanels({ type: 'search/open' });
             }}
             api={api}
             workspaceId={workspaceId}
@@ -654,7 +637,7 @@ export function WorkspaceShell({
               documentId={currentDocumentId}
               content={documentContent}
               expanded={outlineFloating}
-              onToggle={() => setOutlineFloating(value => !value)}
+              onToggle={() => dispatchPanels({ type: 'outline/toggle' })}
             />
           ) : null}
           {outlineFloating && !pagesOpen ? (
@@ -666,7 +649,7 @@ export function WorkspaceShell({
                   type="button"
                   aria-label="固定目录到左侧"
                   onClick={() => {
-                    setNavigationTab('outline');
+                    dispatchPanels({ type: 'navigation/select', tab: 'outline' });
                     expandPages();
                   }}
                 >
@@ -676,7 +659,7 @@ export function WorkspaceShell({
                   className="icon-button"
                   type="button"
                   aria-label="关闭本文目录"
-                  onClick={() => setOutlineFloating(false)}
+                  onClick={() => dispatchPanels({ type: 'outline/close' })}
                 >
                   ×
                 </button>
@@ -687,7 +670,7 @@ export function WorkspaceShell({
                 editorRoot={shellRef}
                 onOpen={async (id, block) => {
                   await openFromPanel?.(id, block);
-                  if (isNarrowViewport) setOutlineFloating(false);
+                  if (isNarrowViewport) dispatchPanels({ type: 'outline/close' });
                 }}
               />
             </aside>
@@ -733,18 +716,7 @@ export function WorkspaceShell({
             onApplyingChange={onAgentApplyingChange}
             onApplied={() => {
               void queryClient?.invalidateQueries({
-                predicate: query =>
-                  [
-                    'document',
-                    'document-tree',
-                    'document-navigation',
-                    'document-search',
-                    'document-trash',
-                    'document-versions',
-                    'workspace-tags',
-                    'document-tags',
-                    'backlinks',
-                  ].includes(String(query.queryKey[0])),
+                predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])),
               });
             }}
           />
@@ -773,15 +745,14 @@ export function WorkspaceShell({
             tagsApi={tagsApi}
             api={searchApi}
             onOpen={() => {
-              setSearchMounted(true);
-              setSearchOpen(true);
+              dispatchPanels({ type: 'search/open' });
             }}
             onQueryChange={query => {
               setSearchInput(query);
               onSearchQueryChange?.(query.length === 0 ? undefined : query);
             }}
             onClose={options => {
-              setSearchOpen(false);
+              dispatchPanels({ type: 'search/close' });
               setSearchInput('');
               if (options?.clearQuery !== false) {
                 onSearchQueryChange?.(undefined);

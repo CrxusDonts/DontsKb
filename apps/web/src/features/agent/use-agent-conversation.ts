@@ -4,6 +4,7 @@ import { authenticatedFetch } from '../auth/auth-client';
 import { useAgentSessionStore } from './agent-provider';
 import { readAgentStream } from './agent-stream';
 import type { AgentConversation, AgentEvent, AgentProposal, AgentSettings, AgentSnapshot } from './agent-types';
+import { agentRequestError } from './agent-request-error';
 
 export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentSnapshot): AgentSnapshot {
   if (!previous || previous.conversation.id !== value.conversation.id) return value;
@@ -20,8 +21,8 @@ export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentS
   return { ...value, messages: [...messages.values()], nextMessageCursor: previous.nextMessageCursor };
 }
 
-function requireData<T>(result: { data?: T; error?: unknown }): T {
-  if (result.data === undefined) throw new Error('操作失败，请检查连接或配置后重试');
+export function requireAgentData<T>(result: { data?: T; error?: unknown }): T {
+  if (result.data === undefined) throw agentRequestError(result.error);
   return result.data;
 }
 export function useAgentConversation() {
@@ -46,7 +47,7 @@ export function useAgentConversation() {
     async (id = conversationId) => {
       if (!id) return null;
       const version = session.selectionVersion.current;
-      const value = requireData(await api.GET('/api/v1/agent/conversations/{id}', { params: { path: { id } } }));
+      const value = requireAgentData(await api.GET('/api/v1/agent/conversations/{id}', { params: { path: { id } } }));
       if (selected.current === id && session.selectionVersion.current === version) {
         setSnapshot(previous => mergeAgentSnapshot(previous, value));
         setLive(previous => {
@@ -69,7 +70,7 @@ export function useAgentConversation() {
     setLoadingEarlier(true);
     setEarlierError('');
     try {
-      const page = requireData(
+      const page = requireAgentData(
         await api.GET('/api/v1/agent/conversations/{id}/messages', {
           signal: controller.signal,
           params: { path: { id }, query: { before: current.nextMessageCursor, limit: 30 } },
@@ -99,7 +100,7 @@ export function useAgentConversation() {
     void api
       .GET('/api/v1/settings')
       .then(result => {
-        if (active) setSettings(requireData(result));
+        if (active) setSettings(requireAgentData(result));
       })
       .catch(() => {
         if (active) setError('无法读取助手设置');
@@ -199,7 +200,7 @@ export function useAgentConversation() {
   const selectedModelId = session.draft.modelId || settings?.defaultModelId || enabledModels[0]?.id || '';
   async function decide(proposal: AgentProposal, accept: boolean) {
     const endpoint = accept ? '/api/v1/agent/proposals/{id}/confirm' : '/api/v1/agent/proposals/{id}/reject';
-    return requireData(
+    return requireAgentData(
       await api.POST(endpoint, {
         params: { path: { id: proposal.id } },
         body: { digest: proposal.digest, clientOperationId: crypto.randomUUID() },
@@ -226,12 +227,12 @@ export function useAgentConversation() {
         const submission = session.pendingSends.current.get(fingerprint)!;
         const id = submission.conversationId;
         if (!conversationId)
-          requireData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
+          requireAgentData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
         for (const proposal of snapshot?.proposals.filter(
           item => item.status === 'pending' && !draft.refineProposalId,
         ) ?? [])
           await decide(proposal, false);
-        requireData(
+        requireAgentData(
           await api.POST('/api/v1/agent/conversations/{id}/messages', {
             params: { path: { id } },
             body: {
@@ -257,14 +258,14 @@ export function useAgentConversation() {
   }
   async function cancel(id: string) {
     await act(async () => {
-      requireData(await api.POST('/api/v1/agent/runs/{id}/cancel', { params: { path: { id } } }));
+      requireAgentData(await api.POST('/api/v1/agent/runs/{id}/cancel', { params: { path: { id } } }));
       await refresh();
     });
   }
   async function resume(id: string) {
     await act(async () => {
       if (!session.pendingResumes.current.has(id)) session.pendingResumes.current.set(id, crypto.randomUUID());
-      requireData(
+      requireAgentData(
         await api.POST('/api/v1/agent/runs/{id}/resume', {
           params: { path: { id } },
           body: { clientOperationId: session.pendingResumes.current.get(id)! },
@@ -275,14 +276,14 @@ export function useAgentConversation() {
     });
   }
   async function list(query: string, archived: boolean, cursor?: string) {
-    return requireData(
+    return requireAgentData(
       await api.GET('/api/v1/agent/conversations', {
         params: { query: { query, archived, ...(cursor ? { cursor } : {}) } },
       }),
     );
   }
   async function update(conversation: AgentConversation, input: { title?: string; archived?: boolean }) {
-    requireData(
+    requireAgentData(
       await api.PATCH('/api/v1/agent/conversations/{id}', { params: { path: { id: conversation.id } }, body: input }),
     );
     await refresh();

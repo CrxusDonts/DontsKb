@@ -4,6 +4,7 @@ import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { queryKeys } from '../../app/query-keys';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { prepareDocumentDeparture, type DocumentDepartureOptions } from './document-departure';
 import { UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from './draft-store';
@@ -340,7 +341,7 @@ export function useDocumentEditingSession({
       );
       publishServerSnapshot(restored);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['backlinks', document.id] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinks(document.id) }),
         queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
       ]);
     } finally {
@@ -458,20 +459,20 @@ export function useDocumentEditingSession({
     await controller.mutateRevision(baseRevision => trashApi.trash(document.id, baseRevision));
     await Promise.all(
       trashedDocumentIds.map(documentId =>
-        queryClient.cancelQueries({ queryKey: ['document', documentId], exact: true }),
+        queryClient.cancelQueries({ queryKey: queryKeys.documents.detail(documentId), exact: true }),
       ),
     );
     trashedDocumentIds.forEach(documentId => {
-      queryClient.removeQueries({ queryKey: ['document', documentId], exact: true });
+      queryClient.removeQueries({ queryKey: queryKeys.documents.detail(documentId), exact: true });
     });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ['document-navigation'] }),
-      queryClient.invalidateQueries({ queryKey: ['document-search'] }),
-      queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
-      queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
-      queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
-      queryClient.invalidateQueries({ queryKey: ['document-trash'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.navigation.root }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.trash }),
     ]);
   };
   return {

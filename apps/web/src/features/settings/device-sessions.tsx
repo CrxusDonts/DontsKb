@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { confirmAction } from '../../ui/confirm-action';
 import { Button } from '../../ui/button';
 
@@ -29,7 +30,7 @@ export function DeviceSessionsSection() {
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
   const query = useQuery({
-    queryKey: ['auth-devices'],
+    queryKey: queryKeys.authDevices,
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/auth/devices');
       if (error || !data) throw new Error('无法读取已授权 CLI，请重试。');
@@ -53,7 +54,7 @@ export function DeviceSessionsSection() {
       const { error } = await api.POST('/api/v1/auth/devices/{id}/revoke', { params: { path: { id: item.id } } });
       if (error) throw new Error('撤销失败，请重试。');
       setNotice('已撤销该 CLI 的授权。');
-      await cache.invalidateQueries({ queryKey: ['auth-devices'] });
+      await cache.invalidateQueries({ queryKey: queryKeys.authDevices });
     } catch (error) {
       setFailure(error instanceof Error ? error.message : '撤销失败，请重试。');
     } finally {

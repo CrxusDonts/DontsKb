@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import { type DocumentApi, useDocumentApi } from './use-document';
+import { queryKeys } from '../../app/query-keys';
 
 export async function createPage({
   api,
@@ -21,7 +22,7 @@ export async function createPage({
     content: createEmptyDocument(crypto.randomUUID()),
     parentId,
   });
-  queryClient.setQueryData(['document', document.id], document);
+  queryClient.setQueryData(queryKeys.documents.detail(document.id), document);
   await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
   await navigate(document.id);
 }

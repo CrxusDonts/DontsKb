@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { documentMutations, useDocumentMutationPending } from './document-mutations';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import {
@@ -205,10 +206,15 @@ export function useDocumentApi(providedApi?: DocumentApi): DocumentApi {
 }
 
 export function useDocument(documentId: string, api: DocumentApi) {
-  const mutations = documentMutations(useQueryClient());
+  const queryClient = useQueryClient();
+  const mutations = documentMutations(queryClient);
   const pending = useDocumentMutationPending(documentId);
+  const configuredStaleTime = queryClient.getDefaultOptions().queries?.staleTime;
+  const staleTime = typeof configuredStaleTime === 'number' ? configuredStaleTime : 30_000;
   return useQuery({
-    queryKey: ['document', documentId],
+    queryKey: queryKeys.documents.detail(documentId),
+    staleTime,
+    refetchOnMount: staleTime === Number.POSITIVE_INFINITY ? false : 'always',
     enabled: !pending,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
