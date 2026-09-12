@@ -1,0 +1,29 @@
+import { Module } from '@nestjs/common';
+import { DatabaseModule } from '../../db/database.module';
+import { DatabaseConnection } from '../../db/database-connection';
+import { IdentityModule } from '../identity/identity.module';
+import type { CaptureStore } from './application/capture-ports';
+import { CaptureService } from './application/capture-service';
+import { CAPTURE_STORE } from './capture.tokens';
+import { DrizzleCaptureRepository } from './infrastructure/drizzle-capture-repository';
+import { CaptureController } from './interfaces/http/capture.controller';
+import { CaptureProblemDetailsFilter } from './interfaces/http/capture-problem-details.filter';
+@Module({
+  imports: [DatabaseModule, IdentityModule],
+  controllers: [CaptureController],
+  providers: [
+    CaptureProblemDetailsFilter,
+    {
+      provide: CAPTURE_STORE,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) => new DrizzleCaptureRepository(connection.db),
+    },
+    {
+      provide: CaptureService,
+      inject: [CAPTURE_STORE],
+      useFactory: (store: CaptureStore) => new CaptureService(store),
+    },
+  ],
+  exports: [CaptureService, CAPTURE_STORE],
+})
+export class CapturesModule {}

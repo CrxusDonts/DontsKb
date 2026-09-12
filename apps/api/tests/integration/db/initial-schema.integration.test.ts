@@ -131,9 +131,9 @@ describe('initial database schema', () => {
       );
       await target.query(
         `insert into captures (
-          id, workspace_id, actor_id, client_operation_id, request_hash, kind, source,
+          id, workspace_id, actor_id, client_operation_id, request_hash, create_response, kind, source,
           raw_text, preview_status, revision, created_at, updated_at
-        ) values ($1, $2, $3, $4, 'request-hash', 'note', 'web', 'Capture text', 'pending', 1, now(), now())`,
+        ) values ($1, $2, $3, $4, 'request-hash', jsonb_build_object('captureId', $1::uuid::text, 'revision', 1, 'previewStatus', 'ready', 'duplicateUrl', false, 'webPath', '/captures/' || $1::uuid::text), 'note', 'web', 'Capture text', 'pending', 1, now(), now())`,
         [captureId, captureWorkspaceId, actorId, clientOperationId],
       );
       await expect(
@@ -146,21 +146,68 @@ describe('initial database schema', () => {
       await expect(
         target.query(
           `insert into captures (
-            id, workspace_id, actor_id, client_operation_id, request_hash, kind, source,
+            id, workspace_id, actor_id, client_operation_id, request_hash, create_response, kind, source,
             raw_text, preview_image_asset_id, preview_status, revision, created_at, updated_at
-          ) values ($1, $2, $3, $4, 'preview-request-hash', 'note', 'web', 'Preview', $5, 'pending', 1, now(), now())`,
+          ) values ($1, $2, $3, $4, 'preview-request-hash', jsonb_build_object('captureId', $1::uuid::text, 'revision', 1, 'previewStatus', 'ready', 'duplicateUrl', false, 'webPath', '/captures/' || $1::uuid::text), 'note', 'web', 'Preview', $5, 'pending', 1, now(), now())`,
           [randomUUID(), captureWorkspaceId, actorId, randomUUID(), otherAssetId],
         ),
       ).rejects.toMatchObject({ code: '23503' });
       await expect(
         target.query(
           `insert into captures (
-            id, workspace_id, actor_id, client_operation_id, request_hash, kind, source,
+            id, workspace_id, actor_id, client_operation_id, request_hash, create_response, kind, source,
             raw_text, preview_status, revision, created_at, updated_at
-          ) values ($1, $2, $3, $4, 'different-request-hash', 'note', 'web', 'Retry', 'pending', 1, now(), now())`,
+          ) values ($1, $2, $3, $4, 'different-request-hash', jsonb_build_object('captureId', $1::uuid::text, 'revision', 1, 'previewStatus', 'ready', 'duplicateUrl', false, 'webPath', '/captures/' || $1::uuid::text), 'note', 'web', 'Retry', 'pending', 1, now(), now())`,
           [randomUUID(), captureWorkspaceId, actorId, clientOperationId],
         ),
       ).rejects.toMatchObject({ code: '23505' });
+      await expect(
+        target.query('update captures set create_response = null where id = $1', [captureId]),
+      ).rejects.toMatchObject({ code: '23502' });
+      for (const [column, value] of [
+        ['kind', 'invalid'],
+        ['source', 'invalid'],
+        ['preview_status', 'invalid'],
+        ['revision', 0],
+      ] as const) {
+        await expect(
+          target.query(`update captures set ${column} = $2 where id = $1`, [captureId, value]),
+        ).rejects.toMatchObject({ code: '23514' });
+      }
+      const ownAssetId = randomUUID();
+      await target.query(
+        `insert into assets (id, workspace_id, uploaded_by, filename, mime_type, size, sha256, storage_key, created_at) values ($1, $2, $3, 'own.png', 'image/png', 1, 'hash', 'own-asset-key', now())`,
+        [ownAssetId, captureWorkspaceId, actorId],
+      );
+      await expect(
+        target.query(
+          `insert into capture_asset_references (capture_id, workspace_id, asset_id, role, created_at) values ($1, $2, $3, 'invalid', now())`,
+          [captureId, captureWorkspaceId, ownAssetId],
+        ),
+      ).rejects.toMatchObject({ code: '23514' });
+      await expect(
+        target.query(
+          `insert into capture_document_links (capture_id, workspace_id, document_id, created_at) values ($1, $2, $3, now())`,
+          [captureId, captureWorkspaceId, documentId],
+        ),
+      ).rejects.toMatchObject({ code: '23503' });
+      await expect(
+        target.query(
+          `insert into capture_preview_jobs (capture_id, workspace_id, source_revision, status, available_at, created_at, updated_at) values ($1, $2, 1, 'pending', now(), now(), now())`,
+          [captureId, otherWorkspaceId],
+        ),
+      ).rejects.toMatchObject({ code: '23503' });
+      for (const [status, attempts] of [
+        ['invalid', 0],
+        ['pending', -1],
+      ] as const) {
+        await expect(
+          target.query(
+            `insert into capture_preview_jobs (capture_id, workspace_id, source_revision, status, attempts, available_at, created_at, updated_at) values ($1, $2, 1, $3, $4, now(), now(), now())`,
+            [captureId, captureWorkspaceId, status, attempts],
+          ),
+        ).rejects.toMatchObject({ code: '23514' });
+      }
       const ledgerBefore = (await target.query('select hash, created_at from drizzle.__drizzle_migrations order by id'))
         .rows;
       await migrate(db, { migrationsFolder });

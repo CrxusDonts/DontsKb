@@ -327,6 +327,15 @@ export const captures = pgTable(
       .references(() => user.id, { onDelete: 'restrict' }),
     clientOperationId: uuid('client_operation_id').notNull(),
     requestHash: text('request_hash').notNull(),
+    createResponse: jsonb('create_response')
+      .$type<{
+        captureId: string;
+        revision: number;
+        previewStatus: 'pending' | 'ready' | 'unavailable';
+        duplicateUrl: boolean;
+        webPath: string;
+      }>()
+      .notNull(),
     kind: text('kind').notNull(),
     source: text('source').notNull(),
     rawText: text('raw_text').notNull(),

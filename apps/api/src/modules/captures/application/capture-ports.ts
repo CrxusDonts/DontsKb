@@ -1,0 +1,52 @@
+import type { ActorContext } from '@dontskb/shared';
+import type { Capture, CaptureKind, CapturePreviewStatus, CaptureSource } from '../domain/capture';
+import type { CaptureRepository } from '../domain/capture-repository';
+
+export interface CaptureReceipt {
+  captureId: string;
+  revision: number;
+  previewStatus: CapturePreviewStatus;
+  duplicateUrl: boolean;
+  webPath: string;
+}
+export interface CaptureDetail extends Capture {
+  displayTitle: string;
+  assetIds: string[];
+}
+export interface CapturePage {
+  items: CaptureDetail[];
+  nextCursor: string | null;
+}
+export interface CaptureListInput {
+  trashed?: boolean | undefined;
+  kind?: CaptureKind | undefined;
+  source?: CaptureSource | undefined;
+  query?: string | undefined;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}
+export interface CaptureListQuery {
+  trashed: boolean;
+  kind?: CaptureKind;
+  source?: CaptureSource;
+  query: string;
+  limit: number;
+  cursor?: { createdAt: Date; captureId: string };
+}
+export type CaptureMutation = {
+  userTitle?: string | null;
+  note?: string | null;
+  trashedAt?: Date | null;
+  updatedAt: Date;
+};
+export interface CaptureStore extends CaptureRepository {
+  isMember(actor: ActorContext): Promise<boolean>;
+  create(
+    capture: Capture,
+    requestHash: string,
+    assetIds: readonly string[],
+  ): Promise<{ receipt: CaptureReceipt; created: boolean }>;
+  assetIds(workspaceId: string, captureId: string): Promise<string[]>;
+  list(actor: ActorContext, query: CaptureListQuery): Promise<Capture[]>;
+  update(actor: ActorContext, id: string, baseRevision: number, mutation: CaptureMutation): Promise<CaptureReceipt>;
+}

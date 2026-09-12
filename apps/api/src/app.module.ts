@@ -11,6 +11,7 @@ import { AssetsModule } from './modules/assets/assets.module';
 import { ExportsModule } from './modules/exports/exports.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { DatabaseModule } from './db/database.module';
+import { CapturesModule } from './modules/captures/captures.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { DatabaseModule } from './db/database.module';
     ImportsModule,
     KnowledgeModule,
     SearchModule,
+    CapturesModule,
   ],
   controllers: [HealthController],
 })

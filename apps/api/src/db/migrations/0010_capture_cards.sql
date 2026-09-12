@@ -39,6 +39,7 @@ CREATE TABLE "captures" (
 	"actor_id" uuid NOT NULL,
 	"client_operation_id" uuid NOT NULL,
 	"request_hash" text NOT NULL,
+	"create_response" jsonb NOT NULL,
 	"kind" text NOT NULL,
 	"source" text NOT NULL,
 	"raw_text" text NOT NULL,
