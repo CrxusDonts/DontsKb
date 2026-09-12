@@ -2061,6 +2061,12 @@ it('keeps content when toggling between edit and browse', async () => {
   await userEvent.click(screen.getByRole('button', { name: '编辑' }));
   await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
   expect(editor.textContent).toContain('Server content!');
+
+  // The editor instance survives the round trip, so undo history is intact.
+  const undoButton = screen.getByRole('button', { name: '撤销' });
+  expect(undoButton).toBeEnabled();
+  await userEvent.click(undoButton);
+  expect(editor.textContent).not.toContain('Server content!');
 });
 
 it('blocks switching to browse while an upload is running and unlocks after it lands', async () => {
