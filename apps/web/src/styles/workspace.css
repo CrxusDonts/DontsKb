@@ -2169,6 +2169,9 @@
       inset: 0 auto auto 0;
       z-index: 4;
     }
+    .navigation-slot[data-open="false"] {
+      pointer-events: none;
+    }
     .navigation-slot > .page-tree {
       inline-size: min(280px, calc(100vw - 1rem));
     }

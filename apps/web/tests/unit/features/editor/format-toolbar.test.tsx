@@ -152,3 +152,42 @@ it('keeps attach-to-agent available in browse mode while format commands stay di
   });
   window.removeEventListener('dontskb:agent-context', listener);
 });
+
+it('closes editing popovers after entering browse mode', () => {
+  editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
+  editor.commands.setTextSelection({ from: 1, to: 6 });
+  const binding = {
+    editor,
+    documentId: 'doc-1',
+    isComposing: () => false,
+    requestAsset: () => undefined,
+  };
+  const rendered = render(<FormatToolbarView binding={{ ...binding, enabled: true }} />);
+
+  fireEvent.click(screen.getByRole('button', { name: '添加或编辑链接' }));
+  expect(screen.getByRole('dialog', { name: '编辑链接' })).toBeVisible();
+
+  act(() => editor.setEditable(false, false));
+  rendered.rerender(<FormatToolbarView binding={{ ...binding, enabled: false }} />);
+
+  expect(screen.queryByRole('dialog', { name: '编辑链接' })).not.toBeInTheDocument();
+});
+
+it('keeps a collapsed toolbar expandable in browse mode', async () => {
+  editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
+  const binding = {
+    editor,
+    documentId: 'doc-1',
+    isComposing: () => false,
+    requestAsset: () => undefined,
+  };
+  const rendered = render(<FormatToolbarView binding={{ ...binding, enabled: true }} />);
+
+  fireEvent.click(screen.getByText('更多'));
+  fireEvent.click(await screen.findByRole('button', { name: '收起编辑工具栏' }));
+
+  act(() => editor.setEditable(false, false));
+  rendered.rerender(<FormatToolbarView binding={{ ...binding, enabled: false }} />);
+
+  expect(screen.getByRole('button', { name: '展开编辑工具栏' })).toBeEnabled();
+});

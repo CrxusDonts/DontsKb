@@ -189,11 +189,15 @@ function Fixture() {
   );
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
+  const exposesViewMode = parameters.has('view-mode');
+  const [viewMode, setViewMode] = useState<'browse' | 'edit'>('edit');
   const Surface = parameters.has('host') ? WorkspaceContent : WorkspaceShell;
   return (
     <Surface
       documentTitle={title}
       onDocumentTitleChange={setTitle}
+      viewMode={exposesViewMode ? viewMode : undefined}
+      onViewModeChange={exposesViewMode ? setViewMode : undefined}
       onOpenDocument={(_documentId, blockId) => {
         setTargetBlockId(blockId);
         setNavigationToken(value => value + 1);
@@ -213,7 +217,7 @@ function Fixture() {
             documentId="fixture"
             content={content}
             onChange={setContent}
-            editable={!parameters.has('readonly')}
+            editable={exposesViewMode ? viewMode === 'edit' : !parameters.has('readonly')}
           />
         </AssetContentProvider>
       }

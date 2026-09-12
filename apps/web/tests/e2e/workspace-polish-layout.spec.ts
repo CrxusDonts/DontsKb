@@ -3,6 +3,23 @@ import { enterEditMode } from './support/edit-mode';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated in-memory fixtures.');
 
+test('view mode remains usable without horizontal overflow on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?view-mode');
+
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '浏览', exact: true }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByRole('heading', { name: '交互检查' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('交互检查');
+});
+
 for (const width of [1600, 390]) {
   test(`account actions remain accessible without occupying the document header at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });

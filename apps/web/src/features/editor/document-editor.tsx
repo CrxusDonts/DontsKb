@@ -21,7 +21,7 @@ import {
   type EditorDocument,
 } from '@dontskb/editor';
 import { EditorContent, type Editor, useEditor } from '@tiptap/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
 import { createAssetApi, type AssetApi } from '../assets/asset-api';
@@ -490,7 +490,7 @@ export function DocumentEditor({
     };
   }, [uploadController]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const changed = editor.isEditable !== editable;
     editor.setEditable(editable, false);
     if (changed && editable) {

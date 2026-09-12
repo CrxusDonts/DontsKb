@@ -61,6 +61,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   // Keep the editor bound in browse mode: format buttons stay disabled through
   // their own isEditable gates, and 交给助手 must remain available.
   const editor = binding?.editor ?? null;
+  const commandEditor = binding?.enabled === false ? null : editor;
   const documentId = binding?.documentId;
   const isComposing = binding?.isComposing;
   const requestAsset = binding?.requestAsset;
@@ -70,18 +71,18 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   useLayoutEffect(() => {
     setLinkOpen(false);
     setFindOpen(false);
-  }, [editor]);
+  }, [editor, commandEditor]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (
-        editor?.isEditable &&
-        !editor.isDestroyed &&
+        commandEditor?.isEditable &&
+        !commandEditor.isDestroyed &&
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
         event.key.toLowerCase() === 'f' &&
         !event.isComposing &&
         !isComposing?.() &&
-        (editor?.view.hasFocus() || document.activeElement?.closest('.editor-toolbar-host'))
+        (commandEditor.view.hasFocus() || document.activeElement?.closest('.editor-toolbar-host'))
       ) {
         event.preventDefault();
         setFindOpen(true);
@@ -89,7 +90,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
     };
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [editor, isComposing]);
+  }, [commandEditor, isComposing]);
   useEditorState({
     editor,
     selector: ({ editor: current }) =>
@@ -112,7 +113,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         : null,
   });
   const run = (command: () => unknown) => {
-    if (editor?.isEditable && !editor.isDestroyed && !isComposing?.()) {
+    if (commandEditor?.isEditable && !commandEditor.isDestroyed && !isComposing?.()) {
       const applied = command();
       if (applied === true) editor?.view.focus();
     }
@@ -154,14 +155,16 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   const toolbar = (
     <div className={`format-toolbar${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label="编辑工具栏">
       {collapsed ? (
-        button(
-          '展开编辑工具栏',
-          () => setCollapsed(false),
-          <>
-            <TextAa size={18} />
-            编辑工具栏
-          </>,
-        )
+        <button
+          type="button"
+          aria-label="展开编辑工具栏"
+          title="展开编辑工具栏"
+          onPointerDown={event => event.preventDefault()}
+          onClick={() => setCollapsed(false)}
+        >
+          <TextAa size={18} />
+          编辑工具栏
+        </button>
       ) : (
         <>
           {documentId && editor && !editor.state.selection.empty ? (
@@ -202,7 +205,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               !editor?.can().redo(),
             )}
           </div>
-          <Menu editor={editor} label={paragraphLabel}>
+          <Menu editor={commandEditor} label={paragraphLabel}>
             {() => (
               <>
                 {button(
@@ -239,7 +242,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
             {mark('下划线', 'underline', <TextUnderline size={18} />)}
             <span className="format-wide">{mark('删除线', 'strike', <TextStrikethrough size={18} />)}</span>
           </div>
-          <Menu editor={editor} label="对齐">
+          <Menu editor={commandEditor} label="对齐">
             {() => (
               <>
                 {(['left', 'center', 'right'] as const).map((align, index) => (
@@ -256,7 +259,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               </>
             )}
           </Menu>
-          <Menu editor={editor} label="颜色">
+          <Menu editor={commandEditor} label="颜色">
             {() => (
               <>
                 <span className="format-section-label">文字颜色</span>
@@ -297,9 +300,9 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               <LinkSimple size={18} />,
               editor?.isActive('link'),
             )}
-            {editor ? <LinkPopover editor={editor} open={linkOpen} onOpenChange={setLinkOpen} /> : null}
+            {commandEditor ? <LinkPopover editor={commandEditor} open={linkOpen} onOpenChange={setLinkOpen} /> : null}
           </div>
-          <Menu editor={editor} label="列表">
+          <Menu editor={commandEditor} label="列表">
             {() => (
               <>
                 {button(
@@ -350,7 +353,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               </>
             )}
           </Menu>
-          <Menu editor={editor} label="插入">
+          <Menu editor={commandEditor} label="插入">
             {() => (
               <>
                 {button('Draw.io 图表', () => editor?.chain().focus().insertContent({ type: 'diagram' }).run())}
@@ -423,7 +426,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
           </Menu>
           {button('查找替换', () => setFindOpen(value => !value), <MagnifyingGlass size={18} />, findOpen)}
           {editor?.isActive('table') ? (
-            <Menu editor={editor} label="表格操作">
+            <Menu editor={commandEditor} label="表格操作">
               {() => (
                 <>
                   {button(
@@ -473,7 +476,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
             </Menu>
           ) : null}
           {editor?.isActive('details') ? (
-            <Menu editor={editor} label="折叠块操作">
+            <Menu editor={commandEditor} label="折叠块操作">
               {() => (
                 <>
                   {button(
@@ -487,7 +490,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               )}
             </Menu>
           ) : null}
-          <Menu editor={editor} label="更多">
+          <Menu editor={commandEditor} label="更多">
             {() => (
               <>
                 {mark(
@@ -541,8 +544,8 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   const controls = (
     <>
       {toolbar}
-      {findOpen && editor && isComposing ? (
-        <FindReplacePanel editor={editor} isComposing={isComposing} onClose={() => setFindOpen(false)} />
+      {findOpen && commandEditor && isComposing ? (
+        <FindReplacePanel editor={commandEditor} isComposing={isComposing} onClose={() => setFindOpen(false)} />
       ) : null}
     </>
   );

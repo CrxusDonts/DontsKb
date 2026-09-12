@@ -1990,7 +1990,7 @@ it('keeps loading feedback active through the document fetch and local draft che
 
 it('opens in browse mode and enters edit only through the explicit toggle', async () => {
   const api = new TestDocumentApi();
-  renderPage({ api, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  renderPage({ api, drafts: new MemoryDraftRepository(), initialViewMode: 'browse' });
   await screen.findByRole('heading', { name: 'Today' });
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });
   expect(editor).toHaveAttribute('contenteditable', 'false');
@@ -2009,7 +2009,7 @@ it('opens in browse mode and enters edit only through the explicit toggle', asyn
 
 it('keeps content when toggling between edit and browse', async () => {
   const api = new TestDocumentApi();
-  renderPage({ api, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  renderPage({ api, drafts: new MemoryDraftRepository(), initialViewMode: 'browse' });
   await screen.findByRole('heading', { name: 'Today' });
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });
 
@@ -2037,7 +2037,7 @@ it('blocks switching to browse while an upload is running and unlocks after it l
   const pendingUpload = deferred<AssetMetadata>();
   const assetApi: AssetApi = { upload: () => pendingUpload.promise };
   const api = new TestDocumentApi();
-  renderPage({ api, drafts: new RecordingDraftRepository(), assetApi });
+  renderPage({ api, drafts: new MemoryDraftRepository(), assetApi });
   await screen.findByRole('textbox', { name: '正文编辑器' });
   const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
   expect(picker).not.toBeNull();
@@ -2066,7 +2066,7 @@ it('blocks switching to browse while an upload is running and unlocks after it l
 
 it('blocks switching to browse while editor composition is active', async () => {
   const api = new TestDocumentApi();
-  renderPage({ api, drafts: new RecordingDraftRepository() });
+  renderPage({ api, drafts: new MemoryDraftRepository() });
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   editor.focus();
   fireEvent.compositionStart(editor);
@@ -2080,13 +2080,13 @@ it('does not render the mode switch while loading or on error', async () => {
   const api = new TestDocumentApi();
   const pending = deferred<DocumentSnapshot>();
   vi.spyOn(api, 'getDocument').mockReturnValue(pending.promise);
-  renderPage({ api, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  renderPage({ api, drafts: new MemoryDraftRepository(), initialViewMode: 'browse' });
   expect(await screen.findByText('正在加载文档…')).toBeVisible();
   expect(screen.queryByRole('group', { name: '页面模式' })).not.toBeInTheDocument();
 
   const failing = new TestDocumentApi();
   failing.getError = new DocumentNotFoundError();
-  renderPage({ api: failing, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  renderPage({ api: failing, drafts: new MemoryDraftRepository(), initialViewMode: 'browse' });
   expect(await screen.findByText('无法加载此文档。')).toBeVisible();
   expect(screen.queryByRole('group', { name: '页面模式' })).not.toBeInTheDocument();
 });
