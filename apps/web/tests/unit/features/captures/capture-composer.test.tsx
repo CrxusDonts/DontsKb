@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type CaptureWriterApi, UnknownOutcomeError } from '../../../../src/features/captures/capture-api';
 import { CaptureComposer } from '../../../../src/features/captures/capture-composer';
@@ -192,4 +192,112 @@ it('keeps locally newer content when an acknowledged older submission is cleaned
   await act(async () => resolveReceipt?.(receipt));
   await screen.findByRole('button', { name: '已保存' });
   expect((await view.store.latest())?.rawText).toBe('另一个标签页的新内容');
+});
+
+it('retries while the closed session POST remains pending and ignores its later result', async () => {
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  stores.push(store);
+  const releases: ((value: typeof receipt) => void)[] = [];
+  const create = vi.fn<CaptureWriterApi['create']>(() => new Promise(resolve => releases.push(resolve)));
+  const props = {
+    store,
+    api: {
+      create,
+      get: async () => {
+        throw new Error();
+      },
+    },
+    assetApi: { upload: vi.fn() },
+    onClose: vi.fn(),
+  };
+  const view = render(<CaptureComposer open {...props} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: '同一请求' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+  view.rerender(<CaptureComposer open={false} {...props} />);
+  view.rerender(<CaptureComposer open {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '重试保存' }));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(create.mock.calls[1]?.[0]).toEqual(create.mock.calls[0]?.[0]);
+  await act(async () => releases[0]?.(receipt));
+  expect(screen.getByRole('button', { name: '保存中…' })).toBeDisabled();
+  expect(await store.latest()).toBeDefined();
+  await act(async () => releases[1]?.(receipt));
+  await screen.findByRole('button', { name: '已保存' });
+  expect(await store.latest()).toBeUndefined();
+});
+
+it('forks two composers sharing one draft without changing either operation body', async () => {
+  const name = `composer-shared-${crypto.randomUUID()}`;
+  const storeA = new CaptureStore(name);
+  const storeB = new CaptureStore(name);
+  const base = await storeA.save({ ...newCaptureDraft(), rawText: '共同起点' });
+  const first = setup({
+    store: storeA,
+    create: async () => {
+      throw new UnknownOutcomeError();
+    },
+  });
+  const second = setup({
+    store: storeB,
+    create: async () => {
+      throw new UnknownOutcomeError();
+    },
+  });
+  await waitFor(() => expect(first.container.querySelector('textarea')).toHaveValue('共同起点'));
+  await waitFor(() => expect(second.container.querySelector('textarea')).toHaveValue('共同起点'));
+  fireEvent.change(first.container.querySelector('textarea')!, { target: { value: '标签 A 保留' } });
+  fireEvent.change(second.container.querySelector('textarea')!, { target: { value: '标签 B 保留' } });
+  fireEvent.click(within(first.container).getByRole('button', { name: '保存' }));
+  await within(first.container).findByRole('button', { name: '重试保存' });
+  fireEvent.click(within(second.container).getByRole('button', { name: '保存' }));
+  await within(second.container).findByRole('button', { name: '重试保存' });
+  const bodyA = first.create.mock.calls[0]![0];
+  const bodyB = second.create.mock.calls[0]![0];
+  expect(bodyA.rawText).toBe('标签 A 保留');
+  expect(bodyB.rawText).toBe('标签 B 保留');
+  expect(bodyA.clientOperationId).toBe(base.clientOperationId);
+  expect(bodyB.clientOperationId).not.toBe(bodyA.clientOperationId);
+  expect((await storeA.get(base.id))?.submission).toEqual(bodyA);
+  expect((await storeB.latest())?.submission).toEqual(bodyB);
+  fireEvent.click(within(first.container).getByRole('button', { name: '重试保存' }));
+  fireEvent.click(within(second.container).getByRole('button', { name: '重试保存' }));
+  await waitFor(() => expect(first.create).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(second.create).toHaveBeenCalledTimes(2));
+  expect(first.create.mock.calls[1]![0]).toEqual(bodyA);
+  expect(second.create.mock.calls[1]![0]).toEqual(bodyB);
+});
+
+it('rebases its own debounce checkpoints without forking or changing operation identity', async () => {
+  const view = setup({
+    create: async () => {
+      throw new UnknownOutcomeError();
+    },
+  });
+  const input = await screen.findByRole('textbox', { name: '收集内容' });
+  fireEvent.change(input, { target: { value: '第一版' } });
+  await waitFor(async () => expect((await view.store.latest())?.rawText).toBe('第一版'));
+  const first = (await view.store.latest())!;
+  fireEvent.change(input, { target: { value: '第二版' } });
+  await waitFor(async () => expect((await view.store.get(first.id))?.rawText).toBe('第二版'));
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await screen.findByRole('button', { name: '重试保存' });
+  expect(view.create.mock.calls[0]![0]).toMatchObject({
+    clientOperationId: first.clientOperationId,
+    rawText: '第二版',
+  });
+  expect((await view.store.latest())?.id).toBe(first.id);
+});
+
+it('does not expose the previous session input while reopening recovery is pending', async () => {
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  stores.push(store);
+  await store.save({ ...newCaptureDraft(), rawText: '之前草稿' });
+  const props = { store, onClose: vi.fn(), api: { create: vi.fn(), get: vi.fn() }, assetApi: { upload: vi.fn() } };
+  const view = render(<CaptureComposer open {...props} />);
+  await screen.findByDisplayValue('之前草稿');
+  view.rerender(<CaptureComposer open={false} {...props} />);
+  vi.spyOn(store, 'latest').mockImplementation(() => new Promise(() => {}));
+  view.rerender(<CaptureComposer open {...props} />);
+  expect(screen.queryByRole('textbox', { name: '收集内容' })).not.toBeInTheDocument();
 });

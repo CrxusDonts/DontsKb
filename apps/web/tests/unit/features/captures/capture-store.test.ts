@@ -50,3 +50,48 @@ it('preserves future-version drafts on read, overwrite and cleanup', async () =>
   expect(await db.table('drafts').get(future.id)).toEqual(future);
   db.close();
 });
+
+it('forks a stale writer and preserves the other tab frozen request', async () => {
+  const { store, name } = setup();
+  const other = new CaptureStore(name);
+  stores.push(other);
+  const base = await store.save({ ...newCaptureDraft(), rawText: '共同起点' });
+  const stale = (await other.get(base.id))!;
+  const frozen = await store.save({
+    ...base,
+    rawText: '标签 A',
+    submission: { clientOperationId: base.clientOperationId, rawText: '标签 A', source: 'web' },
+  });
+  const fork = await other.save({ ...stale, rawText: '标签 B' });
+  expect(fork.id).not.toBe(base.id);
+  expect(fork.clientOperationId).not.toBe(base.clientOperationId);
+  expect((await store.get(base.id))?.submission).toEqual(frozen.submission);
+  expect((await store.get(fork.id))?.rawText).toBe('标签 B');
+  const altered = await other.save({
+    ...frozen,
+    submission: { ...frozen.submission!, rawText: '替换请求' },
+    rawText: '替换请求',
+  });
+  expect(altered.id).not.toBe(base.id);
+  expect(altered.submission?.clientOperationId).toBe(altered.clientOperationId);
+  expect((await store.get(base.id))?.submission).toEqual(frozen.submission);
+});
+
+it('does not revive acknowledged input or reuse its operation id for stale edits', async () => {
+  const { store, name } = setup();
+  const other = new CaptureStore(name);
+  stores.push(other);
+  const base = await store.save({ ...newCaptureDraft(), rawText: '原内容' });
+  const stale = (await other.get(base.id))!;
+  const submitted = await store.save({
+    ...base,
+    submission: { clientOperationId: base.clientOperationId, rawText: '原内容', source: 'web' },
+  });
+  expect(await store.clearIfUnchanged(submitted.id, submitted.updatedAt)).toBe(true);
+  await other.save(submitted);
+  expect(await store.get(base.id)).toBeUndefined();
+  const fork = await other.save({ ...stale, rawText: '新内容' });
+  expect(fork.id).not.toBe(base.id);
+  expect(fork.clientOperationId).not.toBe(base.clientOperationId);
+  expect((await other.get(fork.id))?.rawText).toBe('新内容');
+});

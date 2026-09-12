@@ -65,7 +65,8 @@ export function CaptureComposer({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const saves = useRef<Promise<unknown>>(Promise.resolve());
   const uploads = useRef(new Map<string, AbortController>());
-  const busy = useRef(false);
+  const busy = useRef<{ generation: number; token: string } | null>(null);
+  const lineage = useRef(new Map<string, { fromOperationId: string; saved: CaptureDraft }>());
   const generation = useRef(0);
   const closing = useRef(false);
   const animation = useRef<Animation | null>(null);
@@ -75,7 +76,45 @@ export function CaptureComposer({
     setDraft(next);
   }
   function persist(snapshot: CaptureDraft) {
-    const promise = saves.current.catch(() => undefined).then(() => store.save(snapshot));
+    const session = generation.current;
+    const versions = lineage.current;
+    const promise = saves.current
+      .catch(() => undefined)
+      .then(async () => {
+        const prior = versions.get(snapshot.id);
+        const ownPrior = prior?.fromOperationId === snapshot.clientOperationId ? prior.saved : undefined;
+        const input = ownPrior
+          ? {
+              ...snapshot,
+              id: ownPrior.id,
+              clientOperationId: ownPrior.clientOperationId,
+              updatedAt: ownPrior.updatedAt,
+              ...(snapshot.submission
+                ? { submission: { ...snapshot.submission, clientOperationId: ownPrior.clientOperationId } }
+                : {}),
+            }
+          : snapshot;
+        const saved = await store.save(input);
+        versions.set(snapshot.id, { fromOperationId: snapshot.clientOperationId, saved });
+        versions.set(saved.id, { fromOperationId: saved.clientOperationId, saved });
+        if (
+          generation.current === session &&
+          active.current?.id === snapshot.id &&
+          active.current.clientOperationId === snapshot.clientOperationId
+        ) {
+          display({
+            ...active.current,
+            id: saved.id,
+            clientOperationId: saved.clientOperationId,
+            updatedAt: saved.updatedAt,
+            ...(active.current.submission
+              ? { submission: { ...active.current.submission, clientOperationId: saved.clientOperationId } }
+              : {}),
+          });
+          if (saved.id !== input.id) setError('另一标签页也修改了这份草稿。两份内容都已保留，当前内容已另存为新草稿。');
+        }
+        return saved;
+      });
     saves.current = promise;
     return promise;
   }
@@ -109,6 +148,7 @@ export function CaptureComposer({
   useEffect(() => {
     if (!open) return;
     const current = ++generation.current;
+    lineage.current = new Map();
     closing.current = false;
     display(null);
     setError('');
@@ -150,6 +190,7 @@ export function CaptureComposer({
       uploads.current.clear();
       if (active.current && hasContent(active.current)) void persist(active.current).catch(() => undefined);
       active.current = null;
+      setDraft(null);
       dialog.current?.close?.();
       previousFocus.current?.focus({ preventScroll: true });
     };
@@ -242,7 +283,7 @@ export function CaptureComposer({
     }
   }
   async function submit(textOnly = false) {
-    if (busy.current || !active.current) return;
+    if (busy.current?.generation === generation.current || !active.current) return;
     if (textOnly) {
       for (const controller of uploads.current.values()) controller.abort();
       uploads.current.clear();
@@ -255,7 +296,9 @@ export function CaptureComposer({
       return;
     }
     const operationGeneration = generation.current;
-    busy.current = true;
+    const request = { generation: operationGeneration, token: crypto.randomUUID() };
+    busy.current = request;
+    const ownsRequest = () => busy.current === request && generation.current === operationGeneration;
     setStatus('saving');
     setError('');
     setFinalMessage('');
@@ -275,18 +318,20 @@ export function CaptureComposer({
     display(attempted);
     try {
       submitted = await persist(attempted);
-      if (generation.current === operationGeneration) display(submitted);
+      if (ownsRequest()) display(submitted);
     } catch {
-      if (generation.current === operationGeneration) {
+      if (ownsRequest()) {
         display(value);
         setStatus('idle');
         setError('本机草稿保存失败，尚未发送。请重试保存。');
       }
-      busy.current = false;
+      if (busy.current === request) busy.current = null;
       return;
     }
     try {
+      if (!ownsRequest()) return;
       const receipt = await api.create(submitted.submission!);
+      if (!ownsRequest()) return;
       // Receipt is authoritative. Cleanup failure must never re-send as a new operation.
       let cleared = false;
       try {
@@ -294,7 +339,7 @@ export function CaptureComposer({
       } catch {
         /* retained exact request is safe to replay */
       }
-      if (generation.current === operationGeneration) {
+      if (ownsRequest()) {
         display(null);
         setStatus('saved');
         setFinalMessage(cleared ? '已保存到收集箱。' : '已保存到收集箱，本机草稿暂未清理。');
@@ -304,7 +349,7 @@ export function CaptureComposer({
         () => notifyCaptureCreated(),
       );
     } catch (reason) {
-      if (generation.current === operationGeneration) {
+      if (ownsRequest()) {
         if (reason instanceof CaptureRejectedError) {
           const { submission: _submission, ...editable } = submitted;
           display({ ...editable, clientOperationId: crypto.randomUUID() });
@@ -319,7 +364,7 @@ export function CaptureComposer({
         }
       }
     } finally {
-      busy.current = false;
+      if (busy.current === request) busy.current = null;
     }
   }
   if (!open) return null;

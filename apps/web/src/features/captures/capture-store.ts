@@ -39,10 +39,47 @@ function supported(draft: StoredDraft | undefined): asserts draft is CaptureDraf
 }
 class CaptureDatabase extends Dexie {
   drafts!: Table<StoredDraft, string>;
+  receipts!: Table<{ id: string; fingerprint: string }, string>;
   constructor(name: string) {
     super(name);
     this.version(1).stores({ drafts: 'id, updatedAt' });
+    this.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
   }
+}
+function comparable(draft: CaptureDraft): string {
+  return JSON.stringify({
+    clientOperationId: draft.clientOperationId,
+    rawText: draft.rawText,
+    userTitle: draft.userTitle,
+    note: draft.note,
+    assetIds: draft.assetIds,
+    uploads: draft.uploads.map(upload => ({ id: upload.id, status: upload.status })),
+    submission: draft.submission ?? null,
+  });
+}
+async function fingerprint(draft: CaptureDraft): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(comparable(draft)));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+function forkDraft(draft: CaptureDraft): CaptureDraft {
+  const clientOperationId = crypto.randomUUID();
+  return {
+    ...draft,
+    id: crypto.randomUUID(),
+    clientOperationId,
+    ...(draft.submission
+      ? {
+          submission: {
+            clientOperationId,
+            rawText: draft.rawText,
+            userTitle: draft.userTitle,
+            note: draft.note,
+            assetIds: draft.assetIds,
+            source: draft.submission.source,
+          },
+        }
+      : {}),
+  };
 }
 export class CaptureStore {
   private readonly database: CaptureDatabase;
@@ -62,21 +99,36 @@ export class CaptureStore {
     supported(draft);
     return draft;
   }
-  save(draft: CaptureDraft): Promise<CaptureDraft> {
-    return this.database.transaction('rw', this.database.drafts, async () => {
+  async save(draft: CaptureDraft): Promise<CaptureDraft> {
+    supported(draft);
+    const digest = await fingerprint(draft);
+    return this.database.transaction('rw', this.database.drafts, this.database.receipts, async () => {
       const current = await this.database.drafts.get(draft.id);
       supported(current);
-      supported(draft);
-      const saved = { ...draft, updatedAt: Math.max(Date.now(), (current?.updatedAt ?? 0) + 1, draft.updatedAt) };
+      if (current && comparable(current) === comparable(draft)) return current;
+      const receipt = !current ? await this.database.receipts.get(draft.id) : undefined;
+      // A late checkpoint of the exact acknowledged body must not resurrect it.
+      if (receipt?.fingerprint === digest) return draft;
+      const conflict = Boolean(receipt || (current && (current.updatedAt !== draft.updatedAt || current.submission)));
+      const candidate = conflict ? forkDraft(draft) : draft;
+      const saved = {
+        ...candidate,
+        updatedAt: Math.max(Date.now(), (current?.updatedAt ?? 0) + 1, draft.updatedAt + 1),
+      };
       await this.database.drafts.put(saved);
       return saved;
     });
   }
-  clearIfUnchanged(id: string, updatedAt: number): Promise<boolean> {
-    return this.database.transaction('rw', this.database.drafts, async () => {
+  async clearIfUnchanged(id: string, updatedAt: number): Promise<boolean> {
+    const snapshot = await this.get(id);
+    if (!snapshot || snapshot.updatedAt !== updatedAt) return false;
+    const digest = await fingerprint(snapshot);
+    return this.database.transaction('rw', this.database.drafts, this.database.receipts, async () => {
       const current = await this.database.drafts.get(id);
       supported(current);
       if (!current || current.updatedAt !== updatedAt) return false;
+      // Keep only a digest so stale tabs cannot reuse an acknowledged identity for changed input.
+      await this.database.receipts.put({ id, fingerprint: digest });
       await this.database.drafts.delete(id);
       return true;
     });
