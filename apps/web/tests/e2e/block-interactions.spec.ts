@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Editor } from '@tiptap/react';
 import type { EditorDocument, EditorBlock } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 import { enterEditMode } from './support/edit-mode';
@@ -193,7 +194,7 @@ test('moves nested items and contiguous blocks through pointer and keyboard, wit
     content: EditorDocument;
     contentSchemaVersion: number;
   }>();
-  expect(saved.contentSchemaVersion).toBe(2);
+  expect(saved.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
   expect(saved.content.content?.map(node => node.attrs?.blockId)).toEqual([
     id.a,
     id.b,
