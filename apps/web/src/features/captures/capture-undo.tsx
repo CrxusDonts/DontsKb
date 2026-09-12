@@ -18,9 +18,11 @@ export interface CaptureUndo {
 export function CaptureUndoNotice({
   api: override,
   onRestored,
+  onBusyChange,
 }: {
   api?: CaptureDetailApi;
   onRestored?: (capture: Capture) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const api = useCaptureDetailApi(override);
   const client = useQueryClient();
@@ -32,6 +34,10 @@ export function CaptureUndoNotice({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   useEffect(() => {
     if (!undo) return;
     const timer = window.setTimeout(
@@ -60,6 +66,8 @@ export function CaptureUndoNotice({
       } catch {
         /* A confirmed restore stays successful. */
       }
+      // Fence requests issued before or during restore before publishing restored membership.
+      await client.cancelQueries({ queryKey: ['captures', 'list'] });
       removeCaptureFromLists(client, next.id);
       if (!next.trashedAt) restoreCapturePositions(client, undo.positions, next);
       updateCaptureCaches(client, next);

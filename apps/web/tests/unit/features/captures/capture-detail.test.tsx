@@ -1,9 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { type CaptureDetailApi, CaptureRevisionConflictError } from '../../../../src/features/captures/capture-api';
+import { LogoutButton, SessionBoundary } from '../../../../src/features/auth/logout-button';
+import {
+  type CaptureDetailApi,
+  CaptureRevisionConflictError,
+  captureKeys,
+} from '../../../../src/features/captures/capture-api';
 import { CaptureDetail } from '../../../../src/features/captures/capture-detail';
+import { confirmAction } from '../../../../src/ui/confirm-action';
 import { captureFixture } from './capture-fixture';
+
+vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn().mockResolvedValue(false) }));
 
 function setup(overrides: Partial<CaptureDetailApi> = {}) {
   const capture = captureFixture();
@@ -33,12 +41,17 @@ function setup(overrides: Partial<CaptureDetailApi> = {}) {
     ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const session = { hasSession: async () => true, logout: vi.fn().mockResolvedValue({ remoteRevoked: true }) };
+  const view = (id: string) => (
     <QueryClientProvider client={client}>
-      <CaptureDetail id={capture.id} api={api} onBack={vi.fn()} />
-    </QueryClientProvider>,
+      <SessionBoundary session={session}>
+        <LogoutButton />
+        <CaptureDetail id={id} api={api} onBack={vi.fn()} />
+      </SessionBoundary>
+    </QueryClientProvider>
   );
-  return { api, client };
+  const rendered = render(view(capture.id));
+  return { api, client, session, open: (id: string) => rendered.rerender(view(id)) };
 }
 it('shows immutable source and preview separately, focuses h1 and submits only user fields with baseRevision', async () => {
   const { api } = setup();
@@ -116,4 +129,100 @@ it('keeps acknowledged edits when a follow-up detail read fails', async () => {
   await screen.findByText('修改已保存');
   expect(screen.getByLabelText('我的备注')).toHaveValue('已确认内容');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('restoring A while editing B never changes B identity, title, input or save target', async () => {
+  const a = captureFixture(),
+    b = captureFixture({ id: 'capture-b', displayTitle: '卡片 B', note: 'B 原文' });
+  const { api, open } = setup({ get: vi.fn().mockImplementation(async id => (id === a.id ? a : b)) });
+  await screen.findByLabelText('我的备注');
+  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  await screen.findByRole('button', { name: '撤销移入回收站' });
+  open(b.id);
+  await screen.findByRole('heading', { name: '卡片 B', level: 1 });
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: 'B 本地修改' } });
+  fireEvent.click(screen.getByRole('button', { name: '撤销移入回收站' }));
+  await waitFor(() => expect(api.restore).toHaveBeenCalledWith(a.id, 2));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '撤销移入回收站' })).not.toBeInTheDocument());
+  expect(screen.getByRole('heading', { level: 1, name: '卡片 B' })).toBeVisible();
+  expect(screen.getByLabelText('我的备注')).toHaveValue('B 本地修改');
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  await waitFor(() =>
+    expect(api.update).toHaveBeenCalledWith(b.id, { baseRevision: 1, userTitle: null, note: 'B 本地修改' }),
+  );
+});
+it('active logout respects dirty confirmation and only signs out after explicit discard', async () => {
+  const { session } = setup();
+  await screen.findByLabelText('我的备注');
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '尚未保存' } });
+  vi.mocked(confirmAction).mockResolvedValueOnce(false);
+  fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  expect(session.logout).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('我的备注')).toHaveValue('尚未保存');
+  vi.mocked(confirmAction).mockResolvedValueOnce(true);
+  fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  await waitFor(() => expect(session.logout).toHaveBeenCalledOnce());
+  expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
+});
+it('active logout cannot discard a pending mutation, and works after it settles', async () => {
+  let finish!: () => void;
+  const { session, api } = setup({
+    update: vi.fn().mockImplementation(
+      () =>
+        new Promise(resolve => {
+          finish = () =>
+            resolve({
+              captureId: 'capture-1',
+              revision: 2,
+              previewStatus: 'ready',
+              duplicateUrl: false,
+              webPath: '/captures/capture-1',
+            });
+        }),
+    ),
+  });
+  await screen.findByLabelText('我的备注');
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '正在提交' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '退出登录' })).toBeEnabled());
+  expect(session.logout).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('我的备注')).toHaveValue('正在提交');
+  await act(async () => finish());
+  await screen.findByText('修改已保存');
+  fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  await waitFor(() => expect(session.logout).toHaveBeenCalledOnce());
+});
+it('undo fences an older in-flight list response before restoring list membership', async () => {
+  const { client } = setup();
+  const key = captureKeys.list({});
+  client.setQueryData(key, { pages: [{ items: [captureFixture()], nextCursor: null }], pageParams: [undefined] });
+  await screen.findByLabelText('我的备注');
+  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  await screen.findByRole('button', { name: '撤销移入回收站' });
+  let finish!: () => void;
+  let signal!: AbortSignal;
+  const oldRequest = client
+    .fetchQuery({
+      queryKey: key,
+      queryFn: context => {
+        signal = context.signal;
+        return new Promise(resolve => {
+          finish = () => resolve({ pages: [{ items: [], nextCursor: null }], pageParams: [undefined] });
+        });
+      },
+    })
+    .catch(() => undefined);
+  fireEvent.click(screen.getByRole('button', { name: '撤销移入回收站' }));
+  await screen.findByText('已恢复到收集箱');
+  await act(async () => {
+    finish();
+    await oldRequest;
+  });
+  expect(signal.aborted).toBe(true);
+  expect(client.getQueryData(key)).toMatchObject({
+    pages: [{ items: [{ id: 'capture-1', revision: 3, trashedAt: null }] }],
+  });
 });

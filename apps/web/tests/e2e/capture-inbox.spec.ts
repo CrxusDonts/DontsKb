@@ -30,6 +30,9 @@ async function fixture(page: Page) {
   }));
   let conflict = false;
   let failTrash = false;
+  let deferUpdates = false;
+  let releaseUpdate: (() => void) | undefined;
+  let logoutCalls = 0;
   await page.addInitScript(() =>
     localStorage.setItem(
       'dontskb:auth:refresh:v1',
@@ -40,6 +43,11 @@ async function fixture(page: Page) {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
+    if (path === '/api/v1/auth/logout') {
+      logoutCalls++;
+      await route.fulfill({ status: 204 });
+      return;
+    }
     if (path === '/api/v1/auth/refresh') {
       await route.fulfill({
         json: {
@@ -85,6 +93,10 @@ async function fixture(page: Page) {
         return;
       }
       if (request.method() === 'PATCH') {
+        if (deferUpdates)
+          await new Promise<void>(resolve => {
+            releaseUpdate = resolve;
+          });
         Object.assign(capture, request.postDataJSON());
         capture.displayTitle = capture.userTitle ?? capture.previewTitle!;
       } else capture.trashedAt = match[2] === 'trash' ? new Date().toISOString() : null;
@@ -104,6 +116,14 @@ async function fixture(page: Page) {
   });
   return {
     captures,
+    deferUpdates: () => {
+      deferUpdates = true;
+    },
+    releaseUpdates: () => {
+      deferUpdates = false;
+      releaseUpdate?.();
+    },
+    logoutCalls: () => logoutCalls,
     setConflict: (value: boolean) => {
       conflict = value;
     },
@@ -210,4 +230,49 @@ test('legacy q/type deep links and reduced motion remain accessible without scro
   await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
   expect(new URL(page.url()).searchParams.get('kind')).toBe('link');
   expect(new URL(page.url()).searchParams.get('query')).toBe('设计');
+});
+
+test('undoing A while editing B retains B input and writes only B', async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto('/captures');
+  await page.getByRole('link', { name: '打开卡片：设计参考 0', exact: true }).click();
+  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await page.getByRole('button', { name: '撤销移入回收站' }).waitFor();
+  await page.getByRole('link', { name: '打开卡片：设计参考 1', exact: true }).click();
+  await page.getByLabel('我的备注').fill('B 的本地输入');
+  await page.getByRole('button', { name: '撤销移入回收站' }).click();
+  await expect(page.getByRole('button', { name: '撤销移入回收站' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '设计参考 1', level: 1 })).toBeVisible();
+  await expect(page.getByLabel('我的备注')).toHaveValue('B 的本地输入');
+  await page.getByRole('button', { name: '保存修改' }).click();
+  await expect(page.getByText('修改已保存')).toBeVisible();
+  expect(state.captures[1]!.note).toBe('B 的本地输入');
+  expect(state.captures[0]!.note).toBeNull();
+});
+test('logout keeps dirty and pending detail edits until confirmation or mutation completion', async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto('/captures/capture-0');
+  await page.getByLabel('我的备注').fill('退出前的修改');
+  const logout = async () => {
+    if (!(await page.getByRole('button', { name: '退出登录', exact: true }).isVisible()))
+      await page.getByRole('button', { name: '账号菜单' }).click();
+    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  };
+  await logout();
+  await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+  await expect(page.getByLabel('我的备注')).toHaveValue('退出前的修改');
+  expect(state.logoutCalls()).toBe(0);
+  state.deferUpdates();
+  await page.getByRole('button', { name: '保存修改' }).click();
+  await expect(page.getByRole('button', { name: '正在处理…' })).toBeVisible();
+  await logout();
+  await expect(page.getByText('正在处理修改，请稍后再离开。')).toBeVisible();
+  expect(state.logoutCalls()).toBe(0);
+  state.releaseUpdates();
+  await expect(page.getByText('修改已保存')).toBeVisible();
+  await page.getByLabel('我的备注').fill('再次修改');
+  await logout();
+  await page.getByRole('button', { name: '放弃修改并离开', exact: true }).click();
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+  expect(state.logoutCalls()).toBe(1);
 });

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
+import { useLogoutDeparture } from '../auth/logout-button';
 import {
   type Capture,
   type CaptureDetailApi,
@@ -60,6 +61,8 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
   const [title, setTitle] = useState(initial.userTitle ?? '');
   const [note, setNote] = useState(initial.note ?? '');
   const [busy, setBusy] = useState(false);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const registerLogoutDeparture = useLogoutDeparture();
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [status, setStatus] = useState('');
@@ -67,8 +70,23 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
   const heading = useRef<HTMLHeadingElement>(null);
   const alive = useRef(true);
   const dirty = title !== (capture.userTitle ?? '') || note !== (capture.note ?? '');
-  const guard = useRef({ dirty, busy });
-  guard.current = { dirty, busy };
+  const guard = useRef({ dirty, busy: busy || undoBusy, formBusy: busy });
+  guard.current = { dirty, busy: busy || undoBusy, formBusy: busy };
+  const mayLeave = useRef(async () => true);
+  mayLeave.current = async () => {
+    if (guard.current.busy) {
+      setStatus('正在处理修改，请稍后再离开。');
+      return false;
+    }
+    return (
+      !guard.current.dirty ||
+      (await confirmAction('修改尚未保存，离开将放弃本地修改。', {
+        confirmLabel: '放弃修改并离开',
+        cancelLabel: '继续编辑',
+      }))
+    );
+  };
+  useEffect(() => registerLogoutDeparture(() => mayLeave.current()), [registerLogoutDeparture]);
   useEffect(() => {
     alive.current = true;
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -88,16 +106,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
     if (!router) return;
     return router.history.block({
       enableBeforeUnload: false,
-      blockerFn: async () => {
-        if (guard.current.busy) return true;
-        return (
-          guard.current.dirty &&
-          !(await confirmAction('修改尚未保存，离开将放弃本地修改。', {
-            confirmLabel: '放弃修改并离开',
-            cancelLabel: '继续编辑',
-          }))
-        );
-      },
+      blockerFn: async () => !(await mayLeave.current()),
     });
   }, [router]);
   useEffect(() => {
@@ -286,7 +295,9 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
         </div>
         <CaptureUndoNotice
           api={api}
+          onBusyChange={setUndoBusy}
           onRestored={next => {
+            if (next.id !== initial.id || guard.current.dirty || guard.current.formBusy) return;
             accept(next);
             setStatus('已恢复到收集箱');
           }}
