@@ -41,12 +41,12 @@
 - `decide(actor, sessionId, proposalId, digest, accept, clientOperationId)` consumes the public operation ID.
 - Agent application errors expose a stable `code`, HTTP adapters map them to Problem Details.
 
-- [ ] Add a failing unit test that repeats rejection with the same operation ID and receives the stored rejected proposal.
-- [ ] Add a failing test that reuses an operation ID with a different action or digest and receives a conflict.
-- [ ] Add failing HTTP/OpenAPI tests for Agent Problem Details responses.
-- [ ] Persist the decision binding and implement replay semantics.
-- [ ] Replace Agent NestJS exceptions with plain application errors and add the HTTP filter.
-- [ ] Regenerate OpenAPI and run focused Agent tests.
+- [x] Add a failing unit test that repeats rejection with the same operation ID and receives the stored rejected proposal.
+- [x] Add a failing test that reuses an operation ID with a different action or digest and receives a conflict.
+- [x] Add failing HTTP/OpenAPI tests for Agent Problem Details responses.
+- [x] Persist the decision binding and implement replay semantics.
+- [x] Replace Agent NestJS exceptions with plain application errors and add the HTTP filter.
+- [x] Regenerate OpenAPI and run focused Agent tests.
 
 ### Task 2: Agent use-case and persistence boundaries
 
@@ -65,11 +65,11 @@
 - `AgentProposalService` provides confirm/reject decision execution.
 - `AgentStore` exposes explicit abstract persistence operations only.
 
-- [ ] Add failing service tests proving controllers need no public Store escape hatch.
-- [ ] Extract conversation use cases and route controller methods through them.
-- [ ] Extract proposal decision execution from the run coordinator.
-- [ ] Remove Store compatibility defaults and update the test fake.
-- [ ] Run Agent unit, HTTP, integration type, and OpenAPI checks.
+- [x] Add failing service tests proving controllers need no public Store escape hatch.
+- [x] Extract conversation use cases and route controller methods through them.
+- [x] Extract proposal decision execution from the run coordinator.
+- [x] Remove Store compatibility defaults and update the test fake.
+- [x] Run Agent unit, HTTP, integration type, and OpenAPI checks.
 
 ### Task 3: Database module ownership and dependency enforcement
 
@@ -87,10 +87,10 @@
 - `DatabaseModule` exports `DatabaseConnection` and `DATABASE_CLIENT`.
 - Application/domain source cannot import NestJS, Express, Drizzle, PostgreSQL, or environment access.
 
-- [ ] Add failing architecture tests for current misplaced database ownership and Agent framework imports.
-- [ ] Move database lifecycle providers and update module imports.
-- [ ] Add Biome restrictions for application code while allowing composition roots.
-- [ ] Run API lifecycle, lint, tooling, and type checks.
+- [x] Add failing architecture tests for current misplaced database ownership and Agent framework imports.
+- [x] Move database lifecycle providers and update module imports.
+- [x] Add Biome restrictions for application code while allowing composition roots.
+- [x] Run API lifecycle, lint, tooling, and type checks.
 
 ### Task 4: Web query keys, errors, and workspace state
 
@@ -108,11 +108,11 @@
 - `workspacePanelReducer(state, action)` owns mutually dependent panel transitions.
 - `agentProblem(result)` preserves server `detail` and stable error code.
 
-- [ ] Add failing tests for typed Agent errors and shared query-key invalidation.
-- [ ] Add reducer tests for mobile navigation, assistant, search, outline, and context transitions.
-- [ ] Introduce the key factory and explicit document stale period.
-- [ ] Replace coupled WorkspaceShell state transitions with the reducer.
-- [ ] Run focused Web tests and the complete Web unit suite without unexpected stderr.
+- [x] Add failing tests for typed Agent errors and shared query-key invalidation.
+- [x] Add reducer tests for mobile navigation, assistant, search, outline, and context transitions.
+- [x] Introduce the key factory and explicit document stale period.
+- [x] Replace coupled WorkspaceShell state transitions with the reducer.
+- [x] Run focused Web tests and the complete Web unit suite without unexpected stderr.
 
 ### Task 5: SDK exhaustiveness and CLI dependency surface
 
@@ -128,10 +128,10 @@
 - `@dontskb/editor/markdown` exports the Markdown codec types and functions.
 - The SDK operation field map satisfies every generated operation discriminant.
 
-- [ ] Add a compile-time fixture that fails when an operation type is omitted.
-- [ ] Make runtime validation exhaustive without adding a second network dependency.
-- [ ] Switch CLI Markdown imports to the narrow export and compare behavior/bundle metadata.
-- [ ] Run SDK, editor, and CLI tests and checks.
+- [x] Add a compile-time fixture that fails when an operation type is omitted.
+- [x] Make runtime validation exhaustive without adding a second network dependency.
+- [x] Switch CLI Markdown imports to the narrow export and compare behavior/bundle metadata.
+- [x] Run SDK, editor, and CLI tests and checks.
 
 ### Task 6: CI gates and current documentation
 
@@ -149,19 +149,26 @@
 - Production verify runs lint and format checks before tests.
 - All root pnpm subprocesses enter through Corepack or the repository wrapper.
 
-- [ ] Add failing tooling assertions for lint/format gates and Corepack E2E commands.
-- [ ] Update workflow/scripts and make tooling tests pass.
-- [ ] Align CLI and architecture documentation with current code.
-- [ ] Validate documentation links, shell snippets, and `git diff --check`.
+- [x] Add failing tooling assertions for lint/format gates and Corepack E2E commands.
+- [x] Update workflow/scripts and make tooling tests pass.
+- [x] Align CLI and architecture documentation with current code.
+- [x] Validate documentation links, shell snippets, and `git diff --check`.
 
 ### Task 7: Final architectural review and verification
 
 **Files:**
 - Modify only files required by findings from the final diff review.
 
-- [ ] Review the complete diff for transport, persistence, content, auth, and UI boundary regressions.
-- [ ] Run `corepack pnpm format` and verify `corepack pnpm format:check`.
-- [ ] Run `corepack pnpm verify` from a clean build state.
-- [ ] Run available database integration and browser tests, reporting unavailable environments separately.
-- [ ] Confirm generated OpenAPI and schema types are committed and `git diff --check` is clean.
-- [ ] Commit cohesive changes using Conventional Commits and prepare the branch for integration.
+- [x] Review the complete diff for transport, persistence, content, auth, and UI boundary regressions.
+- [x] Run `corepack pnpm format` and verify `corepack pnpm format:check`.
+- [x] Run `corepack pnpm verify` from a clean build state.
+- [x] Run available database integration and browser tests, reporting unavailable environments separately.
+- [x] Confirm generated OpenAPI and schema types are committed and `git diff --check` is clean.
+- [x] Commit cohesive changes using Conventional Commits and prepare the branch for integration.
+
+## Verification Record
+
+- `corepack pnpm verify`: passed on 2026-09-12.
+- Focused Agent, database lifecycle, workspace reducer, SDK, editor, and CLI suites: passed.
+- PostgreSQL integration suites were not run because this isolated worktree has no explicit `TEST_DATABASE_URL`.
+- Browser E2E was not run because no isolated E2E service environment was configured.
