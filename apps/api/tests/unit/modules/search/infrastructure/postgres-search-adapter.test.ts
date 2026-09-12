@@ -152,3 +152,13 @@ it.each([
   expect(new URL(source).hostname).toBe('example.test');
   expect(redactSearchUrls(`记录 ${source} 结束`)).toBe('记录 https://example.test/article 结束');
 });
+
+it.each([
+  'https:example.test/article?token=secret#private',
+  'HTTPS:/example.test/article?token=secret#private',
+  String.raw`https:\\example.test\article?token=secret#private`,
+  'HTTPS://example.test/article?token=secret#private',
+])('redacts HTTP(S) forms accepted by WHATWG URL: %s', source => {
+  expect(new URL(source).hostname).toBe('example.test');
+  expect(redactSearchUrls(`记录 ${source} 结束`)).toBe('记录 https://example.test/article 结束');
+});

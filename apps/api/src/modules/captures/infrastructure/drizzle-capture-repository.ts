@@ -18,6 +18,7 @@ import {
   captureReceipt,
 } from '../application/capture-service';
 import type { Capture } from '../domain/capture';
+import { captureSourceHostname } from '../domain/capture-source-url';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 const membership = (actor: ActorContext) =>
@@ -25,7 +26,7 @@ const membership = (actor: ActorContext) =>
 const ownedCapture = (actor: ActorContext, id: string) =>
   and(eq(captures.workspaceId, actor.workspaceId), eq(captures.actorId, actor.userId), eq(captures.id, id));
 function toCapture(row: typeof captures.$inferSelect): Capture {
-  const { requestHash: _hash, createResponse: _receipt, ...capture } = row;
+  const { requestHash: _hash, createResponse: _receipt, sourceHostname: _sourceHostname, ...capture } = row;
   return {
     ...capture,
     kind: capture.kind as Capture['kind'],
@@ -99,7 +100,12 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
       const receipt = captureReceipt(capture, duplicates.length > 0);
       const inserted = await tx
         .insert(captures)
-        .values({ ...capture, requestHash, createResponse: receipt })
+        .values({
+          ...capture,
+          sourceHostname: captureSourceHostname(capture.sourceUrl),
+          requestHash,
+          createResponse: receipt,
+        })
         .onConflictDoNothing({ target: [captures.workspaceId, captures.actorId, captures.clientOperationId] })
         .returning({ id: captures.id });
       if (!inserted.length) {

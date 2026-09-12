@@ -78,6 +78,13 @@
       "when": 1789246166845,
       "tag": "0010_capture_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1789256105336,
+      "tag": "0011_capture_source_hostname",
+      "breakpoints": true
     }
   ]
 }

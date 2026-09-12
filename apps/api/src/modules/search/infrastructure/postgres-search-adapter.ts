@@ -5,8 +5,10 @@ import { unionAll } from 'drizzle-orm/pg-core';
 import type { DatabaseClient } from '../../../db/client';
 import { captures, documentSearch, documents, documentTags, tags } from '../../../db/schema';
 import type { CaptureKind } from '../../captures/domain/capture';
+import { captureSourceUrlProjection } from '../../captures/domain/capture-source-url';
 import type { SearchPort, SearchPortPage } from '../application/search-port';
 import type { SearchResult } from '../domain/search-result';
+import { backfillCaptureSourceHostnames } from './capture-source-hostname-projection';
 
 const maxSnippetCodePoints = 180;
 const fuzzyMatchThreshold = 0.3;
@@ -218,18 +220,16 @@ export function selectSearchBlockPresentation(
 
 // Source URLs and URLs embedded in captured text are safe to display only after
 // removing query, fragment and credentials. The authoritative capture is unchanged.
-export function redactSearchUrls(text: string): string {
-  // Captures accept whitespace-free URL sources. Quotes and angle brackets are
-  // valid WHATWG query/fragment characters, so they must not end a candidate:
-  // parsing a shorter prefix would leave sensitive suffixes in the display.
-  // Prefer consuming adjacent punctuation over exposing a query tail.
-  return text.replace(/https?:\/\/\S+/gi, value => {
-    try {
-      const url = new URL(value);
-      return `${url.origin}${url.pathname}`;
-    } catch {
-      return '[链接]';
-    }
+export function redactSearchUrls(text: string, sourceUrl: string | null = null): string {
+  const sourceProjection = captureSourceUrlProjection(sourceUrl);
+  // Prefer the exact persisted source, including WHATWG's non-:// forms.
+  if (text === sourceUrl && sourceProjection) return sourceProjection.displayUrl;
+  // A candidate starts with its scheme, not a required slash shape. The same
+  // WHATWG parser used by the source projection decides what it actually means.
+  // Quotes/angles stay inside candidates; whitespace is forbidden by capture input.
+  return text.replace(/https?:\S+/gi, candidate => {
+    const projection = candidate === sourceUrl ? sourceProjection : captureSourceUrlProjection(candidate);
+    return projection?.displayUrl ?? '[链接]';
   });
 }
 
@@ -237,6 +237,9 @@ export class PostgresSearchAdapter implements SearchPort {
   constructor(private readonly db: DatabaseClient) {}
 
   async search(input: Parameters<SearchPort['search']>[0]): Promise<SearchPortPage> {
+    if (input.scope !== 'documents' && input.tag === undefined && input.rootDocumentId === undefined) {
+      await backfillCaptureSourceHostnames(this.db, input.workspaceId);
+    }
     const bodySubstringPattern = `%${escapeLikePattern(input.query)}%`;
     const normalizedQuery = sql<string>`lower(normalize(${input.query}, NFKC))`;
     const normalizedTitle = sql<string>`lower(normalize(${documentSearch.title}, NFKC))`;
@@ -301,6 +304,7 @@ export class PostgresSearchAdapter implements SearchPort {
         kind: sql<CaptureKind | null>`null::text`.as('kind'),
         sourceUrl: sql<string | null>`null::text`.as('source_url'),
         title: documentSearch.title,
+        titleIsRaw: sql<boolean>`false`.as('title_is_raw'),
         bodyText: documentSearch.bodyText,
         blocks: documentSearch.blocks,
         score: score.as('score'),
@@ -347,7 +351,7 @@ export class PostgresSearchAdapter implements SearchPort {
     const previewTitle = comparable(sql`${captures.previewTitle}`);
     const note = comparable(sql`${captures.note}`);
     const raw = comparable(sql`${captures.rawText}`);
-    const hostname = sql<string>`coalesce(regexp_replace(substring(lower(${captures.sourceUrl}) from '^https?://([^/?#]+)'), ':[0-9]+$', ''), '')`;
+    const hostname = sql<string>`coalesce(${captures.sourceHostname}, '')`;
     const host = comparable(hostname);
     const contains = (field: ReturnType<typeof sql<string>>) => sql<boolean>`strpos(${field}, ${normalizedQuery}) > 0`;
     const captureExact = sql<boolean>`${userTitle} = ${normalizedQuery} or ${previewTitle} = ${normalizedQuery}`;
@@ -364,8 +368,12 @@ export class PostgresSearchAdapter implements SearchPort {
         kind: sql<CaptureKind | null>`${captures.kind}`.as('kind'),
         sourceUrl: sql<string | null>`${captures.sourceUrl}`.as('source_url'),
         title:
-          sql<string>`coalesce(nullif(${captures.userTitle}, ''), nullif(${captures.previewTitle}, ''), nullif(${hostname}, ''), nullif(left(${captures.rawText}, 100), ''), '未命名卡片')`.as(
+          sql<string>`coalesce(nullif(${captures.userTitle}, ''), nullif(${captures.previewTitle}, ''), nullif(${hostname}, ''), nullif(${captures.rawText}, ''), '未命名卡片')`.as(
             'title',
+          ),
+        titleIsRaw:
+          sql<boolean>`coalesce(${captures.userTitle}, '') = '' and coalesce(${captures.previewTitle}, '') = '' and ${hostname} = ''`.as(
+            'title_is_raw',
           ),
         bodyText:
           sql<string>`case when ${contains(note)} then ${captures.note} when ${contains(raw)} then ${captures.rawText} when ${contains(host)} then ${hostname} else coalesce(nullif(${captures.note}, ''), ${captures.rawText}) end`.as(
@@ -415,12 +423,13 @@ export class PostgresSearchAdapter implements SearchPort {
     const pageRows = rows.slice(0, input.limit);
     const items = pageRows.map((row): SearchResult => {
       if (row.resultType === 'capture') {
-        const safeText = redactSearchUrls(row.bodyText);
+        const safeText = redactSearchUrls(row.bodyText, row.sourceUrl);
+        const safeTitle = redactSearchUrls(row.title, row.sourceUrl);
         return {
           type: 'capture',
           captureId: row.resultId,
           kind: row.kind!,
-          title: redactSearchUrls(row.title),
+          title: row.titleIsRaw ? [...safeTitle].slice(0, 100).join('') : safeTitle,
           snippet: snippetAroundMatch(safeText, findTextMatch(safeText, input.query)?.start ?? null),
           sourceUrl: row.sourceUrl,
           matchedBy: row.matchedBy as 'title' | 'note' | 'raw',

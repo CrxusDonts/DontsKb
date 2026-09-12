@@ -486,3 +486,105 @@ describe('capture search URL presentation regressions', () => {
     ]);
   });
 });
+
+describe('WHATWG source projection and legacy backfill', () => {
+  it.each([
+    ['https:example.test/article?token=secret#private', 'example.test'],
+    ['HTTPS:/example.test/article?token=secret#private', 'example.test'],
+    [String.raw`https:\\example.test\article?token=secret#private`, 'example.test'],
+    ['HTTPS://example.test/article?token=secret#private', 'example.test'],
+    ['https://ex%61mple.test/article?token=secret#private', 'example.test'],
+    ['https://例子.测试/article?token=secret#private', 'xn--fsqu00a.xn--0zwm56d'],
+    ['https://127.1/article?token=secret#private', '127.0.0.1'],
+  ])('creates and searches canonical hostname while preserving source %s', async (sourceUrl, hostname) => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const receipt = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: '不含链接的摘录',
+      sourceUrl,
+    });
+    const byHost = await service.search(actor, { query: hostname, scope: 'captures' });
+    expect(byHost.items).toMatchObject([
+      { type: 'capture', captureId: receipt.captureId, title: hostname, snippet: hostname, sourceUrl },
+    ]);
+    expect((await captureService.get(actor, receipt.captureId)).sourceUrl).toBe(sourceUrl);
+    expect(await captureService.get(actor, receipt.captureId)).not.toHaveProperty('sourceHostname');
+    await captureService.update(actor, receipt.captureId, { baseRevision: 1, userTitle: sourceUrl, note: sourceUrl });
+    const byText = await service.search(actor, { query: 'article', scope: 'captures' });
+    expect(byText.items).toMatchObject([
+      {
+        type: 'capture',
+        title: `${new URL(sourceUrl).origin}/article`,
+        snippet: `${new URL(sourceUrl).origin}/article`,
+        sourceUrl,
+      },
+    ]);
+    // Simulate a row from before the nullable-column migration and exercise repair.
+    const [before] = await client.db.select().from(captures).where(eq(captures.id, receipt.captureId));
+    await client.db.update(captures).set({ sourceHostname: null }).where(eq(captures.id, receipt.captureId));
+    expect((await service.search(actor, { query: hostname, scope: 'captures' })).items).toHaveLength(1);
+    const [after] = await client.db.select().from(captures).where(eq(captures.id, receipt.captureId));
+    expect(after).toEqual(before);
+  });
+
+  it('repairs multiple batches concurrently, isolates workspaces and terminates invalid legacy sources', async () => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const other = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const seed = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: 'legacy',
+      sourceUrl: 'https:legacy-host.test/article',
+    });
+    const foreign = await captureService.create(other, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: 'legacy',
+      sourceUrl: 'https:legacy-host.test/article',
+    });
+    const [template] = await client.db.select().from(captures).where(eq(captures.id, seed.captureId));
+    await client.db.insert(captures).values(
+      Array.from({ length: 105 }, () => ({
+        ...template!,
+        id: randomUUID(),
+        clientOperationId: randomUUID(),
+        sourceHostname: null,
+      })),
+    );
+    await client.db.update(captures).set({ sourceHostname: null }).where(eq(captures.id, foreign.captureId));
+    const invalid = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: 'invalid legacy',
+    });
+    await client.db
+      .update(captures)
+      .set({ sourceUrl: 'not a valid legacy URL', sourceHostname: null })
+      .where(eq(captures.id, invalid.captureId));
+    const pages = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        service.search(actor, { query: 'legacy-host.test', scope: 'captures', limit: 50 }),
+      ),
+    );
+    for (const page of pages) expect(page.items).toHaveLength(50);
+    const rows = await client.db.select().from(captures).where(eq(captures.workspaceId, actor.workspaceId));
+    expect(rows.every(row => row.sourceHostname !== null)).toBe(true);
+    expect(rows.find(row => row.id === invalid.captureId)?.sourceHostname).toBe('');
+    const [untouched] = await client.db.select().from(captures).where(eq(captures.id, foreign.captureId));
+    expect(untouched?.sourceHostname).toBeNull();
+  });
+
+  it('projects the complete raw fallback before truncating a credential-bearing embedded URL', async () => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const rawText = `记录 https:${'sensitive'.repeat(30)}:password@example.test/article?token=secret#private`;
+    await captureService.create(actor, { clientOperationId: randomUUID(), source: 'web', rawText });
+    const page = await service.search(actor, { query: '记录', scope: 'captures' });
+    expect(page.items).toMatchObject([
+      { type: 'capture', title: '记录 https://example.test/article', snippet: '记录 https://example.test/article' },
+    ]);
+  });
+});

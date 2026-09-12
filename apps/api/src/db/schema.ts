@@ -340,6 +340,7 @@ export const captures = pgTable(
     source: text('source').notNull(),
     rawText: text('raw_text').notNull(),
     sourceUrl: text('source_url'),
+    sourceHostname: text('source_hostname'),
     userTitle: text('user_title'),
     note: text('note'),
     previewTitle: text('preview_title'),
@@ -376,6 +377,9 @@ export const captures = pgTable(
       table.createdAt.desc(),
       table.id.desc(),
     ),
+    index('captures_missing_source_hostname_idx')
+      .on(table.workspaceId, table.id)
+      .where(sql`${table.sourceUrl} IS NOT NULL AND ${table.sourceHostname} IS NULL`),
     index('captures_workspace_source_url_hash_idx')
       .using('btree', table.workspaceId, sql`md5(${table.sourceUrl})`)
       .where(sql`${table.sourceUrl} IS NOT NULL`),
