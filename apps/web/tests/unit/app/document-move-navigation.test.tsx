@@ -285,7 +285,7 @@ it.each([
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editorA);
     if (entry === 'search') {
       await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
-      await userEvent.type(await screen.findByRole('combobox', { name: '搜索页面' }), 'Body B');
+      await userEvent.type(await screen.findByRole('combobox', { name: '搜索页面和卡片' }), 'Body B');
       await userEvent.click(
         await within(await screen.findByRole('listbox', { name: '搜索结果' })).findByRole('option', { name: /Page B/ }),
       );

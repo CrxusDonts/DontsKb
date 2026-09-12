@@ -184,12 +184,13 @@ export function WorkspaceShell({
   const queryClient = useContext(QueryClientContext);
   const router = useRouter({ warn: false });
   const workspaceNavigationPending = useRef(false);
-  const openCaptures = async () => {
+  const openCaptures = async (captureId?: string) => {
     if (!router || workspaceNavigationPending.current) return;
     workspaceNavigationPending.current = true;
     try {
       if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-      await router.navigate({ to: '/captures' });
+      if (captureId) await router.navigate({ to: '/captures/$captureId', params: { captureId } });
+      else await router.navigate({ to: '/captures' });
     } catch {
       // A failed departure checkpoint keeps the current document mounted.
     } finally {
@@ -940,6 +941,7 @@ export function WorkspaceShell({
                 onSearchQueryChange?.(undefined);
               }
             }}
+            onOpenCapture={openCaptures}
             onOpenDocument={async (documentId, blockId) => {
               await onOpenDocument?.(documentId, blockId);
             }}

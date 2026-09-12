@@ -1,15 +1,17 @@
-import type { DocumentId, WorkspaceId } from '@dontskb/shared';
+import type { WorkspaceId } from '@dontskb/shared';
 
-import type { SearchResult } from '../domain/search-result';
+import type { SearchResult, SearchScope } from '../domain/search-result';
 
 export interface SearchCursor {
   scope?: string;
   score: number;
   updatedAt: Date;
-  documentId: DocumentId;
+  resultType: SearchResult['type'];
+  resultId: string;
 }
 
 export interface SearchRequest {
+  scope: SearchScope;
   tag?: string;
   rootDocumentId?: string;
   updatedAfter?: Date;

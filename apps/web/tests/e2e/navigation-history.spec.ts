@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
+import { expect, test } from '@playwright/test';
 
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
@@ -65,7 +65,7 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(`其他页面 ${run}`);
   await page.keyboard.press('ControlOrMeta+k');
   const search = page.getByRole('dialog', { name: '搜索知识库', exact: true });
-  const input = search.getByRole('combobox', { name: '搜索页面', exact: true });
+  const input = search.getByRole('combobox', { name: '搜索页面和卡片', exact: true });
   const recent = search.getByRole('listbox', { name: '最近访问', exact: true });
   await expect(recent.getByRole('option').filter({ hasText: `收藏页面 ${run}` })).toBeVisible();
   await input.fill(term);

@@ -113,3 +113,41 @@
     }
   }
 }
+
+@layer components {
+  .search-scope {
+    display: flex;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-5);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .search-scope button {
+    min-height: 2.75rem;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.8125rem;
+    transition:
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
+  }
+  .search-scope button:hover,
+  .search-scope button[aria-pressed="true"] {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+    border-color: var(--border-subtle);
+  }
+  .search-scope button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .search-scope button {
+      transition: none;
+    }
+  }
+}

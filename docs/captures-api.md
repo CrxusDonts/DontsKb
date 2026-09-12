@@ -35,3 +35,11 @@
 获取仅支持 HTTP/HTTPS。每次重定向重新解析并验证全部 DNS 地址，拒绝私网、环回、链路本地、未指定、组播与其他特殊用途地址；连接固定在已验证地址并保留原 hostname 与 HTTPS SNI。请求不发送 Cookie、Authorization 或 Referer。最多 5 次重定向、HTML 最多 2 MiB、连接含 TLS 握手最多 3 秒、所有跳转及 DNS/正文读取合计最多 15 秒。请求只接受 identity 编码，服务器仍返回压缩内容时预览不可用，不执行脚本或无头浏览器。预览依赖固定 metascraper 5.56.2，以 JavaScript fallback 运行并禁用可选 re2 原生构建。
 
 元数据按 Open Graph → Twitter Card → JSON-LD → HTML title/meta description 回退。标题、描述和站点名清除控制字符并分别限制为 300、2,000、200 个 Unicode 码点。解析器会返回候选图片和 canonical URL，但当前阶段不下载图片、不保存远端图片 URL、不替换用户来源 URL；图片资产处理属于后续能力。日志只使用稳定错误码，不输出原始错误或完整来源 URL。
+
+## 统一搜索
+
+`GET /api/v1/search?q=关键词&scope=all` 在同一次查询中检索页面和未回收卡片。`scope` 支持 `documents|captures|all`；省略时保留旧客户端的 `documents` 行为，Web 搜索和 CLI 显式默认 `all`。空关键词 API 返回空页，Web 继续展示最近访问的页面。
+
+结果通过 `type: document|capture` 区分；页面保留 `documentId/sourceBlockId`，卡片提供 `captureId/kind/sourceUrl` 并打开 `/captures/:captureId`。卡片搜索用户标题、预览标题、备注、原始文字和来源 hostname；查询与字段双边 NFKC 归一化并忽略大小写。卡片摘要和显示标题中的 HTTP(S) URL 去掉 query、fragment 和用户凭据，详情仍保留原始来源。
+
+排序为相关度降序、更新时间降序、类型升序、ID 升序。游标包含结果类型与 ID，并绑定工作区、关键词、scope 及筛选；更换范围须重新查询第一页。升级前的旧游标应丢弃并重新查询。标签与页面子树仅适用于页面，使用它们时卡片不参与结果；更新时间同时约束两类结果。本阶段直接查询现有卡片字段，不另建搜索服务或批量重写来源，普通卡片列表仍维持字面子串搜索语义。

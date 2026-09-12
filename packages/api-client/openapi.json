@@ -3073,6 +3073,20 @@
             }
           },
           {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to documents for existing clients. Page tag/subtree filters exclude captures.",
+            "schema": {
+              "enum": [
+                "documents",
+                "captures",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "required": true,
             "in": "query",
@@ -4254,6 +4268,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "type": "integer",
               "minimum": 1,
               "maximum": 50,
               "default": 20
@@ -7592,6 +7607,12 @@
       "SearchResultDto": {
         "type": "object",
         "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "document"
+            ]
+          },
           "documentId": {
             "type": "string",
             "format": "uuid"
@@ -7624,10 +7645,72 @@
           }
         },
         "required": [
+          "type",
           "documentId",
           "title",
           "snippet",
           "sourceBlockId",
+          "matchedBy",
+          "score",
+          "updatedAt"
+        ]
+      },
+      "CaptureSearchResultDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "capture"
+            ]
+          },
+          "captureId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "note",
+              "link",
+              "quote",
+              "image"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "sourceUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "matchedBy": {
+            "type": "string",
+            "enum": [
+              "title",
+              "note",
+              "raw"
+            ]
+          },
+          "score": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "type",
+          "captureId",
+          "kind",
+          "title",
+          "snippet",
+          "sourceUrl",
           "matchedBy",
           "score",
           "updatedAt"
@@ -7639,7 +7722,21 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SearchResultDto"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SearchResultDto"
+                },
+                {
+                  "$ref": "#/components/schemas/CaptureSearchResultDto"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "document": "#/components/schemas/SearchResultDto",
+                  "capture": "#/components/schemas/CaptureSearchResultDto"
+                }
+              }
             }
           },
           "nextCursor": {

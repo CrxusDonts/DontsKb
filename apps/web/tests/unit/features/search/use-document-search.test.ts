@@ -16,6 +16,7 @@ import { deferred } from '../../../support/deferred';
 
 function searchResult(documentId: string, title = documentId): DocumentSearchResult {
   return {
+    type: 'document',
     documentId,
     title,
     snippet: `${title} context`,
@@ -124,7 +125,9 @@ describe('useDocumentSearch', () => {
     await advance(200);
     await advance(0);
     expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { tag: 'b' });
-    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['b-first']);
+    expect(
+      rendered.result.current.items.map(item => (item.type === 'document' ? item.documentId : item.captureId)),
+    ).toEqual(['b-first']);
   });
 
   it('aborts the superseded query and never lets its late response replace newer results', async () => {
@@ -180,16 +183,16 @@ describe('useDocumentSearch', () => {
 
     await advance(200);
     await advance(0);
-    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['document-a', 'document-b']);
+    expect(
+      rendered.result.current.items.map(item => (item.type === 'document' ? item.documentId : item.captureId)),
+    ).toEqual(['document-a', 'document-b']);
     expect(rendered.result.current.hasMore).toBe(true);
 
     act(() => rendered.result.current.loadMore());
     await advance(0);
-    expect(rendered.result.current.items.map(item => item.documentId)).toEqual([
-      'document-a',
-      'document-b',
-      'document-c',
-    ]);
+    expect(
+      rendered.result.current.items.map(item => (item.type === 'document' ? item.documentId : item.captureId)),
+    ).toEqual(['document-a', 'document-b', 'document-c']);
     expect(rendered.result.current.items[1]?.title).toBe('First B');
     expect(searchDocuments).toHaveBeenNthCalledWith(2, 'architecture', 'cursor-2', expect.any(AbortSignal));
     expect(
@@ -222,19 +225,23 @@ describe('useDocumentSearch', () => {
     await advance(0);
     act(() => rendered.result.current.loadMore());
     await advance(0);
-    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['alpha-first', 'alpha-later']);
+    expect(
+      rendered.result.current.items.map(item => (item.type === 'document' ? item.documentId : item.captureId)),
+    ).toEqual(['alpha-first', 'alpha-later']);
 
     rendered.rerender({ filters: {}, value: 'beta' });
     await advance(200);
     await advance(0);
-    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['beta-first']);
+    expect(
+      rendered.result.current.items.map(item => (item.type === 'document' ? item.documentId : item.captureId)),
+    ).toEqual(['beta-first']);
 
     rendered.rerender({ filters: {}, value: 'alpha' });
     await advance(200);
     await advance(0);
 
     expect(requests.at(-1)).toEqual(['alpha', null]);
-    expect(rendered.result.current.items[0]?.documentId).toBe('alpha-first');
+    expect(rendered.result.current.items[0]).toMatchObject({ type: 'document', documentId: 'alpha-first' });
   });
   it('keeps previous results inert until replacement arrives, and clears on empty input', async () => {
     vi.useFakeTimers();
@@ -261,4 +268,37 @@ describe('useDocumentSearch', () => {
     rendered.rerender({ filters: {}, value: '' });
     expect(rendered.result.current.items).toEqual([]);
   });
+});
+
+it('keeps same-id document/capture results and restarts pagination when scope changes', async () => {
+  vi.useFakeTimers();
+  const document = searchResult('same-id');
+  const capture = {
+    type: 'capture' as const,
+    captureId: 'same-id',
+    kind: 'note' as const,
+    title: 'Card',
+    snippet: 'Card',
+    sourceUrl: null,
+    matchedBy: 'raw' as const,
+    score: 200,
+    updatedAt: document.updatedAt,
+  };
+  const searchDocuments = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [document], nextCursor: 'next' })
+    .mockResolvedValueOnce({ items: [capture], nextCursor: null })
+    .mockResolvedValueOnce({ items: [capture], nextCursor: null });
+  const rendered = renderSearch('query', { searchDocuments }, { scope: 'all' });
+  await advance(201);
+  await advance(1);
+  act(() => rendered.result.current.loadMore());
+  await advance(1);
+  expect(rendered.result.current.items.map(item => item.type)).toEqual(['document', 'capture']);
+  rendered.rerender({ value: 'query', filters: { scope: 'captures' } });
+  expect(rendered.result.current.hasMore).toBe(false);
+  await advance(201);
+  await advance(1);
+  expect(searchDocuments).toHaveBeenLastCalledWith('query', null, expect.any(AbortSignal), { scope: 'captures' });
+  expect(rendered.result.current.items).toEqual([capture]);
 });

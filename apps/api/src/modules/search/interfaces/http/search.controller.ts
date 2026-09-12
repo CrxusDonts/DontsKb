@@ -10,13 +10,19 @@ import {
 } from '@nestjs/swagger';
 
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
-import { parseHttpInput, ProblemDetailsDto } from '../../../knowledge/interfaces/http/document.dto';
+import { ProblemDetailsDto, parseHttpInput } from '../../../knowledge/interfaces/http/document.dto';
 import { ProblemDetailsFilter } from '../../../knowledge/interfaces/http/problem-details.filter';
 import { InvalidSearchRequestError, SearchService } from '../../application/search-service';
 import type { SearchResult } from '../../domain/search-result';
-import { searchOpenApiDefaults, searchQuerySchema, SearchResponseDto, type SearchResultDto } from './search.dto';
+import {
+  type CaptureSearchResultDto,
+  SearchResponseDto,
+  type SearchResultDto,
+  searchOpenApiDefaults,
+  searchQuerySchema,
+} from './search.dto';
 
-function toHttpSearchResult(result: SearchResult): SearchResultDto {
+function toHttpSearchResult(result: SearchResult): SearchResultDto | CaptureSearchResultDto {
   return {
     ...result,
     updatedAt: result.updatedAt.toISOString(),
@@ -48,6 +54,13 @@ export class SearchController {
     required: true,
     maxLength: searchOpenApiDefaults.maxQueryCodePoints,
   })
+  @ApiQuery({
+    name: 'scope',
+    type: String,
+    enum: ['documents', 'captures', 'all'],
+    required: false,
+    description: 'Defaults to documents for existing clients. Page tag/subtree filters exclude captures.',
+  })
   @ApiQuery({ name: 'tag', type: String, required: false, maxLength: 100 })
   @ApiQuery({ name: 'rootDocumentId', type: String, format: 'uuid', required: false })
   @ApiQuery({ name: 'updatedAfter', type: String, format: 'date-time', required: false })
@@ -67,6 +80,7 @@ export class SearchController {
     const page = await this.searchService
       .search(this.actor, {
         query: query.q,
+        ...(query.scope === undefined ? {} : { scope: query.scope }),
         ...(query.tag === undefined ? {} : { tag: query.tag }),
         ...(query.rootDocumentId === undefined ? {} : { rootDocumentId: query.rootDocumentId }),
         ...(query.updatedAfter === undefined ? {} : { updatedAfter: query.updatedAfter }),

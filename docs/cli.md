@@ -69,7 +69,7 @@ dontskb auth logout                     # 撤销本机会话
 ## 阅读与检索
 
 ```bash
-dontskb search "<query>" [--limit 10]
+dontskb search "<query>" [--scope all|documents|captures] [--limit 10]
 dontskb docs tree [--include-trashed]
 dontskb docs get <documentId>
 dontskb docs read <documentId> [--view markdown|outline|blocks] [--block-id <id>] [--cursor <c>]
@@ -196,3 +196,5 @@ schema 输出由 CLI 命令表反射，参数解析也读取同一份契约；�
 - `--config-dir` 可将全部配置/状态/缓存隔离到指定目录，适合并行验收与多服务器。
 - CLI 自有配置、会话与 journal 目录保持 `0700`；用户通过 `--out` / `--dir` 选择的已有目录不会被改权限，输出文件保持 `0600`。本地权限、只读文件系统或磁盘空间错误返回稳定的 `local_io` 代码和可操作建议。
 - CLI 只通过公开 API 访问知识库，不直接连接数据库。
+
+搜索默认 `--scope all`，返回页面与卡片的统一结果；只处理页面的脚本可显式指定 `--scope documents`。JSON `items` 使用 `type: document|capture` 区分，分别读取 `documentId` 或 `captureId`。筛选范围改变后从第一页重新查询；`--tag` 仅匹配页面。

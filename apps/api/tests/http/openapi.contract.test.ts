@@ -340,12 +340,21 @@ describe('search OpenAPI contract', () => {
     expect(openapi.components.schemas.SearchResponseDto).toMatchObject({
       required: ['items', 'nextCursor'],
       properties: {
-        items: { type: 'array', items: { $ref: '#/components/schemas/SearchResultDto' } },
+        items: {
+          type: 'array',
+          items: {
+            oneOf: [
+              { $ref: '#/components/schemas/SearchResultDto' },
+              { $ref: '#/components/schemas/CaptureSearchResultDto' },
+            ],
+            discriminator: { propertyName: 'type' },
+          },
+        },
         nextCursor: { type: 'string', nullable: true },
       },
     });
     expect(openapi.components.schemas.SearchResultDto).toMatchObject({
-      required: ['documentId', 'title', 'snippet', 'sourceBlockId', 'matchedBy', 'score', 'updatedAt'],
+      required: ['type', 'documentId', 'title', 'snippet', 'sourceBlockId', 'matchedBy', 'score', 'updatedAt'],
       properties: {
         documentId: { type: 'string', format: 'uuid' },
         sourceBlockId: { type: 'string', nullable: true },
@@ -459,5 +468,28 @@ describe('selected document export OpenAPI contract', () => {
       });
     }
     expect(openapi.security).toEqual([{ bearer: [] }]);
+  });
+});
+
+it('publishes unified search scopes and a numeric capture limit', () => {
+  const openapi = readOpenApi();
+  expect(openapi.paths['/api/v1/captures']?.get?.parameters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: 'limit',
+        schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 50 }),
+      }),
+    ]),
+  );
+  expect(openapi.paths['/api/v1/search']?.get?.parameters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: 'scope',
+        schema: expect.objectContaining({ enum: ['documents', 'captures', 'all'] }),
+      }),
+    ]),
+  );
+  expect(openapi.components.schemas.CaptureSearchResultDto).toMatchObject({
+    properties: { type: { enum: ['capture'] }, captureId: { type: 'string', format: 'uuid' } },
   });
 });

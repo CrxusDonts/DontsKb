@@ -1194,6 +1194,7 @@ describe('DocumentPage', () => {
       searchDocuments: async () => ({
         items: [
           {
+            type: 'document',
             documentId: targetDocumentId,
             title: 'Architecture notes',
             snippet: 'Architecture context',

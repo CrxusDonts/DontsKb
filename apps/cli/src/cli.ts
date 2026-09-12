@@ -64,7 +64,7 @@ Commands:
   config use     Select the current profile
                  usage: dontskb config use <profile> [--server <url>]
   search <query> Full-text search
-                 options: --tag <tag> --cursor <cursor> --limit <n>
+                 options: --scope documents|captures|all --tag <tag> --cursor <cursor> --limit <n>
   docs tree      List the page tree
                  options: --include-trashed
   docs get <id>  Show one page including full content
@@ -262,12 +262,13 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
   },
   search: {
     query: {
-      description: 'Full-text search.',
+      description: 'Search pages and capture cards.',
       positionals: '<query>',
       options: {
+        scope: { type: 'string', enum: ['documents', 'captures', 'all'] },
         tag: { type: 'string' },
         cursor: { type: 'string' },
-        limit: { type: 'string', minimum: 1, maximum: 100 },
+        limit: { type: 'string', minimum: 1, maximum: 50 },
       },
       sideEffect: 'none',
       retry: 'safe',

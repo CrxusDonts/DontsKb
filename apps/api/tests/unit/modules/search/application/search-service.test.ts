@@ -23,6 +23,7 @@ class RecordingSearchPort implements SearchPort {
   response: SearchPortPage = {
     items: [
       {
+        type: 'document',
         documentId: resultDocumentId,
         title: 'Architecture',
         snippet: 'Searchable body',
@@ -56,6 +57,7 @@ describe('SearchService', () => {
     });
     expect(port.requests).toEqual([
       {
+        scope: 'documents',
         workspaceId: actor.workspaceId,
         query: 'Architecture',
         limit: 20,
@@ -66,7 +68,12 @@ describe('SearchService', () => {
 
   it('binds pagination to normalized filters and rejects a changed scope', async () => {
     const { port, service } = createService();
-    port.response.nextCursor = { score: 400, updatedAt: resultUpdatedAt, documentId: resultDocumentId };
+    port.response.nextCursor = {
+      score: 400,
+      updatedAt: resultUpdatedAt,
+      resultType: 'document',
+      resultId: resultDocumentId,
+    };
     const first = await service.search(actor, {
       query: 'notes',
       tag: ' ＡPI ',
@@ -81,6 +88,28 @@ describe('SearchService', () => {
     await expect(service.search(actor, { query: 'notes', tag: 'other', cursor: first.nextCursor! })).rejects.toThrow(
       InvalidSearchRequestError,
     );
+  });
+
+  it('passes explicit scopes and binds cursors to result scope', async () => {
+    const { port, service } = createService();
+    port.response.nextCursor = {
+      resultType: 'capture',
+      resultId: resultDocumentId,
+      score: 800,
+      updatedAt: resultUpdatedAt,
+    };
+    const first = await service.search(actor, { query: '搜索', scope: 'all' });
+    expect(port.requests[0]).toMatchObject({ scope: 'all' });
+    expect(JSON.parse(Buffer.from(first.nextCursor!, 'base64url').toString())).toMatchObject({
+      resultType: 'capture',
+      resultId: resultDocumentId,
+    });
+    await expect(
+      service.search(actor, { query: '搜索', scope: 'captures', cursor: first.nextCursor! }),
+    ).rejects.toThrow(InvalidSearchRequestError);
+    await expect(
+      service.search(actor, { query: '搜索', scope: 'all', cursor: first.nextCursor! }),
+    ).resolves.toBeDefined();
   });
 
   it('returns an empty page without querying the port for blank input', async () => {
@@ -121,12 +150,14 @@ describe('SearchService', () => {
     const cursor = {
       score: 800,
       updatedAt: resultUpdatedAt,
-      documentId: resultDocumentId,
+      resultType: 'document',
+      resultId: resultDocumentId,
     } satisfies SearchCursor;
     const nextCursor = {
       score: 400,
       updatedAt: new Date('2026-09-04T23:00:00.000Z'),
-      documentId: '00000000-0000-4000-8000-000000000003' as DocumentId,
+      resultType: 'document',
+      resultId: '00000000-0000-4000-8000-000000000003',
     } satisfies SearchCursor;
     port.response = { ...port.response, nextCursor };
 
@@ -146,7 +177,8 @@ describe('SearchService', () => {
       JSON.stringify({
         score: 800,
         updatedAt: resultUpdatedAt.toISOString(),
-        documentId: resultDocumentId,
+        resultType: 'document',
+        resultId: resultDocumentId,
         extra: true,
       }),
       'utf8',
@@ -155,7 +187,8 @@ describe('SearchService', () => {
       JSON.stringify({
         score: '800',
         updatedAt: resultUpdatedAt.toISOString(),
-        documentId: resultDocumentId,
+        resultType: 'document',
+        resultId: resultDocumentId,
       }),
       'utf8',
     ).toString('base64url'),
@@ -163,7 +196,8 @@ describe('SearchService', () => {
       JSON.stringify({
         score: 1001,
         updatedAt: resultUpdatedAt.toISOString(),
-        documentId: resultDocumentId,
+        resultType: 'document',
+        resultId: resultDocumentId,
       }),
       'utf8',
     ).toString('base64url'),
@@ -171,7 +205,8 @@ describe('SearchService', () => {
       JSON.stringify({
         score: 800,
         updatedAt: '2026-09-05',
-        documentId: resultDocumentId,
+        resultType: 'document',
+        resultId: resultDocumentId,
       }),
       'utf8',
     ).toString('base64url'),
@@ -179,7 +214,8 @@ describe('SearchService', () => {
       JSON.stringify({
         score: 800,
         updatedAt: resultUpdatedAt.toISOString(),
-        documentId: 'not-a-uuid',
+        resultType: 'document',
+        resultId: 'not-a-uuid',
       }),
       'utf8',
     ).toString('base64url'),

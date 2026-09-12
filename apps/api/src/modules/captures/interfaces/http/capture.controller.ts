@@ -80,7 +80,12 @@ export class CaptureController {
   @ApiQuery({ name: 'source', enum: ['web', 'cli', 'extension'], required: false })
   @ApiQuery({ name: 'query', type: String, required: false })
   @ApiQuery({ name: 'cursor', type: String, required: false })
-  @ApiQuery({ name: 'limit', type: Number, required: false, schema: { minimum: 1, maximum: 50, default: 20 } })
+  @ApiQuery({
+    name: 'limit',
+    type: Number,
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+  })
   @ApiOkResponse({ type: CapturePageDto })
   async list(@Query() raw: unknown): Promise<CapturePageDto> {
     const page = await this.captures.list(this.actor, parseCaptureInput(listQuery, raw));

@@ -38,8 +38,12 @@ export async function searchCommand(ctx: CommandContext, args: Record<string, un
   const query = args._positional;
   if (typeof query !== 'string' || !query.trim())
     throw new CliError('usage', 'Missing search query.', {
-      nextAction: 'Usage: dontskb search "<query>" [--tag <tag>] [--cursor <cursor>] [--limit <n>]',
+      nextAction:
+        'Usage: dontskb search "<query>" [--scope documents|captures|all] [--tag <tag>] [--cursor <cursor>] [--limit <n>]',
     });
+  const scope = stringArg(args, 'scope') ?? 'all';
+  if (scope !== 'documents' && scope !== 'captures' && scope !== 'all')
+    throw new CliError('usage', 'Invalid --scope (documents, captures, all).');
   const tag = stringArg(args, 'tag');
   const cursor = stringArg(args, 'cursor');
   const limit = numberArg(args, 'limit');
@@ -47,6 +51,7 @@ export async function searchCommand(ctx: CommandContext, args: Record<string, un
   const result = await client.search.query(
     {
       q: query,
+      scope,
       ...(tag === undefined ? {} : { tag }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(limit === undefined ? {} : { limit }),

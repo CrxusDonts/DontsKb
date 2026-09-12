@@ -1,8 +1,10 @@
 import type { DocumentId } from '@dontskb/shared';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
+import { unionAll } from 'drizzle-orm/pg-core';
 import type { DatabaseClient } from '../../../db/client';
-import { documents, documentSearch, documentTags, tags } from '../../../db/schema';
+import { captures, documentSearch, documents, documentTags, tags } from '../../../db/schema';
+import type { CaptureKind } from '../../captures/domain/capture';
 import type { SearchPort, SearchPortPage } from '../application/search-port';
 import type { SearchResult } from '../domain/search-result';
 
@@ -214,12 +216,25 @@ export function selectSearchBlockPresentation(
   };
 }
 
+// Source URLs and URLs embedded in captured text are safe to display only after
+// removing query, fragment and credentials. The authoritative capture is unchanged.
+export function redactSearchUrls(text: string): string {
+  return text.replace(/https?:\/\/[^\s<>"']+/gi, value => {
+    try {
+      const url = new URL(value);
+      return `${url.origin}${url.pathname}`;
+    } catch {
+      return '[链接]';
+    }
+  });
+}
+
 export class PostgresSearchAdapter implements SearchPort {
   constructor(private readonly db: DatabaseClient) {}
 
   async search(input: Parameters<SearchPort['search']>[0]): Promise<SearchPortPage> {
     const bodySubstringPattern = `%${escapeLikePattern(input.query)}%`;
-    const normalizedQuery = sql<string>`lower(${input.query})`;
+    const normalizedQuery = sql<string>`lower(normalize(${input.query}, NFKC))`;
     const normalizedTitle = sql<string>`lower(normalize(${documentSearch.title}, NFKC))`;
     const normalizedBody = sql<string>`lower(normalize(${documentSearch.bodyText}, NFKC))`;
     const textSearchQuery = sql`plainto_tsquery('simple', ${input.query})`;
@@ -275,9 +290,12 @@ export class PostgresSearchAdapter implements SearchPort {
       else 'body'
     end`;
 
-    const ranked = this.db
+    const documentRanked = this.db
       .select({
-        documentId: documentSearch.documentId,
+        resultId: documentSearch.documentId,
+        resultType: sql<'document' | 'capture'>`'document'::text`.as('result_type'),
+        kind: sql<CaptureKind | null>`null::text`.as('kind'),
+        sourceUrl: sql<string | null>`null::text`.as('source_url'),
         title: documentSearch.title,
         bodyText: documentSearch.bodyText,
         blocks: documentSearch.blocks,
@@ -292,6 +310,7 @@ export class PostgresSearchAdapter implements SearchPort {
       )
       .where(
         and(
+          input.scope === 'captures' ? sql`false` : undefined,
           eq(documentSearch.workspaceId, input.workspaceId),
           eq(documents.workspaceId, input.workspaceId),
           eq(documents.status, 'active'),
@@ -316,9 +335,58 @@ export class PostgresSearchAdapter implements SearchPort {
         )`,
           sql<boolean>`(${titleFuzzyMatch} OR ${tagMatch} OR ${bodyMatch})`,
         ),
-      )
-      .as('ranked_search');
+      );
 
+    const comparable = (field: ReturnType<typeof sql<string>>) =>
+      sql<string>`lower(normalize(coalesce(${field}, ''), NFKC))`;
+    const userTitle = comparable(sql`${captures.userTitle}`);
+    const previewTitle = comparable(sql`${captures.previewTitle}`);
+    const note = comparable(sql`${captures.note}`);
+    const raw = comparable(sql`${captures.rawText}`);
+    const hostname = sql<string>`coalesce(regexp_replace(substring(${captures.sourceUrl} from '^https?://([^/?#]+)'), ':[0-9]+$', ''), '')`;
+    const host = comparable(hostname);
+    const contains = (field: ReturnType<typeof sql<string>>) => sql<boolean>`strpos(${field}, ${normalizedQuery}) > 0`;
+    const captureExact = sql<boolean>`${userTitle} = ${normalizedQuery} or ${previewTitle} = ${normalizedQuery}`;
+    const capturePrefix = sql<boolean>`left(${userTitle}, char_length(${normalizedQuery})) = ${normalizedQuery} or left(${previewTitle}, char_length(${normalizedQuery})) = ${normalizedQuery}`;
+    const captureTitle = sql<boolean>`${contains(userTitle)} or ${contains(previewTitle)}`;
+    const captureScore = sql<number>`(case when ${captureExact} then 1000 when ${capturePrefix} then 800 when ${captureTitle} then 600 when ${contains(note)} then 400 else 200 end)::double precision`;
+    const captureMatchedBy = sql<
+      SearchResult['matchedBy']
+    >`case when ${captureTitle} then 'title' when ${contains(note)} then 'note' else 'raw' end`;
+    const captureRanked = this.db
+      .select({
+        resultId: captures.id,
+        resultType: sql<'document' | 'capture'>`'capture'::text`.as('result_type'),
+        kind: sql<CaptureKind | null>`${captures.kind}`.as('kind'),
+        sourceUrl: sql<string | null>`${captures.sourceUrl}`.as('source_url'),
+        title:
+          sql<string>`coalesce(nullif(${captures.userTitle}, ''), nullif(${captures.previewTitle}, ''), nullif(${hostname}, ''), nullif(left(${captures.rawText}, 100), ''), '未命名卡片')`.as(
+            'title',
+          ),
+        bodyText:
+          sql<string>`case when ${contains(note)} then ${captures.note} when ${contains(raw)} then ${captures.rawText} when ${contains(host)} then ${hostname} else coalesce(nullif(${captures.note}, ''), ${captures.rawText}) end`.as(
+            'body_text',
+          ),
+        blocks: sql<readonly SearchBlockRecord[]>`'[]'::jsonb`.as('blocks'),
+        score: captureScore.as('score'),
+        matchedBy: captureMatchedBy.as('matched_by'),
+        updatedAt: captures.updatedAt,
+      })
+      .from(captures)
+      .where(
+        and(
+          eq(captures.workspaceId, input.workspaceId),
+          isNull(captures.trashedAt),
+          input.scope === 'documents' || input.tag !== undefined || input.rootDocumentId !== undefined
+            ? sql`false`
+            : undefined,
+          input.updatedAfter === undefined ? undefined : sql`${captures.updatedAt} >= ${input.updatedAfter}`,
+          sql`(${captureTitle} or ${contains(note)} or ${contains(raw)} or ${contains(host)})`,
+        ),
+      );
+    // UNION is one PostgreSQL statement/snapshot. Type precedes id in every
+    // tie-break, including the cursor, so equal ids in separate tables are safe.
+    const ranked = unionAll(documentRanked, captureRanked).as('ranked_search');
     const rows = await this.db
       .select()
       .from(ranked)
@@ -331,22 +399,38 @@ export class PostgresSearchAdapter implements SearchPort {
           OR (
             ${ranked.score} = ${input.cursor.score}
             AND ${ranked.updatedAt} = ${input.cursor.updatedAt}
-            AND ${ranked.documentId} > ${input.cursor.documentId}
+            AND (${ranked.resultType} > ${input.cursor.resultType}
+              OR (${ranked.resultType} = ${input.cursor.resultType} AND ${ranked.resultId} > ${input.cursor.resultId}))
           )
         )`,
       )
-      .orderBy(desc(ranked.score), desc(ranked.updatedAt), asc(ranked.documentId))
+      .orderBy(desc(ranked.score), desc(ranked.updatedAt), asc(ranked.resultType), asc(ranked.resultId))
       .limit(input.limit + 1);
 
     const hasMore = rows.length > input.limit;
     const pageRows = rows.slice(0, input.limit);
     const items = pageRows.map((row): SearchResult => {
+      if (row.resultType === 'capture') {
+        const safeText = redactSearchUrls(row.bodyText);
+        return {
+          type: 'capture',
+          captureId: row.resultId,
+          kind: row.kind!,
+          title: redactSearchUrls(row.title),
+          snippet: snippetAroundMatch(safeText, findTextMatch(safeText, input.query)?.start ?? null),
+          sourceUrl: row.sourceUrl,
+          matchedBy: row.matchedBy as 'title' | 'note' | 'raw',
+          score: row.score,
+          updatedAt: row.updatedAt,
+        };
+      }
       const presentation = selectSearchBlockPresentation(row.blocks, row.bodyText, input.query);
       return {
-        documentId: row.documentId as DocumentId,
+        type: 'document',
+        documentId: row.resultId as DocumentId,
         title: row.title,
         ...presentation,
-        matchedBy: row.matchedBy,
+        matchedBy: row.matchedBy as 'title' | 'tag' | 'body',
         score: row.score,
         updatedAt: row.updatedAt,
       };
@@ -361,7 +445,8 @@ export class PostgresSearchAdapter implements SearchPort {
           : {
               score: last.score,
               updatedAt: last.updatedAt,
-              documentId: last.documentId as DocumentId,
+              resultType: last.resultType,
+              resultId: last.resultId,
             },
     };
   }

@@ -784,7 +784,7 @@ it.each<QueryMirrorCase>([
       </QueryClientProvider>,
     );
 
-    const search = await screen.findByRole('combobox', { name: '搜索页面' });
+    const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
     expect(search).toHaveValue('架构');
     afterRender?.();
 
@@ -815,6 +815,7 @@ interface ClearsQCase {
   readonly name: string;
   readonly query: string;
   readonly searchResult: {
+    type: 'document';
     documentId: string;
     title: string;
     snippet: string;
@@ -832,6 +833,7 @@ it.each<ClearsQCase>([
     name: 'a search result block',
     query: 'architecture',
     searchResult: {
+      type: 'document',
       documentId: 'target-document',
       title: 'Architecture notes',
       snippet: 'Architecture context',
@@ -847,6 +849,7 @@ it.each<ClearsQCase>([
     name: 'a document-level search result',
     query: 'workspace',
     searchResult: {
+      type: 'document',
       documentId: 'document-level-result',
       title: 'Workspace overview',
       snippet: 'Workspace context',
@@ -865,7 +868,10 @@ it.each<ClearsQCase>([
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
     });
-    queryClient.setQueryData(documentSearchQueryKey(query, null), { items: [searchResult], nextCursor: null });
+    queryClient.setQueryData(documentSearchQueryKey(query, null, { scope: 'all' }), {
+      items: [searchResult],
+      nextCursor: null,
+    });
     queryClient.setQueryData(['document', searchResult.documentId], {
       id: searchResult.documentId,
       workspaceId: 'workspace-1',
@@ -887,7 +893,7 @@ it.each<ClearsQCase>([
       </QueryClientProvider>,
     );
 
-    const search = await screen.findByRole('combobox', { name: '搜索页面' });
+    const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
     expect(await screen.findByRole('option', { name: new RegExp(searchResult.title) })).toBeVisible();
     await user.click(search);
     await user.keyboard('{ArrowDown}{Enter}');
@@ -923,9 +929,10 @@ it.each(['search result', 'backlink'] as const)(
         targetBlockId: 'long-block-0',
       },
     ]);
-    queryClient.setQueryData(documentSearchQueryKey('architecture', null), {
+    queryClient.setQueryData(documentSearchQueryKey('architecture', null, { scope: 'all' }), {
       items: [
         {
+          type: 'document',
           documentId,
           title: 'Architecture notes',
           snippet: 'Architecture context',
@@ -953,7 +960,7 @@ it.each(['search result', 'backlink'] as const)(
     const openTarget = async () => {
       if (entryPoint === 'search result') {
         await user.click(screen.getByRole('button', { name: '搜索页面' }));
-        const search = await screen.findByRole('combobox', { name: '搜索页面' });
+        const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
         const queryReplaced = waitForQueryNavigation(appRouter);
         await act(async () => {
           fireEvent.change(search, { target: { value: 'architecture' } });

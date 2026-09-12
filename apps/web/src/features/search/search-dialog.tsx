@@ -8,11 +8,25 @@ import { useDocumentNavigation } from '../navigation/use-document-navigation';
 import { flattenDocumentTree } from '../workspace/document-tree';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import './search-filters.css';
-import { FileTextIcon, FunnelSimpleIcon, MagnifyingGlassIcon, SpinnerGapIcon, XIcon } from '@phosphor-icons/react';
+import {
+  CardsIcon,
+  FileTextIcon,
+  FunnelSimpleIcon,
+  MagnifyingGlassIcon,
+  SpinnerGapIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { SearchSnippet } from './search-snippet';
-import { type DocumentSearchApi, type DocumentSearchResult, useDocumentSearch } from './use-document-search';
+import {
+  type DocumentSearchApi,
+  type DocumentSearchResult,
+  type SearchResult,
+  type SearchScope,
+  searchResultKey,
+  useDocumentSearch,
+} from './use-document-search';
 
 interface SearchDialogProps {
   workspaceId?: string | undefined;
@@ -24,6 +38,7 @@ interface SearchDialogProps {
   onOpen: () => void;
   onQueryChange: (query: string) => void;
   onClose: (options?: { clearQuery?: boolean }) => void;
+  onOpenCapture?: ((captureId: string) => void | Promise<void>) | undefined;
   onOpenDocument: (documentId: string, blockId?: string) => void | Promise<void>;
 }
 
@@ -31,6 +46,8 @@ const matchLabels = {
   title: '标题命中',
   tag: '标签命中',
   body: '正文命中',
+  note: '备注命中',
+  raw: '来源命中',
 } as const;
 
 export function SearchDialog({
@@ -44,6 +61,7 @@ export function SearchDialog({
   onQueryChange,
   onClose,
   onOpenDocument,
+  onOpenCapture,
 }: SearchDialogProps) {
   const titleId = `${useId().replaceAll(':', '')}-search-title`;
   const listboxId = `${titleId}-results`;
@@ -55,12 +73,14 @@ export function SearchDialog({
   const compositionRef = useRef(false);
   const [isComposing, setIsComposing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [scope, setScope] = useState<SearchScope>('all');
   const [tag, setTag] = useState('');
   const [rootDocumentId, setRootDocumentId] = useState('');
   const [updatedRange, setUpdatedRange] = useState('all');
   const [updatedAfter, setUpdatedAfter] = useState<string | undefined>();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filters = {
+    scope,
     ...(tag ? { tag } : {}),
     ...(rootDocumentId ? { rootDocumentId } : {}),
     ...(updatedAfter ? { updatedAfter } : {}),
@@ -83,6 +103,7 @@ export function SearchDialog({
   const navigation = useDocumentNavigation(workspaceId, open && query.trim().length === 0);
   const recentItems: readonly DocumentSearchResult[] = navigation.recent.map(item => ({
     ...item,
+    type: 'document',
     snippet: '',
     sourceBlockId: null,
     matchedBy: 'title',
@@ -153,7 +174,7 @@ export function SearchDialog({
 
   useEffect(() => {
     setActiveIndex(-1);
-  }, [query, tag, rootDocumentId, updatedAfter]);
+  }, [query, scope, tag, rootDocumentId, updatedAfter]);
 
   useEffect(() => {
     setActiveIndex(current => (current < visibleItems.length ? current : -1));
@@ -165,10 +186,11 @@ export function SearchDialog({
     }
   }, [activeIndex]);
 
-  const openResult = (item: DocumentSearchResult) => {
+  const openResult = (item: SearchResult) => {
     if (hasQuery && search.isUpdating) return;
     onClose({ clearQuery: false });
-    void onOpenDocument(item.documentId, item.sourceBlockId ?? undefined);
+    if (item.type === 'capture') void onOpenCapture?.(item.captureId);
+    else void onOpenDocument(item.documentId, item.sourceBlockId ?? undefined);
   };
 
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -255,7 +277,7 @@ export function SearchDialog({
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-label="搜索页面"
+            aria-label="搜索页面和卡片"
             aria-autocomplete="list"
             aria-expanded={visibleItems.length > 0}
             aria-controls={visibleItems.length > 0 ? listboxId : undefined}
@@ -280,6 +302,30 @@ export function SearchDialog({
           </button>
         </div>
 
+        <div className="search-scope" role="group" aria-label="搜索范围">
+          {(
+            [
+              ['all', '全部'],
+              ['documents', '页面'],
+              ['captures', '卡片'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={scope === value}
+              onClick={() => {
+                setScope(value);
+                if (value === 'captures') {
+                  setTag('');
+                  setRootDocumentId('');
+                }
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="search-filter-summary">
           <button
             className="search-filter-toggle"
@@ -321,7 +367,7 @@ export function SearchDialog({
               ) : null}
             </div>
           ) : (
-            <span>按标签、页面范围或更新时间缩小结果</span>
+            <span>标签和页面范围仅筛选页面 · 更新时间适用全部</span>
           )}
         </div>
 
@@ -329,7 +375,7 @@ export function SearchDialog({
           <div className="search-filters" id={`${titleId}-filters`}>
             <label>
               标签
-              <BrandSelect aria-label="筛选标签" value={tag} onValueChange={setTag}>
+              <BrandSelect disabled={scope === 'captures'} aria-label="筛选标签" value={tag} onValueChange={setTag}>
                 <option value="">全部标签</option>
                 {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
                   <option value={tag}>所选标签已不可用（{tag}）</option>
@@ -343,7 +389,12 @@ export function SearchDialog({
             </label>
             <label>
               页面范围
-              <BrandSelect aria-label="筛选页面子树" value={rootDocumentId} onValueChange={setRootDocumentId}>
+              <BrandSelect
+                disabled={scope === 'captures'}
+                aria-label="筛选页面子树"
+                value={rootDocumentId}
+                onValueChange={setRootDocumentId}
+              >
                 <option value="">整个知识库</option>
                 {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) ? (
                   <option value={rootDocumentId}>所选页面已不可用</option>
@@ -420,7 +471,7 @@ export function SearchDialog({
               </button>
             </div>
           ) : visibleItems.length === 0 ? (
-            <p className="search-dialog-empty">没有找到相关页面。</p>
+            <p className="search-dialog-empty">没有找到相关内容。</p>
           ) : (
             <>
               {!hasQuery ? (
@@ -447,7 +498,7 @@ export function SearchDialog({
                     }}
                     className="search-result"
                     id={`${listboxId}-option-${index}`}
-                    key={item.documentId}
+                    key={searchResultKey(item)}
                     type="button"
                     role="option"
                     disabled={hasQuery && search.isUpdating}
@@ -458,7 +509,11 @@ export function SearchDialog({
                     onClick={() => openResult(item)}
                   >
                     <span className="search-result-icon">
-                      <FileTextIcon aria-hidden="true" size={18} />
+                      {item.type === 'capture' ? (
+                        <CardsIcon aria-hidden="true" size={18} />
+                      ) : (
+                        <FileTextIcon aria-hidden="true" size={18} />
+                      )}
                     </span>
                     <span className="search-result-copy">
                       <span className="search-result-title">
@@ -467,11 +522,15 @@ export function SearchDialog({
                       <span className="search-result-snippet">
                         <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
                       </span>
-                      {pathsByDocumentId.get(item.documentId) ? (
+                      {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
                         <span className="search-result-path">{pathsByDocumentId.get(item.documentId)}</span>
                       ) : null}
                     </span>
-                    <span className="search-result-match">{hasQuery ? matchLabels[item.matchedBy] : '最近访问'}</span>
+                    <span className="search-result-match">
+                      {hasQuery
+                        ? `${item.type === 'capture' ? '卡片' : '页面'} · ${matchLabels[item.matchedBy]}`
+                        : '最近访问'}
+                    </span>
                   </button>
                 ))}
               </div>

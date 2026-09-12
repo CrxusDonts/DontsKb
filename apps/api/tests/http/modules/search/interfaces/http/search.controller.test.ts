@@ -26,6 +26,7 @@ class RecordingSearchPort implements SearchPort {
   response: SearchPortPage = {
     items: [
       {
+        type: 'document',
         documentId,
         title: 'Architecture',
         snippet: 'Architecture search result',
@@ -36,7 +37,8 @@ class RecordingSearchPort implements SearchPort {
       },
     ],
     nextCursor: {
-      documentId,
+      resultType: 'document',
+      resultId: documentId,
       score: 1000,
       updatedAt,
     },
@@ -78,6 +80,7 @@ describe('SearchController', () => {
     expect(response.body).toEqual({
       items: [
         {
+          type: 'document',
           documentId,
           title: 'Architecture',
           snippet: 'Architecture search result',
@@ -91,6 +94,7 @@ describe('SearchController', () => {
     });
     expect(port.requests).toEqual([
       {
+        scope: 'documents',
         workspaceId: actor.workspaceId,
         query: 'Architecture',
         limit: 1,
@@ -102,7 +106,35 @@ describe('SearchController', () => {
       .get('/api/v1/search')
       .query({ q: 'architecture', cursor: response.body.nextCursor })
       .expect(200);
-    expect(port.requests[1]?.cursor).toEqual({ documentId, score: 1000, updatedAt });
+    expect(port.requests[1]?.cursor).toEqual({ resultType: 'document', resultId: documentId, score: 1000, updatedAt });
+  });
+
+  it('serializes discriminated capture results and rejects invalid scope', async () => {
+    port.response = {
+      items: [
+        {
+          type: 'capture',
+          captureId: documentId,
+          kind: 'link',
+          title: 'Capture',
+          snippet: 'safe',
+          sourceUrl: 'https://example.test',
+          matchedBy: 'raw',
+          score: 200,
+          updatedAt,
+        },
+      ],
+      nextCursor: null,
+    };
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: 'Capture', scope: 'captures' })
+      .expect(200);
+    expect(response.body.items).toMatchObject([
+      { type: 'capture', captureId: documentId, kind: 'link', updatedAt: updatedAt.toISOString() },
+    ]);
+    expect(port.requests.at(-1)).toMatchObject({ scope: 'captures' });
+    await request(app.getHttpServer()).get('/api/v1/search').query({ q: 'Capture', scope: 'invalid' }).expect(400);
   });
 
   it('accepts combined filters and reports cursor scope mismatch as a validation error', async () => {

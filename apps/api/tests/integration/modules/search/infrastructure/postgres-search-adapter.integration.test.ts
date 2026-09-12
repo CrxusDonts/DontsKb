@@ -1,17 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { createEmptyDocument, type SearchBlock } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import { eq } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
-
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { documents, workspaces } from '../../../../../src/db/schema';
-import { SearchService } from '../../../../../src/modules/search/application/search-service';
+import { captures, documents, workspaces } from '../../../../../src/db/schema';
+import { CaptureService } from '../../../../../src/modules/captures/application/capture-service';
+import { DrizzleCaptureRepository } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-repository';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
 import { DrizzleTagRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-tag-repository';
+import { SearchService } from '../../../../../src/modules/search/application/search-service';
 import { PostgresSearchAdapter } from '../../../../../src/modules/search/infrastructure/postgres-search-adapter';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
 const databaseUrl = requireIntegrationDatabaseUrl();
 
@@ -343,5 +345,88 @@ describe('PostgresSearchAdapter', () => {
       ],
       nextCursor: null,
     });
+  });
+});
+
+describe('unified capture search', () => {
+  it('paginates ties across result types and identical ids with workspace/trash isolation', async () => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const other = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const created = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: 'TieKey',
+    });
+    await client.db
+      .update(captures)
+      .set({ userTitle: 'TieKey', updatedAt: new Date('2026-09-05T00:00:00Z') })
+      .where(eq(captures.id, created.captureId));
+    await seedDocument({
+      id: created.captureId as DocumentId,
+      workspaceId: actor.workspaceId,
+      title: 'TieKey',
+      updatedAt: new Date('2026-09-05T00:00:00Z'),
+    });
+    const trash = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: 'TieKey',
+    });
+    await captureService.trash(actor, trash.captureId, 1);
+    await captureService.create(other, { clientOperationId: randomUUID(), source: 'web', rawText: 'TieKey' });
+    const first = await service.search(actor, { query: 'TieKey', scope: 'all', limit: 1 });
+    expect(first.items).toMatchObject([{ type: 'capture', captureId: created.captureId }]);
+    const second = await service.search(actor, { query: 'TieKey', scope: 'all', limit: 1, cursor: first.nextCursor! });
+    expect(second.items).toMatchObject([{ type: 'document', documentId: created.captureId }]);
+    expect(second.nextCursor).toBeNull();
+    expect((await service.search(actor, { query: 'TieKey' })).items).toMatchObject([{ type: 'document' }]);
+    expect((await service.search(actor, { query: 'TieKey', scope: 'captures' })).items).toMatchObject([
+      { type: 'capture' },
+    ]);
+    expect(
+      (await service.search(actor, { query: 'TieKey', scope: 'all', rootDocumentId: created.captureId })).items,
+    ).toMatchObject([{ type: 'document' }]);
+    expect(
+      (await service.search(actor, { query: 'TieKey', scope: 'captures', updatedAfter: '2026-09-06T00:00:00Z' })).items,
+    ).toEqual([]);
+  });
+
+  it('normalizes both sides of all capture fields and redacts URL secrets in snippets', async () => {
+    const actor = await seedWorkspaceOwner(client.db, { member: true });
+    const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+    const receipt = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: 'https://example.test/article?token=secret#private',
+      note: '进度：完成 ＡＢＣ cafe\u0301',
+    });
+    await client.db
+      .update(captures)
+      .set({ userTitle: '用户：标题', previewTitle: '预览：标题' })
+      .where(eq(captures.id, receipt.captureId));
+    for (const query of ['用户:标题', '预览:标题', '进度:完成', 'ABC', 'café', 'example.test', 'article']) {
+      const page = await service.search(actor, { query, scope: 'captures' });
+      expect(page.items).toMatchObject([{ type: 'capture', captureId: receipt.captureId, kind: 'link' }]);
+      expect(page.items[0]!.snippet).not.toMatch(/token=|secret|#private/);
+    }
+    expect((await service.search(actor, { query: '用户:标题', scope: 'captures' })).items[0]!.snippet).toContain(
+      '进度：完成',
+    );
+    const raw = await service.search(actor, { query: 'article', scope: 'captures' });
+    expect(raw.items[0]!.snippet).toBe('https://example.test/article');
+    const quote = await captureService.create(actor, {
+      clientOperationId: randomUUID(),
+      source: 'web',
+      rawText: '独立摘录',
+      sourceUrl: 'https://quote-host.test:8443/article?password=hidden',
+    });
+    expect((await service.search(actor, { query: 'quote-host.test', scope: 'captures' })).items).toMatchObject([
+      { type: 'capture', captureId: quote.captureId, snippet: 'quote-host.test' },
+    ]);
+    // Unified normalization never changes the literal capture-list contract.
+    expect((await captureService.list(actor, { query: '进度：完成' })).items).toHaveLength(1);
+    expect((await captureService.list(actor, { query: '进度:完成' })).items).toHaveLength(0);
+    expect((await service.search(actor, { query: '', scope: 'all' })).items).toEqual([]);
   });
 });

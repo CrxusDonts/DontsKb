@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
-import type { ActorContext, DocumentId } from '@dontskb/shared';
+import type { ActorContext } from '@dontskb/shared';
 
-import type { SearchPage } from '../domain/search-result';
+import type { DocumentSearchResult, SearchPage, SearchScope } from '../domain/search-result';
 import type { SearchCursor, SearchPort } from './search-port';
 
 export const defaultSearchLimit = 20;
 export const maxSearchLimit = 50;
 export const maxSearchQueryCodePoints = 200;
 
-const cursorKeys = ['documentId', 'score', 'updatedAt'];
+const cursorKeys = ['resultId', 'resultType', 'score', 'updatedAt'];
 const base64UrlPattern = /^[A-Za-z0-9_-]+$/;
 const documentIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -20,6 +20,7 @@ export class InvalidSearchRequestError extends Error {
 }
 
 export type SearchInput = {
+  scope?: SearchScope;
   query: string;
   tag?: string;
   rootDocumentId?: string;
@@ -75,7 +76,11 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
   if (Number.isNaN(updatedAt.getTime()) || updatedAt.toISOString() !== record.updatedAt) {
     throw invalidCursor();
   }
-  if (typeof record.documentId !== 'string' || !documentIdPattern.test(record.documentId)) {
+  if (
+    typeof record.resultId !== 'string' ||
+    !documentIdPattern.test(record.resultId) ||
+    (record.resultType !== 'capture' && record.resultType !== 'document')
+  ) {
     throw invalidCursor();
   }
 
@@ -83,7 +88,8 @@ export function decodeSearchCursor(rawCursor: string): SearchCursor {
     ...(record.scope === undefined ? {} : { scope: record.scope as string }),
     score: record.score,
     updatedAt,
-    documentId: record.documentId as DocumentId,
+    resultType: record.resultType,
+    resultId: record.resultId,
   };
 }
 
@@ -93,7 +99,8 @@ export function encodeSearchCursor(cursor: SearchCursor): string {
       ...(cursor.scope === undefined ? {} : { scope: cursor.scope }),
       score: cursor.score,
       updatedAt: cursor.updatedAt.toISOString(),
-      documentId: cursor.documentId,
+      resultType: cursor.resultType,
+      resultId: cursor.resultId,
     }),
     'utf8',
   ).toString('base64url');
@@ -102,7 +109,12 @@ export function encodeSearchCursor(cursor: SearchCursor): string {
 export class SearchService {
   constructor(private readonly searchPort: SearchPort) {}
 
+  search(actor: ActorContext, input: SearchInput & { scope?: 'documents' }): Promise<SearchPage<DocumentSearchResult>>;
+  search(actor: ActorContext, input: SearchInput): Promise<SearchPage>;
   async search(actor: ActorContext, input: SearchInput): Promise<SearchPage> {
+    const resultScope = input.scope ?? 'documents';
+    if (!['documents', 'captures', 'all'].includes(resultScope))
+      throw new InvalidSearchRequestError('The search scope is invalid.');
     const query = normalizeSearchQuery(input.query);
     if ([...query].length > maxSearchQueryCodePoints) {
       throw new InvalidSearchRequestError(
@@ -127,6 +139,7 @@ export class SearchService {
       .update(
         JSON.stringify([
           actor.workspaceId,
+          resultScope,
           query.toLocaleLowerCase(),
           tag ?? null,
           input.rootDocumentId ?? null,
@@ -147,11 +160,19 @@ export class SearchService {
       ...(tag === undefined ? {} : { tag }),
       ...(input.rootDocumentId === undefined ? {} : { rootDocumentId: input.rootDocumentId }),
       ...(updatedAfter === undefined ? {} : { updatedAfter }),
+      scope: resultScope,
       workspaceId: actor.workspaceId,
       query,
       limit,
       cursor:
-        cursor === null ? null : { score: cursor.score, updatedAt: cursor.updatedAt, documentId: cursor.documentId },
+        cursor === null
+          ? null
+          : {
+              score: cursor.score,
+              updatedAt: cursor.updatedAt,
+              resultType: cursor.resultType,
+              resultId: cursor.resultId,
+            },
     });
     return {
       items: page.items,

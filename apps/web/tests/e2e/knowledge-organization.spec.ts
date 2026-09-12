@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
-import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
+import { type CredentialSafeApiClient, createCredentialSafeApiClient } from './support/credential-safe-api-client';
 import { enterEditMode } from './support/edit-mode';
 
 const desktopViewport = { width: 1600, height: 1000 };
@@ -101,11 +101,11 @@ async function searchAndJump(
   await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: '搜索知识库', exact: true });
-  const input = dialog.getByRole('combobox', { name: '搜索页面', exact: true });
+  const input = dialog.getByRole('combobox', { name: '搜索页面和卡片', exact: true });
   await expect(input).toBeFocused();
   await input.fill(query);
   await expect(page).toHaveURL(url => url.searchParams.get('q') === query);
-  const result = dialog.getByRole('option', { name: `${title} ${blockText} ${matchLabel}`, exact: true });
+  const result = dialog.getByRole('option', { name: `${title} ${blockText} 页面 · ${matchLabel}`, exact: true });
   await expect(result).toBeVisible();
   // These fixtures intentionally put title/tag terms in the addressed body block
   // too, so all three result kinds must carry a non-null sourceBlockId.
@@ -291,7 +291,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
       await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
     }
     await page.getByRole('button', { name: '搜索页面', exact: true }).click();
-    await expect(page.getByRole('combobox', { name: '搜索页面', exact: true })).toBeFocused();
+    await expect(page.getByRole('combobox', { name: '搜索页面和卡片', exact: true })).toBeFocused();
     await page.getByRole('button', { name: '关闭搜索', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
   }

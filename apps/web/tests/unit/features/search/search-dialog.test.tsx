@@ -1,10 +1,10 @@
-import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import type { DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DocumentApi } from '../../../../src/features/documents/use-document';
+import type { DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 
 import { SearchDialog } from '../../../../src/features/search/search-dialog';
 import type {
@@ -14,13 +14,19 @@ import type {
 } from '../../../../src/features/search/use-document-search';
 import { deferred } from '../../../support/deferred';
 
-const navigation = vi.hoisted(() => ({ recent: [], isLoading: false, error: null as Error | null, retry: vi.fn() }));
+const navigation = vi.hoisted(() => ({
+  recent: [] as { documentId: string; title: string; updatedAt: string }[],
+  isLoading: false,
+  error: null as Error | null,
+  retry: vi.fn(),
+}));
 vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
   useDocumentNavigation: () => navigation,
 }));
 
 function result(overrides: Partial<DocumentSearchResult> = {}): DocumentSearchResult {
   return {
+    type: 'document',
     documentId: 'document-1',
     title: 'Architecture notes',
     snippet: 'A quiet Architecture context for the workspace.',
@@ -35,6 +41,7 @@ function result(overrides: Partial<DocumentSearchResult> = {}): DocumentSearchRe
 function Harness({
   api,
   onOpenDocument = () => undefined,
+  onOpenCapture,
   initialQuery = '',
   initiallyOpen = false,
   sibling,
@@ -46,6 +53,7 @@ function Harness({
   documentApi?: DocumentApi;
   tagsApi?: DocumentTagsApi;
   workspaceId?: string;
+  onOpenCapture?: (captureId: string) => void;
   onOpenDocument?: (documentId: string, blockId?: string) => void | Promise<void>;
   initialQuery?: string;
   initiallyOpen?: boolean;
@@ -73,6 +81,7 @@ function Harness({
           setOpen(false);
           setQuery('');
         }}
+        onOpenCapture={onOpenCapture}
         onOpenDocument={onOpenDocument}
       />
     </>
@@ -120,7 +129,7 @@ describe('SearchDialog', () => {
     });
     await advance(200);
     await advance(0);
-    const input = screen.getByRole('combobox', { name: '搜索页面' });
+    const input = screen.getByRole('combobox', { name: '搜索页面和卡片' });
     fireEvent.change(input, { target: { value: 'beta' } });
     const option = screen.getByRole('option');
     expect(option).toBeDisabled();
@@ -147,7 +156,7 @@ describe('SearchDialog', () => {
 
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
 
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
@@ -166,13 +175,19 @@ describe('SearchDialog', () => {
 
     const close = screen.getByRole('button', { name: '关闭搜索' });
     const filterToggle = screen.getByRole('button', { name: '筛选' });
-    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
     await user.tab();
     expect(close).toHaveFocus();
     await user.tab();
+    expect(screen.getByRole('button', { name: '全部' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '页面' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '卡片' })).toHaveFocus();
+    await user.tab();
     expect(filterToggle).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
 
     await user.click(close);
     expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
@@ -186,7 +201,7 @@ describe('SearchDialog', () => {
     const user = userEvent.setup();
     renderDialog({ api, initiallyOpen: true, initialQuery: 'architecture', onOpenDocument });
 
-    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
     expect(await screen.findByRole('option', { name: /Architecture notes/ })).toBeVisible();
 
     await user.keyboard('{ArrowDown}{Enter}');
@@ -263,6 +278,7 @@ describe('SearchDialog', () => {
     await user.click(screen.getByRole('option', { name: '最近 7 天' }));
     await waitFor(() =>
       expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), {
+        scope: 'all',
         updatedAfter: expect.any(String),
       }),
     );
@@ -310,7 +326,7 @@ describe('SearchDialog', () => {
       pending.resolve({ items: [], nextCursor: null });
       await pending.promise;
     });
-    expect(await screen.findByText('没有找到相关页面。')).toBeVisible();
+    expect(await screen.findByText('没有找到相关内容。')).toBeVisible();
   });
 
   it('renders a retryable error and loads a successful retry', async () => {
@@ -329,7 +345,7 @@ describe('SearchDialog', () => {
 
     await user.click(screen.getByRole('button', { name: '重试搜索' }));
     expect(await screen.findByRole('option', { name: /Architecture notes/ })).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
     expect(searchDocuments).toHaveBeenCalledTimes(2);
   });
 
@@ -348,7 +364,7 @@ describe('SearchDialog', () => {
       initialQuery: 'architecture',
     });
 
-    expect(await screen.findByText('正文命中')).toBeVisible();
+    expect(await screen.findByText('页面 · 正文命中')).toBeVisible();
     expect(screen.getAllByText(/Architecture/i, { selector: 'mark' })).toHaveLength(2);
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('.search-result-snippet')).toHaveTextContent(
@@ -357,7 +373,7 @@ describe('SearchDialog', () => {
 
     await user.click(screen.getByRole('button', { name: '更多结果' }));
     expect(await screen.findByRole('option', { name: /Architecture decisions/ })).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
     expect(within(screen.getByRole('listbox', { name: '搜索结果' })).getAllByRole('option')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: '更多结果' })).not.toBeInTheDocument();
   });
@@ -371,7 +387,7 @@ describe('SearchDialog', () => {
       initiallyOpen: true,
       onOpenDocument,
     });
-    const input = screen.getByRole('combobox', { name: '搜索页面' });
+    const input = screen.getByRole('combobox', { name: '搜索页面和卡片' });
 
     fireEvent.compositionStart(input);
     fireEvent.change(input, { target: { value: '架构' } });
@@ -384,7 +400,7 @@ describe('SearchDialog', () => {
     fireEvent.compositionEnd(input, { data: '架构' });
     await advance(200);
     await advance(0);
-    expect(searchDocuments).toHaveBeenCalledWith('架构', null, expect.any(AbortSignal));
+    expect(searchDocuments).toHaveBeenCalledWith('架构', null, expect.any(AbortSignal), { scope: 'all' });
     expect(screen.getByRole('option', { name: /Architecture notes/ })).toBeVisible();
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -396,4 +412,47 @@ describe('SearchDialog', () => {
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
     expect(onOpenDocument).not.toHaveBeenCalled();
   });
+});
+
+it('switches scopes, labels capture results and opens the capture detail callback', async () => {
+  const onOpenCapture = vi.fn();
+  const searchDocuments = vi.fn(async () => ({
+    items: [
+      {
+        type: 'capture' as const,
+        captureId: 'capture-1',
+        kind: 'link' as const,
+        title: '收藏搜索',
+        snippet: '检索来源',
+        sourceUrl: 'https://example.test',
+        matchedBy: 'raw' as const,
+        score: 200,
+        updatedAt: '2026-09-05T00:00:00Z',
+      },
+    ],
+    nextCursor: null,
+  }));
+  renderDialog({ api: { searchDocuments }, initiallyOpen: true, initialQuery: '搜索', onOpenCapture });
+  expect(await screen.findByText('卡片 · 来源命中')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '卡片' }));
+  await waitFor(() =>
+    expect(searchDocuments).toHaveBeenLastCalledWith('搜索', null, expect.any(AbortSignal), { scope: 'captures' }),
+  );
+  const option = await screen.findByRole('option', { name: /收藏搜索/ });
+  await waitFor(() => expect(option).toBeEnabled());
+  fireEvent.click(option);
+  expect(onOpenCapture).toHaveBeenCalledWith('capture-1');
+});
+
+it('keeps recent documents for a blank query even in capture scope', async () => {
+  navigation.recent = [{ documentId: 'recent-1', title: '最近页面', updatedAt: '2026-09-05T00:00:00Z' }];
+  try {
+    const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
+    renderDialog({ api: { searchDocuments }, initiallyOpen: true });
+    fireEvent.click(screen.getByRole('button', { name: '卡片' }));
+    expect(screen.getByRole('option', { name: /最近页面/ })).toBeVisible();
+    expect(searchDocuments).not.toHaveBeenCalled();
+  } finally {
+    navigation.recent = [];
+  }
 });

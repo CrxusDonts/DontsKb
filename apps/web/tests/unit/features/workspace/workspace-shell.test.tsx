@@ -3,11 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
-
+import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
 import type { WorkspaceImportApi } from '../../../../src/features/imports/import-api';
-import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
 
@@ -460,7 +459,7 @@ it('opens the workspace search dialog from the real sidebar action', async () =>
   await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
 
   expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
 });
 
 it('opens the real workspace palette with Cmd/Ctrl+K before it has mounted', () => {
@@ -475,7 +474,7 @@ it('opens the real workspace palette with Cmd/Ctrl+K before it has mounted', () 
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
 
   expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
 });
 
 it('restores the real sidebar search trigger after Escape closes the dialog', async () => {
@@ -488,7 +487,7 @@ it('restores the real sidebar search trigger after Escape closes the dialog', as
   const trigger = screen.getByRole('button', { name: '搜索页面' });
 
   await userEvent.click(trigger);
-  expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
+  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
   await userEvent.keyboard('{Escape}');
 
   expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();

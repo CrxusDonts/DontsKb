@@ -1,26 +1,24 @@
-import { createApiClient } from '@dontskb/api-client';
+import { type components, createApiClient } from '@dontskb/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 
-export interface DocumentSearchResult {
-  documentId: string;
-  title: string;
-  snippet: string;
-  sourceBlockId: string | null;
-  matchedBy: 'title' | 'tag' | 'body';
-  score: number;
-  updatedAt: string;
-}
+export type DocumentSearchResult = components['schemas']['SearchResultDto'];
+export type CaptureSearchResult = components['schemas']['CaptureSearchResultDto'];
+export type SearchResult = DocumentSearchResult | CaptureSearchResult;
+export type SearchScope = 'documents' | 'captures' | 'all';
+export const searchResultKey = (item: SearchResult) =>
+  item.type === 'capture' ? `capture:${item.captureId}` : `document:${item.documentId}`;
 
 export interface DocumentSearchPage {
-  items: readonly DocumentSearchResult[];
+  items: readonly SearchResult[];
   nextCursor: string | null;
 }
 
 export interface DocumentSearchFilters {
+  scope?: SearchScope;
   tag?: string;
   rootDocumentId?: string;
   updatedAfter?: string;
@@ -75,22 +73,22 @@ export function createDocumentSearchApi(apiClient: ApiClient): DocumentSearchApi
 
 interface SearchCollection {
   query: string;
-  items: readonly DocumentSearchResult[];
+  items: readonly SearchResult[];
   nextCursor: string | null;
 }
 
 function appendUniqueResults(
-  current: readonly DocumentSearchResult[],
-  incoming: readonly DocumentSearchResult[],
-): readonly DocumentSearchResult[] {
-  const documentIds = new Set(current.map(item => item.documentId));
+  current: readonly SearchResult[],
+  incoming: readonly SearchResult[],
+): readonly SearchResult[] {
+  const documentIds = new Set(current.map(searchResultKey));
   return [
     ...current,
     ...incoming.filter(item => {
-      if (documentIds.has(item.documentId)) {
+      if (documentIds.has(searchResultKey(item))) {
         return false;
       }
-      documentIds.add(item.documentId);
+      documentIds.add(searchResultKey(item));
       return true;
     }),
   ];
@@ -105,9 +103,15 @@ export function useDocumentSearch(
   const defaultApi = useMemo(() => createDocumentSearchApi(apiClient), [apiClient]);
   const api = providedApi ?? defaultApi;
   const normalizedInput = normalizeDocumentSearchQuery(rawQuery);
-  const filterKey = JSON.stringify([filters.tag ?? null, filters.rootDocumentId ?? null, filters.updatedAfter ?? null]);
+  const filterKey = JSON.stringify([
+    filters.scope ?? null,
+    filters.tag ?? null,
+    filters.rootDocumentId ?? null,
+    filters.updatedAfter ?? null,
+  ]);
   const normalizedFilters = useMemo(
     () => ({
+      ...(filters.scope === undefined ? {} : { scope: filters.scope }),
       ...(filters.tag === undefined ? {} : { tag: filters.tag }),
       ...(filters.rootDocumentId === undefined ? {} : { rootDocumentId: filters.rootDocumentId }),
       ...(filters.updatedAfter === undefined ? {} : { updatedAfter: filters.updatedAfter }),

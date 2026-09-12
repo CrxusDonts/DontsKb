@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { selectSearchBlockPresentation } from '../../../../../src/modules/search/infrastructure/postgres-search-adapter';
+import {
+  redactSearchUrls,
+  selectSearchBlockPresentation,
+} from '../../../../../src/modules/search/infrastructure/postgres-search-adapter';
 
 describe('PostgresSearchAdapter result presentation', () => {
   it('selects the first matching serialized block after NFKC and case normalization', () => {
@@ -127,4 +130,12 @@ describe('PostgresSearchAdapter result presentation', () => {
       snippet: '知识'.repeat(90),
     });
   });
+});
+
+it('redacts secrets from URLs embedded in capture text without changing surrounding text', () => {
+  expect(
+    redactSearchUrls(
+      '记录 https://user:pass@example.test/path?token=secret#fragment 和 https://other.test/a?q=private',
+    ),
+  ).toBe('记录 https://example.test/path 和 https://other.test/a');
 });

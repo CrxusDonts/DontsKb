@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { z } from 'zod';
 
 import {
@@ -29,6 +29,7 @@ const cursorSchema = z.string().superRefine((value, context) => {
 export const searchQuerySchema = z
   .object({
     q: queryTextSchema,
+    scope: z.enum(['documents', 'captures', 'all']).optional(),
     tag: z.string().trim().min(1).max(100).optional(),
     rootDocumentId: z.uuid().optional(),
     updatedAfter: z.iso.datetime({ offset: true }).optional(),
@@ -38,6 +39,8 @@ export const searchQuerySchema = z
   .strict();
 
 export class SearchResultDto {
+  @ApiProperty({ type: String, enum: ['document'] })
+  type!: 'document';
   @ApiProperty({ type: String, format: 'uuid' })
   documentId!: string;
 
@@ -60,9 +63,40 @@ export class SearchResultDto {
   updatedAt!: string;
 }
 
+export class CaptureSearchResultDto {
+  @ApiProperty({ type: String, enum: ['capture'] })
+  type!: 'capture';
+  @ApiProperty({ type: String, format: 'uuid' })
+  captureId!: string;
+  @ApiProperty({ type: String, enum: ['note', 'link', 'quote', 'image'] })
+  kind!: 'note' | 'link' | 'quote' | 'image';
+  @ApiProperty({ type: String })
+  title!: string;
+  @ApiProperty({ type: String, maxLength: 180 })
+  snippet!: string;
+  @ApiProperty({ type: String, nullable: true })
+  sourceUrl!: string | null;
+  @ApiProperty({ type: String, enum: ['title', 'note', 'raw'] })
+  matchedBy!: 'title' | 'note' | 'raw';
+  @ApiProperty({ type: Number })
+  score!: number;
+  @ApiProperty({ type: String, format: 'date-time' })
+  updatedAt!: string;
+}
+
+@ApiExtraModels(SearchResultDto, CaptureSearchResultDto)
 export class SearchResponseDto {
-  @ApiProperty({ type: [SearchResultDto] })
-  items!: SearchResultDto[];
+  @ApiProperty({
+    type: 'array',
+    items: {
+      oneOf: [{ $ref: getSchemaPath(SearchResultDto) }, { $ref: getSchemaPath(CaptureSearchResultDto) }],
+      discriminator: {
+        propertyName: 'type',
+        mapping: { document: getSchemaPath(SearchResultDto), capture: getSchemaPath(CaptureSearchResultDto) },
+      },
+    },
+  })
+  items!: (SearchResultDto | CaptureSearchResultDto)[];
 
   @ApiProperty({ type: String, nullable: true })
   nextCursor!: string | null;

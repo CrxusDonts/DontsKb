@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,11 +63,23 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
     return Response.json({
       items: [
         {
+          type: 'document',
           documentId: DOCUMENT.id,
           title: 'Page',
           snippet: 'hit',
           sourceBlockId: null,
           matchedBy: 'body',
+          score: 1,
+          updatedAt: DOCUMENT.updatedAt,
+        },
+        {
+          type: 'capture',
+          captureId: 'capture-1',
+          kind: 'link',
+          title: 'Card',
+          snippet: 'safe',
+          sourceUrl: 'https://example.test',
+          matchedBy: 'raw',
           score: 1,
           updatedAt: DOCUMENT.updatedAt,
         },
@@ -191,11 +203,29 @@ describe('read and search commands', () => {
 
   it('searches and lists versions', async () => {
     expect(await main(args(['search', 'hello', '--limit', '5']))).toBe(0);
-    expect(lastJson()).toMatchObject({ ok: true, data: { items: [{ snippet: 'hit' }] } });
+    expect(lastJson()).toMatchObject({
+      ok: true,
+      data: {
+        items: [
+          { type: 'document', snippet: 'hit' },
+          { type: 'capture', captureId: 'capture-1' },
+        ],
+      },
+    });
     const search = calls.find(call => call.path === '/api/v1/search');
     expect(search?.method).toBe('GET');
     expect(await main(args(['docs', 'versions', DOCUMENT.id]))).toBe(0);
     expect(calls.some(call => call.path === `/api/v1/documents/${DOCUMENT.id}/versions`)).toBe(true);
+  });
+
+  it('defaults search to all and validates explicit scope before network access', async () => {
+    expect(await main(args(['search', 'hello']))).toBe(0);
+    expect(calls.at(-1)?.query).toMatchObject({ scope: 'all' });
+    expect(await main(args(['search', 'hello', '--scope', 'captures']))).toBe(0);
+    expect(calls.at(-1)?.query).toMatchObject({ scope: 'captures' });
+    const count = calls.length;
+    expect(await main(args(['search', 'hello', '--scope', 'invalid']))).toBe(2);
+    expect(calls).toHaveLength(count);
   });
 
   it('maps 404 responses to exit code 5', async () => {

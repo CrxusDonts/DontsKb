@@ -1746,6 +1746,11 @@ export interface components {
             baseRevision: number;
         };
         SearchResultDto: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "document";
             /** Format: uuid */
             documentId: string;
             title: string;
@@ -1757,8 +1762,27 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        CaptureSearchResultDto: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "capture";
+            /** Format: uuid */
+            captureId: string;
+            /** @enum {string} */
+            kind: "note" | "link" | "quote" | "image";
+            title: string;
+            snippet: string;
+            sourceUrl: string | null;
+            /** @enum {string} */
+            matchedBy: "title" | "note" | "raw";
+            score: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         SearchResponseDto: {
-            items: components["schemas"]["SearchResultDto"][];
+            items: (components["schemas"]["SearchResultDto"] | components["schemas"]["CaptureSearchResultDto"])[];
             nextCursor: string | null;
         };
         ExportProblemDetailsDto: {
@@ -4069,6 +4093,8 @@ export interface operations {
                 updatedAfter?: string;
                 rootDocumentId?: string;
                 tag?: string;
+                /** @description Defaults to documents for existing clients. Page tag/subtree filters exclude captures. */
+                scope?: "documents" | "captures" | "all";
                 q: string;
             };
             header?: never;
@@ -4511,7 +4537,7 @@ export interface operations {
     CaptureController_list: {
         parameters: {
             query?: {
-                limit?: unknown;
+                limit?: number;
                 cursor?: string;
                 query?: string;
                 source?: "web" | "cli" | "extension";
