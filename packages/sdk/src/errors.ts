@@ -40,9 +40,9 @@ export function httpError(status: number, input: unknown): SdkError {
   const data = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
   const code = typeof data.code === 'string' ? data.code : undefined;
   const kind =
-    code === 'DOCUMENT_REVISION_CONFLICT'
+    code === 'DOCUMENT_REVISION_CONFLICT' || code === 'CAPTURE_REVISION_CONFLICT'
       ? 'revision_conflict'
-      : code === 'IDEMPOTENCY_CONFLICT'
+      : code === 'IDEMPOTENCY_CONFLICT' || code === 'CAPTURE_OPERATION_CONFLICT'
         ? 'idempotency_conflict'
         : 'http';
   return new SdkError(kind, `Request failed (HTTP ${status}).`, {

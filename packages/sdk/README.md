@@ -15,6 +15,14 @@ const kb = createDontsKbClient({
 });
 await kb.auth.login({ email: process.env.KB_EMAIL!, password: process.env.KB_PASSWORD! });
 const hits = await kb.search.query({ q: '部署', limit: 20 });
+const saved = await kb.captures.create({
+  clientOperationId: crypto.randomUUID(),
+  rawText: 'https://example.com/article',
+  sourceUrl: 'https://example.com/article',
+  source: 'cli',
+  note: '稍后阅读',
+});
+const capture = await kb.captures.get(saved.captureId);
 const document = await kb.documents.get(documentId);
 const blocks = await kb.documents.blocks(document.id);
 const prepared = await kb.changes.prepare({
@@ -34,6 +42,7 @@ const result = await kb.changes.commit(prepared);
 - `auth.login / me / identity / logout`：登录、验证身份、读取已知身份和退出。
 - `documents.get / tree / blocks / create / move / trash / restore / listVersions / getVersion`：文档与历史访问；创建、移动和回收站操作不会自动重试。
 - `search.query`：搜索与分页。
+- `captures.create / list / get / update / trash / restore`：创建、浏览和维护收集卡片；列表支持 cursor、来源、类型和回收站筛选。
 - `changes.prepare / restore / preview / commit / resume`：冻结请求、校验已保存请求、预览与幂等提交。
 - `assets.upload / download / createDiagramUpload`：上传、下载字节及可继续的图表资源准备。
 
@@ -59,7 +68,7 @@ Web 的会话、跨标签页协调、IndexedDB 草稿、自动保存和编辑器
 
 ## 重试与错误
 
-每次业务调用默认总时限 30 秒，可传 `signal` 取消。读取、搜索和预览最多额外尝试两次；changes 只用原键和原载荷重试；尊重 Retry-After 秒数或 HTTP 日期，等待受总时限限制。401 最多协调刷新并重试一次；403 不刷新。
+每次业务调用默认总时限 30 秒，可传 `signal` 取消。读取、搜索和预览最多额外尝试两次；卡片创建使用调用方提供的 `clientOperationId` 并以同一载荷幂等重试，调用方重放时也必须保留同一操作 ID 和载荷；卡片更新、移入回收站和恢复不自动重试。changes 只用原键和原载荷重试。所有重试都尊重 Retry-After 秒数或 HTTP 日期，并受总时限限制。401 最多协调刷新并重试一次；403 不刷新。
 
 按 `SdkError.kind` 分支，勿匹配 message：
 

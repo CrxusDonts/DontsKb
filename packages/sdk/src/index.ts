@@ -1,22 +1,32 @@
-export { createDontsKbClient } from './client.js';
-export type { DontsKbClient, DontsKbClientOptions } from './client.js';
-export { SdkError } from './errors.js';
-export type { SdkErrorKind } from './errors.js';
+export type { AssetAccessBatch, AssetMetadata, AssetOptions, AssetUpload, DiagramAssets } from './assets.js';
+export type {
+  CaptureDetail,
+  CaptureListQuery,
+  CapturePage,
+  CaptureReceipt,
+  CaptureRequestOptions,
+  CaptureRevisionInput,
+  CreateCaptureInput,
+  UpdateCaptureInput,
+} from './captures.js';
+export type { ChangeJournal, ChangeRequest, ChangeResult, PrepareChangeInput, PreparedChange } from './changes.js';
 export { ChangeJournalError } from './changes.js';
-export type { ChangeJournal, ChangeRequest, ChangeResult, PreparedChange, PrepareChangeInput } from './changes.js';
-export type { Identity, SessionStore, SessionRecord } from './session.js';
-export type { DeviceAuthorizationGrant, DeviceApprovalOptions, DeviceRequestOptions } from './device.js';
+export type { DontsKbClient, DontsKbClientOptions } from './client.js';
+export { createDontsKbClient } from './client.js';
+export type { DeviceApprovalOptions, DeviceAuthorizationGrant, DeviceRequestOptions } from './device.js';
 export type {
   CreateDocumentInput,
-  MoveDocumentInput,
-  DocumentLifecycleInput,
   DocumentBlocksQuery,
-  DocumentContentQuery,
   DocumentCompileInput,
-  DocumentVersionsQuery,
-  SearchQuery,
+  DocumentContentQuery,
+  DocumentLifecycleInput,
   DocumentRequestOptions,
+  DocumentVersionsQuery,
+  MoveDocumentInput,
+  SearchQuery,
 } from './documents.js';
-export type { AssetMetadata, AssetUpload, AssetOptions, DiagramAssets, AssetAccessBatch } from './assets.js';
-export { imageBlock, diagramBlock, attachmentBlock, attachmentAttributesPatch } from './media.js';
-export type { MediaBlock, ImagePresentation } from './media.js';
+export type { SdkErrorKind } from './errors.js';
+export { SdkError } from './errors.js';
+export type { ImagePresentation, MediaBlock } from './media.js';
+export { attachmentAttributesPatch, attachmentBlock, diagramBlock, imageBlock } from './media.js';
+export type { Identity, SessionRecord, SessionStore } from './session.js';

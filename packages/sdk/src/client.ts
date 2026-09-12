@@ -1,11 +1,12 @@
 import { createAssets } from './assets.js';
-import { createChanges } from './changes.js';
+import { createCaptures } from './captures.js';
 import type { ChangeJournal } from './changes.js';
+import { createChanges } from './changes.js';
 import { createDeviceAuth } from './device.js';
 import { createDocuments, createSearch } from './documents.js';
-import { SessionManager } from './session.js';
-import type { SessionStore } from './session.js';
 import { SdkError } from './errors.js';
+import type { SessionStore } from './session.js';
+import { SessionManager } from './session.js';
 import { createContext, normalizeBaseUrl } from './transport.js';
 
 export interface DontsKbClientOptions {
@@ -40,6 +41,7 @@ export function createDontsKbClient(options: DontsKbClientOptions) {
     search: createSearch(ctx),
     changes: createChanges(ctx, options.journal),
     assets: createAssets(ctx),
+    captures: createCaptures(ctx),
   };
 }
 export type DontsKbClient = ReturnType<typeof createDontsKbClient>;

@@ -1,9 +1,9 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { test } from 'node:test';
 
 test('built SDK runs in independent Node without workspace runtime dependencies', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'dontskb-sdk-artifact-'));
@@ -20,15 +20,20 @@ test('built SDK runs in independent Node without workspace runtime dependencies'
         calls.push(path);
         if (path.endsWith('/login')) return Response.json({accessToken:'test-access', refreshToken:'test-refresh', tokenType:'Bearer', expiresIn:900, refreshExpiresAt:new Date(Date.now()+86400000).toISOString()});
         if (path.endsWith('/me')) return Response.json({userId:'user',workspaceId:'workspace'});
+        if (path.endsWith('/captures') && input.method === 'POST') return Response.json({captureId:'11111111-1111-4111-8111-111111111111',revision:1,previewStatus:'pending',duplicateUrl:false,webPath:'/captures/11111111-1111-4111-8111-111111111111'});
+        if (path.endsWith('/captures')) return Response.json({items:[],nextCursor:null});
         return Response.json({items:[]});
       }});
       await kb.auth.login({email:'artifact@example.test',password:'test-only'});
       assert.deepEqual(await kb.documents.tree(), {items:[]});
       const prepared = await kb.changes.prepare({documentId:'11111111-1111-4111-8111-111111111111',baseRevision:1,title:'Artifact',operations:[]});
       assert.equal(kb.changes.restore(JSON.parse(JSON.stringify(prepared))).digest, prepared.digest);
+      const capture = await kb.captures.create({clientOperationId:'22222222-2222-4222-8222-222222222222',rawText:'稍后阅读',source:'cli'});
+      assert.equal(capture.webPath, '/captures/11111111-1111-4111-8111-111111111111');
+      assert.deepEqual(await kb.captures.list({limit:20,source:'cli'}), {items:[],nextCursor:null});
       await assert.rejects(kb.documents.tree({signal:AbortSignal.abort()}), {kind:'abort'});
       await new Promise(resolve => setTimeout(resolve, 5));
-      assert.equal(calls.length, 3);
+      assert.equal(calls.length, 5);
       assert.throws(() => createDontsKbClient({baseUrl:'https://user:secret@kb.example'}), SdkError);
     `,
     );
