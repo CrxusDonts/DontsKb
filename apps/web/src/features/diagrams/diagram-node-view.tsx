@@ -10,6 +10,7 @@ import { useApiClient } from '../../app/providers';
 import { createAssetApi, type AssetApi, type AssetMetadata } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
 import { ZoomableImage } from '../media/image-viewer';
+import { useEditorEditable } from '../editor/editability-context';
 import { DIAGRAM_EMBED_URL, diagramMessage, diagramPng, validateDiagramXml } from './diagram-protocol';
 import './diagram.css';
 
@@ -55,6 +56,7 @@ function Preview({
   );
 }
 function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
+  const editable = useEditorEditable(editor);
   const [open, setOpen] = useState(false);
   const attrs = node.attrs as {
     blockId: string;
@@ -70,7 +72,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
         label="图表"
         width={attrs.widthPercent ?? 100}
         alignment={attrs.alignment ?? 'left'}
-        editable={editor.isEditable}
+        editable={editable}
         onChange={values => {
           editor.view.dispatch(closeHistory(editor.state.tr));
           updateAttributes(values);
@@ -82,7 +84,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
             <Graph size={18} aria-hidden="true" />
             {attrs.title || 'Draw.io 图表'}
           </span>
-          {editor.isEditable && (
+          {editable && (
             <button type="button" onClick={() => setOpen(true)}>
               <PencilSimple size={16} aria-hidden="true" />
               {attrs.sourceAssetId ? '编辑图表' : '创建图表'}
@@ -94,7 +96,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
             assetId={attrs.previewAssetId}
             title={attrs.title}
             onSelect={
-              editor.isEditable
+              editable
                 ? () => {
                     const pos = getPos();
                     if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
@@ -103,9 +105,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
             }
           />
         ) : (
-          <p className="block-feedback">
-            {editor.isEditable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}
-          </p>
+          <p className="block-feedback">{editable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>
         )}
       </ImagePresentationFrame>
       {open && (

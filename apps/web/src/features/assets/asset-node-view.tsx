@@ -6,6 +6,7 @@ import type { AssetApi } from './asset-api';
 import { ImagePresentationFrame } from './image-controls';
 import { ZoomableImage } from '../media/image-viewer';
 import { useAssetContent, useProtectedImage } from './asset-content';
+import { useEditorEditable } from '../editor/editability-context';
 
 export function formatAssetSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -21,6 +22,7 @@ export const ImageReplacementServicesProvider = ImageReplacementServicesContext.
 
 export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const asset = parseAssetBlockAttributes(node.attrs);
+  const editable = useEditorEditable(editor);
   const services = useContext(ImageReplacementServicesContext);
   const assets = useAssetContent();
   const active = useRef<AbortController | null>(null);
@@ -97,7 +99,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
     >
       <ImagePresentationFrame
         actions={
-          editor.isEditable &&
+          editable &&
           services && (
             <div className="asset-image-actions">
               <input
@@ -122,8 +124,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         width={asset.widthPercent ?? 100}
         alignment={asset.alignment ?? 'left'}
         editable={
-          editor.isEditable &&
-          editor.extensionManager.extensions.some(extension => extension.name === 'imagePresentation')
+          editable && editor.extensionManager.extensions.some(extension => extension.name === 'imagePresentation')
         }
         onChange={attrs => {
           editor.view.dispatch(closeHistory(editor.state.tr));
@@ -147,7 +148,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         ) : (
           <ZoomableImage
             onSelect={
-              editor.isEditable
+              editable
                 ? () => {
                     const pos = getPos();
                     if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
@@ -164,7 +165,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         )}
       </ImagePresentationFrame>
 
-      {editor.isEditable ? (
+      {editable ? (
         <label className="asset-image-caption">
           <span className="sr-only">图片说明</span>
           <input

@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { EditorEditabilityProvider } from '../../../../src/features/editor/editability-context';
 import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/code-block-node-view';
 
 const codeText = 'const ready: boolean = true;\nconsole.log(ready);';
@@ -154,6 +155,44 @@ describe('code block node view', () => {
     await userEvent.click(screen.getByRole('button', { name: '复制代码' }));
 
     expect(writeText).toHaveBeenCalledWith(codeText);
+    expect(currentEditor.getJSON()).toEqual(before);
+  });
+
+  it('restores editing controls on an unchanged document when editability returns', async () => {
+    const currentEditor = new Editor({
+      extensions: createEditorExtensions({ codeBlock: createCodeBlockNodeViewExtension() }),
+      content,
+      editable: false,
+    });
+    editor = currentEditor;
+    const view = render(
+      <EditorEditabilityProvider value={false}>
+        <EditorContent editor={currentEditor} />
+      </EditorEditabilityProvider>,
+    );
+    expect(await screen.findByText('TypeScript')).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: '代码语言' })).not.toBeInTheDocument();
+    const before = currentEditor.getJSON();
+
+    // The document does not change: only the mode flag and the provider value move.
+    currentEditor.setEditable(true, false);
+    view.rerender(
+      <EditorEditabilityProvider value={true}>
+        <EditorContent editor={currentEditor} />
+      </EditorEditabilityProvider>,
+    );
+
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toBeInTheDocument();
+    expect(document.querySelector('.code-block-language')).toBeNull();
+    expect(currentEditor.getJSON()).toEqual(before);
+
+    view.rerender(
+      <EditorEditabilityProvider value={false}>
+        <EditorContent editor={currentEditor} />
+      </EditorEditabilityProvider>,
+    );
+    expect(screen.queryByRole('combobox', { name: '代码语言' })).not.toBeInTheDocument();
+    expect(document.querySelector('.code-block-language')).not.toBeNull();
     expect(currentEditor.getJSON()).toEqual(before);
   });
 });

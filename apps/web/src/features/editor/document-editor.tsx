@@ -30,6 +30,7 @@ import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from 
 import { revealDetails } from './reveal-details';
 import { FormatToolbar } from './format-toolbar';
 import { BlockControls } from './block-controls';
+import { EditorEditabilityProvider } from './editability-context';
 import { ClipboardExtension } from './clipboard-extension';
 import { createCalloutNodeViewExtension } from './callout-node-view';
 import { createCodeBlockNodeViewExtension } from './code-block-node-view';
@@ -635,73 +636,75 @@ export function DocumentEditor({
   };
 
   return (
-    <div className="document-editor" data-editable={editable}>
-      {editable ? (
-        <>
-          <input
-            ref={imagePickerRef}
-            className="asset-file-input"
-            data-asset-kind="image"
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={event => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file !== undefined) uploadFile(file, 'image');
-            }}
+    <EditorEditabilityProvider value={editable}>
+      <div className="document-editor" data-editable={editable}>
+        {editable ? (
+          <>
+            <input
+              ref={imagePickerRef}
+              className="asset-file-input"
+              data-asset-kind="image"
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file !== undefined) uploadFile(file, 'image');
+              }}
+            />
+            <input
+              ref={attachmentPickerRef}
+              className="asset-file-input"
+              data-asset-kind="attachment"
+              type="file"
+              accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file !== undefined) uploadFile(file, 'attachment');
+              }}
+            />
+          </>
+        ) : null}
+        {showToolbar ? (
+          <FormatToolbar
+            enabled={editable}
+            documentId={documentId}
+            editor={editor}
+            isComposing={isComposing}
+            requestAsset={requestAsset}
           />
-          <input
-            ref={attachmentPickerRef}
-            className="asset-file-input"
-            data-asset-kind="attachment"
-            type="file"
-            accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={event => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file !== undefined) uploadFile(file, 'attachment');
-            }}
+        ) : null}
+        <DiagramServicesProvider value={diagramServices}>
+          <ImageReplacementServicesProvider value={diagramServices}>
+            <EditorContent editor={editor} />
+          </ImageReplacementServicesProvider>
+        </DiagramServicesProvider>
+        <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
+        {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
+        {editable ? <SelectionToolbar editor={editor} isComposing={isComposing} /> : null}
+        {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
+        {!slashMenuOpen || slashSession === null ? null : (
+          <SlashMenu
+            items={filteredItems}
+            selectedIndex={safeSelectedIndex}
+            position={menuPosition(editor, slashSession)}
+            onSelect={selectSlashItem}
           />
-        </>
-      ) : null}
-      {showToolbar ? (
-        <FormatToolbar
-          enabled={editable}
-          documentId={documentId}
-          editor={editor}
-          isComposing={isComposing}
-          requestAsset={requestAsset}
-        />
-      ) : null}
-      <DiagramServicesProvider value={diagramServices}>
-        <ImageReplacementServicesProvider value={diagramServices}>
-          <EditorContent editor={editor} />
-        </ImageReplacementServicesProvider>
-      </DiagramServicesProvider>
-      <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
-      {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
-      {editable ? <SelectionToolbar editor={editor} isComposing={isComposing} /> : null}
-      {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
-      {!slashMenuOpen || slashSession === null ? null : (
-        <SlashMenu
-          items={filteredItems}
-          selectedIndex={safeSelectedIndex}
-          position={menuPosition(editor, slashSession)}
-          onSelect={selectSlashItem}
-        />
-      )}
-      {!internalLinkMenuOpen || internalLinkSession === null ? null : (
-        <InternalLinkMenu
-          items={filteredInternalLinkItems}
-          selectedIndex={safeInternalLinkSelectedIndex}
-          position={menuPosition(editor, internalLinkSession)}
-          onSelect={selectInternalLinkItem}
-        />
-      )}
-    </div>
+        )}
+        {!internalLinkMenuOpen || internalLinkSession === null ? null : (
+          <InternalLinkMenu
+            items={filteredInternalLinkItems}
+            selectedIndex={safeInternalLinkSelectedIndex}
+            position={menuPosition(editor, internalLinkSession)}
+            onSelect={selectInternalLinkItem}
+          />
+        )}
+      </div>
+    </EditorEditabilityProvider>
   );
 }

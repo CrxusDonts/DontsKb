@@ -2,6 +2,7 @@ import { BrandSelect } from '../../ui/brand-select';
 import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { Callout, type CalloutKind } from '@dontskb/editor';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { useEditorEditable } from './editability-context';
 
 const calloutLabels: Record<CalloutKind, string> = {
   note: '备注',
@@ -12,6 +13,7 @@ const calloutLabels: Record<CalloutKind, string> = {
 const calloutIcons = { note: InfoIcon, tip: LightbulbIcon, warning: WarningIcon };
 
 export function CalloutNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
+  const editable = useEditorEditable(editor);
   const kind = node.attrs.kind as CalloutKind;
   const KindIcon = calloutIcons[kind];
 
@@ -35,7 +37,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
     >
       <div className="callout-toolbar" contentEditable={false}>
         <KindIcon className="callout-kind-icon" size={18} weight="duotone" aria-hidden="true" />
-        {editor.isEditable ? (
+        {editable ? (
           <label>
             <span className="sr-only">提示类型</span>
             <BrandSelect
@@ -57,7 +59,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
         ) : (
           <span className="callout-kind-label">{calloutLabels[kind]}</span>
         )}
-        {editor.isEditable ? (
+        {editable ? (
           <button type="button" onClick={unwrap} aria-label="移除提示框">
             移除提示框
           </button>

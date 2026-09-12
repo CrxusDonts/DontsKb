@@ -4,6 +4,7 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { useEditorEditable } from './editability-context';
 import {
   editorCodeHighlighter,
   normalizeSyntaxLanguage,
@@ -15,6 +16,7 @@ import { MermaidPreview } from './mermaid-preview';
 type CopyStatus = 'copied' | 'failed' | null;
 
 export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
+  const editable = useEditorEditable(editor);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>(null);
   const [wrap, setWrap] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -108,7 +110,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       aria-label="代码块"
     >
       <div className="code-block-toolbar" contentEditable={false}>
-        {editor.isEditable ? (
+        {editable ? (
           <label>
             <span className="sr-only">代码语言</span>
             <BrandSelect

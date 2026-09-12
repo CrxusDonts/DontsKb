@@ -4,9 +4,11 @@ import { Columns, COLUMN_RATIO_PRESETS, validColumnRatios } from '@dontskb/edito
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { useRef, useState } from 'react';
+import { useEditorEditable } from './editability-context';
 import './columns-node-view.css';
 
 export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
+  const editable = useEditorEditable(editor);
   const count = node.childCount as 2 | 3;
   const ratios: number[] = validColumnRatios(node.attrs.ratios, count)
     ? node.attrs.ratios
@@ -34,7 +36,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   const displayed = preview ?? ratios;
   return (
     <NodeViewWrapper className="columns-node" data-blockid={node.attrs.blockId}>
-      {editor.isEditable && (
+      {editable && (
         <div className="columns-controls" contentEditable={false}>
           <span className="columns-label">
             <ColumnsIcon size={16} aria-hidden="true" />
@@ -90,7 +92,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
           className="columns-content"
           style={{ gridTemplateColumns: displayed.map(n => `minmax(0, ${n}fr)`).join(' ') }}
         />
-        {editor.isEditable &&
+        {editable &&
           displayed.slice(0, -1).map((_, index) => (
             <div
               key={index}
