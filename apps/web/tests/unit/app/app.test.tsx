@@ -968,6 +968,8 @@ it.each(['search result', 'backlink'] as const)(
           fireEvent.click(result);
         });
       } else {
+        const reveal = screen.queryByRole('button', { name: '展开页面详情' });
+        if (reveal) await user.click(reveal);
         await user.click(screen.getByRole('tab', { name: '反向链接' }));
         scrollTo.mockClear();
         const backlink = await screen.findByRole('button', { name: 'Architecture backlink' });

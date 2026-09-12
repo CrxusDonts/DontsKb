@@ -488,6 +488,11 @@ async function waitForEditorText(text: string) {
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent(text));
 }
 
+async function openPageDetails() {
+  const reveal = screen.queryByRole('button', { name: '展开页面详情' });
+  if (reveal) await userEvent.click(reveal);
+}
+
 async function advanceTimersByTime(milliseconds: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(milliseconds);
@@ -652,6 +657,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts: new MemoryDraftRepository() });
 
     expect((await screen.findByText('正在加载文档…')).closest('[role="status"]')).toBeInTheDocument();
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
 
@@ -673,6 +679,7 @@ describe('DocumentPage', () => {
     renderPage({ api, versionApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: '创建检查点' }));
     await waitFor(() => expect(versionApi.checkpoints).toEqual([2]));
@@ -707,6 +714,7 @@ describe('DocumentPage', () => {
       exportApi: { download: exportDownload },
     });
     await waitForEditorText('Server content');
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     await userEvent.click(await screen.findByRole('button', { name: '恢复此版本' }));
@@ -735,6 +743,7 @@ describe('DocumentPage', () => {
       content: versionApi.content,
     });
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await userEvent.click(screen.getByRole('button', { name: '本文目录' }));
     expect(screen.getByRole('button', { name: 'Historical heading' })).toBeVisible();
@@ -782,6 +791,7 @@ describe('DocumentPage', () => {
     expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
     expect(exportDownload).not.toHaveBeenCalled();
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
@@ -950,6 +960,7 @@ describe('DocumentPage', () => {
     expect(tagsApi.listDocumentTags).not.toHaveBeenCalled();
     expect(tagsApi.listWorkspaceTags).not.toHaveBeenCalled();
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
 
     expect(await screen.findByText('TypeScript')).toBeVisible();
@@ -971,6 +982,7 @@ describe('DocumentPage', () => {
     } satisfies DocumentTagsApi;
     renderPage({ api, tagsApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     const tagInput = await screen.findByRole('combobox', { name: '添加标签' });
 
@@ -986,7 +998,9 @@ describe('DocumentPage', () => {
     await waitFor(() => expect(api.updates).toHaveLength(1));
     expect(tagsApi.replaceDocumentTags).toHaveBeenCalledWith('doc-1', ['Pending']);
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(await screen.findByText('Pending')).toBeVisible();
     const reopenedInput = screen.getByRole('combobox', { name: '添加标签' });
@@ -1015,13 +1029,16 @@ describe('DocumentPage', () => {
     } satisfies DocumentTagsApi;
     renderPage({ api, tagsApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
 
     const input = await screen.findByRole('combobox', { name: '添加标签' });
     await userEvent.type(input, 'Optimistic{Enter}');
     expect(await screen.findByText('Optimistic')).toBeVisible();
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(await screen.findByText('Optimistic')).toBeVisible();
 
@@ -1138,6 +1155,7 @@ describe('DocumentPage', () => {
           waitForText: 'Server content',
           block: 'source-block',
           trigger: async () => {
+            await openPageDetails();
             await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
             await userEvent.click(await screen.findByRole('button', { name: 'Architecture notes' }));
           },
@@ -1583,6 +1601,7 @@ describe('DocumentPage', () => {
     await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), ' unsafe edit');
     expect(api.updates).toEqual([]);
 
+    await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
@@ -1976,15 +1995,16 @@ it('keeps loading feedback active through the document fetch and local draft che
   renderPage({ api, drafts });
   expect(await screen.findByText('正在加载文档…')).toBeInTheDocument();
   const slot = document.querySelector('.editor-slot')!;
-  const toolbar = screen.getByRole('group', { name: '编辑工具栏' });
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).not.toBeInTheDocument();
   expect(slot).toHaveAttribute('aria-busy', 'true');
   await act(async () => response.resolve(api.document));
   expect(await screen.findByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
   expect(slot).toHaveAttribute('aria-busy', 'true');
-  expect(screen.getByRole('group', { name: '编辑工具栏' })).toBe(toolbar);
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).not.toBeInTheDocument();
   await act(async () => draft.resolve(undefined));
   await waitFor(() => expect(slot).toHaveAttribute('aria-busy', 'false'));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
+  expect(screen.getByRole('group', { name: '编辑工具栏' })).toBeVisible();
   expect(screen.queryByText('正在加载文档…')).toBeNull();
 });
 
@@ -1995,7 +2015,7 @@ it('opens in browse mode and enters edit only through the explicit toggle', asyn
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });
   expect(editor).toHaveAttribute('contenteditable', 'false');
   expect(screen.queryByRole('textbox', { name: '页面标题' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '撤销' })).toBeDisabled();
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '交给助手' })).not.toBeInTheDocument();
   expect(screen.getByRole('group', { name: '页面模式' })).toBeVisible();
 

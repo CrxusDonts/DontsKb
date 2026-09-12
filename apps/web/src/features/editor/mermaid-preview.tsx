@@ -4,28 +4,30 @@ import { renderMermaid } from './mermaid-renderer';
 
 type Preview = { source: string; url: string } | { source: string; error: true };
 
-export function MermaidPreview({ source }: { source: string }) {
+export function MermaidPreview({ source, active = true }: { source: string; active?: boolean }) {
   const [preview, setPreview] = useState<Preview | null>(null);
 
   useEffect(() => {
-    let active = true;
+    let effectActive = true;
     let objectUrl: string | undefined;
-    if (source.trim()) {
+    if (active && source.trim()) {
       void renderMermaid(source)
         .then(svg => {
-          if (!active) return;
+          if (!effectActive) return;
           objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
           setPreview({ source, url: objectUrl });
         })
         .catch(() => {
-          if (active) setPreview({ source, error: true });
+          if (effectActive) setPreview({ source, error: true });
         });
     }
     return () => {
-      active = false;
+      effectActive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [source]);
+  }, [active, source]);
+
+  if (!active) return null;
 
   if (!source.trim())
     return <p className="mermaid-message block-feedback">在源码中输入 Mermaid 语法，再切换到图表。</p>;

@@ -187,7 +187,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       ) : null}
       {isMermaid ? (
         <div className="state-switch-panel" contentEditable={false} hidden={!showDiagram}>
-          <MermaidPreview source={node.textContent} />
+          <MermaidPreview source={node.textContent} active={showDiagram} />
         </div>
       ) : null}
       <pre className="state-switch-panel" hidden={showDiagram || isCollapsed}>
