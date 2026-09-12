@@ -2,6 +2,8 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocumentDraft } from '../../../../src/features/documents/draft-store';
+import { deferred, type Deferred } from '../../../support/deferred';
+import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
 import {
   DocumentConflictError,
   SaveController,
@@ -14,55 +16,9 @@ const documentA = createEmptyDocument('block-a');
 const documentB = createEmptyDocument('block-b');
 const documentC = createEmptyDocument('block-c');
 
-interface DeferredVoid {
-  promise: Promise<void>;
-  resolve: () => void;
-}
-
-function deferredVoid(): DeferredVoid {
-  let resolve!: () => void;
-  const promise = new Promise<void>(settle => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
-
-class MemoryDraftStore {
-  private readonly drafts = new Map<string, DocumentDraft>();
-  failPut = false;
-
-  async get(documentId: string): Promise<DocumentDraft | undefined> {
-    return this.drafts.get(documentId);
-  }
-
-  async put(draft: DocumentDraft): Promise<void> {
-    if (this.failPut) {
-      throw new Error('IndexedDB write failed');
-    }
-    this.drafts.set(draft.documentId, draft);
-  }
-
-  async rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
-    const current = this.drafts.get(documentId);
-    if (current?.draftRevision !== draftRevision) {
-      return false;
-    }
-    this.drafts.set(documentId, { ...current, baseRevision });
-    return true;
-  }
-
-  async delete(documentId: string, draftRevision: string): Promise<boolean> {
-    const current = this.drafts.get(documentId);
-    if (current?.draftRevision !== draftRevision) {
-      return false;
-    }
-    return this.drafts.delete(documentId);
-  }
-}
-
-class PausingRebaseDraftStore extends MemoryDraftStore {
-  readonly rebaseStarted = deferredVoid();
-  readonly resumeRebase = deferredVoid();
+class PausingRebaseDraftStore extends MemoryDraftRepository {
+  readonly rebaseStarted = deferred<void>();
+  readonly resumeRebase = deferred<void>();
 
   override async rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
     this.rebaseStarted.resolve();
@@ -92,22 +48,9 @@ class RecordingDocumentApi implements DocumentSaveApi {
   }
 }
 
-interface DeferredResponse {
-  promise: Promise<DocumentUpdateResult>;
-  resolve: (result: DocumentUpdateResult) => void;
-}
-
-function deferredResponse(): DeferredResponse {
-  let resolve!: DeferredResponse['resolve'];
-  const promise = new Promise<DocumentUpdateResult>(settle => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
-
 class DeferredDocumentApi implements DocumentSaveApi {
   readonly updates: DocumentUpdate[] = [];
-  readonly responses: DeferredResponse[] = [];
+  readonly responses: Deferred<DocumentUpdateResult>[] = [];
   activeRequests = 0;
   maxActiveRequests = 0;
 
@@ -115,7 +58,7 @@ class DeferredDocumentApi implements DocumentSaveApi {
     this.updates.push(update);
     this.activeRequests += 1;
     this.maxActiveRequests = Math.max(this.maxActiveRequests, this.activeRequests);
-    const response = deferredResponse();
+    const response = deferred<DocumentUpdateResult>();
     this.responses.push(response);
     try {
       return await response.promise;
@@ -150,7 +93,7 @@ describe('SaveController', () => {
     const api = new RecordingDocumentApi({ revision: 4 });
     const drafts = new PausingRebaseDraftStore();
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
-    const response = deferredResponse();
+    const response = deferred<DocumentUpdateResult>();
     const moving = controller.mutateRevision(() => response.promise);
     await vi.advanceTimersByTimeAsync(0);
     await editAndPersist(controller, documentB);
@@ -172,10 +115,10 @@ describe('SaveController', () => {
 
   it('keeps a draft whose move acknowledgement cannot be rebased and retries storage at the new revision', async () => {
     const api = new RecordingDocumentApi({ revision: 4 });
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const rebase = vi.spyOn(drafts, 'rebase').mockRejectedValueOnce(new Error('storage unavailable'));
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
-    const response = deferredResponse();
+    const response = deferred<DocumentUpdateResult>();
     const moving = controller.mutateRevision(() => response.promise);
     await vi.advanceTimersByTimeAsync(0);
     await editAndPersist(controller, documentB);
@@ -196,7 +139,7 @@ describe('SaveController', () => {
   });
 
   it('does not move after a failed pre-move flush and preserves the draft', async () => {
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api: new OfflineDocumentApi(), drafts });
     await editAndPersist(controller, documentA);
     let moved = false;
@@ -215,7 +158,7 @@ describe('SaveController', () => {
 
   it('does not start the idle timer until the draft write is durable', async () => {
     const api = new RecordingDocumentApi({ revision: 3 });
-    const storedDrafts = new MemoryDraftStore();
+    const storedDrafts = new MemoryDraftRepository();
     let releaseWrite!: () => void;
     const writeGate = new Promise<void>(resolve => {
       releaseWrite = resolve;
@@ -246,9 +189,9 @@ describe('SaveController', () => {
   });
 
   it('skips obsolete queued drafts and flushes the latest edit after the active write', async () => {
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const api = new RecordingDocumentApi({ revision: 3 });
-    const blocked = deferredVoid();
+    const blocked = deferred<void>();
     const put = drafts.put.bind(drafts);
     const writes = vi.spyOn(drafts, 'put').mockImplementation(async draft => {
       if (draft.content === documentA) await blocked.promise;
@@ -270,9 +213,9 @@ describe('SaveController', () => {
   });
 
   it('retains leave protection when the newest queued draft fails after obsolete edits are skipped', async () => {
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const api = new RecordingDocumentApi({ revision: 3 });
-    const blocked = deferredVoid();
+    const blocked = deferred<void>();
     const put = drafts.put.bind(drafts);
     let failLatest = true;
     vi.spyOn(drafts, 'put').mockImplementation(async draft => {
@@ -301,7 +244,7 @@ describe('SaveController', () => {
 
   it('persists and coalesces edits before saving the newest content after 800ms idle', async () => {
     const api = new RecordingDocumentApi({ revision: 3 });
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({
       documentId: 'doc-1',
       revision: 3,
@@ -324,7 +267,7 @@ describe('SaveController', () => {
 
   it('serializes an edit made in flight and saves it against the returned revision', async () => {
     const api = new DeferredDocumentApi();
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
     await editAndPersist(controller, documentA);
 
@@ -352,7 +295,7 @@ describe('SaveController', () => {
 
   it('keeps composing edits durable but does not save until the latest edit is resumed', async () => {
     const api = new RecordingDocumentApi({ revision: 3 });
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
 
     controller.pause();
@@ -376,7 +319,7 @@ describe('SaveController', () => {
 
   it('does not drain a composing edit when an older in-flight save completes', async () => {
     const api = new DeferredDocumentApi();
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
     await editAndPersist(controller, documentA);
 
@@ -438,7 +381,7 @@ describe('SaveController', () => {
 
   it('retries a failed in-flight draft write against the revision acknowledged meanwhile', async () => {
     const api = new DeferredDocumentApi();
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts, delayMs: 800 });
     await editAndPersist(controller, documentA);
     const firstFlush = controller.flush();
@@ -469,7 +412,7 @@ describe('SaveController', () => {
       documentId: 'doc-1',
       revision: 3,
       api,
-      drafts: new MemoryDraftStore(),
+      drafts: new MemoryDraftRepository(),
       delayMs: 800,
     });
     let settlingEdit: Promise<void> | undefined;
@@ -492,7 +435,7 @@ describe('SaveController', () => {
   });
 
   it('keeps the draft and enters conflict without overwriting', async () => {
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({
       documentId: 'doc-1',
       revision: 3,
@@ -509,7 +452,7 @@ describe('SaveController', () => {
   });
 
   it('keeps the draft and reports offline after a network error', async () => {
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({
       documentId: 'doc-1',
       revision: 3,
@@ -527,7 +470,7 @@ describe('SaveController', () => {
 
   it('keeps an edit in memory after draft storage fails and retries before saving', async () => {
     const api = new RecordingDocumentApi({ revision: 3 });
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     drafts.failPut = true;
     const controller = new SaveController({
       documentId: 'doc-1',
@@ -559,7 +502,7 @@ describe('SaveController', () => {
       documentId: 'doc-1',
       revision: 3,
       api,
-      drafts: new MemoryDraftStore(),
+      drafts: new MemoryDraftRepository(),
       delayMs: 800,
     });
     await editAndPersist(controller, documentA);
@@ -576,7 +519,7 @@ describe('SaveController', () => {
       documentId: 'doc-1',
       revision: 3,
       api,
-      drafts: new MemoryDraftStore(),
+      drafts: new MemoryDraftRepository(),
       delayMs: 800,
     });
     await editAndPersist(controller, documentA);
@@ -587,7 +530,7 @@ describe('SaveController', () => {
   });
 
   it('resolves a handled conflict against an explicitly loaded server revision', async () => {
-    const drafts = new MemoryDraftStore();
+    const drafts = new MemoryDraftRepository();
     const controller = new SaveController({
       documentId: 'doc-1',
       revision: 3,
@@ -606,7 +549,7 @@ describe('SaveController', () => {
 });
 
 it('adopts external revisions only while idle and protects queued local drafts', async () => {
-  const drafts = new MemoryDraftStore();
+  const drafts = new MemoryDraftRepository();
   const api = new RecordingDocumentApi({ revision: 1 });
   const controller = new SaveController({ documentId: 'doc-1', revision: 1, drafts, api });
   expect(controller.receiveExternalRevision(2)).toBe('accepted');
@@ -619,7 +562,7 @@ it('adopts external revisions only while idle and protects queued local drafts',
 });
 
 it('defers external revisions during a save and preserves a newer draft', async () => {
-  const drafts = new MemoryDraftStore();
+  const drafts = new MemoryDraftRepository();
   const api = new DeferredDocumentApi();
   const controller = new SaveController({ documentId: 'doc-1', revision: 1, drafts, api });
   await editAndPersist(controller, documentA);

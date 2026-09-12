@@ -8,12 +8,10 @@ import { createDatabaseClient } from '../../../../../src/db/client';
 import { assets, user, workspaceMembers, workspaces } from '../../../../../src/db/schema';
 import type { Asset } from '../../../../../src/modules/assets/domain/asset';
 import { DrizzleAssetRepository } from '../../../../../src/modules/assets/infrastructure/drizzle-asset-repository';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 
-const configuredDatabaseUrl = process.env.DATABASE_URL;
-const describeWithDatabase = configuredDatabaseUrl === undefined ? describe.skip : describe;
-
-describeWithDatabase('DrizzleAssetRepository', () => {
-  const client = createDatabaseClient(configuredDatabaseUrl ?? '');
+describe('DrizzleAssetRepository', () => {
+  const client = createDatabaseClient(requireIntegrationDatabaseUrl());
   const repository = new DrizzleAssetRepository(client.db);
   const userId = randomUUID() as UserId;
   const workspaceId = randomUUID() as WorkspaceId;

@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { Document } from '../../../../../../src/modules/knowledge/domain/document';
+import { Document, RevisionConflictError } from '../../../../../../src/modules/knowledge/domain/document';
 import type {
   DocumentTreeMutation,
   DocumentTreeMutationOptions,
@@ -24,8 +24,8 @@ import type {
   DocumentLinkRepository,
 } from '../../../../../../src/modules/knowledge/domain/document-link-repository';
 import type { DocumentRepository } from '../../../../../../src/modules/knowledge/domain/document-repository';
-import { RevisionConflictError } from '../../../../../../src/modules/knowledge/domain/document';
 import { AssetNotFoundError } from '../../../../../../src/modules/assets/domain/asset';
+import { InMemoryDocumentStore } from '../../../../../support/in-memory-document-store';
 import {
   ACTOR_CONTEXT,
   DOCUMENT_LINK_REPOSITORY,
@@ -39,8 +39,10 @@ const actor = {
   workspaceId: '00000000-0000-4000-8000-000000000001' as never,
 } satisfies ActorContext;
 
-class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePort, DocumentLinkRepository {
-  private readonly documents = new Map<DocumentId, Document>();
+class InMemoryDocumentRepository
+  extends InMemoryDocumentStore
+  implements DocumentRepository, DocumentWritePort, DocumentLinkRepository
+{
   private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
   private treeWrite: Promise<unknown> = Promise.resolve();
   rejectAssetReferences = false;
@@ -61,30 +63,6 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
       });
     this.treeWrite = result;
     return result;
-  }
-
-  async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
-    const document = this.documents.get(id);
-    const snapshot = document?.snapshot();
-    return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? (document ?? null) : null;
-  }
-
-  async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
-    return [...this.documents.values()].filter(document => {
-      const snapshot = document.snapshot();
-      return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
-    });
-  }
-
-  async listTrashed(workspaceId: WorkspaceId): Promise<readonly Document[]> {
-    return [...this.documents.values()].filter(document => {
-      const snapshot = document.snapshot();
-      return snapshot.workspaceId === workspaceId && snapshot.status === 'trashed';
-    });
-  }
-
-  seed(document: Document): void {
-    this.documents.set(document.snapshot().id, document);
   }
 
   async persist(input: Parameters<DocumentWritePort['persist']>[0]): Promise<void> {

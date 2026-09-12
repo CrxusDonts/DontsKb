@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+
+test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
+
 for (const viewport of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },

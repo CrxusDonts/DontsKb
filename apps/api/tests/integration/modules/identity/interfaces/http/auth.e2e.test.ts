@@ -16,7 +16,7 @@ import { configureHttpApplication } from '../../../../../../src/main';
 import { createAuth } from '../../../../../../src/modules/identity/infrastructure/auth';
 import { DatabaseConnection } from '../../../../../../src/modules/knowledge/infrastructure/database-connection';
 
-const configuredDatabaseUrl = process.env.DATABASE_URL;
+const configuredDatabaseUrl = process.env.TEST_DATABASE_URL;
 const databaseUrl = configuredDatabaseUrl ?? '';
 const execFileAsync = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../../../../../../../../', import.meta.url));

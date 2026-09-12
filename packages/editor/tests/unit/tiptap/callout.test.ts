@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { Editor, getSchema } from '@tiptap/core';
+import { getSchema } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
 import { createEditorExtensions } from '../../../src/tiptap/create-editor-extensions';
+import { createTestEditor } from '../../support/create-test-editor';
 import { parseCalloutAttributes } from '../../../src/tiptap/callout';
 
 const calloutFixture = {
@@ -46,7 +47,7 @@ describe('callout extension', () => {
         },
       ],
     };
-    const editor = new Editor({ extensions: createEditorExtensions(), content: original });
+    const editor = createTestEditor(original);
     editor.commands.selectAll();
 
     expect(editor.commands.wrapIn('callout', { blockId: 'callout-wrapper', kind: 'note' })).toBe(true);
@@ -72,7 +73,7 @@ describe('callout extension', () => {
         },
       ],
     };
-    const editor = new Editor({ extensions: createEditorExtensions(), content: original });
+    const editor = createTestEditor(original);
     editor.commands.selectAll();
     expect(editor.commands.wrapIn('callout', { blockId: 'undo-callout', kind: 'warning' })).toBe(true);
     const wrapped = editor.getJSON();
@@ -94,18 +95,15 @@ describe('callout extension', () => {
   });
 
   it('undoes and redoes highlight with the default highlight color', () => {
-    const editor = new Editor({
-      extensions: createEditorExtensions(),
-      content: {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            attrs: { blockId: 'highlight-paragraph' },
-            content: [{ type: 'text', text: 'Highlight history' }],
-          },
-        ],
-      },
+    const editor = createTestEditor({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'highlight-paragraph' },
+          content: [{ type: 'text', text: 'Highlight history' }],
+        },
+      ],
     });
     editor.commands.selectAll();
     expect(editor.commands.toggleHighlight()).toBe(true);

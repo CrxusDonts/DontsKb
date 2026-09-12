@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import type { DocumentWritePort } from '../../../../../src/modules/knowledge/application/document-write-port';
-import { RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
+import { RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
 import type { DocumentRepository } from '../../../../../src/modules/knowledge/domain/document-repository';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 
 type DatabaseClient = {
   db: never;
@@ -19,11 +20,7 @@ type InfrastructureModule = {
   DrizzleDocumentWriteAdapter: new (db: never) => DocumentWritePort;
 };
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (databaseUrl === undefined) {
-  throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
-}
+const databaseUrl = requireIntegrationDatabaseUrl();
 
 const repositoryPath = '../../../../../src/modules/knowledge/infrastructure/drizzle-document-' + 'repository';
 const writerPath = '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-' + 'adapter';

@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
-import { Editor } from '@tiptap/core';
 import { expect, it } from 'vitest';
 import {
-  createEditorExtensions,
+  CURRENT_CONTENT_SCHEMA_VERSION,
   parseEditorDocument,
   parseVersionedDocument,
   migrateEditorDocument,
   toMarkdown,
 } from '../../../src';
+import { createTestEditor } from '../../support/create-test-editor';
 it('persists a bounded palette with underline and exposes Markdown loss', () => {
-  const editor = new Editor({ extensions: createEditorExtensions(), content: '<p>颜色</p>' });
+  const editor = createTestEditor('<p>颜色</p>');
   editor.commands.setTextSelection({ from: 1, to: 3 });
   editor.chain().setMark('textColor', { color: '#245ea8' }).setHighlight({ color: '#dce9fa' }).toggleUnderline().run();
   const content = parseEditorDocument(editor.getJSON());
   expect(() => parseVersionedDocument(content, 3)).toThrow();
-  const restored = new Editor({ extensions: createEditorExtensions(), content });
+  const restored = createTestEditor(content);
   expect(restored.getHTML()).toContain('data-text-color="#245ea8"');
   expect(restored.getHTML()).toContain('data-color="#dce9fa"');
   const result = toMarkdown(content, { assetHref: () => '', documentHref: () => '' });
@@ -34,7 +34,10 @@ it('upgrades old highlights without rewriting them and rejects arbitrary CSS', (
       },
     ],
   };
-  expect(migrateEditorDocument(old, 3)).toEqual({ content: old, contentSchemaVersion: 7 });
+  expect(migrateEditorDocument(old, 3)).toEqual({
+    content: old,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+  });
   const invalid = structuredClone(old);
   invalid.content[0]!.content[0]!.marks = [
     { type: 'textColor', attrs: { color: 'red; background:url(https://example.com)' } } as never,

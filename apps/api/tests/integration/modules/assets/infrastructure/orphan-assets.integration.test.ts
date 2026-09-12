@@ -13,8 +13,11 @@ import {
   workspaces,
 } from '../../../../../src/db/schema';
 import { DrizzleAssetCleanupRepository } from '../../../../../src/modules/assets/infrastructure/drizzle-asset-cleanup-repository';
+import { createAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-const client = createDatabaseClient(process.env.DATABASE_URL!);
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 const repository = new DrizzleAssetCleanupRepository(client.db);
 const old = new Date('2020-01-01');
 const cutoff = new Date('2020-01-02');
@@ -40,8 +43,7 @@ async function fixture() {
     id = randomUUID(),
     documentId = randomUUID();
   owned.push({ workspaceId, userId });
-  await client.db.insert(user).values({ id: userId, name: 'cleanup', email: `${userId}@example.test` });
-  await client.db.insert(workspaces).values({ id: workspaceId, name: 'cleanup', createdAt: old, updatedAt: old });
+  await seedWorkspaceOwner(client.db, { userId, workspaceId, userName: 'cleanup', workspaceName: 'cleanup', now: old });
   const asset = {
     id,
     workspaceId,
@@ -50,7 +52,7 @@ async function fixture() {
     mimeType: 'image/png',
     size: 1,
     sha256: 'a'.repeat(64),
-    storageKey: `workspaces/${workspaceId}/assets/2020/01/01/${id}/original.png`,
+    storageKey: createAssetStorageKey({ workspaceId, assetId: id, createdAt: old, mimeType: 'image/png' }),
     createdAt: old,
   };
   await client.db.insert(assets).values(asset);
@@ -180,7 +182,12 @@ it('bounds each batch and reaches orphans after more than 100 protected rows whi
     [...protectedIds, secondOrphan, recent].map(id => ({
       ...f.asset,
       id,
-      storageKey: `workspaces/${f.workspaceId}/assets/2020/01/01/${id}/original.png`,
+      storageKey: createAssetStorageKey({
+        workspaceId: f.workspaceId,
+        assetId: id,
+        createdAt: old,
+        mimeType: 'image/png',
+      }),
       createdAt: id === recent ? new Date('2026-09-09') : new Date('2019-01-01'),
     })),
   );

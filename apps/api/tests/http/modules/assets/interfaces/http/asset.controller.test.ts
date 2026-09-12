@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { ActorContext, WorkspaceId } from '@dontskb/shared';
+import type { WorkspaceId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -13,11 +13,9 @@ import type { AssetRepository } from '../../../../../../src/modules/assets/domai
 import type { AssetStorage } from '../../../../../../src/modules/assets/domain/asset-storage';
 import { ASSET_REPOSITORY, ASSET_STORAGE, AssetsModule } from '../../../../../../src/modules/assets/assets.module';
 import { normalizeMultipartFilename } from '../../../../../../src/modules/assets/interfaces/http/asset.controller';
+import { testActor } from '../../../../../support/http-testing';
 
-const actor = {
-  userId: '00000000-0000-4000-8000-000000000001' as never,
-  workspaceId: '00000000-0000-4000-8000-000000000002' as never,
-} satisfies ActorContext;
+const actor = testActor;
 const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 class InMemoryAssetRepository implements AssetRepository {

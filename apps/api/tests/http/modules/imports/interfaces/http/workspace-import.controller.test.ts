@@ -1,6 +1,5 @@
 import type { ActorContext } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
-import { Scope, UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,12 +11,9 @@ import {
 import { WorkspaceImportService } from '../../../../../../src/modules/imports/application/workspace-import-service';
 import { ImportProblemDetailsFilter } from '../../../../../../src/modules/imports/interfaces/http/import-problem-details.filter';
 import { WorkspaceImportController } from '../../../../../../src/modules/imports/interfaces/http/workspace-import.controller';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { staticActorProvider, testActor } from '../../../../../support/http-testing';
 
-const actor = {
-  userId: '00000000-0000-4000-8000-000000000001',
-  workspaceId: '00000000-0000-4000-8000-000000000002',
-} as ActorContext;
+const actor = testActor;
 
 async function createApp(
   service: Pick<WorkspaceImportService, 'preview' | 'commit'>,
@@ -28,14 +24,7 @@ async function createApp(
     providers: [
       ImportProblemDetailsFilter,
       { provide: WorkspaceImportService, useValue: service },
-      {
-        provide: ACTOR_CONTEXT,
-        scope: Scope.REQUEST,
-        useFactory: () => {
-          if (!authenticated) throw new UnauthorizedException();
-          return actor;
-        },
-      },
+      staticActorProvider(actor, authenticated),
     ],
   }).compile();
   const app = module.createNestApplication();

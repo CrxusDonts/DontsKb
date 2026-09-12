@@ -58,82 +58,82 @@ describe('credential-safe Playwright assertions', () => {
     expectRefreshStorageCleared([{ origin, localStorage: [] }], origin);
   });
 
-  it('redacts an extra persisted access credential from failure diagnostics', () => {
-    const origins = validOrigins();
-    origins[0]!.localStorage[0]!.value = JSON.stringify({
-      refreshToken: refreshSentinel,
-      refreshExpiresAt: '2026-10-06T12:34:56.000Z',
-      accessToken: accessSentinel,
-    });
-
-    const message = expectSafeFailure(
-      () => expectRefreshOnlyStorage(origins, origin, 'different-access-token'),
+  const redactionCases: Array<[string, () => void, string[], string]> = [
+    [
+      'redacts an extra persisted access credential from failure diagnostics',
+      () => {
+        const origins = validOrigins();
+        origins[0]!.localStorage[0]!.value = JSON.stringify({
+          refreshToken: refreshSentinel,
+          refreshExpiresAt: '2026-10-06T12:34:56.000Z',
+          accessToken: accessSentinel,
+        });
+        expectRefreshOnlyStorage(origins, origin, 'different-access-token');
+      },
       [accessSentinel, refreshSentinel],
-    );
-    expect(message).toContain('exact refresh credential fields');
-  });
-
-  it('redacts an access JWT found anywhere in persisted origins', () => {
-    const origins = validOrigins();
-    origins[0]!.origin = `${origin}/${accessSentinel}`;
-
-    const message = expectSafeFailure(
-      () => expectRefreshOnlyStorage(origins, origin, accessSentinel),
+      'exact refresh credential fields',
+    ],
+    [
+      'redacts an access JWT found anywhere in persisted origins',
+      () => {
+        const origins = validOrigins();
+        origins[0]!.origin = `${origin}/${accessSentinel}`;
+        expectRefreshOnlyStorage(origins, origin, accessSentinel);
+      },
       [accessSentinel, refreshSentinel],
-    );
-    expect(message).toContain('must not contain the access JWT');
-  });
-
-  it('redacts a refresh credential when logout storage was not cleared', () => {
-    const message = expectSafeFailure(() => expectRefreshStorageValueCleared(refreshSentinel), [refreshSentinel]);
-    expect(message).toContain('must be cleared after logout');
-  });
-
-  it('redacts malformed refresh storage instead of exposing a parse error value', () => {
-    const origins = validOrigins();
-    origins[0]!.localStorage[0]!.value = `{"refreshToken":"${refreshSentinel}`;
-
-    const message = expectSafeFailure(
-      () => expectRefreshOnlyStorage(origins, origin, accessSentinel),
+      'must not contain the access JWT',
+    ],
+    [
+      'redacts a refresh credential when logout storage was not cleared',
+      () => expectRefreshStorageValueCleared(refreshSentinel),
+      [refreshSentinel],
+      'must be cleared after logout',
+    ],
+    [
+      'redacts malformed refresh storage instead of exposing a parse error value',
+      () => {
+        const origins = validOrigins();
+        origins[0]!.localStorage[0]!.value = `{"refreshToken":"${refreshSentinel}`;
+        expectRefreshOnlyStorage(origins, origin, accessSentinel);
+      },
       [accessSentinel, refreshSentinel],
-    );
-    expect(message).toContain('must be valid JSON');
-  });
-
-  it('redacts stored cookies from zero-cookie failures', () => {
-    const message = expectSafeFailure(
+      'must be valid JSON',
+    ],
+    [
+      'redacts stored cookies from zero-cookie failures',
       () => expectNoStoredAuthCookies([{ name: 'session', value: cookieSentinel }]),
       [cookieSentinel],
-    );
-    expect(message).toContain('must not contain cookies');
-  });
-
-  it('redacts malformed Authorization and Cookie request headers', () => {
-    const authorizationMessage = expectSafeFailure(
+      'must not contain cookies',
+    ],
+    [
+      'redacts a malformed Authorization header from Bearer request failures',
       () => expectBearerWithoutCookie({ authorization: accessSentinel }),
       [accessSentinel, cookieSentinel],
-    );
-    expect(authorizationMessage).toContain('must use Bearer authorization');
-
-    const cookieMessage = expectSafeFailure(
-      () =>
-        expectBearerWithoutCookie({
-          authorization: 'Bearer access-token',
-          cookie: cookieSentinel,
-        }),
+      'must use Bearer authorization',
+    ],
+    [
+      'redacts a Cookie header from Bearer request failures',
+      () => expectBearerWithoutCookie({ authorization: 'Bearer access-token', cookie: cookieSentinel }),
       [accessSentinel, cookieSentinel],
-    );
-    expect(cookieMessage).toContain('must not send cookies');
-  });
+      'must not send cookies',
+    ],
+    [
+      'redacts refresh credentials found in an uncleared origins snapshot',
+      () => {
+        const origins = validOrigins();
+        origins[0]!.localStorage[0]!.value = JSON.stringify({
+          refreshToken: refreshSentinel,
+          refreshExpiresAt: '2026-10-06T12:34:56.000Z',
+        });
+        expectRefreshStorageCleared(origins, origin);
+      },
+      [refreshSentinel],
+      'must be absent after logout',
+    ],
+  ];
 
-  it('redacts refresh credentials found in an uncleared origins snapshot', () => {
-    const origins = validOrigins();
-    origins[0]!.localStorage[0]!.value = JSON.stringify({
-      refreshToken: refreshSentinel,
-      refreshExpiresAt: '2026-10-06T12:34:56.000Z',
-    });
-
-    const message = expectSafeFailure(() => expectRefreshStorageCleared(origins, origin), [refreshSentinel]);
-    expect(message).toContain('must be absent after logout');
+  it.each(redactionCases)('%s', (_name, run, sentinels, fragment) => {
+    const message = expectSafeFailure(run, sentinels);
+    expect(message).toContain(fragment);
   });
 });

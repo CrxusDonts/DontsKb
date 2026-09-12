@@ -6,16 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TagEditor } from '../../../../src/features/documents/tag-editor';
 import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred } from '../../../support/deferred';
 
 function normalizedTag(name: string): DocumentTag {
   const displayName = name.trim();

@@ -11,12 +11,9 @@ import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
 import { DrizzleTagRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-tag-repository';
 import { PostgresSearchAdapter } from '../../../../../src/modules/search/infrastructure/postgres-search-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (databaseUrl === undefined) {
-  throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
-}
+const databaseUrl = requireIntegrationDatabaseUrl();
 
 const client = createDatabaseClient(databaseUrl);
 const writer = new DrizzleDocumentWriteAdapter(client.db);

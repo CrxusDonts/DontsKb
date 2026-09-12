@@ -4,26 +4,20 @@ import {
   createEmptyDocument,
   type ContentOperation,
 } from '@dontskb/editor';
-import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { Scope, type INestApplication } from '@nestjs/common';
-import { REQUEST } from '@nestjs/core';
+import type { DocumentId } from '@dontskb/shared';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentChangesService } from '../../../../../../src/modules/knowledge/application/document-changes-service';
 import { IdempotencyConflictError } from '../../../../../../src/modules/knowledge/application/document-changes-errors';
 import { Document, RevisionConflictError } from '../../../../../../src/modules/knowledge/domain/document';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
 import { DocumentChangesController } from '../../../../../../src/modules/knowledge/interfaces/http/document-changes.controller';
 import { DocumentChangesFilter } from '../../../../../../src/modules/knowledge/interfaces/http/document-changes.filter';
 import { ProblemDetailsFilter } from '../../../../../../src/modules/knowledge/interfaces/http/problem-details.filter';
-import { AuthMiddleware } from '../../../../../../src/modules/identity/interfaces/http/auth.middleware';
-import { InvalidCredentials } from '../../../../../../src/modules/identity/domain/auth-session';
+import { installTestAuth, requestActorProvider, testActor } from '../../../../../support/http-testing';
 
-const actor = {
-  userId: '00000000-0000-4000-8000-000000000001',
-  workspaceId: '00000000-0000-4000-8000-000000000002',
-} as ActorContext;
+const actor = testActor;
 const documentId = '00000000-0000-4000-8000-000000000003' as DocumentId;
 const body = {
   baseRevision: 1,
@@ -58,31 +52,11 @@ describe('authenticated document changes HTTP boundary', () => {
         ProblemDetailsFilter,
         DocumentChangesFilter,
         { provide: DocumentChangesService, useValue: service },
-        {
-          provide: ACTOR_CONTEXT,
-          scope: Scope.REQUEST,
-          inject: [REQUEST],
-          useFactory: (req: { actorContext: ActorContext }) => req.actorContext,
-        },
+        requestActorProvider(),
       ],
     }).compile();
     app = module.createNestApplication();
-    const auth = {
-      authenticateIdentity: async (token: string) => {
-        if (token !== 'test-access') throw new InvalidCredentials();
-        return { userId: actor.userId, sessionId: '00000000-0000-4000-8000-000000000005' };
-      },
-    };
-    const database = {
-      db: {
-        select: () => ({
-          from: () => ({ where: () => ({ limit: async () => [{ workspaceId: actor.workspaceId }] }) }),
-        }),
-      },
-    };
-    const middleware = new AuthMiddleware(auth as never, database as never);
-    app.use(middleware.use.bind(middleware));
-    app.setGlobalPrefix('api/v1');
+    installTestAuth(app);
     await app.init();
   });
   afterEach(async () => app.close());
