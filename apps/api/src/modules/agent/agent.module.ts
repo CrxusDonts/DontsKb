@@ -18,6 +18,7 @@ import { DocumentService } from '../knowledge/application/document-service';
 import { DocumentChangesService } from '../knowledge/application/document-changes-service';
 import { SearchService } from '../search/application/search-service';
 import { AgentService } from './application/agent-service';
+import { AgentConversationService } from './application/agent-conversation-service';
 import { AgentStore } from './application/agent-store';
 import { AgentEngine } from './application/agent-engine';
 import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
@@ -38,6 +39,11 @@ import { AgentController } from './interfaces/http/agent.controller';
       useFactory: (db: DatabaseConnection) => new DrizzleAgentStore(db.db),
     },
     { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
+    {
+      provide: AgentConversationService,
+      inject: [AgentStore],
+      useFactory: (store: AgentStore) => new AgentConversationService(store),
+    },
     {
       provide: AgentService,
       inject: [
@@ -81,6 +87,6 @@ import { AgentController } from './interfaces/http/agent.controller';
         ),
     },
   ],
-  exports: [AgentService],
+  exports: [AgentService, AgentConversationService],
 })
 export class AgentModule {}

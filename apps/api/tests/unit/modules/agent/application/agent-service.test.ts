@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { contextId } from '../../../../../src/modules/agent/application/agent-content-view';
 import { noopAgentObserver, type AgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
 import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
-import { AgentStore } from '../../../../../src/modules/agent/application/agent-store';
+import { AgentMemoryStore } from '../../../../support/agent-memory-store';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
 import type { AgentState } from '../../../../../src/modules/agent/domain/agent-state';
 import type { SettingsService } from '../../../../../src/modules/settings/application/settings-service';
@@ -21,7 +21,7 @@ import type { DocumentService } from '../../../../../src/modules/knowledge/appli
 import type { DocumentChangesService } from '../../../../../src/modules/knowledge/application/document-changes-service';
 import type { SearchService } from '../../../../../src/modules/search/application/search-service';
 const actor = { workspaceId: randomUUID(), userId: randomUUID() } as ActorContext;
-class MemoryStore extends AgentStore {
+class MemoryStore extends AgentMemoryStore {
   state: AgentState = {
     schemaVersion: 1,
     conversation: {
