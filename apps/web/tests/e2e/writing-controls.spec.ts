@@ -93,9 +93,9 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   const code = codeBlock.locator('pre > code');
   const unknownCodeBlock = editor.getByRole('group', { name: '代码块' }).nth(1);
   await expect(code).toHaveText(typescriptCode);
-  await expect(codeBlock.getByRole('combobox', { name: '代码语言' })).toHaveValue('java');
+  await expect(codeBlock.getByRole('combobox', { name: '代码语言' })).toHaveText('Java');
   await expect(unknownCodeBlock.locator('pre > code')).toHaveText(originalCode);
-  await expect(unknownCodeBlock.getByRole('combobox', { name: '代码语言' }).locator('option:checked')).toHaveText(
+  await expect(unknownCodeBlock.getByRole('combobox', { name: '代码语言' })).toHaveText(
     'unknown-example（未启用高亮）',
   );
 
