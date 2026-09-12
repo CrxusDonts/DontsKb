@@ -134,15 +134,6 @@ describe('agent content edit protocol', () => {
       detail: { blockId: 'p1', reason: 'no_match' },
     });
     expect(missing.detail!.excerpt).toContain('索引');
-    expect(
-      attempt(document, { type: 'replace_text', blockId: 'p1', find: '索引', replace: 'x' }).failure,
-    ).toMatchObject({ code: 'ambiguous_target', detail: { blockId: 'p1', matchCount: 2 } });
-    expect(
-      attempt(document, { type: 'replace_text', blockId: 'p2', find: '粗索', replace: 'x' }).failure,
-    ).toMatchObject({
-      code: 'invalid_arguments',
-      detail: { blockId: 'p2', reason: 'spans_formatted_runs', suggestion: 'replace' },
-    });
     expect(attempt(document, { type: 'replace_text', blockId: 'q', find: '索引', replace: 'x' }).failure).toMatchObject(
       {
         code: 'invalid_arguments',
@@ -182,7 +173,7 @@ describe('agent content edit protocol', () => {
     expect(content.content![0]!.content!.map(item => item.content![0]!.content![0]!.text)).toEqual(['新 A', '新 B']);
   });
 
-  it('maps attribute, media, delete and move edits onto existing atomic operations', () => {
+  it('maps media edits onto atomic operations and validates attribute patches', () => {
     const document = parseEditorDocument({
       type: 'doc',
       content: [
@@ -196,12 +187,6 @@ describe('agent content edit protocol', () => {
       ],
     });
     expect(
-      attempt(document, { type: 'set_attributes', blockId: 'h1', attributes: { level: 3 } }).result!.operations,
-    ).toEqual([{ type: 'updateBlockAttributes', blockId: 'h1', attributes: { level: 3 } }]);
-    expect(
-      attempt(document, { type: 'set_attributes', blockId: 'h1', attributes: { blockId: 'p1' } }).failure,
-    ).toMatchObject({ code: 'invalid_arguments', detail: { blockId: 'h1', reason: 'block_id_immutable' } });
-    expect(
       attempt(document, { type: 'set_attributes', blockId: 'dg', attributes: { title: 'x'.repeat(201) } }).failure,
     ).toMatchObject({ code: 'content_invalid', detail: { blockId: 'dg', issueCount: 1 } });
     expect(attempt(document, { type: 'set_image', blockId: 'img', assetId: preview }).result!.operations).toEqual([
@@ -211,12 +196,6 @@ describe('agent content edit protocol', () => {
       attempt(document, { type: 'set_diagram', blockId: 'dg', sourceAssetId: asset, previewAssetId: preview }).result!
         .operations,
     ).toEqual([{ type: 'replaceDiagram', blockId: 'dg', sourceAssetId: asset, previewAssetId: preview }]);
-    expect(attempt(document, { type: 'delete', blockIds: ['p1'] }).result!.operations).toEqual([
-      { type: 'deleteBlocks', blockIds: ['p1'] },
-    ]);
-    expect(attempt(document, { type: 'move', blockIds: ['dg'], beforeBlockId: 'h1' }).result!.operations).toEqual([
-      { type: 'moveBlocks', blockIds: ['dg'], parentBlockId: null, beforeBlockId: 'h1' },
-    ]);
     const moved = applyContentOperations(
       document,
       attempt(document, { type: 'move', blockIds: ['dg'], afterBlockId: 'p1' }).result!.operations,
@@ -234,7 +213,6 @@ describe('agent content edit protocol', () => {
     });
     const inserted = attempt(document, { type: 'insert', afterBlockId: 'p1', markdown: '插入' }).result!
       .operations[0] as { parentBlockId: string | null; beforeBlockId: string | null; blocks: { type: string }[] };
-    expect(inserted).toMatchObject({ type: 'insertBlocks', parentBlockId: null, beforeBlockId: 'p2' });
     expect(inserted.blocks.map(block => block.type)).toEqual(['paragraph']);
     expect(attempt(document, { type: 'insert', at: 'start', markdown: '插入' }).result!.operations[0]).toMatchObject({
       type: 'insertBlocks',

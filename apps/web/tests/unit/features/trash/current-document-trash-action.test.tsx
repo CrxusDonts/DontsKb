@@ -3,16 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { CurrentDocumentTrashAction } from '../../../../src/features/trash/current-document-trash-action';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  return {
-    promise: new Promise<T>(done => {
-      resolve = done;
-    }),
-    resolve,
-  };
-}
+import { deferred } from '../../../support/deferred';
 
 it('asks for confirmation, saves first, and ignores duplicate trash submissions', async () => {
   const gate = deferred<void>();

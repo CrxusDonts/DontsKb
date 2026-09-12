@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentAttributesPatch, attachmentBlock, diagramBlock, imageBlock } from '../../src/media';
+import {
+  attachmentAttributesPatch,
+  attachmentBlock,
+  diagramBlock,
+  imageBlock,
+  type ImagePresentation,
+  type MediaBlock,
+} from '../../src/media';
 import type { AssetMetadata } from '../../src/assets';
 import { SdkError } from '../../src/errors';
 
@@ -15,75 +22,177 @@ const assetA = asset('0d3f4d1e-1000-4000-8000-000000000001', 'pixel.png', 'image
 const source = asset('0d3f4d1e-1000-4000-8000-000000000002', 'flow.drawio', 'text/plain', 500);
 const preview = asset('0d3f4d1e-1000-4000-8000-000000000003', 'flow.png', 'image/png', 4000);
 const pdf = asset('0d3f4d1e-1000-4000-8000-000000000004', 'doc.pdf', 'application/pdf', 9000);
+const current = { blockId: 'b1', assetId: 'old', filename: 'old.png', mimeType: 'image/png', size: 1, alt: 'kept' };
+
+type ImageCase = {
+  name: string;
+  input: { asset: AssetMetadata; alt?: string | null } & ImagePresentation;
+  rejects?: boolean;
+  block?: MediaBlock;
+  attrs?: Record<string, unknown>;
+  altNull?: boolean;
+  withoutBlockId?: boolean;
+};
+
+type DiagramCase = {
+  name: string;
+  input: { source: AssetMetadata; preview: AssetMetadata; title?: string } & ImagePresentation;
+  rejects?: boolean;
+  type?: MediaBlock['type'];
+  attrs?: Record<string, unknown>;
+  titleUndefined?: boolean;
+};
+
+type AttachmentCase = {
+  name: string;
+  call: () => Record<string, unknown>;
+  rejects?: boolean;
+  verify?: (result: Record<string, unknown>) => void;
+};
 
 describe('media blocks', () => {
-  it('builds an image block from asset metadata with presentation only when provided', () => {
-    expect(imageBlock({ asset: assetA })).toEqual({
-      type: 'assetImage',
-      attrs: { assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 },
-    });
-    expect(imageBlock({ asset: assetA, alt: 'A pixel', widthPercent: 80, alignment: 'center' }).attrs).toEqual({
-      assetId: assetA.id,
-      filename: 'pixel.png',
-      mimeType: 'image/png',
-      size: 1234,
-      alt: 'A pixel',
-      widthPercent: 80,
-      alignment: 'center',
-    });
-    expect(imageBlock({ asset: assetA, alt: null }).attrs).toHaveProperty('alt', null);
-    expect(imageBlock({ asset: assetA }).attrs).not.toHaveProperty('blockId');
+  const imageCases: ImageCase[] = [
+    {
+      name: 'builds an image block from asset metadata',
+      input: { asset: assetA },
+      block: {
+        type: 'assetImage',
+        attrs: { assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 },
+      },
+      withoutBlockId: true,
+    },
+    {
+      name: 'merges image presentation attributes when provided',
+      input: { asset: assetA, alt: 'A pixel', widthPercent: 80, alignment: 'center' },
+      attrs: {
+        assetId: assetA.id,
+        filename: 'pixel.png',
+        mimeType: 'image/png',
+        size: 1234,
+        alt: 'A pixel',
+        widthPercent: 80,
+        alignment: 'center',
+      },
+    },
+    {
+      name: 'keeps an explicit null alt',
+      input: { asset: assetA, alt: null },
+      altNull: true,
+    },
+    { name: 'rejects non-image assets', input: { asset: pdf }, rejects: true },
+    {
+      name: 'rejects image widths below the supported range',
+      input: { asset: assetA, widthPercent: 19 },
+      rejects: true,
+    },
+    {
+      name: 'rejects image widths above the supported range',
+      input: { asset: assetA, widthPercent: 101 },
+      rejects: true,
+    },
+    {
+      name: 'rejects unsupported image alignments',
+      input: { asset: assetA, alignment: 'top' as never },
+      rejects: true,
+    },
+  ];
+
+  it.each(imageCases)('$name', ({ input, rejects, block, attrs, altNull, withoutBlockId }) => {
+    if (rejects) {
+      expect(() => imageBlock(input)).toThrow(SdkError);
+      return;
+    }
+    const built = imageBlock(input);
+    if (block !== undefined) expect(built).toEqual(block);
+    if (attrs !== undefined) expect(built.attrs).toEqual(attrs);
+    if (altNull) expect(built.attrs).toHaveProperty('alt', null);
+    if (withoutBlockId) expect(built.attrs).not.toHaveProperty('blockId');
   });
 
-  it('rejects non-image assets and out-of-range presentation for images', () => {
-    expect(() => imageBlock({ asset: pdf })).toThrow(SdkError);
-    expect(() => imageBlock({ asset: assetA, widthPercent: 19 })).toThrow(SdkError);
-    expect(() => imageBlock({ asset: assetA, widthPercent: 101 })).toThrow(SdkError);
-    expect(() => imageBlock({ asset: assetA, alignment: 'top' as never })).toThrow(SdkError);
+  const diagramCases: DiagramCase[] = [
+    {
+      name: 'builds a diagram block from a text source and PNG preview',
+      input: { source, preview, title: 'Flow', widthPercent: 50, alignment: 'left' },
+      type: 'diagram',
+      attrs: {
+        sourceAssetId: source.id,
+        previewAssetId: preview.id,
+        title: 'Flow',
+        widthPercent: 50,
+        alignment: 'left',
+      },
+    },
+    {
+      name: 'omits the diagram title when it is not provided',
+      input: { source, preview },
+      titleUndefined: true,
+    },
+    { name: 'rejects diagram sources with wrong MIME types', input: { source: pdf, preview }, rejects: true },
+    { name: 'rejects diagram previews that are not PNG images', input: { source, preview: source }, rejects: true },
+    {
+      name: 'rejects diagram titles beyond the length limit',
+      input: { source, preview, title: 'x'.repeat(201) },
+      rejects: true,
+    },
+  ];
+
+  it.each(diagramCases)('$name', ({ input, rejects, type, attrs, titleUndefined }) => {
+    if (rejects) {
+      expect(() => diagramBlock(input)).toThrow(SdkError);
+      return;
+    }
+    const built = diagramBlock(input);
+    if (type !== undefined) expect(built.type).toBe(type);
+    if (attrs !== undefined) expect(built.attrs).toEqual(attrs);
+    if (titleUndefined) expect(built.attrs.title).toBeUndefined();
   });
 
-  it('builds a diagram block from a text source and PNG preview', () => {
-    const block = diagramBlock({ source, preview, title: 'Flow', widthPercent: 50, alignment: 'left' });
-    expect(block.type).toBe('diagram');
-    expect(block.attrs).toEqual({
-      sourceAssetId: source.id,
-      previewAssetId: preview.id,
-      title: 'Flow',
-      widthPercent: 50,
-      alignment: 'left',
-    });
-    expect(diagramBlock({ source, preview }).attrs.title).toBeUndefined();
-  });
+  const attachmentCases: AttachmentCase[] = [
+    {
+      name: 'builds an attachment block from asset metadata',
+      call: () => attachmentBlock({ asset: pdf }),
+      verify: block =>
+        expect(block).toEqual({
+          type: 'attachment',
+          attrs: { assetId: pdf.id, filename: 'doc.pdf', mimeType: 'application/pdf', size: 9000 },
+        }),
+    },
+    {
+      name: 'patches attachment attributes with new asset metadata while keeping presentation',
+      call: () => attachmentAttributesPatch(current, assetA),
+      verify: patch => {
+        expect(patch).toEqual({ assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 });
+        expect({ ...current, ...patch }).toMatchObject({ blockId: 'b1', alt: 'kept', assetId: assetA.id });
+      },
+    },
+    {
+      name: 'patches attributes onto a block without existing asset fields',
+      call: () => attachmentAttributesPatch({}, assetA),
+      verify: patch =>
+        expect(patch).toEqual({ assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 }),
+    },
+    {
+      name: 'rejects attachment patches with unusable MIME types',
+      call: () => attachmentAttributesPatch({}, { ...assetA, mimeType: '' }),
+      rejects: true,
+    },
+    {
+      name: 'rejects attachment patches with negative sizes',
+      call: () => attachmentAttributesPatch({}, { ...assetA, size: -1 }),
+      rejects: true,
+    },
+    {
+      name: 'rejects attachment blocks without a filename',
+      call: () => attachmentBlock({ asset: { ...assetA, filename: '' } }),
+      rejects: true,
+    },
+  ];
 
-  it('rejects diagram uploads with wrong MIME types or bad title', () => {
-    expect(() => diagramBlock({ source: pdf, preview })).toThrow(SdkError);
-    expect(() => diagramBlock({ source, preview: source })).toThrow(SdkError);
-    expect(() => diagramBlock({ source, preview, title: 'x'.repeat(201) })).toThrow(SdkError);
-  });
-
-  it('builds an attachment block from asset metadata', () => {
-    expect(attachmentBlock({ asset: pdf })).toEqual({
-      type: 'attachment',
-      attrs: { assetId: pdf.id, filename: 'doc.pdf', mimeType: 'application/pdf', size: 9000 },
-    });
-  });
-
-  it('patches attachment attributes with new asset metadata while keeping presentation', () => {
-    const current = { blockId: 'b1', assetId: 'old', filename: 'old.png', mimeType: 'image/png', size: 1, alt: 'kept' };
-    const patch = attachmentAttributesPatch(current, assetA);
-    expect(patch).toEqual({ assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 });
-    expect({ ...current, ...patch }).toMatchObject({ blockId: 'b1', alt: 'kept', assetId: assetA.id });
-    expect(attachmentAttributesPatch({}, assetA)).toEqual({
-      assetId: assetA.id,
-      filename: 'pixel.png',
-      mimeType: 'image/png',
-      size: 1234,
-    });
-  });
-
-  it('rejects attachment patches with unusable metadata', () => {
-    expect(() => attachmentAttributesPatch({}, { ...assetA, mimeType: '' })).toThrow(SdkError);
-    expect(() => attachmentAttributesPatch({}, { ...assetA, size: -1 })).toThrow(SdkError);
-    expect(() => attachmentBlock({ asset: { ...assetA, filename: '' } })).toThrow(SdkError);
+  it.each(attachmentCases)('$name', ({ call, rejects, verify }) => {
+    if (rejects) {
+      expect(call).toThrow(SdkError);
+      return;
+    }
+    verify?.(call());
   });
 });

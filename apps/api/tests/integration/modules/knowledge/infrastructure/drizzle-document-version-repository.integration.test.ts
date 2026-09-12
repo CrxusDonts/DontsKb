@@ -14,16 +14,15 @@ import {
   documentVersions,
   documents,
   tags,
-  user,
-  workspaces,
 } from '../../../../../src/db/schema';
+import { createAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
 import { Document, RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentVersionRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-version-repository';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (databaseUrl === undefined) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
-const client = createDatabaseClient(databaseUrl);
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 const writer = new DrizzleDocumentWriteAdapter(client.db);
 const versions = new DrizzleDocumentVersionRepository(client.db);
 
@@ -127,17 +126,14 @@ describe('document version persistence', () => {
         },
       ],
     };
-    await client.db.insert(user).values({
-      id: userId,
-      name: 'Immutable owner',
-      email: `${userId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Immutable owner',
+      workspaceName: 'Immutable versions',
+      now: createdAt,
       emailVerified: true,
-      createdAt,
-      updatedAt: createdAt,
     });
-    await client.db
-      .insert(workspaces)
-      .values({ id: workspaceId, name: 'Immutable versions', createdAt, updatedAt: createdAt });
     const created = Document.create({
       id: documentId,
       workspaceId,
@@ -204,15 +200,14 @@ describe('document version persistence', () => {
     const imageId = randomUUID();
     const diagramSourceId = randomUUID();
     const t0 = new Date('2026-09-05T00:00:00.000Z');
-    await client.db.insert(user).values({
-      id: userId,
-      name: 'Version owner',
-      email: `${userId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Version owner',
+      workspaceName: 'Versions',
+      now: t0,
       emailVerified: true,
-      createdAt: t0,
-      updatedAt: t0,
     });
-    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Versions', createdAt: t0, updatedAt: t0 });
     await client.db.insert(assets).values([
       {
         id: assetA,
@@ -222,7 +217,7 @@ describe('document version persistence', () => {
         mimeType: 'application/pdf',
         size: 10,
         sha256: 'a'.repeat(64),
-        storageKey: `workspaces/${workspaceId}/assets/${t0.toISOString().slice(0, 10).replaceAll('-', '/')}/${assetA}/original.pdf`,
+        storageKey: createAssetStorageKey({ workspaceId, assetId: assetA, createdAt: t0, mimeType: 'application/pdf' }),
         status: 'active',
         createdAt: t0,
       },
@@ -234,7 +229,7 @@ describe('document version persistence', () => {
         mimeType: 'application/pdf',
         size: 10,
         sha256: 'c'.repeat(64),
-        storageKey: `workspaces/${workspaceId}/assets/${t0.toISOString().slice(0, 10).replaceAll('-', '/')}/${assetC}/original.pdf`,
+        storageKey: createAssetStorageKey({ workspaceId, assetId: assetC, createdAt: t0, mimeType: 'application/pdf' }),
         status: 'active',
         createdAt: t0,
       },
@@ -246,7 +241,7 @@ describe('document version persistence', () => {
         mimeType: 'image/png',
         size: 10,
         sha256: 'b'.repeat(64),
-        storageKey: `workspaces/${workspaceId}/assets/2026/09/05/${imageId}/original.png`,
+        storageKey: createAssetStorageKey({ workspaceId, assetId: imageId, createdAt: t0, mimeType: 'image/png' }),
         status: 'active',
         createdAt: t0,
       },
@@ -258,7 +253,12 @@ describe('document version persistence', () => {
         mimeType: 'application/json',
         size: 10,
         sha256: 'd'.repeat(64),
-        storageKey: `workspaces/${workspaceId}/assets/2026/09/05/${diagramSourceId}/original.json`,
+        storageKey: createAssetStorageKey({
+          workspaceId,
+          assetId: diagramSourceId,
+          createdAt: t0,
+          mimeType: 'application/json',
+        }),
         status: 'active',
         createdAt: t0,
       },
@@ -428,15 +428,14 @@ describe('document version persistence', () => {
         { type: 'paragraph', attrs: { blockId: 'before-block' }, content: [{ type: 'text', text: 'Before B' }] },
       ],
     };
-    await client.db.insert(user).values({
-      id: userId,
-      name: 'Dedupe owner',
-      email: `${userId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Dedupe owner',
+      workspaceName: 'Dedupe',
+      now,
       emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
     });
-    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Dedupe', createdAt: now, updatedAt: now });
     const restored = Document.create({
       id: documentId,
       workspaceId,
@@ -499,15 +498,14 @@ it('prunes every excess version atomically while retaining other documents', asy
   const documentId = randomUUID() as DocumentId;
   const otherId = randomUUID() as DocumentId;
   const now = new Date('2026-09-09T00:00:00Z');
-  await client.db.insert(user).values({
-    id: userId,
-    name: 'Retention owner',
-    email: `${userId}@example.test`,
+  await seedWorkspaceOwner(client.db, {
+    userId,
+    workspaceId,
+    userName: 'Retention owner',
+    workspaceName: 'Retention',
+    now,
     emailVerified: true,
-    createdAt: now,
-    updatedAt: now,
   });
-  await client.db.insert(workspaces).values({ id: workspaceId, name: 'Retention', createdAt: now, updatedAt: now });
   const content: EditorDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'retained' } }] };
   const document = Document.create({ id: documentId, workspaceId, title: 'Newest', content, now });
   for (let revision = 1; revision < 36; revision++)

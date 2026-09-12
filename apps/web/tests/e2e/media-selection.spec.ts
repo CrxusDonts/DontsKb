@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+
+test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
+
 test('image selection hugs media and resizing can be cancelled', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/rich-media.html');
   const image = page.getByRole('button', { name: '选中图片：示例图片', exact: true });

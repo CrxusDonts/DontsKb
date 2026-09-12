@@ -3,7 +3,7 @@ import { Editor, type CanCommands, type JSONContent } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEditorExtensions } from '../../../src/tiptap/create-editor-extensions';
+import { createTestEditor } from '../../support/create-test-editor';
 import * as publicApi from '../../../src/index';
 
 const p = (id: string): JSONContent => ({
@@ -19,7 +19,7 @@ const item = (id: string, task = false): JSONContent => ({
 let editor: Editor;
 afterEach(() => editor?.destroy());
 function setup(content: JSONContent[]) {
-  editor = new Editor({ extensions: createEditorExtensions(), content: { type: 'doc', content } });
+  editor = createTestEditor({ type: 'doc', content });
   return editor;
 }
 function pos(id: string) {

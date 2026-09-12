@@ -1,11 +1,8 @@
-import type { ActorContext } from '@dontskb/shared';
-import { Scope, type INestApplication } from '@nestjs/common';
-import { REQUEST } from '@nestjs/core';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceAuthorizationService } from '../../../../../../src/modules/identity/application/device-authorization-service';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
 import {
   DeviceAuthorizationConsumed,
   DeviceAuthorizationDenied,
@@ -18,15 +15,10 @@ import {
   DeviceUserCodeNotFound,
 } from '../../../../../../src/modules/identity/domain/device-authorization';
 import { RequestThrottle } from '../../../../../../src/modules/identity/infrastructure/request-throttle';
-import { AuthMiddleware } from '../../../../../../src/modules/identity/interfaces/http/auth.middleware';
-import { InvalidCredentials } from '../../../../../../src/modules/identity/domain/auth-session';
 import { DeviceAuthController } from '../../../../../../src/modules/identity/interfaces/http/device.controller';
 import { AuthProblemDetailsFilter } from '../../../../../../src/modules/identity/interfaces/http/auth-problem-details.filter';
+import { createTestAuthMiddleware, requestActorProvider } from '../../../../../support/http-testing';
 
-const actor = {
-  userId: '00000000-0000-4000-8000-000000000001',
-  workspaceId: '00000000-0000-4000-8000-000000000002',
-} as ActorContext;
 const grant = {
   deviceCode: 'A'.repeat(43),
   userCode: 'ABCD-2345',
@@ -67,29 +59,11 @@ describe('device authorization HTTP boundary', () => {
         AuthProblemDetailsFilter,
         { provide: DeviceAuthorizationService, useValue: service },
         { provide: RequestThrottle, useFactory: () => new RequestThrottle() },
-        {
-          provide: ACTOR_CONTEXT,
-          scope: Scope.REQUEST,
-          inject: [REQUEST],
-          useFactory: (req: { actorContext: ActorContext }) => req.actorContext,
-        },
+        requestActorProvider(),
       ],
     }).compile();
     app = module.createNestApplication();
-    const auth = {
-      authenticateIdentity: async (token: string) => {
-        if (token !== 'test-access') throw new InvalidCredentials();
-        return { userId: actor.userId, sessionId: '00000000-0000-4000-8000-000000000005' };
-      },
-    };
-    const database = {
-      db: {
-        select: () => ({
-          from: () => ({ where: () => ({ limit: async () => [{ workspaceId: actor.workspaceId }] }) }),
-        }),
-      },
-    };
-    const middleware = new AuthMiddleware(auth as never, database as never);
+    const middleware = createTestAuthMiddleware();
     // Mirror the production middleware exclusions for the anonymous device endpoints.
     const anonymousPost = new Set(['/api/v1/auth/device/authorize', '/api/v1/auth/device/token']);
     app.use((req: { method: string; path: string }, res: { status?: unknown }, next: () => void) => {

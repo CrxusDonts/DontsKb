@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { parseEditorDocument, extractPlainText } from '../../../src/content-schema';
 import { extractSearchBlocks } from '../../../src/projections';
 import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
-import { parseVersionedDocument } from '../../../src/content-version';
+import { CURRENT_CONTENT_SCHEMA_VERSION, parseVersionedDocument } from '../../../src/content-version';
 const source = '00000000-0000-4000-8000-000000000001';
 const preview = '00000000-0000-4000-8000-000000000002';
 const context = { assetHref: (id: string) => `https://export.test/assets/${id}`, documentHref: () => '/page' };
@@ -68,6 +68,6 @@ it('flattens columns in reading order while warning about layout, retaining imag
 });
 it('imports new content as version six and still reads legacy five paragraphs', () => {
   const imported = fromMarkdown('旧正文');
-  expect(imported.contentSchemaVersion).toBe(7);
+  expect(imported.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
   expect(extractPlainText(parseVersionedDocument(imported.content, 5))).toBe('旧正文');
 });

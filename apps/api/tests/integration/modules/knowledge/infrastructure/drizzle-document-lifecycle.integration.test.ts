@@ -18,15 +18,15 @@ import {
 import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
 import { InvalidTagNameError } from '../../../../../src/modules/knowledge/application/knowledge-errors';
 import type { DocumentWrite } from '../../../../../src/modules/knowledge/application/document-write-port';
+import { createAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
 import { DrizzleTagRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-tag-repository';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (databaseUrl === undefined) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
-
-const client = createDatabaseClient(databaseUrl);
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 const repository = new DrizzleDocumentRepository(client.db);
 const writer = new DrizzleDocumentWriteAdapter(client.db);
 const service = new DocumentService(repository, writer);
@@ -65,17 +65,14 @@ describe('Drizzle document lifecycle', () => {
     const assetId = randomUUID();
     const actor = { workspaceId, userId };
     const createdAt = new Date('2026-09-07T04:00:00.000Z');
-    await client.db.insert(user).values({
-      id: userId,
-      name: 'Lifecycle owner',
-      email: `lifecycle-${userId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Lifecycle owner',
+      workspaceName: 'Lifecycle workspace',
+      now: createdAt,
       emailVerified: true,
-      createdAt,
-      updatedAt: createdAt,
     });
-    await client.db
-      .insert(workspaces)
-      .values({ id: workspaceId, name: 'Lifecycle workspace', createdAt, updatedAt: createdAt });
     await client.db.insert(assets).values({
       id: assetId,
       workspaceId,
@@ -84,7 +81,7 @@ describe('Drizzle document lifecycle', () => {
       mimeType: 'application/pdf',
       size: 4,
       sha256: 'a'.repeat(64),
-      storageKey: `workspaces/${workspaceId}/assets/2026/09/07/${assetId}/original.pdf`,
+      storageKey: createAssetStorageKey({ workspaceId, assetId, createdAt, mimeType: 'application/pdf' }),
       status: 'active',
       createdAt,
     });
@@ -176,17 +173,14 @@ describe('Drizzle document lifecycle', () => {
     const workspaceId = randomUUID() as WorkspaceId;
     const userId = randomUUID() as UserId;
     const createdAt = new Date('2026-09-07T05:00:00.000Z');
-    await client.db.insert(user).values({
-      id: userId,
-      name: 'Batch owner',
-      email: `batch-${userId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Batch owner',
+      workspaceName: 'Batch workspace',
+      now: createdAt,
       emailVerified: true,
-      createdAt,
-      updatedAt: createdAt,
     });
-    await client.db
-      .insert(workspaces)
-      .values({ id: workspaceId, name: 'Batch workspace', createdAt, updatedAt: createdAt });
     const first = Document.create({
       id: randomUUID() as DocumentId,
       workspaceId,

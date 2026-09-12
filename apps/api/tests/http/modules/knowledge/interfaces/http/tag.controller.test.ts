@@ -21,6 +21,7 @@ import type {
   Tag,
   TagRepository,
 } from '../../../../../../src/modules/knowledge/domain/tag-repository';
+import { InMemoryDocumentStore } from '../../../../../support/in-memory-document-store';
 import {
   ACTOR_CONTEXT,
   DOCUMENT_LINK_REPOSITORY,
@@ -36,9 +37,9 @@ const actor = {
 } satisfies ActorContext;
 
 class InMemoryKnowledgeRepository
+  extends InMemoryDocumentStore
   implements DocumentRepository, DocumentWritePort, DocumentLinkRepository, TagRepository
 {
-  readonly documents = new Map<DocumentId, Document>();
   private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
   private readonly tagsByWorkspace = new Map<WorkspaceId, Tag[]>();
   private readonly documentTagIds = new Map<DocumentId, string[]>();
@@ -54,22 +55,6 @@ class InMemoryKnowledgeRepository
       });
     this.treeWrite = result;
     return result;
-  }
-
-  async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
-    const document = this.documents.get(id);
-    return document?.snapshot().workspaceId === workspaceId ? document : null;
-  }
-
-  async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
-    return [...this.documents.values()].filter(document => {
-      const snapshot = document.snapshot();
-      return snapshot.workspaceId === workspaceId && snapshot.status === 'active';
-    });
-  }
-
-  async listTrashed(): Promise<readonly Document[]> {
-    return [];
   }
 
   async persist(input: Parameters<DocumentWritePort['persist']>[0]): Promise<void> {

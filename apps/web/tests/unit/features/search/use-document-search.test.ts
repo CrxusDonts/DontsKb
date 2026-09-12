@@ -12,6 +12,7 @@ import {
   type DocumentSearchResult,
   useDocumentSearch,
 } from '../../../../src/features/search/use-document-search';
+import { deferred } from '../../../support/deferred';
 
 function searchResult(documentId: string, title = documentId): DocumentSearchResult {
   return {
@@ -23,16 +24,6 @@ function searchResult(documentId: string, title = documentId): DocumentSearchRes
     score: 4,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
 }
 
 function renderSearch(query: string, api: DocumentSearchApi, filters: DocumentSearchFilters = {}) {

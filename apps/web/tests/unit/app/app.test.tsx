@@ -18,19 +18,11 @@ import { documentSearchQueryKey } from '../../../src/features/search/use-documen
 import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
 import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
+import { matchMediaStub } from '../../support/match-media';
 
 Object.defineProperty(window, 'matchMedia', {
   configurable: true,
-  value: vi.fn().mockImplementation((media: string) => ({
-    matches: false,
-    media,
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })),
+  value: matchMediaStub(),
 });
 
 Object.defineProperty(Element.prototype, 'scrollIntoView', {
@@ -652,242 +644,226 @@ it('navigates from the root workspace when a server page is clicked', async () =
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/server-page'));
 });
 
-it('opens a direct root query after auth and mirrors input with history replacement', async () => {
-  const user = userEvent.setup();
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
-  });
-  queryClient.setQueryData(documentSearchQueryKey('架构', null), { items: [], nextCursor: null });
-  queryClient.setQueryData(documentSearchQueryKey('知识组织', null), { items: [], nextCursor: null });
-  const history = createMemoryHistory({ initialEntries: ['/?q=架构'] });
-  const historyActions: string[] = [];
-  history.subscribe(({ action }) => historyActions.push(action.type));
-  const appRouter = createAppRouter({
-    history,
-    sessionAuth: { hasSession: async () => true },
-  });
-  const navigate = vi.spyOn(appRouter, 'navigate');
-  const scrollTo = vi.spyOn(window, 'scrollTo');
+interface QueryMirrorCase {
+  readonly name: string;
+  readonly initialEntry: string;
+  readonly seed: (queryClient: QueryClient) => void;
+  readonly retyped: string;
+  readonly expectedSearchAfterRetype: Record<string, string>;
+  readonly expectedNavigateAfterRetype: Record<string, unknown>;
+  readonly expectedSearchAfterClose: Record<string, string>;
+  readonly expectedNavigateAfterClose: Record<string, unknown>;
+  readonly afterRender?: () => void;
+  readonly afterFirstReplacement?: (router: { history: { length: number } }) => void;
+}
 
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={appRouter} />
-    </QueryClientProvider>,
-  );
-
-  const search = await screen.findByRole('combobox', { name: '搜索页面' });
-  expect(search).toHaveValue('架构');
-  expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
-
-  navigate.mockClear();
-  scrollTo.mockClear();
-
-  const retyped = waitForQueryNavigation(appRouter);
-  fireEvent.change(search, { target: { value: '知识组织' } });
-  await retyped;
-  expect(appRouter.state.location.search).toEqual({ q: '知识组织' });
-  expect.soft(scrollTo).not.toHaveBeenCalled();
-  expect.soft(navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({
+it.each<QueryMirrorCase>([
+  {
+    name: 'a direct root query',
+    initialEntry: '/?q=架构',
+    seed: queryClient => {
+      queryClient.setQueryData(documentSearchQueryKey('架构', null), { items: [], nextCursor: null });
+      queryClient.setQueryData(documentSearchQueryKey('知识组织', null), { items: [], nextCursor: null });
+    },
+    retyped: '知识组织',
+    expectedSearchAfterRetype: { q: '知识组织' },
+    expectedNavigateAfterRetype: {
       to: '/',
       search: { q: '知识组织' },
       replace: true,
       resetScroll: false,
-    }),
-  );
-  expect(history.length).toBe(1);
-  expect(historyActions.at(-1)).toBe('REPLACE');
-
-  navigate.mockClear();
-  scrollTo.mockClear();
-  const closed = waitForQueryNavigation(appRouter);
-  await user.keyboard('{Escape}');
-  await closed;
-  expect(appRouter.state.location.search).toEqual({});
-  expect.soft(scrollTo).not.toHaveBeenCalled();
-  expect.soft(navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      to: '/',
-      search: {},
-      replace: true,
-      resetScroll: false,
-    }),
-  );
-});
-
-it('opens a direct document query and preserves its block while replacing q', async () => {
-  const user = userEvent.setup();
-  const documentId = 'document-with-query';
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
-  });
-  queryClient.setQueryData(['document', documentId], {
-    id: documentId,
-    workspaceId: 'workspace-1',
-    title: 'Document route',
-    content: longDocument('source-block'),
-    revision: 1,
-    updatedAt: '2026-09-05T00:00:00.000Z',
-  });
-  queryClient.setQueryData(documentTreeQueryKey, []);
-  queryClient.setQueryData(backlinksQueryKey(documentId), []);
-  queryClient.setQueryData(documentSearchQueryKey('架构', null), { items: [], nextCursor: null });
-  queryClient.setQueryData(documentSearchQueryKey('认证', null), { items: [], nextCursor: null });
-  const history = createMemoryHistory({
-    initialEntries: [`/documents/${documentId}?block=source-block&q=架构`],
-  });
-  const actions: string[] = [];
-  history.subscribe(({ action }) => actions.push(action.type));
-  const appRouter = createAppRouter({
-    history,
-    sessionAuth: { hasSession: async () => true },
-  });
-  const navigate = vi.spyOn(appRouter, 'navigate');
-  const scrollTo = vi.spyOn(window, 'scrollTo');
-
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={appRouter} />
-    </QueryClientProvider>,
-  );
-
-  const search = await screen.findByRole('combobox', { name: '搜索页面' });
-  expect(search).toHaveValue('架构');
-  navigate.mockClear();
-  scrollTo.mockClear();
-  const retyped = waitForQueryNavigation(appRouter);
-  fireEvent.change(search, { target: { value: '认证' } });
-  await retyped;
-
-  expect(appRouter.state.location.search).toEqual({
-    block: 'source-block',
-    q: '认证',
-  });
-  expect.soft(scrollTo).not.toHaveBeenCalled();
-  expect.soft(navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({
+    },
+    expectedSearchAfterClose: {},
+    expectedNavigateAfterClose: { to: '/', search: {}, replace: true, resetScroll: false },
+    afterRender: () => {
+      expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
+    },
+    afterFirstReplacement: router => {
+      expect(router.history.length).toBe(1);
+    },
+  },
+  {
+    name: 'a direct document query that preserves its block',
+    initialEntry: '/documents/document-with-query?block=source-block&q=架构',
+    seed: queryClient => {
+      const documentId = 'document-with-query';
+      queryClient.setQueryData(['document', documentId], {
+        id: documentId,
+        workspaceId: 'workspace-1',
+        title: 'Document route',
+        content: longDocument('source-block'),
+        revision: 1,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      });
+      queryClient.setQueryData(documentTreeQueryKey, []);
+      queryClient.setQueryData(backlinksQueryKey(documentId), []);
+      queryClient.setQueryData(documentSearchQueryKey('架构', null), { items: [], nextCursor: null });
+      queryClient.setQueryData(documentSearchQueryKey('认证', null), { items: [], nextCursor: null });
+    },
+    retyped: '认证',
+    expectedSearchAfterRetype: { block: 'source-block', q: '认证' },
+    expectedNavigateAfterRetype: {
       to: '/documents/$documentId',
-      params: { documentId },
+      params: { documentId: 'document-with-query' },
       search: { block: 'source-block', q: '认证' },
       replace: true,
       resetScroll: false,
-    }),
-  );
-  expect(actions.at(-1)).toBe('REPLACE');
-
-  navigate.mockClear();
-  scrollTo.mockClear();
-  const closed = waitForQueryNavigation(appRouter);
-  await user.keyboard('{Escape}');
-  await closed;
-  expect(appRouter.state.location.search).toEqual({ block: 'source-block' });
-  expect(scrollTo).not.toHaveBeenCalled();
-  expect(navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({
+    },
+    expectedSearchAfterClose: { block: 'source-block' },
+    expectedNavigateAfterClose: {
       to: '/documents/$documentId',
-      params: { documentId },
+      params: { documentId: 'document-with-query' },
       search: { block: 'source-block' },
       replace: true,
       resetScroll: false,
-    }),
-  );
-});
+    },
+  },
+])(
+  'opens $name after auth and mirrors input with history replacement',
+  async ({
+    initialEntry,
+    seed,
+    retyped,
+    expectedSearchAfterRetype,
+    expectedNavigateAfterRetype,
+    expectedSearchAfterClose,
+    expectedNavigateAfterClose,
+    afterRender,
+    afterFirstReplacement,
+  }) => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+    });
+    seed(queryClient);
+    const history = createMemoryHistory({ initialEntries: [initialEntry] });
+    const actions: string[] = [];
+    history.subscribe(({ action }) => actions.push(action.type));
+    const appRouter = createAppRouter({
+      history,
+      sessionAuth: { hasSession: async () => true },
+    });
+    const navigate = vi.spyOn(appRouter, 'navigate');
+    const scrollTo = vi.spyOn(window, 'scrollTo');
 
-it('clears q and carries a search result block into document navigation', async () => {
-  const user = userEvent.setup();
-  const searchResult = {
-    documentId: 'target-document',
-    title: 'Architecture notes',
-    snippet: 'Architecture context',
-    sourceBlockId: 'architecture-block',
-    matchedBy: 'body' as const,
-    score: 8,
-    updatedAt: '2026-09-05T00:00:00.000Z',
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={appRouter} />
+      </QueryClientProvider>,
+    );
+
+    const search = await screen.findByRole('combobox', { name: '搜索页面' });
+    expect(search).toHaveValue('架构');
+    afterRender?.();
+
+    navigate.mockClear();
+    scrollTo.mockClear();
+
+    const retypedNavigation = waitForQueryNavigation(appRouter);
+    fireEvent.change(search, { target: { value: retyped } });
+    await retypedNavigation;
+    expect(appRouter.state.location.search).toEqual(expectedSearchAfterRetype);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining(expectedNavigateAfterRetype));
+    afterFirstReplacement?.(appRouter);
+    expect(actions.at(-1)).toBe('REPLACE');
+
+    navigate.mockClear();
+    scrollTo.mockClear();
+    const closed = waitForQueryNavigation(appRouter);
+    await user.keyboard('{Escape}');
+    await closed;
+    expect(appRouter.state.location.search).toEqual(expectedSearchAfterClose);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining(expectedNavigateAfterClose));
+  },
+);
+
+interface ClearsQCase {
+  readonly name: string;
+  readonly query: string;
+  readonly searchResult: {
+    documentId: string;
+    title: string;
+    snippet: string;
+    sourceBlockId: string | null;
+    matchedBy: 'body' | 'title';
+    score: number;
+    updatedAt: string;
   };
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
-  });
-  queryClient.setQueryData(documentSearchQueryKey('architecture', null), {
-    items: [searchResult],
-    nextCursor: null,
-  });
-  queryClient.setQueryData(['document', searchResult.documentId], {
-    id: searchResult.documentId,
-    workspaceId: 'workspace-1',
-    title: searchResult.title,
-    content: createEmptyDocument(searchResult.sourceBlockId),
-    revision: 1,
-    updatedAt: searchResult.updatedAt,
-  });
-  queryClient.setQueryData(documentTreeQueryKey, []);
-  const history = createMemoryHistory({ initialEntries: ['/?q=architecture'] });
-  const appRouter = createAppRouter({
-    history,
-    sessionAuth: { hasSession: async () => true },
-  });
+  readonly documentBlockId: string;
+  readonly expectedSearch: Record<string, string>;
+}
 
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={appRouter} />
-    </QueryClientProvider>,
-  );
+it.each<ClearsQCase>([
+  {
+    name: 'a search result block',
+    query: 'architecture',
+    searchResult: {
+      documentId: 'target-document',
+      title: 'Architecture notes',
+      snippet: 'Architecture context',
+      sourceBlockId: 'architecture-block',
+      matchedBy: 'body',
+      score: 8,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    },
+    documentBlockId: 'architecture-block',
+    expectedSearch: { block: 'architecture-block' },
+  },
+  {
+    name: 'a document-level search result',
+    query: 'workspace',
+    searchResult: {
+      documentId: 'document-level-result',
+      title: 'Workspace overview',
+      snippet: 'Workspace context',
+      sourceBlockId: null,
+      matchedBy: 'title',
+      score: 10,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    },
+    documentBlockId: 'overview-block',
+    expectedSearch: {},
+  },
+])(
+  'clears q and carries $name into document navigation',
+  async ({ query, searchResult, documentBlockId, expectedSearch }) => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+    });
+    queryClient.setQueryData(documentSearchQueryKey(query, null), { items: [searchResult], nextCursor: null });
+    queryClient.setQueryData(['document', searchResult.documentId], {
+      id: searchResult.documentId,
+      workspaceId: 'workspace-1',
+      title: searchResult.title,
+      content: createEmptyDocument(documentBlockId),
+      revision: 1,
+      updatedAt: searchResult.updatedAt,
+    });
+    queryClient.setQueryData(documentTreeQueryKey, []);
+    const history = createMemoryHistory({ initialEntries: [`/?q=${query}`] });
+    const appRouter = createAppRouter({
+      history,
+      sessionAuth: { hasSession: async () => true },
+    });
 
-  const search = await screen.findByRole('combobox', { name: '搜索页面' });
-  expect(await screen.findByRole('option', { name: /Architecture notes/ })).toBeVisible();
-  await user.click(search);
-  await user.keyboard('{ArrowDown}{Enter}');
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={appRouter} />
+      </QueryClientProvider>,
+    );
 
-  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/target-document'));
-  expect(appRouter.state.location.search).toEqual({ block: 'architecture-block' });
-});
+    const search = await screen.findByRole('combobox', { name: '搜索页面' });
+    expect(await screen.findByRole('option', { name: new RegExp(searchResult.title) })).toBeVisible();
+    await user.click(search);
+    await user.keyboard('{ArrowDown}{Enter}');
 
-it('clears q without inventing a block for a document-level search result', async () => {
-  const user = userEvent.setup();
-  const searchResult = {
-    documentId: 'document-level-result',
-    title: 'Workspace overview',
-    snippet: 'Workspace context',
-    sourceBlockId: null,
-    matchedBy: 'title' as const,
-    score: 10,
-    updatedAt: '2026-09-05T00:00:00.000Z',
-  };
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
-  });
-  queryClient.setQueryData(documentSearchQueryKey('workspace', null), {
-    items: [searchResult],
-    nextCursor: null,
-  });
-  queryClient.setQueryData(['document', searchResult.documentId], {
-    id: searchResult.documentId,
-    workspaceId: 'workspace-1',
-    title: searchResult.title,
-    content: createEmptyDocument('overview-block'),
-    revision: 1,
-    updatedAt: searchResult.updatedAt,
-  });
-  queryClient.setQueryData(documentTreeQueryKey, []);
-  const history = createMemoryHistory({ initialEntries: ['/?q=workspace'] });
-  const appRouter = createAppRouter({
-    history,
-    sessionAuth: { hasSession: async () => true },
-  });
-
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={appRouter} />
-    </QueryClientProvider>,
-  );
-
-  const search = await screen.findByRole('combobox', { name: '搜索页面' });
-  expect(await screen.findByRole('option', { name: /Workspace overview/ })).toBeVisible();
-  await user.click(search);
-  await user.keyboard('{ArrowDown}{Enter}');
-
-  await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/document-level-result'));
-  expect(appRouter.state.location.search).toEqual({});
-});
+    await waitFor(() => expect(appRouter.state.location.pathname).toBe(`/documents/${searchResult.documentId}`));
+    expect(appRouter.state.location.search).toEqual(expectedSearch);
+  },
+);
 
 it.each(['search result', 'backlink'] as const)(
   'recenters and flashes the same block for each explicit %s navigation without resetting to the top',

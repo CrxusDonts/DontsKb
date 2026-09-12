@@ -9,25 +9,18 @@ import type { WorkspaceExportApi } from '../../../../src/features/exports/export
 import type { WorkspaceImportApi } from '../../../../src/features/imports/import-api';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
+import { matchMediaStub } from '../../../support/match-media';
 
 function mockViewport(width: number) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
-    value: vi.fn().mockImplementation((media: string) => ({
-      matches:
-        media === '(max-width: 719px)'
-          ? width <= 719
-          : media === '(min-width: 720px) and (max-width: 1439px)'
-            ? width >= 720 && width <= 1439
-            : false,
-      media,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
+    value: matchMediaStub(media =>
+      media === '(max-width: 719px)'
+        ? width <= 719
+        : media === '(min-width: 720px) and (max-width: 1439px)'
+          ? width >= 720 && width <= 1439
+          : false,
+    ),
   });
 }
 

@@ -9,16 +9,7 @@ import {
   ImportOutcomeUnknownError,
   type WorkspaceImportApi,
 } from '../../../../src/features/imports/import-dialog';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  return {
-    promise: new Promise<T>(done => {
-      resolve = done;
-    }),
-    resolve,
-  };
-}
+import { deferred } from '../../../support/deferred';
 
 function renderDialog(api: WorkspaceImportApi, onClose = vi.fn(), onImported = vi.fn()) {
   const queryClient = new QueryClient();

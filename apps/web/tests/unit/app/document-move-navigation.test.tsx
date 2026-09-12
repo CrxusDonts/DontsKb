@@ -11,19 +11,12 @@ import { DraftStore } from '../../../src/features/documents/draft-store';
 import { createDocumentApi, type DocumentSnapshot } from '../../../src/features/documents/use-document';
 import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
 import { createAppRouter } from '../../../src/app/app';
+import { deferred } from '../../support/deferred';
 
 let apiClient: ReturnType<typeof createApiClient>;
 // Inject only the HTTP transport. The generated client, Router, editor,
 // SaveController, query caches and IndexedDB DraftStore all run unchanged.
 vi.mock('../../../src/app/providers', () => ({ useApiClient: () => apiClient }));
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>(settle => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
 
 function body(blockId: string, text: string): EditorDocument {
   return { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] }] };
@@ -74,12 +67,12 @@ function fixture({
     [a, makeDocument(a, 'Page A', 'Body A', 1, 'a0')],
     [b, { ...originalB, revision: remoteRevision, content: body(blockB, `Body B v${remoteRevision}`) }],
   ]);
-  const moveStarted = deferred();
-  const releaseMove = deferred();
-  const moveCommitted = deferred();
-  const releaseResponse = deferred();
-  const getStarted = deferred();
-  const releaseGet = deferred();
+  const moveStarted = deferred<void>();
+  const releaseMove = deferred<void>();
+  const moveCommitted = deferred<void>();
+  const releaseResponse = deferred<void>();
+  const getStarted = deferred<void>();
+  const releaseGet = deferred<void>();
   releases.push(releaseMove.resolve, releaseResponse.resolve, releaseGet.resolve);
   const gets: string[] = [];
   const patches: Array<{ id: string; baseRevision: number; title?: string; content: EditorDocument }> = [];

@@ -14,33 +14,27 @@ import {
   agentOperations,
   agentProposals,
   agentRuns,
-  user,
-  workspaceMembers,
-  workspaces,
 } from '../../../../../src/db/schema';
 import type { AgentRun } from '../../../../../src/modules/agent/domain/agent-state';
 import { DrizzleAgentStore } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-store';
-if (!process.env.TEST_DATABASE_URL) throw new Error('Explicit dedicated TEST_DATABASE_URL required');
-const client = createDatabaseClient(process.env.TEST_DATABASE_URL);
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
+
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 const store = new DrizzleAgentStore(client.db);
 afterAll(() => client.close());
 async function fixture() {
   const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
   const now = new Date();
   const id = randomUUID();
-  await client.db.insert(user).values({
-    id: actor.userId,
-    name: 'Agent storage test',
-    email: `${actor.userId}@example.test`,
-    createdAt: now,
-    updatedAt: now,
+  await seedWorkspaceOwner(client.db, {
+    userId: actor.userId,
+    workspaceId: actor.workspaceId,
+    userName: 'Agent storage test',
+    workspaceName: 'Agent storage',
+    now,
+    member: true,
   });
-  await client.db
-    .insert(workspaces)
-    .values({ id: actor.workspaceId, name: 'Agent storage', createdAt: now, updatedAt: now });
-  await client.db
-    .insert(workspaceMembers)
-    .values({ workspaceId: actor.workspaceId, userId: actor.userId, createdAt: now });
   await store.create(actor, id, 'Relational conversation');
   const run = makeRun(id);
   await appendRun(actor, id, run);

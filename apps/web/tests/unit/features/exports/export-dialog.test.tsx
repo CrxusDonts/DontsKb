@@ -6,16 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExportDialog } from '../../../../src/features/exports/export-dialog';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  return {
-    promise: new Promise<T>(res => {
-      resolve = res;
-    }),
-    resolve,
-  };
-}
+import { deferred } from '../../../support/deferred';
 
 const tree: DocumentTreeItem[] = [
   { id: 'parent', workspaceId: 'workspace-1', title: '项目', parentId: null, sortOrder: 'a', revision: 1 },
