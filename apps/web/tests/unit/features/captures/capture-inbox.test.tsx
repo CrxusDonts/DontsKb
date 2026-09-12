@@ -115,3 +115,13 @@ it('detects external arrivals on focus and enriches existing previews without mo
   expect(screen.getAllByRole('article')).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '打开卡片：手机收藏' })).not.toBeInTheDocument();
 });
+
+it('keeps the collection update region mounted before and after external arrivals', async () => {
+  setup({ list: async () => ({ items: [captureFixture()], nextCursor: null }) });
+  await screen.findByRole('link', { name: '打开卡片：站点标题' });
+  const updateRegion = screen.getByRole('status', { name: '收集更新' });
+  expect(screen.getByText('最近收集')).toBeInTheDocument();
+  act(() => notifyCaptureCreated());
+  expect(screen.getByRole('status', { name: '收集更新' })).toBe(updateRegion);
+  expect(updateRegion).toContainElement(screen.getByRole('button', { name: '有新内容，点击刷新' }));
+});

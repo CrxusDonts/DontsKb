@@ -6,7 +6,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 24px;
+  margin-bottom: 8px;
 }
 .capture-search {
   flex: 1 1 220px;
@@ -77,19 +77,22 @@
   color: var(--text-secondary);
   font-size: 14px;
 }
-.capture-new-content {
-  position: sticky;
-  top: calc(var(--editor-header-height, 52px) + 8px);
-  z-index: 1;
-  height: 0;
+.capture-list-heading {
+  height: 44px;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  pointer-events: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: var(--text-secondary);
+  font-size: 14px;
 }
-.capture-new-content button {
-  pointer-events: auto;
-  box-shadow: var(--shadow-sm);
+.capture-list-heading > span {
+  white-space: nowrap;
+}
+.capture-new-content {
+  display: flex;
+  align-items: center;
 }
 .capture-pagination {
   display: flex;

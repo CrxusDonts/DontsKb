@@ -182,13 +182,16 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
           收集
         </button>
       </div>
-      {noticeKey === filterKey ? (
-        <div className="capture-new-content" role="status">
-          <button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
-            有新内容，点击刷新
-          </button>
+      <div className="capture-list-heading">
+        <span>最近收集</span>
+        <div className="capture-new-content" role="status" aria-label="收集更新">
+          {noticeKey === filterKey ? (
+            <button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
+              有新内容，点击刷新
+            </button>
+          ) : null}
         </div>
-      ) : null}
+      </div>
       {listing.isPending ? (
         <div role="status" className="capture-list-loading">
           正在加载收集箱…
