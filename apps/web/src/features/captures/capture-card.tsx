@@ -2,18 +2,18 @@ import { ArrowUpRightIcon, ImageIcon, LinkIcon, NoteIcon, QuotesIcon } from '@ph
 import { useRouter } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
-import type { Capture } from './capture-api';
+import type { Capture, CaptureFilters } from './capture-api';
 import './capture-card.css';
 
 export const captureKindLabels = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
 export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件' } as const;
 const kindIcons = { note: NoteIcon, link: LinkIcon, quote: QuotesIcon, image: ImageIcon };
-function CaptureImage({ assetId }: { assetId: string }) {
+export function CaptureImage({ assetId, alt = '' }: { assetId: string; alt?: string }) {
   const image = useProtectedImage(assetId);
   return image.url ? (
     <img
       src={image.url}
-      alt=""
+      alt={alt}
       width={80}
       height={80}
       loading="lazy"
@@ -25,7 +25,18 @@ function CaptureImage({ assetId }: { assetId: string }) {
     <ImageIcon size={24} aria-hidden="true" />
   );
 }
-export function CaptureCard({ capture }: { capture: Capture }) {
+export function CaptureCard({
+  capture,
+  filters = {},
+  onOpen,
+}: {
+  capture: Capture;
+  filters?: CaptureFilters;
+  onOpen?: () => void;
+}) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined) search.set(key, String(value));
+  const href = `/captures/${capture.id}${search.size ? `?${search}` : ''}`;
   const router = useRouter({ warn: false });
   const previewRef = useRef<HTMLDivElement>(null);
   const previousPreview = useRef({ id: capture.id, status: capture.previewStatus });
@@ -66,15 +77,16 @@ export function CaptureCard({ capture }: { capture: Capture }) {
     <article className="capture-card" data-capture-id={capture.id}>
       <a
         className="capture-card-detail"
-        href={`/captures/${capture.id}`}
+        href={href}
         aria-label={`打开卡片：${capture.displayTitle}`}
         onClick={event => {
           if (!router || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
+          onOpen?.();
           void router.navigate({
             to: '/captures/$captureId',
             params: { captureId: capture.id },
-            search: router.state.location.pathname === '/captures' ? router.state.location.search : {},
+            search: filters,
           });
         }}
       >

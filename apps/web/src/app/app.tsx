@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentProvider } from '../features/agent/agent-provider';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
+import { CaptureDetail } from '../features/captures/capture-detail';
 import { CaptureInbox } from '../features/captures/capture-inbox';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
@@ -207,6 +208,8 @@ function WorkspaceRoute() {
 }
 
 function captureSearch(search: Record<string, unknown>): CaptureFilters {
+  // Accept the early q/type examples; all newly written URLs use query/kind.
+  search = { ...search, query: search.query ?? search.q, kind: search.kind ?? search.type };
   return {
     ...(typeof search.query === 'string' && search.query.length > 0 ? { query: search.query } : {}),
     ...(search.kind === 'note' || search.kind === 'link' || search.kind === 'quote' || search.kind === 'image'
@@ -215,7 +218,7 @@ function captureSearch(search: Record<string, unknown>): CaptureFilters {
     ...(search.source === 'web' || search.source === 'cli' || search.source === 'extension'
       ? { source: search.source }
       : {}),
-    ...(search.trashed === true ? { trashed: true } : {}),
+    ...(search.trashed === true || search.trashed === 'true' ? { trashed: true } : {}),
   };
 }
 const capturesRoute = createRoute({
@@ -257,29 +260,36 @@ function CapturesRoute() {
     />
   );
 }
-// The stable route is established before the detail workspace is added in Task 6.
 function CaptureDetailRoute() {
-  const { documentApi } = captureDetailRoute.useRouteContext();
+  const { documentApi, captureApi } = captureDetailRoute.useRouteContext();
+  const { captureId } = captureDetailRoute.useParams();
   const filters = captureDetailRoute.useSearch();
   const navigate = useNavigate();
-  const { api } = useCreatePage(documentApi);
+  const { api, creating, createPage, error } = useCreatePage(documentApi);
   return (
     <WorkspaceShell
       contentLayout="collection"
       documentTitle="收集卡片"
       api={api}
+      onCreatePage={parentId => void createPage(parentId)}
+      createPageBusy={creating}
+      createPageError={error}
       onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
       editor={
-        <a
-          href="/captures"
-          onClick={event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            void navigate({ to: '/captures', search: filters });
-          }}
-        >
-          返回收集箱
-        </a>
+        <div className="capture-workspace has-detail">
+          <CaptureInbox
+            api={captureApi}
+            filters={filters}
+            restorePosition={false}
+            onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
+            onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
+          />
+          <CaptureDetail
+            key={captureId}
+            id={captureId}
+            onBack={() => void navigate({ to: '/captures', search: filters, resetScroll: false })}
+          />
+        </div>
       }
     />
   );

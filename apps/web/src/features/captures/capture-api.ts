@@ -94,3 +94,54 @@ export function createCaptureWriterApi(client: ReturnType<typeof createApiClient
     },
   };
 }
+
+export type CaptureUpdateInput = components['schemas']['UpdateCaptureDto'];
+export interface CaptureDetailApi {
+  get(id: string, signal?: AbortSignal): Promise<Capture>;
+  update(id: string, input: CaptureUpdateInput): Promise<CaptureReceipt>;
+  trash(id: string, baseRevision: number): Promise<CaptureReceipt>;
+  restore(id: string, baseRevision: number): Promise<CaptureReceipt>;
+}
+export class CaptureRevisionConflictError extends Error {
+  constructor() {
+    super('卡片已在其他位置更新');
+  }
+}
+function captureResult<T>(data: T | undefined, response: Response): T {
+  if (response.status === 409) throw new CaptureRevisionConflictError();
+  if (!data) throw new Error(response.status === 404 ? '找不到这张卡片。' : '操作尚未完成，请重试。');
+  return data;
+}
+export function createCaptureDetailApi(client: ReturnType<typeof createApiClient>): CaptureDetailApi {
+  return {
+    async get(id, signal) {
+      const result = await client.GET('/api/v1/captures/{id}', {
+        params: { path: { id } },
+        ...(signal ? { signal } : {}),
+      });
+      return captureResult(result.data, result.response);
+    },
+    async update(id, input) {
+      const result = await client.PATCH('/api/v1/captures/{id}', { params: { path: { id } }, body: input });
+      return captureResult(result.data, result.response);
+    },
+    async trash(id, baseRevision) {
+      const result = await client.POST('/api/v1/captures/{id}/trash', {
+        params: { path: { id } },
+        body: { baseRevision },
+      });
+      return captureResult(result.data, result.response);
+    },
+    async restore(id, baseRevision) {
+      const result = await client.POST('/api/v1/captures/{id}/restore', {
+        params: { path: { id } },
+        body: { baseRevision },
+      });
+      return captureResult(result.data, result.response);
+    },
+  };
+}
+export function useCaptureDetailApi(override?: CaptureDetailApi) {
+  const client = useApiClient();
+  return useMemo(() => override ?? createCaptureDetailApi(client), [override, client]);
+}

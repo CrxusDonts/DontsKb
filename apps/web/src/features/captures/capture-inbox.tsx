@@ -11,6 +11,7 @@ import {
 } from './capture-api';
 import { CaptureCard, captureKindLabels, captureSourceLabels } from './capture-card';
 import { CaptureComposer } from './capture-composer';
+import { CaptureUndoNotice } from './capture-undo';
 import './capture-inbox.css';
 
 export interface CaptureInboxProps {
@@ -18,8 +19,15 @@ export interface CaptureInboxProps {
   filters: CaptureFilters;
   onFiltersChange: (filters: CaptureFilters) => void;
   onCollect: () => void;
+  restorePosition?: boolean;
 }
-export function CaptureInbox({ api: override, filters, onFiltersChange, onCollect }: CaptureInboxProps) {
+export function CaptureInbox({
+  api: override,
+  filters,
+  onFiltersChange,
+  onCollect,
+  restorePosition = true,
+}: CaptureInboxProps) {
   const [composing, setComposing] = useState(false);
   useEffect(() => {
     const open = () => setComposing(true);
@@ -53,9 +61,28 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
     // Revalidation must never insert external arrivals into a reading session.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchOnMount: false,
+    refetchOnMount: query => query.state.isInvalidated,
     staleTime: Infinity,
   });
+  const restored = useRef<string | null>(null);
+  useEffect(() => {
+    if (!restorePosition || !listing.data || restored.current === filterKey) return;
+    const position = client.getQueryData<{ scrollTop: number; activeCaptureId: string }>([
+      'captures',
+      'position',
+      filterKey,
+    ]);
+    if (!position) return;
+    const frame = requestAnimationFrame(() => {
+      restored.current = filterKey;
+      window.scrollTo({ top: position.scrollTop, behavior: 'instant' });
+      const card = document.querySelector<HTMLElement>(
+        `[data-capture-id="${CSS.escape(position.activeCaptureId)}"] .capture-card-detail`,
+      );
+      (card ?? document.querySelector<HTMLElement>('.capture-search input'))?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [client, filterKey, restorePosition, Boolean(listing.data)]);
   const snapshot = useRef(listing.data);
   snapshot.current = listing.data;
   useEffect(() => {
@@ -139,6 +166,7 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
   ];
   return (
     <section className="capture-inbox" aria-label="收集箱列表">
+      {restorePosition ? <CaptureUndoNotice /> : null}
       <CaptureComposer open={composing} onClose={() => setComposing(false)} />
       <div className="capture-inbox-toolbar">
         <label className="capture-search">
@@ -195,7 +223,14 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
         </button>
       </div>
       <div className="capture-list-heading">
-        <span>最近收集</span>
+        <span>{filters.trashed ? '收集回收站' : '最近收集'}</span>
+        <button
+          type="button"
+          aria-pressed={Boolean(filters.trashed)}
+          onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
+        >
+          {filters.trashed ? '返回全部收集' : '回收站'}
+        </button>
         <div className="capture-new-content" role="status" aria-label="收集更新">
           {noticeKey === filterKey ? (
             <button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
@@ -223,7 +258,18 @@ export function CaptureInbox({ api: override, filters, onFiltersChange, onCollec
         <div className="capture-grid" aria-busy={listing.isFetching}>
           <>
             {items.map(capture => (
-              <CaptureCard key={capture.id} capture={capture} />
+              <CaptureCard
+                key={capture.id}
+                capture={capture}
+                filters={filters}
+                onOpen={() => {
+                  client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
+                  client.setQueryData(['captures', 'position', filterKey], {
+                    scrollTop: window.scrollY,
+                    activeCaptureId: capture.id,
+                  });
+                }}
+              />
             ))}
           </>
         </div>
