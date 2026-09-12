@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 test('creates, edits and reloads a 500-block Chinese document larger than 100 KiB', async ({ page }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
@@ -27,6 +28,8 @@ test('creates, edits and reloads a 500-block Chinese document larger than 100 Ki
   await page.goto(`/documents/${document.id}`);
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(editor.locator('p')).toHaveCount(500);
+  // Opening an existing page lands in browse mode; typing needs the explicit switch.
+  await enterEditMode(page);
   const first = editor.locator('p').first();
   await first.click();
   await page.keyboard.press('Home');

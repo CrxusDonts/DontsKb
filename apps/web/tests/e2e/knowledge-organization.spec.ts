@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 const desktopViewport = { width: 1600, height: 1000 };
 
@@ -200,12 +201,14 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   await expectAuthenticatedWorkspace(page);
   await page.reload();
   await architectureRow.click();
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
   await expect(editor.locator('p').filter({ hasText: architectureText })).toHaveAttribute(
     'data-blockid',
     architectureBlockId,
   );
   await notesRow.click();
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('TypeScript notes');
   await expect(editor.getByRole('link', { name: 'Architecture', exact: true })).toHaveAttribute(
     'href',
@@ -245,6 +248,7 @@ test('persists the page tree, tags, links, backlinks, and all three search jumps
   expect(notesBox!.y).toBeLessThan(architectureBox!.y);
 
   await architectureRow.click();
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('Architecture');
   await page.getByRole('tab', { name: '反向链接', exact: true }).click();
   await page
@@ -326,6 +330,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await page.evaluate(() => window.history.back());
   await checkpointedB;
   await expect(page).toHaveURL(`/documents/${documentA}`);
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleA);
   const versionB = await latestVersionSnapshot(api, documentB);
   expect(JSON.stringify(versionB.content)).toContain(bodyB);
@@ -344,6 +349,7 @@ test('checkpoints autosaved pages on browser Back and Forward without rolling ba
   await page.evaluate(() => window.history.forward());
   await checkpointedA;
   await expect(page).toHaveURL(`/documents/${documentB}`);
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleB);
   const versionC = await latestVersionSnapshot(api, documentA);
   expect(JSON.stringify(versionC.content)).toContain(bodyC);

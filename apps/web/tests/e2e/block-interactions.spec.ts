@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/react';
 import type { EditorDocument, EditorBlock } from '@dontskb/editor';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 async function clickText(page: Page, block: Locator, text: string) {
   await block.click({ position: { x: 25, y: 10 } });
@@ -127,6 +128,8 @@ test('moves nested items and contiguous blocks through pointer and keyboard, wit
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const block = (key: string) => editor.locator(`[data-blockid="${id[key]}"]`);
   await expect(block('a')).toBeVisible();
+  // Refreshing an existing page lands in browse mode; editing needs the explicit switch.
+  await enterEditMode(page);
 
   await clickText(page, block('b'), 'Beta block');
   await page.keyboard.press('Escape');

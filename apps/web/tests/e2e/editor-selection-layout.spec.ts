@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/react';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 import { writeNativeClipboard } from './support/clipboard';
 import { expectCaretAtParagraphEnd } from './support/editor-selection';
 
@@ -54,6 +55,8 @@ for (const kind of ['callout', 'codeBlock'] as const) {
       const editor = page.getByRole('textbox', { name: '正文编辑器' });
       const destination = editor.locator(`[data-blockid="${tail.attrs!.blockId}"]`);
       await expect(destination).toHaveText('Destination');
+      // Refreshing an existing page lands in browse mode; editing needs the explicit switch.
+      await enterEditMode(page);
       await writeNativeClipboard(page, ' pasted');
       await destination.click();
       await selectDocumentWithKeyboard(page, editor);

@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { expectAuthenticatedWorkspace, signInThroughUi } from './support/auth';
+import { enterEditMode } from './support/edit-mode';
 
 const responsiveViewports = [
   { width: 1280, height: 800 },
@@ -71,6 +72,8 @@ test('writes and restores a document through the real stack', async ({ page }, t
   await page.setViewportSize(responsiveViewports[0]);
 
   await page.reload();
+  // Reload lands in browse mode; the title textbox below only exists while editing.
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
   await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code')).toHaveText(
     'const ready = true;',
@@ -83,6 +86,8 @@ test('writes and restores a document through the real stack', async ({ page }, t
     .getByRole('tree', { name: '工作区页面', exact: true })
     .getByRole('button', { name: 'DontsKb 第一篇笔记', exact: true })
     .click();
+  // Opening an existing page from the tree lands in browse mode.
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
   await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code')).toHaveText(
     'const ready = true;',

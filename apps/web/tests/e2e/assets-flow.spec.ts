@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
 import { expectBearerWithoutCookie } from './support/credential-safe-assertions';
+import { enterEditMode } from './support/edit-mode';
 
 const pngBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -125,6 +126,8 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await page.reload();
   const reloadedImageResponse = await reloadedImage;
   expectBearerWithoutCookie(reloadedImageResponse.request().headers());
+  // Reload lands in browse mode; the title and caption textboxes below only exist while editing.
+  await enterEditMode(page);
   await expect(title).toHaveValue(longTitle);
   await expect(editor).toContainText('上传时仍可继续编辑');
   await expect(page.getByRole('textbox', { name: '图片说明' })).toHaveValue('一像素验证图');

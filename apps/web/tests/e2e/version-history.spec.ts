@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type Response as PlaywrightRespo
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
 import { expectBearerWithoutCookie } from './support/credential-safe-assertions';
+import { enterEditMode } from './support/edit-mode';
 
 const pngBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -130,6 +131,7 @@ test('previews and safely restores an immutable document version', async ({ page
   const checkpoint = (await (await checkpointResponse).json()) as { id: string };
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(versionATitle);
 
+  await enterEditMode(page);
   await title.fill(versionBTitle);
   await editor.fill('Content B');
   await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
@@ -180,6 +182,7 @@ test('previews and safely restores an immutable document version', async ({ page
   const reloadedImageResponse = assetContentResponse(page, imageAsset.id);
   await page.reload();
   await expectProtectedBytes(await reloadedImageResponse, pngBytes);
+  await enterEditMode(page);
   await expect(title).toHaveValue(versionATitle);
   await expect(editor).toContainText('Content A');
   await expect(editor.getByRole('img', { name: '历史一像素图', exact: true })).toBeVisible();

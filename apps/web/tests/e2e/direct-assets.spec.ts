@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 const pngBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -177,6 +178,7 @@ test('direct private assets survive editing, reload, history restore and logout 
   await openHistory(page);
   await page.getByRole('button', { name: '创建检查点' }).click();
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(titleA);
+  await enterEditMode(page);
   await title.fill(titleB);
   await editor.fill('替换当前内容');
   await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);

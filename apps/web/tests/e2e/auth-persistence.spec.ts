@@ -8,6 +8,7 @@ import {
   expectRefreshStorageCleared,
   expectRefreshStorageValueCleared,
 } from './support/credential-safe-assertions';
+import { enterEditMode } from './support/edit-mode';
 
 const refreshStorageKey = 'dontskb:auth:refresh:v1';
 
@@ -50,6 +51,8 @@ test('restores from refresh-only storage and remains logged out after reopening'
     await reopenedPage.goto(privatePageUrl);
     const refreshResponse = await refreshed;
     expectBearerWithoutCookie(refreshResponse.request().headers());
+    // Reopening an existing page lands in browse mode; the title textbox below only exists while editing.
+    await enterEditMode(reopenedPage);
     await expect(reopenedPage.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(titleText);
     await expect(reopenedPage.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText(bodyText);
 

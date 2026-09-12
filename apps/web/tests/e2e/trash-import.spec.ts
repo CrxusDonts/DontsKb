@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 function content(text: string) {
   return {
@@ -47,6 +48,8 @@ test('moves a parent subtree to trash and restores only that deletion batch', as
   ).toBe(200);
 
   await page.goto(`/documents/${parent.id}`);
+  // Opening an existing page lands in browse mode; editing needs the explicit switch.
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(parentTitle);
   let releaseFinalSave!: () => void;
   let finalSaveIntercepted!: () => void;

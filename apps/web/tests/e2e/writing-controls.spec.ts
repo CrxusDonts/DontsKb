@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
 import { expectNativeClipboard, prepareNativeClipboard } from './support/clipboard';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 const originalCode = 'val answer = 42';
 const typescriptCode = 'const answer: number = 42;\nconsole.log(answer);';
@@ -85,6 +86,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   });
   expect(seeded.ok()).toBe(true);
   await page.reload();
+  await enterEditMode(page);
 
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const codeBlock = editor.getByRole('group', { name: '代码块' }).first();
@@ -153,6 +155,7 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
 
   await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   await page.reload();
+  await enterEditMode(page);
   await expect(editor.locator('p').filter({ hasText: '链接文字' }).getByRole('link')).toHaveAttribute(
     'href',
     'https://example.test/notes',
@@ -213,6 +216,7 @@ test('keeps code input, undo, indentation and keyboard exit continuous', async (
 
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const code = editor.getByRole('group', { name: '代码块' }).locator('pre > code');
+  await enterEditMode(page);
   await code.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' // typed', { delay: 20 });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 test('recovers an offline draft after closing its tab and preserves both sides of a revision conflict', async ({
   page,
@@ -31,6 +32,8 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   const endpoint = `/api/v1/documents/${document.id}`;
   await page.goto(url);
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
+  // Opening an existing page lands in browse mode; editing needs the explicit switch.
+  await enterEditMode(page);
 
   await context.setOffline(true);
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill('离线保留的标题');
@@ -42,12 +45,16 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   await recovered.goto(url);
   await expect(recovered.getByRole('dialog', { name: '发现本地草稿', exact: true })).toBeVisible();
   await recovered.getByRole('button', { name: '恢复草稿', exact: true }).click();
+  // Restoring keeps the reopened page in browse mode; confirm the switch before editing again.
+  await enterEditMode(recovered);
   await expect(recovered.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
   await expect(recovered.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('离线保留的标题');
   expect((await (await api.get(endpoint)).json<{ title: string }>()).title).toBe('离线保留的标题');
 
   const second = await context.newPage();
   await second.goto(url);
+  // Opening an existing page lands in browse mode; the conflict edit needs the explicit switch.
+  await enterEditMode(second);
   await expect(second.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('离线保留的标题');
   await recovered.getByRole('textbox', { name: '页面标题', exact: true }).fill('标签页一已确认版本');
   await expect(recovered.getByLabel('保存状态', { exact: true })).toHaveText('已保存');

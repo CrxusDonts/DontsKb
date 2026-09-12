@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit-mode';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated in-memory fixtures.');
 
@@ -79,6 +80,9 @@ test('breadcrumb exposes the real ancestor path and navigates without losing the
   await expect(path.getByRole('button', { name: '上级页面 3' })).toBeVisible();
   await path.getByText('…', { exact: true }).click();
   await path.getByRole('button', { name: '上级页面 1' }).click();
+  // Breadcrumb navigation lands in browse mode; wait for the target page, then switch explicitly.
+  await expect(page.getByRole('heading', { name: '上级页面 1' })).toBeVisible();
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('上级页面 1');
   await expect(path.locator('[aria-current="page"]')).toHaveText('上级页面 1');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEditMode } from './support/edit-mode';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
@@ -6,6 +7,8 @@ test('untouched editor adopts external content; saved editor retains local undo 
   page,
 }) => {
   await page.goto('/tests/e2e/fixtures/external-revision.html');
+  // The routed document page lands in browse mode; editing needs the explicit switch.
+  await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '外部修改并刷新' }).click();

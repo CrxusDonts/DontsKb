@@ -17,6 +17,7 @@ import { expectCaretAtParagraphEnd } from './support/editor-selection';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient, type CredentialSafeApiClient } from './support/credential-safe-api-client';
 import { expectNativeClipboard, prepareNativeClipboard, writeNativeClipboard } from './support/clipboard';
+import { enterEditMode } from './support/edit-mode';
 
 const clipboardPngBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -177,6 +178,7 @@ test('pastes native HTML, Markdown, selected URL and literal code, undoing and s
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const paragraph = editor.locator(`[data-blockid="${ids.paragraph}"]`);
   await expect(paragraph).toHaveText('链接文字');
+  await enterEditMode(page);
   await writeNativeClipboard(page, 'https://example.test/selected');
   await paragraph.click({ clickCount: 3 });
   await expect
@@ -325,6 +327,7 @@ test('native internal copy preserves callout and checked tasks with fresh pasted
   const tail = editor.locator(`[data-blockid="${ids[7]}"]`);
   await expect(tail).toHaveText('Paste here');
   await prepareNativeClipboard(page);
+  await enterEditMode(page);
   await tail.click();
   await selectDocumentWithKeyboard(page, editor);
   await expect
@@ -522,6 +525,7 @@ test('native rich cut crosses pages with assets and internal links, fresh block 
   await expect(editor.getByRole('img', { name: 'Clipboard pixel', exact: true })).toBeVisible();
   await expect(editor.getByRole('group', { name: '附件 clipboard-notes.txt', exact: true })).toBeVisible();
   await prepareNativeClipboard(page);
+  await enterEditMode(page);
   await editor.click();
   await selectDocumentWithKeyboard(page, editor);
   await page.keyboard.press('ControlOrMeta+x');
@@ -540,6 +544,7 @@ test('native rich cut crosses pages with assets and internal links, fresh block 
 
   await page.goto(`/documents/${destination.id}`);
   await expect(editor).toContainText('Replace destination');
+  await enterEditMode(page);
   await editor.click();
   await selectDocumentWithKeyboard(page, editor);
   await page.keyboard.press('ControlOrMeta+v');

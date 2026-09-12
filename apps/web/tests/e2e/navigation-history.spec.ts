@@ -4,6 +4,7 @@ import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 test('persists favorites and recent visits, narrows search and compares a version before restoring', async ({
   page,
@@ -35,6 +36,7 @@ test('persists favorites and recent visits, narrows search and compares a versio
   const child = await create(`收藏页面 ${run}`, parent.id);
   const other = await create(`其他页面 ${run}`, null);
   await page.goto(`/documents/${child.id}`);
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(`收藏页面 ${run}`);
 
   await page.getByRole('button', { name: '收藏页面', exact: true }).click();
@@ -42,6 +44,7 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await expect(favorites.getByRole('button', { name: `收藏页面 ${run}`, exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: '取消收藏页面', exact: true })).toBeVisible();
+  await enterEditMode(page);
 
   const details = page.getByRole('button', { name: '展开页面详情', exact: true });
   if (await details.isVisible()) await details.click();
@@ -58,6 +61,7 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await tagsSaved;
 
   await page.goto(`/documents/${other.id}`);
+  await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(`其他页面 ${run}`);
   await page.keyboard.press('ControlOrMeta+k');
   const search = page.getByRole('dialog', { name: '搜索知识库', exact: true });
@@ -105,6 +109,7 @@ test('persists favorites and recent visits, narrows search and compares a versio
   const checkpoint = (await (await checkpointResponse).json()) as { id: string };
   const title = page.getByRole('textbox', { name: '页面标题', exact: true });
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await enterEditMode(page);
   await title.fill(`修改后 ${run}`);
   await editor.fill('需要对比的新版正文');
   await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
