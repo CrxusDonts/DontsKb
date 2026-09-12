@@ -47,6 +47,10 @@ jobs:
           key: turbo-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             turbo-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Lint source boundaries and correctness
+        run: corepack pnpm lint
+      - name: Verify repository formatting
+        run: corepack pnpm format:check
       - name: Run unit and HTTP tests without caching
         run: 'corepack pnpm exec turbo run test --cache=local: --concurrency=2'
       - name: Check types without caching

@@ -7,6 +7,7 @@ import {
 } from '../../../src/content-schema';
 import { repairMissingBlockIds } from '../../../src/tiptap/block-id';
 import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '../../../src/content-version';
 import {
   supportedMarkdown,
   unsupportedMarkdown,
@@ -40,7 +41,7 @@ describe('standalone markdown codec', () => {
   );
   it('imports standard structures and marks with fresh valid version 4 block identities', () => {
     const result = fromMarkdown(supportedMarkdown);
-    expect(result.contentSchemaVersion).toBe(7);
+    expect(result.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
     expect(result.content.content?.map(n => n.type)).toEqual([
       'heading',
       'paragraph',

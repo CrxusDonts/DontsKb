@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
 
 const USER_CODE_PATTERN = /^[A-Z0-9]{4}-?[A-Z0-9]{4}$/;
@@ -16,7 +17,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   const validCode = userCode !== undefined && USER_CODE_PATTERN.test(userCode);
   const inspection = useQuery({
     enabled: validCode,
-    queryKey: ['device-authorization', userCode],
+    queryKey: queryKeys.deviceAuthorization(userCode),
     queryFn: async () => {
       const { data, error } = await api.POST('/api/v1/auth/device/inspect', { body: { userCode: userCode! } });
       if (error || !data) throw new Error('无法读取授权请求。确认码可能不正确，或请求已过期。');

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 
 export interface DocumentSearchResult {
   documentId: string;
@@ -48,8 +49,7 @@ export function normalizeDocumentSearchQuery(query: string): string {
 }
 
 export function documentSearchQueryKey(query: string, cursor: string | null, filters: DocumentSearchFilters = {}) {
-  if (Object.keys(filters).length > 0) return ['document-search', query, cursor, filters] as const;
-  return ['document-search', query, cursor] as const;
+  return queryKeys.search.page(query, cursor, filters);
 }
 
 export function createDocumentSearchApi(apiClient: ApiClient): DocumentSearchApi {

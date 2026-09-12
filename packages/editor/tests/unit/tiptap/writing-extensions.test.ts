@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { CellSelection } from '@tiptap/pm/tables';
-import { Editor } from '@tiptap/core';
 import { expect, it } from 'vitest';
 import {
-  createEditorExtensions,
+  CURRENT_CONTENT_SCHEMA_VERSION,
   parseEditorDocument,
   extractSearchBlocks,
   toMarkdown,
@@ -12,8 +11,9 @@ import {
   extractInternalDocumentLinks,
   extractAssetReferences,
 } from '../../../src';
+import { createTestEditor } from '../../support/create-test-editor';
 it('wraps selected content into searchable details and preserves alignment through serialization', () => {
-  const editor = new Editor({ extensions: createEditorExtensions(), content: '<p>保留正文</p>' });
+  const editor = createTestEditor('<p>保留正文</p>');
   editor.commands.setTextSelection(2);
   expect(editor.commands.setTextAlign('center')).toBe(true);
   expect(editor.commands.setDetails()).toBe(true);
@@ -28,10 +28,7 @@ it('wraps selected content into searchable details and preserves alignment throu
   editor.destroy();
 });
 it('finds literal text across inline marks and replaces all in one undoable operation', () => {
-  const editor = new Editor({
-    extensions: createEditorExtensions(),
-    content: '<p>hello <strong>world</strong> hello world</p>',
-  });
+  const editor = createTestEditor('<p>hello <strong>world</strong> hello world</p>');
   editor.commands.setSearchTerm('hello world');
   editor.commands.setReplaceTerm('你好');
   expect(editor.commands.replaceAll()).toBe(true);
@@ -84,7 +81,10 @@ it('keeps folded summaries, links and assets in projections and rejects an older
     ],
   });
   expect(() => parseVersionedDocument(content, 4)).toThrow(/unknown node type/);
-  expect(migrateEditorDocument(content, 5)).toEqual({ content, contentSchemaVersion: 7 });
+  expect(migrateEditorDocument(content, 5)).toEqual({
+    content,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+  });
   expect(extractSearchBlocks(content)).toEqual([
     { blockId: 'summary', text: '关联页面' },
     { blockId: 'file', text: 'notes.txt' },
@@ -94,7 +94,7 @@ it('keeps folded summaries, links and assets in projections and rejects an older
   const exported = toMarkdown(content, { assetHref: () => '/files/notes.txt', documentHref: () => '/pages/linked' });
   expect(exported.markdown).toContain('关联页面');
   expect(exported.markdown).toContain('notes.txt');
-  const editor = new Editor({ extensions: createEditorExtensions(), content });
+  const editor = createTestEditor(content);
   editor.commands.setTextSelection(2);
   expect(editor.commands.unsetDetails()).toBe(true);
   expect(editor.getJSON().content?.[0]?.attrs).toMatchObject({ blockId: 'summary', textAlign: 'right' });
@@ -112,7 +112,10 @@ it('keeps version-four content unchanged and rejects version-five alignment misl
     type: 'doc',
     content: [{ type: 'paragraph', attrs: { blockId: 'old' }, content: [{ type: 'text', text: 'keep' }] }],
   };
-  expect(migrateEditorDocument(old, 4)).toEqual({ content: old, contentSchemaVersion: 7 });
+  expect(migrateEditorDocument(old, 4)).toEqual({
+    content: old,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+  });
   expect(() =>
     parseVersionedDocument(
       { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'aligned', textAlign: 'center' } }] },
@@ -122,7 +125,7 @@ it('keeps version-four content unchanged and rejects version-five alignment misl
 });
 
 it('splits a merged cell into distinct identities and restores the merged content on undo', () => {
-  const editor = new Editor({ extensions: createEditorExtensions(), content: '<p data-blockid="start">start</p>' });
+  const editor = createTestEditor('<p data-blockid="start">start</p>');
   editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true });
   const positions: number[] = [];
   editor.state.doc.descendants((node, pos) => {

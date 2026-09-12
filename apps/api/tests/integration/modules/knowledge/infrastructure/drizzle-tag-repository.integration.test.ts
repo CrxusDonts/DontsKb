@@ -10,12 +10,9 @@ import { DrizzleDocumentRepository } from '../../../../../src/modules/knowledge/
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
 import { DrizzleTagRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-tag-repository';
 import { expectPostgresConstraintViolation } from '../../../../support/postgres-constraint';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (databaseUrl === undefined) {
-  throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
-}
+const databaseUrl = requireIntegrationDatabaseUrl();
 
 const client = createDatabaseClient(databaseUrl);
 const documents = new DrizzleDocumentRepository(client.db);

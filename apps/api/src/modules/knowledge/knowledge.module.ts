@@ -4,6 +4,8 @@ import { NavigationController } from './interfaces/http/navigation.controller';
 import { Module } from '@nestjs/common';
 
 import { IdentityModule } from '../identity/identity.module';
+import { DatabaseConnection } from '../../db/database-connection';
+import { DatabaseModule } from '../../db/database.module';
 import { BacklinkService } from './application/backlink-service';
 import { DocumentChangesService } from './application/document-changes-service';
 import type { DocumentChangesPort } from './application/document-changes-port';
@@ -19,7 +21,6 @@ import type { DocumentLinkRepository } from './domain/document-link-repository';
 import type { DocumentRepository } from './domain/document-repository';
 import type { DocumentVersionRepository } from './domain/document-version-repository';
 import type { TagRepository } from './domain/tag-repository';
-import { DatabaseConnection } from './infrastructure/database-connection';
 import { DrizzleDocumentLinkRepository } from './infrastructure/drizzle-document-link-repository';
 import { DrizzleDocumentRepository } from './infrastructure/drizzle-document-repository';
 import { DrizzleDocumentVersionRepository } from './infrastructure/drizzle-document-version-repository';
@@ -39,8 +40,6 @@ import {
 } from './knowledge.tokens';
 
 export {
-  ACTOR_CONTEXT,
-  DATABASE_CLIENT,
   DOCUMENT_CHANGES_PORT,
   DOCUMENT_LINK_REPOSITORY,
   DOCUMENT_REPOSITORY,
@@ -50,7 +49,7 @@ export {
 } from './knowledge.tokens';
 
 @Module({
-  imports: [IdentityModule],
+  imports: [DatabaseModule, IdentityModule],
   controllers: [
     NavigationController,
     DocumentChangesController,

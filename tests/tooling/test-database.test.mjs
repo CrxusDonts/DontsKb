@@ -61,33 +61,24 @@ test('rejects a generic DATABASE_URL when TEST_DATABASE_URL is missing', async (
   );
 });
 
-test('passes the explicit test database to the API integration command and preserves extra arguments', async () => {
-  const { environment, invocationPath } = await fakeCorepackEnvironment();
-  environment.TEST_DATABASE_URL = 'postgresql://test-user:test-password@test-db.example/dontskb_test';
-  environment.DATABASE_URL = 'postgresql://production.example/dontskb';
+test('passes the explicit test database to each API suite command and preserves extra arguments', async () => {
+  for (const [suite, packageScript, extraArguments] of [
+    ['integration', 'test:integration', ['--reporter=dot']],
+    ['auth', 'test:auth', ['--reporter=verbose']],
+  ]) {
+    const { environment, invocationPath } = await fakeCorepackEnvironment();
+    environment.TEST_DATABASE_URL = `postgresql://test-user:test-password@test-db.example/dontskb_${suite}`;
+    environment.DATABASE_URL = 'postgresql://production.example/dontskb';
 
-  await execFileAsync(process.execPath, [wrapperPath, 'integration', '--reporter=dot'], {
-    cwd: repositoryRoot,
-    env: environment,
-  });
+    await execFileAsync(process.execPath, [wrapperPath, suite, ...extraArguments], {
+      cwd: repositoryRoot,
+      env: environment,
+    });
 
-  const invocation = JSON.parse(await readFile(invocationPath, 'utf8'));
-  assert.deepEqual(invocation.argv, ['pnpm', '--filter', '@dontskb/api', 'test:integration', '--reporter=dot']);
-  assert.equal(invocation.databaseUrl, environment.TEST_DATABASE_URL);
-});
-
-test('runs the focused auth suite through the same explicit database boundary', async () => {
-  const { environment, invocationPath } = await fakeCorepackEnvironment();
-  environment.TEST_DATABASE_URL = 'postgresql://test-user:test-password@test-db.example/dontskb_auth';
-
-  await execFileAsync(process.execPath, [wrapperPath, 'auth', '--reporter=verbose'], {
-    cwd: repositoryRoot,
-    env: environment,
-  });
-
-  const invocation = JSON.parse(await readFile(invocationPath, 'utf8'));
-  assert.deepEqual(invocation.argv, ['pnpm', '--filter', '@dontskb/api', 'test:auth', '--reporter=verbose']);
-  assert.equal(invocation.databaseUrl, environment.TEST_DATABASE_URL);
+    const invocation = JSON.parse(await readFile(invocationPath, 'utf8'));
+    assert.deepEqual(invocation.argv, ['pnpm', '--filter', '@dontskb/api', packageScript, ...extraArguments]);
+    assert.equal(invocation.databaseUrl, environment.TEST_DATABASE_URL);
+  }
 });
 
 test('preserves the package command exit code', async () => {

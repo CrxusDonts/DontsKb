@@ -22,48 +22,29 @@ async function validate(t, message) {
   }
 }
 
-test('accepts conventional commit headers with a Chinese summary', async t => {
-  for (const message of [
-    'feat(agent): 优化提案错误反馈\n',
-    'fix: 修复文章切换时的闪烁\n',
-    'feat(api)!: 调整文档变更请求结构\n\nBREAKING CHANGE: 客户端必须提交 edits 对象。\n',
-  ]) {
-    assert.equal((await validate(t, message)).ok, true, message);
-  }
-});
-
-test('allows Git generated and autosquash commit headers', async t => {
-  for (const message of [
-    "Merge branch 'main' into codex/agent-tools\n",
-    'Revert "feat(agent): 优化提案错误反馈"\n',
-    'fixup! feat(agent): 优化提案错误反馈\n',
-    'squash! docs(repo): 补充提交规范\n',
-  ]) {
-    assert.equal((await validate(t, message)).ok, true, message);
-  }
-});
-
-test('rejects unsupported types, malformed scopes and non-Chinese summaries', async t => {
-  for (const message of [
-    'feature(agent): 增加提案预览\n',
-    'feat(Agent): 增加提案预览\n',
-    'feat(agent) 增加提案预览\n',
-    'feat(agent): improve proposal preview\n',
+test('validates commit message headers against the repository commit rules', async t => {
+  for (const { message, accepted } of [
+    // Conventional commits with a Chinese summary.
+    { message: 'feat(agent): 优化提案错误反馈\n', accepted: true },
+    { message: 'fix: 修复文章切换时的闪烁\n', accepted: true },
+    { message: 'feat(api)!: 调整文档变更请求结构\n\nBREAKING CHANGE: 客户端必须提交 edits 对象。\n', accepted: true },
+    // Git generated and autosquash headers.
+    { message: "Merge branch 'main' into codex/agent-tools\n", accepted: true },
+    { message: 'Revert "feat(agent): 优化提案错误反馈"\n', accepted: true },
+    { message: 'fixup! feat(agent): 优化提案错误反馈\n', accepted: true },
+    { message: 'squash! docs(repo): 补充提交规范\n', accepted: true },
+    // Unsupported types, malformed scopes and non-Chinese summaries.
+    { message: 'feature(agent): 增加提案预览\n', accepted: false },
+    { message: 'feat(Agent): 增加提案预览\n', accepted: false },
+    { message: 'feat(agent) 增加提案预览\n', accepted: false },
+    { message: 'feat(agent): improve proposal preview\n', accepted: false },
+    // Empty, punctuated and overly long summaries.
+    { message: 'feat(agent): \n', accepted: false },
+    { message: 'feat(agent): 优化提案错误反馈。\n', accepted: false },
+    { message: `feat(agent): ${'优化'.repeat(40)}\n`, accepted: false },
   ]) {
     const result = await validate(t, message);
-    assert.equal(result.ok, false, message);
-    assert.match(result.error, /提交信息格式不正确/);
-  }
-});
-
-test('rejects empty, punctuated and overly long summaries', async t => {
-  for (const message of [
-    'feat(agent): \n',
-    'feat(agent): 优化提案错误反馈。\n',
-    `feat(agent): ${'优化'.repeat(40)}\n`,
-  ]) {
-    const result = await validate(t, message);
-    assert.equal(result.ok, false, message);
-    assert.match(result.error, /提交信息格式不正确/);
+    assert.equal(result.ok, accepted, message);
+    if (!accepted) assert.match(result.error, /提交信息格式不正确/);
   }
 });

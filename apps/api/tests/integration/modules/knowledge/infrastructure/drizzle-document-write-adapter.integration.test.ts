@@ -15,18 +15,15 @@ import {
   workspaces,
 } from '../../../../../src/db/schema';
 import { AssetNotFoundError } from '../../../../../src/modules/assets/domain/asset';
+import { createAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
 import { Document, RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentLinkRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-link-repository';
 import { DrizzleDocumentRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (databaseUrl === undefined) {
-  throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
-}
-
-const client = createDatabaseClient(databaseUrl);
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 const documents = new DrizzleDocumentRepository(client.db);
 const links = new DrizzleDocumentLinkRepository(client.db);
 const writer = new DrizzleDocumentWriteAdapter(client.db);
@@ -70,18 +67,17 @@ describe('DrizzleDocumentWriteAdapter', () => {
     const foreignAssetId = randomUUID();
     const missingAssetId = randomUUID();
     const now = new Date('2026-09-05T00:00:00.000Z');
-    await client.db.insert(user).values({
-      id: userId,
-      name: 'Reference owner',
-      email: `reference-${userId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Reference owner',
+      workspaceName: 'Reference workspace',
+      now,
       emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
     });
-    await client.db.insert(workspaces).values([
-      { id: workspaceId, name: 'Reference workspace', createdAt: now, updatedAt: now },
-      { id: otherWorkspaceId, name: 'Foreign workspace', createdAt: now, updatedAt: now },
-    ]);
+    await client.db
+      .insert(workspaces)
+      .values({ id: otherWorkspaceId, name: 'Foreign workspace', createdAt: now, updatedAt: now });
     await client.db.insert(assets).values([
       {
         id: validAssetId,
@@ -91,7 +87,12 @@ describe('DrizzleDocumentWriteAdapter', () => {
         mimeType: 'application/pdf',
         size: 10,
         sha256: 'a'.repeat(64),
-        storageKey: `workspaces/${workspaceId}/assets/2026/09/05/${validAssetId}/original.pdf`,
+        storageKey: createAssetStorageKey({
+          workspaceId,
+          assetId: validAssetId,
+          createdAt: now,
+          mimeType: 'application/pdf',
+        }),
         status: 'active',
         createdAt: now,
       },
@@ -103,7 +104,12 @@ describe('DrizzleDocumentWriteAdapter', () => {
         mimeType: 'application/pdf',
         size: 10,
         sha256: 'b'.repeat(64),
-        storageKey: `workspaces/${otherWorkspaceId}/assets/2026/09/05/${foreignAssetId}/original.pdf`,
+        storageKey: createAssetStorageKey({
+          workspaceId: otherWorkspaceId,
+          assetId: foreignAssetId,
+          createdAt: now,
+          mimeType: 'application/pdf',
+        }),
         status: 'active',
         createdAt: now,
       },

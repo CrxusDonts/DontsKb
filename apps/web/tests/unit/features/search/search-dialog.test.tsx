@@ -12,6 +12,7 @@ import type {
   DocumentSearchPage,
   DocumentSearchResult,
 } from '../../../../src/features/search/use-document-search';
+import { deferred } from '../../../support/deferred';
 
 const navigation = vi.hoisted(() => ({ recent: [], isLoading: false, error: null as Error | null, retry: vi.fn() }));
 vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
@@ -29,16 +30,6 @@ function result(overrides: Partial<DocumentSearchResult> = {}): DocumentSearchRe
     updatedAt: '2026-09-05T00:00:00.000Z',
     ...overrides,
   };
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
 }
 
 function Harness({

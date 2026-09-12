@@ -1,6 +1,6 @@
 # @dontskb/sdk
 
-面向 Node.js >=22.22 的 TypeScript / ESM 客户端，供仓库内脚本、未来 CLI 和 Agent 使用。包为 private，无需发布 npm。运行时构建只包含 HTTP 客户端与 SDK，不加载 React、编辑器、NestJS 或数据库。
+面向 Node.js >=22.22 的 TypeScript / ESM 客户端，供仓库内脚本、`dontskb` CLI 和外部 Agent 使用。包为 private，无需发布 npm。运行时构建只包含 HTTP 客户端与 SDK，不加载 React、编辑器、NestJS 或数据库。
 
 ## 使用
 
@@ -37,7 +37,7 @@ const result = await kb.changes.commit(prepared);
 - `changes.prepare / restore / preview / commit / resume`：冻结请求、校验已保存请求、预览与幂等提交。
 - `assets.upload / download / createDiagramUpload`：上传、下载字节及可继续的图表资源准备。
 
-Web 的会话、跨标签页协调、IndexedDB 草稿、自动保存和编辑器生命周期继续由 Web 管理。SDK 不包含 CLI、Agent 运行时、离线编辑器校验、权限扩展或磁盘凭据管理。
+Web 的会话、跨标签页协调、IndexedDB 草稿、自动保存和编辑器生命周期继续由 Web 管理。CLI 在独立的 `apps/cli` 中组合 SDK、文件输入、设备授权和本地凭据；SDK 本身不包含命令解析、Agent 运行时、离线编辑器校验、权限扩展或磁盘凭据管理。
 
 ## 可恢复提交
 

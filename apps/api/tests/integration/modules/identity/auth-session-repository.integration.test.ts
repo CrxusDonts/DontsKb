@@ -6,9 +6,9 @@ import { user } from '../../../../src/db/schema';
 import { DrizzleAuthSessionRepository } from '../../../../src/modules/identity/infrastructure/drizzle-auth-session-repository';
 import type { RefreshCredential } from '../../../../src/modules/identity/application/auth-ports';
 
-const describeDatabase = process.env.DATABASE_URL ? describe : describe.skip;
+const describeDatabase = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 describeDatabase('auth session transactions in PostgreSQL', () => {
-  const client = createDatabaseClient(process.env.DATABASE_URL ?? '');
+  const client = createDatabaseClient(process.env.TEST_DATABASE_URL ?? '');
   const repository = new DrizzleAuthSessionRepository(client.db);
   const userId = randomUUID();
   const now = new Date('2026-09-06T00:00:00Z');

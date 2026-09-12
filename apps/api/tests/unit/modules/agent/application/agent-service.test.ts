@@ -13,7 +13,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { contextId } from '../../../../../src/modules/agent/application/agent-content-view';
 import { noopAgentObserver, type AgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
 import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
-import { AgentStore } from '../../../../../src/modules/agent/application/agent-store';
+import { AgentProposalService } from '../../../../../src/modules/agent/application/agent-proposal-service';
+import { AgentMemoryStore } from '../../../../support/agent-memory-store';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
 import type { AgentState } from '../../../../../src/modules/agent/domain/agent-state';
 import type { SettingsService } from '../../../../../src/modules/settings/application/settings-service';
@@ -21,7 +22,7 @@ import type { DocumentService } from '../../../../../src/modules/knowledge/appli
 import type { DocumentChangesService } from '../../../../../src/modules/knowledge/application/document-changes-service';
 import type { SearchService } from '../../../../../src/modules/search/application/search-service';
 const actor = { workspaceId: randomUUID(), userId: randomUUID() } as ActorContext;
-class MemoryStore extends AgentStore {
+class MemoryStore extends AgentMemoryStore {
   state: AgentState = {
     schemaVersion: 1,
     conversation: {
@@ -111,14 +112,17 @@ function fixture(observer: AgentObserver = noopAgentObserver, pageOperations?: A
   };
   const settings = { getRuntime: async () => config } as unknown as SettingsService;
   const documents = { get: vi.fn(async () => ({ title: 'Source', revision: 1 })) };
+  const changes = { change } as unknown as DocumentChangesService;
+  const observerFor = async () => observer;
   const service = new AgentService(
     store,
     { execute } as AgentEngine,
     settings,
     documents as unknown as DocumentService,
-    { change } as unknown as DocumentChangesService,
+    changes,
     {} as SearchService,
-    async () => observer,
+    new AgentProposalService(store, changes, observerFor, pageOperations),
+    observerFor,
     { search: vi.fn(), extract: vi.fn() },
     undefined,
     pageOperations,
@@ -196,6 +200,26 @@ describe('Agent proposal authorization', () => {
     expect(f.change).not.toHaveBeenCalled();
     expect(f.store.state.proposals[0]?.status).toBe('rejected');
     expect(f.store.state.runs[0]?.status).toBe('completed');
+  });
+  it('replays a rejected decision when the response was lost', async () => {
+    const f = fixture();
+    const operationId = randomUUID();
+
+    const first = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false, operationId);
+    const replay = await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false, operationId);
+
+    expect(replay).toEqual(first);
+    expect(f.change).not.toHaveBeenCalled();
+  });
+  it('rejects reusing a decision operation ID with different input', async () => {
+    const f = fixture();
+    const operationId = randomUUID();
+
+    await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false, operationId);
+
+    await expect(
+      f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true, operationId),
+    ).rejects.toThrow('Decision operation does not match');
   });
   it('marks revision conflicts without updating the frozen request', async () => {
     const f = fixture();

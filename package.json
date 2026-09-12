@@ -26,9 +26,9 @@
     "test:docker": "node --test tests/operations/migrate-image.test.mjs",
     "test:artifact": "corepack pnpm --filter @dontskb/api test:artifact && corepack pnpm --filter @dontskb/sdk build && corepack pnpm --filter @dontskb/sdk test:artifact",
     "test:e2e": "corepack pnpm --filter @dontskb/web test:e2e",
-    "test:e2e:chromium": "E2E_BROWSER=chromium pnpm --filter @dontskb/web test:e2e",
-    "test:e2e:webkit": "E2E_BROWSER=webkit pnpm --filter @dontskb/web test:e2e",
-    "verify": "corepack pnpm lint && corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
+    "test:e2e:chromium": "E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web test:e2e",
+    "test:e2e:webkit": "E2E_BROWSER=webkit corepack pnpm --filter @dontskb/web test:e2e",
+    "verify": "corepack pnpm lint && corepack pnpm format:check && corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
     "test:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --filter=...[HEAD] --concurrency=2",
     "check:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check --filter=...[HEAD] --concurrency=2",
     "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs && corepack pnpm --filter @dontskb/sdk test:artifact"

@@ -5,6 +5,7 @@ export type CommandContext = {
   layout: Layout;
   profile: string;
   format: OutputFormat;
+  verbose: boolean;
   timeoutMs: number;
   signal: AbortSignal;
 };

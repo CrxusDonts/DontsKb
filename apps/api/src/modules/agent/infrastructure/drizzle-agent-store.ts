@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
@@ -17,6 +16,7 @@ import {
   workspaceMembers,
 } from '../../../db/schema';
 import { AgentStore } from '../application/agent-store';
+import { AgentConflictError, AgentNotFoundError, InvalidAgentRequestError } from '../application/agent-errors';
 import type { AgentEvent, AgentRun, AgentState } from '../domain/agent-state';
 import { changed, persistState, projectState, same, type Transaction } from './agent-relational-state';
 import { syncAgentAssetReferences } from './sync-agent-asset-references';
@@ -59,7 +59,7 @@ export class DrizzleAgentStore extends AgentStore {
       .from(conversations)
       .where(and(this.scope(actor), eq(conversations.id, id)))
       .for('update');
-    if (!row) throw new NotFoundException('Conversation not found');
+    if (!row) throw new AgentNotFoundError();
     return row;
   }
   private async lease(tx: Transaction, id: string, run: AgentRun) {
@@ -77,7 +77,7 @@ export class DrizzleAgentStore extends AgentStore {
         ),
       )
       .for('update');
-    if (!row) throw new ConflictException('Run lease is no longer valid');
+    if (!row) throw new AgentConflictError('Run lease is no longer valid');
     return row;
   }
   async create(actor: ActorContext, id: string, title: string) {
@@ -125,16 +125,16 @@ export class DrizzleAgentStore extends AgentStore {
   }
   private async messagePage(tx: Transaction, id: string, before: string | undefined, limit: number) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-      throw new BadRequestException('Invalid message page limit');
+      throw new InvalidAgentRequestError('Invalid message page limit');
     let sequence: number | undefined;
     if (before !== undefined) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(before))
-        throw new BadRequestException('Invalid message cursor');
+        throw new InvalidAgentRequestError('Invalid message cursor');
       const [cursor] = await tx
         .select({ sequence: agentMessages.sequence })
         .from(agentMessages)
         .where(and(eq(agentMessages.conversationId, id), eq(agentMessages.id, before)));
-      if (!cursor) throw new BadRequestException('Invalid message cursor');
+      if (!cursor) throw new InvalidAgentRequestError('Invalid message cursor');
       sequence = cursor.sequence;
     }
     const rows = await tx
@@ -183,7 +183,7 @@ export class DrizzleAgentStore extends AgentStore {
           .select({ id: conversations.id })
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
-        if (!row) throw new NotFoundException('Conversation not found');
+        if (!row) throw new AgentNotFoundError();
         return this.messagePage(tx, id, before, limit);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -196,7 +196,7 @@ export class DrizzleAgentStore extends AgentStore {
           .select()
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
-        if (!row) throw new NotFoundException('Conversation not found');
+        if (!row) throw new AgentNotFoundError();
         const state = await projectState(tx, row, false);
         const page = await this.messagePage(tx, id, undefined, 30);
         return { ...state, messages: page.items, nextMessageCursor: page.nextCursor };
@@ -214,7 +214,7 @@ export class DrizzleAgentStore extends AgentStore {
           .select()
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
-        if (!row) throw new NotFoundException('Conversation not found');
+        if (!row) throw new AgentNotFoundError();
         return projectState(tx, row, includeMessages);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -311,7 +311,7 @@ export class DrizzleAgentStore extends AgentStore {
         ),
       )
       .returning({ id: agentRuns.id });
-    if (!rows.length) throw new ConflictException('Run lease is no longer valid');
+    if (!rows.length) throw new AgentConflictError('Run lease is no longer valid');
   }
   async emitRunEvent(
     actor: ActorContext,
@@ -453,7 +453,7 @@ export class DrizzleAgentStore extends AgentStore {
           .select({ id: conversations.id })
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
-        if (!conversation) throw new NotFoundException('Conversation not found');
+        if (!conversation) throw new AgentNotFoundError();
         const [checkpoint] = await tx
           .select({ leafId: agentCheckpoints.leafId })
           .from(agentCheckpoints)
@@ -476,7 +476,7 @@ export class DrizzleAgentStore extends AgentStore {
       .select({ sequence: conversations.sequence })
       .from(conversations)
       .where(and(this.scope(actor), eq(conversations.id, id)));
-    if (!state) throw new NotFoundException('Conversation not found');
+    if (!state) throw new AgentNotFoundError();
     await this.db
       .delete(agentEvents)
       .where(and(eq(agentEvents.conversationId, id), lt(agentEvents.createdAt, new Date(Date.now() - 7 * 86400000))));
@@ -512,7 +512,7 @@ export class DrizzleAgentStore extends AgentStore {
           ),
         )
         .limit(1);
-      if (active) throw new ConflictException('Stop active runs before deleting');
+      if (active) throw new AgentConflictError('Stop active runs before deleting');
       await tx.delete(conversations).where(eq(conversations.id, id));
     });
   }
@@ -538,7 +538,7 @@ export class DrizzleAgentStore extends AgentStore {
       .from(conversations)
       .innerJoin(table, eq(table.conversationId, conversations.id))
       .where(and(this.scope(actor), eq(table.id, id)));
-    if (!row) throw new NotFoundException();
+    if (!row) throw new AgentNotFoundError();
     return row.id;
   }
   findRun(actor: ActorContext, id: string) {

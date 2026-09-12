@@ -9,6 +9,7 @@ import {
   DocumentMoveConflictError,
   DocumentNotFoundError,
 } from '../../../../src/features/documents/use-document';
+import { createRecordingFetch } from '../../../support/fetch-recorder';
 
 function documentResponse(revision = 3) {
   return {
@@ -49,19 +50,18 @@ describe('createDocumentApi', () => {
   });
 
   it('uses the generated versioned path and returns canonical editor content', async () => {
-    const requestedUrls: string[] = [];
-    const fetch: typeof globalThis.fetch = async input => {
-      requestedUrls.push(input instanceof Request ? input.url : String(input));
-      return new Response(JSON.stringify(documentResponse()), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    };
+    const { fetch, requests } = createRecordingFetch(
+      () =>
+        new Response(JSON.stringify(documentResponse()), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
     const document = await api.getDocument('doc-1');
 
-    expect(requestedUrls).toEqual(['https://api.example.test/api/v1/documents/doc-1']);
+    expect(requests.map(request => request.url)).toEqual(['https://api.example.test/api/v1/documents/doc-1']);
     expect(document.content).toEqual(createEmptyDocument('block-1'));
     expect(document.contentSchemaVersion).toBe(1);
   });
@@ -111,15 +111,14 @@ describe('createDocumentApi', () => {
   });
 
   it('lists the generated document tree and keeps the workspace boundary on each item', async () => {
-    const requestedUrls: string[] = [];
     const response = documentResponse();
-    const fetch: typeof globalThis.fetch = async input => {
-      requestedUrls.push(input instanceof Request ? input.url : String(input));
-      return new Response(JSON.stringify({ items: [response] }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    };
+    const { fetch, requests } = createRecordingFetch(
+      () =>
+        new Response(JSON.stringify({ items: [response] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
     await expect(api.listDocumentTree()).resolves.toEqual([
@@ -132,19 +131,17 @@ describe('createDocumentApi', () => {
         revision: 3,
       },
     ]);
-    expect(requestedUrls).toEqual(['https://api.example.test/api/v1/documents/tree']);
+    expect(requests.map(request => request.url)).toEqual(['https://api.example.test/api/v1/documents/tree']);
   });
 
   it('sends parent-aware creates through the generated request body', async () => {
-    let requestBody: unknown;
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      requestBody = await request.clone().json();
-      return new Response(JSON.stringify(documentResponse(1)), {
-        status: 201,
-        headers: { 'content-type': 'application/json' },
-      });
-    };
+    const { fetch, requests } = createRecordingFetch(
+      () =>
+        new Response(JSON.stringify(documentResponse(1)), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
     await api.createDocument({
@@ -153,7 +150,7 @@ describe('createDocumentApi', () => {
       parentId: 'parent-1',
     });
 
-    expect(requestBody).toEqual({
+    await expect(requests[0]?.clone().json()).resolves.toEqual({
       title: 'Nested page',
       content: createEmptyDocument('block-1'),
       contentSchemaVersion: 7,
@@ -162,14 +159,8 @@ describe('createDocumentApi', () => {
   });
 
   it('moves a document through the generated endpoint and maps move conflicts', async () => {
-    const requests: Array<{ url: string; body: unknown }> = [];
     let conflict = false;
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      requests.push({
-        url: request.url,
-        body: await request.clone().json(),
-      });
+    const { fetch, requests } = createRecordingFetch(() => {
       if (conflict) {
         return new Response(
           JSON.stringify({
@@ -199,7 +190,7 @@ describe('createDocumentApi', () => {
           headers: { 'content-type': 'application/json' },
         },
       );
-    };
+    });
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
     const input = {
       documentId: 'doc-1',
@@ -219,9 +210,11 @@ describe('createDocumentApi', () => {
       sortOrder: 'b0',
       revision: 4,
     });
-    expect(requests[0]).toEqual({
-      url: 'https://api.example.test/api/v1/documents/doc-1/move',
-      body: { baseRevision: 3, targetParentId: 'parent-1', beforeDocumentId: null },
+    expect(requests[0]?.url).toEqual('https://api.example.test/api/v1/documents/doc-1/move');
+    await expect(requests[0]?.clone().json()).resolves.toEqual({
+      baseRevision: 3,
+      targetParentId: 'parent-1',
+      beforeDocumentId: null,
     });
 
     conflict = true;

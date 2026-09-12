@@ -69,6 +69,9 @@ export type AgentProposal = {
   status: 'pending' | 'executing' | 'applied' | 'rejected' | 'conflict' | 'expired';
   expiresAt: string;
   receipt?: unknown;
+  /** Internal idempotency binding for the first confirm/reject request. */
+  decisionOperationId?: string;
+  decisionHash?: string;
 };
 export type Conversation = { id: string; title: string; archived: boolean; createdAt: string; updatedAt: string };
 export type AgentState = {

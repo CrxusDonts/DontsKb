@@ -6,7 +6,8 @@ import request from 'supertest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentController } from '../../../../../../src/modules/agent/interfaces/http/agent.controller';
 import { AgentService } from '../../../../../../src/modules/agent/application/agent-service';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { AgentConversationService } from '../../../../../../src/modules/agent/application/agent-conversation-service';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 const id = randomUUID();
 const before = randomUUID();
@@ -18,7 +19,8 @@ beforeEach(async () => {
   const module = await Test.createTestingModule({
     controllers: [AgentController],
     providers: [
-      { provide: AgentService, useValue: { store: { readMessagePage: page }, send } },
+      { provide: AgentService, useValue: { send } },
+      { provide: AgentConversationService, useValue: { messagePage: page } },
       { provide: ACTOR_CONTEXT, useValue: actor },
     ],
   }).compile();
@@ -54,6 +56,19 @@ it.each([
 ])('rejects malformed pagination %s', async query => {
   await request(app.getHttpServer()).get(`/agent/conversations/${id}/messages?${query}`).expect(400);
   expect(page).not.toHaveBeenCalled();
+});
+it('returns malformed Agent input as Problem Details', async () => {
+  const response = await request(app.getHttpServer())
+    .get(`/agent/conversations/${id}/messages?limit=0`)
+    .expect('Content-Type', /application\/problem\+json/)
+    .expect(400);
+
+  expect(response.body).toMatchObject({
+    type: 'https://dontskb.local/problems/invalid-agent-request',
+    title: 'Invalid Agent request',
+    status: 400,
+    code: 'INVALID_AGENT_REQUEST',
+  });
 });
 it('accepts automatic network selection and rejects client network overrides', async () => {
   const body = { clientOperationId: randomUUID(), text: 'Search recent facts', contexts: [] };

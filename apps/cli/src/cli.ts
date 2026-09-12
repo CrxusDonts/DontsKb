@@ -50,6 +50,7 @@ Global options:
   --profile <name>      Profile to use (default: current profile, initially "default")
   --config-dir <dir>    Override the configuration/state directory (isolates everything)
   --format <json|text>  Output format (default: json)
+  --verbose             Include full documents and prepared requests in output
   --timeout <seconds>   Per-request timeout (default: 30)
   --version             Print version
   --help                Print help
@@ -70,7 +71,7 @@ Commands:
   docs read <id> Read bounded content (12k characters per page)
                  options: --view <markdown|outline|blocks> --block-id <id> --cursor <cursor>
   docs create    Create a page
-                 usage: dontskb docs create --title "New page" [--parent-id <id>]
+                 usage: dontskb docs create --title "New page" [--markdown-file <file|->] [--parent-id <id>]
   docs move <id> Move a page in the tree
                  usage: dontskb docs move <id> --base-revision <n> [--parent-id <id|null>] [--before-id <id|null>]
   docs trash <id> / docs restore <id>
@@ -135,22 +136,31 @@ Edits use the intent format documented in docs/cli.md. Prepared changes are tied
 revision they were prepared against; a conflicting revision fails instead of overwriting.
 
 Errors print one JSON document on stderr with schemaVersion, code, and nextAction.
-Exit codes: 0 ok, 1 internal/renderer/journal failure, 2 usage, 3 auth_required, 4 access denied,
+Exit codes: 0 ok, 1 local/internal/renderer/journal failure, 2 usage, 3 auth_required, 4 access denied,
 5 not found, 6 conflict, 7 unknown outcome, 8 network/busy, 130 canceled.`;
 
 type Globals = {
   profile?: string;
   configDir?: string;
   format: OutputFormat;
+  verbose: boolean;
   timeoutMs: number;
   help?: boolean;
   version?: boolean;
 };
 
 function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
-  const globals: Globals = { format: 'json', timeoutMs: 30_000 };
+  const globals: Globals = { format: 'json', verbose: false, timeoutMs: 30_000 };
   const rest: string[] = [];
-  const GLOBAL_FLAGS = new Set(['--profile', '--config-dir', '--format', '--timeout', '--help', '--version']);
+  const GLOBAL_FLAGS = new Set([
+    '--profile',
+    '--config-dir',
+    '--format',
+    '--verbose',
+    '--timeout',
+    '--help',
+    '--version',
+  ]);
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index]!;
     const equals = token.indexOf('=');
@@ -186,6 +196,10 @@ function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
         globals.timeoutMs = Math.round(seconds * 1000);
         break;
       }
+      case '--verbose':
+        if (inline !== undefined) throw new CliError('usage', '--verbose does not accept a value.');
+        globals.verbose = true;
+        break;
       case '--help':
         globals.help = true;
         break;
@@ -290,7 +304,12 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
     },
     create: {
       description: 'Create a page.',
-      options: { title: { type: 'string', required: true }, 'parent-id': { type: 'string' } },
+      usage: 'dontskb docs create --title <title> [--markdown-file <file|->] [--parent-id <id>]',
+      options: {
+        title: { type: 'string', required: true },
+        'markdown-file': { type: 'string', description: 'Markdown input file. Use - for stdin.' },
+        'parent-id': { type: 'string' },
+      },
       sideEffect: 'remote',
       retry: 'verify-first',
       run: (ctx, parsed) => docsCreate(ctx, parsed.values),
@@ -655,7 +674,14 @@ async function dispatch(
   const layout = resolveLayout(globals.configDir);
   const profile = globals.profile ?? (await loadConfig(layout)).currentProfile;
   if (!isValidProfileName(profile)) throw new CliError('usage', `Invalid profile name: ${profile}`);
-  const ctx: CommandContext = { layout, profile, format: globals.format, timeoutMs: globals.timeoutMs, signal };
+  const ctx: CommandContext = {
+    layout,
+    profile,
+    format: globals.format,
+    verbose: globals.verbose,
+    timeoutMs: globals.timeoutMs,
+    signal,
+  };
   const values: ParsedValues = parsed.values;
   if (POSITIONAL_ALIASES.has(group)) {
     if (values._positional === undefined) values._positional = parsed.positionals[0];

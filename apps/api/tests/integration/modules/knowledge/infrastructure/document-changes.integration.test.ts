@@ -7,14 +7,15 @@ import { eq, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { assets, documents, documentVersions, user, workspaces } from '../../../../../src/db/schema';
+import { assets, documents, documentVersions } from '../../../../../src/db/schema';
 import { AssetNotFoundError } from '../../../../../src/modules/assets/domain/asset';
 import { Document, RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
 import { IdempotencyConflictError } from '../../../../../src/modules/knowledge/application/document-changes-errors';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-if (!process.env.DATABASE_URL) throw new Error('Dedicated DATABASE_URL required.');
-const client = createDatabaseClient(process.env.DATABASE_URL);
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 const writer = new DrizzleDocumentWriteAdapter(client.db);
 afterAll(() => client.close());
 async function fixture() {
@@ -22,10 +23,13 @@ async function fixture() {
     actorId = randomUUID() as UserId,
     documentId = randomUUID() as DocumentId;
   const now = new Date();
-  await client.db
-    .insert(user)
-    .values({ id: actorId, name: 'Commands owner', email: `${actorId}@example.test`, createdAt: now, updatedAt: now });
-  await client.db.insert(workspaces).values({ id: workspaceId, name: 'Commands', createdAt: now, updatedAt: now });
+  await seedWorkspaceOwner(client.db, {
+    userId: actorId,
+    workspaceId,
+    userName: 'Commands owner',
+    workspaceName: 'Commands',
+    now,
+  });
   await writer.persist({
     document: Document.create({
       id: documentId,

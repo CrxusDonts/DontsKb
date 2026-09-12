@@ -114,6 +114,13 @@ export class AgentDecisionDto {
   @ApiProperty({ type: String }) declare digest: string;
   @ApiProperty({ type: String }) declare clientOperationId: string;
 }
+export class AgentProblemDetailsDto {
+  @ApiProperty({ type: String }) declare type: string;
+  @ApiProperty({ type: String }) declare title: string;
+  @ApiProperty({ type: Number }) declare status: number;
+  @ApiProperty({ type: String }) declare code: string;
+  @ApiProperty({ type: String }) declare detail: string;
+}
 export class ResumeAgentRunDto {
   @ApiProperty({ type: String }) declare clientOperationId: string;
 }

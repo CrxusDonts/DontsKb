@@ -1,0 +1,47 @@
+export const queryKeys = {
+  documents: {
+    root: ['document'] as const,
+    detail: (documentId: string) => ['document', documentId] as const,
+    tree: ['document-tree'] as const,
+    trash: ['document-trash'] as const,
+    versionsRoot: ['document-versions'] as const,
+    versions: (documentId: string) => ['document-versions', documentId] as const,
+    version: (documentId: string, versionId: string | undefined) =>
+      ['document-version', documentId, versionId] as const,
+    backlinksRoot: ['document-backlinks'] as const,
+    backlinks: (documentId: string) => ['document-backlinks', documentId] as const,
+    tagsRoot: ['document-tags'] as const,
+    tags: (documentId: string) => ['document-tags', documentId] as const,
+    tagMutation: (documentId: string) => ['document-tags-mutation', documentId] as const,
+  },
+  navigation: {
+    root: ['document-navigation'] as const,
+    workspace: (workspaceId: string | undefined) => ['document-navigation', workspaceId] as const,
+  },
+  search: {
+    root: ['document-search'] as const,
+    page: (query: string, cursor: string | null, filters?: object) =>
+      filters && Object.keys(filters).length > 0
+        ? (['document-search', query, cursor, filters] as const)
+        : (['document-search', query, cursor] as const),
+  },
+  workspaceTags: {
+    root: ['workspace-tags'] as const,
+    matching: (prefix: string) => ['workspace-tags', prefix] as const,
+  },
+  settings: ['settings'] as const,
+  authDevices: ['auth-devices'] as const,
+  deviceAuthorization: (userCode: string | undefined) => ['device-authorization', userCode] as const,
+} as const;
+
+export const workspaceContentQueryRoots = new Set<string>([
+  queryKeys.documents.root[0],
+  queryKeys.documents.tree[0],
+  queryKeys.navigation.root[0],
+  queryKeys.search.root[0],
+  queryKeys.documents.trash[0],
+  queryKeys.documents.versionsRoot[0],
+  queryKeys.workspaceTags.root[0],
+  queryKeys.documents.tagsRoot[0],
+  queryKeys.documents.backlinksRoot[0],
+]);

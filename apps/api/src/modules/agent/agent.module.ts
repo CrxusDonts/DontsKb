@@ -13,18 +13,22 @@ import { IdentityModule } from '../identity/identity.module';
 import { SearchModule } from '../search/search.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SettingsService } from '../settings/application/settings-service';
-import { DatabaseConnection } from '../knowledge/infrastructure/database-connection';
+import { DatabaseConnection } from '../../db/database-connection';
+import { DatabaseModule } from '../../db/database.module';
 import { DocumentService } from '../knowledge/application/document-service';
 import { DocumentChangesService } from '../knowledge/application/document-changes-service';
 import { SearchService } from '../search/application/search-service';
 import { AgentService } from './application/agent-service';
+import { AgentConversationService } from './application/agent-conversation-service';
 import { AgentStore } from './application/agent-store';
 import { AgentEngine } from './application/agent-engine';
+import { AgentPageOperations } from './application/agent-page-operations';
+import { AgentProposalService } from './application/agent-proposal-service';
 import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from './infrastructure/pi-agent-engine';
 import { AgentController } from './interfaces/http/agent.controller';
 @Module({
-  imports: [AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
+  imports: [DatabaseModule, AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
   controllers: [AgentController],
   providers: [
     {
@@ -39,6 +43,26 @@ import { AgentController } from './interfaces/http/agent.controller';
     },
     { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
     {
+      provide: AgentPageOperations,
+      inject: [DatabaseConnection],
+      useFactory: (db: DatabaseConnection) => new DrizzleAgentPageOperations(db.db),
+    },
+    {
+      provide: AgentProposalService,
+      inject: [AgentStore, DocumentChangesService, AgentObserverRegistry, AgentPageOperations],
+      useFactory: (
+        store: AgentStore,
+        changes: DocumentChangesService,
+        observers: AgentObserverRegistry,
+        pageOperations: AgentPageOperations,
+      ) => new AgentProposalService(store, changes, workspaceId => observers.forWorkspace(workspaceId), pageOperations),
+    },
+    {
+      provide: AgentConversationService,
+      inject: [AgentStore],
+      useFactory: (store: AgentStore) => new AgentConversationService(store),
+    },
+    {
       provide: AgentService,
       inject: [
         AgentStore,
@@ -47,9 +71,10 @@ import { AgentController } from './interfaces/http/agent.controller';
         DocumentService,
         DocumentChangesService,
         SearchService,
+        AgentProposalService,
         AgentObserverRegistry,
         AssetService,
-        DatabaseConnection,
+        AgentPageOperations,
         TagService,
         BacklinkService,
       ],
@@ -60,9 +85,10 @@ import { AgentController } from './interfaces/http/agent.controller';
         documents: DocumentService,
         changes: DocumentChangesService,
         search: SearchService,
+        proposals: AgentProposalService,
         observers: AgentObserverRegistry,
         assets: AssetService,
-        db: DatabaseConnection,
+        pageOperations: AgentPageOperations,
         tags: TagService,
         backlinks: BacklinkService,
       ) =>
@@ -73,14 +99,15 @@ import { AgentController } from './interfaces/http/agent.controller';
           documents,
           changes,
           search,
+          proposals,
           workspaceId => observers.forWorkspace(workspaceId),
           new TavilyAgentNetwork(),
           new AgentAttachments(assets),
-          new DrizzleAgentPageOperations(db.db),
+          pageOperations,
           new AgentRelations(documents, tags, backlinks),
         ),
     },
   ],
-  exports: [AgentService],
+  exports: [AgentService, AgentConversationService],
 })
 export class AgentModule {}

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../app/query-keys';
 
 export interface Backlink {
   sourceDocumentId: string;
@@ -19,7 +20,7 @@ export interface BacklinksState {
 }
 
 export function backlinksQueryKey(documentId: string) {
-  return ['document-backlinks', documentId] as const;
+  return queryKeys.documents.backlinks(documentId);
 }
 
 export function useBacklinks(documentId: string, api: BacklinksApi): BacklinksState {

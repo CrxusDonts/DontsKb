@@ -1,14 +1,17 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { authClientStub } from '../../../support/auth-client-stub';
+import { deferred } from '../../../support/deferred';
 import { AgentProvider } from '../../../../src/features/agent/agent-provider';
-import { mergeAgentSnapshot, useAgentConversation } from '../../../../src/features/agent/use-agent-conversation';
+import {
+  requireAgentData,
+  mergeAgentSnapshot,
+  useAgentConversation,
+} from '../../../../src/features/agent/use-agent-conversation';
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({}) }));
-vi.mock('../../../../src/features/auth/auth-client', () => ({
-  authenticatedFetch: vi.fn(() => new Promise(() => {})),
-  authSession: { subscribe: () => () => {} },
-}));
+vi.mock('../../../../src/features/auth/auth-client', () => authClientStub());
 function message(id: string) {
   return {
     id,
@@ -29,13 +32,25 @@ function snapshot(id = 'a', sequence = 1, ids = ['30', '31']) {
     proposals: [],
   };
 }
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(done => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+
+it('preserves Problem Details fields when an Agent request fails', () => {
+  expect(() =>
+    requireAgentData({
+      error: {
+        status: 409,
+        code: 'AGENT_CONFLICT',
+        detail: '提案已被其他操作处理',
+      },
+    }),
+  ).toThrow(
+    expect.objectContaining({
+      name: 'AgentRequestError',
+      message: '提案已被其他操作处理',
+      status: 409,
+      code: 'AGENT_CONFLICT',
+    }),
+  );
+});
 beforeEach(() => {
   api.GET.mockReset();
   api.GET.mockImplementation(async (path: string, options: { params?: { path?: { id: string } } }) => ({

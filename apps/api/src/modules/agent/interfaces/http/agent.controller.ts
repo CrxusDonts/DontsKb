@@ -1,6 +1,5 @@
 import type { ActorContext } from '@dontskb/shared';
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,6 +12,7 @@ import {
   Query,
   Req,
   Res,
+  UseFilters,
 } from '@nestjs/common';
 import {
   ApiBody,
@@ -22,7 +22,9 @@ import {
   ApiProduces,
   ApiParam,
   ApiQuery,
+  ApiResponse,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -31,11 +33,14 @@ import {
   type ActorContextRequest,
 } from '../../../identity/interfaces/http/actor-context.decorator';
 import { AgentService } from '../../application/agent-service';
+import { AgentConversationService } from '../../application/agent-conversation-service';
+import { InvalidAgentRequestError } from '../../application/agent-errors';
+import { AgentProblemDetailsFilter } from './agent-problem-details.filter';
 import * as dto from './agent.dto';
 const uuid = (value: string) => parse(z.uuid(), value);
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new BadRequestException('Invalid Agent request');
+  if (!result.success) throw new InvalidAgentRequestError('Invalid Agent request');
   return result.data;
 }
 const contextSchema = z
@@ -69,11 +74,29 @@ const sendSchema = z
   .strict();
 const decisionSchema = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), clientOperationId: z.uuid() }).strict();
 @ApiTags('agent')
-@ApiExtraModels(dto.AgentEventDto)
+@ApiExtraModels(dto.AgentEventDto, dto.AgentProblemDetailsDto)
+@ApiResponse({
+  status: 400,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@ApiResponse({
+  status: 401,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@ApiResponse({
+  status: 404,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@ApiResponse({
+  status: 409,
+  content: { 'application/problem+json': { schema: { $ref: getSchemaPath(dto.AgentProblemDetailsDto) } } },
+})
+@UseFilters(AgentProblemDetailsFilter)
 @Controller('agent')
 export class AgentController {
   constructor(
     @Inject(AgentService) private readonly service: AgentService,
+    @Inject(AgentConversationService) private readonly conversations: AgentConversationService,
     @InjectActorContext() private readonly actor: ActorContext,
   ) {}
   @Get('conversations')
@@ -82,7 +105,7 @@ export class AgentController {
   @ApiQuery({ name: 'cursor', required: false })
   @ApiOkResponse({ type: dto.AgentConversationListDto })
   list(@Query('query') query = '', @Query('archived') archived = 'false', @Query('cursor') cursor?: string) {
-    return this.service.store.list(
+    return this.conversations.list(
       this.actor,
       parse(z.string().max(200), query),
       archived === 'true',
@@ -98,7 +121,7 @@ export class AgentController {
       z.object({ clientOperationId: z.uuid(), title: z.string().trim().min(1).max(120).optional() }).strict(),
       body,
     );
-    return this.service.store.create(this.actor, input.clientOperationId, input.title ?? '新对话');
+    return this.conversations.create(this.actor, input.clientOperationId, input.title ?? '新对话');
   }
   @Get('conversations/:id')
   @ApiParam({ name: 'id', type: String })
@@ -126,7 +149,7 @@ export class AgentController {
         .strict(),
       query,
     );
-    return this.service.store.readMessagePage(this.actor, uuid(id), input.before, input.limit ?? 30);
+    return this.conversations.messagePage(this.actor, uuid(id), input.before, input.limit ?? 30);
   }
   @Patch('conversations/:id')
   @ApiParam({ name: 'id', type: String })
@@ -137,10 +160,9 @@ export class AgentController {
       z.object({ title: z.string().trim().min(1).max(120).optional(), archived: z.boolean().optional() }).strict(),
       body,
     );
-    return this.service.store.mutateControl(this.actor, uuid(id), (state, emit) => {
-      Object.assign(state.conversation, input);
-      emit('snapshot_changed', null);
-      return state.conversation;
+    return this.conversations.update(this.actor, uuid(id), {
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.archived !== undefined ? { archived: input.archived } : {}),
     });
   }
   @Delete('conversations/:id')
@@ -148,7 +170,7 @@ export class AgentController {
   @HttpCode(204)
   @ApiNoContentResponse()
   remove(@Param('id') id: string) {
-    return this.service.store.remove(this.actor, uuid(id));
+    return this.conversations.remove(this.actor, uuid(id));
   }
   @Post('conversations/:id/messages')
   @ApiParam({ name: 'id', type: String })
@@ -185,7 +207,14 @@ export class AgentController {
   @HttpCode(200)
   confirm(@Param('id') id: string, @Body() body: dto.AgentDecisionDto, @Req() request: ActorContextRequest) {
     const input = parse(decisionSchema, body);
-    return this.service.decide(this.actor, request.authSessionId!, uuid(id), input.digest, true);
+    return this.service.decide(
+      this.actor,
+      request.authSessionId!,
+      uuid(id),
+      input.digest,
+      true,
+      input.clientOperationId,
+    );
   }
   @Post('proposals/:id/reject')
   @ApiParam({ name: 'id', type: String })
@@ -194,7 +223,14 @@ export class AgentController {
   @HttpCode(200)
   reject(@Param('id') id: string, @Body() body: dto.AgentDecisionDto, @Req() request: ActorContextRequest) {
     const input = parse(decisionSchema, body);
-    return this.service.decide(this.actor, request.authSessionId!, uuid(id), input.digest, false);
+    return this.service.decide(
+      this.actor,
+      request.authSessionId!,
+      uuid(id),
+      input.digest,
+      false,
+      input.clientOperationId,
+    );
   }
   @Get('conversations/:id/events')
   @ApiParam({ name: 'id', type: String })
@@ -209,7 +245,7 @@ export class AgentController {
   ) {
     const id = uuid(rawId);
     let after = parse(z.coerce.number().int().min(0), rawAfter);
-    await this.service.store.readControl(this.actor, id);
+    await this.conversations.assertExists(this.actor, id);
     response.setHeader('Content-Type', 'text/event-stream');
     response.setHeader('Cache-Control', 'no-cache, no-transform');
     response.setHeader('X-Accel-Buffering', 'no');
@@ -220,8 +256,8 @@ export class AgentController {
     });
     try {
       while (!closed) {
-        if (!(await this.service.store.authorize(this.actor, request.authSessionId!))) break;
-        const events = await this.service.store.events(this.actor, id, after);
+        if (!(await this.conversations.authorize(this.actor, request.authSessionId!))) break;
+        const events = await this.conversations.events(this.actor, id, after);
         for (const event of events) {
           response.write(`id: ${event.sequence}\nevent: agent\ndata: ${JSON.stringify(event)}\n\n`);
           after = event.sequence;

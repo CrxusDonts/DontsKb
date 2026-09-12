@@ -25,6 +25,8 @@ import {
   type DocumentDraft,
   type DraftRepository,
 } from '../../../../src/features/documents/draft-store';
+import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
+import { placeCursorAtEnd } from '../../../support/selection';
 import { DocumentConflictError, type DocumentUpdate } from '../../../../src/features/documents/save-controller';
 import {
   DocumentMoveConflictError,
@@ -71,7 +73,7 @@ it('keeps the same sidebar and collapsed branches while another document loads',
     id === 'doc-2' ? pending.promise : Promise.resolve(api.document),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const view = (id: string) => (
     <QueryClientProvider client={client}>
       <DocumentPage documentId={id} api={api} drafts={drafts} />
@@ -101,7 +103,7 @@ it('keeps target navigation and title controls stable and read-only during docum
     id === 'doc-2' ? pending.promise : Promise.resolve(api.document),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const view = (id: string) => (
     <QueryClientProvider client={client}>
       <DocumentPage documentId={id} api={api} drafts={drafts} />
@@ -146,7 +148,7 @@ it('updates the target title from arriving tree metadata before the body loads',
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <DocumentPage documentId="doc-2" api={api} drafts={new RecordingDraftRepository()} />
+      <DocumentPage documentId="doc-2" api={api} drafts={new MemoryDraftRepository()} />
     </QueryClientProvider>,
   );
   const title = screen.getByRole('textbox', { name: '页面标题' });
@@ -401,35 +403,6 @@ class FailingDraftStore extends DraftStore {
   }
 }
 
-class RecordingDraftRepository implements DraftRepository {
-  private readonly drafts = new Map<string, DocumentDraft>();
-
-  async get(documentId: string): Promise<DocumentDraft | undefined> {
-    return this.drafts.get(documentId);
-  }
-
-  async put(draft: DocumentDraft): Promise<void> {
-    this.drafts.set(draft.documentId, draft);
-  }
-
-  async delete(documentId: string, draftRevision: string): Promise<boolean> {
-    const current = this.drafts.get(documentId);
-    if (current?.draftRevision !== draftRevision) {
-      return false;
-    }
-    return this.drafts.delete(documentId);
-  }
-
-  async rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
-    const current = this.drafts.get(documentId);
-    if (current?.draftRevision !== draftRevision) {
-      return false;
-    }
-    this.drafts.set(documentId, { ...current, baseRevision });
-    return true;
-  }
-}
-
 function createFailingDraftStore() {
   return new FailingDraftStore(`dontskb-page-test-${crypto.randomUUID()}`);
 }
@@ -515,20 +488,6 @@ async function waitForEditorText(text: string) {
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent(text));
 }
 
-function placeCursorAtEnd(editor: HTMLElement) {
-  const text = editor.querySelector('p')?.firstChild;
-  if (text === undefined || text === null) {
-    throw new Error('Expected an editable paragraph text node');
-  }
-  const range = document.createRange();
-  range.setStart(text, text.textContent?.length ?? 0);
-  range.collapse(true);
-  const selection = window.getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
-  fireEvent(document, new Event('selectionchange'));
-}
-
 async function advanceTimersByTime(milliseconds: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(milliseconds);
@@ -546,7 +505,7 @@ describe('DocumentPage', () => {
     const pendingDocument = deferred<DocumentSnapshot>();
     api.getDocument = () => pendingDocument.promise;
     const download = vi.fn();
-    const rendered = renderPage({ api, drafts: new RecordingDraftRepository(), exportApi: { download } });
+    const rendered = renderPage({ api, drafts: new MemoryDraftRepository(), exportApi: { download } });
 
     expect((await screen.findByText('正在加载文档…')).closest('[role="status"]')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
@@ -557,7 +516,7 @@ describe('DocumentPage', () => {
     rendered.unmount();
     const failedApi = new TestDocumentApi();
     failedApi.getError = new Error('failed');
-    renderPage({ api: failedApi, drafts: new RecordingDraftRepository(), exportApi: { download } });
+    renderPage({ api: failedApi, drafts: new MemoryDraftRepository(), exportApi: { download } });
     expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此文档');
     await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
     expect(screen.getByText('无法确认当前文档内容，请先重新加载文档。')).toBeVisible();
@@ -574,7 +533,7 @@ describe('DocumentPage', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     renderPage({
       api,
-      drafts: new RecordingDraftRepository(),
+      drafts: new MemoryDraftRepository(),
       saveDelayMs: 60_000,
       exportApi: { download },
     });
@@ -595,7 +554,7 @@ describe('DocumentPage', () => {
 
   it('blocks export while the local draft check is unresolved', async () => {
     const pendingDraft = deferred<DocumentDraft | undefined>();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     vi.spyOn(drafts, 'get').mockReturnValue(pendingDraft.promise);
     const download = vi.fn();
     renderPage({ api: new TestDocumentApi(), drafts, exportApi: { download } });
@@ -613,7 +572,7 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     api.updateError = new Error('network unavailable');
     const download = vi.fn();
-    renderPage({ api, drafts: new RecordingDraftRepository(), exportApi: { download } });
+    renderPage({ api, drafts: new MemoryDraftRepository(), exportApi: { download } });
     await waitForEditorText('Server content');
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await userEvent.click(editor);
@@ -664,7 +623,7 @@ describe('DocumentPage', () => {
       const api = new TestDocumentApi();
       const response = deferred<{ revision: number; content: EditorDocument }>();
       const update = vi.spyOn(api, 'updateDocument').mockImplementation(() => response.promise);
-      const drafts = new RecordingDraftRepository();
+      const drafts = new MemoryDraftRepository();
       const { unmount, queryClient } = renderPage({ api, drafts });
       await waitForEditorText('Server content');
       const title = screen.getByRole('textbox', { name: '页面标题' });
@@ -690,7 +649,7 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     const pendingDocument = deferred<DocumentSnapshot>();
     api.getDocument = () => pendingDocument.promise;
-    renderPage({ api, drafts: new RecordingDraftRepository() });
+    renderPage({ api, drafts: new MemoryDraftRepository() });
 
     expect((await screen.findByText('正在加载文档…')).closest('[role="status"]')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
@@ -711,7 +670,7 @@ describe('DocumentPage', () => {
       versionApi.checkpoints.push(baseRevision);
       return { ...versionApi.metadata, revision: 1 };
     };
-    renderPage({ api, versionApi, drafts: new RecordingDraftRepository() });
+    renderPage({ api, versionApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
 
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
@@ -744,7 +703,7 @@ describe('DocumentPage', () => {
     const { queryClient } = renderPage({
       api,
       versionApi,
-      drafts: new RecordingDraftRepository(),
+      drafts: new MemoryDraftRepository(),
       exportApi: { download: exportDownload },
     });
     await waitForEditorText('Server content');
@@ -809,7 +768,7 @@ describe('DocumentPage', () => {
     renderPage({
       api: new TestDocumentApi(),
       versionApi,
-      drafts: new RecordingDraftRepository(),
+      drafts: new MemoryDraftRepository(),
       assetApi,
       exportApi: { download: exportDownload },
       trashApi: { list: async () => [], restore: vi.fn(), trash },
@@ -852,7 +811,7 @@ describe('DocumentPage', () => {
     const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
     renderPage({
       api: new TestDocumentApi(),
-      drafts: new RecordingDraftRepository(),
+      drafts: new MemoryDraftRepository(),
       assetApi,
       onOpenDocument,
     });
@@ -898,7 +857,7 @@ describe('DocumentPage', () => {
 
   it('continues editing the current page after its real tree move without a false revision conflict', async () => {
     const api = new RevisionCheckingDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const { queryClient } = renderPage({ api, drafts });
     await waitForEditorText('Server content');
 
@@ -916,7 +875,7 @@ describe('DocumentPage', () => {
 
   it('flushes a pending rename before the first move and publishes save acknowledgements to the tree', async () => {
     const api = new RevisionCheckingDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const { queryClient } = renderPage({ api, drafts, saveDelayMs: 60_000 });
     await waitForEditorText('Server content');
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Renamed before move' } });
@@ -934,7 +893,7 @@ describe('DocumentPage', () => {
 
   it('updates the tree after autosave so the first later move uses the acknowledged revision', async () => {
     const api = new RevisionCheckingDocumentApi();
-    const { queryClient } = renderPage({ api, drafts: new RecordingDraftRepository() });
+    const { queryClient } = renderPage({ api, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Saved title' } });
     await waitFor(() => expect(api.document.revision).toBe(4));
@@ -955,7 +914,7 @@ describe('DocumentPage', () => {
     api.waitForMove = new Promise<void>(resolve => {
       finishMove = resolve;
     });
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const opened: string[] = [];
     renderPage({ api, drafts, saveDelayMs: 60_000, onOpenDocument: id => opened.push(id) });
     await waitForEditorText('Server content');
@@ -985,7 +944,7 @@ describe('DocumentPage', () => {
       listDocumentTags: vi.fn(async () => [{ name: 'TypeScript', normalizedName: 'typescript' }]),
       replaceDocumentTags: vi.fn(async () => []),
     } satisfies DocumentTagsApi;
-    renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
+    renderPage({ api, tagsApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
 
     expect(tagsApi.listDocumentTags).not.toHaveBeenCalled();
@@ -1010,7 +969,7 @@ describe('DocumentPage', () => {
       listDocumentTags: vi.fn(async () => serverTags),
       replaceDocumentTags: vi.fn(() => pendingTagSave),
     } satisfies DocumentTagsApi;
-    renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
+    renderPage({ api, tagsApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
     const tagInput = await screen.findByRole('combobox', { name: '添加标签' });
@@ -1054,7 +1013,7 @@ describe('DocumentPage', () => {
       listDocumentTags: vi.fn(async () => serverTags),
       replaceDocumentTags: vi.fn(() => pendingTagSave),
     } satisfies DocumentTagsApi;
-    renderPage({ api, tagsApi, drafts: new RecordingDraftRepository() });
+    renderPage({ api, tagsApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
 
@@ -1084,7 +1043,7 @@ describe('DocumentPage', () => {
       sortOrder: 'c',
       revision: 1,
     });
-    renderPage({ api, drafts: new RecordingDraftRepository() });
+    renderPage({ api, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
@@ -1120,7 +1079,7 @@ describe('DocumentPage', () => {
     const checkpoint = vi.fn(() => new Promise<never>(() => undefined));
     versionApi.checkpoint = checkpoint;
     const open = vi.fn();
-    renderPage({ api, versionApi, drafts: new RecordingDraftRepository(), onOpenDocument: open });
+    renderPage({ api, versionApi, drafts: new MemoryDraftRepository(), onOpenDocument: open });
     await waitForEditorText('当前页标题');
     await userEvent.click(screen.getByRole('button', { name: '本文目录' }));
     await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
@@ -1130,59 +1089,65 @@ describe('DocumentPage', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('flushes pending edits before opening an internal link with its block target', async () => {
-    const api = new TestDocumentApi();
-    api.document = documentSnapshot({
-      content: {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            attrs: { blockId: 'source-block' },
+  it.each([
+    {
+      name: 'flushes pending edits before opening an internal link with its block target',
+      prepare: (api: TestDocumentApi) => {
+        api.document = documentSnapshot({
+          content: {
+            type: 'doc',
             content: [
               {
-                type: 'internalLink',
-                attrs: {
-                  targetDocumentId,
-                  targetBlockId: 'target-block',
-                  label: 'Target page',
-                },
+                type: 'paragraph',
+                attrs: { blockId: 'source-block' },
+                content: [
+                  {
+                    type: 'internalLink',
+                    attrs: {
+                      targetDocumentId,
+                      targetBlockId: 'target-block',
+                      label: 'Target page',
+                    },
+                  },
+                ],
               },
             ],
           },
-        ],
+        });
+        return {
+          waitForText: 'Target page',
+          block: 'target-block',
+          trigger: async () => {
+            await userEvent.click(screen.getByRole('link', { name: 'Target page' }));
+          },
+        };
       },
-    });
-    const drafts = new RecordingDraftRepository();
-    const events: string[] = [];
-    api.onUpdate = () => events.push('flush');
-    renderPage({
-      api,
-      drafts,
-      saveDelayMs: 60_000,
-      onOpenDocument: (documentId, blockId) => events.push(`navigate:${documentId}:${blockId}`),
-    });
-    await waitForEditorText('Target page');
-    await userEvent.clear(screen.getByRole('textbox', { name: '页面标题' }));
-    await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), 'Changed title');
-    await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
-
-    await userEvent.click(screen.getByRole('link', { name: 'Target page' }));
-
-    await waitFor(() => expect(events).toEqual(['flush', `navigate:${targetDocumentId}:target-block`]));
-  });
-
-  it('flushes pending edits before opening a backlink source block', async () => {
+    },
+    {
+      name: 'flushes pending edits before opening a backlink source block',
+      prepare: (api: TestDocumentApi) => {
+        api.backlinks = [
+          {
+            sourceDocumentId: targetDocumentId,
+            sourceTitle: 'Architecture notes',
+            sourceBlockId: 'source-block',
+            targetBlockId: null,
+          },
+        ];
+        return {
+          waitForText: 'Server content',
+          block: 'source-block',
+          trigger: async () => {
+            await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+            await userEvent.click(await screen.findByRole('button', { name: 'Architecture notes' }));
+          },
+        };
+      },
+    },
+  ])('$name', async ({ prepare }) => {
     const api = new TestDocumentApi();
-    api.backlinks = [
-      {
-        sourceDocumentId: targetDocumentId,
-        sourceTitle: 'Architecture notes',
-        sourceBlockId: 'source-block',
-        targetBlockId: null,
-      },
-    ];
-    const drafts = new RecordingDraftRepository();
+    const { waitForText, block, trigger } = prepare(api);
+    const drafts = new MemoryDraftRepository();
     const events: string[] = [];
     api.onUpdate = () => events.push('flush');
     renderPage({
@@ -1191,20 +1156,19 @@ describe('DocumentPage', () => {
       saveDelayMs: 60_000,
       onOpenDocument: (documentId, blockId) => events.push(`navigate:${documentId}:${blockId}`),
     });
-    await waitForEditorText('Server content');
+    await waitForEditorText(waitForText);
     await userEvent.clear(screen.getByRole('textbox', { name: '页面标题' }));
     await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), 'Changed title');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Architecture notes' }));
+    await trigger();
 
-    await waitFor(() => expect(events).toEqual(['flush', `navigate:${targetDocumentId}:source-block`]));
+    await waitFor(() => expect(events).toEqual(['flush', `navigate:${targetDocumentId}:${block}`]));
   });
 
   it('flushes before any route callback and still opens a search result block after save failure', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const events: string[] = [];
     api.onUpdate = () => events.push('flush');
     api.updateError = new Error('network unavailable');
@@ -1259,7 +1223,7 @@ describe('DocumentPage', () => {
     });
     renderPage({
       api,
-      drafts: new RecordingDraftRepository(),
+      drafts: new MemoryDraftRepository(),
       targetBlockId: 'server-block',
     });
 
@@ -1284,7 +1248,7 @@ describe('DocumentPage', () => {
     });
     renderPage({
       api: new TestDocumentApi(),
-      drafts: new RecordingDraftRepository(),
+      drafts: new MemoryDraftRepository(),
       targetBlockId: 'deleted-block',
     });
 
@@ -1295,7 +1259,7 @@ describe('DocumentPage', () => {
 
   it('flushes a pending edit before page-tree navigation', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const events: string[] = [];
     api.onUpdate = () => events.push('flush');
     renderPage({
@@ -1317,7 +1281,7 @@ describe('DocumentPage', () => {
 
   it('retains the local draft and still navigates when flush cannot save', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const openedDocuments: string[] = [];
     api.updateError = new Error('network unavailable');
     renderPage({
@@ -1339,7 +1303,7 @@ describe('DocumentPage', () => {
 
   it('retries a failed server save from the visible status notice and clears only the confirmed draft', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     api.updateError = new Error('network unavailable');
     renderPage({ api, drafts });
     await waitForEditorText('Server content');
@@ -1355,7 +1319,7 @@ describe('DocumentPage', () => {
 
   it('waits for a pending edit to flush before creating and navigating to a new page', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const events: string[] = [];
     let finishFlush!: () => void;
     const flushGate = new Promise<void>(resolve => {
@@ -1394,7 +1358,7 @@ describe('DocumentPage', () => {
 
   it('flushes the pending draft before trashing with the confirmed revision and then leaves the document', async () => {
     const api = new RevisionCheckingDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const onTrashed = vi.fn();
     const trash = vi.fn(async (_documentId: string, baseRevision: number) => {
       api.events.push(`trash:${baseRevision}`);
@@ -1430,7 +1394,7 @@ describe('DocumentPage', () => {
         revision: 2,
       },
     ];
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     await drafts.put({
       documentId: 'child-1',
       baseRevision: 2,
@@ -1476,7 +1440,7 @@ describe('DocumentPage', () => {
     queryClient.setQueryData(['document', 'doc-1'], api.document);
     api.getError = new DocumentNotFoundError();
 
-    renderPage({ api, drafts: new RecordingDraftRepository(), queryClient });
+    renderPage({ api, drafts: new MemoryDraftRepository(), queryClient });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此文档');
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
@@ -1484,7 +1448,7 @@ describe('DocumentPage', () => {
 
   it('keeps a local draft when another tab has already trashed the page', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     api.updateError = new Error('document not found');
     const trash = vi.fn();
     renderPage({ api, drafts, saveDelayMs: 60_000, trashApi: { list: async () => [], restore: vi.fn(), trash } });
@@ -1503,7 +1467,7 @@ describe('DocumentPage', () => {
 
   it('retains the draft and still creates and navigates after a flush failure', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const events: string[] = [];
     api.updateDocument = async update => {
       api.updates.push(update);
@@ -1605,7 +1569,7 @@ describe('DocumentPage', () => {
 
   it('blocks title and body writes while an unsupported future draft remains recoverable', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     const versionApi = new TestVersionApi();
     vi.spyOn(drafts, 'get').mockRejectedValue(new UnsupportedDraftContentVersionError('doc-1', 999));
     renderPage({ api, drafts, versionApi });
@@ -1661,7 +1625,7 @@ describe('DocumentPage', () => {
 
   it('persists an IME draft but waits until composition ends before saving final content once', async () => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     renderPage({ api, drafts, saveDelayMs: 800 });
     await waitForEditorText('Server content');
 
@@ -1829,7 +1793,7 @@ it.each(['navigate', 'create'] as const)(
   'protects non-durable edits before %s and allows an explicit discard',
   async action => {
     const api = new TestDocumentApi();
-    const drafts = new RecordingDraftRepository();
+    const drafts = new MemoryDraftRepository();
     vi.spyOn(drafts, 'put').mockRejectedValue(new Error('QuotaExceededError'));
     const navigate = vi.fn();
     const create = vi.fn();
@@ -1853,7 +1817,7 @@ it.each(['navigate', 'create'] as const)(
 
 it('adopts an external snapshot in an untouched editor and saves against its revision', async () => {
   const api = new TestDocumentApi();
-  const { queryClient } = renderPage({ api, drafts: new RecordingDraftRepository() });
+  const { queryClient } = renderPage({ api, drafts: new MemoryDraftRepository() });
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
   api.document = documentSnapshot({ revision: 4, title: 'External title', content: localContent });
@@ -1867,7 +1831,7 @@ it('adopts an external snapshot in an untouched editor and saves against its rev
 
 it('retains dirty content and its draft when a refetch discovers an external revision', async () => {
   const api = new TestDocumentApi();
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts, saveDelayMs: 60_000 });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
   await waitFor(() => expect(title).toBeEnabled());
@@ -1885,7 +1849,7 @@ it('retains dirty content and its draft when a refetch discovers an external rev
 
 it('retains saved local editing history and makes a recoverable copy on external revision', async () => {
   const api = new TestDocumentApi();
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
   await waitFor(() => expect(title).toBeEnabled());
@@ -1904,7 +1868,7 @@ it('does not replace an editor with an unfinished upload on external revision', 
   const api = new TestDocumentApi();
   const { queryClient } = renderPage({
     api,
-    drafts: new RecordingDraftRepository(),
+    drafts: new MemoryDraftRepository(),
     assetApi: { upload: () => new Promise(() => {}) },
   });
   await waitForEditorText('Server content');
@@ -1938,7 +1902,7 @@ it('keeps a newer server snapshot and local draft when an earlier save response 
   const api = new TestDocumentApi();
   const pending = deferred<{ revision: number; content: EditorDocument }>();
   const update = vi.spyOn(api, 'updateDocument').mockImplementation(() => pending.promise);
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
   await waitFor(() => expect(title).toBeEnabled());
@@ -1959,7 +1923,7 @@ it('keeps a newer server snapshot and local draft when an earlier save response 
 
 it('retains the complete approval lock across a settings visit without mounting the assistant panel', async () => {
   const api = new TestDocumentApi();
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let session!: ReturnType<typeof useAgentSessionStore>;
   function Controls() {
@@ -2006,7 +1970,7 @@ it('keeps loading feedback active through the document fetch and local draft che
   const api = new TestDocumentApi();
   const response = deferred<DocumentSnapshot>();
   vi.spyOn(api, 'getDocument').mockReturnValue(response.promise);
-  const drafts = new RecordingDraftRepository();
+  const drafts = new MemoryDraftRepository();
   const draft = deferred<DocumentDraft | undefined>();
   vi.spyOn(drafts, 'get').mockReturnValue(draft.promise);
   renderPage({ api, drafts });

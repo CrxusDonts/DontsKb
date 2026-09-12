@@ -1,19 +1,16 @@
-import type { ActorContext } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VersionService } from '../../../../../../src/modules/knowledge/application/version-service';
-import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
+import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 import { ProblemDetailsFilter } from '../../../../../../src/modules/knowledge/interfaces/http/problem-details.filter';
 import { VersionController } from '../../../../../../src/modules/knowledge/interfaces/http/version.controller';
 import { encodeVersionCursor } from '../../../../../../src/modules/knowledge/infrastructure/drizzle-document-version-repository';
+import { testActor } from '../../../../../support/http-testing';
 
-const actor = {
-  userId: '00000000-0000-4000-8000-000000000001',
-  workspaceId: '00000000-0000-4000-8000-000000000002',
-} as ActorContext;
+const actor = testActor;
 const documentId = '00000000-0000-4000-8000-000000000003';
 const versionId = '00000000-0000-4000-8000-000000000004';
 const metadata = {

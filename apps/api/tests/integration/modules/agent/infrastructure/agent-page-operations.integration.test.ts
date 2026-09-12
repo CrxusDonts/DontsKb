@@ -4,26 +4,25 @@ import type { ActorContext } from '@dontskb/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { documents, user, workspaces, agentOperations } from '../../../../../src/db/schema';
+import { documents, agentOperations } from '../../../../../src/db/schema';
 import { DrizzleAgentPageOperations } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-page-operations';
 import { IdempotencyConflictError } from '../../../../../src/modules/knowledge/application/document-changes-errors';
-if (!process.env.TEST_DATABASE_URL) throw new Error('Explicit dedicated TEST_DATABASE_URL required');
-const client = createDatabaseClient(process.env.TEST_DATABASE_URL);
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
+
+const client = createDatabaseClient(requireIntegrationDatabaseUrl());
 afterAll(() => client.close());
 it('rolls back page previews and commits create/trash/restore receipts exactly once', async () => {
   const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
   const now = new Date();
   const id = randomUUID();
-  await client.db.insert(user).values({
-    id: actor.userId,
-    name: 'Agent transaction test',
-    email: `${actor.userId}@example.test`,
-    createdAt: now,
-    updatedAt: now,
+  await seedWorkspaceOwner(client.db, {
+    userId: actor.userId,
+    workspaceId: actor.workspaceId,
+    userName: 'Agent transaction test',
+    workspaceName: 'Agent transactions',
+    now,
   });
-  await client.db
-    .insert(workspaces)
-    .values({ id: actor.workspaceId, name: 'Agent transactions', createdAt: now, updatedAt: now });
   const service = new DrizzleAgentPageOperations(client.db);
   const create = {
     action: 'create' as const,

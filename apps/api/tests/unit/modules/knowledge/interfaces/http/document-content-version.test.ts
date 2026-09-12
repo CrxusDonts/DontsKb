@@ -60,6 +60,35 @@ describe('document content version boundary', () => {
     ).toThrow(/Unsupported.*999/);
   });
 
+  it('accepts version 4 colors at the HTTP write boundary and rejects mislabeled older content', () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'colored' },
+          content: [{ type: 'text', text: 'Color', marks: [{ type: 'textColor', attrs: { color: '#245ea8' } }] }],
+        },
+      ],
+    };
+    expect(createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 4 })).toMatchObject({
+      content,
+    });
+    expect(() => createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 3 })).toThrow();
+  });
+
+  it('accepts explicit version 7 writes and migrates legacy version 5 without altering blocks', () => {
+    const content = createEmptyDocument('v6-http');
+    expect(createDocumentInputSchema.parse({ title: 'Current', content, contentSchemaVersion: 7 })).toMatchObject({
+      content,
+      contentSchemaVersion: 7,
+    });
+    expect(createDocumentInputSchema.parse({ title: 'Legacy', content, contentSchemaVersion: 5 })).toMatchObject({
+      content,
+      contentSchemaVersion: 7,
+    });
+  });
+
   it('preserves stored version 1 on title-only mutations and advances content writes to version 7', () => {
     const legacy = Document.hydrate({
       id: 'document-1' as never,
@@ -87,34 +116,5 @@ describe('document content version boundary', () => {
       now: new Date('2026-09-05T00:02:00.000Z'),
     });
     expect(legacy.snapshot().contentSchemaVersion).toBe(7);
-  });
-});
-
-it('accepts version 4 colors at the HTTP write boundary and rejects mislabeled older content', () => {
-  const content = {
-    type: 'doc',
-    content: [
-      {
-        type: 'paragraph',
-        attrs: { blockId: 'colored' },
-        content: [{ type: 'text', text: 'Color', marks: [{ type: 'textColor', attrs: { color: '#245ea8' } }] }],
-      },
-    ],
-  };
-  expect(createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 4 })).toMatchObject({
-    content,
-  });
-  expect(() => createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 3 })).toThrow();
-});
-
-it('accepts explicit version 7 writes and migrates legacy version 5 without altering blocks', () => {
-  const content = createEmptyDocument('v6-http');
-  expect(createDocumentInputSchema.parse({ title: 'Current', content, contentSchemaVersion: 7 })).toMatchObject({
-    content,
-    contentSchemaVersion: 7,
-  });
-  expect(createDocumentInputSchema.parse({ title: 'Legacy', content, contentSchemaVersion: 5 })).toMatchObject({
-    content,
-    contentSchemaVersion: 7,
   });
 });

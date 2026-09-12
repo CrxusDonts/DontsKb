@@ -3,12 +3,13 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useApiClient } from '../../app/providers';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { queryKeys } from '../../app/query-keys';
 import { containModalFocus } from '../workspace/modal-focus';
 import { createTrashApi, type TrashApi, type TrashedDocument } from './trash-api';
 
 export type { TrashApi } from './trash-api';
 
-export const trashQueryKey = ['document-trash'] as const;
+export const trashQueryKey = queryKeys.documents.trash;
 export type TrashDialogApi = Pick<TrashApi, 'list' | 'restore'>;
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -87,12 +88,12 @@ export function TrashDialog({ open, api, onClose }: { open: boolean; api?: Trash
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
         queryClient.invalidateQueries({ queryKey: trashQueryKey }),
-        queryClient.invalidateQueries({ queryKey: ['document'] }),
-        queryClient.invalidateQueries({ queryKey: ['document-navigation'] }),
-        queryClient.invalidateQueries({ queryKey: ['document-search'] }),
-        queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
-        queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
-        queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.root }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navigation.root }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
       ]);
       await load();
     } catch (caught) {

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
@@ -7,15 +6,14 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { describe, expect, it } from 'vitest';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
+import { requireIntegrationDatabaseUrl } from '../../support/integration-database';
+
+const databaseUrl = requireIntegrationDatabaseUrl();
 
 describe('initial database schema', () => {
   it('boots an empty database with current constraints/search and safely reruns after a write', async () => {
     const migrationsUrl = new URL('../../../src/db/migrations/', import.meta.url);
     const migrationsFolder = fileURLToPath(migrationsUrl);
-    // This is the deployable entrypoint, not a copied version of its DDL.
-    await readFile(new URL('0000_init.sql', migrationsUrl), 'utf8');
     const databaseName = `dontskb_schema_${randomUUID().replaceAll('-', '')}`;
     const admin = new Client({ connectionString: databaseUrl });
     const targetUrl = new URL(databaseUrl);

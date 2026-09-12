@@ -1,17 +1,17 @@
 import { createEmptyDocument } from '@dontskb/editor';
-import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
+import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { user, workspaceMembers, workspaces } from '../../../../../src/db/schema';
 import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
 import { DocumentTreeCycleError } from '../../../../../src/modules/knowledge/domain/document-tree';
 import { DrizzleDocumentRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (databaseUrl === undefined) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
+const databaseUrl = requireIntegrationDatabaseUrl();
 const clients = [createDatabaseClient(databaseUrl), createDatabaseClient(databaseUrl)];
 const services = clients.map(
   ({ db }) => new DocumentService(new DrizzleDocumentRepository(db), new DrizzleDocumentWriteAdapter(db)),
@@ -19,27 +19,13 @@ const services = clients.map(
 afterAll(() => Promise.all(clients.map(client => client.close())));
 
 async function createActor(): Promise<ActorContext> {
-  const actor = { userId: randomUUID() as never, workspaceId: randomUUID() as WorkspaceId };
-  await clients[0]!.db.insert(user).values({
-    id: actor.userId,
-    name: 'Concurrency owner',
-    email: `concurrency-${actor.userId}@example.test`,
+  return seedWorkspaceOwner(clients[0]!.db, {
+    userName: 'Concurrency owner',
+    workspaceName: 'Concurrency workspace',
+    now,
     emailVerified: true,
-    createdAt: now,
-    updatedAt: now,
+    member: true,
   });
-  await clients[0]!.db.insert(workspaces).values({
-    id: actor.workspaceId,
-    name: 'Concurrency workspace',
-    createdAt: now,
-    updatedAt: now,
-  });
-  await clients[0]!.db.insert(workspaceMembers).values({
-    workspaceId: actor.workspaceId,
-    userId: actor.userId,
-    createdAt: now,
-  });
-  return actor;
 }
 const now = new Date('2026-09-05T00:00:00Z');
 

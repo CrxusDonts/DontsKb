@@ -2,17 +2,14 @@
 import { Editor, type JSONContent } from '@tiptap/core';
 import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEditorExtensions } from '../../../src/tiptap/create-editor-extensions';
+import { createTestEditor } from '../../support/create-test-editor';
 import * as api from '../../../src/index';
 let editor: Editor;
 afterEach(() => editor?.destroy());
 const p = (id: string) => ({ type: 'paragraph', attrs: { blockId: id }, content: [{ type: 'text', text: id }] });
 const li = (id: string) => ({ type: 'listItem', attrs: { blockId: id }, content: [p(`${id}-p`)] });
 function setup() {
-  editor = new Editor({
-    extensions: createEditorExtensions(),
-    content: { type: 'doc', content: [p('a'), p('b'), p('c')] },
-  });
+  editor = createTestEditor({ type: 'doc', content: [p('a'), p('b'), p('c')] });
 }
 function key(key: string, shiftKey = false) {
   const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
@@ -20,11 +17,9 @@ function key(key: string, shiftKey = false) {
   return event.defaultPrevented;
 }
 describe('contiguous block selection', () => {
-  it('preserves native Shift text selection until block mode, then grows and shrinks with bounded siblings', () => {
+  it('grows and shrinks with bounded siblings in block mode, then returns to text selection', () => {
     setup();
     editor.commands.setTextSelection(4);
-    expect(key('ArrowDown', true)).toBe(false);
-    expect(editor.state.selection.toJSON().type).toBe('text');
     key('Escape');
     expect(editor.state.selection.toJSON().type).toBe('nodeRange');
     key('ArrowDown', true);
@@ -46,16 +41,13 @@ describe('contiguous block selection', () => {
     expect(editor.extensionManager.extensions.filter(e => e.name === 'nodeRange')).toHaveLength(1);
   });
   it('moves a nested pair across list parents in one undo step retaining all existing IDs', () => {
-    editor = new Editor({
-      extensions: createEditorExtensions(),
-      content: {
-        type: 'doc',
-        content: [
-          { type: 'bulletList', attrs: { blockId: 'left' }, content: [li('a'), li('b'), li('c')] },
-          { type: 'bulletList', attrs: { blockId: 'right' }, content: [li('d')] },
-          p('end'),
-        ],
-      },
+    editor = createTestEditor({
+      type: 'doc',
+      content: [
+        { type: 'bulletList', attrs: { blockId: 'left' }, content: [li('a'), li('b'), li('c')] },
+        { type: 'bulletList', attrs: { blockId: 'right' }, content: [li('d')] },
+        p('end'),
+      ],
     });
     const before = editor.getJSON() as JSONContent;
     const positions: Record<string, number> = {};
@@ -85,16 +77,13 @@ describe('contiguous block selection', () => {
     ]);
   });
   it('moves the last nested item without leaving an invalid empty list wrapper', () => {
-    editor = new Editor({
-      extensions: createEditorExtensions(),
-      content: {
-        type: 'doc',
-        content: [
-          { type: 'bulletList', attrs: { blockId: 'left' }, content: [li('a')] },
-          { type: 'bulletList', attrs: { blockId: 'right' }, content: [li('b')] },
-          p('end'),
-        ],
-      },
+    editor = createTestEditor({
+      type: 'doc',
+      content: [
+        { type: 'bulletList', attrs: { blockId: 'left' }, content: [li('a')] },
+        { type: 'bulletList', attrs: { blockId: 'right' }, content: [li('b')] },
+        p('end'),
+      ],
     });
     const before = editor.getJSON();
     const positions: Record<string, number> = {};

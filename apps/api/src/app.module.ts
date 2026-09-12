@@ -10,9 +10,11 @@ import { SearchModule } from './modules/search/search.module';
 import { AssetsModule } from './modules/assets/assets.module';
 import { ExportsModule } from './modules/exports/exports.module';
 import { ImportsModule } from './modules/imports/imports.module';
+import { DatabaseModule } from './db/database.module';
 
 @Module({
   imports: [
+    DatabaseModule,
     AgentModule,
     SettingsModule,
     IdentityModule,

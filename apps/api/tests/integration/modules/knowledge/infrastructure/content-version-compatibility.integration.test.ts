@@ -4,12 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { documentVersions, documents, user, workspaces } from '../../../../../src/db/schema';
+import { documentVersions, documents } from '../../../../../src/db/schema';
 import { DrizzleDocumentVersionRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-version-repository';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (databaseUrl === undefined) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
+const databaseUrl = requireIntegrationDatabaseUrl();
 const client = createDatabaseClient(databaseUrl);
 const writer = new DrizzleDocumentWriteAdapter(client.db);
 const versions = new DrizzleDocumentVersionRepository(client.db);
@@ -46,17 +47,14 @@ describe('content schema version compatibility', () => {
         },
       ],
     };
-    await client.db.insert(user).values({
-      id: actorId,
-      name: 'Compatibility owner',
-      email: `${actorId}@example.test`,
+    await seedWorkspaceOwner(client.db, {
+      userId: actorId,
+      workspaceId,
+      userName: 'Compatibility owner',
+      workspaceName: 'Compatibility',
+      now,
       emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
     });
-    await client.db
-      .insert(workspaces)
-      .values({ id: workspaceId, name: 'Compatibility', createdAt: now, updatedAt: now });
     await client.db.insert(documents).values({
       id: documentId,
       workspaceId,

@@ -10,9 +10,9 @@ import {
   ExportSelectionUnavailableError,
   ExportTooLargeError,
 } from '../../../../../src/modules/exports/application/workspace-export-service';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (databaseUrl === undefined) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
+const databaseUrl = requireIntegrationDatabaseUrl();
 const client = createDatabaseClient(databaseUrl);
 const reader = new DrizzleWorkspaceExportReader(client.db);
 

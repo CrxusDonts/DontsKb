@@ -243,8 +243,9 @@ describe('images commands', () => {
     });
     expect(uploadCalls()).toHaveLength(1);
     expect(calls.some(call => call.path === `/api/v1/documents/${DOCUMENT_ID}/changes`)).toBe(false);
-    const prepared = lastJson() as { data: { request: { baseRevision: number }; digest: string } };
-    expect(prepared.data.request.baseRevision).toBe(3);
+    const prepared = lastJson() as { data: { baseRevision: number; digest: string; request?: unknown } };
+    expect(prepared.data.baseRevision).toBe(3);
+    expect(prepared.data.request).toBeUndefined();
     expect(JSON.parse(await readFile(out, 'utf8'))).toMatchObject({ digest: prepared.data.digest });
     await expect(readFile(cacheFile(), 'utf8')).resolves.toContain(assetId(1));
   });

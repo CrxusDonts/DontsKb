@@ -2,6 +2,10 @@ import { CliError } from '../errors.js';
 import type { CommandResult } from '../output.js';
 import type { CommandContext } from './context.js';
 import { openProfileClient } from '../client.js';
+import { fromMarkdown } from '@dontskb/editor/markdown';
+import { readTextInput } from '../input.js';
+import { documentWebUrl } from '../presentation.js';
+import { say } from '../output.js';
 
 export function stringArg(args: Record<string, unknown>, name: string): string | undefined {
   const value = args[name];
@@ -95,17 +99,36 @@ export async function docsCreate(ctx: CommandContext, args: Record<string, unkno
   const title = stringArg(args, 'title');
   if (!title)
     throw new CliError('usage', '--title is required.', {
-      nextAction: 'Usage: dontskb docs create --title "New page" [--parent-id <id>]',
+      nextAction: 'Usage: dontskb docs create --title "New page" [--markdown-file <file|->] [--parent-id <id>]',
     });
-  const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
+  const markdownFile = stringArg(args, 'markdown-file');
+  const imported =
+    markdownFile === undefined ? undefined : fromMarkdown(await readTextInput(markdownFile, 'markdown-file'));
+  if (imported?.warnings.length) say(`Markdown import warnings: ${JSON.stringify(imported.warnings)}`);
+  const { client, baseUrl } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
   const result = await client.documents.create(
     {
       title,
+      ...(imported === undefined
+        ? {}
+        : { content: imported.content, contentSchemaVersion: imported.contentSchemaVersion }),
       ...(stringArg(args, 'parent-id') === undefined ? {} : { parentId: stringArg(args, 'parent-id')! }),
     },
     { signal: ctx.signal },
   );
-  return { data: result, text: `Created "${result.title}" (${result.id}).` };
+  const webUrl = documentWebUrl(baseUrl, result.id);
+  return {
+    data: ctx.verbose
+      ? { ...result, webUrl }
+      : {
+          documentId: result.id,
+          title: result.title,
+          revision: result.revision,
+          status: result.status,
+          webUrl,
+        },
+    text: `Created "${result.title}" (${result.id}). ${webUrl}`,
+  };
 }
 
 export async function docsMove(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
 import { AssetUploadController } from '../../../../src/features/assets/asset-upload-controller';
+import { deferred } from '../../../support/deferred';
 
 const metadata: AssetMetadata = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -11,16 +12,6 @@ const metadata: AssetMetadata = {
   sha256: 'asset-sha',
   createdAt: '2026-09-05T00:00:00.000Z',
 };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
 
 describe('AssetUploadController', () => {
   it('retains a failed file for retry and revokes its preview after success', async () => {

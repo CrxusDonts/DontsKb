@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { DocumentConflictError } from './save-controller';
 import type { DocumentSnapshot } from './use-document';
 
@@ -115,7 +116,7 @@ export function useDocumentVersionApi(providedApi?: DocumentVersionApi): Documen
   return providedApi ?? defaultApi;
 }
 
-export const documentVersionsQueryKey = (documentId: string) => ['document-versions', documentId] as const;
+export const documentVersionsQueryKey = (documentId: string) => queryKeys.documents.versions(documentId);
 
 export function useDocumentVersions(documentId: string, api: DocumentVersionApi) {
   const [selectedId, setSelectedId] = useState<string | undefined>();
@@ -133,7 +134,7 @@ export function useDocumentVersions(documentId: string, api: DocumentVersionApi)
   }, [items, selectedId]);
 
   const selected = useQuery({
-    queryKey: ['document-version', documentId, selectedId],
+    queryKey: queryKeys.documents.version(documentId, selectedId),
     enabled: selectedId !== undefined,
     queryFn: () => api.get(documentId, selectedId!),
   });

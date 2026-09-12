@@ -2,12 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../src/db/client';
-import { authDeviceAuthorizations, user, workspaceMembers, workspaces } from '../../../../src/db/schema';
+import { authDeviceAuthorizations, user, workspaces } from '../../../../src/db/schema';
 import { DrizzleAuthSessionRepository } from '../../../../src/modules/identity/infrastructure/drizzle-auth-session-repository';
 import { DrizzleDeviceAuthorizationRepository } from '../../../../src/modules/identity/infrastructure/drizzle-device-authorization-repository';
 import type { DeviceAuthorization } from '../../../../src/modules/identity/domain/device-authorization';
+import { seedWorkspaceOwner } from '../../../support/integration-seeds';
 
-const describeDatabase = process.env.DATABASE_URL ? describe : describe.skip;
+const describeDatabase = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 
 function authorizationFixture(overrides: Partial<DeviceAuthorization> = {}): DeviceAuthorization {
   const now = new Date('2026-09-11T00:00:00Z');
@@ -30,7 +31,7 @@ function authorizationFixture(overrides: Partial<DeviceAuthorization> = {}): Dev
 }
 
 describeDatabase('device authorization transactions in PostgreSQL', () => {
-  const client = createDatabaseClient(process.env.DATABASE_URL ?? '');
+  const client = createDatabaseClient(process.env.TEST_DATABASE_URL ?? '');
   const repository = new DrizzleDeviceAuthorizationRepository(client.db);
   const sessions = new DrizzleAuthSessionRepository(client.db);
   const userId = randomUUID();
@@ -38,11 +39,14 @@ describeDatabase('device authorization transactions in PostgreSQL', () => {
   const now = new Date('2026-09-11T00:00:00Z');
 
   beforeAll(async () => {
-    await client.db.insert(user).values({ id: userId, name: 'Device auth test', email: `${userId}@example.test` });
-    await client.db
-      .insert(workspaces)
-      .values({ id: workspaceId, name: 'Device auth test workspace', createdAt: now, updatedAt: now });
-    await client.db.insert(workspaceMembers).values({ userId, workspaceId, createdAt: now });
+    await seedWorkspaceOwner(client.db, {
+      userId,
+      workspaceId,
+      userName: 'Device auth test',
+      workspaceName: 'Device auth test workspace',
+      now,
+      member: true,
+    });
   });
   afterAll(async () => {
     await client.db.delete(user).where(eq(user.id, userId));

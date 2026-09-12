@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { confirmAction } from '../../ui/confirm-action';
 import { DomainField, SecretField, SettingsField } from './settings-controls';
 import {
@@ -41,7 +42,7 @@ export function SettingsPage() {
   const api = useApiClient();
   const cache = useQueryClient();
   const query = useQuery({
-    queryKey: ['settings'],
+    queryKey: queryKeys.settings,
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/settings');
       if (error || !data) throw new Error('无法读取设置，请重试。');
@@ -102,7 +103,7 @@ export function SettingsPage() {
     try {
       const { data, error } = await api.PUT('/api/v1/settings', { body: form });
       if (error || !data) throw new Error('保存失败，请检查配置或稍后重试。');
-      cache.setQueryData(['settings'], data);
+      cache.setQueryData(queryKeys.settings, data);
       setForm(editableSettings(data));
       setDirty(false);
       setNotice('设置已保存');

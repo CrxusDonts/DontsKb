@@ -64,6 +64,13 @@
       "when": 1789147148237,
       "tag": "0008_document_content_schema_version_required",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1789201561255,
+      "tag": "0009_agent_decision_idempotency",
+      "breakpoints": true
     }
   ]
 }

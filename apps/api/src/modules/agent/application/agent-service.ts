@@ -2,23 +2,11 @@ import { AgentExecutionError } from './agent-execution-error';
 import { agentPolicyVersion } from './agent-policy';
 import { refinementSnapshot } from './agent-refinement';
 import type { AgentRelations } from './agent-relations';
-import { ContentOperationError, ContentValidationError, parseEditorDocument } from '@dontskb/editor';
+import { parseEditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AssetNotFoundError } from '../../assets/domain/asset';
-import { BlockNotFoundError, IdempotencyConflictError } from '../../knowledge/application/document-changes-errors';
-import {
-  DocumentChangesService,
-  documentChangeRequestSchema,
-} from '../../knowledge/application/document-changes-service';
+import { DocumentChangesService } from '../../knowledge/application/document-changes-service';
 import { DocumentService } from '../../knowledge/application/document-service';
-import {
-  DocumentNotFoundError,
-  DocumentTreeCycleError,
-  InvalidDocumentMoveError,
-  RevisionConflictError,
-} from '../../knowledge/application/knowledge-errors';
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
 import type { SettingsInput } from '../../settings/domain/settings';
@@ -31,11 +19,13 @@ import {
   type AgentState,
 } from '../domain/agent-state';
 import type { AgentAttachments } from './agent-attachments';
+import { AgentConflictError, AgentUnauthorizedError, InvalidAgentRequestError } from './agent-errors';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
 import { noopAgentObserver, type AgentObserver, type AgentRunOutcome } from './agent-observer';
-import { AgentPageOperations, PageTreeChangedError, agentPageRequestSchema } from './agent-page-operations';
+import { AgentPageOperations } from './agent-page-operations';
 import { AgentStore } from './agent-store';
+import { AgentProposalService } from './agent-proposal-service';
 import { createAgentTools } from './agent-tools';
 import type { AgentNetwork } from './network-tools';
 
@@ -49,7 +39,12 @@ function publicRun({
 }: AgentRun) {
   return run;
 }
-function publicProposal({ request: _request, ...proposal }: AgentProposal) {
+function publicProposal({
+  request: _request,
+  decisionOperationId: _decisionOperationId,
+  decisionHash: _decisionHash,
+  ...proposal
+}: AgentProposal) {
   return proposal;
 }
 
@@ -97,12 +92,13 @@ export class AgentService {
   private readonly owner = randomUUID();
   private readonly running = new Map<string, AbortController>();
   constructor(
-    readonly store: AgentStore,
+    private readonly store: AgentStore,
     private readonly engine: AgentEngine,
     private readonly settings: SettingsService,
     private readonly documents: DocumentService,
     private readonly changes: DocumentChangesService,
     private readonly search: SearchService,
+    private readonly proposals: AgentProposalService,
     private readonly observerFor: (workspaceId: string) => Promise<AgentObserver> = async () => noopAgentObserver,
     private readonly network?: AgentNetwork,
     private readonly attachments?: AgentAttachments,
@@ -168,7 +164,7 @@ export class AgentService {
     return { ...state, runs: state.runs.map(publicRun), proposals: state.proposals.map(publicProposal) };
   }
   async send(actor: ActorContext, sessionId: string, id: string, input: SendAgentMessage) {
-    if (!(await this.store.authorize(actor, sessionId))) throw new UnauthorizedException();
+    if (!(await this.store.authorize(actor, sessionId))) throw new AgentUnauthorizedError();
     await this.snapshot(actor, id);
     const existing = (await this.store.readControl(actor, id)).runs.find(
       run => run.clientOperationId === input.clientOperationId,
@@ -177,13 +173,13 @@ export class AgentService {
     const refinement = input.refineProposalId
       ? (await this.store.readControl(actor, id)).proposals.find(item => item.id === input.refineProposalId)
       : undefined;
-    if (input.refineProposalId && !refinement) throw new ConflictException('Proposal is not in this conversation');
+    if (input.refineProposalId && !refinement) throw new AgentConflictError('Proposal is not in this conversation');
     const proposed = refinement ? refinementSnapshot(refinement) : undefined;
     if (
       refinement &&
       (await this.documents.get(actor, refinement.documentId as DocumentId)).revision !== refinement.baseRevision
     )
-      throw new ConflictException('Article changed; generate a new proposal');
+      throw new AgentConflictError('Article changed; generate a new proposal');
     const config = await this.settings.getRuntime(actor.workspaceId);
     const modelId = input.modelId ?? config.defaultModelId;
     if (
@@ -191,11 +187,11 @@ export class AgentService {
         connection => connection.enabled && connection.models.some(model => model.enabled && model.id === modelId),
       )
     )
-      throw new BadRequestException('Select an enabled model in settings');
+      throw new InvalidAgentRequestError('Select an enabled model in settings');
     const contexts = await Promise.all(
       input.contexts.map(async context => {
         if (context.kind === 'asset') {
-          if (!this.attachments || !context.assetId) throw new BadRequestException('Attachment is unavailable');
+          if (!this.attachments || !context.assetId) throw new InvalidAgentRequestError('Attachment is unavailable');
           return this.attachments.freeze(actor, context.assetId);
         }
         const document = await this.documents.get(actor, context.documentId as DocumentId);
@@ -227,24 +223,24 @@ export class AgentService {
     const selectedModel = selectedConnection.models.find(m => m.id === modelId && m.enabled)!;
     const binding = modelBinding(selectedConnection, selectedModel);
     if (contexts.some(c => c.parseStatus === 'image') && !selectedModel?.supportsImages)
-      throw new BadRequestException('Selected model does not support images');
+      throw new InvalidAgentRequestError('Selected model does not support images');
     if (contexts.filter(c => c.parseStatus === 'image').reduce((size, c) => size + (c.size ?? 0), 0) > 10_000_000)
-      throw new BadRequestException('Image attachments exceed 10 MB total');
-    if (JSON.stringify(contexts).length > 150_000) throw new BadRequestException('Attached context is too large');
+      throw new InvalidAgentRequestError('Image attachments exceed 10 MB total');
+    if (JSON.stringify(contexts).length > 150_000) throw new InvalidAgentRequestError('Attached context is too large');
     const run = await this.store.mutate(actor, id, (state, emit) => {
       const previous = state.runs.find(run => run.clientOperationId === input.clientOperationId);
       if (previous) return previous;
       if (state.messages.length >= 1000)
-        throw new BadRequestException('Conversation is full; create a new conversation');
+        throw new InvalidAgentRequestError('Conversation is full; create a new conversation');
       if (refinement) {
         const current = state.proposals.find(item => item.id === refinement.id);
-        if (!current || current.digest !== refinement.digest) throw new ConflictException('Proposal changed');
+        if (!current || current.digest !== refinement.digest) throw new AgentConflictError('Proposal changed');
         refinementSnapshot(current);
         if (
           state.proposals.some(item => item.id !== current.id && ['pending', 'executing'].includes(item.status)) ||
           state.runs.some(item => item.status === 'running' || item.status === 'queued')
         )
-          throw new ConflictException('Finish other proposals or runs before refining');
+          throw new AgentConflictError('Finish other proposals or runs before refining');
         current.status = 'rejected';
         emit('proposal', current.runId, { proposalId: current.id, status: 'rejected', documentId: current.documentId });
         const previousRun = state.runs.find(item => item.id === current.runId);
@@ -253,7 +249,7 @@ export class AgentService {
           emit('run_status', previousRun.id, { status: 'completed' });
         }
       } else if (state.runs.some(run => run.status === 'waiting_confirmation'))
-        throw new ConflictException('Confirm or reject the pending proposal before sending');
+        throw new AgentConflictError('Confirm or reject the pending proposal before sending');
       const now = new Date().toISOString();
       const run: AgentRun = {
         id: randomUUID(),
@@ -522,11 +518,11 @@ export class AgentService {
       current.fencingToken !== run.fencingToken ||
       Date.parse(current.leaseExpiresAt) < Date.now()
     )
-      throw new ConflictException('Run lease is no longer valid');
+      throw new AgentConflictError('Run lease is no longer valid');
     return current;
   }
   private async check(actor: ActorContext, id: string, run: AgentRun, signal: AbortSignal) {
-    if (signal.aborted || !(await this.store.authorize(actor, run.sessionId))) throw new UnauthorizedException();
+    if (signal.aborted || !(await this.store.authorize(actor, run.sessionId))) throw new AgentUnauthorizedError();
     await this.store.renewLease(actor, id, run);
   }
   private async startNext(actor: ActorContext, id: string) {
@@ -565,7 +561,7 @@ export class AgentService {
     await this.store.mutateControl(actor, id, (state, emit) => {
       const run = state.runs.find(r => r.id === runId)!;
       if (state.proposals.some(proposal => proposal.runId === runId && proposal.status === 'executing'))
-        throw new ConflictException('A document operation is executing; verify its result before stopping');
+        throw new AgentConflictError('A document operation is executing; verify its result before stopping');
       if (!isActive(run.status) && run.status !== 'queued') return;
       run.status = 'cancelled';
       state.proposals
@@ -585,7 +581,7 @@ export class AgentService {
     const state = await this.store.read(actor, id);
     const previous = state.runs.find(r => r.id === runId)!;
     if (!['failed', 'cancelled', 'interrupted'].includes(previous.status))
-      throw new ConflictException('Only ended runs may be resumed');
+      throw new AgentConflictError('Only ended runs may be resumed');
     const original = state.messages.find(message => message.runId === runId && message.role === 'user');
     // Resend the user's own words verbatim. Resume guidance is prompt scaffolding that turnPrompt
     // derives from resumedFrom, so it never enters the persisted transcript or stacks across retries.
@@ -597,180 +593,17 @@ export class AgentService {
       resumedFrom: runId,
     });
   }
-  async decide(actor: ActorContext, sessionId: string, proposalId: string, digest: string, accept: boolean) {
-    if (!(await this.store.authorize(actor, sessionId))) throw new UnauthorizedException();
-    const id = await this.store.findProposal(actor, proposalId);
-    // Commit durable intent before calling the business transaction. Never occupy
-    // an aggregate transaction connection while waiting for another pool client.
-    const decisionTraceId = randomBytes(16).toString('hex');
-    const intent = await this.store.mutateControl(actor, id, (state, emit) => {
-      const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
-      if (proposal.digest !== digest) throw new ConflictException('Proposal digest does not match');
-      const run = state.runs.find(run => run.id === proposal.runId)!;
-      if (proposal.status === 'applied') return { proposal, run, execute: false, replaying: false };
-      if (proposal.status === 'executing') {
-        if (!accept) throw new ConflictException('An executing operation must be reconciled before rejection');
-        return { proposal, run, execute: true, replaying: true };
-      }
-      if (proposal.status !== 'pending' || run.status !== 'waiting_confirmation')
-        throw new ConflictException('Proposal is no longer pending');
-      if (Date.parse(proposal.expiresAt) <= Date.now()) proposal.status = 'expired';
-      else if (!accept) proposal.status = 'rejected';
-      else proposal.status = 'executing';
-      emit('proposal', run.id, {
-        proposalId,
-        status: proposal.status,
-        documentId: proposal.documentId,
-        traceId: decisionTraceId,
-        sourceTraceId: run.traceId,
-        action: accept ? 'confirm' : 'reject',
-      });
-      if (
-        !state.proposals.some(
-          proposal => proposal.runId === run.id && ['pending', 'executing'].includes(proposal.status),
-        )
-      ) {
-        run.status = 'completed';
-        emit('run_status', run.id, { status: run.status });
-      }
-      return { proposal, run, execute: proposal.status === 'executing', replaying: false };
-    });
-    const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
-    const observation = observer.begin({
-      kind: 'application',
-      name: accept ? 'confirm_document_change' : 'reject_document_change',
-      sessionId: id,
-      runId: intent.run.id,
-      traceId: decisionTraceId,
-      traceName: 'proposal_decision',
-      proposalId,
-      input: { action: accept ? 'confirm' : 'reject', proposalId, baseRevision: intent.proposal.baseRevision },
-      relatedTraceId: intent.run.traceId,
-      spanId: randomBytes(8).toString('hex'),
-    });
-    if (!intent.execute) {
-      observation.end({
-        status:
-          intent.proposal.status === 'applied'
-            ? 'success'
-            : intent.proposal.status === 'expired'
-              ? 'expired'
-              : 'rejected',
-      });
-      await this.startNext(actor, id);
-      return publicProposal(intent.proposal);
-    }
-    let receipt: unknown;
-    try {
-      // Replayed executing intents always use the original immutable operation key.
-      // This also resolves a previous successful write whose HTTP response was lost.
-      if (!(await this.store.authorize(actor, sessionId))) throw new UnauthorizedException();
-      if (intent.proposal.action && intent.proposal.action !== 'content') {
-        if (!this.pageOperations) throw new Error('Page operations unavailable');
-        const payload = intent.proposal.request as {
-          operationKey: string;
-          pageRequest: unknown;
-          treeFingerprint: string;
-        };
-        receipt = await this.pageOperations.apply(
-          actor,
-          payload.operationKey,
-          agentPageRequestSchema.parse(payload.pageRequest),
-          payload.treeFingerprint,
-        );
-      } else
-        receipt = await this.changes.change(
-          actor,
-          intent.proposal.documentId as DocumentId,
-          documentChangeRequestSchema.parse(intent.proposal.request),
-          false,
-          new Date(),
-        );
-    } catch (error) {
-      // These concrete domain failures are raised before the business transaction
-      // commits. A content receipt may have been cascade-deleted with its document:
-      // a missing target on an unknown-outcome replay therefore stays unknown.
-      const pageOperation = Boolean(intent.proposal.action && intent.proposal.action !== 'content');
-      const conflict =
-        error instanceof RevisionConflictError ||
-        error instanceof PageTreeChangedError ||
-        error instanceof AssetNotFoundError ||
-        error instanceof InvalidDocumentMoveError ||
-        error instanceof DocumentTreeCycleError ||
-        error instanceof ContentOperationError ||
-        error instanceof ContentValidationError ||
-        error instanceof BlockNotFoundError ||
-        error instanceof IdempotencyConflictError ||
-        (error instanceof DocumentNotFoundError && (!intent.replaying || pageOperation));
-      await this.store.mutateControl(actor, id, (state, emit) => {
-        const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
-        if (proposal.status === 'applied') return;
-        if (conflict) proposal.status = 'conflict'; // Other failures may be lost responses: keep intent replayable.
-        const run = state.runs.find(run => run.id === proposal.runId)!;
-        run.errorCode = conflict ? 'revision_conflict' : 'write_outcome_unknown';
-        emit('proposal', run.id, {
-          proposalId,
-          status: proposal.status,
-          outcome: conflict ? 'conflict' : 'unknown',
-          documentId: proposal.documentId,
-          traceId: decisionTraceId,
-          sourceTraceId: intent.run.traceId,
-          action: accept ? 'confirm' : 'reject',
-        });
-        if (
-          !state.proposals.some(
-            proposal => proposal.runId === run.id && ['pending', 'executing'].includes(proposal.status),
-          )
-        ) {
-          run.status = 'completed';
-          emit('run_status', run.id, { status: run.status });
-        }
-      });
-      observation.end({
-        status: conflict ? 'conflict' : 'unknown',
-        errorCode: conflict ? 'revision_conflict' : 'unknown',
-      });
-      await this.startNext(actor, id);
-      if (conflict)
-        return publicProposal(
-          (await this.store.readControl(actor, id)).proposals.find(proposal => proposal.id === proposalId)!,
-        );
-      throw error;
-    }
-    try {
-      const result = await this.store.mutateControl(actor, id, (state, emit) => {
-        const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
-        if (proposal.status === 'applied') return proposal;
-        proposal.receipt = receipt;
-        proposal.status = 'applied';
-        const run = state.runs.find(run => run.id === proposal.runId)!;
-        delete run.errorCode;
-        emit('proposal', run.id, {
-          proposalId,
-          status: 'applied',
-          documentId: proposal.documentId,
-          traceId: decisionTraceId,
-          sourceTraceId: intent.run.traceId,
-          action: 'confirm',
-          outcome: 'applied',
-        });
-        if (
-          !state.proposals.some(
-            proposal => proposal.runId === run.id && ['pending', 'executing'].includes(proposal.status),
-          )
-        ) {
-          run.status = 'completed';
-          emit('run_status', run.id, { status: run.status });
-        }
-        return proposal;
-      });
-      observation.end({ status: 'success', output: { proposalId, status: result.status, receipt } });
-      await this.startNext(actor, id);
-      return publicProposal(result);
-    } catch (error) {
-      observation.end({ status: 'unknown', errorCode: 'unknown' });
-      throw error;
-    }
+  async decide(
+    actor: ActorContext,
+    sessionId: string,
+    proposalId: string,
+    digest: string,
+    accept: boolean,
+    clientOperationId?: string,
+  ) {
+    return this.proposals.decide(actor, sessionId, proposalId, digest, accept, clientOperationId, id =>
+      this.startNext(actor, id),
+    );
   }
   onApplicationShutdown() {
     for (const controller of this.running.values()) controller.abort();

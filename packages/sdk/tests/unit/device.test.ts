@@ -119,20 +119,57 @@ describe('device authorization client', () => {
     expect(record).toContain('"state":"active"');
     expect(session.auth.identity()).toEqual(identity);
   });
-  it('surfaces denial without adopting anything', async () => {
-    tokenResponses = [() => problem('ACCESS_DENIED')];
-    const session = client();
-    await expect(session.auth.device.awaitApproval(grant(), { intervalMs: 1 })).rejects.toMatchObject({
-      code: 'ACCESS_DENIED',
-    });
-    expect(session.auth.identity()).toBeNull();
-  });
-  it('surfaces server-side consumption', async () => {
-    tokenResponses = [() => problem('DEVICE_AUTHORIZATION_CONSUMED')];
-    await expect(client().auth.device.awaitApproval(grant(), { intervalMs: 1 })).rejects.toMatchObject({
-      code: 'DEVICE_AUTHORIZATION_CONSUMED',
-    });
-  });
+  type TerminalRejectionCase = {
+    name: string;
+    responses: Array<() => Response>;
+    rejected: { code?: string; kind?: string };
+    expiresIn?: number;
+    keepsIdentityNull?: boolean;
+    expectedTokenCalls?: number;
+  };
+  const terminalRejectionCases: TerminalRejectionCase[] = [
+    {
+      name: 'surfaces denial without adopting anything',
+      responses: [() => problem('ACCESS_DENIED')],
+      rejected: { code: 'ACCESS_DENIED' },
+      keepsIdentityNull: true,
+    },
+    {
+      name: 'surfaces server-side consumption',
+      responses: [() => problem('DEVICE_AUTHORIZATION_CONSUMED')],
+      rejected: { code: 'DEVICE_AUTHORIZATION_CONSUMED' },
+    },
+    {
+      name: 'gives up after repeated transport failures',
+      responses: Array.from({ length: 5 }, () => () => {
+        throw new TypeError('offline');
+      }),
+      rejected: { kind: 'transport' },
+      expectedTokenCalls: 3,
+    },
+    {
+      name: 'stops polling a grant that expired locally',
+      responses: [() => problem('AUTHORIZATION_PENDING')],
+      rejected: { code: 'EXPIRED_TOKEN' },
+      expiresIn: 0.001,
+      expectedTokenCalls: 1,
+    },
+  ];
+  it.each(terminalRejectionCases)(
+    '$name',
+    async ({ responses, rejected, expiresIn, keepsIdentityNull, expectedTokenCalls }) => {
+      tokenResponses = [...responses];
+      const session = client();
+      await expect(
+        session.auth.device.awaitApproval(
+          { ...grant(), ...(expiresIn === undefined ? {} : { expiresIn }) },
+          { intervalMs: 1 },
+        ),
+      ).rejects.toMatchObject(rejected);
+      if (keepsIdentityNull) expect(session.auth.identity()).toBeNull();
+      if (expectedTokenCalls !== undefined) expect(tokenCalls).toBe(expectedTokenCalls);
+    },
+  );
   it('retries transient transport failures while waiting', async () => {
     tokenResponses = [
       () => {
@@ -145,22 +182,6 @@ describe('device authorization client', () => {
     ];
     await expect(client().auth.device.awaitApproval(grant(), { intervalMs: 1 })).resolves.toEqual(identity);
     expect(tokenCalls).toBe(3);
-  });
-  it('gives up after repeated transport failures', async () => {
-    tokenResponses = Array.from({ length: 5 }, () => () => {
-      throw new TypeError('offline');
-    });
-    await expect(client().auth.device.awaitApproval(grant(), { intervalMs: 1 })).rejects.toMatchObject({
-      kind: 'transport',
-    });
-    expect(tokenCalls).toBe(3);
-  });
-  it('stops polling a grant that expired locally', async () => {
-    tokenResponses = [() => problem('AUTHORIZATION_PENDING')];
-    await expect(
-      client().auth.device.awaitApproval({ ...grant(), expiresIn: 0.001 }, { intervalMs: 1 }),
-    ).rejects.toMatchObject({ code: 'EXPIRED_TOKEN' });
-    expect(tokenCalls).toBe(1);
   });
   it('rejects a malformed grant shape', async () => {
     const fetcher: typeof fetch = async () => Response.json({ ...grant(), deviceCode: 'short' });

@@ -7,7 +7,15 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const packages = ['apps/api', 'apps/web', 'packages/editor', 'packages/api-client', 'packages/shared'];
+const packages = [
+  'apps/api',
+  'apps/cli',
+  'apps/web',
+  'packages/api-client',
+  'packages/editor',
+  'packages/sdk',
+  'packages/shared',
+];
 
 // Exercise the installed Turbo graph and Git change detection, not a second hand-maintained graph.
 test('changed tests select consumers, exclude unrelated dependencies, and broaden for root configuration', async t => {
@@ -38,6 +46,7 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
     .scripts['test:changed'].replace(/^PATH="\$PWD\/scripts\/bin:\$PATH" /, '')
     .split(/\s+/);
   assert.equal(executable, 'turbo');
+  let lastDryRun;
   const selected = () => {
     const report = JSON.parse(
       execFileSync(process.execPath, [path.join(root, 'node_modules/turbo/bin/turbo'), ...arguments_, '--dry=json'], {
@@ -46,8 +55,10 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
         stdio: ['ignore', 'pipe', 'pipe'],
       }),
     );
+    lastDryRun = report;
     return report.tasks.map(task => task.taskId).sort();
   };
+  const selectedTests = () => selected().filter(taskId => taskId.endsWith('#test'));
   assert.deepEqual(selected(), []);
   const change = async (file, body = '// fixture change\n') => {
     await mkdir(path.dirname(path.join(directory, file)), { recursive: true });
@@ -61,16 +72,44 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
   // Staged and untracked edits must have identical selection.
   assert.deepEqual(selected(), ['@dontskb/web#test']);
   await change('packages/editor/src/change.ts');
-  assert.deepEqual(selected(), ['@dontskb/api#test', '@dontskb/editor#test', '@dontskb/web#test']);
+  assert.deepEqual(selected(), [
+    '@dontskb/api#test',
+    '@dontskb/api-client#build',
+    '@dontskb/cli#test',
+    '@dontskb/editor#test',
+    '@dontskb/sdk#build',
+    '@dontskb/web#test',
+  ]);
+  await change('apps/cli/src/change.ts');
+  assert.deepEqual(selectedTests(), [
+    '@dontskb/api#test',
+    '@dontskb/cli#test',
+    '@dontskb/editor#test',
+    '@dontskb/web#test',
+  ]);
+  await change('packages/sdk/src/change.ts');
+  assert.deepEqual(selectedTests(), [
+    '@dontskb/api#test',
+    '@dontskb/cli#test',
+    '@dontskb/editor#test',
+    '@dontskb/sdk#test',
+    '@dontskb/web#test',
+  ]);
   await change('turbo.json', (await readFile(path.join(root, 'turbo.json'), 'utf8')) + '\n');
   assert.deepEqual(
-    selected(),
+    selectedTests(),
     [
       '@dontskb/api#test',
       '@dontskb/api-client#test',
+      '@dontskb/cli#test',
       '@dontskb/editor#test',
+      '@dontskb/sdk#test',
       '@dontskb/shared#test',
       '@dontskb/web#test',
     ].sort(),
   );
+  // From the same dry-run graph: the CLI test task must build the SDK runtime it executes.
+  const cliTestTask = lastDryRun.tasks.find(task => task.taskId === '@dontskb/cli#test');
+  assert.ok(cliTestTask, 'expected the CLI test task in the Turbo graph');
+  assert.ok(cliTestTask.dependencies.includes('@dontskb/sdk#build'));
 });

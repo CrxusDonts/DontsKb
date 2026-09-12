@@ -73,7 +73,7 @@ corepack pnpm --filter @dontskb/web exec vitest run --project=components
 corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/document-departure.test.ts
 ```
 
-共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 在构建后运行 `test:artifact:built`，避免产物检查再次构建，独立 `test:artifact` 仍会先构建。发布 CI 继续执行完整的包级测试、类型、构建、产物与运维检查。
+共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 先运行 lint 与只读格式检查，再运行测试、类型、构建和 `test:artifact:built`，避免产物检查再次构建；独立 `test:artifact` 仍会先构建。发布 CI 使用同样的 lint/格式门禁，并继续执行完整的包级测试、类型、构建、产物与运维检查。
 
 ## 常用命令
 
@@ -83,7 +83,8 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | --- | --- |
 | `corepack pnpm test` / `test:unit` | 快速包级测试，含进程内 HTTP；不需要数据库或 Docker |
 | `corepack pnpm check` | 业务与测试类型检查 |
-| `corepack pnpm lint` | Biome 静态检查：领域层依赖边界、未使用导入与变量；不需要数据库或 Docker |
+| `corepack pnpm lint` | Biome 静态检查：领域层和应用层依赖边界、未使用导入与变量；不需要数据库或 Docker |
+| `corepack pnpm format:check` | 只读检查 Biome 格式；不修改文件 |
 | `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
 | `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
 | `corepack pnpm test:artifact` / `test:artifact:built` | 前者先构建，后者验证已构建的 Node API 与 SDK 产物 |
@@ -185,7 +186,7 @@ docker compose --env-file .env.production up -d --build
 
 ## 数据库基线
 
-当前基线为 `0000_init.sql`；增量 `0001`–`0008` 依次增加附件直传申请、回收站生命周期、页面导航、原子文档变更、内部 Agent、手动排序、CLI 设备授权，并移除正文 schema 版本的数据库默认值。迁移与快照以 `apps/api/src/db/migrations/` 及 Drizzle journal 为准，包含约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
+当前基线为 `0000_init.sql`；增量 `0001`–`0009` 依次增加附件直传申请、回收站生命周期、页面导航、原子文档变更、内部 Agent、手动排序、CLI 设备授权、正文 schema 版本显式写入和 Agent 提案决策幂等绑定。迁移与快照以 `apps/api/src/db/migrations/` 及 Drizzle journal 为准，包含约束、索引、搜索生成列及 `pg_trgm`。旧的未发布迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
 
 ## 本次清理原则
 
@@ -253,7 +254,7 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=all \
 ## 内容变更基础专项
 
 纯操作内核：`corepack pnpm --filter @dontskb/editor exec vitest run tests/unit/content-operations.test.ts`。
-HTTP 契约：`corepack pnpm --filter @dontskb/api exec vitest run tests/http/modules/knowledge/interfaces/http/document-changes.controller.test.ts tests/http/modules/knowledge/interfaces/http/document-changes.openapi.test.ts`。
+HTTP 契约：`corepack pnpm --filter @dontskb/api exec vitest run tests/http/modules/knowledge/interfaces/http/document-changes.controller.test.ts tests/http/openapi.contract.test.ts`。
 数据库使用专用 `TEST_DATABASE_URL`，迁移后通过根入口运行 `corepack pnpm test:integration tests/integration/modules/knowledge/infrastructure/document-changes.integration.test.ts`；用例覆盖同时重试、修订竞争、预览零写入及成功回执落库失败的整事务回滚。
 外部修订浏览器 fixture 使用独立 Web 服务，通过 `E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5187 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/external-revision-fixture.spec.ts` 验证（先在该地址启动 Vite）；不需要登录或后端，仍遵守浏览器测试环境隔离规则。
 

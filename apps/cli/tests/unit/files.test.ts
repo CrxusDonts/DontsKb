@@ -41,6 +41,17 @@ describe('atomic file writes', () => {
     await ensureDir(target);
     expect((await stat(target)).mode & 0o777).toBe(0o700);
   });
+  it('does not change the mode of an existing user-selected output directory', async () => {
+    const target = join(dir, 'shared');
+    await mkdir(target, { mode: 0o755 });
+    await chmod(target, 0o755);
+
+    const file = join(target, 'prepared.json');
+    await writeJsonAtomic(file, { private: true });
+
+    expect((await stat(target)).mode & 0o777).toBe(0o755);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+  });
 });
 
 async function readdirNames(path: string): Promise<string[]> {

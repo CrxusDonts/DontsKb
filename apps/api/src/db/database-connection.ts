@@ -1,7 +1,6 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
-
-import type { DatabaseClient } from '../../../db/client';
-import { DATABASE_CLIENT } from '../knowledge.tokens';
+import type { DatabaseClient } from './client';
+import { DATABASE_CLIENT } from './database.tokens';
 
 export type ManagedDatabaseClient = {
   db: DatabaseClient;

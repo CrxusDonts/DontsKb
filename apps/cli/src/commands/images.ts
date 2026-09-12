@@ -37,7 +37,7 @@ export async function imagesInsert(ctx: CommandContext, args: Record<string, unk
     },
   ];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }
 
 export async function imagesReplace(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
@@ -52,7 +52,7 @@ export async function imagesReplace(ctx: CommandContext, args: Record<string, un
   const asset = await ensureAsset(ctx, client, ctx.layout, ctx.profile, info);
   const edits = [{ type: 'set_image', blockId, assetId: asset.id }];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }
 
 export async function imagesUpdate(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
@@ -68,5 +68,5 @@ export async function imagesUpdate(ctx: CommandContext, args: Record<string, unk
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
   const edits = [{ type: 'set_attributes', blockId, attributes }];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
-  return finishPrepared(prepared, stringArg(args, 'out'));
+  return finishPrepared(ctx, prepared, stringArg(args, 'out'));
 }

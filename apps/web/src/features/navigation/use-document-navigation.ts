@@ -2,6 +2,7 @@ import type { createApiClient } from '@dontskb/api-client';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 
 export interface NavigationDocument {
   documentId: string;
@@ -17,7 +18,7 @@ export interface NavigationApi {
   favorite(documentId: string, favorite: boolean): Promise<void>;
   visit(documentId: string): Promise<void>;
 }
-export const documentNavigationKey = ['document-navigation'] as const;
+export const documentNavigationKey = queryKeys.navigation.root;
 export function createNavigationApi(client: ReturnType<typeof createApiClient>): NavigationApi {
   return {
     async list(signal) {
@@ -43,7 +44,7 @@ export function useDocumentNavigation(workspaceId: string | undefined, enabled =
   const api = useMemo(() => providedApi ?? createNavigationApi(client), [client, providedApi]);
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: [...documentNavigationKey, workspaceId],
+    queryKey: queryKeys.navigation.workspace(workspaceId),
     queryFn: ({ signal }) => api.list(signal),
     enabled: enabled && workspaceId !== undefined,
     retry: false,

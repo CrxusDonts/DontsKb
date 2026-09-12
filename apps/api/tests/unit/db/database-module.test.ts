@@ -2,9 +2,10 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DATABASE_CLIENT, KnowledgeModule } from '../../../../src/modules/knowledge/knowledge.module';
+import { DatabaseModule } from '../../../src/db/database.module';
+import { DATABASE_CLIENT } from '../../../src/db/database.tokens';
 
-describe('KnowledgeModule database lifecycle', () => {
+describe('DatabaseModule lifecycle', () => {
   let app: INestApplication | undefined;
 
   afterEach(async () => {
@@ -16,7 +17,7 @@ describe('KnowledgeModule database lifecycle', () => {
       db: {} as never,
       close: vi.fn(async () => undefined),
     };
-    const module = await Test.createTestingModule({ imports: [KnowledgeModule] })
+    const module = await Test.createTestingModule({ imports: [DatabaseModule] })
       .overrideProvider(DATABASE_CLIENT)
       .useValue(databaseClient)
       .compile();

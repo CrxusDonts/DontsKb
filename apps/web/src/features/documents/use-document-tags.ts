@@ -3,6 +3,7 @@ import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient 
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 
 export interface DocumentTag {
   name: string;
@@ -86,18 +87,18 @@ function optimisticTags(names: readonly string[]): readonly DocumentTag[] {
   return [...byNormalizedName.values()];
 }
 
-export const workspaceTagsQueryRoot = ['workspace-tags'] as const;
+export const workspaceTagsQueryRoot = queryKeys.workspaceTags.root;
 
 export function workspaceTagsQueryKey(prefix: string) {
-  return [...workspaceTagsQueryRoot, normalizePrefix(prefix)] as const;
+  return queryKeys.workspaceTags.matching(normalizePrefix(prefix));
 }
 
 export function documentTagsQueryKey(documentId: string) {
-  return ['document-tags', documentId] as const;
+  return queryKeys.documents.tags(documentId);
 }
 
 export function documentTagsMutationKey(documentId: string) {
-  return ['document-tags-mutation', documentId] as const;
+  return queryKeys.documents.tagMutation(documentId);
 }
 
 export function useDocumentTags(documentId: string, prefix: string, providedApi?: DocumentTagsApi) {

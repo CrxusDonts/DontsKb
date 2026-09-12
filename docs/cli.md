@@ -47,10 +47,11 @@ corepack pnpm --filter @dontskb/cli exec node scripts/generate-intent-schema.mjs
 
 ## 输出与退出码约定
 
-- stdout 永远只含一个结果 JSON 文档（`--format text` 时为人类可读文本）；进度、链接与确认消息走 stderr。
+- stdout 永远只含一个结果 JSON 文档（`--format text` 时为人类可读文本）；进度与警告走 stderr。涉及页面的成功结果会携带 `webUrl`，便于人或 Agent 直接打开核对。
+- 默认输出收敛为适合 Agent 消费的回执或摘要，不重复返回整篇正文和完整 prepared 请求。需要诊断或查看完整对象时使用全局 `--verbose`；未指定 `--out` 的 prepare 命令仍输出完整 PreparedChange，保证管道与落盘工作流可用。
 - 错误输出一个 JSON 文档（stderr），含 `schemaVersion`、稳定 `code`、`retryable`，需要时附 `nextAction`、`outcome`、`receipt`、`currentRevision`、`issues`、`blockId` 等字段。
-- 退出码：`0` 成功；`1` 内部错误、journal 本地落盘失败或渲染器不可用；`2` 参数错误；`3` 未授权；`4` 拒绝访问；`5` 未找到；`6` 修订冲突；`7` 未知结果（请求可能已生效）；`8` 网络/服务器忙；`130` 被中断（SIGINT）。
-- 全局选项：`--profile`、`--config-dir`（隔离全部配置与状态）、`--format json|text`、`--timeout <秒>`、`--version`、`--help`。
+- 退出码：`0` 成功；`1` 本地 I/O、内部错误、journal 落盘失败或渲染器不可用；`2` 参数错误；`3` 未授权；`4` 拒绝访问；`5` 未找到；`6` 修订冲突；`7` 未知结果（请求可能已生效）；`8` 网络/服务器忙；`130` 被中断（SIGINT）。
+- 全局选项：`--profile`、`--config-dir`（隔离全部配置与状态）、`--format json|text`、`--verbose`、`--timeout <秒>`、`--version`、`--help`。
 
 ## 认证（浏览器设备授权）
 
@@ -79,6 +80,18 @@ dontskb docs version <documentId> <versionId>
 
 `docs read` 默认每页 12000 字符并返回 `nextCursor`；`blocks` 视图返回带 `blockId` 的块行与资源引用。历史版本不可原地改写，旧版本引用的资源始终可读。
 
+## 创建页面
+
+可只创建空页面，也可把 Markdown 在本地转换为当前内容 schema，并与标题、父页面一起原子写入：
+
+```bash
+dontskb docs create --title "CLI 设计" --markdown-file article.md
+cat article.md | dontskb docs create --title "CLI 设计" --markdown-file -
+dontskb --verbose docs create --title "CLI 设计" --markdown-file article.md
+```
+
+默认结果只返回 `documentId`、标题、修订号、状态和 `webUrl`。`--verbose` 返回包含正式 Tiptap JSON 的完整页面对象。转换警告写入 stderr，不污染可供脚本解析的 stdout。
+
 ## 变更工作流（prepare → preview → commit）
 
 所有写入（文本与资源）都是两步的：先 `prepare` 生成本地 PreparedChange（未写任何内容），再 `commit` 原子提交。
@@ -91,9 +104,13 @@ dontskb changes pending                         # 查找未写入本地成功回
 dontskb changes show <journalId>                # 查看 prepared 请求与已有回执
 dontskb changes resume <journalId>              # 使用 journal 中的同一请求与幂等键恢复
 dontskb changes resume --file prepared.json     # 也可直接恢复已保存的 PreparedChange
+cat edits.json | dontskb changes prepare <documentId> --base-revision <n> --file - --out prepared.json
 ```
 
 - `--file` 接受意图编辑数组（推荐）；`--operations-file` 接受底层操作数组（专家通道），二者互斥。
+- `--file -` 与 `--operations-file -` 从 stdin 读取，适合 Agent 和 shell 管道。
+- 指定 `--out` 时，stdout 默认只返回文档、修订、操作数、摘要、journal ID、输出文件和 `webUrl`，完整 PreparedChange 安全写入目标文件；加 `--verbose` 可同时在 stdout 查看完整对象。
+- `changes preview` 默认返回修订变化、按类型汇总的变更数，以及最多 12 个受影响块的类型和文本片段；`--format text` 会明确说明预览没有写入。`changes commit` 默认返回精简成功回执，完整结果仍保存在本地 journal，诊断时可用 `--verbose`。
 - PreparedChange 绑定 `baseRevision`、服务器、用户与幂等键并带 sha256 摘要；修订冲突（退出码 6）不会覆盖他人修改。
 - 同一 prepared 文件重复 `commit`/`resume` 是幂等的（`replayed: true`），不产生额外修改。
 - journal 在发送前写入，按幂等键保存于当前 profile 的状态目录。若服务端已经成功而本地回执写入失败，错误会给出 `outcome: "succeeded"` 和精简 `receipt`，此时禁止重发；若为 `outcome: "not_sent"`，可安全重试同一 PreparedChange。
@@ -177,4 +194,5 @@ schema 输出由 CLI 命令表反射，参数解析也读取同一份契约；�
 - 认证凭据只经 Bearer 头传输；不出现在 URL、stdout、日志或 PreparedChange 中。
 - 对象存储使用限时预签名授权，签名 URL 不落盘、不打印、不写日志。
 - `--config-dir` 可将全部配置/状态/缓存隔离到指定目录，适合并行验收与多服务器。
+- CLI 自有配置、会话与 journal 目录保持 `0700`；用户通过 `--out` / `--dir` 选择的已有目录不会被改权限，输出文件保持 `0600`。本地权限、只读文件系统或磁盘空间错误返回稳定的 `local_io` 代码和可操作建议。
 - CLI 只通过公开 API 访问知识库，不直接连接数据库。

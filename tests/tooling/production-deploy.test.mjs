@@ -6,7 +6,24 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 
 const script = new URL('../../scripts/deploy-production.sh', import.meta.url).pathname;
+const workflow = new URL('../../.github/workflows/deploy-production.yml', import.meta.url).pathname;
+const packageManifest = new URL('../../package.json', import.meta.url).pathname;
 const revision = 'a'.repeat(40);
+
+test('production verification gates formatting and lint before tests', async () => {
+  const source = await readFile(workflow, 'utf8');
+  const lint = source.indexOf('run: corepack pnpm lint');
+  const format = source.indexOf('run: corepack pnpm format:check');
+  const tests = source.indexOf('corepack pnpm exec turbo run test');
+  assert.ok(lint >= 0 && format > lint && tests > format);
+});
+
+test('root verification and browser commands stay on the pinned package manager', async () => {
+  const manifest = JSON.parse(await readFile(packageManifest, 'utf8'));
+  assert.match(manifest.scripts.verify, /^corepack pnpm lint && corepack pnpm format:check &&/);
+  assert.match(manifest.scripts['test:e2e:chromium'], /corepack pnpm --filter/);
+  assert.match(manifest.scripts['test:e2e:webkit'], /corepack pnpm --filter/);
+});
 
 async function runDeploy(t, failure = '', sha = revision, options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-deploy-'));
