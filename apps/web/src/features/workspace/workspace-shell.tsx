@@ -734,7 +734,7 @@ export function WorkspaceShell({
           ) : null}
           <article className="writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full max-w-[892px] min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12">
             {!documentLoading && (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
-              <h1 className="mt-0 mb-6 text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">
+              <h1 className="mt-0 mb-6 py-[2px] text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">
                 {documentTitle}
               </h1>
             ) : (
