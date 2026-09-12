@@ -2,9 +2,9 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
+import { queryKeys } from '../../app/query-keys';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import { type DocumentApi, useDocumentApi } from './use-document';
-import { queryKeys } from '../../app/query-keys';
 
 export async function createPage({
   api,
@@ -23,8 +23,8 @@ export async function createPage({
     parentId,
   });
   queryClient.setQueryData(queryKeys.documents.detail(document.id), document);
-  await queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
   await navigate(document.id);
+  void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
 }
 
 export function useCreatePage(providedApi?: DocumentApi) {

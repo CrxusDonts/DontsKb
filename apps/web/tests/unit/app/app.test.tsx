@@ -1,23 +1,24 @@
 import { confirmAction } from '../../../src/ui/confirm-action';
+
 vi.mock('../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-
+import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
+import type { AssetApi } from '../../../src/features/assets/asset-api';
+import { createAuthSession } from '../../../src/features/auth/auth-session';
+import { backlinksQueryKey } from '../../../src/features/documents/use-backlinks';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
 } from '../../../src/features/documents/use-document-versions';
-import type { AssetApi } from '../../../src/features/assets/asset-api';
-import { backlinksQueryKey } from '../../../src/features/documents/use-backlinks';
 import { documentSearchQueryKey } from '../../../src/features/search/use-document-search';
 import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
-import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
-import { createAuthSession } from '../../../src/features/auth/auth-session';
 import { matchMediaStub } from '../../support/match-media';
 
 Object.defineProperty(window, 'matchMedia', {
@@ -590,7 +591,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
   expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
 });
 
-it('creates below the requested parent, invalidates the tree, and then navigates', async () => {
+it('opens the created page without waiting for the document tree refresh', async () => {
   const document = {
     id: 'created-page',
     workspaceId: 'workspace-1',
@@ -606,24 +607,41 @@ it('creates below the requested parent, invalidates the tree, and then navigates
   } as Pick<DocumentApi, 'createDocument'>;
   const queryClient = new QueryClient();
   queryClient.setQueryData(documentTreeQueryKey, []);
+  const events: string[] = [];
+  let finishTreeRefresh: (() => void) | undefined;
+  const treeRefresh = new Promise<void>(resolve => {
+    finishTreeRefresh = resolve;
+  });
+  vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(async () => {
+    events.push('refresh');
+    await treeRefresh;
+  });
   const navigate = vi.fn(async (documentId: string) => {
+    events.push('navigate');
     expect(queryClient.getQueryData(['document', documentId])).toEqual(document);
   });
 
-  await createPage({
+  const creation = createPage({
     api,
     queryClient,
     parentId: 'parent-page',
     navigate,
   });
 
-  expect(createDocument).toHaveBeenCalledWith({
-    title: '未命名页面',
-    content: expect.objectContaining({ type: 'doc' }),
-    parentId: 'parent-page',
-  });
-  expect(queryClient.getQueryState(documentTreeQueryKey)?.isInvalidated).toBe(true);
-  expect(navigate).toHaveBeenCalledWith('created-page');
+  await waitFor(() => expect(queryClient.getQueryData(['document', document.id])).toEqual(document));
+  try {
+    expect(createDocument).toHaveBeenCalledWith({
+      title: '未命名页面',
+      content: expect.objectContaining({ type: 'doc' }),
+      parentId: 'parent-page',
+    });
+    expect(events).toEqual(['navigate', 'refresh']);
+    await expect(creation).resolves.toBeUndefined();
+    expect(navigate).toHaveBeenCalledWith('created-page');
+  } finally {
+    finishTreeRefresh?.();
+    await creation;
+  }
 });
 
 it('navigates from the root workspace when a server page is clicked', async () => {
