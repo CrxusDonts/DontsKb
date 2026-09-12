@@ -2,8 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DatabaseModule } from '../../../../src/db/database.module';
-import { DATABASE_CLIENT } from '../../../../src/db/database.tokens';
+import { DatabaseModule } from '../../../src/db/database.module';
+import { DATABASE_CLIENT } from '../../../src/db/database.tokens';
 
 describe('DatabaseModule lifecycle', () => {
   let app: INestApplication | undefined;

@@ -23,7 +23,6 @@ export type WorkspacePanelAction =
   | { type: 'navigation/select'; tab: WorkspacePanelState['navigationTab'] }
   | { type: 'outline/toggle' }
   | { type: 'outline/close' }
-  | { type: 'outline/dock'; viewport: ResponsiveViewport }
   | { type: 'search/open' }
   | { type: 'search/close' };
 
@@ -85,14 +84,6 @@ export function workspacePanelReducer(state: WorkspacePanelState, action: Worksp
       return { ...state, outlineFloating: !state.outlineFloating };
     case 'outline/close':
       return { ...state, outlineFloating: false };
-    case 'outline/dock':
-      return {
-        ...state,
-        navigationTab: 'outline',
-        outlineFloating: false,
-        agentOpen: false,
-        mobilePanel: action.viewport === 'narrow' ? 'pages' : null,
-      };
     case 'search/open':
       return { ...state, searchMounted: true, searchOpen: true };
     case 'search/close':

@@ -22,6 +22,8 @@ import { AgentService } from './application/agent-service';
 import { AgentConversationService } from './application/agent-conversation-service';
 import { AgentStore } from './application/agent-store';
 import { AgentEngine } from './application/agent-engine';
+import { AgentPageOperations } from './application/agent-page-operations';
+import { AgentProposalService } from './application/agent-proposal-service';
 import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from './infrastructure/pi-agent-engine';
 import { AgentController } from './interfaces/http/agent.controller';
@@ -41,6 +43,21 @@ import { AgentController } from './interfaces/http/agent.controller';
     },
     { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
     {
+      provide: AgentPageOperations,
+      inject: [DatabaseConnection],
+      useFactory: (db: DatabaseConnection) => new DrizzleAgentPageOperations(db.db),
+    },
+    {
+      provide: AgentProposalService,
+      inject: [AgentStore, DocumentChangesService, AgentObserverRegistry, AgentPageOperations],
+      useFactory: (
+        store: AgentStore,
+        changes: DocumentChangesService,
+        observers: AgentObserverRegistry,
+        pageOperations: AgentPageOperations,
+      ) => new AgentProposalService(store, changes, workspaceId => observers.forWorkspace(workspaceId), pageOperations),
+    },
+    {
       provide: AgentConversationService,
       inject: [AgentStore],
       useFactory: (store: AgentStore) => new AgentConversationService(store),
@@ -54,9 +71,10 @@ import { AgentController } from './interfaces/http/agent.controller';
         DocumentService,
         DocumentChangesService,
         SearchService,
+        AgentProposalService,
         AgentObserverRegistry,
         AssetService,
-        DatabaseConnection,
+        AgentPageOperations,
         TagService,
         BacklinkService,
       ],
@@ -67,9 +85,10 @@ import { AgentController } from './interfaces/http/agent.controller';
         documents: DocumentService,
         changes: DocumentChangesService,
         search: SearchService,
+        proposals: AgentProposalService,
         observers: AgentObserverRegistry,
         assets: AssetService,
-        db: DatabaseConnection,
+        pageOperations: AgentPageOperations,
         tags: TagService,
         backlinks: BacklinkService,
       ) =>
@@ -80,10 +99,11 @@ import { AgentController } from './interfaces/http/agent.controller';
           documents,
           changes,
           search,
+          proposals,
           workspaceId => observers.forWorkspace(workspaceId),
           new TavilyAgentNetwork(),
           new AgentAttachments(assets),
-          new DrizzleAgentPageOperations(db.db),
+          pageOperations,
           new AgentRelations(documents, tags, backlinks),
         ),
     },

@@ -98,12 +98,12 @@ export class AgentService {
     private readonly documents: DocumentService,
     private readonly changes: DocumentChangesService,
     private readonly search: SearchService,
+    private readonly proposals: AgentProposalService,
     private readonly observerFor: (workspaceId: string) => Promise<AgentObserver> = async () => noopAgentObserver,
     private readonly network?: AgentNetwork,
     private readonly attachments?: AgentAttachments,
     private readonly pageOperations?: AgentPageOperations,
     private readonly relations?: AgentRelations,
-    private readonly proposals = new AgentProposalService(store, changes, observerFor, pageOperations),
   ) {}
   async snapshot(actor: ActorContext, id: string) {
     const before = await this.store.readControl(actor, id);

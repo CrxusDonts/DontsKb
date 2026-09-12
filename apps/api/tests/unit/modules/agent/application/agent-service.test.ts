@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { contextId } from '../../../../../src/modules/agent/application/agent-content-view';
 import { noopAgentObserver, type AgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
 import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
+import { AgentProposalService } from '../../../../../src/modules/agent/application/agent-proposal-service';
 import { AgentMemoryStore } from '../../../../support/agent-memory-store';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
 import type { AgentState } from '../../../../../src/modules/agent/domain/agent-state';
@@ -111,14 +112,17 @@ function fixture(observer: AgentObserver = noopAgentObserver, pageOperations?: A
   };
   const settings = { getRuntime: async () => config } as unknown as SettingsService;
   const documents = { get: vi.fn(async () => ({ title: 'Source', revision: 1 })) };
+  const changes = { change } as unknown as DocumentChangesService;
+  const observerFor = async () => observer;
   const service = new AgentService(
     store,
     { execute } as AgentEngine,
     settings,
     documents as unknown as DocumentService,
-    { change } as unknown as DocumentChangesService,
+    changes,
     {} as SearchService,
-    async () => observer,
+    new AgentProposalService(store, changes, observerFor, pageOperations),
+    observerFor,
     { search: vi.fn(), extract: vi.fn() },
     undefined,
     pageOperations,
