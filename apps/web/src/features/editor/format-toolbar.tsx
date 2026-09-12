@@ -31,6 +31,12 @@ import { LinkPopover } from './link-popover';
 
 export interface ToolbarBinding {
   editor: Editor;
+  /**
+   * Not read directly, but kept in the publish effect deps so the shell toolbar
+   * re-renders when the editable prop flips. setEditable(editable, false)
+   * emits no transaction, and a selection-only dispatch is not a reliable
+   * render trigger for useEditorState subscribers.
+   */
   enabled?: boolean | undefined;
   documentId?: string | undefined;
   isComposing: () => boolean;
