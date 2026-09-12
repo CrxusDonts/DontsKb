@@ -1,5 +1,5 @@
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
-import { Graph, PencilSimple } from '@phosphor-icons/react';
+import { GraphIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -81,12 +81,12 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
       >
         <div className="diagram-block-toolbar">
           <span>
-            <Graph size={18} aria-hidden="true" />
+            <GraphIcon size={18} aria-hidden="true" />
             {attrs.title || 'Draw.io 图表'}
           </span>
           {editable && (
             <button type="button" onClick={() => setOpen(true)}>
-              <PencilSimple size={16} aria-hidden="true" />
+              <PencilSimpleIcon size={16} aria-hidden="true" />
               {attrs.sourceAssetId ? '编辑图表' : '创建图表'}
             </button>
           )}

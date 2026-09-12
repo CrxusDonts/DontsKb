@@ -1,4 +1,4 @@
-import { Paperclip, Plus } from '@phosphor-icons/react';
+import { PaperclipIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 
@@ -52,7 +52,7 @@ export function AgentAttachments({
         disabled={disabled}
         onClick={() => setOpen(value => !value)}
       >
-        <Plus size={19} />
+        <PlusIcon size={19} />
       </Button>
       {open ? (
         <div
@@ -82,7 +82,7 @@ export function AgentAttachments({
               close();
             }}
           >
-            <Paperclip size={16} />
+            <PaperclipIcon size={16} />
             上传文件
           </Button>
         </div>

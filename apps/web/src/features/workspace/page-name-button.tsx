@@ -1,5 +1,5 @@
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { FileText } from '@phosphor-icons/react';
+import { FileTextIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -101,7 +101,7 @@ export function PageNameButton({
           onOpen();
         }}
       >
-        <FileText aria-hidden="true" size={16} />
+        <FileTextIcon aria-hidden="true" size={16} />
         <span ref={labelRef}>{title}</span>
       </button>
       {open

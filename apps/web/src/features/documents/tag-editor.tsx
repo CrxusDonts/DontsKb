@@ -1,4 +1,4 @@
-import { X } from '@phosphor-icons/react';
+import { XIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
 
 import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
@@ -165,7 +165,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
                 onClick={() => remove(tag.normalizedName)}
                 disabled={tags.isSaving}
               >
-                <X aria-hidden="true" size={12} weight="bold" />
+                <XIcon aria-hidden="true" size={12} weight="bold" />
               </button>
             </span>
           ))}

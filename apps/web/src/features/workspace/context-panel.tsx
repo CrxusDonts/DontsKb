@@ -1,5 +1,10 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { CaretRight, ClockCounterClockwise, LinkSimple, SlidersHorizontal } from '@phosphor-icons/react';
+import {
+  CaretRightIcon,
+  ClockCounterClockwiseIcon,
+  LinkSimpleIcon,
+  SlidersHorizontalIcon,
+} from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
 import { BacklinksPanel } from '../documents/backlinks-panel';
@@ -24,9 +29,9 @@ interface ContextPanelProps {
 }
 
 const tabIcons = {
-  Backlinks: LinkSimple,
-  Properties: SlidersHorizontal,
-  History: ClockCounterClockwise,
+  Backlinks: LinkSimpleIcon,
+  Properties: SlidersHorizontalIcon,
+  History: ClockCounterClockwiseIcon,
 } as const;
 const tabLabels: Record<ContextTab, string> = { Backlinks: '反向链接', Properties: '属性', History: '历史' };
 const contextTabs = Object.keys(tabIcons) as ContextTab[];
@@ -65,7 +70,7 @@ export function ContextPanel({
       <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
         <span className="panel-title text-sm font-semibold tracking-tight">页面详情</span>
         <button className="icon-button" type="button" aria-label="关闭页面详情面板" onClick={onCollapse}>
-          <CaretRight aria-hidden="true" size={18} weight="bold" />
+          <CaretRightIcon aria-hidden="true" size={18} weight="bold" />
         </button>
       </div>
 

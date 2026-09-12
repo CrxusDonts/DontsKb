@@ -1,13 +1,13 @@
-import { Monitor, Moon, Sun } from '@phosphor-icons/react';
+import { MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 
 import { type ThemePreference, useThemePreference } from '../../app/theme';
 
 const themeOrder: readonly ThemePreference[] = ['light', 'dark', 'system'];
 
-const themeDetails: Record<ThemePreference, { label: string; title: string; Icon: typeof Sun }> = {
-  light: { label: '浅色', title: '主题：浅色（点击切换为深色）', Icon: Sun },
-  dark: { label: '深色', title: '主题：深色（点击切换为跟随系统）', Icon: Moon },
-  system: { label: '跟随系统', title: '主题：跟随系统（点击切换为浅色）', Icon: Monitor },
+const themeDetails: Record<ThemePreference, { label: string; title: string; Icon: typeof SunIcon }> = {
+  light: { label: '浅色', title: '主题：浅色（点击切换为深色）', Icon: SunIcon },
+  dark: { label: '深色', title: '主题：深色（点击切换为跟随系统）', Icon: MoonIcon },
+  system: { label: '跟随系统', title: '主题：跟随系统（点击切换为浅色）', Icon: MonitorIcon },
 };
 
 export function ThemeToggle({ menu = false }: { menu?: boolean }) {

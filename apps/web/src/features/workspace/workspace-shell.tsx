@@ -1,5 +1,13 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { Check, CloudSlash, DotsThree, ListBullets, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
+import {
+  CheckIcon,
+  CloudSlashIcon,
+  DotsThreeIcon,
+  ListBulletsIcon,
+  SidebarSimpleIcon,
+  SpinnerGapIcon,
+  WarningIcon,
+} from '@phosphor-icons/react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import {
@@ -119,12 +127,12 @@ function useMediaQuery(query: string) {
 }
 
 const saveStatusDetails = {
-  saved: { label: '已保存', Icon: Check },
-  dirty: { label: '保存中', Icon: SpinnerGap },
-  saving: { label: '保存中', Icon: SpinnerGap },
-  offline: { label: '尚未同步', Icon: CloudSlash },
-  conflict: { label: '冲突', Icon: Warning },
-  'storage-error': { label: '本地保存失败', Icon: Warning },
+  saved: { label: '已保存', Icon: CheckIcon },
+  dirty: { label: '保存中', Icon: SpinnerGapIcon },
+  saving: { label: '保存中', Icon: SpinnerGapIcon },
+  offline: { label: '尚未同步', Icon: CloudSlashIcon },
+  conflict: { label: '冲突', Icon: WarningIcon },
+  'storage-error': { label: '本地保存失败', Icon: WarningIcon },
 } as const;
 
 export function WorkspaceShell({
@@ -582,7 +590,7 @@ export function WorkspaceShell({
                   aria-label="展开页面列表"
                   onClick={expandPages}
                 >
-                  <SidebarSimple aria-hidden="true" size={18} />
+                  <SidebarSimpleIcon aria-hidden="true" size={18} />
                 </button>
               ) : null}
               <DocumentBreadcrumbs
@@ -600,7 +608,7 @@ export function WorkspaceShell({
               <div className="flex shrink-0">
                 {documentLoading ? (
                   <button className="icon-button" type="button" aria-label="页面操作" disabled>
-                    <DotsThree size={20} aria-hidden="true" />
+                    <DotsThreeIcon size={20} aria-hidden="true" />
                   </button>
                 ) : (
                   <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
@@ -708,7 +716,7 @@ export function WorkspaceShell({
                 aria-expanded={contextOpen}
                 onClick={contextOpen ? collapseContext : expandContext}
               >
-                <ListBullets size={19} aria-hidden="true" />
+                <ListBulletsIcon size={19} aria-hidden="true" />
               </button>
             </div>
             <div className="editor-toolbar-host">
@@ -768,7 +776,7 @@ export function WorkspaceShell({
                     expandPages();
                   }}
                 >
-                  <SidebarSimple size={18} />
+                  <SidebarSimpleIcon size={18} />
                 </button>
                 <button
                   className="icon-button"

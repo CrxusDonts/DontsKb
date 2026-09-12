@@ -1,11 +1,11 @@
 import {
-  ArrowLeft,
-  ChartLine,
-  Globe,
-  PlugsConnected,
-  Sparkle,
-  SquaresFour,
-  TerminalWindow,
+  ArrowLeftIcon,
+  ChartLineIcon,
+  GlobeIcon,
+  PlugsConnectedIcon,
+  SparkleIcon,
+  SquaresFourIcon,
+  TerminalWindowIcon,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
@@ -31,12 +31,12 @@ import {
 const sections = ['模型连接', '模型列表', '助手', '网络搜索', '观测', '已授权 CLI'] as const;
 type Section = (typeof sections)[number];
 const sectionIcons = {
-  '模型连接': PlugsConnected,
-  '模型列表': SquaresFour,
-  '助手': Sparkle,
-  '网络搜索': Globe,
-  '观测': ChartLine,
-  '已授权 CLI': TerminalWindow,
+  '模型连接': PlugsConnectedIcon,
+  '模型列表': SquaresFourIcon,
+  '助手': SparkleIcon,
+  '网络搜索': GlobeIcon,
+  '观测': ChartLineIcon,
+  '已授权 CLI': TerminalWindowIcon,
 };
 export function SettingsPage() {
   const api = useApiClient();
@@ -186,7 +186,7 @@ export function SettingsPage() {
           className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-muted no-underline transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           to="/"
         >
-          <ArrowLeft size={16} aria-hidden="true" />
+          <ArrowLeftIcon size={16} aria-hidden="true" />
           返回工作区
         </Link>
         <h1 className="mx-2 mt-4 mb-4 text-xl font-semibold tracking-tight md:mt-8 md:mb-6">设置</h1>

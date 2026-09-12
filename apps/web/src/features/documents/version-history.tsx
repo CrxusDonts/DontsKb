@@ -1,5 +1,5 @@
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { ClockCounterClockwise, Plus } from '@phosphor-icons/react';
+import { ClockCounterClockwiseIcon, PlusIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { VersionComparison } from './version-comparison';
@@ -112,7 +112,7 @@ export function VersionHistory({
         disabled={action !== null}
         onClick={() => void createCheckpoint()}
       >
-        <Plus aria-hidden="true" size={15} weight="bold" />
+        <PlusIcon aria-hidden="true" size={15} weight="bold" />
         {action === 'checkpoint' ? '正在创建…' : '创建检查点'}
       </button>
 
@@ -139,7 +139,7 @@ export function VersionHistory({
                 disabled={confirmRestore !== null || action !== null}
                 onClick={() => history.select(version.id)}
               >
-                <ClockCounterClockwise aria-hidden="true" size={15} />
+                <ClockCounterClockwiseIcon aria-hidden="true" size={15} />
                 <span className="version-item-copy">
                   <strong>{version.summary}</strong>
                   <span>

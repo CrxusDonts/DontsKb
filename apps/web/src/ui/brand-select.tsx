@@ -1,4 +1,4 @@
-import { CaretDown, CaretUp, Check } from '@phosphor-icons/react';
+import { CaretDownIcon, CaretUpIcon, CheckIcon } from '@phosphor-icons/react';
 import * as Select from '@radix-ui/react-select';
 import { Children, isValidElement, type ReactNode, useRef, useState } from 'react';
 import { twMerge } from 'tailwind-merge';
@@ -54,7 +54,7 @@ export function BrandSelect({
       >
         <Select.Value />
         <Select.Icon>
-          <CaretDown size={14} aria-hidden="true" />
+          <CaretDownIcon size={14} aria-hidden="true" />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal container={trigger.current?.closest('dialog') ?? undefined}>
@@ -68,7 +68,7 @@ export function BrandSelect({
           onEscapeKeyDown={event => event.stopPropagation()}
         >
           <Select.ScrollUpButton className="brand-select-scroll">
-            <CaretUp size={14} />
+            <CaretUpIcon size={14} />
           </Select.ScrollUpButton>
           <Select.Viewport>
             {options.map(option => (
@@ -83,13 +83,13 @@ export function BrandSelect({
                   <span className="brand-select-item-label">{option.props.children}</span>
                 </Select.ItemText>
                 <Select.ItemIndicator>
-                  <Check size={16} aria-hidden="true" />
+                  <CheckIcon size={16} aria-hidden="true" />
                 </Select.ItemIndicator>
               </Select.Item>
             ))}
           </Select.Viewport>
           <Select.ScrollDownButton className="brand-select-scroll">
-            <CaretDown size={14} />
+            <CaretDownIcon size={14} />
           </Select.ScrollDownButton>
         </Select.Content>
       </Select.Portal>

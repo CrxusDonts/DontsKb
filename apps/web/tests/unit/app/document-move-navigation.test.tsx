@@ -1,6 +1,6 @@
 import { createApiClient } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
-import { isCancelledError, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CancelledError, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -363,12 +363,10 @@ it('does not replace a newer complete saved snapshot with a delayed older move r
 it('cancels an older in-flight document GET so it cannot overwrite the acknowledged move snapshot', async () => {
   const f = fixture({ cachedB: false, holdFirstBGet: true });
   await enterEditMode();
-  const oldFetch = f.queryClient
-    .fetchQuery({ queryKey: ['document', f.b], queryFn: () => f.api.getDocument(f.b) })
-    .then(
-      () => false,
-      (error: unknown) => isCancelledError(error),
-    );
+  const oldFetch = f.queryClient.query({ queryKey: ['document', f.b], queryFn: () => f.api.getDocument(f.b) }).then(
+    () => false,
+    (error: unknown) => error instanceof CancelledError,
+  );
   await f.getStarted.promise;
   await moveB();
   await f.moveStarted.promise;

@@ -1,6 +1,6 @@
 import { Button } from '../../ui/button';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChatCircle, CheckCircle } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ChatCircleIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import { AgentPreview, readAgentPreview, type PreviewPosition } from './agent-preview';
 import type { AgentProposal } from './agent-types';
 import { agentStatusLabels } from './agent-turns';
@@ -63,7 +63,7 @@ export function AgentReview(props: Props) {
       <header className="agent-review-heading">
         <div className="agent-review-heading-actions">
           <Button variant="ghost" onClick={props.onClose} aria-label="关闭预览">
-            <ArrowLeft size={17} />
+            <ArrowLeftIcon size={17} />
             返回对话
           </Button>
           <Button
@@ -72,7 +72,7 @@ export function AgentReview(props: Props) {
             aria-pressed={props.chatOpen}
             onClick={props.onChatToggle}
           >
-            <ChatCircle size={17} />
+            <ChatCircleIcon size={17} />
             {props.chatOpen ? '收起对话' : '展开对话'}
           </Button>
         </div>
@@ -81,7 +81,7 @@ export function AgentReview(props: Props) {
             {preview?.title ?? '修改预览'}
           </h2>
           <span data-status={proposal.status}>
-            {proposal.status === 'applied' && <CheckCircle size={16} />}
+            {proposal.status === 'applied' && <CheckCircleIcon size={16} />}
             {agentStatusLabels[proposal.status]}
           </span>
         </div>

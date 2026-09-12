@@ -1,6 +1,6 @@
 import { Button } from '../../ui/button';
 import { AgentCitation, parseBlockCitation, type BlockCitation } from './agent-citation';
-import { Sparkle } from '@phosphor-icons/react';
+import { SparkleIcon } from '@phosphor-icons/react';
 import { AgentExecutionDetails } from './agent-execution-details';
 import { AgentTextChanges, readAgentPreview } from './agent-preview';
 import { safeAgentUrl } from './agent-stream';
@@ -135,7 +135,7 @@ export function AgentTurnResult({
             key={item.id}
           >
             <div className="agent-proposal-heading mb-2.5 flex items-center gap-1.5 text-xs text-muted">
-              <Sparkle size={16} />
+              <SparkleIcon size={16} />
               <span>{item.status === 'applied' ? '已应用修改' : '建议修改'}</span>
             </div>
             <strong className="text-sm font-medium text-foreground">{item.summary}</strong>

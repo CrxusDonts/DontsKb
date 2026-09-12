@@ -1,4 +1,4 @@
-import { DotsThree, Trash } from '@phosphor-icons/react';
+import { DotsThreeIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { containModalFocus } from '../workspace/modal-focus';
 
@@ -89,7 +89,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
         aria-controls={menuOpen ? menuId : undefined}
         onClick={() => setMenuOpen(value => !value)}
       >
-        <DotsThree aria-hidden="true" size={20} weight="bold" />
+        <DotsThreeIcon aria-hidden="true" size={20} weight="bold" />
       </button>
       {!menuOpen ? null : (
         <div
@@ -117,7 +117,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
               setError(null);
             }}
           >
-            <Trash aria-hidden="true" size={16} />
+            <TrashIcon aria-hidden="true" size={16} />
             移入回收站
           </button>
         </div>

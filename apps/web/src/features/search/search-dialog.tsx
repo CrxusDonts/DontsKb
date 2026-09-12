@@ -8,7 +8,7 @@ import { useDocumentNavigation } from '../navigation/use-document-navigation';
 import { flattenDocumentTree } from '../workspace/document-tree';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import './search-filters.css';
-import { FileText, FunnelSimple, MagnifyingGlass, SpinnerGap, X } from '@phosphor-icons/react';
+import { FileTextIcon, FunnelSimpleIcon, MagnifyingGlassIcon, SpinnerGapIcon, XIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { SearchSnippet } from './search-snippet';
@@ -250,7 +250,7 @@ export function SearchDialog({
           <h2 className="sr-only" id={titleId}>
             搜索知识库
           </h2>
-          <MagnifyingGlass aria-hidden="true" size={18} />
+          <MagnifyingGlassIcon aria-hidden="true" size={18} />
           <input
             ref={inputRef}
             type="text"
@@ -275,7 +275,7 @@ export function SearchDialog({
             }}
           />
           <button className="search-dialog-close" type="button" aria-label="关闭搜索" onClick={() => onClose()}>
-            <X aria-hidden="true" size={18} />
+            <XIcon aria-hidden="true" size={18} />
             <span className="search-close-hint">Esc</span>
           </button>
         </div>
@@ -288,14 +288,14 @@ export function SearchDialog({
             aria-controls={`${titleId}-filters`}
             onClick={() => setFiltersOpen(value => !value)}
           >
-            <FunnelSimple aria-hidden="true" size={16} />
+            <FunnelSimpleIcon aria-hidden="true" size={16} />
             筛选{activeFilterCount ? `（${activeFilterCount}）` : ''}
           </button>
           {activeFilterCount ? (
             <div className="search-active-filters" aria-label="已启用筛选">
               {tag ? (
                 <button type="button" aria-label={`移除标签筛选：${selectedTagName}`} onClick={() => setTag('')}>
-                  标签：{selectedTagName} <X aria-hidden="true" size={12} />
+                  标签：{selectedTagName} <XIcon aria-hidden="true" size={12} />
                 </button>
               ) : null}
               {rootDocumentId ? (
@@ -304,7 +304,7 @@ export function SearchDialog({
                   aria-label={`移除页面范围：${selectedRootTitle}`}
                   onClick={() => setRootDocumentId('')}
                 >
-                  范围：{selectedRootTitle} <X aria-hidden="true" size={12} />
+                  范围：{selectedRootTitle} <XIcon aria-hidden="true" size={12} />
                 </button>
               ) : null}
               {updatedAfter ? (
@@ -316,7 +316,7 @@ export function SearchDialog({
                     setUpdatedAfter(undefined);
                   }}
                 >
-                  {updatedRange === '7' ? '最近 7 天' : '最近 30 天'} <X aria-hidden="true" size={12} />
+                  {updatedRange === '7' ? '最近 7 天' : '最近 30 天'} <XIcon aria-hidden="true" size={12} />
                 </button>
               ) : null}
             </div>
@@ -402,7 +402,7 @@ export function SearchDialog({
             </p>
           ) : hasQuery && search.isPending ? (
             <p className="search-dialog-status" role="status">
-              <SpinnerGap aria-hidden="true" size={17} />
+              <SpinnerGapIcon aria-hidden="true" size={17} />
               正在搜索…
             </p>
           ) : search.error !== null && visibleItems.length === 0 ? (
@@ -458,7 +458,7 @@ export function SearchDialog({
                     onClick={() => openResult(item)}
                   >
                     <span className="search-result-icon">
-                      <FileText aria-hidden="true" size={18} />
+                      <FileTextIcon aria-hidden="true" size={18} />
                     </span>
                     <span className="search-result-copy">
                       <span className="search-result-title">

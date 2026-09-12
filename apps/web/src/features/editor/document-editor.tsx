@@ -475,7 +475,6 @@ export function DocumentEditor({
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!uploadController.hasUnfinishedUploads() && pendingMedia.current.size === 0) return;
       event.preventDefault();
-      event.returnValue = '';
     };
     const syncPendingState = () => {
       onPendingUploadsChangeRef.current?.(uploadController.hasUnfinishedUploads() || pendingMedia.current.size > 0);

@@ -1,4 +1,4 @@
-import { DotsSixVertical, Plus, Trash } from '@phosphor-icons/react';
+import { DotsSixVerticalIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
@@ -229,7 +229,7 @@ export function BlockActionsMenu({
         复制块
       </button>
       <button className="block-menu-danger" type="button" role="menuitem" onClick={onDelete}>
-        <Trash aria-hidden size={15} />
+        <TrashIcon aria-hidden size={15} />
         删除块
       </button>
     </div>
@@ -338,7 +338,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
           title="在下方添加块"
           onClick={addBlock}
         >
-          <Plus aria-hidden size={16} weight="bold" />
+          <PlusIcon aria-hidden size={16} weight="bold" />
         </button>
         <button
           ref={gripRef}
@@ -350,7 +350,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
           aria-expanded={menuOpen}
           onClick={toggleMenu}
         >
-          <DotsSixVertical aria-hidden size={18} weight="bold" />
+          <DotsSixVerticalIcon aria-hidden size={18} weight="bold" />
         </button>
         {message ? (
           <span className="block-action-status" role="status">

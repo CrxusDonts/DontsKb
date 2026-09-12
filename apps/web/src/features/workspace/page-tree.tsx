@@ -1,4 +1,4 @@
-import { CaretDown, CaretLeft, MagnifyingGlass, NotePencil } from '@phosphor-icons/react';
+import { CaretDownIcon, CaretLeftIcon, MagnifyingGlassIcon, NotePencilIcon } from '@phosphor-icons/react';
 import { type ReactNode, useId, useState } from 'react';
 
 import { Button } from '../../ui/button';
@@ -128,7 +128,7 @@ export function PageTree({
           <span className="workspace-name text-base font-semibold tracking-tight">DontsKb</span>
         </span>
         <button className="icon-button" type="button" aria-label="收起页面列表" onClick={onCollapse}>
-          <CaretLeft aria-hidden="true" size={18} weight="bold" />
+          <CaretLeftIcon aria-hidden="true" size={18} weight="bold" />
         </button>
       </div>
 
@@ -139,7 +139,7 @@ export function PageTree({
           aria-label="搜索页面"
           onClick={onSearch}
         >
-          <MagnifyingGlass aria-hidden="true" size={16} />
+          <MagnifyingGlassIcon aria-hidden="true" size={16} />
           <span>搜索页面</span>
           <kbd
             className="sidebar-shortcut ml-auto text-[11px] text-subtle [font:inherit] [@media(pointer:coarse)]:hidden"
@@ -160,7 +160,7 @@ export function PageTree({
           title="在工作区顶层创建页面"
           onClick={() => onCreatePage?.(null)}
         >
-          <NotePencil aria-hidden="true" size={17} />
+          <NotePencilIcon aria-hidden="true" size={17} />
           <span>{createPageBusy ? '正在创建…' : '新建页面'}</span>
         </Button>
         {createPageBusy ? (
@@ -190,7 +190,7 @@ export function PageTree({
             aria-controls={listId}
             onClick={() => setExpanded(value => !value)}
           >
-            <CaretDown
+            <CaretDownIcon
               aria-hidden="true"
               size={14}
               weight="bold"

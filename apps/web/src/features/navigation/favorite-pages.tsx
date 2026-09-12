@@ -1,4 +1,4 @@
-import { Star } from '@phosphor-icons/react';
+import { StarIcon } from '@phosphor-icons/react';
 import { useDocumentNavigation } from './use-document-navigation';
 
 export function FavoritePages({
@@ -14,7 +14,7 @@ export function FavoritePages({
   return (
     <section className="favorite-pages min-h-0 max-h-[30%] shrink overflow-auto px-2 py-2" aria-label="收藏页面">
       <h2 className="mt-0 mb-2 flex items-center gap-2 text-xs font-medium text-subtle">
-        <Star size={14} aria-hidden="true" />
+        <StarIcon size={14} aria-hidden="true" />
         收藏
       </h2>
       {navigation.error ? (
@@ -74,7 +74,7 @@ export function FavoriteButton({
         disabled={disabled || navigation.isLoading || navigation.error !== null || navigation.favoritePending}
         onClick={() => navigation.favorite({ documentId, favorite: !favorite })}
       >
-        <Star size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
+        <StarIcon size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
       </button>
       {navigation.favoriteError ? (
         <span

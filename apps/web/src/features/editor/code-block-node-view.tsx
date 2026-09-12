@@ -1,5 +1,5 @@
 import { BrandSelect } from '../../ui/brand-select';
-import { Check, Copy, ArrowElbowDownLeft } from '@phosphor-icons/react';
+import { CheckIcon, CopyIcon, ArrowElbowDownLeftIcon } from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -160,7 +160,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             title="超长行按代码块宽度折行，不改变代码内容"
             onClick={() => setWrap(value => !value)}
           >
-            <ArrowElbowDownLeft size={16} aria-hidden="true" />
+            <ArrowElbowDownLeftIcon size={16} aria-hidden="true" />
             <span>自动换行</span>
           </button>
         ) : null}
@@ -171,7 +171,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           onClick={() => void copyCode()}
           aria-label="复制代码"
         >
-          {copyStatus === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+          {copyStatus === 'copied' ? (
+            <CheckIcon size={16} aria-hidden="true" />
+          ) : (
+            <CopyIcon size={16} aria-hidden="true" />
+          )}
           {copyStatus === 'copied' ? '已复制' : '复制'}
         </button>
         {copyStatus === 'copied' ? (

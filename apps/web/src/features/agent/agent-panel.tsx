@@ -9,14 +9,14 @@ import {
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import { type EditorDocument, extractPlainText, parseEditorDocument } from '@dontskb/editor';
 import {
-  ArrowsIn,
-  ArrowsOut,
-  ClockCounterClockwise,
-  PaperPlaneTilt,
-  Plus,
-  Sparkle,
-  Stop,
-  X,
+  ArrowsInIcon,
+  ArrowsOutIcon,
+  ClockCounterClockwiseIcon,
+  PaperPlaneTiltIcon,
+  PlusIcon,
+  SparkleIcon,
+  StopIcon,
+  XIcon,
 } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -102,7 +102,7 @@ function Message() {
           '你'
         ) : (
           <>
-            <Sparkle size={14} /> 助手
+            <SparkleIcon size={14} /> 助手
           </>
         )}
       </div>
@@ -566,7 +566,7 @@ export function AgentPanel(props: AgentPanelProps) {
         ) : null}
         <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-14 shrink-0 items-center gap-0.5 border-b border-subtle bg-panel px-2 py-1 max-md:pt-[max(4px,env(safe-area-inset-top))]">
           <div className="agent-title flex min-w-0 flex-1 items-center gap-2 px-2 font-semibold [&>span]:truncate [&>svg]:shrink-0">
-            <Sparkle size={19} />
+            <SparkleIcon size={19} />
             <span>{snapshot?.conversation.title ?? '助手'}</span>
           </div>
           <Button
@@ -582,7 +582,7 @@ export function AgentPanel(props: AgentPanelProps) {
               setPreviewId(null);
             }}
           >
-            <ClockCounterClockwise size={19} />
+            <ClockCounterClockwiseIcon size={19} />
           </Button>
           <Button
             variant="ghost"
@@ -596,7 +596,7 @@ export function AgentPanel(props: AgentPanelProps) {
               setHistory(false);
             }}
           >
-            <Plus size={19} />
+            <PlusIcon size={19} />
           </Button>
           <Button
             variant="ghost"
@@ -605,10 +605,10 @@ export function AgentPanel(props: AgentPanelProps) {
             aria-label={expanded ? '收起宽阅读模式' : '展开宽阅读模式'}
             onClick={() => setExpanded(value => !value)}
           >
-            {expanded ? <ArrowsIn size={19} /> : <ArrowsOut size={19} />}
+            {expanded ? <ArrowsInIcon size={19} /> : <ArrowsOutIcon size={19} />}
           </Button>
           <Button variant="ghost" size="icon" className="shrink-0" aria-label="关闭助手" onClick={props.onClose}>
-            <X size={19} />
+            <XIcon size={19} />
           </Button>
         </header>
         {proposal && (
@@ -742,7 +742,7 @@ export function AgentPanel(props: AgentPanelProps) {
                   ) : !messages.length && !sendFeedback ? (
                     <section className="agent-empty px-1 pt-5 pb-5 max-md:pt-6">
                       <div className="agent-empty-mark mb-6 grid size-11 place-items-center rounded-xl border border-subtle bg-raised text-accent">
-                        <Sparkle size={28} weight="light" />
+                        <SparkleIcon size={28} weight="light" />
                       </div>
                       <h2 className="my-3 text-[22px] leading-snug font-semibold tracking-tight">一起理清思路</h2>
                       <p className="mb-6 text-sm leading-relaxed text-muted">
@@ -887,7 +887,7 @@ export function AgentPanel(props: AgentPanelProps) {
                             agent.updateDraft({ contexts: draft.contexts.filter((_, position) => position !== index) })
                           }
                         >
-                          <X size={16} />
+                          <XIcon size={16} />
                         </Button>
                       </div>
                     ))}
@@ -993,11 +993,11 @@ export function AgentPanel(props: AgentPanelProps) {
                       disabled={agent.busy}
                       onClick={() => void agent.cancel(active.id)}
                     >
-                      <Stop size={18} />
+                      <StopIcon size={18} />
                     </Button>
                   ) : null}
                   <Button type="submit" variant="primary" className="min-w-20 whitespace-normal" disabled={!canSend}>
-                    <PaperPlaneTilt size={17} />
+                    <PaperPlaneTiltIcon size={17} />
                     <span>{agent.busy ? '提交中…' : active?.status === 'running' ? '排队' : '发送'}</span>
                   </Button>
                 </div>

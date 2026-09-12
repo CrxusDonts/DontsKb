@@ -1,4 +1,4 @@
-import { Columns as ColumnsIcon, Rows } from '@phosphor-icons/react';
+import { ColumnsIcon, RowsIcon } from '@phosphor-icons/react';
 import { BrandSelect } from '../../ui/brand-select';
 import { Columns, COLUMN_RATIO_PRESETS, validColumnRatios } from '@dontskb/editor';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
@@ -82,7 +82,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                   .run();
             }}
           >
-            <Rows size={16} aria-hidden="true" />
+            <RowsIcon size={16} aria-hidden="true" />
             <span>取消分栏</span>
           </button>
         </div>

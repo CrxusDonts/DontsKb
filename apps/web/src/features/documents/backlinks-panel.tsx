@@ -1,4 +1,4 @@
-import { ArrowSquareOut } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon } from '@phosphor-icons/react';
 
 import type { BacklinksState } from './use-backlinks';
 
@@ -41,7 +41,7 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
           >
             <span className="backlink-title">{backlink.sourceTitle}</span>
             <span className="backlink-snippet">来自块 {backlink.sourceBlockId}</span>
-            <ArrowSquareOut aria-hidden="true" size={15} />
+            <ArrowSquareOutIcon aria-hidden="true" size={15} />
           </button>
         </li>
       ))}

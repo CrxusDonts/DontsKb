@@ -17,7 +17,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
-import { CaretDown, CaretRight, DotsSixVertical, DotsThree, Plus } from '@phosphor-icons/react';
+import { CaretDownIcon, CaretRightIcon, DotsSixVerticalIcon, DotsThreeIcon, PlusIcon } from '@phosphor-icons/react';
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -288,9 +288,9 @@ function SortablePageRow({
             onClick={() => onToggle(item.id)}
           >
             {collapsed ? (
-              <CaretRight aria-hidden="true" size={12} weight="bold" />
+              <CaretRightIcon aria-hidden="true" size={12} weight="bold" />
             ) : (
-              <CaretDown aria-hidden="true" size={12} weight="bold" />
+              <CaretDownIcon aria-hidden="true" size={12} weight="bold" />
             )}
           </button>
         ) : (
@@ -317,7 +317,7 @@ function SortablePageRow({
               onCreatePage(item.id);
             }}
           >
-            <Plus aria-hidden="true" size={16} />
+            <PlusIcon aria-hidden="true" size={16} />
           </button>
         )}
         <button
@@ -331,7 +331,7 @@ function SortablePageRow({
             onOpenMenu(item, event.currentTarget, bounds.right, bounds.bottom);
           }}
         >
-          <DotsThree aria-hidden="true" size={17} weight="bold" />
+          <DotsThreeIcon aria-hidden="true" size={17} weight="bold" />
         </button>
         <button
           type="button"
@@ -340,7 +340,7 @@ function SortablePageRow({
           {...attributes}
           {...listeners}
         >
-          <DotsSixVertical aria-hidden="true" size={16} weight="bold" />
+          <DotsSixVerticalIcon aria-hidden="true" size={16} weight="bold" />
         </button>
       </div>
     </li>

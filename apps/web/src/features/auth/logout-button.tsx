@@ -1,4 +1,4 @@
-import { UserCircle, CaretUp } from '@phosphor-icons/react';
+import { UserCircleIcon, CaretUpIcon } from '@phosphor-icons/react';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AuthSession } from './auth-session';
@@ -133,11 +133,11 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(value => !value)}
       >
-        <UserCircle size={24} aria-hidden="true" />
+        <UserCircleIcon size={24} aria-hidden="true" />
         {!compact && (
           <>
             <span>我的账号</span>
-            <CaretUp size={14} aria-hidden="true" />
+            <CaretUpIcon size={14} aria-hidden="true" />
           </>
         )}
       </button>

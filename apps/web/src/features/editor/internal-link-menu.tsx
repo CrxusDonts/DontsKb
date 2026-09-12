@@ -1,4 +1,4 @@
-import { FileText } from '@phosphor-icons/react';
+import { FileTextIcon } from '@phosphor-icons/react';
 
 import type { InternalLinkItem } from './internal-link-items';
 
@@ -39,7 +39,7 @@ export function InternalLinkMenu({ items, selectedIndex, position, onSelect }: I
             onClick={() => onSelect(item)}
           >
             <span className="internal-link-menu-icon">
-              <FileText aria-hidden="true" size={18} />
+              <FileTextIcon aria-hidden="true" size={18} />
             </span>
             <span className="internal-link-menu-item-label">{item.label}</span>
           </button>

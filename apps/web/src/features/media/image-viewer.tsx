@@ -1,4 +1,4 @@
-import { ArrowsOut, Minus, Plus, X } from '@phosphor-icons/react';
+import { ArrowsOutIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -32,7 +32,7 @@ export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: 
         <img {...props} draggable={false} />
         {!onSelect && (
           <span className="image-expand-hint" aria-hidden="true">
-            <ArrowsOut size={18} />
+            <ArrowsOutIcon size={18} />
           </span>
         )}
       </button>
@@ -46,7 +46,7 @@ export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: 
             setOpen(true);
           }}
         >
-          <ArrowsOut size={18} aria-hidden="true" />
+          <ArrowsOutIcon size={18} aria-hidden="true" />
         </button>
       )}
       {open && <ImageViewer {...props} returnFocus={returnTarget} onClose={() => setOpen(false)} />}
@@ -199,7 +199,7 @@ function ImageViewer({
             disabled={scale <= 0.1}
             onClick={() => changeZoom(-0.25)}
           >
-            <Minus aria-hidden="true" size={18} />
+            <MinusIcon aria-hidden="true" size={18} />
           </button>
           <output aria-label="缩放比例">{Math.round(scale * 100)}%</output>
           <button
@@ -209,7 +209,7 @@ function ImageViewer({
             disabled={scale >= 4}
             onClick={() => changeZoom(0.25)}
           >
-            <Plus aria-hidden="true" size={18} />
+            <PlusIcon aria-hidden="true" size={18} />
           </button>
           <button
             className="state-switch-option"
@@ -224,7 +224,7 @@ function ImageViewer({
           </button>
         </div>
         <button ref={closeButton} className="icon-button" type="button" aria-label="关闭查看器" onClick={requestClose}>
-          <X aria-hidden="true" size={20} />
+          <XIcon aria-hidden="true" size={20} />
         </button>
       </header>
       <div className="image-viewer-canvas" ref={viewport} tabIndex={0} aria-label="图片画布，可滚动查看">

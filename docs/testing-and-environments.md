@@ -60,6 +60,8 @@ corepack pnpm exec turbo run test --filter='...[origin/main]' --concurrency=2
 
 `test:changed` 使用 [Turbo 原生 Git/依赖筛选](https://turborepo.dev/docs/reference/run#--filter)，基点固定为 `HEAD`，不是“上一次测试通过的时间”。工作区干净时不运行测试；已提交后应显式指定比较基点。修改 Web 不再连带运行其所有依赖包的测试；修改 editor 会包含 API 和 Web 消费者。根 package/锁文件/Turbo 配置及全局类型配置变更会保守扩大到全包。`check:changed` 还会检查选中包的依赖类型，因此可能比测试范围更广。
 
+`check:deprecations` 使用 TypeScript suggestion diagnostics 的 `reportsDeprecated` 标记扫描 Web `tsconfig` 中的项目源码和测试，不用文本匹配推测 API，也不把依赖声明文件内部的弃用标记当成项目引用。项目以现代浏览器为基线，不为已弃用的旧浏览器兼容 API 设置例外；该检查不扫描未被 Web `tsconfig` 纳入的文件，也不能替代类型检查。
+
 这是包级快速筛选，不是完整验收：根级 `scripts/`、`ops/`、`tests/operations/`、`tests/tooling/` 的专用检查不在其中，仍按上表执行。未选到包不代表这些改动无需验证。
 
 ### Web 测试环境
@@ -83,6 +85,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | --- | --- |
 | `corepack pnpm test` / `test:unit` | 快速包级测试，含进程内 HTTP；不需要数据库或 Docker |
 | `corepack pnpm check` | 业务与测试类型检查 |
+| `corepack pnpm check:deprecations` | TypeScript 语义级 Web 弃用 API 检查；无需浏览器或数据库 |
 | `corepack pnpm lint` | Biome 静态检查：领域层和应用层依赖边界、未使用导入与变量；不需要数据库或 Docker |
 | `corepack pnpm format:check` | 只读检查 Biome 格式；不修改文件 |
 | `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |

@@ -1,17 +1,17 @@
 import { EDITOR_COLORS } from '@dontskb/editor';
 import {
-  ArrowClockwise,
-  ArrowCounterClockwise,
-  CaretUp,
-  Code,
-  Eraser,
-  LinkSimple,
-  MagnifyingGlass,
-  TextAa,
-  TextB,
-  TextItalic,
-  TextStrikethrough,
-  TextUnderline,
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
+  CaretUpIcon,
+  CodeIcon,
+  EraserIcon,
+  LinkSimpleIcon,
+  MagnifyingGlassIcon,
+  TextAaIcon,
+  TextBIcon,
+  TextItalicIcon,
+  TextStrikethroughIcon,
+  TextUnderlineIcon,
 } from '@phosphor-icons/react';
 import { type Editor, useEditorState } from '@tiptap/react';
 import {
@@ -191,7 +191,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
           onPointerDown={event => event.preventDefault()}
           onClick={() => setCollapsed(false)}
         >
-          <TextAa size={18} />
+          <TextAaIcon size={18} />
           编辑工具栏
         </button>
       ) : (
@@ -201,14 +201,14 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
             {button(
               '撤销',
               () => editor?.chain().focus().undo().run(),
-              <ArrowCounterClockwise size={18} />,
+              <ArrowCounterClockwiseIcon size={18} />,
               undefined,
               !editor?.can().undo(),
             )}
             {button(
               '重做',
               () => editor?.chain().focus().redo().run(),
-              <ArrowClockwise size={18} />,
+              <ArrowClockwiseIcon size={18} />,
               undefined,
               !editor?.can().redo(),
             )}
@@ -244,7 +244,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               </>
             )}
           </Menu>
-          <div className="format-group">{mark('加粗', 'bold', <TextB size={18} weight="bold" />)}</div>
+          <div className="format-group">{mark('加粗', 'bold', <TextBIcon size={18} weight="bold" />)}</div>
           <Menu editor={commandEditor} label="对齐">
             {() => (
               <>
@@ -300,7 +300,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
             {button(
               '添加或编辑链接',
               () => setLinkOpen(value => !value),
-              <LinkSimple size={18} />,
+              <LinkSimpleIcon size={18} />,
               editor?.isActive('link'),
             )}
             {commandEditor ? <LinkPopover editor={commandEditor} open={linkOpen} onOpenChange={setLinkOpen} /> : null}
@@ -499,7 +499,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '斜体',
                   'italic',
                   <>
-                    <TextItalic size={18} />
+                    <TextItalicIcon size={18} />
                     斜体
                   </>,
                 )}
@@ -507,7 +507,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '下划线',
                   'underline',
                   <>
-                    <TextUnderline size={18} />
+                    <TextUnderlineIcon size={18} />
                     下划线
                   </>,
                 )}
@@ -515,7 +515,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '行内代码',
                   'code',
                   <>
-                    <Code size={18} />
+                    <CodeIcon size={18} />
                     行内代码
                   </>,
                 )}
@@ -523,7 +523,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '删除线',
                   'strike',
                   <>
-                    <TextStrikethrough size={18} />
+                    <TextStrikethroughIcon size={18} />
                     删除线
                   </>,
                 )}
@@ -531,7 +531,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '清除文字格式',
                   () => editor?.chain().focus().unsetAllMarks().run(),
                   <>
-                    <Eraser size={18} />
+                    <EraserIcon size={18} />
                     清除文字格式
                   </>,
                 )}
@@ -539,7 +539,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '查找替换',
                   () => setFindOpen(value => !value),
                   <>
-                    <MagnifyingGlass size={18} />
+                    <MagnifyingGlassIcon size={18} />
                     查找替换
                   </>,
                   findOpen,
@@ -557,7 +557,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   '收起编辑工具栏',
                   () => setCollapsed(true),
                   <>
-                    <CaretUp size={18} />
+                    <CaretUpIcon size={18} />
                     收起工具栏
                   </>,
                 )}

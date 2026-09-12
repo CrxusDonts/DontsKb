@@ -1,4 +1,4 @@
-import { ListBullets } from '@phosphor-icons/react';
+import { ListBulletsIcon } from '@phosphor-icons/react';
 import type { EditorDocument } from '@dontskb/editor';
 import { useMemo, type RefObject } from 'react';
 import { deriveDocumentOutline } from '../documents/document-outline';
@@ -71,7 +71,7 @@ export function DocumentOutlineToggle({
       aria-expanded={expanded}
       onClick={onToggle}
     >
-      <ListBullets size={18} />
+      <ListBulletsIcon size={18} />
     </button>
   ) : null;
 }
