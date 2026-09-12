@@ -2,7 +2,7 @@ import { CliError } from '../errors.js';
 import type { CommandResult } from '../output.js';
 import type { CommandContext } from './context.js';
 import { openProfileClient } from '../client.js';
-import { fromMarkdown } from '@dontskb/editor';
+import { fromMarkdown } from '@dontskb/editor/markdown';
 import { readTextInput } from '../input.js';
 import { documentWebUrl } from '../presentation.js';
 import { say } from '../output.js';

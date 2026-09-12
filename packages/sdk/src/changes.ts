@@ -5,6 +5,8 @@ import { SdkError } from './errors.js';
 import type { Identity } from './session.js';
 
 export type ChangeRequest = components['schemas']['DocumentChangeDto'];
+type ChangeOperation = ChangeRequest['operations'][number];
+type ChangeOperationType = ChangeOperation['type'];
 export type ChangeResult = components['schemas']['DocumentChangeResponseDto'];
 export type PrepareChangeInput = Omit<ChangeRequest, 'idempotencyKey'> & { documentId: string };
 export type PreparedChange = Readonly<{
@@ -49,7 +51,7 @@ function object(value: unknown): asserts value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype)
     invalid();
 }
-function keys(value: Record<string, unknown>, allowed: string[]) {
+function keys(value: Record<string, unknown>, allowed: readonly string[]) {
   if (Object.keys(value).some(key => !allowed.includes(key))) invalid();
 }
 function canonical(value: unknown): string {
@@ -102,7 +104,7 @@ function validateRequest(value: unknown): asserts value is ChangeRequest {
   )
     invalid();
   if ('title' in value && typeof value.title !== 'string') invalid();
-  const operationFields: Record<string, string[]> = {
+  const operationFields = {
     insertBlocks: ['parentBlockId', 'beforeBlockId', 'blocks'],
     replaceBlockContent: ['blockId', 'content'],
     updateBlockAttributes: ['blockId', 'attributes'],
@@ -110,11 +112,11 @@ function validateRequest(value: unknown): asserts value is ChangeRequest {
     deleteBlocks: ['blockIds'],
     replaceImage: ['blockId', 'assetId'],
     replaceDiagram: ['blockId', 'sourceAssetId', 'previewAssetId'],
-  };
+  } as const satisfies Record<ChangeOperationType, readonly string[]>;
   for (const op of value.operations) {
     object(op);
     if (typeof op.type !== 'string' || !Object.hasOwn(operationFields, op.type)) invalid();
-    const fields = operationFields[op.type]!;
+    const fields = operationFields[op.type as ChangeOperationType];
     keys(op, ['type', ...fields]);
     for (const field of fields) {
       const entry = op[field];
