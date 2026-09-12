@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { Client } from 'pg';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { Client } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import { requireIntegrationDatabaseUrl } from '../../support/integration-database';
@@ -47,8 +47,13 @@ describe('initial database schema', () => {
         'agent_runs',
         'asset_uploads',
         'assets',
+        'auth_device_authorizations',
         'auth_refresh_tokens',
         'auth_sessions',
+        'capture_asset_references',
+        'capture_document_links',
+        'capture_preview_jobs',
+        'captures',
         'document_asset_references',
         'document_changes',
         'document_links',
@@ -84,7 +89,7 @@ describe('initial database schema', () => {
         values ($1, $2, 'Unversioned', '{"type":"doc","content":[]}', 1, now(), now())`,
           [randomUUID(), workspaceId],
         ),
-      ).rejects.toMatchObject({ code: '23504' });
+      ).rejects.toMatchObject({ code: '23502' });
       await target.query(
         `insert into document_search (document_id, workspace_id, title, body_text, updated_at)
         values ($1, $2, 'Architecture', 'Chinese knowledge', now())`,
@@ -104,6 +109,58 @@ describe('initial database schema', () => {
           [randomUUID(), randomUUID(), documentId, CURRENT_CONTENT_SCHEMA_VERSION],
         ),
       ).rejects.toMatchObject({ code: '23503' });
+      const actorId = randomUUID();
+      const captureWorkspaceId = randomUUID();
+      const otherWorkspaceId = randomUUID();
+      const captureId = randomUUID();
+      const otherAssetId = randomUUID();
+      const clientOperationId = randomUUID();
+      await target.query(
+        `insert into "user" (id, name, email) values ($1, 'Capture actor', 'capture-actor@example.com')`,
+        [actorId],
+      );
+      await target.query(
+        `insert into workspaces (id, name, created_at, updated_at)
+        values ($1, 'Capture workspace', now(), now()), ($2, 'Other workspace', now(), now())`,
+        [captureWorkspaceId, otherWorkspaceId],
+      );
+      await target.query(
+        `insert into assets (id, workspace_id, uploaded_by, filename, mime_type, size, sha256, storage_key, created_at)
+        values ($1, $2, $3, 'other.png', 'image/png', 1, 'hash', 'other-asset-key', now())`,
+        [otherAssetId, otherWorkspaceId, actorId],
+      );
+      await target.query(
+        `insert into captures (
+          id, workspace_id, actor_id, client_operation_id, request_hash, kind, source,
+          raw_text, preview_status, revision, created_at, updated_at
+        ) values ($1, $2, $3, $4, 'request-hash', 'note', 'web', 'Capture text', 'pending', 1, now(), now())`,
+        [captureId, captureWorkspaceId, actorId, clientOperationId],
+      );
+      await expect(
+        target.query(
+          `insert into capture_asset_references (capture_id, workspace_id, asset_id, role, created_at)
+          values ($1, $2, $3, 'content', now())`,
+          [captureId, captureWorkspaceId, otherAssetId],
+        ),
+      ).rejects.toMatchObject({ code: '23503' });
+      await expect(
+        target.query(
+          `insert into captures (
+            id, workspace_id, actor_id, client_operation_id, request_hash, kind, source,
+            raw_text, preview_image_asset_id, preview_status, revision, created_at, updated_at
+          ) values ($1, $2, $3, $4, 'preview-request-hash', 'note', 'web', 'Preview', $5, 'pending', 1, now(), now())`,
+          [randomUUID(), captureWorkspaceId, actorId, randomUUID(), otherAssetId],
+        ),
+      ).rejects.toMatchObject({ code: '23503' });
+      await expect(
+        target.query(
+          `insert into captures (
+            id, workspace_id, actor_id, client_operation_id, request_hash, kind, source,
+            raw_text, preview_status, revision, created_at, updated_at
+          ) values ($1, $2, $3, $4, 'different-request-hash', 'note', 'web', 'Retry', 'pending', 1, now(), now())`,
+          [randomUUID(), captureWorkspaceId, actorId, clientOperationId],
+        ),
+      ).rejects.toMatchObject({ code: '23505' });
       const ledgerBefore = (await target.query('select hash, created_at from drizzle.__drizzle_migrations order by id'))
         .rows;
       await migrate(db, { migrationsFolder });

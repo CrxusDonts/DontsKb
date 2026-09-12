@@ -315,6 +315,145 @@ export const assets = pgTable(
   ],
 );
 
+export const captures = pgTable(
+  'captures',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    clientOperationId: uuid('client_operation_id').notNull(),
+    requestHash: text('request_hash').notNull(),
+    kind: text('kind').notNull(),
+    source: text('source').notNull(),
+    rawText: text('raw_text').notNull(),
+    sourceUrl: text('source_url'),
+    userTitle: text('user_title'),
+    note: text('note'),
+    previewTitle: text('preview_title'),
+    previewDescription: text('preview_description'),
+    previewSiteName: text('preview_site_name'),
+    previewImageAssetId: uuid('preview_image_asset_id'),
+    previewStatus: text('preview_status').notNull(),
+    previewSourceRevision: integer('preview_source_revision'),
+    revision: integer('revision').notNull(),
+    trashedAt: timestamp('trashed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    unique('captures_workspace_id_id_unique').on(table.workspaceId, table.id),
+    unique('captures_workspace_actor_client_operation_id_unique').on(
+      table.workspaceId,
+      table.actorId,
+      table.clientOperationId,
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.previewImageAssetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: 'captures_preview_image_asset_workspace_fk',
+    }).onDelete('set null'),
+    check('captures_kind_check', sql`${table.kind} IN ('note', 'link', 'quote', 'image')`),
+    check('captures_source_check', sql`${table.source} IN ('web', 'cli', 'extension')`),
+    check('captures_preview_status_check', sql`${table.previewStatus} IN ('pending', 'ready', 'unavailable')`),
+    check('captures_revision_check', sql`${table.revision} > 0`),
+    index('captures_workspace_actor_trashed_created_id_idx').on(
+      table.workspaceId,
+      table.actorId,
+      table.trashedAt,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index('captures_workspace_normalized_source_url_idx')
+      .using('btree', table.workspaceId, sql`lower(${table.sourceUrl})`)
+      .where(sql`${table.sourceUrl} IS NOT NULL`),
+  ],
+);
+
+export const captureAssetReferences = pgTable(
+  'capture_asset_references',
+  {
+    captureId: uuid('capture_id').notNull(),
+    workspaceId: uuid('workspace_id').notNull(),
+    assetId: uuid('asset_id').notNull(),
+    role: text('role').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.captureId, table.assetId, table.role] }),
+    foreignKey({
+      columns: [table.workspaceId, table.captureId],
+      foreignColumns: [captures.workspaceId, captures.id],
+      name: 'capture_asset_references_capture_workspace_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: 'capture_asset_references_asset_workspace_fk',
+    }).onDelete('restrict'),
+    check('capture_asset_references_role_check', sql`${table.role} IN ('content', 'preview')`),
+    index('capture_asset_references_workspace_asset_idx').on(table.workspaceId, table.assetId),
+  ],
+);
+
+export const captureDocumentLinks = pgTable(
+  'capture_document_links',
+  {
+    captureId: uuid('capture_id').notNull(),
+    workspaceId: uuid('workspace_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.captureId, table.documentId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.captureId],
+      foreignColumns: [captures.workspaceId, captures.id],
+      name: 'capture_document_links_capture_workspace_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.documentId],
+      foreignColumns: [documents.workspaceId, documents.id],
+      name: 'capture_document_links_document_workspace_fk',
+    }).onDelete('restrict'),
+    index('capture_document_links_workspace_document_idx').on(table.workspaceId, table.documentId),
+  ],
+);
+
+export const capturePreviewJobs = pgTable(
+  'capture_preview_jobs',
+  {
+    captureId: uuid('capture_id').notNull(),
+    workspaceId: uuid('workspace_id').notNull(),
+    sourceRevision: integer('source_revision').notNull(),
+    status: text('status').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull(),
+    leaseOwner: uuid('lease_owner'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    lastErrorCode: text('last_error_code'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.captureId, table.sourceRevision] }),
+    foreignKey({
+      columns: [table.workspaceId, table.captureId],
+      foreignColumns: [captures.workspaceId, captures.id],
+      name: 'capture_preview_jobs_capture_workspace_fk',
+    }).onDelete('cascade'),
+    check(
+      'capture_preview_jobs_status_check',
+      sql`${table.status} IN ('pending', 'processing', 'completed', 'failed')`,
+    ),
+    check('capture_preview_jobs_attempts_check', sql`${table.attempts} >= 0`),
+    index('capture_preview_jobs_status_available_at_idx').on(table.status, table.availableAt),
+  ],
+);
+
 export const assetUploads = pgTable(
   'asset_uploads',
   {
