@@ -10,7 +10,7 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentProvider } from '../features/agent/agent-provider';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
@@ -33,6 +33,7 @@ import { WorkspaceShell } from '../features/workspace/workspace-shell';
 
 interface DocumentWorkspaceProps {
   documentId: string;
+  initialViewMode?: ('browse' | 'edit') | undefined;
   api?: DocumentApi;
   drafts?: DraftStore;
   onOpenDocument?: (documentId: string, blockId?: string) => void;
@@ -53,6 +54,7 @@ interface DocumentWorkspaceProps {
 
 export function DocumentWorkspace({
   documentId,
+  initialViewMode,
   api,
   drafts,
   onOpenDocument,
@@ -73,6 +75,7 @@ export function DocumentWorkspace({
   return (
     <DocumentPage
       documentId={documentId}
+      initialViewMode={initialViewMode}
       api={api}
       drafts={drafts}
       onOpenDocument={onOpenDocument}
@@ -206,13 +209,14 @@ const documentRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search.block === 'string' && search.block.length > 0 ? { block: search.block } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
+    ...(search.mode === 'edit' ? { mode: 'edit' as const } : {}),
   }),
   component: DocumentRoute,
 });
 
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
-  const { block, q } = documentRoute.useSearch();
+  const { block, q, mode } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: location => location.state.blockNavigationToken });
   const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
   const { api, creating, createPage, error } = useCreatePage(documentApi);
@@ -234,9 +238,35 @@ function DocumentRoute() {
     registerHistoryGuard,
   });
 
+  // A `?mode=edit` search param is the one-time edit intent raised by page
+  // creation. Capture it into state immediately (render-phase adjustment is
+  // StrictMode-safe), then strip the param so refresh and history traversal
+  // never re-apply the intent to an already existing page.
+  const [previousDocumentId, setPreviousDocumentId] = useState(documentId);
+  const [editIntentDocumentId, setEditIntentDocumentId] = useState<string | null>(mode === 'edit' ? documentId : null);
+  if (previousDocumentId !== documentId) {
+    setPreviousDocumentId(documentId);
+    setEditIntentDocumentId(mode === 'edit' ? documentId : null);
+  }
+  useEffect(() => {
+    if (mode !== 'edit') return;
+    void navigate({
+      to: '/documents/$documentId',
+      params: { documentId },
+      search: {
+        ...(block === undefined ? {} : { block }),
+        ...(q === undefined ? {} : { q }),
+      },
+      replace: true,
+      state: state => state,
+      resetScroll: false,
+    });
+  }, [mode, documentId, block, q, navigate]);
+
   return (
     <DocumentWorkspace
       documentId={documentId}
+      initialViewMode={editIntentDocumentId === documentId ? 'edit' : 'browse'}
       api={api}
       targetBlockId={block}
       blockNavigationToken={blockNavigationToken}

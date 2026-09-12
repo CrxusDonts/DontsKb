@@ -402,6 +402,49 @@
   .save-status-trigger:hover {
     background: var(--surface-hover);
   }
+
+  .view-mode-switch {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+  }
+
+  .view-mode-option {
+    border: 0;
+    border-radius: 999px;
+    padding: 0.125rem 0.625rem;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
+  }
+
+  .view-mode-option:hover {
+    background: var(--surface-hover);
+  }
+
+  .view-mode-option[aria-disabled="true"] {
+    cursor: default;
+  }
+
+  .view-mode-option[aria-disabled="true"]:hover {
+    background: transparent;
+  }
+
+  .view-mode-option.is-active {
+    background: var(--surface-selected);
+    color: var(--text-primary);
+  }
+
   .document-title-input {
     margin: 0 0 var(--space-6);
     font-size: clamp(2rem, 4vw, 2.75rem);

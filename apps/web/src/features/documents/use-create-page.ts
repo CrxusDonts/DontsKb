@@ -46,7 +46,11 @@ export function useCreatePage(providedApi?: DocumentApi) {
           queryClient,
           parentId,
           navigate: async documentId => {
-            await navigate({ to: '/documents/$documentId', params: { documentId } });
+            await navigate({
+              to: '/documents/$documentId',
+              params: { documentId },
+              search: { mode: 'edit' },
+            });
           },
         });
       } catch {

@@ -68,6 +68,9 @@ export interface WorkspaceShellProps {
   hasDocumentContent?: boolean | undefined;
   history?: ReactNode | undefined;
   documentEditingDisabled?: boolean | undefined;
+  viewMode?: ('browse' | 'edit') | undefined;
+  onViewModeChange?: ((mode: 'browse' | 'edit') => void) | undefined;
+  viewModeChangeDisabledReason?: string | undefined;
   activeContextTab?: ContextTab | undefined;
   onActiveContextTabChange?: ((tab: ContextTab) => void) | undefined;
   exportApi?: WorkspaceExportApi | undefined;
@@ -146,6 +149,9 @@ export function WorkspaceShell({
   hasDocumentContent,
   history,
   documentEditingDisabled = false,
+  viewMode,
+  onViewModeChange,
+  viewModeChangeDisabledReason,
   activeContextTab,
   onActiveContextTabChange,
   exportApi,
@@ -162,6 +168,10 @@ export function WorkspaceShell({
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentMounted, setAgentMounted] = useState(false);
   const agentTrigger = useRef<HTMLButtonElement>(null);
+  const [titleComposing, setTitleComposing] = useState(false);
+  useEffect(() => setTitleComposing(false), [currentDocumentId]);
+  const viewModeSwitchLockedReason =
+    viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
   const openAgent = () => {
     setAgentMounted(true);
     setAgentOpen(true);
@@ -566,6 +576,36 @@ export function WorkspaceShell({
                   <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
                 )}
               </div>
+              {viewMode === undefined || onViewModeChange === undefined || documentLoading ? null : (
+                <div className="view-mode-switch" role="group" aria-label="页面模式">
+                  {(['browse', 'edit'] as const).map(candidate => {
+                    const active = viewMode === candidate;
+                    const blocked = active || viewModeSwitchLockedReason !== undefined;
+                    const label = candidate === 'browse' ? '浏览' : '编辑';
+                    return (
+                      <button
+                        key={candidate}
+                        type="button"
+                        className={active ? 'view-mode-option is-active' : 'view-mode-option'}
+                        aria-pressed={active}
+                        aria-disabled={blocked || undefined}
+                        title={
+                          active
+                            ? undefined
+                            : viewModeSwitchLockedReason !== undefined
+                              ? viewModeSwitchLockedReason
+                              : `切换到${label}模式`
+                        }
+                        onClick={() => {
+                          if (!blocked) onViewModeChange(candidate);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div
                 aria-hidden={documentLoading}
                 style={{ visibility: documentLoading ? 'hidden' : 'visible' }}
@@ -693,7 +733,7 @@ export function WorkspaceShell({
             </aside>
           ) : null}
           <article className="writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full max-w-[892px] min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12">
-            {onDocumentTitleChange === undefined && !documentLoading ? (
+            {!documentLoading && (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
               <h1 className="mt-0 mb-6 text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">
                 {documentTitle}
               </h1>
@@ -704,6 +744,8 @@ export function WorkspaceShell({
                 rows={1}
                 value={documentTitle}
                 disabled={documentLoading || documentEditingDisabled}
+                onCompositionStart={() => setTitleComposing(true)}
+                onCompositionEnd={() => setTitleComposing(false)}
                 onKeyDown={event => {
                   if (event.key === 'Enter') event.preventDefault();
                 }}

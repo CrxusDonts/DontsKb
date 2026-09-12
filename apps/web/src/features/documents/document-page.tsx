@@ -60,10 +60,12 @@ interface DocumentPageProps {
   importApi?: WorkspaceImportApi | undefined;
   trashApi?: TrashApi | undefined;
   onTrashed?: (() => void) | undefined;
+  initialViewMode?: ('browse' | 'edit') | undefined;
 }
 
 interface LoadedDocumentPageProps {
   onControllerMounted: () => () => void;
+  initialViewMode: 'browse' | 'edit';
   document: DocumentSnapshot;
   api: DocumentApi;
   tagsApi?: DocumentTagsApi | undefined;
@@ -124,6 +126,7 @@ function RecoveryDialog({
 
 function LoadedDocumentPage({
   onControllerMounted,
+  initialViewMode,
   document,
   api,
   tagsApi,
@@ -215,6 +218,20 @@ function LoadedDocumentPage({
     applicationReadError,
     retryExternalWrite,
   } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite });
+  const [viewMode, setViewMode] = useState<'browse' | 'edit'>(initialViewMode);
+  const [editorComposing, setEditorComposing] = useState(false);
+  const viewModeLockedReason = hasPendingUploads
+    ? '有文件正在上传，完成或移除后才能切换模式。'
+    : editorComposing
+      ? '正在输入文字，请结束输入后再切换模式。'
+      : undefined;
+  const handleCompositionChange = (composing: boolean) => {
+    setEditorComposing(composing);
+    updateCompositionState(composing);
+  };
+  const changeViewMode = (mode: 'browse' | 'edit') => {
+    setViewMode(mode);
+  };
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [preparingCreation, setPreparingCreation] = useState(false);
   const creationInProgress = useRef(false);
@@ -285,8 +302,14 @@ function LoadedDocumentPage({
           workspaceId={document.workspaceId}
           content={content}
           onChange={edit}
-          editable={!editingDisabled && !preparingCreation && !createPageBusy && agentApplying !== document.id}
-          onCompositionChange={updateCompositionState}
+          editable={
+            viewMode === 'edit' &&
+            !editingDisabled &&
+            !preparingCreation &&
+            !createPageBusy &&
+            agentApplying !== document.id
+          }
+          onCompositionChange={handleCompositionChange}
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
           targetBlockId={targetBlockId}
@@ -359,6 +382,9 @@ function LoadedDocumentPage({
         createPageBusy={createPageBusy || preparingCreation}
         createPageError={createPageError}
         onDocumentTitleChange={rename}
+        viewMode={viewMode}
+        onViewModeChange={changeViewMode}
+        viewModeChangeDisabledReason={viewModeLockedReason}
         backlinks={backlinks}
         tagsApi={tagsApi}
         searchQuery={searchQuery}
@@ -461,6 +487,7 @@ function DocumentPageEntry({
   importApi,
   trashApi: providedTrashApi,
   onTrashed,
+  initialViewMode = 'edit',
 }: DocumentPageProps) {
   const apiClient = useApiClient();
   const defaultTrashApi = useMemo(() => createTrashApi(apiClient), [apiClient]);
@@ -551,6 +578,7 @@ function DocumentPageEntry({
     <LoadedDocumentPage
       key={documentId}
       onControllerMounted={onControllerMounted}
+      initialViewMode={initialViewMode}
       document={documentQuery.data}
       api={api}
       tagsApi={tagsApi}

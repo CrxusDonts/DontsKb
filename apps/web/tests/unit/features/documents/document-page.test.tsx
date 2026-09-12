@@ -452,10 +452,12 @@ function renderPage({
   exportApi,
   trashApi,
   onTrashed,
+  initialViewMode,
 }: {
   documentId?: string;
   queryClient?: QueryClient;
   api: DocumentApi;
+  initialViewMode?: 'browse' | 'edit';
   tagsApi?: DocumentTagsApi;
   drafts: DraftRepository;
   onOpenDocument?: (documentId: string, blockId?: string) => void;
@@ -490,6 +492,7 @@ function renderPage({
         exportApi={exportApi}
         trashApi={trashApi}
         onTrashed={onTrashed}
+        initialViewMode={initialViewMode}
       />
     </QueryClientProvider>,
   );
@@ -2019,4 +2022,101 @@ it('keeps loading feedback active through the document fetch and local draft che
   await waitFor(() => expect(slot).toHaveAttribute('aria-busy', 'false'));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
   expect(screen.queryByText('正在加载文档…')).toBeNull();
+});
+
+it('opens in browse mode and enters edit only through the explicit toggle', async () => {
+  const api = new TestDocumentApi();
+  renderPage({ api, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  await screen.findByRole('heading', { name: 'Today' });
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(screen.queryByRole('textbox', { name: '页面标题' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '撤销' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '交给助手' })).not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: '页面模式' })).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: '编辑' }));
+  await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Today');
+  expect(editor).not.toHaveFocus();
+  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
+  expect(screen.getByRole('group', { name: '页面模式' })).toBeVisible();
+});
+
+it('keeps content when toggling between edit and browse', async () => {
+  const api = new TestDocumentApi();
+  renderPage({ api, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  await screen.findByRole('heading', { name: 'Today' });
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+
+  await userEvent.click(screen.getByRole('button', { name: '编辑' }));
+  await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+  fireEvent.input(editor, { target: { textContent: 'Server content!' } });
+  await waitFor(() => expect(api.updates.length).toBeGreaterThan(0));
+
+  await userEvent.click(screen.getByRole('button', { name: '浏览' }));
+  expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(editor.textContent).toContain('Server content!');
+
+  await userEvent.click(screen.getByRole('button', { name: '编辑' }));
+  await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+  expect(editor.textContent).toContain('Server content!');
+});
+
+it('blocks switching to browse while an upload is running and unlocks after it lands', async () => {
+  const pendingUpload = deferred<AssetMetadata>();
+  const assetApi: AssetApi = { upload: () => pendingUpload.promise };
+  const api = new TestDocumentApi();
+  renderPage({ api, drafts: new RecordingDraftRepository(), assetApi });
+  await screen.findByRole('textbox', { name: '正文编辑器' });
+  const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
+  expect(picker).not.toBeNull();
+  await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
+  expect(await screen.findByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
+  const browseToggle = screen.getByRole('button', { name: '浏览' });
+  expect(browseToggle).toHaveAttribute('aria-disabled', 'true');
+  expect(browseToggle).toHaveAttribute('title', '有文件正在上传，完成或移除后才能切换模式。');
+
+  await act(async () =>
+    pendingUpload.resolve({
+      id: '22222222-2222-4222-8222-222222222222',
+      filename: 'pending.png',
+      mimeType: 'image/png',
+      size: 3,
+      sha256: 'aa',
+      createdAt: '2026-09-12T00:00:00.000Z',
+    }),
+  );
+  await waitFor(() => expect(browseToggle).not.toHaveAttribute('aria-disabled'));
+  await userEvent.click(browseToggle);
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(editor.querySelector('figure.asset-image')).not.toBeNull();
+});
+
+it('blocks switching to browse while editor composition is active', async () => {
+  const api = new TestDocumentApi();
+  renderPage({ api, drafts: new RecordingDraftRepository() });
+  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+  editor.focus();
+  fireEvent.compositionStart(editor);
+  const browseToggle = screen.getByRole('button', { name: '浏览' });
+  expect(browseToggle).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.compositionEnd(editor);
+  await waitFor(() => expect(browseToggle).not.toHaveAttribute('aria-disabled'));
+});
+
+it('does not render the mode switch while loading or on error', async () => {
+  const api = new TestDocumentApi();
+  const pending = deferred<DocumentSnapshot>();
+  vi.spyOn(api, 'getDocument').mockReturnValue(pending.promise);
+  renderPage({ api, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  expect(await screen.findByText('正在加载文档…')).toBeVisible();
+  expect(screen.queryByRole('group', { name: '页面模式' })).not.toBeInTheDocument();
+
+  const failing = new TestDocumentApi();
+  failing.getError = new DocumentNotFoundError();
+  renderPage({ api: failing, drafts: new RecordingDraftRepository(), initialViewMode: 'browse' });
+  expect(await screen.findByText('无法加载此文档。')).toBeVisible();
+  expect(screen.queryByRole('group', { name: '页面模式' })).not.toBeInTheDocument();
 });
