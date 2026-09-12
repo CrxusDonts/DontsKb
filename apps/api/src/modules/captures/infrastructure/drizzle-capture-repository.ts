@@ -1,8 +1,14 @@
 import type { ActorContext } from '@dontskb/shared';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import { assets, captureAssetReferences, capturePreviewJobs, captures, workspaceMembers } from '../../../db/schema';
 import type { CaptureListQuery, CaptureMutation, CaptureStore } from '../application/capture-ports';
+import {
+  CAPTURE_SOURCE_REVISION,
+  type ParsedPreview,
+  type PreviewJob,
+  type PreviewJobStore,
+} from '../application/capture-preview-ports';
 import {
   CaptureAccessDeniedError,
   CaptureAssetNotFoundError,
@@ -27,7 +33,7 @@ function toCapture(row: typeof captures.$inferSelect): Capture {
     previewStatus: capture.previewStatus as Capture['previewStatus'],
   };
 }
-export class DrizzleCaptureRepository implements CaptureStore {
+export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   constructor(private readonly db: DatabaseClient) {}
   async isMember(actor: ActorContext) {
     return (
@@ -140,7 +146,7 @@ export class DrizzleCaptureRepository implements CaptureStore {
         await tx.insert(capturePreviewJobs).values({
           captureId: capture.id,
           workspaceId: capture.workspaceId,
-          sourceRevision: capture.revision,
+          sourceRevision: CAPTURE_SOURCE_REVISION,
           status: 'pending',
           attempts: 0,
           availableAt: capture.createdAt,
@@ -204,6 +210,136 @@ export class DrizzleCaptureRepository implements CaptureStore {
       const [existing] = await tx.select({ id: captures.id }).from(captures).where(ownedCapture(actor, id)).limit(1);
       if (!existing) throw new CaptureNotFoundError();
       throw new CaptureRevisionConflictError();
+    });
+  }
+  async claimPreviewJobs(owner: string, now: Date, limit: number): Promise<PreviewJob[]> {
+    return this.db.transaction(async tx => {
+      const rows = await tx
+        .select()
+        .from(capturePreviewJobs)
+        .where(
+          or(
+            and(eq(capturePreviewJobs.status, 'pending'), lte(capturePreviewJobs.availableAt, now)),
+            and(eq(capturePreviewJobs.status, 'processing'), lte(capturePreviewJobs.leaseExpiresAt, now)),
+          ),
+        )
+        .orderBy(capturePreviewJobs.availableAt, capturePreviewJobs.captureId)
+        .limit(Math.max(1, Math.min(5, Math.floor(limit) || 1)))
+        .for('update', { skipLocked: true });
+      const claimed: PreviewJob[] = [];
+      for (const job of rows) {
+        const [capture] = await tx
+          .select()
+          .from(captures)
+          .where(and(eq(captures.workspaceId, job.workspaceId), eq(captures.id, job.captureId)))
+          .for('update');
+        const identity = and(
+          eq(capturePreviewJobs.captureId, job.captureId),
+          eq(capturePreviewJobs.sourceRevision, job.sourceRevision),
+        );
+        if (!capture || capture.trashedAt || job.sourceRevision !== CAPTURE_SOURCE_REVISION || !capture.sourceUrl) {
+          await tx
+            .update(capturePreviewJobs)
+            .set({
+              status: 'failed',
+              lastErrorCode: capture?.trashedAt ? 'capture_trashed' : 'stale_source',
+              leaseOwner: null,
+              leaseExpiresAt: null,
+              updatedAt: now,
+            })
+            .where(identity);
+          if (capture?.trashedAt)
+            await tx.update(captures).set({ previewStatus: 'unavailable' }).where(eq(captures.id, capture.id));
+          continue;
+        }
+        const leaseExpiresAt = new Date(now.getTime() + 60000);
+        await tx
+          .update(capturePreviewJobs)
+          .set({ status: 'processing', leaseOwner: owner, leaseExpiresAt, attempts: job.attempts + 1, updatedAt: now })
+          .where(identity);
+        claimed.push({
+          captureId: job.captureId,
+          workspaceId: job.workspaceId,
+          sourceRevision: job.sourceRevision,
+          sourceUrl: capture.sourceUrl,
+          leaseOwner: owner,
+          leaseExpiresAt,
+          attempts: job.attempts + 1,
+        });
+      }
+      return claimed;
+    });
+  }
+  async completePreview(job: PreviewJob, preview: ParsedPreview, now: Date): Promise<boolean> {
+    return this.finishPreview(job, now, { preview });
+  }
+  async failPreview(job: PreviewJob, code: string, retryAt: Date | null, now: Date): Promise<boolean> {
+    return this.finishPreview(job, now, { code, retryAt });
+  }
+  private async finishPreview(
+    job: PreviewJob,
+    now: Date,
+    result: { preview: ParsedPreview } | { code: string; retryAt: Date | null },
+  ): Promise<boolean> {
+    return this.db.transaction(async tx => {
+      const identity = and(
+        eq(capturePreviewJobs.captureId, job.captureId),
+        eq(capturePreviewJobs.workspaceId, job.workspaceId),
+        eq(capturePreviewJobs.sourceRevision, job.sourceRevision),
+      );
+      const [current] = await tx.select().from(capturePreviewJobs).where(identity).for('update');
+      if (
+        !current ||
+        current.status !== 'processing' ||
+        current.leaseOwner !== job.leaseOwner ||
+        current.attempts !== job.attempts ||
+        current.leaseExpiresAt?.getTime() !== job.leaseExpiresAt.getTime() ||
+        current.leaseExpiresAt.getTime() <= now.getTime()
+      )
+        return false;
+      const [capture] = await tx
+        .select()
+        .from(captures)
+        .where(and(eq(captures.workspaceId, job.workspaceId), eq(captures.id, job.captureId)))
+        .for('update');
+      const trashed = Boolean(capture?.trashedAt);
+      const valid =
+        capture && !trashed && job.sourceRevision === CAPTURE_SOURCE_REVISION && capture.sourceUrl === job.sourceUrl;
+      const retryAt = valid && 'retryAt' in result ? result.retryAt : null;
+      const completed = valid && 'preview' in result;
+      await tx
+        .update(capturePreviewJobs)
+        .set({
+          status: completed ? 'completed' : retryAt ? 'pending' : 'failed',
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          updatedAt: now,
+          ...(retryAt ? { availableAt: retryAt } : {}),
+          lastErrorCode: !valid
+            ? trashed
+              ? 'capture_trashed'
+              : 'stale_source'
+            : 'code' in result
+              ? result.code
+              : null,
+        })
+        .where(identity);
+      if (completed) {
+        // Preview completion does not mutate user fields, source fields, aggregate revision or user timestamps.
+        await tx
+          .update(captures)
+          .set({
+            previewTitle: result.preview.title,
+            previewDescription: result.preview.description,
+            previewSiteName: result.preview.siteName,
+            previewStatus: 'ready',
+            previewSourceRevision: job.sourceRevision,
+          })
+          .where(eq(captures.id, job.captureId));
+      } else if ((valid && !retryAt) || trashed) {
+        await tx.update(captures).set({ previewStatus: 'unavailable' }).where(eq(captures.id, job.captureId));
+      }
+      return Boolean(valid);
     });
   }
 }

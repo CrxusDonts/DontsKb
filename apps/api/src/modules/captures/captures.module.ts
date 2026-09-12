@@ -3,9 +3,13 @@ import { DatabaseModule } from '../../db/database.module';
 import { DatabaseConnection } from '../../db/database-connection';
 import { IdentityModule } from '../identity/identity.module';
 import type { CaptureStore } from './application/capture-ports';
+import { CapturePreviewService } from './application/capture-preview-service';
 import { CaptureService } from './application/capture-service';
 import { CAPTURE_STORE } from './capture.tokens';
+import { CapturePreviewRunner } from './infrastructure/capture-preview-runner';
 import { DrizzleCaptureRepository } from './infrastructure/drizzle-capture-repository';
+import { MetascraperPreviewParser } from './infrastructure/metascraper-preview-parser';
+import { SafeWebFetcher } from './infrastructure/safe-web-fetcher';
 import { CaptureController } from './interfaces/http/capture.controller';
 import { CaptureProblemDetailsFilter } from './interfaces/http/capture-problem-details.filter';
 @Module({
@@ -13,6 +17,17 @@ import { CaptureProblemDetailsFilter } from './interfaces/http/capture-problem-d
   controllers: [CaptureController],
   providers: [
     CaptureProblemDetailsFilter,
+    {
+      provide: CapturePreviewService,
+      inject: [CAPTURE_STORE],
+      useFactory: (store: DrizzleCaptureRepository) =>
+        new CapturePreviewService(store, new SafeWebFetcher(), new MetascraperPreviewParser()),
+    },
+    {
+      provide: CapturePreviewRunner,
+      inject: [CapturePreviewService],
+      useFactory: (service: CapturePreviewService) => new CapturePreviewRunner(service),
+    },
     {
       provide: CAPTURE_STORE,
       inject: [DatabaseConnection],
