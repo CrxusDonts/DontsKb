@@ -17,18 +17,15 @@ it('shows a loading state while the credentials are submitted', async () => {
   const user = userEvent.setup();
   let finishSignIn: ((result: { error: string | null }) => void) | undefined;
   const auth: LoginPageAuth = {
-    signIn: vi.fn(() => new Promise<{ error: string | null }>((resolve) => {
-      finishSignIn = resolve;
-    })),
+    signIn: vi.fn(
+      () =>
+        new Promise<{ error: string | null }>(resolve => {
+          finishSignIn = resolve;
+        }),
+    ),
   };
   const onAuthenticated = vi.fn();
-  render(
-    <LoginPage
-      auth={auth}
-      redirectTo="/documents/private-page"
-      onAuthenticated={onAuthenticated}
-    />,
-  );
+  render(<LoginPage auth={auth} redirectTo="/documents/private-page" onAuthenticated={onAuthenticated} />);
 
   await user.type(screen.getByLabelText('邮箱'), 'owner@example.com');
   await user.type(screen.getByLabelText('密码'), 'correct horse battery staple');
@@ -66,13 +63,7 @@ it.each([
   const auth: LoginPageAuth = {
     signIn: vi.fn(async () => ({ error: null })),
   };
-  render(
-    <LoginPage
-      auth={auth}
-      redirectTo={redirectTo}
-      onAuthenticated={onAuthenticated}
-    />,
-  );
+  render(<LoginPage auth={auth} redirectTo={redirectTo} onAuthenticated={onAuthenticated} />);
 
   await user.type(screen.getByLabelText('邮箱'), 'owner@example.com');
   await user.type(screen.getByLabelText('密码'), 'correct horse battery staple');

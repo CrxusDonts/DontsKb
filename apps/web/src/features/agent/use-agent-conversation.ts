@@ -6,97 +6,314 @@ import { readAgentStream } from './agent-stream';
 import type { AgentConversation, AgentEvent, AgentProposal, AgentSettings, AgentSnapshot } from './agent-types';
 
 export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentSnapshot): AgentSnapshot {
- if (!previous || previous.conversation.id !== value.conversation.id) return value;
- if (previous.sequence > value.sequence) return previous;
- if (!previous.messages.length) return value;
- if (previous.messages.length && value.messages.length && !value.messages.some(message => previous.messages.some(old => old.id === message.id))) return value;
- const messages = new Map(previous.messages.map(message => [message.id, message]));
- for (const message of value.messages) messages.set(message.id, message);
- return { ...value, messages: [...messages.values()], nextMessageCursor: previous.nextMessageCursor };
+  if (!previous || previous.conversation.id !== value.conversation.id) return value;
+  if (previous.sequence > value.sequence) return previous;
+  if (!previous.messages.length) return value;
+  if (
+    previous.messages.length &&
+    value.messages.length &&
+    !value.messages.some(message => previous.messages.some(old => old.id === message.id))
+  )
+    return value;
+  const messages = new Map(previous.messages.map(message => [message.id, message]));
+  for (const message of value.messages) messages.set(message.id, message);
+  return { ...value, messages: [...messages.values()], nextMessageCursor: previous.nextMessageCursor };
 }
 
-function requireData<T>(result: { data?: T; error?: unknown }): T { if (result.data === undefined) throw new Error('操作失败，请检查连接或配置后重试'); return result.data; }
+function requireData<T>(result: { data?: T; error?: unknown }): T {
+  if (result.data === undefined) throw new Error('操作失败，请检查连接或配置后重试');
+  return result.data;
+}
 export function useAgentConversation() {
- const api = useApiClient(); const session = useAgentSessionStore(); const { conversationId } = session;
- const [snapshot, setSnapshot] = useState<AgentSnapshot | null>(null);
- const [settings, setSettings] = useState<AgentSettings | null>(null);
- const [events, setEvents] = useState<AgentEvent[]>([]);
- const [live, setLive] = useState<Record<string, string>>({});
- const [error, setError] = useState(''); const [connection, setConnection] = useState(''); const [busy, setBusy] = useState(false);
- const [loadingEarlier, setLoadingEarlier] = useState(false); const [earlierError, setEarlierError] = useState('');
- const earlierRequest = useRef<AbortController | null>(null); const snapshotRef = useRef(snapshot); snapshotRef.current = snapshot;
- const selected = useRef(conversationId); selected.current = conversationId;
- const refresh = useCallback(async (id = conversationId) => {
-  if (!id) return null;
-  const version = session.selectionVersion.current;
-  const value = requireData(await api.GET('/api/v1/agent/conversations/{id}', { params: { path: { id } } }));
-  if (selected.current === id && session.selectionVersion.current === version) { setSnapshot(previous => mergeAgentSnapshot(previous, value)); setLive(previous => { const next = { ...previous }; for (const message of value.messages) if (message.role === 'assistant') delete next[message.runId]; return next; }); }
-  return value;
- }, [api, conversationId, session.selectionVersion]);
- async function loadEarlier() {
-  const current = snapshotRef.current; const id = conversationId;
-  if (!id || current?.conversation.id !== id || !current.nextMessageCursor || earlierRequest.current) return;
-  const controller = new AbortController(); const version = session.selectionVersion.current;
-  earlierRequest.current = controller; setLoadingEarlier(true); setEarlierError('');
-  try {
-   const page = requireData(await api.GET('/api/v1/agent/conversations/{id}/messages', { signal: controller.signal, params: { path: { id }, query: { before: current.nextMessageCursor, limit: 30 } } }));
-   if (controller.signal.aborted || selected.current !== id || session.selectionVersion.current !== version) return;
-   setSnapshot(previous => {
-    if (!previous || previous.conversation.id !== id || previous.nextMessageCursor !== current.nextMessageCursor) return previous;
-    const messages = new Map(page.items.map(message => [message.id, message]));
-    for (const message of previous.messages) messages.set(message.id, message);
-    return { ...previous, messages: [...messages.values()], nextMessageCursor: page.nextCursor };
-   });
-   return page.items.some(message => !current.messages.some(existing => existing.id === message.id));
-  } catch { if (!controller.signal.aborted && selected.current === id && session.selectionVersion.current === version) setEarlierError('更早消息加载失败，请重试'); }
-  finally { if (earlierRequest.current === controller) { earlierRequest.current = null; setLoadingEarlier(false); } }
- }
- useEffect(() => { let active = true; void api.GET('/api/v1/settings').then(result => { if (active) setSettings(requireData(result)); }).catch(() => { if (active) setError('无法读取助手设置'); }); return () => { active = false; }; }, [api]);
- useEffect(() => {
-  earlierRequest.current?.abort(); earlierRequest.current = null; setLoadingEarlier(false); setEarlierError('');
-  setSnapshot(null); setEvents([]); setLive({}); setError(''); if (!conversationId) return;
-  const id = conversationId; const controller = new AbortController(); let sequence = 0; let timer: ReturnType<typeof setTimeout> | undefined; let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-  const scheduleRefresh = () => { if (refreshTimer) return; refreshTimer = setTimeout(() => { refreshTimer = undefined; void refresh(id).catch(() => {}); }, 150); };
-  async function connect() {
-   try {
-    await refresh(id); if (controller.signal.aborted) return;
-    const response = await authenticatedFetch(`/api/v1/agent/conversations/${encodeURIComponent(id)}/events?after=${sequence}`, { signal: controller.signal, headers: { Accept: 'text/event-stream' } });
-    setConnection('');
-    await readAgentStream(response, raw => {
-     const event = raw as AgentEvent;
-     if (controller.signal.aborted || selected.current !== id || event.conversationId !== id || typeof event.sequence !== 'number' || event.sequence <= sequence) return;
-     sequence = event.sequence; setEvents(previous => [...previous, event].slice(-2000));
-     if (event.type === 'text_delta' && event.runId && typeof event.payload.text === 'string') { const runId = event.runId; const text = event.payload.text; setLive(previous => ({ ...previous, [runId]: (previous[runId] ?? '') + text })); }
-     else scheduleRefresh();
-    }, controller.signal);
-    if (!controller.signal.aborted) throw new Error('disconnected');
-   } catch { if (!controller.signal.aborted) { setConnection('连接中断，正在恢复状态'); timer = setTimeout(() => void connect(), 2000); } }
+  const api = useApiClient();
+  const session = useAgentSessionStore();
+  const { conversationId } = session;
+  const [snapshot, setSnapshot] = useState<AgentSnapshot | null>(null);
+  const [settings, setSettings] = useState<AgentSettings | null>(null);
+  const [events, setEvents] = useState<AgentEvent[]>([]);
+  const [live, setLive] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [connection, setConnection] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierError, setEarlierError] = useState('');
+  const earlierRequest = useRef<AbortController | null>(null);
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const selected = useRef(conversationId);
+  selected.current = conversationId;
+  const refresh = useCallback(
+    async (id = conversationId) => {
+      if (!id) return null;
+      const version = session.selectionVersion.current;
+      const value = requireData(await api.GET('/api/v1/agent/conversations/{id}', { params: { path: { id } } }));
+      if (selected.current === id && session.selectionVersion.current === version) {
+        setSnapshot(previous => mergeAgentSnapshot(previous, value));
+        setLive(previous => {
+          const next = { ...previous };
+          for (const message of value.messages) if (message.role === 'assistant') delete next[message.runId];
+          return next;
+        });
+      }
+      return value;
+    },
+    [api, conversationId, session.selectionVersion],
+  );
+  async function loadEarlier() {
+    const current = snapshotRef.current;
+    const id = conversationId;
+    if (!id || current?.conversation.id !== id || !current.nextMessageCursor || earlierRequest.current) return;
+    const controller = new AbortController();
+    const version = session.selectionVersion.current;
+    earlierRequest.current = controller;
+    setLoadingEarlier(true);
+    setEarlierError('');
+    try {
+      const page = requireData(
+        await api.GET('/api/v1/agent/conversations/{id}/messages', {
+          signal: controller.signal,
+          params: { path: { id }, query: { before: current.nextMessageCursor, limit: 30 } },
+        }),
+      );
+      if (controller.signal.aborted || selected.current !== id || session.selectionVersion.current !== version) return;
+      setSnapshot(previous => {
+        if (!previous || previous.conversation.id !== id || previous.nextMessageCursor !== current.nextMessageCursor)
+          return previous;
+        const messages = new Map(page.items.map(message => [message.id, message]));
+        for (const message of previous.messages) messages.set(message.id, message);
+        return { ...previous, messages: [...messages.values()], nextMessageCursor: page.nextCursor };
+      });
+      return page.items.some(message => !current.messages.some(existing => existing.id === message.id));
+    } catch {
+      if (!controller.signal.aborted && selected.current === id && session.selectionVersion.current === version)
+        setEarlierError('更早消息加载失败，请重试');
+    } finally {
+      if (earlierRequest.current === controller) {
+        earlierRequest.current = null;
+        setLoadingEarlier(false);
+      }
+    }
   }
-  void connect(); return () => { earlierRequest.current?.abort(); controller.abort(); clearTimeout(timer); clearTimeout(refreshTimer); };
- }, [conversationId, refresh]);
- async function act(work: () => Promise<void>) { setBusy(true); setError(''); try { await work(); } catch (failure) { setError(failure instanceof Error ? failure.message : '操作失败'); } finally { setBusy(false); } }
- async function decide(proposal: AgentProposal, accept: boolean) {
-  const endpoint = accept ? '/api/v1/agent/proposals/{id}/confirm' : '/api/v1/agent/proposals/{id}/reject';
-  return requireData(await api.POST(endpoint, { params: { path: { id: proposal.id } }, body: { digest: proposal.digest, clientOperationId: crypto.randomUUID() } }));
- }
- async function send() {
-  const draft = session.draft; if (!draft.text.trim()) return; if (session.uploads.length) { setError('请等待附件上传完成，或移除失败的附件后发送'); return; }
-  if (!session.beginSend()) return;
-  const selectionVersion = session.selectionVersion.current;
-  try { await act(async () => {
-   const fingerprint = JSON.stringify({ conversationId, draft });
-   if (!session.pendingSends.current.has(fingerprint)) session.pendingSends.current.set(fingerprint, { operationId: crypto.randomUUID(), conversationId: conversationId ?? crypto.randomUUID() });
-   const submission = session.pendingSends.current.get(fingerprint)!; const id = submission.conversationId;
-   if (!conversationId) requireData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
-   for (const proposal of snapshot?.proposals.filter(item => item.status === 'pending' && !draft.refineProposalId) ?? []) await decide(proposal, false);
-   requireData(await api.POST('/api/v1/agent/conversations/{id}/messages', { params: { path: { id } }, body: { clientOperationId: submission.operationId, text: draft.text.trim(), ...(draft.refineProposalId ? {refineProposalId:draft.refineProposalId} : {}), contexts: draft.contexts, ...{ modelId: draft.modelId || settings?.defaultModelId || settings?.connections.filter(connection => connection.enabled).flatMap(connection => connection.models.filter(model => model.enabled))[0]?.id || '' } } }));
-   session.pendingSends.current.delete(fingerprint); session.clearSubmitted(draft); if (!conversationId && session.selectionVersion.current === selectionVersion) { session.promoteConversation(id, selectionVersion); selected.current = id; } await refresh(id);
-  }); } finally { session.endSend(); }
- }
- async function cancel(id: string) { await act(async () => { requireData(await api.POST('/api/v1/agent/runs/{id}/cancel', { params: { path: { id } } })); await refresh(); }); }
- async function resume(id: string) { await act(async () => { if (!session.pendingResumes.current.has(id)) session.pendingResumes.current.set(id, crypto.randomUUID()); requireData(await api.POST('/api/v1/agent/runs/{id}/resume', { params: { path: { id } }, body: { clientOperationId: session.pendingResumes.current.get(id)! } })); session.pendingResumes.current.delete(id); await refresh(); }); }
- async function list(query: string, archived: boolean, cursor?: string) { return requireData(await api.GET('/api/v1/agent/conversations', { params: { query: { query, archived, ...(cursor ? { cursor } : {}) } } })); }
- async function update(conversation: AgentConversation, input: { title?: string; archived?: boolean }) { requireData(await api.PATCH('/api/v1/agent/conversations/{id}', { params: { path: { id: conversation.id } }, body: input })); await refresh(); }
- async function remove(id: string) { const result = await api.DELETE('/api/v1/agent/conversations/{id}', { params: { path: { id } } }); if (result.error) throw new Error('请先停止活动运行并核实结果，再删除对话'); if (conversationId === id) session.setConversationId(null); }
- return { ...session, loadingEarlier, earlierError, loadEarlier, snapshot, settings, events, live, error, setError, connection, busy: busy || session.sending, act, refresh, send, cancel, resume, decide, list, update, remove };
+  useEffect(() => {
+    let active = true;
+    void api
+      .GET('/api/v1/settings')
+      .then(result => {
+        if (active) setSettings(requireData(result));
+      })
+      .catch(() => {
+        if (active) setError('无法读取助手设置');
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+  useEffect(() => {
+    earlierRequest.current?.abort();
+    earlierRequest.current = null;
+    setLoadingEarlier(false);
+    setEarlierError('');
+    setSnapshot(null);
+    setEvents([]);
+    setLive({});
+    setError('');
+    if (!conversationId) return;
+    const id = conversationId;
+    const controller = new AbortController();
+    let sequence = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleRefresh = () => {
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        void refresh(id).catch(() => {});
+      }, 150);
+    };
+    async function connect() {
+      try {
+        await refresh(id);
+        if (controller.signal.aborted) return;
+        const response = await authenticatedFetch(
+          `/api/v1/agent/conversations/${encodeURIComponent(id)}/events?after=${sequence}`,
+          { signal: controller.signal, headers: { Accept: 'text/event-stream' } },
+        );
+        setConnection('');
+        await readAgentStream(
+          response,
+          raw => {
+            const event = raw as AgentEvent;
+            if (
+              controller.signal.aborted ||
+              selected.current !== id ||
+              event.conversationId !== id ||
+              typeof event.sequence !== 'number' ||
+              event.sequence <= sequence
+            )
+              return;
+            sequence = event.sequence;
+            setEvents(previous => [...previous, event].slice(-2000));
+            if (event.type === 'text_delta' && event.runId && typeof event.payload.text === 'string') {
+              const runId = event.runId;
+              const text = event.payload.text;
+              setLive(previous => ({ ...previous, [runId]: (previous[runId] ?? '') + text }));
+            } else scheduleRefresh();
+          },
+          controller.signal,
+        );
+        if (!controller.signal.aborted) throw new Error('disconnected');
+      } catch {
+        if (!controller.signal.aborted) {
+          setConnection('连接中断，正在恢复状态');
+          timer = setTimeout(() => void connect(), 2000);
+        }
+      }
+    }
+    void connect();
+    return () => {
+      earlierRequest.current?.abort();
+      controller.abort();
+      clearTimeout(timer);
+      clearTimeout(refreshTimer);
+    };
+  }, [conversationId, refresh]);
+  async function act(work: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '操作失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const enabledModels =
+    settings?.connections
+      .filter(connection => connection.enabled)
+      .flatMap(connection =>
+        connection.models.filter(model => model.enabled).map(model => ({ ...model, connectionName: connection.name })),
+      ) ?? [];
+  // Empty means "let the workspace default apply"; the request must then omit modelId, because the
+  // server resolves it with `??` and an empty string would suppress that default and fail validation.
+  const selectedModelId = session.draft.modelId || settings?.defaultModelId || enabledModels[0]?.id || '';
+  async function decide(proposal: AgentProposal, accept: boolean) {
+    const endpoint = accept ? '/api/v1/agent/proposals/{id}/confirm' : '/api/v1/agent/proposals/{id}/reject';
+    return requireData(
+      await api.POST(endpoint, {
+        params: { path: { id: proposal.id } },
+        body: { digest: proposal.digest, clientOperationId: crypto.randomUUID() },
+      }),
+    );
+  }
+  async function send() {
+    const draft = session.draft;
+    if (!draft.text.trim()) return;
+    if (session.uploads.length) {
+      setError('请等待附件上传完成，或移除失败的附件后发送');
+      return;
+    }
+    if (!session.beginSend()) return;
+    const selectionVersion = session.selectionVersion.current;
+    try {
+      await act(async () => {
+        const fingerprint = JSON.stringify({ conversationId, draft });
+        if (!session.pendingSends.current.has(fingerprint))
+          session.pendingSends.current.set(fingerprint, {
+            operationId: crypto.randomUUID(),
+            conversationId: conversationId ?? crypto.randomUUID(),
+          });
+        const submission = session.pendingSends.current.get(fingerprint)!;
+        const id = submission.conversationId;
+        if (!conversationId)
+          requireData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
+        for (const proposal of snapshot?.proposals.filter(
+          item => item.status === 'pending' && !draft.refineProposalId,
+        ) ?? [])
+          await decide(proposal, false);
+        requireData(
+          await api.POST('/api/v1/agent/conversations/{id}/messages', {
+            params: { path: { id } },
+            body: {
+              clientOperationId: submission.operationId,
+              text: draft.text.trim(),
+              ...(draft.refineProposalId ? { refineProposalId: draft.refineProposalId } : {}),
+              contexts: draft.contexts,
+              ...(selectedModelId ? { modelId: selectedModelId } : {}),
+            },
+          }),
+        );
+        session.pendingSends.current.delete(fingerprint);
+        session.clearSubmitted(draft);
+        if (!conversationId && session.selectionVersion.current === selectionVersion) {
+          session.promoteConversation(id, selectionVersion);
+          selected.current = id;
+        }
+        await refresh(id);
+      });
+    } finally {
+      session.endSend();
+    }
+  }
+  async function cancel(id: string) {
+    await act(async () => {
+      requireData(await api.POST('/api/v1/agent/runs/{id}/cancel', { params: { path: { id } } }));
+      await refresh();
+    });
+  }
+  async function resume(id: string) {
+    await act(async () => {
+      if (!session.pendingResumes.current.has(id)) session.pendingResumes.current.set(id, crypto.randomUUID());
+      requireData(
+        await api.POST('/api/v1/agent/runs/{id}/resume', {
+          params: { path: { id } },
+          body: { clientOperationId: session.pendingResumes.current.get(id)! },
+        }),
+      );
+      session.pendingResumes.current.delete(id);
+      await refresh();
+    });
+  }
+  async function list(query: string, archived: boolean, cursor?: string) {
+    return requireData(
+      await api.GET('/api/v1/agent/conversations', {
+        params: { query: { query, archived, ...(cursor ? { cursor } : {}) } },
+      }),
+    );
+  }
+  async function update(conversation: AgentConversation, input: { title?: string; archived?: boolean }) {
+    requireData(
+      await api.PATCH('/api/v1/agent/conversations/{id}', { params: { path: { id: conversation.id } }, body: input }),
+    );
+    await refresh();
+  }
+  async function remove(id: string) {
+    const result = await api.DELETE('/api/v1/agent/conversations/{id}', { params: { path: { id } } });
+    if (result.error) throw new Error('请先停止活动运行并核实结果，再删除对话');
+    if (conversationId === id) session.setConversationId(null);
+  }
+  return {
+    ...session,
+    loadingEarlier,
+    earlierError,
+    loadEarlier,
+    snapshot,
+    enabledModels,
+    selectedModelId,
+    events,
+    live,
+    error,
+    setError,
+    connection,
+    busy: busy || session.sending,
+    act,
+    refresh,
+    send,
+    cancel,
+    resume,
+    decide,
+    list,
+    update,
+    remove,
+  };
 }

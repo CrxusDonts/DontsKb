@@ -1,25 +1,89 @@
 import { Star } from '@phosphor-icons/react';
 import { useDocumentNavigation } from './use-document-navigation';
 
-export function FavoritePages({ onOpenDocument, currentDocumentId, workspaceId }: { workspaceId: string; onOpenDocument?: ((id: string) => void | Promise<void>) | undefined; currentDocumentId?: string | undefined }) {
+export function FavoritePages({
+  onOpenDocument,
+  currentDocumentId,
+  workspaceId,
+}: {
+  workspaceId: string;
+  onOpenDocument?: ((id: string) => void | Promise<void>) | undefined;
+  currentDocumentId?: string | undefined;
+}) {
   const navigation = useDocumentNavigation(workspaceId);
-  return <section className="favorite-pages min-h-0 max-h-[30%] shrink overflow-auto px-2 py-2" aria-label="收藏页面">
-    <h2 className="mt-0 mb-2 flex items-center gap-2 text-xs font-medium text-subtle"><Star size={14} aria-hidden="true" />收藏</h2>
-    {navigation.error ? <p className="my-1 text-xs leading-relaxed text-danger" role="alert">收藏暂时无法加载。<button className="ml-2 border-0 bg-transparent text-accent underline cursor-pointer" type="button" onClick={navigation.retry}>重试</button></p> : null}
-    {!navigation.error && navigation.favorites.length === 0 ? <p className="my-1 text-xs leading-relaxed text-subtle">{navigation.isLoading ? '正在加载…' : '点击页面顶部的星标，收藏常用页面。'}</p> : null}
-    <ul className="m-0 list-none p-0">{navigation.favorites.map(item => <li key={item.documentId}><button className="min-h-8 w-full truncate rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground cursor-pointer hover:bg-hover aria-[current=page]:bg-selected aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11" type="button" aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
-      onClick={() => void onOpenDocument?.(item.documentId)} title={item.title}>{item.title}</button></li>)}</ul>
-  </section>;
+  return (
+    <section className="favorite-pages min-h-0 max-h-[30%] shrink overflow-auto px-2 py-2" aria-label="收藏页面">
+      <h2 className="mt-0 mb-2 flex items-center gap-2 text-xs font-medium text-subtle">
+        <Star size={14} aria-hidden="true" />
+        收藏
+      </h2>
+      {navigation.error ? (
+        <p className="my-1 text-xs leading-relaxed text-danger" role="alert">
+          收藏暂时无法加载。
+          <button
+            className="ml-2 border-0 bg-transparent text-accent underline cursor-pointer"
+            type="button"
+            onClick={navigation.retry}
+          >
+            重试
+          </button>
+        </p>
+      ) : null}
+      {!navigation.error && navigation.favorites.length === 0 ? (
+        <p className="my-1 text-xs leading-relaxed text-subtle">
+          {navigation.isLoading ? '正在加载…' : '点击页面顶部的星标，收藏常用页面。'}
+        </p>
+      ) : null}
+      <ul className="m-0 list-none p-0">
+        {navigation.favorites.map(item => (
+          <li key={item.documentId}>
+            <button
+              className="min-h-8 w-full truncate rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground cursor-pointer hover:bg-hover aria-[current=page]:bg-selected aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11"
+              type="button"
+              aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
+              onClick={() => void onOpenDocument?.(item.documentId)}
+              title={item.title}
+            >
+              {item.title}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
-export function FavoriteButton({ documentId, workspaceId, disabled = false }: { documentId: string; workspaceId: string; disabled?: boolean }) {
+export function FavoriteButton({
+  documentId,
+  workspaceId,
+  disabled = false,
+}: {
+  documentId: string;
+  workspaceId: string;
+  disabled?: boolean;
+}) {
   const navigation = useDocumentNavigation(workspaceId);
   const favorite = navigation.favorites.some(item => item.documentId === documentId);
-  return <div className="favorite-action relative flex shrink-0">
-    <button className="icon-button aria-pressed:text-accent" type="button" aria-label={favorite ? '取消收藏页面' : '收藏页面'} aria-pressed={favorite}
-      title={favorite ? '取消收藏' : '收藏页面'} disabled={disabled || navigation.isLoading || navigation.error !== null || navigation.favoritePending}
-      onClick={() => navigation.favorite({ documentId, favorite: !favorite })}>
-      <Star size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
-    </button>
-    {navigation.favoriteError ? <span className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-subtle bg-raised p-2 text-xs shadow-lg" role="alert">收藏未能更新，请重试。</span> : null}
-  </div>;
+  return (
+    <div className="favorite-action relative flex shrink-0">
+      <button
+        className="icon-button aria-pressed:text-accent"
+        type="button"
+        aria-label={favorite ? '取消收藏页面' : '收藏页面'}
+        aria-pressed={favorite}
+        title={favorite ? '取消收藏' : '收藏页面'}
+        disabled={disabled || navigation.isLoading || navigation.error !== null || navigation.favoritePending}
+        onClick={() => navigation.favorite({ documentId, favorite: !favorite })}
+      >
+        <Star size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
+      </button>
+      {navigation.favoriteError ? (
+        <span
+          className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-subtle bg-raised p-2 text-xs shadow-lg"
+          role="alert"
+        >
+          收藏未能更新，请重试。
+        </span>
+      ) : null}
+    </div>
+  );
 }

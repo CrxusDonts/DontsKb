@@ -9,13 +9,19 @@ interface BacklinksPanelProps {
 
 export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProps) {
   if (backlinks.isPending) {
-    return <p className="backlinks-status" role="status">正在加载反向链接…</p>;
+    return (
+      <p className="backlinks-status" role="status">
+        正在加载反向链接…
+      </p>
+    );
   }
   if (backlinks.error !== null) {
     return (
       <div className="backlinks-error" role="alert">
         <p>无法加载反向链接。</p>
-        <button type="button" onClick={backlinks.retry}>重试</button>
+        <button type="button" onClick={backlinks.retry}>
+          重试
+        </button>
       </div>
     );
   }
@@ -25,16 +31,13 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
 
   return (
     <ul className="backlinks-list" aria-label="反向链接">
-      {backlinks.items.map((backlink) => (
+      {backlinks.items.map(backlink => (
         <li key={`${backlink.sourceDocumentId}:${backlink.sourceBlockId}:${backlink.targetBlockId ?? ''}`}>
           <button
             type="button"
             className="backlink-item"
             aria-label={backlink.sourceTitle}
-            onClick={() => onOpenDocument?.(
-              backlink.sourceDocumentId,
-              backlink.sourceBlockId,
-            )}
+            onClick={() => onOpenDocument?.(backlink.sourceDocumentId, backlink.sourceBlockId)}
           >
             <span className="backlink-title">{backlink.sourceTitle}</span>
             <span className="backlink-snippet">来自块 {backlink.sourceBlockId}</span>

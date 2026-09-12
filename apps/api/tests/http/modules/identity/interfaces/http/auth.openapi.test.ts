@@ -16,10 +16,9 @@ type OpenApiDocument = {
 
 describe('authentication OpenAPI contract', () => {
   it('distinguishes JWT access tokens from opaque refresh credentials', () => {
-    const openapi = JSON.parse(readFileSync(
-      new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url),
-      'utf8',
-    )) as OpenApiDocument;
+    const openapi = JSON.parse(
+      readFileSync(new URL('../../../../../../../../packages/api-client/openapi.json', import.meta.url), 'utf8'),
+    ) as OpenApiDocument;
 
     expect(openapi.components.securitySchemes.bearer).toMatchObject({
       type: 'http',

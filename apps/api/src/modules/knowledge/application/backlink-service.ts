@@ -11,7 +11,7 @@ export class BacklinkService {
   ) {}
 
   async list(actor: ActorContext, targetDocumentId: DocumentId): Promise<readonly Backlink[]> {
-    if (await this.documents.findById(actor.workspaceId, targetDocumentId) === null) {
+    if ((await this.documents.findById(actor.workspaceId, targetDocumentId)) === null) {
       throw new DocumentNotFoundError(targetDocumentId);
     }
     return this.links.listBacklinks(actor.workspaceId, targetDocumentId);

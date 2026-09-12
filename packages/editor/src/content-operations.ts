@@ -11,18 +11,35 @@ const attributes = z.record(z.string(), z.unknown());
 const destination = { parentBlockId: identifier.nullable(), beforeBlockId: identifier.nullable() };
 
 export const contentOperationSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('insertBlocks'), ...destination, blocks: z.array(contentNodeShapeSchema).min(1) }).strict(),
-  z.object({ type: z.literal('replaceBlockContent'), blockId: identifier, content: z.array(contentNodeShapeSchema) }).strict(),
+  z
+    .object({ type: z.literal('insertBlocks'), ...destination, blocks: z.array(contentNodeShapeSchema).min(1) })
+    .strict(),
+  z
+    .object({ type: z.literal('replaceBlockContent'), blockId: identifier, content: z.array(contentNodeShapeSchema) })
+    .strict(),
   z.object({ type: z.literal('updateBlockAttributes'), blockId: identifier, attributes }).strict(),
   z.object({ type: z.literal('moveBlocks'), blockIds: z.array(identifier).min(1), ...destination }).strict(),
   z.object({ type: z.literal('deleteBlocks'), blockIds: z.array(identifier).min(1) }).strict(),
   z.object({ type: z.literal('replaceImage'), blockId: identifier, assetId: z.uuid() }).strict(),
-  z.object({ type: z.literal('replaceDiagram'), blockId: identifier, sourceAssetId: z.uuid(), previewAssetId: z.uuid() }).strict(),
+  z
+    .object({
+      type: z.literal('replaceDiagram'),
+      blockId: identifier,
+      sourceAssetId: z.uuid(),
+      previewAssetId: z.uuid(),
+    })
+    .strict(),
 ]);
 export const contentOperationsSchema = z.array(contentOperationSchema).max(100);
 export type ContentOperation = z.infer<typeof contentOperationSchema>;
-export type ContentOperationErrorCode = 'invalid_operation' | 'block_not_found' | 'duplicate_block_id'
-  | 'overlapping_selection' | 'invalid_destination' | 'block_id_immutable' | 'invalid_content';
+export type ContentOperationErrorCode =
+  | 'invalid_operation'
+  | 'block_not_found'
+  | 'duplicate_block_id'
+  | 'overlapping_selection'
+  | 'invalid_destination'
+  | 'block_id_immutable'
+  | 'invalid_content';
 
 export class ContentOperationError extends Error {
   constructor(
@@ -45,7 +62,8 @@ function indexBlocks(document: EditorDocument, operationIndex: number): Map<stri
     for (const node of parent.content ?? []) {
       if (addressableTypes.has(node.type)) {
         const id = node.attrs?.blockId;
-        if (typeof id !== 'string' || id.trim().length === 0) throw new ContentOperationError('invalid_content', operationIndex);
+        if (typeof id !== 'string' || id.trim().length === 0)
+          throw new ContentOperationError('invalid_content', operationIndex);
         if (index.has(id)) throw new ContentOperationError('duplicate_block_id', operationIndex, id);
         index.set(id, { node, parent, ancestors });
       }
@@ -57,7 +75,11 @@ function indexBlocks(document: EditorDocument, operationIndex: number): Map<stri
 }
 
 /** Apply a sequential batch on a copy; only the final tree must match the content schema. */
-export function applyContentOperations(content: EditorDocument, operations: readonly ContentOperation[], context: { assets?: ReadonlyMap<string, { id: string; filename: string; mimeType: string; size: number }> } = {}): {
+export function applyContentOperations(
+  content: EditorDocument,
+  operations: readonly ContentOperation[],
+  context: { assets?: ReadonlyMap<string, { id: string; filename: string; mimeType: string; size: number }> } = {},
+): {
   content: EditorDocument;
   changedBlockIds: string[];
 } {
@@ -67,8 +89,16 @@ export function applyContentOperations(content: EditorDocument, operations: read
     throw new ContentOperationError('invalid_operation', typeof index === 'number' ? index : -1);
   }
   let document: EditorDocument;
-  try { document = structuredClone(parseEditorDocument(content)); }
-  catch (error) { throw new ContentOperationError('invalid_content', -1, undefined, error instanceof ContentValidationError ? error.issues : undefined); }
+  try {
+    document = structuredClone(parseEditorDocument(content));
+  } catch (error) {
+    throw new ContentOperationError(
+      'invalid_content',
+      -1,
+      undefined,
+      error instanceof ContentValidationError ? error.issues : undefined,
+    );
+  }
   const changes = new Set<string>();
   const mark = (node: EditorBlock): void => {
     const id = node.attrs?.blockId;
@@ -81,8 +111,11 @@ export function applyContentOperations(content: EditorDocument, operations: read
 
   for (const [operationIndex, operation] of parsedOperations.data.entries()) {
     const clone = <T>(value: T): T => {
-      try { return structuredClone(value); }
-      catch { throw new ContentOperationError('invalid_content', operationIndex); }
+      try {
+        return structuredClone(value);
+      } catch {
+        throw new ContentOperationError('invalid_content', operationIndex);
+      }
     };
     const index = indexBlocks(document, operationIndex);
     const find = (id: string): Entry => {
@@ -93,7 +126,8 @@ export function applyContentOperations(content: EditorDocument, operations: read
     const locateDestination = (parentId: string | null, beforeId: string | null) => {
       const parent = parentId === null ? document : find(parentId).node;
       const before = beforeId === null ? undefined : find(beforeId);
-      if (before && before.parent !== parent) throw new ContentOperationError('invalid_destination', operationIndex, beforeId ?? undefined);
+      if (before && before.parent !== parent)
+        throw new ContentOperationError('invalid_destination', operationIndex, beforeId ?? undefined);
       return { parent, before: before?.node };
     };
     const insert = (parent: EditorBlock, before: EditorBlock | undefined, blocks: EditorBlock[]): void => {
@@ -137,7 +171,8 @@ export function applyContentOperations(content: EditorDocument, operations: read
       }
       case 'updateBlockAttributes': {
         const { node } = find(operation.blockId);
-        if (Object.hasOwn(operation.attributes, 'blockId')) throw new ContentOperationError('block_id_immutable', operationIndex, operation.blockId);
+        if (Object.hasOwn(operation.attributes, 'blockId'))
+          throw new ContentOperationError('block_id_immutable', operationIndex, operation.blockId);
         node.attrs = { ...node.attrs, ...clone(operation.attributes) };
         mark(node);
         break;
@@ -151,9 +186,10 @@ export function applyContentOperations(content: EditorDocument, operations: read
           return resolved;
         };
         try {
-          const patch = operation.type === 'replaceImage'
-            ? buildImageReplacement(node, asset(operation.assetId))
-            : buildDiagramReplacement(node, asset(operation.sourceAssetId), asset(operation.previewAssetId));
+          const patch =
+            operation.type === 'replaceImage'
+              ? buildImageReplacement(node, asset(operation.assetId))
+              : buildDiagramReplacement(node, asset(operation.sourceAssetId), asset(operation.previewAssetId));
           if (patch.type !== 'updateBlockAttributes') throw new Error('Invalid media operation.');
           node.attrs = { ...node.attrs, ...patch.attributes };
         } catch (error) {
@@ -168,10 +204,18 @@ export function applyContentOperations(content: EditorDocument, operations: read
         const { parent, before } = locateDestination(operation.parentBlockId, operation.beforeBlockId);
         const parentAncestors = operation.parentBlockId === null ? [] : find(operation.parentBlockId).ancestors;
         if (entries.some(({ node }) => node === parent || parentAncestors.includes(node) || node === before)) {
-          throw new ContentOperationError('invalid_destination', operationIndex, operation.parentBlockId ?? operation.beforeBlockId ?? undefined);
+          throw new ContentOperationError(
+            'invalid_destination',
+            operationIndex,
+            operation.parentBlockId ?? operation.beforeBlockId ?? undefined,
+          );
         }
         remove(entries);
-        insert(parent, before, entries.map(entry => entry.node));
+        insert(
+          parent,
+          before,
+          entries.map(entry => entry.node),
+        );
         break;
       }
       case 'deleteBlocks':
@@ -181,7 +225,15 @@ export function applyContentOperations(content: EditorDocument, operations: read
     // Keep IDs unambiguous for every subsequent operation, including newly inserted descendants.
     indexBlocks(document, operationIndex);
   }
-  try { document = parseEditorDocument(document); }
-  catch (error) { throw new ContentOperationError('invalid_content', operations.length - 1, undefined, error instanceof ContentValidationError ? error.issues : undefined); }
+  try {
+    document = parseEditorDocument(document);
+  } catch (error) {
+    throw new ContentOperationError(
+      'invalid_content',
+      operations.length - 1,
+      undefined,
+      error instanceof ContentValidationError ? error.issues : undefined,
+    );
+  }
   return { content: document, changedBlockIds: [...changes] };
 }

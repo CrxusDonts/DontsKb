@@ -10,15 +10,27 @@ const ALIGNMENTS = new Set(['left', 'center', 'right']);
 const IMAGE_MIME = /^image\/[a-z0-9][a-z0-9.+-]*$/i;
 
 function metadataFields(asset: AssetMetadata): Record<string, unknown> {
-  if (!asset || typeof asset.id !== 'string' || !asset.id || typeof asset.filename !== 'string' || !asset.filename
-    || typeof asset.mimeType !== 'string' || !asset.mimeType || !Number.isInteger(asset.size) || asset.size < 0) {
+  if (
+    !asset ||
+    typeof asset.id !== 'string' ||
+    !asset.id ||
+    typeof asset.filename !== 'string' ||
+    !asset.filename ||
+    typeof asset.mimeType !== 'string' ||
+    !asset.mimeType ||
+    !Number.isInteger(asset.size) ||
+    asset.size < 0
+  ) {
     throw new SdkError('invalid_input', 'Asset metadata requires id, filename, MIME type and non-negative size.');
   }
   return { assetId: asset.id, filename: asset.filename, mimeType: asset.mimeType, size: asset.size };
 }
 
 function presentation(options: ImagePresentation): Record<string, unknown> {
-  if (options.widthPercent !== undefined && (!Number.isInteger(options.widthPercent) || options.widthPercent < 20 || options.widthPercent > 100)) {
+  if (
+    options.widthPercent !== undefined &&
+    (!Number.isInteger(options.widthPercent) || options.widthPercent < 20 || options.widthPercent > 100)
+  ) {
     throw new SdkError('invalid_input', 'widthPercent must be an integer between 20 and 100.');
   }
   if (options.alignment !== undefined && !ALIGNMENTS.has(options.alignment)) {
@@ -39,17 +51,22 @@ export function imageBlock(input: { asset: AssetMetadata; alt?: string | null } 
   };
 }
 
-export function diagramBlock(input: { source: AssetMetadata; preview: AssetMetadata; title?: string } & ImagePresentation): MediaBlock {
+export function diagramBlock(
+  input: { source: AssetMetadata; preview: AssetMetadata; title?: string } & ImagePresentation,
+): MediaBlock {
   const { source, preview, title } = input;
-  if (source.mimeType !== 'text/plain') throw new SdkError('invalid_input', 'Diagram source assets must be text/plain.');
-  if (preview.mimeType !== 'image/png') throw new SdkError('invalid_input', 'Diagram preview assets must be image/png.');
+  if (source.mimeType !== 'text/plain')
+    throw new SdkError('invalid_input', 'Diagram source assets must be text/plain.');
+  if (preview.mimeType !== 'image/png')
+    throw new SdkError('invalid_input', 'Diagram preview assets must be image/png.');
   if (title !== undefined && (typeof title !== 'string' || title.length === 0 || title.length > 200)) {
     throw new SdkError('invalid_input', 'Diagram title must be a non-empty string of at most 200 characters.');
   }
   return {
     type: 'diagram',
     attrs: {
-      sourceAssetId: source.id, previewAssetId: preview.id,
+      sourceAssetId: source.id,
+      previewAssetId: preview.id,
       ...(title === undefined ? {} : { title }),
       ...presentation(input),
     },
@@ -62,6 +79,9 @@ export function attachmentBlock(input: { asset: AssetMetadata }): MediaBlock {
 
 /** Patch for replacing an attachment through set_attributes: syncs the asset fields while
  * the server keeps the block ID and presentation attributes (such as alt) untouched. */
-export function attachmentAttributesPatch(_current: Record<string, unknown>, asset: AssetMetadata): Record<string, unknown> {
+export function attachmentAttributesPatch(
+  _current: Record<string, unknown>,
+  asset: AssetMetadata,
+): Record<string, unknown> {
   return metadataFields(asset);
 }

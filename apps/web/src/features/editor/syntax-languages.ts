@@ -9,18 +9,26 @@ import protobuf from 'highlight.js/lib/languages/protobuf';
 import scala from 'highlight.js/lib/languages/scala';
 import { common, createLowlight } from 'lowlight';
 
-export interface SyntaxLanguage { value: string; label: string; }
+export interface SyntaxLanguage {
+  value: string;
+  label: string;
+}
 
 // Mermaid's source remains editable text; this grammar only decorates its tokens.
 const mermaid: LanguageFn = hljs => ({
   name: 'Mermaid',
   keywords: {
-    keyword: 'graph flowchart sequenceDiagram classDiagram stateDiagram stateDiagram-v2 erDiagram gantt pie journey gitGraph mindmap timeline quadrantChart requirementDiagram architecture-beta block-beta packet-beta xychart-beta sankey-beta kanban radar-beta treemap-beta subgraph end direction participant actor activate deactivate autonumber loop alt else opt par and rect note Note over right left of as title section class classDef style linkStyle click accTitle accDescr',
+    keyword:
+      'graph flowchart sequenceDiagram classDiagram stateDiagram stateDiagram-v2 erDiagram gantt pie journey gitGraph mindmap timeline quadrantChart requirementDiagram architecture-beta block-beta packet-beta xychart-beta sankey-beta kanban radar-beta treemap-beta subgraph end direction participant actor activate deactivate autonumber loop alt else opt par and rect note Note over right left of as title section class classDef style linkStyle click accTitle accDescr',
     literal: 'TB TD BT LR RL true false',
   },
-  contains: [hljs.COMMENT(/%%/, /$/), hljs.QUOTE_STRING_MODE, hljs.APOS_STRING_MODE,
+  contains: [
+    hljs.COMMENT(/%%/, /$/),
+    hljs.QUOTE_STRING_MODE,
+    hljs.APOS_STRING_MODE,
     { scope: 'operator', match: /(?:--+|==+|\.\.+)[>|x)o]?|<--+|[|]/ },
-    hljs.NUMBER_MODE],
+    hljs.NUMBER_MODE,
+  ],
 });
 
 const definitions: Record<string, [string, LanguageFn]> = {
@@ -67,13 +75,26 @@ const definitions: Record<string, [string, LanguageFn]> = {
 };
 const aliases: Record<string, string[]> = {
   bash: ['sh', 'shell', 'zsh'],
-  javascript: ['js', 'jsx'], typescript: ['ts', 'tsx'],
-  python: ['py', 'python3'], ruby: ['rb'], rust: ['rs'], kotlin: ['kt', 'kts'],
-  cpp: ['c++', 'cc', 'cxx'], csharp: ['c#', 'cs'], objectivec: ['objc', 'objective-c'],
-  groovy: ['gradle'], yaml: ['yml'], ini: ['toml'],
-  xml: ['html', 'htm', 'vue', 'svelte', 'svg'], markdown: ['md'],
-  dockerfile: ['docker'], protobuf: ['proto'], powershell: ['ps1'],
-  console: ['shellsession', 'shell-session'], diff: ['patch'], plaintext: ['text', 'txt', 'plain'],
+  javascript: ['js', 'jsx'],
+  typescript: ['ts', 'tsx'],
+  python: ['py', 'python3'],
+  ruby: ['rb'],
+  rust: ['rs'],
+  kotlin: ['kt', 'kts'],
+  cpp: ['c++', 'cc', 'cxx'],
+  csharp: ['c#', 'cs'],
+  objectivec: ['objc', 'objective-c'],
+  groovy: ['gradle'],
+  yaml: ['yml'],
+  ini: ['toml'],
+  xml: ['html', 'htm', 'vue', 'svelte', 'svg'],
+  markdown: ['md'],
+  dockerfile: ['docker'],
+  protobuf: ['proto'],
+  powershell: ['ps1'],
+  console: ['shellsession', 'shell-session'],
+  diff: ['patch'],
+  plaintext: ['text', 'txt', 'plain'],
 };
 
 export const syntaxLanguages: readonly SyntaxLanguage[] = [
@@ -95,8 +116,10 @@ export function normalizeSyntaxLanguage(value: unknown): string {
 }
 export function syntaxLanguageLabel(value: unknown): string {
   const normalized = normalizeSyntaxLanguage(value);
-  return syntaxLanguages.find(language => language.value === normalized)?.label
-    ?? (codeLowlight.registered(normalized) ? String(value) : `${String(value)}（未启用高亮）`);
+  return (
+    syntaxLanguages.find(language => language.value === normalized)?.label ??
+    (codeLowlight.registered(normalized) ? String(value) : `${String(value)}（未启用高亮）`)
+  );
 }
 
 // Never run auto-detection across all grammars while typing plain/unknown code.
@@ -104,5 +127,6 @@ export const editorCodeHighlighter = {
   ...codeLowlight,
   registered: (language: string) => codeLowlight.registered(normalizeSyntaxLanguage(language) || 'plaintext'),
   highlightAuto: (source: string) => codeLowlight.highlight('plaintext', source),
-  highlight: (language: string, source: string) => codeLowlight.highlight(normalizeSyntaxLanguage(language) || 'plaintext', source),
+  highlight: (language: string, source: string) =>
+    codeLowlight.highlight(normalizeSyntaxLanguage(language) || 'plaintext', source),
 };

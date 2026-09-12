@@ -5,10 +5,8 @@ import type { components, operations, paths } from '@dontskb/api-client';
 
 describe('@dontskb/api-client', () => {
   it('types parent-aware creation and its documented responses', () => {
-    expectTypeOf<components['schemas']['CreateDocumentDto']['parentId']>()
-      .toEqualTypeOf<string | null | undefined>();
-    expectTypeOf<keyof operations['DocumentController_create']['responses']>()
-      .toEqualTypeOf<201 | 400 | 404>();
+    expectTypeOf<components['schemas']['CreateDocumentDto']['parentId']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<keyof operations['DocumentController_create']['responses']>().toEqualTypeOf<201 | 400 | 404>();
   });
 
   it('exposes typed document tree and move operations', async () => {
@@ -19,32 +17,36 @@ describe('@dontskb/api-client', () => {
       const request = input instanceof Request ? input : new Request(input, init);
       requests.push({ method: request.method, url: request.url });
       const isTree = request.url.endsWith('/api/v1/documents/tree');
-      return Response.json(isTree
-        ? {
-            items: [{
+      return Response.json(
+        isTree
+          ? {
+              items: [
+                {
+                  id: documentId,
+                  workspaceId,
+                  title: 'Page',
+                  parentId: null,
+                  sortOrder: 'a0',
+                  revision: 1,
+                  status: 'active',
+                  updatedAt: '2026-09-05T00:00:00.000Z',
+                },
+              ],
+            }
+          : {
               id: documentId,
               workspaceId,
               title: 'Page',
               parentId: null,
               sortOrder: 'a0',
-              revision: 1,
+              content: { type: 'doc', content: [] },
+              contentSchemaVersion: 1,
+              revision: 2,
               status: 'active',
-              updatedAt: '2026-09-05T00:00:00.000Z',
-            }],
-          }
-        : {
-            id: documentId,
-            workspaceId,
-            title: 'Page',
-            parentId: null,
-            sortOrder: 'a0',
-            content: { type: 'doc', content: [] },
-            contentSchemaVersion: 1,
-            revision: 2,
-            status: 'active',
-            createdAt: '2026-09-05T00:00:00.000Z',
-            updatedAt: '2026-09-05T00:01:00.000Z',
-          });
+              createdAt: '2026-09-05T00:00:00.000Z',
+              updatedAt: '2026-09-05T00:01:00.000Z',
+            },
+      );
     };
     const client = createApiClient('https://api.example.test', fetch);
 
@@ -54,9 +56,7 @@ describe('@dontskb/api-client', () => {
       body: { baseRevision: 1, targetParentId: null, beforeDocumentId: null },
     });
 
-    expect(tree.data?.items).toEqual([
-      expect.objectContaining({ id: documentId, workspaceId, parentId: null }),
-    ]);
+    expect(tree.data?.items).toEqual([expect.objectContaining({ id: documentId, workspaceId, parentId: null })]);
     expect(moved.data).toEqual(expect.objectContaining({ id: documentId, revision: 2 }));
     expect(requests).toEqual([
       { method: 'GET', url: 'https://api.example.test/api/v1/documents/tree' },
@@ -79,11 +79,13 @@ describe('@dontskb/api-client', () => {
         body: request.method === 'PUT' ? await request.clone().json() : undefined,
       });
       return Response.json({
-        items: [{
-          id: '00000000-0000-4000-8000-000000000002',
-          name: 'TypeScript',
-          normalizedName: 'typescript',
-        }],
+        items: [
+          {
+            id: '00000000-0000-4000-8000-000000000002',
+            name: 'TypeScript',
+            normalizedName: 'typescript',
+          },
+        ],
       });
     };
     const client = createApiClient('https://api.example.test', fetch);
@@ -115,8 +117,7 @@ describe('@dontskb/api-client', () => {
 
   it('exposes the typed ranked search operation and serializes its cursor parameters', async () => {
     expectTypeOf<paths['/api/v1/search']['get']>().not.toBeNever();
-    expectTypeOf<components['schemas']['SearchResultDto']['matchedBy']>()
-      .toEqualTypeOf<'title' | 'tag' | 'body'>();
+    expectTypeOf<components['schemas']['SearchResultDto']['matchedBy']>().toEqualTypeOf<'title' | 'tag' | 'body'>();
 
     const cursor = 'opaque-cursor';
     const requests: string[] = [];
@@ -124,15 +125,17 @@ describe('@dontskb/api-client', () => {
       const request = input instanceof Request ? input : new Request(input, init);
       requests.push(request.url);
       return Response.json({
-        items: [{
-          documentId: '00000000-0000-4000-8000-000000000001',
-          title: 'Architecture',
-          snippet: 'Architecture result',
-          sourceBlockId: 'architecture-block',
-          matchedBy: 'title',
-          score: 1000,
-          updatedAt: '2026-09-05T04:00:00.000Z',
-        }],
+        items: [
+          {
+            documentId: '00000000-0000-4000-8000-000000000001',
+            title: 'Architecture',
+            snippet: 'Architecture result',
+            sourceBlockId: 'architecture-block',
+            matchedBy: 'title',
+            score: 1000,
+            updatedAt: '2026-09-05T04:00:00.000Z',
+          },
+        ],
         nextCursor: null,
       });
     };
@@ -147,9 +150,7 @@ describe('@dontskb/api-client', () => {
       matchedBy: 'title',
       score: 1000,
     });
-    expect(requests).toEqual([
-      'https://api.example.test/api/v1/search?q=architecture&cursor=opaque-cursor&limit=20',
-    ]);
+    expect(requests).toEqual(['https://api.example.test/api/v1/search?q=architecture&cursor=opaque-cursor&limit=20']);
   });
 
   it('exposes the authenticated selected-document ZIP operation with its request body', async () => {

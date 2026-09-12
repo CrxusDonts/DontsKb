@@ -13,15 +13,11 @@ const expectedEnvironment = {
 };
 
 it('passes the README backend environment through the strict root dev task', () => {
-  const output = execFileSync(
-    'corepack',
-    ['pnpm', 'exec', 'turbo', 'run', 'dev', '--dry=json'],
-    {
-      cwd: workspaceRoot,
-      encoding: 'utf8',
-      env: { ...process.env, ...expectedEnvironment },
-    },
-  );
+  const output = execFileSync('corepack', ['pnpm', 'exec', 'turbo', 'run', 'dev', '--dry=json'], {
+    cwd: workspaceRoot,
+    encoding: 'utf8',
+    env: { ...process.env, ...expectedEnvironment },
+  });
   const report = JSON.parse(output) as {
     envMode: string;
     tasks: Array<{
@@ -38,13 +34,13 @@ it('passes the README backend environment through the strict root dev task', () 
       Object.keys(expectedEnvironment).sort(),
     );
     const passthrough = task.environmentVariables.passthrough ?? [];
-    expect(passthrough.map((entry) => entry.slice(0, entry.indexOf('='))).sort()).toEqual(
+    expect(passthrough.map(entry => entry.slice(0, entry.indexOf('='))).sort()).toEqual(
       Object.keys(expectedEnvironment).sort(),
     );
     expect(passthrough).toEqual(
-      expect.arrayContaining(Object.keys(expectedEnvironment).map((key) => expect.stringMatching(
-        new RegExp(`^${key}=[a-f0-9]{64}$`),
-      ))),
+      expect.arrayContaining(
+        Object.keys(expectedEnvironment).map(key => expect.stringMatching(new RegExp(`^${key}=[a-f0-9]{64}$`))),
+      ),
     );
   }
 });

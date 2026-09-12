@@ -9,9 +9,7 @@ interface CurrentDocumentTrashActionProps {
 }
 
 function message(error: unknown): string {
-  return error instanceof Error && error.message.length > 0
-    ? error.message
-    : '无法将页面移入回收站，请重试。';
+  return error instanceof Error && error.message.length > 0 ? error.message : '无法将页面移入回收站，请重试。';
 }
 
 export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: CurrentDocumentTrashActionProps) {
@@ -94,20 +92,31 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
         <DotsThree aria-hidden="true" size={20} weight="bold" />
       </button>
       {!menuOpen ? null : (
-        <div id={menuId} className="page-action-popover" role="menu" onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
-        }} onMouseDown={(event) => {
-          if (event.button !== 0) return;
-          const button = event.target instanceof Element ? event.target.closest('button') : null;
-          if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-          event.preventDefault();
-          button.focus({ preventScroll: true });
-        }}>
-          <button ref={menuItem} type="button" role="menuitem" onClick={() => {
-            setMenuOpen(false);
-            setConfirmOpen(true);
-            setError(null);
-          }}>
+        <div
+          id={menuId}
+          className="page-action-popover"
+          role="menu"
+          onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+          }}
+          onMouseDown={event => {
+            if (event.button !== 0) return;
+            const button = event.target instanceof Element ? event.target.closest('button') : null;
+            if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+            event.preventDefault();
+            button.focus({ preventScroll: true });
+          }}
+        >
+          <button
+            ref={menuItem}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false);
+              setConfirmOpen(true);
+              setError(null);
+            }}
+          >
             <Trash aria-hidden="true" size={16} />
             移入回收站
           </button>
@@ -115,14 +124,34 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
       )}
       {!confirmOpen ? null : (
         <div className="document-dialog-backdrop">
-          <section ref={dialog} className="document-dialog" role="dialog" aria-modal="true" aria-labelledby={dialogTitleId} tabIndex={-1} onKeyDown={containModalFocus}>
+          <section
+            ref={dialog}
+            className="document-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={dialogTitleId}
+            tabIndex={-1}
+            onKeyDown={containModalFocus}
+          >
             <div className="document-dialog-kicker">可恢复操作</div>
             <h2 id={dialogTitleId}>将页面移入回收站</h2>
             <p>“{title}”及其当前子页面会一起移入回收站。内容、历史、标签和附件都会保留。</p>
-            {error === null ? null : <p className="dialog-error" role="alert">{error}</p>}
+            {error === null ? null : (
+              <p className="dialog-error" role="alert">
+                {error}
+              </p>
+            )}
             <div className="document-dialog-actions">
-              <button type="button" disabled={busy} onClick={close}>取消</button>
-              <button ref={confirmButton} className="danger-button" type="button" disabled={busy} onClick={() => void submit()}>
+              <button type="button" disabled={busy} onClick={close}>
+                取消
+              </button>
+              <button
+                ref={confirmButton}
+                className="danger-button"
+                type="button"
+                disabled={busy}
+                onClick={() => void submit()}
+              >
                 {busy ? '正在移入…' : '确认移入回收站'}
               </button>
             </div>

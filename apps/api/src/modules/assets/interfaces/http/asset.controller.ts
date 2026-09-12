@@ -1,14 +1,59 @@
 import type { ActorContext } from '@dontskb/shared';
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Res, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseFilters,
+  UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiConflictResponse, ApiServiceUnavailableResponse, ApiBadRequestResponse, ApiBody, ApiConsumes, ApiCreatedResponse, ApiExtraModels, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiPayloadTooLargeResponse, ApiProduces, ApiTags, ApiUnsupportedMediaTypeResponse, getSchemaPath } from '@nestjs/swagger';
+import {
+  ApiConflictResponse,
+  ApiServiceUnavailableResponse,
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiExtraModels,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiPayloadTooLargeResponse,
+  ApiProduces,
+  ApiTags,
+  ApiUnsupportedMediaTypeResponse,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
 
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { AssetService } from '../../application/asset-service';
-import { AssetFileRequiredError, InvalidAssetContentError, InvalidAssetIdError, MAX_ASSET_SIZE_BYTES, type AssetMetadata } from '../../domain/asset';
-import { AssetAccessBatchDto, AssetAccessRequestDto, AssetStorageConfigDto, AssetUploadGrantDto, InitiateAssetUploadDto, AssetProblemDetailsDto, AssetResponseDto, UploadAssetDto } from './asset.dto';
+import {
+  AssetFileRequiredError,
+  InvalidAssetContentError,
+  InvalidAssetIdError,
+  MAX_ASSET_SIZE_BYTES,
+  type AssetMetadata,
+} from '../../domain/asset';
+import {
+  AssetAccessBatchDto,
+  AssetAccessRequestDto,
+  AssetStorageConfigDto,
+  AssetUploadGrantDto,
+  InitiateAssetUploadDto,
+  AssetProblemDetailsDto,
+  AssetResponseDto,
+  UploadAssetDto,
+} from './asset.dto';
 import { AssetProblemDetailsFilter } from './asset-problem-details.filter';
 
 type UploadedAssetFile = {
@@ -31,10 +76,10 @@ function toHttpAsset(asset: AssetMetadata): AssetResponseDto {
 }
 
 export function normalizeMultipartFilename(filename: string): string {
-  if ([...filename].some((character) => character.codePointAt(0)! > 0xff)) return filename;
+  if ([...filename].some(character => character.codePointAt(0)! > 0xff)) return filename;
 
   try {
-    const bytes = Uint8Array.from(filename, (character) => character.charCodeAt(0));
+    const bytes = Uint8Array.from(filename, character => character.charCodeAt(0));
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
     return filename;
@@ -65,9 +110,11 @@ export class AssetController {
   ) {}
 
   @Post()
-  @UseInterceptors(FileInterceptor('file', {
-    limits: { fileSize: MAX_ASSET_SIZE_BYTES, files: 1, fields: 0 },
-  }))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_ASSET_SIZE_BYTES, files: 1, fields: 0 },
+    }),
+  )
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: UploadAssetDto })
   @ApiCreatedResponse({ type: AssetResponseDto })
@@ -76,17 +123,21 @@ export class AssetController {
   @ApiUnsupportedMediaTypeResponse(problemDetailsResponse)
   async upload(@UploadedFile() file?: UploadedAssetFile): Promise<AssetResponseDto> {
     if (file === undefined) throw new AssetFileRequiredError();
-    return toHttpAsset(await this.assets.upload(this.actor, {
-      filename: normalizeMultipartFilename(file.originalname),
-      mimeType: file.mimetype,
-      bytes: file.buffer,
-    }));
+    return toHttpAsset(
+      await this.assets.upload(this.actor, {
+        filename: normalizeMultipartFilename(file.originalname),
+        mimeType: file.mimetype,
+        bytes: file.buffer,
+      }),
+    );
   }
 
   @Get('config')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: AssetStorageConfigDto })
-  config(): AssetStorageConfigDto { return this.assets.config(); }
+  config(): AssetStorageConfigDto {
+    return this.assets.config();
+  }
 
   @Post('uploads')
   @Header('Cache-Control', 'no-store')
@@ -98,7 +149,10 @@ export class AssetController {
   @ApiUnsupportedMediaTypeResponse(problemDetailsResponse)
   @ApiServiceUnavailableResponse(problemDetailsResponse)
   async initiateUpload(@Body() body: unknown): Promise<AssetUploadGrantDto> {
-    const input = z.object({ filename: z.string().max(1024), mimeType: z.string().max(255), size: z.number() }).strict().safeParse(body);
+    const input = z
+      .object({ filename: z.string().max(1024), mimeType: z.string().max(255), size: z.number() })
+      .strict()
+      .safeParse(body);
     if (!input.success) throw new InvalidAssetContentError('Invalid upload request.');
     return this.assets.initiateUpload(this.actor, input.data);
   }
@@ -127,7 +181,10 @@ export class AssetController {
   @ApiNotFoundResponse(problemDetailsResponse)
   @ApiServiceUnavailableResponse(problemDetailsResponse)
   async access(@Body() body: unknown): Promise<AssetAccessBatchDto> {
-    const input = z.object({ assetIds: z.array(assetIdSchema).max(100) }).strict().safeParse(body);
+    const input = z
+      .object({ assetIds: z.array(assetIdSchema).max(100) })
+      .strict()
+      .safeParse(body);
     if (!input.success) throw new InvalidAssetContentError('Invalid asset access request.');
     return this.assets.access(this.actor, input.data.assetIds);
   }
@@ -149,10 +206,7 @@ export class AssetController {
   })
   @ApiBadRequestResponse(problemDetailsResponse)
   @ApiNotFoundResponse(problemDetailsResponse)
-  async content(
-    @Param('id') rawId: string,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<StreamableFile> {
+  async content(@Param('id') rawId: string, @Res({ passthrough: true }) response: Response): Promise<StreamableFile> {
     const { asset, bytes } = await this.assets.download(this.actor, parseAssetId(rawId));
     response.setHeader('X-Content-Type-Options', 'nosniff');
     return new StreamableFile(Buffer.from(bytes), {

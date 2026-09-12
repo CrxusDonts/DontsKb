@@ -11,8 +11,9 @@ const focusableSelector = [
 
 export function containModalFocus(event: ReactKeyboardEvent<HTMLElement>): void {
   if (event.key !== 'Tab' || event.nativeEvent.isComposing) return;
-  const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(focusableSelector))
-    .filter(element => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
+  const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+    element => !element.hidden && element.getAttribute('aria-hidden') !== 'true',
+  );
   if (focusable.length === 0) {
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
@@ -24,7 +25,10 @@ export function containModalFocus(event: ReactKeyboardEvent<HTMLElement>): void 
   if (event.shiftKey && (active === event.currentTarget || active === first || !event.currentTarget.contains(active))) {
     event.preventDefault();
     last.focus({ preventScroll: true });
-  } else if (!event.shiftKey && (active === event.currentTarget || active === last || !event.currentTarget.contains(active))) {
+  } else if (
+    !event.shiftKey &&
+    (active === event.currentTarget || active === last || !event.currentTarget.contains(active))
+  ) {
     event.preventDefault();
     first.focus({ preventScroll: true });
   }

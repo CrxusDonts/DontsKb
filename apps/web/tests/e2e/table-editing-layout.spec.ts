@@ -4,10 +4,13 @@ import { writeNativeClipboard, prepareNativeClipboard } from './support/clipboar
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated editor fixtures.');
 const errors = new WeakMap<object, string[]>();
 test.beforeEach(({ page }) => {
-  const pageErrors: string[] = []; errors.set(page, pageErrors);
+  const pageErrors: string[] = [];
+  errors.set(page, pageErrors);
   page.on('pageerror', error => pageErrors.push(error.message));
 });
-test.afterEach(({ page }) => { expect(errors.get(page)).toEqual([]); });
+test.afterEach(({ page }) => {
+  expect(errors.get(page)).toEqual([]);
+});
 
 for (const width of [1600, 375]) {
   test(`table insertion, cell navigation, row operations and undo at ${width}px`, async ({ page }) => {
@@ -36,10 +39,14 @@ for (const width of [1600, 375]) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.locator('.table-toolbar summary').click();
     await expect(page.getByRole('button', { name: '删除表格', exact: true })).toBeVisible();
-    await expect.poll(() => page.locator('.table-more-actions').evaluate(el => {
-      const rect = el.getBoundingClientRect();
-      return rect.x >= 0 && rect.right <= innerWidth && rect.y >= 0 && rect.bottom <= innerHeight;
-    })).toBe(true);
+    await expect
+      .poll(() =>
+        page.locator('.table-more-actions').evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          return rect.x >= 0 && rect.right <= innerWidth && rect.y >= 0 && rect.bottom <= innerHeight;
+        }),
+      )
+      .toBe(true);
     await page.keyboard.press('Escape');
     await expect(page.locator('.table-toolbar details')).not.toHaveAttribute('open', '');
   });
@@ -62,7 +69,11 @@ test('HTML and Markdown tables paste structurally and survive native copy into a
   await expect(editor.locator('table')).toContainText('MinIO');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(editor.locator('table')).toHaveCount(0);
-  await writeNativeClipboard(page, 'Name\tValue\nHTML\tS3', '<table><tr><th>Name</th><th>Value</th></tr><tr><td><b>HTML</b></td><td>S3</td></tr></table>');
+  await writeNativeClipboard(
+    page,
+    'Name\tValue\nHTML\tS3',
+    '<table><tr><th>Name</th><th>Value</th></tr><tr><td><b>HTML</b></td><td>S3</td></tr></table>',
+  );
   await editor.locator('p').click();
   await page.keyboard.press('ControlOrMeta+v');
   await expect(editor.locator('table strong')).toHaveText('HTML');

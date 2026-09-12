@@ -22,7 +22,9 @@ export class ImportArchiveInvalidError extends Error {
 }
 
 export class ImportFilesRequiredError extends Error {
-  constructor() { super('请在 multipart 的 files 字段中选择文件。'); }
+  constructor() {
+    super('请在 multipart 的 files 字段中选择文件。');
+  }
 }
 
 export class ImportLimitExceededError extends Error {
@@ -73,26 +75,30 @@ type ZipEntry = { path: string; bytes: Uint8Array };
 const manifestSchema = z.object({
   formatVersion: z.literal(1),
   createdAt: z.string().optional(),
-  documents: z.array(z.object({
-    id: z.uuid(),
-    title: z.string(),
-    parentId: z.uuid().nullable(),
-    sortOrder: z.string().min(1),
-    manualSortOrder: z.boolean().optional().default(true),
-    status: z.enum(['active', 'trashed']),
-    revision: z.number().int().positive(),
-    contentSchemaVersion: z.number().int().positive(),
-    tags: z.array(z.string()),
-    path: z.string().min(1),
-    warnings: z.array(z.object({ code: z.string(), path: z.string(), message: z.string() })).optional(),
-  })),
-  assets: z.array(z.object({
-    id: z.uuid(),
-    originalFilename: z.string().min(1),
-    path: z.string().min(1),
-    size: z.number().int().nonnegative(),
-    sha256: z.string().regex(/^[0-9a-f]{64}$/i),
-  })),
+  documents: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      parentId: z.uuid().nullable(),
+      sortOrder: z.string().min(1),
+      manualSortOrder: z.boolean().optional().default(true),
+      status: z.enum(['active', 'trashed']),
+      revision: z.number().int().positive(),
+      contentSchemaVersion: z.number().int().positive(),
+      tags: z.array(z.string()),
+      path: z.string().min(1),
+      warnings: z.array(z.object({ code: z.string(), path: z.string(), message: z.string() })).optional(),
+    }),
+  ),
+  assets: z.array(
+    z.object({
+      id: z.uuid(),
+      originalFilename: z.string().min(1),
+      path: z.string().min(1),
+      size: z.number().int().nonnegative(),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/i),
+    }),
+  ),
   warnings: z.array(z.unknown()).optional(),
 });
 
@@ -117,8 +123,14 @@ function decodeZipName(bytes: Uint8Array, utf8: boolean): string {
 function safeArchivePath(raw: string): string {
   const path = raw.normalize('NFC');
   const segments = path.split('/');
-  if (!path || path.includes('\\') || path.includes('\0') || path.startsWith('/')
-    || /^[A-Za-z]:/.test(path) || segments.some(segment => segment === '.' || segment === '..')) {
+  if (
+    !path ||
+    path.includes('\\') ||
+    path.includes('\0') ||
+    path.startsWith('/') ||
+    /^[A-Za-z]:/.test(path) ||
+    segments.some(segment => segment === '.' || segment === '..')
+  ) {
     throw new ImportArchiveInvalidError(`ZIP 包含不安全路径：${raw || '（空路径）'}。`);
   }
   return path;
@@ -140,7 +152,10 @@ function extractZip(archive: Uint8Array): ZipEntry[] {
   const minimumEocd = Math.max(0, archive.byteLength - 65_557);
   let eocd = -1;
   for (let offset = archive.byteLength - 22; offset >= minimumEocd; offset -= 1) {
-    if (readU32(archive, offset) === 0x06054b50) { eocd = offset; break; }
+    if (readU32(archive, offset) === 0x06054b50) {
+      eocd = offset;
+      break;
+    }
   }
   if (eocd < 0) throw new ImportArchiveInvalidError('ZIP 缺少有效的中央目录结尾。');
   const disk = readU16(archive, eocd + 4);
@@ -150,16 +165,31 @@ function extractZip(archive: Uint8Array): ZipEntry[] {
   const centralSize = readU32(archive, eocd + 12);
   const centralOffset = readU32(archive, eocd + 16);
   const commentLength = readU16(archive, eocd + 20);
-  if (eocd + 22 + commentLength !== archive.byteLength || disk !== 0 || centralDisk !== 0 || entriesOnDisk !== entryCount
-    || entryCount === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff
-    || centralOffset + centralSize !== eocd) {
+  if (
+    eocd + 22 + commentLength !== archive.byteLength ||
+    disk !== 0 ||
+    centralDisk !== 0 ||
+    entriesOnDisk !== entryCount ||
+    entryCount === 0xffff ||
+    centralSize === 0xffffffff ||
+    centralOffset === 0xffffffff ||
+    centralOffset + centralSize !== eocd
+  ) {
     throw new ImportArchiveInvalidError('ZIP 目录布局损坏或暂不支持。');
   }
   if (entryCount > MAX_IMPORT_ARCHIVE_ENTRIES) {
     throw new ImportLimitExceededError(`ZIP 条目超过 ${MAX_IMPORT_ARCHIVE_ENTRIES} 个上限。`);
   }
 
-  const metadata: Array<{ path: string; directory: boolean; compression: number; compressedSize: number; originalSize: number; crc: number; dataOffset: number }> = [];
+  const metadata: Array<{
+    path: string;
+    directory: boolean;
+    compression: number;
+    compressedSize: number;
+    originalSize: number;
+    crc: number;
+    dataOffset: number;
+  }> = [];
   const names = new Set<string>();
   let offset = centralOffset;
   let inflatedBytes = 0;
@@ -175,22 +205,37 @@ function extractZip(archive: Uint8Array): ZipEntry[] {
     const fileCommentLength = readU16(archive, offset + 32);
     const localOffset = readU32(archive, offset + 42);
     const end = offset + 46 + nameLength + extraLength + fileCommentLength;
-    if (end > eocd || flags & 1 || (compression !== 0 && compression !== 8)
-      || compressedSize === 0xffffffff || originalSize === 0xffffffff || localOffset === 0xffffffff) {
+    if (
+      end > eocd ||
+      flags & 1 ||
+      (compression !== 0 && compression !== 8) ||
+      compressedSize === 0xffffffff ||
+      originalSize === 0xffffffff ||
+      localOffset === 0xffffffff
+    ) {
       throw new ImportArchiveInvalidError('ZIP 条目使用了不支持或损坏的元数据。');
     }
     const rawPath = decodeZipName(archive.subarray(offset + 46, offset + 46 + nameLength), Boolean(flags & 0x0800));
     const path = safeArchivePath(rawPath);
     if (names.has(path)) throw new ImportArchiveInvalidError(`ZIP 包含重复路径：${path}。`);
     names.add(path);
-    if (readU32(archive, localOffset) !== 0x04034b50) throw new ImportArchiveInvalidError(`ZIP 条目缺少本地头：${path}。`);
+    if (readU32(archive, localOffset) !== 0x04034b50)
+      throw new ImportArchiveInvalidError(`ZIP 条目缺少本地头：${path}。`);
     const localFlags = readU16(archive, localOffset + 6);
     const localCompression = readU16(archive, localOffset + 8);
     const localNameLength = readU16(archive, localOffset + 26);
     const localExtraLength = readU16(archive, localOffset + 28);
-    const localName = decodeZipName(archive.subarray(localOffset + 30, localOffset + 30 + localNameLength), Boolean(localFlags & 0x0800));
+    const localName = decodeZipName(
+      archive.subarray(localOffset + 30, localOffset + 30 + localNameLength),
+      Boolean(localFlags & 0x0800),
+    );
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-    if (localFlags !== flags || localCompression !== compression || localName !== rawPath || dataOffset + compressedSize > centralOffset) {
+    if (
+      localFlags !== flags ||
+      localCompression !== compression ||
+      localName !== rawPath ||
+      dataOffset + compressedSize > centralOffset
+    ) {
       throw new ImportArchiveInvalidError(`ZIP 条目的本地元数据不一致：${path}。`);
     }
     const directory = path.endsWith('/');
@@ -231,7 +276,11 @@ function decodeMarkdown(path: string, bytes: Uint8Array): string {
     throw new ImportLimitExceededError(`Markdown 文件超过 ${MAX_IMPORT_MARKDOWN_BYTES} 字节上限：${path}。`);
   }
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd();
+    return new TextDecoder('utf-8', { fatal: true })
+      .decode(bytes)
+      .replace(/^\uFEFF/, '')
+      .replace(/\r\n?/g, '\n')
+      .trimEnd();
   } catch {
     throw new ImportArchiveInvalidError(`Markdown 文件不是有效 UTF-8：${path}。`);
   }
@@ -255,8 +304,14 @@ function markdownTitle(path: string, markdown: string): { title: string; markdow
 }
 
 function escapeExportTitle(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1').trim();
+  return value
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\\/g, '\\\\')
+    .replace(/([\[\]*_`])/g, '\\$1')
+    .trim();
 }
 
 function stripExportTitle(markdown: string, title: string): { markdown: string; stripped: boolean } {
@@ -268,36 +323,65 @@ function stripExportTitle(markdown: string, title: string): { markdown: string; 
 
 function mimeTypeFor(filename: string, bytes: Uint8Array): string {
   const extension = posix.extname(filename).toLowerCase();
-  const byExtension = ({
-    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
-    '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.json': 'application/json', '.zip': 'application/zip',
-  } as Record<string, string>)[extension];
+  const byExtension = (
+    {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp',
+      '.pdf': 'application/pdf',
+      '.txt': 'text/plain',
+      '.md': 'text/markdown',
+      '.csv': 'text/csv',
+      '.json': 'application/json',
+      '.zip': 'application/zip',
+    } as Record<string, string>
+  )[extension];
   if (byExtension) return byExtension;
   const starts = (...signature: number[]) => signature.every((byte, index) => bytes[index] === byte);
   if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
   if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
   if (starts(0x47, 0x49, 0x46, 0x38, 0x37, 0x61) || starts(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)) return 'image/gif';
-  if (starts(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+  if (
+    starts(0x52, 0x49, 0x46, 0x46) &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  )
+    return 'image/webp';
   if (starts(0x25, 0x50, 0x44, 0x46, 0x2d)) return 'application/pdf';
-  if (starts(0x50, 0x4b, 0x03, 0x04) || starts(0x50, 0x4b, 0x05, 0x06) || starts(0x50, 0x4b, 0x07, 0x08)) return 'application/zip';
-  try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); return 'text/plain'; }
-  catch { return 'application/octet-stream'; }
+  if (starts(0x50, 0x4b, 0x03, 0x04) || starts(0x50, 0x4b, 0x05, 0x06) || starts(0x50, 0x4b, 0x07, 0x08))
+    return 'application/zip';
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return 'text/plain';
+  } catch {
+    return 'application/octet-stream';
+  }
 }
 
 function parseManifest(entries: readonly ZipEntry[], manifestBytes: Uint8Array): ParsedWorkspaceImport {
   let rawManifest: unknown;
-  try { rawManifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes)); }
-  catch { throw new ImportArchiveInvalidError('manifest.json 不是有效的 UTF-8 JSON。'); }
+  try {
+    rawManifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes));
+  } catch {
+    throw new ImportArchiveInvalidError('manifest.json 不是有效的 UTF-8 JSON。');
+  }
   const result = manifestSchema.safeParse(rawManifest);
   if (!result.success) throw new ImportArchiveInvalidError('manifest.json 不是受支持的 DontsKb 导出格式 v1。');
   const manifest = result.data;
   if (manifest.documents.length === 0) throw new ImportArchiveInvalidError('manifest.json 不包含可导入页面。');
-  if (manifest.documents.length > MAX_IMPORT_DOCUMENTS) throw new ImportLimitExceededError(`导入页面超过 ${MAX_IMPORT_DOCUMENTS} 个上限。`);
-  if (manifest.assets.length > MAX_IMPORT_ASSETS) throw new ImportLimitExceededError(`导入附件超过 ${MAX_IMPORT_ASSETS} 个上限。`);
+  if (manifest.documents.length > MAX_IMPORT_DOCUMENTS)
+    throw new ImportLimitExceededError(`导入页面超过 ${MAX_IMPORT_DOCUMENTS} 个上限。`);
+  if (manifest.assets.length > MAX_IMPORT_ASSETS)
+    throw new ImportLimitExceededError(`导入附件超过 ${MAX_IMPORT_ASSETS} 个上限。`);
   const byPath = new Map(entries.map(entry => [entry.path, entry]));
   const allowedPaths = new Set(['manifest.json', 'README.md']);
   const documentById = new Map(manifest.documents.map(document => [document.id, document]));
-  if (documentById.size !== manifest.documents.length) throw new ImportArchiveInvalidError('manifest.json 包含重复页面 ID。');
+  if (documentById.size !== manifest.documents.length)
+    throw new ImportArchiveInvalidError('manifest.json 包含重复页面 ID。');
   const assetIds = new Set<string>();
   const sourcePaths = new Set<string>();
   for (const item of [...manifest.documents, ...manifest.assets]) {
@@ -336,10 +420,14 @@ function parseManifest(entries: readonly ZipEntry[], manifestBytes: Uint8Array):
     const source = decodeMarkdown(document.path, byPath.get(document.path)!.bytes);
     const stripped = stripExportTitle(source, document.title);
     const displayPath = pathById.get(document.id)!;
-    if (!stripped.stripped) warnings.push({ path: document.path, message: '未识别到导出生成的标题行，原始首行已保留在正文中。' });
+    if (!stripped.stripped)
+      warnings.push({ path: document.path, message: '未识别到导出生成的标题行，原始首行已保留在正文中。' });
     if (document.status === 'trashed') warnings.push({ path: document.path, message: '回收站页面将作为新页面导入。' });
     for (const warning of document.warnings ?? []) {
-      warnings.push({ path: document.path, message: `导出转换告警：${warning.message} (${warning.code} at ${warning.path})` });
+      warnings.push({
+        path: document.path,
+        message: `导出转换告警：${warning.message} (${warning.code} at ${warning.path})`,
+      });
     }
     return {
       sourceId: document.id,
@@ -358,12 +446,21 @@ function parseManifest(entries: readonly ZipEntry[], manifestBytes: Uint8Array):
   });
   const assets = manifest.assets.map(asset => {
     const bytes = byPath.get(asset.path)!.bytes;
-    if (bytes.byteLength !== asset.size || createHash('sha256').update(bytes).digest('hex') !== asset.sha256.toLowerCase()) {
+    if (
+      bytes.byteLength !== asset.size ||
+      createHash('sha256').update(bytes).digest('hex') !== asset.sha256.toLowerCase()
+    ) {
       throw new ImportArchiveInvalidError(`附件与 manifest.json 中的大小或 SHA-256 不一致：${asset.path}。`);
     }
     const input = { filename: asset.originalFilename, mimeType: mimeTypeFor(asset.originalFilename, bytes), bytes };
     const validated = validateAssetUpload(input);
-    return { sourceId: asset.id, sourcePath: asset.path, filename: validated.filename, mimeType: validated.mimeType, bytes } satisfies ParsedImportAsset;
+    return {
+      sourceId: asset.id,
+      sourcePath: asset.path,
+      filename: validated.filename,
+      mimeType: validated.mimeType,
+      bytes,
+    } satisfies ParsedImportAsset;
   });
   return { documents, assets, warnings };
 }
@@ -385,11 +482,21 @@ function parseGeneric(entries: readonly ZipEntry[]): ParsedWorkspaceImport {
     throw new ImportLimitExceededError(`导入页面（含目录页）超过 ${MAX_IMPORT_DOCUMENTS} 个上限。`);
   }
   const assetEntries = entries.filter(entry => !/\.md$/i.test(entry.path));
-  if (assetEntries.length > MAX_IMPORT_ASSETS) throw new ImportLimitExceededError(`导入附件超过 ${MAX_IMPORT_ASSETS} 个上限。`);
+  if (assetEntries.length > MAX_IMPORT_ASSETS)
+    throw new ImportLimitExceededError(`导入附件超过 ${MAX_IMPORT_ASSETS} 个上限。`);
   const assets = assetEntries.map(entry => {
-    const input = { filename: posix.basename(entry.path), mimeType: mimeTypeFor(entry.path, entry.bytes), bytes: entry.bytes };
+    const input = {
+      filename: posix.basename(entry.path),
+      mimeType: mimeTypeFor(entry.path, entry.bytes),
+      bytes: entry.bytes,
+    };
     const validated = validateAssetUpload(input);
-    return { sourcePath: entry.path, filename: validated.filename, mimeType: validated.mimeType, bytes: entry.bytes } satisfies ParsedImportAsset;
+    return {
+      sourcePath: entry.path,
+      filename: validated.filename,
+      mimeType: validated.mimeType,
+      bytes: entry.bytes,
+    } satisfies ParsedImportAsset;
   });
   const documents: ParsedImportDocument[] = [];
   directoryPaths.clear();
@@ -436,7 +543,8 @@ function parseGeneric(entries: readonly ZipEntry[]): ParsedWorkspaceImport {
 
 export function parseWorkspaceImport(files: readonly ImportSourceFile[]): ParsedWorkspaceImport {
   if (files.length === 0) throw new ImportArchiveInvalidError('请在 multipart 的 files 字段中选择文件。');
-  if (files.length > MAX_IMPORT_DOCUMENTS) throw new ImportLimitExceededError(`上传文件超过 ${MAX_IMPORT_DOCUMENTS} 个上限。`);
+  if (files.length > MAX_IMPORT_DOCUMENTS)
+    throw new ImportLimitExceededError(`上传文件超过 ${MAX_IMPORT_DOCUMENTS} 个上限。`);
   let inputBytes = 0;
   for (const file of files) {
     if (file.bytes.byteLength > MAX_IMPORT_INPUT_BYTES - inputBytes) {
@@ -446,9 +554,12 @@ export function parseWorkspaceImport(files: readonly ImportSourceFile[]): Parsed
   }
   const zipFiles = files.filter(file => /\.zip$/i.test(file.filename) || file.mimeType === 'application/zip');
   if (zipFiles.length > 0) {
-    if (files.length !== 1 || zipFiles.length !== 1) throw new ImportArchiveInvalidError('请选择多份 Markdown 文件，或只选择一份 ZIP 文件。');
+    if (files.length !== 1 || zipFiles.length !== 1)
+      throw new ImportArchiveInvalidError('请选择多份 Markdown 文件，或只选择一份 ZIP 文件。');
     const extracted = extractZip(zipFiles[0]!.bytes);
-    const ignored = extracted.filter(entry => entry.path.startsWith('__MACOSX/') || posix.basename(entry.path) === '.DS_Store');
+    const ignored = extracted.filter(
+      entry => entry.path.startsWith('__MACOSX/') || posix.basename(entry.path) === '.DS_Store',
+    );
     const entries = extracted.filter(entry => !ignored.includes(entry));
     const manifest = entries.find(entry => entry.path === 'manifest.json');
     const parsed = manifest ? parseManifest(entries, manifest.bytes) : parseGeneric(entries);
@@ -460,8 +571,10 @@ export function parseWorkspaceImport(files: readonly ImportSourceFile[]): Parsed
       ],
     };
   }
-  if (files.some(file => !/\.md$/i.test(file.filename))) throw new ImportArchiveInvalidError('直接导入只接受 .md 文件。');
+  if (files.some(file => !/\.md$/i.test(file.filename)))
+    throw new ImportArchiveInvalidError('直接导入只接受 .md 文件。');
   const entries = files.map(file => ({ path: safeArchivePath(file.filename), bytes: file.bytes }));
-  if (new Set(entries.map(entry => entry.path)).size !== entries.length) throw new ImportArchiveInvalidError('直接导入包含重复文件路径。');
+  if (new Set(entries.map(entry => entry.path)).size !== entries.length)
+    throw new ImportArchiveInvalidError('直接导入包含重复文件路径。');
   return parseGeneric(entries);
 }

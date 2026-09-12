@@ -28,9 +28,13 @@ test('compiled CLI executes commands without Node.js', async () => {
     assert.equal(statusEnvelope.data.state, 'logged_out');
 
     const selected = await execFileAsync(binary, [
-      '--config-dir', configDir,
-      'config', 'use', 'release-smoke',
-      '--server', 'https://kb.example.com',
+      '--config-dir',
+      configDir,
+      'config',
+      'use',
+      'release-smoke',
+      '--server',
+      'https://kb.example.com',
     ]);
     const selectedEnvelope = JSON.parse(selected.stdout);
     assert.equal(selectedEnvelope.data.currentProfile, 'release-smoke');

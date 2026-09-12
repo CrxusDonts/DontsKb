@@ -23,9 +23,17 @@ import {
   type DeviceAuthorization,
 } from '../domain/device-authorization';
 import type { AccessTokens, AuthSessionRepository, AuthSessionClientRecord } from './auth-ports';
-import type { DeviceAuthorizationDecision, DeviceAuthorizationGrant, DeviceAuthorizationInspection, DeviceAuthorizationRepository, DeviceClaimInput } from './device-authorization-ports';
+import type {
+  DeviceAuthorizationDecision,
+  DeviceAuthorizationGrant,
+  DeviceAuthorizationInspection,
+  DeviceAuthorizationRepository,
+} from './device-authorization-ports';
 
-export interface ActorScope { userId: string; workspaceId: string; }
+export interface ActorScope {
+  userId: string;
+  workspaceId: string;
+}
 
 /** Application service for the first-party device flow. Code digests leave this service;
  * plaintext codes never do. Credential issuance reuses the same TokenPair shape as password login. */
@@ -74,12 +82,21 @@ export class DeviceAuthorizationService {
 
   /** Resolves one polling step. Pending/slow-down/denied/expired/consumed are domain errors that
    * the HTTP layer maps to problem codes; success returns a fresh TokenPair exactly once. */
-  async poll(deviceCode: string): Promise<{ tokenType: 'Bearer'; accessToken: string; expiresIn: 900; refreshToken: string; refreshExpiresAt: string }> {
+  async poll(deviceCode: string): Promise<{
+    tokenType: 'Bearer';
+    accessToken: string;
+    expiresIn: 900;
+    refreshToken: string;
+    refreshExpiresAt: string;
+  }> {
     if (!isDeviceCodeShape(deviceCode)) throw new DeviceCodeInvalid();
     const now = this.clock();
     const authorization = await this.authorizations.findByDeviceCodeDigest(digestCode(deviceCode));
     if (authorization === null) throw new DeviceCodeInvalid();
-    if (authorization.lastPolledAt !== null && now.getTime() - authorization.lastPolledAt.getTime() < authorization.pollIntervalMs) {
+    if (
+      authorization.lastPolledAt !== null &&
+      now.getTime() - authorization.lastPolledAt.getTime() < authorization.pollIntervalMs
+    ) {
       const intervalMs = authorization.pollIntervalMs + DEVICE_SLOW_DOWN_INCREMENT_MS;
       await this.authorizations.markPolled(authorization.id, authorization.lastPolledAt, intervalMs);
       throw new DeviceAuthorizationSlowDown(intervalMs);
@@ -88,7 +105,8 @@ export class DeviceAuthorizationService {
     if (authorization.status === 'denied') throw new DeviceAuthorizationDenied();
     if (authorization.status === 'consumed') throw new DeviceAuthorizationConsumed();
     if (isExpiredAuthorization(authorization, now)) throw new DeviceAuthorizationExpired();
-    if (authorization.status !== 'approved' || authorization.userId === null || authorization.workspaceId === null) throw new DeviceAuthorizationPending(authorization.pollIntervalMs);
+    if (authorization.status !== 'approved' || authorization.userId === null || authorization.workspaceId === null)
+      throw new DeviceAuthorizationPending(authorization.pollIntervalMs);
 
     const sessionId = randomUUID();
     const refreshToken = randomBytes(32).toString('base64url');
@@ -119,7 +137,10 @@ export class DeviceAuthorizationService {
     if (authorization === null) throw new DeviceUserCodeNotFound();
     return {
       displayName: authorization.displayName,
-      status: isExpiredAuthorization(authorization, now) && authorization.status === 'pending' ? 'denied' : authorization.status,
+      status:
+        isExpiredAuthorization(authorization, now) && authorization.status === 'pending'
+          ? 'denied'
+          : authorization.status,
       createdAt: authorization.createdAt,
       expiresAt: authorization.expiresAt,
     };
@@ -143,7 +164,8 @@ export class DeviceAuthorizationService {
   }
 
   async revokeDevice(userId: string, sessionId: string): Promise<void> {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) throw new DeviceUserCodeNotFound();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId))
+      throw new DeviceUserCodeNotFound();
     const revoked = await this.sessions.revokeUserSession(userId, sessionId, this.clock());
     if (!revoked) throw new DeviceUserCodeNotFound();
   }

@@ -40,7 +40,9 @@ for (const width of [1600, 390]) {
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
     await expect(trigger).toBeFocused();
-    await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('[data-blockid="image"]')).toHaveCount(1);
+    await expect(
+      page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('[data-blockid="image"]'),
+    ).toHaveCount(1);
   });
 }
 
@@ -68,7 +70,6 @@ test('outline indicates the heading reached and updates after scrolling', async 
   await expect(panel.locator('[aria-current="location"]')).toHaveCount(1);
   await expect(page.locator('.workspace-topbar').getByRole('button', { name: '收起页面详情' })).toBeInViewport();
 });
-
 
 test('breadcrumb exposes the real ancestor path and navigates without losing the current title', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });

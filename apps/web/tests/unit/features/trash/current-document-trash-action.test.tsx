@@ -6,14 +6,24 @@ import { CurrentDocumentTrashAction } from '../../../../src/features/trash/curre
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  return { promise: new Promise<T>((done) => { resolve = done; }), resolve };
+  return {
+    promise: new Promise<T>(done => {
+      resolve = done;
+    }),
+    resolve,
+  };
 }
 
 it('asks for confirmation, saves first, and ignores duplicate trash submissions', async () => {
   const gate = deferred<void>();
   const calls: string[] = [];
-  const beforeTrash = vi.fn(async () => { calls.push('save'); });
-  const trash = vi.fn(async () => { calls.push('trash'); await gate.promise; });
+  const beforeTrash = vi.fn(async () => {
+    calls.push('save');
+  });
+  const trash = vi.fn(async () => {
+    calls.push('trash');
+    await gate.promise;
+  });
   render(<CurrentDocumentTrashAction title="项目说明" beforeTrash={beforeTrash} trash={trash} />);
   const user = userEvent.setup();
 

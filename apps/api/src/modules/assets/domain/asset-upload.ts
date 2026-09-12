@@ -1,10 +1,12 @@
 import type { ActorContext } from '@dontskb/shared';
 import type { Asset } from './asset';
 
-export type AssetUpload = Readonly<Pick<Asset, 'id' | 'workspaceId' | 'uploadedBy' | 'filename' | 'mimeType' | 'storageKey' | 'createdAt'> & {
-  expectedSize: number;
-  expiresAt: Date;
-}>;
+export type AssetUpload = Readonly<
+  Pick<Asset, 'id' | 'workspaceId' | 'uploadedBy' | 'filename' | 'mimeType' | 'storageKey' | 'createdAt'> & {
+    expectedSize: number;
+    expiresAt: Date;
+  }
+>;
 
 export interface AssetUploadRepository {
   create(upload: AssetUpload): Promise<void>;
@@ -15,9 +17,13 @@ export interface AssetUploadRepository {
 }
 
 export class DirectUploadUnavailableError extends Error {
-  constructor() { super('Direct uploads are unavailable for this storage driver.'); }
+  constructor() {
+    super('Direct uploads are unavailable for this storage driver.');
+  }
 }
 
 export class AssetStorageError extends Error {
-  constructor() { super('Asset storage is temporarily unavailable.'); }
+  constructor() {
+    super('Asset storage is temporarily unavailable.');
+  }
 }

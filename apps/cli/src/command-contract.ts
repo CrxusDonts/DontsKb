@@ -16,12 +16,9 @@ export type CommandConstraint =
   | { kind: 'atMostOne'; options: readonly string[] }
   | { kind: 'allOrNone'; options: readonly string[] }
   | {
-    kind: 'exactlyOneInput';
-    inputs: readonly (
-      | { kind: 'option'; name: string }
-      | { kind: 'positional'; name: string }
-    )[];
-  };
+      kind: 'exactlyOneInput';
+      inputs: readonly ({ kind: 'option'; name: string } | { kind: 'positional'; name: string })[];
+    };
 
 export type CommandContract = {
   description: string;
@@ -37,7 +34,7 @@ export type PositionalArgument = { name: string; required: boolean };
 
 export function positionalArguments(summary?: string): PositionalArgument[] {
   if (!summary) return [];
-  return Array.from(summary.matchAll(/<([^>]+)>|\[([^\]]+)]/g), (match) => ({
+  return Array.from(summary.matchAll(/<([^>]+)>|\[([^\]]+)]/g), match => ({
     name: (match[1] ?? match[2]!).replace(/^\.\.\./, ''),
     required: match[1] !== undefined,
   }));
@@ -51,13 +48,20 @@ function present(value: unknown): boolean {
   return value !== undefined && value !== false;
 }
 
-export function validateInvocation(contract: CommandContract, values: Record<string, unknown>, positionals: string[]): void {
+export function validateInvocation(
+  contract: CommandContract,
+  values: Record<string, unknown>,
+  positionals: string[],
+): void {
   const declared = positionalArguments(contract.positionals);
   const minimum = declared.filter(argument => argument.required).length;
   const maximum = declared.length;
   if (positionals.length < minimum || positionals.length > maximum) {
     const expected = minimum === maximum ? `${minimum}` : `${minimum}-${maximum}`;
-    throw new CliError('usage', `Expected ${expected} positional argument${maximum === 1 ? '' : 's'}, received ${positionals.length}.`);
+    throw new CliError(
+      'usage',
+      `Expected ${expected} positional argument${maximum === 1 ? '' : 's'}, received ${positionals.length}.`,
+    );
   }
   for (const [name, option] of Object.entries(contract.options)) {
     if (option.required && !present(values[name])) throw new CliError('usage', `--${name} is required.`);
@@ -67,12 +71,17 @@ export function validateInvocation(contract: CommandContract, values: Record<str
     }
     if (typeof value === 'string' && (option.minimum !== undefined || option.maximum !== undefined)) {
       const number = Number(value);
-      if (!Number.isFinite(number)
-        || (option.minimum !== undefined && number < option.minimum)
-        || (option.maximum !== undefined && number > option.maximum)) {
-        const range = option.minimum !== undefined && option.maximum !== undefined
-          ? `${option.minimum}-${option.maximum}`
-          : option.minimum !== undefined ? `at least ${option.minimum}` : `at most ${option.maximum}`;
+      if (
+        !Number.isFinite(number) ||
+        (option.minimum !== undefined && number < option.minimum) ||
+        (option.maximum !== undefined && number > option.maximum)
+      ) {
+        const range =
+          option.minimum !== undefined && option.maximum !== undefined
+            ? `${option.minimum}-${option.maximum}`
+            : option.minimum !== undefined
+              ? `at least ${option.minimum}`
+              : `at most ${option.maximum}`;
         throw new CliError('usage', `--${name} must be ${range}.`);
       }
     }
@@ -85,23 +94,35 @@ export function validateInvocation(contract: CommandContract, values: Record<str
         return index >= 0 && positionals[index] !== undefined;
       }).length;
       if (count !== 1) {
-        const names = constraint.inputs.map(input => input.kind === 'option' ? `--${input.name}` : `<${input.name}>`);
+        const names = constraint.inputs.map(input => (input.kind === 'option' ? `--${input.name}` : `<${input.name}>`));
         throw new CliError('usage', `Provide exactly one of: ${names.join(', ')}.`);
       }
       continue;
     }
     const count = constraint.options.filter(option => present(values[option])).length;
     if (constraint.kind === 'exactlyOne' && count !== 1) {
-      throw new CliError('usage', `Provide exactly one of: ${constraint.options.map(option => `--${option}`).join(', ')}.`);
+      throw new CliError(
+        'usage',
+        `Provide exactly one of: ${constraint.options.map(option => `--${option}`).join(', ')}.`,
+      );
     }
     if (constraint.kind === 'atLeastOne' && count === 0) {
-      throw new CliError('usage', `Provide at least one of: ${constraint.options.map(option => `--${option}`).join(', ')}.`);
+      throw new CliError(
+        'usage',
+        `Provide at least one of: ${constraint.options.map(option => `--${option}`).join(', ')}.`,
+      );
     }
     if (constraint.kind === 'atMostOne' && count > 1) {
-      throw new CliError('usage', `Provide at most one of: ${constraint.options.map(option => `--${option}`).join(', ')}.`);
+      throw new CliError(
+        'usage',
+        `Provide at most one of: ${constraint.options.map(option => `--${option}`).join(', ')}.`,
+      );
     }
     if (constraint.kind === 'allOrNone' && count !== 0 && count !== constraint.options.length) {
-      throw new CliError('usage', `Provide all or none of: ${constraint.options.map(option => `--${option}`).join(', ')}.`);
+      throw new CliError(
+        'usage',
+        `Provide all or none of: ${constraint.options.map(option => `--${option}`).join(', ')}.`,
+      );
     }
   }
 }

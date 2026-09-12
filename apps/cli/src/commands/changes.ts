@@ -30,7 +30,9 @@ function readStdin(): Promise<string> {
   return new Promise((resolve, reject) => {
     let text = '';
     process.stdin.setEncoding('utf8');
-    process.stdin.on('data', chunk => { text += chunk; });
+    process.stdin.on('data', chunk => {
+      text += chunk;
+    });
     process.stdin.on('end', () => resolve(text));
     process.stdin.on('error', reject);
   });
@@ -44,7 +46,13 @@ function unwrapPrepared(raw: string): unknown {
   } catch {
     throw new CliError('usage', 'Input is not valid JSON.');
   }
-  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (parsed as Record<string, unknown>).ok === true && 'data' in parsed) {
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    !Array.isArray(parsed) &&
+    (parsed as Record<string, unknown>).ok === true &&
+    'data' in parsed
+  ) {
     return (parsed as { data: unknown }).data;
   }
   return parsed;
@@ -63,7 +71,10 @@ export async function changesPrepare(ctx: CommandContext, args: Record<string, u
   const intentFile = stringArg(args, 'file');
   const operationsFile = stringArg(args, 'operations-file');
   if ((intentFile === undefined) === (operationsFile === undefined)) {
-    throw new CliError('usage', 'Provide exactly one of --file (intent edits) or --operations-file (low-level operations).');
+    throw new CliError(
+      'usage',
+      'Provide exactly one of --file (intent edits) or --operations-file (low-level operations).',
+    );
   }
   const title = stringArg(args, 'title');
   const out = stringArg(args, 'out');
@@ -72,14 +83,19 @@ export async function changesPrepare(ctx: CommandContext, args: Record<string, u
   let operations: EditValue[];
   if (intentFile !== undefined) {
     const edits = parseEditArray(await readInputFile(intentFile, 'file'), 'file');
-    const compiled = await client.documents.compile(documentId, {
-      baseRevision,
-      ...(title === undefined ? {} : { title }),
-      edits: edits as never,
-    }, { signal: ctx.signal });
+    const compiled = await client.documents.compile(
+      documentId,
+      {
+        baseRevision,
+        ...(title === undefined ? {} : { title }),
+        edits: edits as never,
+      },
+      { signal: ctx.signal },
+    );
     operations = compiled.operations as EditValue[];
     if (compiled.warnings.length > 0) say(`Compile warnings: ${JSON.stringify(compiled.warnings)}`);
-    if (title !== undefined && compiled.title !== null) say(`Compiled against revision ${compiled.baseRevision}; title "${compiled.title}" replaces the current one.`);
+    if (title !== undefined && compiled.title !== null)
+      say(`Compiled against revision ${compiled.baseRevision}; title "${compiled.title}" replaces the current one.`);
   } else {
     operations = parseEditArray(await readInputFile(operationsFile!, 'operations-file'), 'operations-file');
   }
@@ -104,7 +120,11 @@ export async function changesPreview(ctx: CommandContext, args: Record<string, u
   return { data: result, text: 'Preview complete. Nothing was written.' };
 }
 
-async function commitOrResume(ctx: CommandContext, args: Record<string, unknown>, resume: boolean): Promise<CommandResult> {
+async function commitOrResume(
+  ctx: CommandContext,
+  args: Record<string, unknown>,
+  resume: boolean,
+): Promise<CommandResult> {
   const journalId = journalIdArg(args._positional);
   const file = stringArg(args, 'file');
   if (resume && (journalId === undefined) === (file === undefined)) {
@@ -122,8 +142,13 @@ async function commitOrResume(ctx: CommandContext, args: Record<string, unknown>
     prepared = unwrapPrepared(await readInputFile(file, 'file'));
   }
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
-  const result = resume ? await client.changes.resume(prepared, { signal: ctx.signal }) : await client.changes.commit(prepared, { signal: ctx.signal });
-  return { data: result, text: `${result.replayed ? 'Replayed previously applied change.' : 'Applied'} revision ${result.document.revision}.` };
+  const result = resume
+    ? await client.changes.resume(prepared, { signal: ctx.signal })
+    : await client.changes.commit(prepared, { signal: ctx.signal });
+  return {
+    data: result,
+    text: `${result.replayed ? 'Replayed previously applied change.' : 'Applied'} revision ${result.document.revision}.`,
+  };
 }
 
 export const changesCommit = (ctx: CommandContext, args: Record<string, unknown>) => commitOrResume(ctx, args, false);
@@ -133,7 +158,12 @@ export async function changesPending(ctx: CommandContext, args: Record<string, u
   const limit = numberArg(args, 'limit') ?? 50;
   if (limit < 1 || limit > 100) throw new CliError('usage', '--limit must be between 1 and 100.');
   const items = await fileJournal(ctx.layout.profile(ctx.profile).journal).list({ outcome: 'pending', limit });
-  return { data: { items }, text: items.length ? items.map(item => `${item.journalId}  ${item.documentId}  revision ${item.baseRevision}`).join('\n') : 'No pending changes.' };
+  return {
+    data: { items },
+    text: items.length
+      ? items.map(item => `${item.journalId}  ${item.documentId}  revision ${item.baseRevision}`).join('\n')
+      : 'No pending changes.',
+  };
 }
 
 export async function changesShow(ctx: CommandContext, args: Record<string, unknown>): Promise<CommandResult> {
@@ -141,5 +171,8 @@ export async function changesShow(ctx: CommandContext, args: Record<string, unkn
   const entry = await fileJournal(ctx.layout.profile(ctx.profile).journal).read(journalId);
   if (!entry) throw new CliError('not_found', `Journal entry not found: ${journalId}`);
   const data = { journalId, outcome: entry.succeededAt ? 'succeeded' : 'pending', ...entry };
-  return { data, text: `${journalId}  ${data.outcome}  document ${entry.prepared.documentId}  base revision ${entry.prepared.request.baseRevision}` };
+  return {
+    data,
+    text: `${journalId}  ${data.outcome}  document ${entry.prepared.documentId}  base revision ${entry.prepared.request.baseRevision}`,
+  };
 }

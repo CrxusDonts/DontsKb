@@ -17,7 +17,9 @@ async function fakeCorepackEnvironment({ exitCode = 0 } = {}) {
   temporaryDirectories.add(directory);
   const invocationPath = path.join(directory, 'invocation.json');
   const corepackPath = path.join(directory, 'corepack');
-  await writeFile(corepackPath, `#!/usr/bin/env node
+  await writeFile(
+    corepackPath,
+    `#!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
 writeFileSync(process.env.INVOCATION_PATH, JSON.stringify({
   argv: process.argv.slice(2),
@@ -25,7 +27,8 @@ writeFileSync(process.env.INVOCATION_PATH, JSON.stringify({
   testDatabaseUrl: process.env.TEST_DATABASE_URL,
 }));
 process.exit(Number(process.env.FAKE_EXIT_CODE));
-`);
+`,
+  );
   await chmod(corepackPath, 0o755);
   return {
     environment: {
@@ -39,7 +42,7 @@ process.exit(Number(process.env.FAKE_EXIT_CODE));
 }
 
 test.afterEach(async () => {
-  await Promise.all([...temporaryDirectories].map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all([...temporaryDirectories].map(directory => rm(directory, { recursive: true, force: true })));
   temporaryDirectories.clear();
 });
 
@@ -50,7 +53,7 @@ test('rejects a generic DATABASE_URL when TEST_DATABASE_URL is missing', async (
 
   await assert.rejects(
     execFileAsync(process.execPath, [wrapperPath, 'integration'], { cwd: repositoryRoot, env: environment }),
-    (error) => {
+    error => {
       assert.match(error.stderr, /TEST_DATABASE_URL is required/);
       assert.doesNotMatch(error.stderr, /production\.example/);
       return true;
@@ -69,13 +72,7 @@ test('passes the explicit test database to the API integration command and prese
   });
 
   const invocation = JSON.parse(await readFile(invocationPath, 'utf8'));
-  assert.deepEqual(invocation.argv, [
-    'pnpm',
-    '--filter',
-    '@dontskb/api',
-    'test:integration',
-    '--reporter=dot',
-  ]);
+  assert.deepEqual(invocation.argv, ['pnpm', '--filter', '@dontskb/api', 'test:integration', '--reporter=dot']);
   assert.equal(invocation.databaseUrl, environment.TEST_DATABASE_URL);
 });
 
@@ -89,13 +86,7 @@ test('runs the focused auth suite through the same explicit database boundary', 
   });
 
   const invocation = JSON.parse(await readFile(invocationPath, 'utf8'));
-  assert.deepEqual(invocation.argv, [
-    'pnpm',
-    '--filter',
-    '@dontskb/api',
-    'test:auth',
-    '--reporter=verbose',
-  ]);
+  assert.deepEqual(invocation.argv, ['pnpm', '--filter', '@dontskb/api', 'test:auth', '--reporter=verbose']);
   assert.equal(invocation.databaseUrl, environment.TEST_DATABASE_URL);
 });
 
@@ -105,7 +96,7 @@ test('preserves the package command exit code', async () => {
 
   await assert.rejects(
     execFileAsync(process.execPath, [wrapperPath, 'integration'], { cwd: repositoryRoot, env: environment }),
-    (error) => {
+    error => {
       assert.equal(error.code, 23);
       return true;
     },
@@ -118,7 +109,7 @@ test('rejects unknown database suites without invoking the package manager', asy
 
   await assert.rejects(
     execFileAsync(process.execPath, [wrapperPath, 'everything'], { cwd: repositoryRoot, env: environment }),
-    (error) => {
+    error => {
       assert.match(error.stderr, /Unknown database test suite: everything/);
       return true;
     },

@@ -1,6 +1,9 @@
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 
-export interface VersionComparisonSnapshot { title: string; content: EditorDocument }
+export interface VersionComparisonSnapshot {
+  title: string;
+  content: EditorDocument;
+}
 export interface BlockChange {
   kind: 'added' | 'removed' | 'modified' | 'moved';
   moved: boolean;
@@ -14,7 +17,11 @@ export interface BlockChange {
 export function serializeVersionBlock(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(serializeVersionBlock).join(',')}]`;
   if (typeof value === 'object' && value !== null) {
-    return `{${Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${serializeVersionBlock(item)}`).join(',')}}`;
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, item]) => `${JSON.stringify(key)}:${serializeVersionBlock(item)}`)
+      .join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
 }
@@ -49,20 +56,36 @@ function stablePositions(sequence: number[]): Set<number> {
   return stable;
 }
 
-interface AssetChange { assetId: string; label: string; blockId: string }
+interface AssetChange {
+  assetId: string;
+  label: string;
+  blockId: string;
+}
 function assetReferences(content: EditorDocument): Map<string, AssetChange> {
   const references = new Map<string, AssetChange>();
   function visit(node: EditorBlock, path: string) {
     const blockId = typeof node.attrs?.blockId === 'string' ? node.attrs.blockId : path;
-    const keys = node.type === 'diagram' ? ['sourceAssetId', 'previewAssetId']
-      : node.type === 'attachment' || node.type === 'assetImage' ? ['assetId'] : [];
+    const keys =
+      node.type === 'diagram'
+        ? ['sourceAssetId', 'previewAssetId']
+        : node.type === 'attachment' || node.type === 'assetImage'
+          ? ['assetId']
+          : [];
     for (const key of keys) {
       const assetId = node.attrs?.[key];
-      if (typeof assetId === 'string') references.set(`${blockId}:${key}:${assetId}`, {
-        assetId, blockId,
-        label: typeof node.attrs?.filename === 'string' ? node.attrs.filename
-          : node.type === 'diagram' ? (key === 'sourceAssetId' ? '图表源文件' : '图表预览图') : '图片',
-      });
+      if (typeof assetId === 'string')
+        references.set(`${blockId}:${key}:${assetId}`, {
+          assetId,
+          blockId,
+          label:
+            typeof node.attrs?.filename === 'string'
+              ? node.attrs.filename
+              : node.type === 'diagram'
+                ? key === 'sourceAssetId'
+                  ? '图表源文件'
+                  : '图表预览图'
+                : '图片',
+        });
     }
     node.content?.forEach((child, index) => visit(child, `${path}/${index}`));
   }
@@ -81,40 +104,82 @@ export function compareDocumentVersions(current: VersionComparisonSnapshot, targ
   afterIds.forEach((id, index) => {
     if (id === undefined) return;
     const previous = beforeIds.findIndex((candidate, position) => candidate === id && !used.has(position));
-    if (previous !== -1) { matched.set(index, previous); used.add(previous); }
+    if (previous !== -1) {
+      matched.set(index, previous);
+      used.add(previous);
+    }
   });
   // A legacy container may acquire a new first child. Match any retained descendant,
   // rather than making that insertion look like deletion of the entire container.
-  const descendantIds = (node: EditorBlock): Set<string> => new Set([
-    ...(typeof node.attrs?.blockId === 'string' ? [node.attrs.blockId] : []),
-    ...(node.content ?? []).flatMap((child) => [...descendantIds(child)]),
-  ]);
+  const descendantIds = (node: EditorBlock): Set<string> =>
+    new Set([
+      ...(typeof node.attrs?.blockId === 'string' ? [node.attrs.blockId] : []),
+      ...(node.content ?? []).flatMap(child => [...descendantIds(child)]),
+    ]);
   after.forEach((node, index) => {
     if (matched.has(index) || typeof node.attrs?.blockId === 'string') return;
     const ids = descendantIds(node);
-    const previous = before.findIndex((candidate, position) => !used.has(position)
-      && typeof candidate.attrs?.blockId !== 'string' && candidate.type === node.type
-      && [...descendantIds(candidate)].some((id) => ids.has(id)));
-    if (previous !== -1) { matched.set(index, previous); used.add(previous); }
+    const previous = before.findIndex(
+      (candidate, position) =>
+        !used.has(position) &&
+        typeof candidate.attrs?.blockId !== 'string' &&
+        candidate.type === node.type &&
+        [...descendantIds(candidate)].some(id => ids.has(id)),
+    );
+    if (previous !== -1) {
+      matched.set(index, previous);
+      used.add(previous);
+    }
   });
   // Legacy nodes without any ids: exact structure first, then corresponding node type.
-  for (const exact of [true, false]) after.forEach((node, index) => {
-    if (matched.has(index) || afterIds[index] !== undefined) return;
-    const previous = before.findIndex((candidate, position) => !used.has(position) && beforeIds[position] === undefined
-      && (exact ? serializeVersionBlock(candidate) === serializeVersionBlock(node) : candidate.type === node.type));
-    if (previous !== -1) { matched.set(index, previous); used.add(previous); }
-  });
+  for (const exact of [true, false])
+    after.forEach((node, index) => {
+      if (matched.has(index) || afterIds[index] !== undefined) return;
+      const previous = before.findIndex(
+        (candidate, position) =>
+          !used.has(position) &&
+          beforeIds[position] === undefined &&
+          (exact ? serializeVersionBlock(candidate) === serializeVersionBlock(node) : candidate.type === node.type),
+      );
+      if (previous !== -1) {
+        matched.set(index, previous);
+        used.add(previous);
+      }
+    });
   const stable = stablePositions([...matched.entries()].sort(([a], [b]) => a - b).map(([, previous]) => previous));
   const blocks: BlockChange[] = [];
   after.forEach((node, index) => {
     const previous = matched.get(index);
     const old = previous === undefined ? undefined : before[previous];
     const moved = previous !== undefined && !stable.has(previous);
-    const kind = old === undefined ? 'added' : serializeVersionBlock(old) !== serializeVersionBlock(node) ? 'modified' : moved ? 'moved' : undefined;
-    if (kind !== undefined) blocks.push({ kind, moved, before: old, after: node, beforePosition: previous === undefined ? undefined : previous + 1, afterPosition: index + 1 });
+    const kind =
+      old === undefined
+        ? 'added'
+        : serializeVersionBlock(old) !== serializeVersionBlock(node)
+          ? 'modified'
+          : moved
+            ? 'moved'
+            : undefined;
+    if (kind !== undefined)
+      blocks.push({
+        kind,
+        moved,
+        before: old,
+        after: node,
+        beforePosition: previous === undefined ? undefined : previous + 1,
+        afterPosition: index + 1,
+      });
   });
   before.forEach((node, index) => {
-    if (!used.has(index)) blocks.push({ kind: 'removed', moved: false, before: node, after: undefined, beforePosition: index + 1, afterPosition: undefined });
+    if (!used.has(index))
+      blocks.push({
+        kind: 'removed',
+        moved: false,
+        before: node,
+        after: undefined,
+        beforePosition: index + 1,
+        afterPosition: undefined,
+      });
   });
   const oldAssets = assetReferences(current.content);
   const newAssets = assetReferences(target.content);

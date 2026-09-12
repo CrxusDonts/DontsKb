@@ -7,9 +7,7 @@ export function normalizeSafeLink(value: string): string | null {
     return null;
   }
 
-  const candidate = explicitScheme.test(trimmed) && !bareHostWithPort.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
+  const candidate = explicitScheme.test(trimmed) && !bareHostWithPort.test(trimmed) ? trimmed : `https://${trimmed}`;
 
   try {
     const url = new URL(candidate);

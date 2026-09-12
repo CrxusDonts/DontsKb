@@ -63,13 +63,13 @@ describe('DrizzleTagRepository', () => {
       expect.objectContaining({ workspaceId, name: 'Knowledge', normalizedName: 'knowledge' }),
     ]);
 
-    await expect(tags.replaceDocumentTags({
-      workspaceId,
-      documentId,
-      tags: [{ name: 'TYPESCRIPT', normalizedName: 'typescript' }],
-    })).resolves.toEqual([
-      expect.objectContaining({ workspaceId, name: 'TypeScript', normalizedName: 'typescript' }),
-    ]);
+    await expect(
+      tags.replaceDocumentTags({
+        workspaceId,
+        documentId,
+        tags: [{ name: 'TYPESCRIPT', normalizedName: 'typescript' }],
+      }),
+    ).resolves.toEqual([expect.objectContaining({ workspaceId, name: 'TypeScript', normalizedName: 'typescript' })]);
     await expect(tags.listDocumentTags(workspaceId, documentId)).resolves.toEqual([
       expect.objectContaining({ name: 'TypeScript', normalizedName: 'typescript' }),
     ]);
@@ -92,11 +92,13 @@ describe('DrizzleTagRepository', () => {
     });
 
     await expect(tags.listDocumentTags(otherWorkspaceId, documentId)).resolves.toBeNull();
-    await expect(tags.replaceDocumentTags({
-      workspaceId: otherWorkspaceId,
-      documentId,
-      tags: [{ name: 'Leaked', normalizedName: 'leaked' }],
-    })).resolves.toBeNull();
+    await expect(
+      tags.replaceDocumentTags({
+        workspaceId: otherWorkspaceId,
+        documentId,
+        tags: [{ name: 'Leaked', normalizedName: 'leaked' }],
+      }),
+    ).resolves.toBeNull();
     await expect(tags.listDocumentTags(workspaceId, documentId)).resolves.toEqual([
       expect.objectContaining({ name: 'Private' }),
     ]);
@@ -115,11 +117,14 @@ describe('DrizzleTagRepository', () => {
     });
     const duplicate = { name: 'Duplicate', normalizedName: 'duplicate' };
 
-    await expectPostgresConstraintViolation(tags.replaceDocumentTags({
-      workspaceId,
-      documentId,
-      tags: [duplicate, duplicate],
-    }), 'document_tags_document_id_tag_id_pk');
+    await expectPostgresConstraintViolation(
+      tags.replaceDocumentTags({
+        workspaceId,
+        documentId,
+        tags: [duplicate, duplicate],
+      }),
+      'document_tags_document_id_tag_id_pk',
+    );
 
     await expect(tags.listDocumentTags(workspaceId, documentId)).resolves.toEqual([
       expect.objectContaining({ name: 'Original', normalizedName: 'original' }),

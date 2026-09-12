@@ -22,8 +22,15 @@ const BoundedTable = Table.extend({
       ...commands,
       insertTable: options => props => {
         const { rows = 3, cols = 3 } = options ?? {};
-        return Number.isSafeInteger(rows) && Number.isSafeInteger(cols) && rows > 0 && cols > 0 && rows <= 100 && cols <= 100
-          && commands.insertTable!(options)(props);
+        return (
+          Number.isSafeInteger(rows) &&
+          Number.isSafeInteger(cols) &&
+          rows > 0 &&
+          cols > 0 &&
+          rows <= 100 &&
+          cols <= 100 &&
+          commands.insertTable!(options)(props)
+        );
       },
       mergeCells: () => props => {
         if (props.dispatch) closeHistory(props.tr);
@@ -55,8 +62,9 @@ const BoundedTable = Table.extend({
 
 export const EditorTableKit = TableKit.extend({
   addExtensions() {
-    return (this.parent?.() ?? []).map(extension => extension.name === 'table'
-      ? BoundedTable.configure(this.options.table || {}) : extension);
+    return (this.parent?.() ?? []).map(extension =>
+      extension.name === 'table' ? BoundedTable.configure(this.options.table || {}) : extension,
+    );
   },
 }).configure({
   table: { resizable: true, renderWrapper: true, cellMinWidth: 80, allowTableNodeSelection: true },
@@ -66,11 +74,18 @@ export function validateTableAttributes(node: EditorBlock): void {
   if (node.type !== 'tableCell' && node.type !== 'tableHeader') return;
   const { colspan = 1, rowspan = 1, colwidth = null, align = null } = node.attrs ?? {};
   for (const span of [colspan, rowspan]) {
-    if (!Number.isSafeInteger(span) || (span as number) < 1 || (span as number) > 100) throw new Error('Invalid table span.');
+    if (!Number.isSafeInteger(span) || (span as number) < 1 || (span as number) > 100)
+      throw new Error('Invalid table span.');
   }
-  if (colwidth !== null && (!Array.isArray(colwidth) || colwidth.length !== colspan
-    || colwidth.some(width => !Number.isSafeInteger(width) || width < 0 || width > 10000))) throw new Error('Invalid table column width.');
-  if (align !== null && !['left', 'center', 'right'].includes(String(align))) throw new Error('Invalid table alignment.');
+  if (
+    colwidth !== null &&
+    (!Array.isArray(colwidth) ||
+      colwidth.length !== colspan ||
+      colwidth.some(width => !Number.isSafeInteger(width) || width < 0 || width > 10000))
+  )
+    throw new Error('Invalid table column width.');
+  if (align !== null && !['left', 'center', 'right'].includes(String(align)))
+    throw new Error('Invalid table alignment.');
 }
 
 export function validateTableGeometry(table: Node): void {
@@ -79,7 +94,9 @@ export function validateTableGeometry(table: Node): void {
   let maxWidth = 0;
   table.forEach(row => {
     let width = 0;
-    row.forEach(cell => { width += Number(cell.attrs.colspan); });
+    row.forEach(cell => {
+      width += Number(cell.attrs.colspan);
+    });
     maxWidth = Math.max(maxWidth, width);
   });
   if (maxWidth > 100) throw new Error('Invalid table size.');

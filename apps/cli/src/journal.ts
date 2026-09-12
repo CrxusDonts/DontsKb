@@ -38,8 +38,16 @@ export function fileJournal(dir: string): FileJournal {
     return value && value.prepared ? value : null;
   }
   return {
-    async save(prepared) { await writeJsonAtomic(entry(prepared.request.idempotencyKey), { prepared }); },
-    async markSucceeded(prepared, result) { await writeJsonAtomic(entry(prepared.request.idempotencyKey), { prepared, succeededAt: new Date().toISOString(), result }); },
+    async save(prepared) {
+      await writeJsonAtomic(entry(prepared.request.idempotencyKey), { prepared });
+    },
+    async markSucceeded(prepared, result) {
+      await writeJsonAtomic(entry(prepared.request.idempotencyKey), {
+        prepared,
+        succeededAt: new Date().toISOString(),
+        result,
+      });
+    },
     read,
     async list(options = {}) {
       const outcome = options.outcome ?? 'all';
@@ -51,19 +59,23 @@ export function fileJournal(dir: string): FileJournal {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw error;
       }
-      const candidates = await Promise.all(names.filter(name => name.endsWith('.json') && JOURNAL_ID.test(name.slice(0, -5))).map(async (name) => {
-        const journalId = name.slice(0, -5);
-        const [stored, info] = await Promise.all([read(journalId), stat(join(dir, name))]);
-        if (!stored) return null;
-        const storedOutcome = stored.succeededAt ? 'succeeded' as const : 'pending' as const;
-        return {
-          journalId,
-          outcome: storedOutcome,
-          documentId: stored.prepared.documentId,
-          baseRevision: stored.prepared.request.baseRevision,
-          updatedAt: info.mtime.toISOString(),
-        };
-      }));
+      const candidates = await Promise.all(
+        names
+          .filter(name => name.endsWith('.json') && JOURNAL_ID.test(name.slice(0, -5)))
+          .map(async name => {
+            const journalId = name.slice(0, -5);
+            const [stored, info] = await Promise.all([read(journalId), stat(join(dir, name))]);
+            if (!stored) return null;
+            const storedOutcome = stored.succeededAt ? ('succeeded' as const) : ('pending' as const);
+            return {
+              journalId,
+              outcome: storedOutcome,
+              documentId: stored.prepared.documentId,
+              baseRevision: stored.prepared.request.baseRevision,
+              updatedAt: info.mtime.toISOString(),
+            };
+          }),
+      );
       return candidates
         .filter((value): value is JournalSummary => value !== null && (outcome === 'all' || value.outcome === outcome))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

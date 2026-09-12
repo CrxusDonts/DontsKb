@@ -10,7 +10,7 @@ const typescriptCode = 'const answer: number = 42;\nconsole.log(answer);';
 
 async function openHistory(page: Page) {
   const historyTab = page.getByRole('tab', { name: '历史' });
-  if (!await historyTab.isVisible()) {
+  if (!(await historyTab.isVisible())) {
     await page.getByRole('button', { name: '展开页面详情' }).click();
   }
   await historyTab.click();
@@ -23,7 +23,9 @@ async function expectContainedInViewport(locator: Locator, width: number) {
   expect(box!.x + box!.width).toBeLessThanOrEqual(width);
 }
 
-test('edits links, code, highlights and callouts while preserving a read-only checkpoint', async ({ page }, testInfo) => {
+test('edits links, code, highlights and callouts while preserving a read-only checkpoint', async ({
+  page,
+}, testInfo) => {
   const runId = Date.now().toString(36);
   const titleText = `Writing controls ${runId}`;
   const { accessToken } = await signInThroughUi(page, testInfo);
@@ -64,11 +66,13 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
           {
             type: 'callout',
             attrs: { blockId: randomUUID(), kind: 'warning' },
-            content: [{
-              type: 'paragraph',
-              attrs: { blockId: randomUUID() },
-              content: [{ type: 'text', text: '历史提示' }],
-            }],
+            content: [
+              {
+                type: 'paragraph',
+                attrs: { blockId: randomUUID() },
+                content: [{ type: 'text', text: '历史提示' }],
+              },
+            ],
           },
           {
             type: 'paragraph',
@@ -89,9 +93,9 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await expect(code).toHaveText(typescriptCode);
   await expect(codeBlock.getByRole('combobox', { name: '代码语言' })).toHaveValue('java');
   await expect(unknownCodeBlock.locator('pre > code')).toHaveText(originalCode);
-  await expect(
-    unknownCodeBlock.getByRole('combobox', { name: '代码语言' }).locator('option:checked'),
-  ).toHaveText('unknown-example（未启用高亮）');
+  await expect(unknownCodeBlock.getByRole('combobox', { name: '代码语言' }).locator('option:checked')).toHaveText(
+    'unknown-example（未启用高亮）',
+  );
 
   const highlightParagraph = editor.locator('p').filter({ hasText: '重点文本' });
   await highlightParagraph.click();
@@ -102,11 +106,12 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await expect(highlightParagraph).toHaveText('重点文本');
 
   await openHistory(page);
-  const checkpointResponse = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions`
-      && response.request().method() === 'POST'
-      && response.status() === 201
-  ));
+  const checkpointResponse = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions` &&
+      response.request().method() === 'POST' &&
+      response.status() === 201,
+  );
   await page.getByRole('button', { name: '创建检查点' }).click();
   await checkpointResponse;
   await expect(page.getByRole('list', { name: '版本记录' })).toContainText(titleText);
@@ -131,16 +136,16 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
   await page.getByRole('option', { name: 'TypeScript', exact: true }).click();
   const keyword = code.locator('.hljs-keyword').first();
   await expect(keyword).toBeVisible();
-  expect(await keyword.evaluate((element) => getComputedStyle(element).color))
-    .not.toBe(await code.evaluate((element) => getComputedStyle(element).color));
+  expect(await keyword.evaluate(element => getComputedStyle(element).color)).not.toBe(
+    await code.evaluate(element => getComputedStyle(element).color),
+  );
 
   await prepareNativeClipboard(page);
   await codeBlock.getByRole('button', { name: '复制代码' }).click();
   await expect(codeBlock.getByRole('status')).toHaveText('已复制');
   await expectNativeClipboard(page, typescriptCode);
 
-  await editor.getByRole('group', { name: '提示块' })
-    .getByRole('combobox', { name: '提示类型' }).click();
+  await editor.getByRole('group', { name: '提示块' }).getByRole('combobox', { name: '提示类型' }).click();
   await page.getByRole('option', { name: '提示', exact: true }).click();
   await highlightParagraph.selectText();
   await page.getByRole('button', { name: '高亮' }).click();
@@ -148,12 +153,14 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
 
   await expect(page.getByLabel('保存状态')).toHaveText(/已保存/);
   await page.reload();
-  await expect(editor.locator('p').filter({ hasText: '链接文字' }).getByRole('link'))
-    .toHaveAttribute('href', 'https://example.test/notes');
-  await expect(editor.getByRole('group', { name: '代码块' }).first().locator('pre > code'))
-    .toHaveText(typescriptCode);
-  await expect(editor.getByRole('group', { name: '代码块' }).first()
-    .getByRole('combobox', { name: '代码语言' })).toHaveText('TypeScript');
+  await expect(editor.locator('p').filter({ hasText: '链接文字' }).getByRole('link')).toHaveAttribute(
+    'href',
+    'https://example.test/notes',
+  );
+  await expect(editor.getByRole('group', { name: '代码块' }).first().locator('pre > code')).toHaveText(typescriptCode);
+  await expect(
+    editor.getByRole('group', { name: '代码块' }).first().getByRole('combobox', { name: '代码语言' }),
+  ).toHaveText('TypeScript');
   await expect(editor.getByRole('group', { name: '提示块' })).toHaveAttribute('data-callout-kind', 'tip');
   await expect(editor.locator('mark')).toHaveText('重点文本');
 
@@ -165,19 +172,12 @@ test('edits links, code, highlights and callouts while preserving a read-only ch
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await openHistory(page);
-  await page.getByRole('list', { name: '版本记录' })
-    .getByRole('button')
-    .filter({ hasText: titleText })
-    .first()
-    .click();
+  await page.getByRole('list', { name: '版本记录' }).getByRole('button').filter({ hasText: titleText }).first().click();
   const preview = page.getByLabel('版本预览');
-  await expect(preview.getByRole('textbox', { name: '历史版本只读预览' }))
-    .toHaveAttribute('contenteditable', 'false');
+  await expect(preview.getByRole('textbox', { name: '历史版本只读预览' })).toHaveAttribute('contenteditable', 'false');
   await expect(preview.getByText('unknown-example（未启用高亮）')).toBeVisible();
-  await expect(preview.getByRole('group', { name: '代码块' }).nth(1).locator('pre > code'))
-    .toHaveText(originalCode);
-  await expect(preview.getByRole('group', { name: '提示块' }))
-    .toHaveAttribute('data-callout-kind', 'warning');
+  await expect(preview.getByRole('group', { name: '代码块' }).nth(1).locator('pre > code')).toHaveText(originalCode);
+  await expect(preview.getByRole('group', { name: '提示块' })).toHaveAttribute('data-callout-kind', 'warning');
   await expect(preview.getByRole('combobox', { name: '代码语言' })).toHaveCount(0);
   await expect(preview.getByRole('button', { name: '移除提示框' })).toHaveCount(0);
 });
@@ -198,11 +198,13 @@ test('keeps code input, undo, indentation and keyboard exit continuous', async (
       contentSchemaVersion: 2,
       content: {
         type: 'doc',
-        content: [{
-          type: 'codeBlock',
-          attrs: { blockId: randomUUID(), language: 'java' },
-          content: [{ type: 'text', text: originalCode }],
-        }],
+        content: [
+          {
+            type: 'codeBlock',
+            attrs: { blockId: randomUUID(), language: 'java' },
+            content: [{ type: 'text', text: originalCode }],
+          },
+        ],
       },
     },
   });

@@ -15,39 +15,49 @@ export interface CapturedObservationContent {
 
 const jsonBytes = (value: JsonValue): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
 const omittedKey = (key: string): boolean =>
-  /authorization|password|secret|apikey|accesstoken|refreshtoken|credential|cookie|signature|privatekey|base64|binary|imagedata|thinking|reasoning/i.test(key.replace(/[-_]/g, '')) ||
-  /^(auth|token|image|bytes)$/i.test(key);
+  /authorization|password|secret|apikey|accesstoken|refreshtoken|credential|cookie|signature|privatekey|base64|binary|imagedata|thinking|reasoning/i.test(
+    key.replace(/[-_]/g, ''),
+  ) || /^(auth|token|image|bytes)$/i.test(key);
 
 function safeText(text: string): string {
-  return text
-    .replace(/data:[^\s)"<>]+/gi, '[omitted binary]')
-    .replace(/https?:\/\/[^\s<>"\])]+/gi, (match) => {
-      try {
-        const url = new URL(match);
-        url.username = '';
-        url.password = '';
-        for (const key of [...url.searchParams.keys()]) {
-          if (omittedKey(key) || /^(x-amz-|x-goog-|sig$|key$)/i.test(key)) url.searchParams.delete(key);
-        }
-        return url.toString();
-      } catch {
-        return '[invalid URL]';
+  return text.replace(/data:[^\s)"<>]+/gi, '[omitted binary]').replace(/https?:\/\/[^\s<>"\])]+/gi, match => {
+    try {
+      const url = new URL(match);
+      url.username = '';
+      url.password = '';
+      for (const key of [...url.searchParams.keys()]) {
+        if (omittedKey(key) || /^(x-amz-|x-goog-|sig$|key$)/i.test(key)) url.searchParams.delete(key);
       }
-    });
+      return url.toString();
+    } catch {
+      return '[invalid URL]';
+    }
+  });
 }
 
 function project(value: unknown, ancestors = new Set<object>()): JsonValue | undefined {
   if (typeof value === 'string') return safeText(value);
   if (value === null || typeof value === 'boolean') return value;
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-  if (typeof value !== 'object' || value instanceof Error || ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return undefined;
+  if (typeof value !== 'object' || value instanceof Error || ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
+    return undefined;
   if (ancestors.has(value)) return undefined;
-  if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return undefined;
-  if ('type' in value && typeof value.type === 'string' && /^(image|input_image|image_url|thinking|reasoning)$/.test(value.type)) return undefined;
+  if (
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) !== Object.prototype &&
+    Object.getPrototypeOf(value) !== null
+  )
+    return undefined;
+  if (
+    'type' in value &&
+    typeof value.type === 'string' &&
+    /^(image|input_image|image_url|thinking|reasoning)$/.test(value.type)
+  )
+    return undefined;
   ancestors.add(value);
   let result: JsonValue;
   if (Array.isArray(value)) {
-    result = value.flatMap((item) => {
+    result = value.flatMap(item => {
       const safe = project(item, ancestors);
       return safe === undefined ? [] : [safe];
     });
@@ -104,7 +114,11 @@ function fit(value: JsonValue, budget: number): JsonValue | undefined {
 }
 
 /** Create once per run so root, model and tool observations share a content budget. */
-export function createObservationContent(captureContent: boolean, totalBytes = RUN_BYTES, diagnosticBytes = DIAGNOSTIC_BYTES): {
+export function createObservationContent(
+  captureContent: boolean,
+  totalBytes = RUN_BYTES,
+  diagnosticBytes = DIAGNOSTIC_BYTES,
+): {
   capture(value: unknown): CapturedObservationContent | undefined;
   /** Failure evidence explains a run after the fact; large model inputs must not be able to starve it. */
   captureDiagnostics(value: unknown): CapturedObservationContent | undefined;
@@ -124,7 +138,7 @@ export function createObservationContent(captureContent: boolean, totalBytes = R
     return { value: captured, originalBytes, capturedBytes, truncated: capturedBytes < originalBytes };
   }
   return {
-    capture: (value) => take('general', value),
-    captureDiagnostics: (value) => take('diagnostics', value),
+    capture: value => take('general', value),
+    captureDiagnostics: value => take('diagnostics', value),
   };
 }

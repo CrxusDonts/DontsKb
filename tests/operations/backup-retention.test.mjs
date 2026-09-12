@@ -13,7 +13,11 @@ async function fixture(t) {
     const directory = path.join(root, `backup-${n}`);
     await mkdir(path.join(directory, 'assets'), { recursive: true });
     await writeFile(path.join(directory, 'database.dump'), `database ${n}`);
-    const manifest = await createManifest({ rootDirectory: directory, createdAt: new Date(`2026-01-0${n}T00:00:00Z`), migrations: [] });
+    const manifest = await createManifest({
+      rootDirectory: directory,
+      createdAt: new Date(`2026-01-0${n}T00:00:00Z`),
+      migrations: [],
+    });
     await writeFile(path.join(directory, 'manifest.json'), JSON.stringify(manifest));
   }
   return root;

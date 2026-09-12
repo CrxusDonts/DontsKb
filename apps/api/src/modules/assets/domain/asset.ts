@@ -15,7 +15,7 @@ export const ALLOWED_ASSET_MIME_TYPES = [
   'application/zip',
 ] as const;
 
-export type AllowedAssetMimeType = typeof ALLOWED_ASSET_MIME_TYPES[number];
+export type AllowedAssetMimeType = (typeof ALLOWED_ASSET_MIME_TYPES)[number];
 
 export type Asset = Readonly<{
   id: string;
@@ -82,19 +82,30 @@ function hasExpectedSignature(mimeType: AllowedAssetMimeType, bytes: Uint8Array)
     case 'image/jpeg':
       return startsWith(bytes, [0xff, 0xd8, 0xff]);
     case 'image/gif':
-      return startsWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61])
-        || startsWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+      return (
+        startsWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) ||
+        startsWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61])
+      );
     case 'image/webp':
-      return startsWith(bytes, [0x52, 0x49, 0x46, 0x46])
-        && startsWith(bytes.slice(8), [0x57, 0x45, 0x42, 0x50]);
+      return startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes.slice(8), [0x57, 0x45, 0x42, 0x50]);
     case 'application/pdf':
       return startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]);
     case 'application/zip':
-      return startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])
-        || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])
-        || startsWith(bytes, [0x50, 0x4b, 0x07, 0x08]);
-    default:
+      return (
+        startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
+        startsWith(bytes, [0x50, 0x4b, 0x05, 0x06]) ||
+        startsWith(bytes, [0x50, 0x4b, 0x07, 0x08])
+      );
+    // Text formats carry no magic number; validateTextContent is their content check.
+    case 'text/plain':
+    case 'text/markdown':
+    case 'text/csv':
+    case 'application/json':
       return true;
+    default: {
+      const unhandled: never = mimeType;
+      throw new Error(`Asset type ${String(unhandled)} was allowed without a content signature rule.`);
+    }
   }
 }
 
@@ -119,11 +130,13 @@ function validateTextContent(mimeType: AllowedAssetMimeType, bytes: Uint8Array):
   }
 }
 
-export function validateAssetUploadMetadata(input: {
-  filename: string; mimeType: string; size: number;
-}): { filename: string; mimeType: AllowedAssetMimeType } {
+export function validateAssetUploadMetadata(input: { filename: string; mimeType: string; size: number }): {
+  filename: string;
+  mimeType: AllowedAssetMimeType;
+} {
   if (input.size > MAX_ASSET_SIZE_BYTES) throw new AssetTooLargeError();
-  if (!Number.isSafeInteger(input.size) || input.size <= 0) throw new InvalidAssetContentError('Asset size must be a positive integer.');
+  if (!Number.isSafeInteger(input.size) || input.size <= 0)
+    throw new InvalidAssetContentError('Asset size must be a positive integer.');
   const filename = input.filename.replaceAll('\\', '/').split('/').at(-1)?.trim() ?? '';
   if (filename.length === 0 || filename.length > 255 || filename.includes('\0')) {
     throw new InvalidAssetContentError('Asset filename is invalid.');
@@ -138,10 +151,14 @@ export function validateAssetUploadMetadata(input: {
   return { filename, mimeType: allowedMimeType };
 }
 
-export function validateAssetUpload(input: {
-  filename: string; mimeType: string; bytes: Uint8Array;
-}): { filename: string; mimeType: AllowedAssetMimeType } {
-  const { filename, mimeType: allowedMimeType } = validateAssetUploadMetadata({ ...input, size: input.bytes.byteLength });
+export function validateAssetUpload(input: { filename: string; mimeType: string; bytes: Uint8Array }): {
+  filename: string;
+  mimeType: AllowedAssetMimeType;
+} {
+  const { filename, mimeType: allowedMimeType } = validateAssetUploadMetadata({
+    ...input,
+    size: input.bytes.byteLength,
+  });
   if (!hasExpectedSignature(allowedMimeType, input.bytes)) {
     throw new InvalidAssetContentError(`Asset bytes do not match ${allowedMimeType}.`);
   }

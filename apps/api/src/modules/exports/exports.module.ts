@@ -21,14 +21,16 @@ export const WORKSPACE_EXPORT_READER = Symbol('WORKSPACE_EXPORT_READER');
     {
       provide: WORKSPACE_EXPORT_READER,
       inject: [DatabaseConnection],
-      useFactory: (connection: DatabaseConnection): WorkspaceExportReader => new DrizzleWorkspaceExportReader(connection.db),
+      useFactory: (connection: DatabaseConnection): WorkspaceExportReader =>
+        new DrizzleWorkspaceExportReader(connection.db),
     },
     {
       provide: WorkspaceExportService,
       inject: [WORKSPACE_EXPORT_READER, AssetService],
-      useFactory: (reader: WorkspaceExportReader, assets: AssetService) => new WorkspaceExportService(reader, assets, {
-        appOrigin: resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
-      }),
+      useFactory: (reader: WorkspaceExportReader, assets: AssetService) =>
+        new WorkspaceExportService(reader, assets, {
+          appOrigin: resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
+        }),
     },
   ],
 })

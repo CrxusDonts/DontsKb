@@ -13,10 +13,7 @@ import {
   useDocumentSearch,
 } from '../../../../src/features/search/use-document-search';
 
-function searchResult(
-  documentId: string,
-  title = documentId,
-): DocumentSearchResult {
+function searchResult(documentId: string, title = documentId): DocumentSearchResult {
   return {
     documentId,
     title,
@@ -42,17 +39,14 @@ function renderSearch(query: string, api: DocumentSearchApi, filters: DocumentSe
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const wrapper = ({ children }: { children: ReactNode }) => createElement(
-    QueryClientProvider,
-    { client: queryClient },
-    children,
-  );
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client: queryClient }, children);
   return {
     queryClient,
-    ...renderHook(
-      ({ value, filters: currentFilters }) => useDocumentSearch(value, api, currentFilters),
-      { initialProps: { value: query, filters }, wrapper },
-    ),
+    ...renderHook(({ value, filters: currentFilters }) => useDocumentSearch(value, api, currentFilters), {
+      initialProps: { value: query, filters },
+      wrapper,
+    }),
   };
 }
 
@@ -109,31 +103,37 @@ describe('useDocumentSearch', () => {
 
     await advance(1);
     expect(searchDocuments).toHaveBeenCalledTimes(1);
-    expect(searchDocuments).toHaveBeenCalledWith(
-      'Architecture',
-      null,
-      expect.any(AbortSignal),
-    );
-    expect(rendered.queryClient.getQueryCache().find({
-      queryKey: ['document-search', 'Architecture', null],
-      exact: true,
-    })).toBeDefined();
+    expect(searchDocuments).toHaveBeenCalledWith('Architecture', null, expect.any(AbortSignal));
+    expect(
+      rendered.queryClient.getQueryCache().find({
+        queryKey: ['document-search', 'Architecture', null],
+        exact: true,
+      }),
+    ).toBeDefined();
   });
 
   it('resets pagination and marks previous results stale when filters change', async () => {
     vi.useFakeTimers();
-    const searchDocuments = vi.fn(async (_query: string, cursor: string | null, _signal: AbortSignal, filters?: DocumentSearchFilters) => ({ items: [searchResult(`${filters?.tag}-${cursor ?? 'first'}`)], nextCursor: cursor === null ? 'next' : null }));
+    const searchDocuments = vi.fn(
+      async (_query: string, cursor: string | null, _signal: AbortSignal, filters?: DocumentSearchFilters) => ({
+        items: [searchResult(`${filters?.tag}-${cursor ?? 'first'}`)],
+        nextCursor: cursor === null ? 'next' : null,
+      }),
+    );
     const rendered = renderSearch('notes', { searchDocuments }, { tag: 'a' });
-    await advance(200); await advance(0);
-    act(() => rendered.result.current.loadMore()); await advance(0);
+    await advance(200);
+    await advance(0);
+    act(() => rendered.result.current.loadMore());
+    await advance(0);
     expect(rendered.result.current.items).toHaveLength(2);
     rendered.rerender({ value: 'notes', filters: { tag: 'b' } });
     expect(rendered.result.current.items).toHaveLength(2);
     expect(rendered.result.current.isUpdating).toBe(true);
     expect(rendered.result.current.hasMore).toBe(false);
-    await advance(200); await advance(0);
+    await advance(200);
+    await advance(0);
     expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), { tag: 'b' });
-    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual(['b-first']);
+    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['b-first']);
   });
 
   it('aborts the superseded query and never lets its late response replace newer results', async () => {
@@ -162,9 +162,7 @@ describe('useDocumentSearch', () => {
       await second.promise;
     });
     await advance(0);
-    expect(rendered.result.current.items).toEqual([
-      searchResult('new-result'),
-    ]);
+    expect(rendered.result.current.items).toEqual([searchResult('new-result')]);
 
     await act(async () => {
       first.resolve({ items: [searchResult('stale-result')], nextCursor: null });
@@ -176,7 +174,7 @@ describe('useDocumentSearch', () => {
 
   it('appends cursor pages in order without duplicate documents', async () => {
     vi.useFakeTimers();
-    const searchDocuments = vi.fn(async (_query: string, cursor: string | null) => (
+    const searchDocuments = vi.fn(async (_query: string, cursor: string | null) =>
       cursor === null
         ? {
             items: [searchResult('document-a'), searchResult('document-b', 'First B')],
@@ -185,36 +183,30 @@ describe('useDocumentSearch', () => {
         : {
             items: [searchResult('document-b', 'Duplicate B'), searchResult('document-c')],
             nextCursor: null,
-          }
-    ));
+          },
+    );
     const rendered = renderSearch('architecture', { searchDocuments });
 
     await advance(200);
     await advance(0);
-    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual([
-      'document-a',
-      'document-b',
-    ]);
+    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['document-a', 'document-b']);
     expect(rendered.result.current.hasMore).toBe(true);
 
     act(() => rendered.result.current.loadMore());
     await advance(0);
-    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual([
+    expect(rendered.result.current.items.map(item => item.documentId)).toEqual([
       'document-a',
       'document-b',
       'document-c',
     ]);
     expect(rendered.result.current.items[1]?.title).toBe('First B');
-    expect(searchDocuments).toHaveBeenNthCalledWith(
-      2,
-      'architecture',
-      'cursor-2',
-      expect.any(AbortSignal),
-    );
-    expect(rendered.queryClient.getQueryCache().find({
-      queryKey: ['document-search', 'architecture', 'cursor-2'],
-      exact: true,
-    })).toBeDefined();
+    expect(searchDocuments).toHaveBeenNthCalledWith(2, 'architecture', 'cursor-2', expect.any(AbortSignal));
+    expect(
+      rendered.queryClient.getQueryCache().find({
+        queryKey: ['document-search', 'architecture', 'cursor-2'],
+        exact: true,
+      }),
+    ).toBeDefined();
     expect(rendered.result.current.hasMore).toBe(false);
   });
 
@@ -239,15 +231,12 @@ describe('useDocumentSearch', () => {
     await advance(0);
     act(() => rendered.result.current.loadMore());
     await advance(0);
-    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual([
-      'alpha-first',
-      'alpha-later',
-    ]);
+    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['alpha-first', 'alpha-later']);
 
     rendered.rerender({ filters: {}, value: 'beta' });
     await advance(200);
     await advance(0);
-    expect(rendered.result.current.items.map((item) => item.documentId)).toEqual(['beta-first']);
+    expect(rendered.result.current.items.map(item => item.documentId)).toEqual(['beta-first']);
 
     rendered.rerender({ filters: {}, value: 'alpha' });
     await advance(200);
@@ -259,8 +248,10 @@ describe('useDocumentSearch', () => {
   it('keeps previous results inert until replacement arrives, and clears on empty input', async () => {
     vi.useFakeTimers();
     const next = deferred<{ items: DocumentSearchResult[]; nextCursor: null }>();
-    const rendered = renderSearch('alpha', { searchDocuments: async (query) => query === 'alpha'
-      ? { items: [searchResult('alpha')], nextCursor: null } : next.promise });
+    const rendered = renderSearch('alpha', {
+      searchDocuments: async query =>
+        query === 'alpha' ? { items: [searchResult('alpha')], nextCursor: null } : next.promise,
+    });
     await advance(200);
     await advance(0);
     rendered.rerender({ filters: {}, value: 'beta' });
@@ -269,12 +260,14 @@ describe('useDocumentSearch', () => {
     expect(rendered.result.current.isPending).toBe(false);
     await advance(200);
     expect(rendered.result.current.items).toEqual([searchResult('alpha')]);
-    await act(async () => { next.resolve({ items: [searchResult('beta')], nextCursor: null }); await next.promise; });
+    await act(async () => {
+      next.resolve({ items: [searchResult('beta')], nextCursor: null });
+      await next.promise;
+    });
     await advance(0);
     expect(rendered.result.current.isUpdating).toBe(false);
     expect(rendered.result.current.items).toEqual([searchResult('beta')]);
     rendered.rerender({ filters: {}, value: '' });
     expect(rendered.result.current.items).toEqual([]);
   });
-
 });

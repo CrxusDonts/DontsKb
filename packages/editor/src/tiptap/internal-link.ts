@@ -1,11 +1,13 @@
 import { Node } from '@tiptap/core';
 import { z } from 'zod';
 
-export const internalLinkAttributesSchema = z.object({
-  targetDocumentId: z.uuid(),
-  targetBlockId: z.string().nullable(),
-  label: z.string().refine((value) => value.trim().length > 0, 'label must not be blank'),
-}).strict();
+export const internalLinkAttributesSchema = z
+  .object({
+    targetDocumentId: z.uuid(),
+    targetBlockId: z.string().nullable(),
+    label: z.string().refine(value => value.trim().length > 0, 'label must not be blank'),
+  })
+  .strict();
 
 export type InternalLinkAttributes = z.infer<typeof internalLinkAttributesSchema>;
 
@@ -60,10 +62,13 @@ export const InternalLink = Node.create({
 
   addCommands() {
     return {
-      insertInternalLink: (attributes: InternalLinkAttributes) => ({ commands }) => commands.insertContent([
-        { type: this.name, attrs: parseInternalLinkAttributes(attributes) },
-        { type: 'text', text: ' ' },
-      ]),
+      insertInternalLink:
+        (attributes: InternalLinkAttributes) =>
+        ({ commands }) =>
+          commands.insertContent([
+            { type: this.name, attrs: parseInternalLinkAttributes(attributes) },
+            { type: 'text', text: ' ' },
+          ]),
     };
   },
 });

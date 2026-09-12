@@ -19,7 +19,9 @@ vi.mock('../../../src/app/providers', () => ({ useApiClient: () => apiClient }))
 
 function deferred() {
   let resolve!: () => void;
-  const promise = new Promise<void>((settle) => { resolve = settle; });
+  const promise = new Promise<void>(settle => {
+    resolve = settle;
+  });
   return { promise, resolve };
 }
 
@@ -40,7 +42,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, holdFirstBGet = false }: {
+function fixture({
+  cachedB = true,
+  remoteRevision = 1,
+  holdResponse = false,
+  holdFirstBGet = false,
+}: {
   cachedB?: boolean;
   remoteRevision?: number;
   holdResponse?: boolean;
@@ -50,9 +57,17 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
   const b = crypto.randomUUID();
   const blockB = `block-${b}`;
   const makeDocument = (id: string, title: string, text: string, revision: number, sortOrder: string) => ({
-    id, workspaceId: 'workspace-1', title, content: body(`block-${id}`, text), revision,
-    updatedAt: `2026-09-05T00:0${revision}:00.000Z`, createdAt: '2026-09-05T00:00:00.000Z',
-    contentSchemaVersion: 1, status: 'active', parentId: null as string | null, sortOrder,
+    id,
+    workspaceId: 'workspace-1',
+    title,
+    content: body(`block-${id}`, text),
+    revision,
+    updatedAt: `2026-09-05T00:0${revision}:00.000Z`,
+    createdAt: '2026-09-05T00:00:00.000Z',
+    contentSchemaVersion: 1,
+    status: 'active',
+    parentId: null as string | null,
+    sortOrder,
   });
   const originalB = makeDocument(b, 'Page B', 'Body B v1', 1, 'a1');
   const documents = new Map<string, ReturnType<typeof makeDocument>>([
@@ -69,9 +84,11 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
   const gets: string[] = [];
   const patches: Array<{ id: string; baseRevision: number; title?: string; content: EditorDocument }> = [];
   let failMove = false;
-  const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
-    status, headers: { 'content-type': 'application/json' },
-  });
+  const json = (value: unknown, status = 200) =>
+    new Response(JSON.stringify(value), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
   const transport: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const path = new URL(request.url).pathname;
@@ -79,27 +96,54 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
     if (path.endsWith('/visit') && request.method === 'POST') return new Response(null, { status: 204 });
     if (path === '/api/v1/tags') return json({ items: [] });
     if (path === '/api/v1/documents/tree') return json({ items: [...documents.values()] });
-    if (path === '/api/v1/search') return json({
-      items: [{ documentId: b, title: 'Page B', snippet: 'Body B', sourceBlockId: blockB,
-        matchedBy: 'body', score: 8, updatedAt: documents.get(b)!.updatedAt }], nextCursor: null,
-    });
-    if (path.endsWith('/backlinks')) return json({ items: path.includes(a) ? [{
-      sourceDocumentId: b, sourceTitle: 'Backlink to B', sourceBlockId: blockB, targetBlockId: null,
-    }] : [] });
+    if (path === '/api/v1/search')
+      return json({
+        items: [
+          {
+            documentId: b,
+            title: 'Page B',
+            snippet: 'Body B',
+            sourceBlockId: blockB,
+            matchedBy: 'body',
+            score: 8,
+            updatedAt: documents.get(b)!.updatedAt,
+          },
+        ],
+        nextCursor: null,
+      });
+    if (path.endsWith('/backlinks'))
+      return json({
+        items: path.includes(a)
+          ? [
+              {
+                sourceDocumentId: b,
+                sourceTitle: 'Backlink to B',
+                sourceBlockId: blockB,
+                targetBlockId: null,
+              },
+            ]
+          : [],
+      });
     const id = path.split('/')[4]!;
     const current = documents.get(id);
     if (current === undefined) throw new Error(`Unexpected HTTP request ${request.method} ${path}`);
     if (path.endsWith('/versions')) {
       if (request.method === 'GET') return json({ items: [], nextCursor: null });
       return json({
-        id: crypto.randomUUID(), documentId: id, revision: current.revision,
-        contentSchemaVersion: 1, title: current.title, actorId: 'test-owner',
-        source: 'web', reason: 'checkpoint', summary: current.title,
+        id: crypto.randomUUID(),
+        documentId: id,
+        revision: current.revision,
+        contentSchemaVersion: 1,
+        title: current.title,
+        actorId: 'test-owner',
+        source: 'web',
+        reason: 'checkpoint',
+        summary: current.title,
         createdAt: current.updatedAt,
       });
     }
     if (path.endsWith('/move')) {
-      const move = await request.json() as { baseRevision: number; targetParentId: string | null };
+      const move = (await request.json()) as { baseRevision: number; targetParentId: string | null };
       moveStarted.resolve();
       await releaseMove.promise;
       if (failMove) return json({ detail: 'Move unavailable' }, 503);
@@ -112,10 +156,15 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
       return json(moved);
     }
     if (request.method === 'PATCH') {
-      const update = await request.json() as { baseRevision: number; title?: string; content: EditorDocument };
+      const update = (await request.json()) as { baseRevision: number; title?: string; content: EditorDocument };
       patches.push({ id, ...update });
       if (update.baseRevision !== current.revision) return json({ detail: 'Revision conflict' }, 409);
-      const updated = { ...current, content: update.content, title: update.title ?? current.title, revision: current.revision + 1 };
+      const updated = {
+        ...current,
+        content: update.content,
+        title: update.title ?? current.title,
+        revision: current.revision + 1,
+      };
       documents.set(id, updated);
       return json(updated);
     }
@@ -129,26 +178,54 @@ function fixture({ cachedB = true, remoteRevision = 1, holdResponse = false, hol
   };
   apiClient = createApiClient('https://api.example.test', transport);
   const api = createDocumentApi(apiClient);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
   if (cachedB) queryClient.setQueryData(['document', b], originalB);
   const router = createAppRouter({
     history: createMemoryHistory({ initialEntries: [`/documents/${a}`] }),
     sessionAuth: { hasSession: async () => true },
   });
-  render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>);
+  render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
   return {
-    a, b, blockB, documents, queryClient, router, api, gets, patches,
-    moveStarted, releaseMove, moveCommitted, releaseResponse, getStarted, releaseGet,
-    failMove: () => { failMove = true; }, drafts: new DraftStore(),
+    a,
+    b,
+    blockB,
+    documents,
+    queryClient,
+    router,
+    api,
+    gets,
+    patches,
+    moveStarted,
+    releaseMove,
+    moveCommitted,
+    releaseResponse,
+    getStarted,
+    releaseGet,
+    failMove: () => {
+      failMove = true;
+    },
+    drafts: new DraftStore(),
   };
 }
 
 async function moveB() {
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
   const handle = await screen.findByRole('button', { name: '移动页面：Page B' });
   const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
-  rows.forEach((row, index) => vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32)));
+  rows.forEach((row, index) =>
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32)),
+  );
   handle.focus();
   fireEvent.keyDown(handle, { code: 'Space' });
   await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
@@ -160,7 +237,7 @@ async function renameAndFlush(f: ReturnType<typeof fixture>, title: string, dest
   fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: title } });
   await waitFor(() => expect(f.drafts.get(f.b)).resolves.toMatchObject({ title }));
   await userEvent.click(screen.getByRole('button', { name: destination }));
-  await waitFor(() => expect(f.patches.some((patch) => patch.id === f.b)).toBe(true));
+  await waitFor(() => expect(f.patches.some(patch => patch.id === f.b)).toBe(true));
 }
 
 it('preserves the latest canonical body when moving a stale cached page and then saving only its title', async () => {
@@ -174,7 +251,10 @@ it('preserves the latest canonical body when moving a stale cached page and then
 
   await renameAndFlush(f, 'Renamed B', 'Page A');
 
-  expect(f.patches.find((patch) => patch.id === f.b)).toMatchObject({ baseRevision: 3, content: body(f.blockB, 'Body B v2') });
+  expect(f.patches.find(patch => patch.id === f.b)).toMatchObject({
+    baseRevision: 3,
+    content: body(f.blockB, 'Body B v2'),
+  });
   expect(f.documents.get(f.b)).toMatchObject({ revision: 4, title: 'Renamed B', content: body(f.blockB, 'Body B v2') });
   await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
 });
@@ -185,45 +265,54 @@ it.each([
   { entry: 'search', cachedB: true, visitedB: false },
   { entry: 'backlink', cachedB: true, visitedB: false },
   { entry: 'sidebar', cachedB: true, visitedB: true },
-])('gates $entry navigation to a moving non-current page (cached=$cachedB, revisited=$visitedB) while A stays editable', async ({ entry, cachedB, visitedB }) => {
-  const f = fixture({ cachedB });
-  if (visitedB) {
-    await screen.findByRole('textbox', { name: '正文编辑器' });
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
-    await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
-    await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body A'));
-  }
-  await moveB();
-  await f.moveStarted.promise;
-  const editorA = screen.getByRole('textbox', { name: '正文编辑器' });
-  fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'A remains editable' } });
-  await waitFor(() => expect(f.drafts.get(f.a)).resolves.toMatchObject({ title: 'A remains editable' }));
-  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editorA);
-  if (entry === 'search') {
-    await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
-    await userEvent.type(await screen.findByRole('combobox', { name: '搜索页面' }), 'Body B');
-    await userEvent.click(await within(await screen.findByRole('listbox', { name: '搜索结果' })).findByRole('option', { name: /Page B/ }));
-  } else if (entry === 'backlink') {
-    await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
-    await userEvent.click(within(await screen.findByRole('list', { name: '反向链接' })).getByRole('button', { name: 'Backlink to B' }));
-  } else {
-    await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
-  }
-  await waitFor(() => expect(f.router.state.location.pathname).toBe(`/documents/${f.b}`));
-  expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-  expect(f.gets).not.toContain(f.b);
-  expect(f.documents.get(f.a)).toMatchObject({ title: 'A remains editable', revision: 2 });
+])(
+  'gates $entry navigation to a moving non-current page (cached=$cachedB, revisited=$visitedB) while A stays editable',
+  async ({ entry, cachedB, visitedB }) => {
+    const f = fixture({ cachedB });
+    if (visitedB) {
+      await screen.findByRole('textbox', { name: '正文编辑器' });
+      await waitFor(() =>
+        expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
+      await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
+      await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
+      await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body A'));
+    }
+    await moveB();
+    await f.moveStarted.promise;
+    const editorA = screen.getByRole('textbox', { name: '正文编辑器' });
+    fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'A remains editable' } });
+    await waitFor(() => expect(f.drafts.get(f.a)).resolves.toMatchObject({ title: 'A remains editable' }));
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editorA);
+    if (entry === 'search') {
+      await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
+      await userEvent.type(await screen.findByRole('combobox', { name: '搜索页面' }), 'Body B');
+      await userEvent.click(
+        await within(await screen.findByRole('listbox', { name: '搜索结果' })).findByRole('option', { name: /Page B/ }),
+      );
+    } else if (entry === 'backlink') {
+      await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+      await userEvent.click(
+        within(await screen.findByRole('list', { name: '反向链接' })).getByRole('button', { name: 'Backlink to B' }),
+      );
+    } else {
+      await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
+    }
+    await waitFor(() => expect(f.router.state.location.pathname).toBe(`/documents/${f.b}`));
+    expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
+    expect(f.gets).not.toContain(f.b);
+    expect(f.documents.get(f.a)).toMatchObject({ title: 'A remains editable', revision: 2 });
 
-  await act(async () => f.releaseMove.resolve());
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B v1'));
-  await renameAndFlush(f, 'B after move', 'A remains editable');
+    await act(async () => f.releaseMove.resolve());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B v1'));
+    await renameAndFlush(f, 'B after move', 'A remains editable');
 
-  expect(f.patches.find((patch) => patch.id === f.b)?.baseRevision).toBe(2);
-  expect(f.documents.get(f.b)).toMatchObject({ revision: 3, title: 'B after move' });
-  await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
-});
+    expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(2);
+    expect(f.documents.get(f.b)).toMatchObject({ revision: 3, title: 'B after move' });
+    await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
+  },
+);
 
 it('releases a failed move gate so an uncached target can load and save normally', async () => {
   const f = fixture({ cachedB: false });
@@ -236,10 +325,12 @@ it('releases a failed move gate so an uncached target can load and save normally
 
   await act(async () => f.releaseMove.resolve());
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
   await renameAndFlush(f, 'B after failed move', 'Page A');
 
-  expect(f.patches.find((patch) => patch.id === f.b)?.baseRevision).toBe(1);
+  expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(1);
   expect(f.documents.get(f.b)).toMatchObject({ title: 'B after failed move', revision: 2 });
 });
 
@@ -254,19 +345,35 @@ it('does not replace a newer complete saved snapshot with a delayed older move r
   f.queryClient.setQueryData(['document', f.b], completeSavedSnapshot);
 
   await act(async () => f.releaseResponse.resolve());
-  await waitFor(() => expect(f.queryClient.getQueryData<readonly { title: string }[]>(documentTreeQueryKey)?.some((item) => item.title === 'Newer saved B')).toBe(true));
+  await waitFor(() =>
+    expect(
+      f.queryClient
+        .getQueryData<readonly { title: string }[]>(documentTreeQueryKey)
+        ?.some(item => item.title === 'Newer saved B'),
+    ).toBe(true),
+  );
   expect(f.queryClient.getQueryData(['document', f.b])).toEqual(completeSavedSnapshot);
   await userEvent.click(screen.getByRole('button', { name: 'Newer saved B' }));
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body saved after the move committed'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent(
+      'Body saved after the move committed',
+    ),
+  );
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Newer saved B');
 });
 
 it('cancels an older in-flight document GET so it cannot overwrite the acknowledged move snapshot', async () => {
   const f = fixture({ cachedB: false, holdFirstBGet: true });
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
-  const oldFetch = f.queryClient.fetchQuery({ queryKey: ['document', f.b], queryFn: () => f.api.getDocument(f.b) })
-    .then(() => false, (error: unknown) => isCancelledError(error));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
+  const oldFetch = f.queryClient
+    .fetchQuery({ queryKey: ['document', f.b], queryFn: () => f.api.getDocument(f.b) })
+    .then(
+      () => false,
+      (error: unknown) => isCancelledError(error),
+    );
   await f.getStarted.promise;
   await moveB();
   await f.moveStarted.promise;
@@ -275,18 +382,25 @@ it('cancels an older in-flight document GET so it cannot overwrite the acknowled
   await waitFor(() => expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])?.revision).toBe(2));
 
   await act(async () => f.releaseGet.resolve());
-  expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])).toMatchObject({ revision: 2, content: body(f.blockB, 'Body B v1') });
+  expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])).toMatchObject({
+    revision: 2,
+    content: body(f.blockB, 'Body B v1'),
+  });
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
   await renameAndFlush(f, 'B after late GET', 'Page A');
-  expect(f.patches.find((patch) => patch.id === f.b)?.baseRevision).toBe(2);
+  expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(2);
 });
 
 it('preserves the currently mounted editor and its IndexedDB draft through its own pending move', async () => {
   const f = fixture();
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });
@@ -294,14 +408,21 @@ it('preserves the currently mounted editor and its IndexedDB draft through its o
   await f.moveStarted.promise;
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
   fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Typed during own move' } });
-  await waitFor(() => expect(f.drafts.get(f.b)).resolves.toMatchObject({ title: 'Typed during own move', baseRevision: 1 }));
+  await waitFor(() =>
+    expect(f.drafts.get(f.b)).resolves.toMatchObject({ title: 'Typed during own move', baseRevision: 1 }),
+  );
 
   await act(async () => f.releaseMove.resolve());
-  await waitFor(() => expect(f.drafts.get(f.b)).resolves.toMatchObject({ title: 'Typed during own move', baseRevision: 2 }));
+  await waitFor(() =>
+    expect(f.drafts.get(f.b)).resolves.toMatchObject({ title: 'Typed during own move', baseRevision: 2 }),
+  );
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Typed during own move');
   await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
   await waitFor(() => expect(f.documents.get(f.b)?.revision).toBe(3));
-  expect(f.patches.find((patch) => patch.id === f.b)).toMatchObject({ baseRevision: 2, content: body(f.blockB, 'Body B v1') });
+  expect(f.patches.find(patch => patch.id === f.b)).toMatchObject({
+    baseRevision: 2,
+    content: body(f.blockB, 'Body B v1'),
+  });
   await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
 });

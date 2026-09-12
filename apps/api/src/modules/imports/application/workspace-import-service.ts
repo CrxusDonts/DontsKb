@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { compileImport, duplicateWarnings, normalizedRoots, orderDocuments, unusedAssetWarnings, validateDocumentMetadata } from './workspace-import-plan';
-
 import {
-  type EditorDocument
-} from '@dontskb/editor';
+  compileImport,
+  duplicateWarnings,
+  normalizedRoots,
+  orderDocuments,
+  unusedAssetWarnings,
+  validateDocumentMetadata,
+} from './workspace-import-plan';
+
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 
@@ -17,33 +21,41 @@ import {
   parseWorkspaceImport,
   type ImportSourceFile,
   type ImportWarning,
-  type ParsedImportDocument
 } from './workspace-import-parser';
 
 export class ImportCommitFailedError extends Error {
   override readonly name = 'ImportCommitFailedError';
 
-  constructor(readonly possibleUnattachedAssetIds: readonly string[], cause: unknown) {
-    super(possibleUnattachedAssetIds.length === 0
-      ? '导入事务失败，尚未创建页面。请勿自动重试，先核实工作区。'
-      : `导入事务失败，已有 ${possibleUnattachedAssetIds.length} 个附件可能未被页面引用。请勿自动重试，先核实工作区。`,
-    { cause });
+  constructor(
+    readonly possibleUnattachedAssetIds: readonly string[],
+    cause: unknown,
+  ) {
+    super(
+      possibleUnattachedAssetIds.length === 0
+        ? '导入事务失败，尚未创建页面。请勿自动重试，先核实工作区。'
+        : `导入事务失败，已有 ${possibleUnattachedAssetIds.length} 个附件可能未被页面引用。请勿自动重试，先核实工作区。`,
+      { cause },
+    );
   }
 }
 
 export class ImportAssetUploadFailedError extends Error {
   override readonly name = 'ImportAssetUploadFailedError';
 
-  constructor(readonly possibleUnattachedAssetIds: readonly string[], cause: unknown) {
-    super(possibleUnattachedAssetIds.length === 0
-      ? '附件写入失败，尚未创建页面。请勿自动重试，先核实工作区。'
-      : `附件写入失败，已有 ${possibleUnattachedAssetIds.length} 个附件可能未被页面引用。请勿自动重试，先核实工作区。`,
-    { cause });
+  constructor(
+    readonly possibleUnattachedAssetIds: readonly string[],
+    cause: unknown,
+  ) {
+    super(
+      possibleUnattachedAssetIds.length === 0
+        ? '附件写入失败，尚未创建页面。请勿自动重试，先核实工作区。'
+        : `附件写入失败，已有 ${possibleUnattachedAssetIds.length} 个附件可能未被页面引用。请勿自动重试，先核实工作区。`,
+      { cause },
+    );
   }
 }
 
 type ImportOptions = { createId?: () => DocumentId; now?: () => Date };
-type CompiledDocument = ParsedImportDocument & { id: DocumentId; content: EditorDocument };
 
 export type ImportPreview = {
   documents: Array<{ path: string; title: string; parentPath: string | null; tags: readonly string[] }>;
@@ -74,16 +86,30 @@ export class WorkspaceImportService {
     const parsed = parseWorkspaceImport(files);
     validateDocumentMetadata(parsed.documents);
     const ids = new Map(parsed.documents.map(document => [document.sourceKey, randomUUID() as DocumentId]));
-    const placeholderAssets = new Map<string, AssetMetadata>(parsed.assets.map(asset => [asset.sourcePath, {
-      id: randomUUID(), filename: asset.filename, mimeType: asset.mimeType, size: asset.bytes.byteLength,
-      sha256: '', createdAt: this.now(),
-    } satisfies AssetMetadata]));
+    const placeholderAssets = new Map<string, AssetMetadata>(
+      parsed.assets.map(asset => [
+        asset.sourcePath,
+        {
+          id: randomUUID(),
+          filename: asset.filename,
+          mimeType: asset.mimeType,
+          size: asset.bytes.byteLength,
+          sha256: '',
+          createdAt: this.now(),
+        } satisfies AssetMetadata,
+      ]),
+    );
     const compiled = compileImport(parsed, ids, placeholderAssets);
     const current = (await this.documents.listActive(actor.workspaceId)).map(document => document.snapshot());
     return {
       documents: parsed.documents.map(({ path, title, parentPath, tags }) => ({ path, title, parentPath, tags })),
       assetCount: compiled.referencedAssetPaths.size,
-      warnings: [...parsed.warnings, ...compiled.warnings, ...unusedAssetWarnings(parsed, compiled.referencedAssetPaths), ...duplicateWarnings(parsed, current)],
+      warnings: [
+        ...parsed.warnings,
+        ...compiled.warnings,
+        ...unusedAssetWarnings(parsed, compiled.referencedAssetPaths),
+        ...duplicateWarnings(parsed, current),
+      ],
     };
   }
 
@@ -92,26 +118,46 @@ export class WorkspaceImportService {
     validateDocumentMetadata(parsed.documents);
     const ordered = orderDocuments(parsed.documents);
     const ids = new Map(ordered.map(document => [document.sourceKey, this.createId()]));
-    const placeholderAssets = new Map<string, AssetMetadata>(parsed.assets.map(asset => [asset.sourcePath, {
-      id: randomUUID(), filename: asset.filename, mimeType: asset.mimeType, size: asset.bytes.byteLength,
-      sha256: '', createdAt: this.now(),
-    } satisfies AssetMetadata]));
+    const placeholderAssets = new Map<string, AssetMetadata>(
+      parsed.assets.map(asset => [
+        asset.sourcePath,
+        {
+          id: randomUUID(),
+          filename: asset.filename,
+          mimeType: asset.mimeType,
+          size: asset.bytes.byteLength,
+          sha256: '',
+          createdAt: this.now(),
+        } satisfies AssetMetadata,
+      ]),
+    );
     // Resolve every Markdown reference and validate every asset before making an external storage write.
     const preflight = compileImport(parsed, ids, placeholderAssets);
 
     const uploaded = new Map<string, AssetMetadata>();
     try {
       for (const asset of parsed.assets.filter(asset => preflight.referencedAssetPaths.has(asset.sourcePath))) {
-        const metadata = await this.assets.upload(actor, { filename: asset.filename, mimeType: asset.mimeType, bytes: asset.bytes });
+        const metadata = await this.assets.upload(actor, {
+          filename: asset.filename,
+          mimeType: asset.mimeType,
+          bytes: asset.bytes,
+        });
         uploaded.set(asset.sourcePath, metadata);
       }
     } catch (error) {
-      throw new ImportAssetUploadFailedError([...uploaded.values()].map(asset => asset.id), error);
+      throw new ImportAssetUploadFailedError(
+        [...uploaded.values()].map(asset => asset.id),
+        error,
+      );
     }
     const resolvedAssets = new Map(placeholderAssets);
     for (const [path, asset] of uploaded) resolvedAssets.set(path, asset);
     const compiled = compileImport(parsed, ids, resolvedAssets);
-    let resultWarnings = [...parsed.warnings, ...compiled.warnings, ...unusedAssetWarnings(parsed, compiled.referencedAssetPaths)];
+    let resultWarnings = [
+      ...parsed.warnings,
+      ...compiled.warnings,
+      ...unusedAssetWarnings(parsed, compiled.referencedAssetPaths),
+    ];
     const byKey = new Map(compiled.documents.map(document => [document.sourceKey, document]));
     const createdByKey = new Map<string, Document>();
     const created: Array<{ id: DocumentId; title: string; path: string }> = [];
@@ -119,12 +165,16 @@ export class WorkspaceImportService {
       await this.writer.mutateTree(actor.workspaceId, current => {
         resultWarnings = [...resultWarnings, ...duplicateWarnings(parsed, current)];
         const repairedRoots = normalizedRoots(current, this.now());
-        const lastSortByParent = new Map<DocumentId | null, string>([[null, repairedRoots.roots.at(-1)?.sortOrder ?? '']]);
+        const lastSortByParent = new Map<DocumentId | null, string>([
+          [null, repairedRoots.roots.at(-1)?.sortOrder ?? ''],
+        ]);
         const writes: DocumentWrite[] = [...repairedRoots.writes];
         for (const source of ordered) {
           const compiledDocument = byKey.get(source.sourceKey)!;
-          const parentId = source.parentSourceKey === null ? null : createdByKey.get(source.parentSourceKey)?.snapshot().id;
-          if (source.parentSourceKey !== null && parentId === undefined) throw new ImportArchiveInvalidError(`导入页面的父页面缺失：${source.path}。`);
+          const parentId =
+            source.parentSourceKey === null ? null : createdByKey.get(source.parentSourceKey)?.snapshot().id;
+          if (source.parentSourceKey !== null && parentId === undefined)
+            throw new ImportArchiveInvalidError(`导入页面的父页面缺失：${source.path}。`);
           const previousSortOrder = lastSortByParent.get(parentId ?? null);
           const sortOrder = generateKeyBetween(previousSortOrder || null, null);
           lastSortByParent.set(parentId ?? null, sortOrder);
@@ -150,9 +200,11 @@ export class WorkspaceImportService {
         return { document: createdByKey.get(ordered[0]!.sourceKey)!.snapshot(), writes };
       });
     } catch (error) {
-      throw new ImportCommitFailedError([...uploaded.values()].map(asset => asset.id), error);
+      throw new ImportCommitFailedError(
+        [...uploaded.values()].map(asset => asset.id),
+        error,
+      );
     }
     return { documents: created, warnings: resultWarnings };
   }
-
 }

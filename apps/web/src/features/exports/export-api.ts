@@ -25,9 +25,7 @@ function attachmentFilename(header: string | null): string {
   }
   const quoted = header.match(/filename="([^"]+)"/i)?.[1];
   const plain = quoted ?? header.match(/filename=([^;]+)/i)?.[1]?.trim();
-  return plain !== undefined && plain.length > 0 && !/[\\/\r\n]/.test(plain)
-    ? plain
-    : 'dontskb-export.zip';
+  return plain !== undefined && plain.length > 0 && !/[\\/\r\n]/.test(plain) ? plain : 'dontskb-export.zip';
 }
 
 function trustedProblemDetail(error: unknown, status: number, code: string): string | undefined {
@@ -41,9 +39,11 @@ function trustedProblemDetail(error: unknown, status: number, code: string): str
 function requestError(status: number, error?: unknown): Error {
   if (status === 413) {
     const detail = trustedProblemDetail(error, 413, 'EXPORT_TOO_LARGE');
-    return new WorkspaceExportRequestError(detail === undefined
-      ? '导出超过 100 个页面、100 个附件、单页 8 MiB 或 ZIP 20 MiB 上限，请减少选择页面或关闭“包含子页面”后重试。'
-      : `${detail}请减少选择页面或关闭“包含子页面”后重试。`);
+    return new WorkspaceExportRequestError(
+      detail === undefined
+        ? '导出超过 100 个页面、100 个附件、单页 8 MiB 或 ZIP 20 MiB 上限，请减少选择页面或关闭“包含子页面”后重试。'
+        : `${detail}请减少选择页面或关闭“包含子页面”后重试。`,
+    );
   }
   if (status === 404) {
     return new WorkspaceExportRequestError('所选页面已不存在或已移入回收站，请刷新页面列表后重新选择。');
@@ -68,10 +68,10 @@ export function createWorkspaceExportApi(apiClient: ApiClient): WorkspaceExportA
       signal?.throwIfAborted();
       const contentType = result.response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
       if (
-        !result.response.ok
-        || result.data === undefined
-        || !(result.data instanceof Blob)
-        || contentType !== 'application/zip'
+        !result.response.ok ||
+        result.data === undefined ||
+        !(result.data instanceof Blob) ||
+        contentType !== 'application/zip'
       ) {
         throw requestError(result.response.status, result.error);
       }

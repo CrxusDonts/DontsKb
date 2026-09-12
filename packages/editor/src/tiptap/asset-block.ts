@@ -1,14 +1,16 @@
 import { Node } from '@tiptap/core';
 import { z } from 'zod';
 
-export const assetBlockAttributesSchema = z.object({
-  blockId: z.string().refine((value) => value.trim().length > 0, 'blockId must not be blank'),
-  assetId: z.uuid(),
-  filename: z.string().refine((value) => value.trim().length > 0, 'filename must not be blank'),
-  mimeType: z.string().refine((value) => value.trim().length > 0, 'mimeType must not be blank'),
-  size: z.number().int().nonnegative(),
-  alt: z.string().nullable().optional(),
-}).strict();
+export const assetBlockAttributesSchema = z
+  .object({
+    blockId: z.string().refine(value => value.trim().length > 0, 'blockId must not be blank'),
+    assetId: z.uuid(),
+    filename: z.string().refine(value => value.trim().length > 0, 'filename must not be blank'),
+    mimeType: z.string().refine(value => value.trim().length > 0, 'mimeType must not be blank'),
+    size: z.number().int().nonnegative(),
+    alt: z.string().nullable().optional(),
+  })
+  .strict();
 
 export const imageAssetBlockAttributesSchema = assetBlockAttributesSchema.extend({
   widthPercent: z.number().int().min(20).max(100).optional(),
@@ -43,13 +45,16 @@ export const AssetImage = Node.create({
 
   renderHTML({ node }) {
     const { blockId, assetId, filename, alt } = parseAssetBlockAttributes(node.attrs);
-    return ['img', {
-      src: `/api/v1/assets/${assetId}/content`,
-      alt: alt ?? filename,
-      'data-blockid': blockId,
-      'data-asset-id': assetId,
-      'data-filename': filename,
-    }];
+    return [
+      'img',
+      {
+        src: `/api/v1/assets/${assetId}/content`,
+        alt: alt ?? filename,
+        'data-blockid': blockId,
+        'data-asset-id': assetId,
+        'data-filename': filename,
+      },
+    ];
   },
 });
 

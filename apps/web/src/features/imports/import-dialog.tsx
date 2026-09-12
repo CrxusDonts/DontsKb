@@ -121,13 +121,14 @@ export function ImportDialog({
     dialog.current?.focus({ preventScroll: true });
     setBusy('import');
     setError(null);
-    const invalidateWorkspace = () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ['document-search'] }),
-      queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
-      queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
-      queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
-    ]);
+    const invalidateWorkspace = () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['document-search'] }),
+        queryClient.invalidateQueries({ queryKey: ['workspace-tags'] }),
+        queryClient.invalidateQueries({ queryKey: ['document-tags'] }),
+        queryClient.invalidateQueries({ queryKey: ['backlinks'] }),
+      ]);
     try {
       const result = await importApi.importWorkspace(files);
       await invalidateWorkspace();
@@ -138,9 +139,11 @@ export function ImportDialog({
         setPreview(null);
         await invalidateWorkspace();
       }
-      setError(caught instanceof ImportOutcomeUnknownError
-        ? caught.message
-        : errorMessage(caught, '导入失败，请检查文件后重试。'));
+      setError(
+        caught instanceof ImportOutcomeUnknownError
+          ? caught.message
+          : errorMessage(caught, '导入失败，请检查文件后重试。'),
+      );
     } finally {
       busyRef.current = null;
       setBusy(null);
@@ -156,7 +159,15 @@ export function ImportDialog({
 
   return (
     <div className="document-dialog-backdrop">
-      <section ref={dialog} className="document-dialog import-dialog" role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" tabIndex={-1} onKeyDown={containModalFocus}>
+      <section
+        ref={dialog}
+        className="document-dialog import-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-dialog-title"
+        tabIndex={-1}
+        onKeyDown={containModalFocus}
+      >
         <div className="document-dialog-kicker">Markdown 交换格式</div>
         <h2 id="import-dialog-title">导入 Markdown</h2>
         <p>选择多份 .md 文件，或一份包含 Markdown 与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。</p>
@@ -172,31 +183,56 @@ export function ImportDialog({
             onChange={event => select(Array.from(event.currentTarget.files ?? []))}
           />
         </label>
-        {files.length === 0 ? null : <p className="import-selection" role="status">已选择 {files.length} 个文件</p>}
-        {error === null ? null : <p className="dialog-error" role="alert">{error}</p>}
+        {files.length === 0 ? null : (
+          <p className="import-selection" role="status">
+            已选择 {files.length} 个文件
+          </p>
+        )}
+        {error === null ? null : (
+          <p className="dialog-error" role="alert">
+            {error}
+          </p>
+        )}
         {preview === null ? null : (
           <div className="import-preview">
-            <div className="import-preview-summary"><strong>{preview.documents.length} 个页面</strong><span>{preview.assetCount} 个附件</span></div>
+            <div className="import-preview-summary">
+              <strong>{preview.documents.length} 个页面</strong>
+              <span>{preview.assetCount} 个附件</span>
+            </div>
             <ul className="import-document-list" role="tree" aria-label="导入页面预览">
               {preview.documents.map(document => (
                 <li key={document.path} role="treeitem">
                   <span className="import-document-path">{document.path}</span>
                   <strong>{document.title}</strong>
                   {document.parentPath === null ? null : <span>上级：{document.parentPath}</span>}
-                  {document.tags.length === 0 ? null : <span className="import-tags">{document.tags.map(tag => <span key={tag}>{tag}</span>)}</span>}
+                  {document.tags.length === 0 ? null : (
+                    <span className="import-tags">
+                      {document.tags.map(tag => (
+                        <span key={tag}>{tag}</span>
+                      ))}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
             {preview.warnings.length === 0 ? null : (
               <section className="import-warnings" aria-labelledby="import-warning-title">
                 <h3 id="import-warning-title">导入提醒</h3>
-                <ul>{preview.warnings.map((warning, index) => <li key={`${warning.path}:${index}`}><strong>{warning.path}</strong>：{warning.message}</li>)}</ul>
+                <ul>
+                  {preview.warnings.map((warning, index) => (
+                    <li key={`${warning.path}:${index}`}>
+                      <strong>{warning.path}</strong>：{warning.message}
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
           </div>
         )}
         <div className="document-dialog-actions">
-          <button type="button" disabled={busy === 'import'} onClick={cancel}>取消</button>
+          <button type="button" disabled={busy === 'import'} onClick={cancel}>
+            取消
+          </button>
           <button type="button" disabled={busy !== null || files.length === 0} onClick={() => void requestPreview()}>
             {busy === 'preview' ? '正在预览…' : '预览导入'}
           </button>

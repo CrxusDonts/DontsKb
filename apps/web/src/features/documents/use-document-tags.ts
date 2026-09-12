@@ -1,11 +1,5 @@
 import { createApiClient } from '@dontskb/api-client';
-import {
-  useIsMutating,
-  useMutation,
-  useMutationState,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
@@ -24,12 +18,7 @@ export interface DocumentTagsApi {
 type ApiClient = ReturnType<typeof createApiClient>;
 
 function requestError(error: unknown): Error {
-  if (
-    typeof error === 'object'
-    && error !== null
-    && 'detail' in error
-    && typeof error.detail === 'string'
-  ) {
+  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
     return new Error(error.detail);
   }
   return new Error('The tag request failed.');
@@ -42,9 +31,10 @@ function toDocumentTag(tag: { name: string; normalizedName: string }): DocumentT
 export function createDocumentTagsApi(apiClient: ApiClient): DocumentTagsApi {
   return {
     async listWorkspaceTags(query) {
-      const { data, error } = query === undefined || query.length === 0
-        ? await apiClient.GET('/api/v1/tags')
-        : await apiClient.GET('/api/v1/tags', { params: { query: { q: query } } });
+      const { data, error } =
+        query === undefined || query.length === 0
+          ? await apiClient.GET('/api/v1/tags')
+          : await apiClient.GET('/api/v1/tags', { params: { query: { q: query } } });
       if (data === undefined) {
         throw requestError(error);
       }
@@ -110,11 +100,7 @@ export function documentTagsMutationKey(documentId: string) {
   return ['document-tags-mutation', documentId] as const;
 }
 
-export function useDocumentTags(
-  documentId: string,
-  prefix: string,
-  providedApi?: DocumentTagsApi,
-) {
+export function useDocumentTags(documentId: string, prefix: string, providedApi?: DocumentTagsApi) {
   const api = useDocumentTagsApi(providedApi);
   const queryClient = useQueryClient();
   const normalizedPrefix = normalizePrefix(prefix);
@@ -123,7 +109,7 @@ export function useDocumentTags(
   const activeDocumentMutations = useIsMutating({ mutationKey: documentMutationKey });
   const documentMutationStates = useMutationState({
     filters: { mutationKey: documentMutationKey },
-    select: (mutation) => ({
+    select: mutation => ({
       status: mutation.state.status,
       error: mutation.state.error,
     }),
@@ -141,7 +127,7 @@ export function useDocumentTags(
   const replaceMutation = useMutation({
     mutationKey: documentMutationKey,
     mutationFn: (names: readonly string[]) => api.replaceDocumentTags(documentId, names),
-    onMutate: async (names) => {
+    onMutate: async names => {
       await queryClient.cancelQueries({ queryKey: documentQueryKey });
       const snapshot = queryClient.getQueryData<readonly DocumentTag[]>(documentQueryKey);
       queryClient.setQueryData<readonly DocumentTag[]>(documentQueryKey, optimisticTags(names));
@@ -150,7 +136,7 @@ export function useDocumentTags(
     onError: (_error, _names, context) => {
       queryClient.setQueryData(documentQueryKey, context?.snapshot);
     },
-    onSuccess: (savedTags) => {
+    onSuccess: savedTags => {
       queryClient.setQueryData(documentQueryKey, savedTags);
     },
     onSettled: async () => {
@@ -168,9 +154,7 @@ export function useDocumentTags(
     suggestionsPending: workspaceQuery.isPending,
     error: documentQuery.error,
     suggestionError: workspaceQuery.error,
-    saveError: latestDocumentMutation?.status === 'error'
-      ? latestDocumentMutation.error
-      : null,
+    saveError: latestDocumentMutation?.status === 'error' ? latestDocumentMutation.error : null,
     isSaving: activeDocumentMutations > 0 || replaceMutation.isPending,
     replaceTags: (names: readonly string[]) => replaceMutation.mutateAsync(names),
     retry: () => {

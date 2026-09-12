@@ -30,13 +30,21 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
   doc: container(),
   text: definition({ ownText: node => node.text ?? '' }),
   // Existing document text omits these inline atoms; search includes their visible text.
-  hardBreak: definition({ ownText: (_node, mode) => mode === 'search' ? '\n' : '' }),
+  hardBreak: definition({ ownText: (_node, mode) => (mode === 'search' ? '\n' : '') }),
   internalLink: definition({
-    validateAttributes: node => { parseInternalLinkAttributes(node.attrs); },
-    ownText: (node, mode) => mode === 'search' ? parseInternalLinkAttributes(node.attrs).label : '',
+    validateAttributes: node => {
+      parseInternalLinkAttributes(node.attrs);
+    },
+    ownText: (node, mode) => (mode === 'search' ? parseInternalLinkAttributes(node.attrs).label : ''),
   }),
   paragraph: textBlock(),
-  heading: definition({ searchable: true, linkSource: true, validateAttributes: node => { z.number().int().min(1).max(6).default(1).parse(node.attrs?.level); } }),
+  heading: definition({
+    searchable: true,
+    linkSource: true,
+    validateAttributes: node => {
+      z.number().int().min(1).max(6).default(1).parse(node.attrs?.level);
+    },
+  }),
   codeBlock: textBlock(),
   detailsSummary: textBlock(),
   bulletList: definition(),
@@ -46,10 +54,24 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
   taskItem: definition(),
   blockquote: definition(),
   horizontalRule: definition(),
-  callout: definition({ validateAttributes: node => { parseCalloutAttributes(node.attrs); } }),
-  columns: definition({ documentSeparator: '\n', validateAttributes: node => {
-    z.object({ ratios: z.unknown().refine(value => Array.isArray(value) && [2, 3].includes(value.length) && validColumnRatios(value, value.length), 'Invalid column layout.') }).parse(node.attrs);
-  } }),
+  callout: definition({
+    validateAttributes: node => {
+      parseCalloutAttributes(node.attrs);
+    },
+  }),
+  columns: definition({
+    documentSeparator: '\n',
+    validateAttributes: node => {
+      z.object({
+        ratios: z
+          .unknown()
+          .refine(
+            value => Array.isArray(value) && [2, 3].includes(value.length) && validColumnRatios(value, value.length),
+            'Invalid column layout.',
+          ),
+      }).parse(node.attrs);
+    },
+  }),
   column: container(),
   details: container(),
   detailsContent: container(),
@@ -58,7 +80,9 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
   tableCell: definition({ documentSeparator: '\n', validateAttributes: validateTableAttributes }),
   tableHeader: definition({ documentSeparator: '\n', validateAttributes: validateTableAttributes }),
   assetImage: definition({
-    validateAttributes: node => { parseAssetBlockAttributes(node.attrs); },
+    validateAttributes: node => {
+      parseAssetBlockAttributes(node.attrs);
+    },
     ownText: node => {
       const alt = node.attrs?.alt;
       return typeof alt === 'string' && alt.length > 0 ? alt : String(node.attrs?.filename ?? '');
@@ -67,13 +91,17 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
     assetAttributes: ['assetId'],
   }),
   attachment: definition({
-    validateAttributes: node => { assetBlockAttributesSchema.parse(node.attrs); },
+    validateAttributes: node => {
+      assetBlockAttributesSchema.parse(node.attrs);
+    },
     ownText: node => String(node.attrs?.filename ?? ''),
     searchable: true,
     assetAttributes: ['assetId'],
   }),
   diagram: definition({
-    validateAttributes: node => { parseDiagramAttributes(node.attrs); },
+    validateAttributes: node => {
+      parseDiagramAttributes(node.attrs);
+    },
     ownText: node => String(node.attrs?.title ?? '图表'),
     searchable: true,
     assetAttributes: ['sourceAssetId', 'previewAssetId'],
@@ -87,6 +115,7 @@ export function getContentTypeDefinition(type: string): ContentTypeDefinition | 
 export function projectNodeText(node: EditorBlock, mode: TextProjectionMode): string {
   const nodeDefinition = getContentTypeDefinition(node.type);
   if (nodeDefinition?.ownText !== undefined) return nodeDefinition.ownText(node, mode);
-  return (node.content ?? []).map(child => projectNodeText(child, mode))
-    .join(mode === 'document' ? nodeDefinition?.documentSeparator ?? '' : '');
+  return (node.content ?? [])
+    .map(child => projectNodeText(child, mode))
+    .join(mode === 'document' ? (nodeDefinition?.documentSeparator ?? '') : '');
 }

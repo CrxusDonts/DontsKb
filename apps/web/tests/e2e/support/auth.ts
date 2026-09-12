@@ -35,8 +35,12 @@ export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{
     const requestUrl = new URL(request.url());
     const path = requestUrl.pathname;
     const authorization = request.headers()['authorization'];
-    if (requestUrl.origin === apiOrigin && path.startsWith('/api/v1/') && !path.startsWith('/api/v1/auth/')
-      && authorization?.startsWith('Bearer ') === true) {
+    if (
+      requestUrl.origin === apiOrigin &&
+      path.startsWith('/api/v1/') &&
+      !path.startsWith('/api/v1/auth/') &&
+      authorization?.startsWith('Bearer ') === true
+    ) {
       observedAccessToken = authorization.slice('Bearer '.length);
     }
   };
@@ -47,10 +51,9 @@ export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{
     for (let attempt = 1; attempt <= maximumRateLimitRetries + 1; attempt += 1) {
       await page.getByLabel('邮箱', { exact: true }).fill(email);
       await page.getByLabel('密码', { exact: true }).fill(password);
-      const responsePromise = page.waitForResponse((response) => (
-        new URL(response.url()).pathname === loginPath
-          && response.request().method() === 'POST'
-      ));
+      const responsePromise = page.waitForResponse(
+        response => new URL(response.url()).pathname === loginPath && response.request().method() === 'POST',
+      );
       await test.step(`Submit login request (attempt ${attempt})`, async () => {
         await page.getByRole('button', { name: '登录', exact: true }).click();
       });

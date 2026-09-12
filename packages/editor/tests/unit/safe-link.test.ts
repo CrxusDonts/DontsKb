@@ -24,27 +24,31 @@ describe('normalizeSafeLink', () => {
     'file:///tmp/private.txt',
     'vbscript:msgbox(1)',
     'mailto:',
-  ])('rejects unsafe or unusable input %s', (value) => {
+  ])('rejects unsafe or unusable input %s', value => {
     expect(normalizeSafeLink(value)).toBeNull();
   });
 
   it('keeps safe imported link marks and strips executable links', () => {
-    expect(generateJSON(
-      '<p><a href="https://example.test/safe">safe</a> <a href="javascript:alert(1)">unsafe</a></p>',
-      createEditorExtensions(),
-    ).content?.[0]?.content).toEqual([
+    expect(
+      generateJSON(
+        '<p><a href="https://example.test/safe">safe</a> <a href="javascript:alert(1)">unsafe</a></p>',
+        createEditorExtensions(),
+      ).content?.[0]?.content,
+    ).toEqual([
       {
         type: 'text',
-        marks: [{
-          type: 'link',
-          attrs: {
-            href: 'https://example.test/safe',
-            target: '_blank',
-            rel: 'noopener noreferrer nofollow',
-            class: null,
-            title: null,
+        marks: [
+          {
+            type: 'link',
+            attrs: {
+              href: 'https://example.test/safe',
+              target: '_blank',
+              rel: 'noopener noreferrer nofollow',
+              class: null,
+              title: null,
+            },
           },
-        }],
+        ],
         text: 'safe',
       },
       { type: 'text', text: ' unsafe' },

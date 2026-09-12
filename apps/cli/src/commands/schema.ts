@@ -21,8 +21,18 @@ const OUTPUT_CONTRACT = {
     type: 'object',
     required: ['schemaVersion', 'ok', 'error'],
     properties: {
-      schemaVersion: { const: 1 }, ok: { const: false },
-      error: { type: 'object', required: ['code', 'message', 'retryable'], properties: { code: { type: 'string', enum: ERROR_CODES }, message: { type: 'string' }, retryable: { type: 'boolean' }, nextAction: { type: 'string' } } },
+      schemaVersion: { const: 1 },
+      ok: { const: false },
+      error: {
+        type: 'object',
+        required: ['code', 'message', 'retryable'],
+        properties: {
+          code: { type: 'string', enum: ERROR_CODES },
+          message: { type: 'string' },
+          retryable: { type: 'boolean' },
+          nextAction: { type: 'string' },
+        },
+      },
     },
   },
 } as const;
@@ -36,7 +46,8 @@ export function schemaCommand(
   const name = typeof values._positional === 'string' ? values._positional.trim() : '';
   if (name === '' || name === 'commands') {
     const commands = Object.entries(registry).flatMap(([group, specs]) =>
-      Object.keys(specs).map(command => ({ command: `${group}.${command}`, description: specs[command]!.description })));
+      Object.keys(specs).map(command => ({ command: `${group}.${command}`, description: specs[command]!.description })),
+    );
     return {
       data: {
         schemaVersion: 1,
@@ -53,8 +64,13 @@ export function schemaCommand(
     throw new CliError('usage', `Unknown command: ${name}`, { nextAction: 'Run: dontskb schema' });
   }
   const optionNames = Object.keys(spec.options).sort();
-  const flags = optionNames.map(option => `${spec.options[option]?.required ? '' : '['}--${option}${spec.options[option]?.type === 'string' ? ' <value>' : ''}${spec.options[option]?.required ? '' : ']'}`);
-  const usage = spec.usage ?? `dontskb ${group} ${command}${spec.positionals ? ` ${spec.positionals}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`;
+  const flags = optionNames.map(
+    option =>
+      `${spec.options[option]?.required ? '' : '['}--${option}${spec.options[option]?.type === 'string' ? ' <value>' : ''}${spec.options[option]?.required ? '' : ']'}`,
+  );
+  const usage =
+    spec.usage ??
+    `dontskb ${group} ${command}${spec.positionals ? ` ${spec.positionals}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`;
   const data: Record<string, unknown> = {
     schemaVersion: 1,
     command: name,

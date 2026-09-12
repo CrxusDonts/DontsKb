@@ -4,7 +4,11 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
 import { DocumentConflictError } from '../../../../src/features/documents/save-controller';
-import { createDocumentApi, DocumentMoveConflictError, DocumentNotFoundError } from '../../../../src/features/documents/use-document';
+import {
+  createDocumentApi,
+  DocumentMoveConflictError,
+  DocumentNotFoundError,
+} from '../../../../src/features/documents/use-document';
 
 function documentResponse(revision = 3) {
   return {
@@ -26,7 +30,9 @@ describe('createDocumentApi', () => {
   it('forwards cancellation to an in-flight HTTP request', async () => {
     const controller = new AbortController();
     let started!: () => void;
-    const ready = new Promise<void>((resolve) => { started = resolve; });
+    const ready = new Promise<void>(resolve => {
+      started = resolve;
+    });
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       return new Promise<Response>((_resolve, reject) => {
@@ -44,7 +50,7 @@ describe('createDocumentApi', () => {
 
   it('uses the generated versioned path and returns canonical editor content', async () => {
     const requestedUrls: string[] = [];
-    const fetch: typeof globalThis.fetch = async (input) => {
+    const fetch: typeof globalThis.fetch = async input => {
       requestedUrls.push(input instanceof Request ? input.url : String(input));
       return new Response(JSON.stringify(documentResponse()), {
         status: 200,
@@ -61,34 +67,44 @@ describe('createDocumentApi', () => {
   });
 
   it('maps a generated-client 409 response to the controller conflict boundary', async () => {
-    const fetch: typeof globalThis.fetch = async () => new Response(JSON.stringify({
-      type: 'https://dontskb.local/problems/document-revision-conflict',
-      title: 'Document revision conflict',
-      status: 409,
-      code: 'DOCUMENT_REVISION_CONFLICT',
-      detail: 'The document changed after revision 3.',
-    }), {
-      status: 409,
-      headers: { 'content-type': 'application/problem+json' },
-    });
+    const fetch: typeof globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://dontskb.local/problems/document-revision-conflict',
+          title: 'Document revision conflict',
+          status: 409,
+          code: 'DOCUMENT_REVISION_CONFLICT',
+          detail: 'The document changed after revision 3.',
+        }),
+        {
+          status: 409,
+          headers: { 'content-type': 'application/problem+json' },
+        },
+      );
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
-    await expect(api.updateDocument({
-      documentId: 'doc-1',
-      baseRevision: 3,
-      content: createEmptyDocument('block-1'),
-    })).rejects.toBeInstanceOf(DocumentConflictError);
+    await expect(
+      api.updateDocument({
+        documentId: 'doc-1',
+        baseRevision: 3,
+        content: createEmptyDocument('block-1'),
+      }),
+    ).rejects.toBeInstanceOf(DocumentConflictError);
   });
 
   it('maps a missing document response so cached content cannot remain editable', async () => {
-    const fetch: typeof globalThis.fetch = async () => new Response(JSON.stringify({
-      status: 404,
-      code: 'DOCUMENT_NOT_FOUND',
-      detail: 'The document was not found.',
-    }), {
-      status: 404,
-      headers: { 'content-type': 'application/problem+json' },
-    });
+    const fetch: typeof globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          status: 404,
+          code: 'DOCUMENT_NOT_FOUND',
+          detail: 'The document was not found.',
+        }),
+        {
+          status: 404,
+          headers: { 'content-type': 'application/problem+json' },
+        },
+      );
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
     await expect(api.getDocument('doc-1')).rejects.toBeInstanceOf(DocumentNotFoundError);
@@ -97,7 +113,7 @@ describe('createDocumentApi', () => {
   it('lists the generated document tree and keeps the workspace boundary on each item', async () => {
     const requestedUrls: string[] = [];
     const response = documentResponse();
-    const fetch: typeof globalThis.fetch = async (input) => {
+    const fetch: typeof globalThis.fetch = async input => {
       requestedUrls.push(input instanceof Request ? input.url : String(input));
       return new Response(JSON.stringify({ items: [response] }), {
         status: 200,
@@ -106,14 +122,16 @@ describe('createDocumentApi', () => {
     };
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
-    await expect(api.listDocumentTree()).resolves.toEqual([{
-      id: 'doc-1',
-      workspaceId: 'workspace-1',
-      title: 'Today',
-      parentId: null,
-      sortOrder: 'a0',
-      revision: 3,
-    }]);
+    await expect(api.listDocumentTree()).resolves.toEqual([
+      {
+        id: 'doc-1',
+        workspaceId: 'workspace-1',
+        title: 'Today',
+        parentId: null,
+        sortOrder: 'a0',
+        revision: 3,
+      },
+    ]);
     expect(requestedUrls).toEqual(['https://api.example.test/api/v1/documents/tree']);
   });
 
@@ -153,28 +171,34 @@ describe('createDocumentApi', () => {
         body: await request.clone().json(),
       });
       if (conflict) {
-        return new Response(JSON.stringify({
-          type: 'https://dontskb.local/problems/document-revision-conflict',
-          title: 'Document revision conflict',
-          status: 409,
-          code: 'DOCUMENT_REVISION_CONFLICT',
-          detail: 'The document changed after revision 3.',
-        }), {
-          status: 409,
-          headers: { 'content-type': 'application/problem+json' },
-        });
+        return new Response(
+          JSON.stringify({
+            type: 'https://dontskb.local/problems/document-revision-conflict',
+            title: 'Document revision conflict',
+            status: 409,
+            code: 'DOCUMENT_REVISION_CONFLICT',
+            detail: 'The document changed after revision 3.',
+          }),
+          {
+            status: 409,
+            headers: { 'content-type': 'application/problem+json' },
+          },
+        );
       }
-      return new Response(JSON.stringify({
-        ...documentResponse(4),
-        title: 'Moved server title',
-        content: createEmptyDocument('moved-server-block'),
-        updatedAt: '2026-09-05T00:01:00.000Z',
-        parentId: 'parent-1',
-        sortOrder: 'b0',
-      }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({
+          ...documentResponse(4),
+          title: 'Moved server title',
+          content: createEmptyDocument('moved-server-block'),
+          updatedAt: '2026-09-05T00:01:00.000Z',
+          parentId: 'parent-1',
+          sortOrder: 'b0',
+        }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     };
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
     const input = {

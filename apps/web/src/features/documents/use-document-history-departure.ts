@@ -38,11 +38,16 @@ export function useDocumentHistoryDepartureGuard({
         currentIndexRef.current = nextIndex;
         event.stopImmediatePropagation();
         if (restored.guard !== undefined) {
-          void restored.guard().then(allowed => {
-            if (!allowed) return;
-            resumingAcceptedLocation = true;
-            window.history.go(restored.resumeDelta);
-          }).catch(() => { /* A failed guard keeps the current document mounted. */ });
+          void restored
+            .guard()
+            .then(allowed => {
+              if (!allowed) return;
+              resumingAcceptedLocation = true;
+              window.history.go(restored.resumeDelta);
+            })
+            .catch(() => {
+              /* A failed guard keeps the current document mounted. */
+            });
         }
         return;
       }

@@ -10,7 +10,9 @@ import type { DocumentTreeItem } from '../../../../src/features/workspace/docume
 function deferred<T>() {
   let resolve!: (value: T) => void;
   return {
-    promise: new Promise<T>((res) => { resolve = res; }),
+    promise: new Promise<T>(res => {
+      resolve = res;
+    }),
     resolve,
   };
 }
@@ -27,14 +29,19 @@ const blobUrls = new Set<string>();
 
 beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  vi.stubGlobal('URL', Object.assign(URL, {
-    createObjectURL: vi.fn(() => {
-      const url = `blob:selection-${blobUrls.size}`;
-      blobUrls.add(url);
-      return url;
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => {
+        const url = `blob:selection-${blobUrls.size}`;
+        blobUrls.add(url);
+        return url;
+      }),
+      revokeObjectURL: vi.fn((url: string) => {
+        blobUrls.delete(url);
+      }),
     }),
-    revokeObjectURL: vi.fn((url: string) => { blobUrls.delete(url); }),
-  }));
+  );
 });
 
 afterEach(() => {
@@ -62,9 +69,12 @@ function renderDialog({
 } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const treeApi = {
-    listDocumentTree: listError === undefined
-      ? vi.fn(async () => items)
-      : vi.fn(async () => { throw listError; }),
+    listDocumentTree:
+      listError === undefined
+        ? vi.fn(async () => items)
+        : vi.fn(async () => {
+            throw listError;
+          }),
   };
   return {
     ...render(
@@ -173,17 +183,23 @@ describe('ExportDialog', () => {
     expect(screen.getByRole('dialog', { name: '导出 Markdown 与附件' })).toHaveFocus();
 
     gate.resolve();
-    await waitFor(() => expect(download).toHaveBeenCalledWith({
-      documentIds: ['parent'],
-      includeDescendants: true,
-    }, expect.any(AbortSignal)));
+    await waitFor(() =>
+      expect(download).toHaveBeenCalledWith(
+        {
+          documentIds: ['parent'],
+          includeDescendants: true,
+        },
+        expect.any(AbortSignal),
+      ),
+    );
     await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1));
     expect(onExported).toHaveBeenCalledWith(3);
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1));
   });
 
   it('keeps the selection after an error so the request can be retried', async () => {
-    const download = vi.fn()
+    const download = vi
+      .fn()
       .mockRejectedValueOnce(new Error('请减少选择页面后重试。'))
       .mockResolvedValueOnce({ filename: 'retry.zip', blob: new Blob(['zip']) });
     const user = userEvent.setup();
@@ -206,10 +222,12 @@ describe('ExportDialog', () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
     renderDialog({
-      exportApi: { download: (_selection, requestSignal) => {
-        signal = requestSignal;
-        return gate.promise;
-      } },
+      exportApi: {
+        download: (_selection, requestSignal) => {
+          signal = requestSignal;
+          return gate.promise;
+        },
+      },
       onClose,
     });
     await user.click(await screen.findByRole('checkbox', { name: '读书' }));

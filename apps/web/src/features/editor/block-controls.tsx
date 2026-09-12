@@ -5,7 +5,14 @@ import type { Editor } from '@tiptap/react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { blockLink, supportsBlockConversion, type BlockConversion, isNodeRangeSelection, NodeRangeSelection, type BlockDirection } from '@dontskb/editor';
+import {
+  blockLink,
+  supportsBlockConversion,
+  type BlockConversion,
+  isNodeRangeSelection,
+  NodeRangeSelection,
+  type BlockDirection,
+} from '@dontskb/editor';
 import { blockMenuIndex } from './block-menu-keyboard';
 import { useBlockDrag } from './block-drag';
 
@@ -73,9 +80,15 @@ export function blockSupportsTypeConversion(node: ProseMirrorNode): boolean {
 }
 
 export function BlockActionsMenu({
-  anchorRef, onDismiss,
+  anchorRef,
+  onDismiss,
   canConvert,
-  onInsert, onCopyLink, onMove, onIndent, onOutdent, onClose,
+  onInsert,
+  onCopyLink,
+  onMove,
+  onIndent,
+  onOutdent,
+  onClose,
   onConvert,
   onDuplicate,
   onDelete,
@@ -86,27 +99,37 @@ export function BlockActionsMenu({
     const menu = ref.current;
     if (!anchor || !menu) return;
     let active = true;
-    const cleanup = autoUpdate(anchor, menu, () => {
-      void computePosition(anchor, menu, {
-        strategy: 'fixed',
-        placement: 'bottom-start',
-        middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
-      }).then(({ x, y }) => {
-        if (!active) return;
-        const firstPosition = menu.style.visibility !== 'visible';
-        Object.assign(menu.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
-        if (firstPosition) menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-      });
-    }, { animationFrame: true });
-    return () => { active = false; cleanup(); };
+    const cleanup = autoUpdate(
+      anchor,
+      menu,
+      () => {
+        void computePosition(anchor, menu, {
+          strategy: 'fixed',
+          placement: 'bottom-start',
+          middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
+        }).then(({ x, y }) => {
+          if (!active) return;
+          const firstPosition = menu.style.visibility !== 'visible';
+          Object.assign(menu.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
+          if (firstPosition) menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+        });
+      },
+      { animationFrame: true },
+    );
+    return () => {
+      active = false;
+      cleanup();
+    };
   }, [anchorRef]);
 
   useEffect(() => {
     if (!anchorRef) return;
     const dismissOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node
-        && !ref.current?.contains(event.target)
-        && !anchorRef.current?.closest('.block-controls')?.contains(event.target)) {
+      if (
+        event.target instanceof Node &&
+        !ref.current?.contains(event.target) &&
+        !anchorRef.current?.closest('.block-controls')?.contains(event.target)
+      ) {
         (onDismiss ?? onClose)();
       }
     };
@@ -115,38 +138,96 @@ export function BlockActionsMenu({
   }, [anchorRef, onClose, onDismiss]);
   useEffect(() => {
     const items = ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
-    items?.forEach((item, index) => { item.tabIndex = index === 0 ? 0 : -1; });
+    items?.forEach((item, index) => {
+      item.tabIndex = index === 0 ? 0 : -1;
+    });
     if (!anchorRef) items?.[0]?.focus({ preventScroll: true });
   }, [anchorRef]);
   return (
-    <div ref={ref} className="block-menu" style={anchorRef ? { visibility: 'hidden' } : undefined} role="menu" aria-label="块操作菜单" onKeyDown={event => {
-      if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); onClose(); return; }
-      const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
-      const next = blockMenuIndex(event.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length);
-      if (next !== null) { event.preventDefault(); items.forEach((item, index) => { item.tabIndex = index === next ? 0 : -1; }); items[next]?.focus(); }
-    }}>
-      <button type="button" role="menuitem" onClick={() => onInsert('before')}>在上方插入块</button>
-      <button type="button" role="menuitem" onClick={() => onInsert('after')}>在下方插入块</button>
-      {onCopyLink ? <button type="button" role="menuitem" onClick={onCopyLink}>复制块链接</button> : null}
-      <button type="button" role="menuitem" onClick={() => onMove('up')}>上移块</button>
-      <button type="button" role="menuitem" onClick={() => onMove('down')}>下移块</button>
-      <button type="button" role="menuitem" onClick={onIndent}>增加缩进</button>
-      <button type="button" role="menuitem" onClick={onOutdent}>减少缩进</button>
+    <div
+      ref={ref}
+      className="block-menu"
+      style={anchorRef ? { visibility: 'hidden' } : undefined}
+      role="menu"
+      aria-label="块操作菜单"
+      onKeyDown={event => {
+        if (event.key === 'Escape' || event.key === 'Tab') {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+          return;
+        }
+        const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+        const next = blockMenuIndex(
+          event.key,
+          items.indexOf(document.activeElement as HTMLButtonElement),
+          items.length,
+        );
+        if (next !== null) {
+          event.preventDefault();
+          items.forEach((item, index) => {
+            item.tabIndex = index === next ? 0 : -1;
+          });
+          items[next]?.focus();
+        }
+      }}
+    >
+      <button type="button" role="menuitem" onClick={() => onInsert('before')}>
+        在上方插入块
+      </button>
+      <button type="button" role="menuitem" onClick={() => onInsert('after')}>
+        在下方插入块
+      </button>
+      {onCopyLink ? (
+        <button type="button" role="menuitem" onClick={onCopyLink}>
+          复制块链接
+        </button>
+      ) : null}
+      <button type="button" role="menuitem" onClick={() => onMove('up')}>
+        上移块
+      </button>
+      <button type="button" role="menuitem" onClick={() => onMove('down')}>
+        下移块
+      </button>
+      <button type="button" role="menuitem" onClick={onIndent}>
+        增加缩进
+      </button>
+      <button type="button" role="menuitem" onClick={onOutdent}>
+        减少缩进
+      </button>
       {canConvert ? (
         <>
           <div className="block-menu-label">转换为</div>
-          <button type="button" role="menuitem" onClick={() => onConvert('paragraph')}>正文</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('heading', 1)}>一级标题</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('heading', 2)}>二级标题</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('heading', 3)}>三级标题</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('bulletList')}>无序列表</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('orderedList')}>有序列表</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('taskList')}>待办列表</button>
-          <button type="button" role="menuitem" onClick={() => onConvert('blockquote')}>引用</button>
+          <button type="button" role="menuitem" onClick={() => onConvert('paragraph')}>
+            正文
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('heading', 1)}>
+            一级标题
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('heading', 2)}>
+            二级标题
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('heading', 3)}>
+            三级标题
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('bulletList')}>
+            无序列表
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('orderedList')}>
+            有序列表
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('taskList')}>
+            待办列表
+          </button>
+          <button type="button" role="menuitem" onClick={() => onConvert('blockquote')}>
+            引用
+          </button>
           <div className="block-menu-separator" role="separator" />
         </>
       ) : null}
-      <button type="button" role="menuitem" onClick={onDuplicate}>复制块</button>
+      <button type="button" role="menuitem" onClick={onDuplicate}>
+        复制块
+      </button>
       <button className="block-menu-danger" type="button" role="menuitem" onClick={onDelete}>
         <Trash aria-hidden size={15} />
         删除块
@@ -174,7 +255,16 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     if (!target) return false;
     const selection = editor.state.selection;
     if (!(isNodeRangeSelection(selection) && target.pos >= selection.from && target.pos < selection.to)) {
-      editor.view.dispatch(editor.state.tr.setSelection(NodeRangeSelection.create(editor.state.doc, target.pos, target.pos + target.node.nodeSize, editor.state.doc.resolve(target.pos).depth)));
+      editor.view.dispatch(
+        editor.state.tr.setSelection(
+          NodeRangeSelection.create(
+            editor.state.doc,
+            target.pos,
+            target.pos + target.node.nodeSize,
+            editor.state.doc.resolve(target.pos).depth,
+          ),
+        ),
+      );
     }
     return true;
   };
@@ -192,14 +282,19 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     const target = currentTarget(editor, targetRef.current);
     if (!target || !documentId) return;
     try {
-      await navigator.clipboard.writeText(blockLink(documentId, target.node.attrs.blockId as string, window.location.origin));
+      await navigator.clipboard.writeText(
+        blockLink(documentId, target.node.attrs.blockId as string, window.location.origin),
+      );
       closeMenu();
       gripRef.current?.focus();
       setMessage('块链接已复制');
-    } catch { setMessage('无法复制链接，请检查浏览器剪贴板权限'); }
+    } catch {
+      setMessage('无法复制链接，请检查浏览器剪贴板权限');
+    }
   };
 
-  const convertTo = (type: BlockConversion, level?: 1 | 2 | 3) => runAction(() => editor.commands.convertSelectedBlocks(type, level));
+  const convertTo = (type: BlockConversion, level?: 1 | 2 | 3) =>
+    runAction(() => editor.commands.convertSelectedBlocks(type, level));
   const duplicateBlock = () => runAction(() => editor.commands.duplicateSelectedBlocks());
   const deleteBlock = () => runAction(() => editor.commands.deleteSelectedBlocks());
 
@@ -236,7 +331,13 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       }}
     >
       <div className="block-controls">
-        <button className="block-control-button block-add" type="button" aria-label="添加块" title="在下方添加块" onClick={addBlock}>
+        <button
+          className="block-control-button block-add"
+          type="button"
+          aria-label="添加块"
+          title="在下方添加块"
+          onClick={addBlock}
+        >
           <Plus aria-hidden size={16} weight="bold" />
         </button>
         <button
@@ -251,23 +352,33 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
         >
           <DotsSixVertical aria-hidden size={18} weight="bold" />
         </button>
-        {message ? <span className="block-action-status" role="status">{message}</span> : null}
-        {menuOpen ? createPortal(
-          <BlockActionsMenu
-            anchorRef={gripRef}
-            onDismiss={closeMenu}
-            onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
-            onCopyLink={documentId ? () => void copyLink() : undefined}
-            onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
-            onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
-            onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}
-            onClose={() => { closeMenu(); gripRef.current?.focus(); }}
-            canConvert={menuTarget !== null && blockSupportsTypeConversion(menuTarget.node)}
-            onConvert={convertTo}
-            onDuplicate={duplicateBlock}
-            onDelete={deleteBlock}
-          />, document.body,
+        {message ? (
+          <span className="block-action-status" role="status">
+            {message}
+          </span>
         ) : null}
+        {menuOpen
+          ? createPortal(
+              <BlockActionsMenu
+                anchorRef={gripRef}
+                onDismiss={closeMenu}
+                onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
+                onCopyLink={documentId ? () => void copyLink() : undefined}
+                onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
+                onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
+                onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}
+                onClose={() => {
+                  closeMenu();
+                  gripRef.current?.focus();
+                }}
+                canConvert={menuTarget !== null && blockSupportsTypeConversion(menuTarget.node)}
+                onConvert={convertTo}
+                onDuplicate={duplicateBlock}
+                onDelete={deleteBlock}
+              />,
+              document.body,
+            )
+          : null}
       </div>
     </DragHandle>
   );

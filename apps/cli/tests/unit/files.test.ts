@@ -33,7 +33,7 @@ describe('atomic file writes', () => {
     const target = join(dir, 'occupied');
     await mkdir(target);
     await expect(writeJsonAtomic(target, { a: 1 })).rejects.toThrow();
-    const leftovers = (await readdirNames(dir)).filter((name) => name.endsWith('.tmp'));
+    const leftovers = (await readdirNames(dir)).filter(name => name.endsWith('.tmp'));
     expect(leftovers).toEqual([]);
   });
   it('creates directories with 0700 even when the umask is permissive', async () => {

@@ -1,4 +1,10 @@
-import { BadRequestException, Catch, PayloadTooLargeException, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
+import {
+  BadRequestException,
+  Catch,
+  PayloadTooLargeException,
+  type ArgumentsHost,
+  type ExceptionFilter,
+} from '@nestjs/common';
 
 import {
   AssetFileRequiredError,
@@ -10,11 +16,21 @@ import {
 } from '../../domain/asset';
 import { AssetStorageError, DirectUploadUnavailableError } from '../../domain/asset-upload';
 
-type AssetHttpError = AssetStorageError | DirectUploadUnavailableError | AssetFileRequiredError | AssetNotFoundError | AssetTooLargeError
-  | BadRequestException | InvalidAssetContentError | InvalidAssetIdError | UnsupportedAssetTypeError | PayloadTooLargeException;
+type AssetHttpError =
+  | AssetStorageError
+  | DirectUploadUnavailableError
+  | AssetFileRequiredError
+  | AssetNotFoundError
+  | AssetTooLargeError
+  | BadRequestException
+  | InvalidAssetContentError
+  | InvalidAssetIdError
+  | UnsupportedAssetTypeError
+  | PayloadTooLargeException;
 
 @Catch(
-  AssetStorageError, DirectUploadUnavailableError,
+  AssetStorageError,
+  DirectUploadUnavailableError,
   AssetFileRequiredError,
   BadRequestException,
   AssetNotFoundError,
@@ -31,11 +47,25 @@ export class AssetProblemDetailsFilter implements ExceptionFilter<AssetHttpError
     }>();
 
     if (exception instanceof AssetStorageError) {
-      this.respond(response, 503, 'asset-storage-unavailable', 'Asset storage unavailable', 'ASSET_STORAGE_UNAVAILABLE', exception.message);
+      this.respond(
+        response,
+        503,
+        'asset-storage-unavailable',
+        'Asset storage unavailable',
+        'ASSET_STORAGE_UNAVAILABLE',
+        exception.message,
+      );
       return;
     }
     if (exception instanceof DirectUploadUnavailableError) {
-      this.respond(response, 409, 'asset-direct-upload-unavailable', 'Direct upload unavailable', 'ASSET_DIRECT_UPLOAD_UNAVAILABLE', exception.message);
+      this.respond(
+        response,
+        409,
+        'asset-direct-upload-unavailable',
+        'Direct upload unavailable',
+        'ASSET_DIRECT_UPLOAD_UNAVAILABLE',
+        exception.message,
+      );
       return;
     }
     if (exception instanceof AssetNotFoundError) {
@@ -43,15 +73,36 @@ export class AssetProblemDetailsFilter implements ExceptionFilter<AssetHttpError
       return;
     }
     if (exception instanceof AssetTooLargeError || exception instanceof PayloadTooLargeException) {
-      this.respond(response, 413, 'asset-too-large', 'Asset too large', 'ASSET_TOO_LARGE', 'The asset exceeds the 20 MiB upload limit.');
+      this.respond(
+        response,
+        413,
+        'asset-too-large',
+        'Asset too large',
+        'ASSET_TOO_LARGE',
+        'The asset exceeds the 20 MiB upload limit.',
+      );
       return;
     }
     if (exception instanceof UnsupportedAssetTypeError) {
-      this.respond(response, 415, 'asset-unsupported-type', 'Unsupported asset type', 'ASSET_UNSUPPORTED_TYPE', exception.message);
+      this.respond(
+        response,
+        415,
+        'asset-unsupported-type',
+        'Unsupported asset type',
+        'ASSET_UNSUPPORTED_TYPE',
+        exception.message,
+      );
       return;
     }
     if (exception instanceof AssetFileRequiredError) {
-      this.respond(response, 400, 'asset-file-required', 'Asset file required', 'ASSET_FILE_REQUIRED', exception.message);
+      this.respond(
+        response,
+        400,
+        'asset-file-required',
+        'Asset file required',
+        'ASSET_FILE_REQUIRED',
+        exception.message,
+      );
       return;
     }
     if (exception instanceof InvalidAssetIdError) {
@@ -59,10 +110,24 @@ export class AssetProblemDetailsFilter implements ExceptionFilter<AssetHttpError
       return;
     }
     if (exception instanceof BadRequestException) {
-      this.respond(response, 400, 'invalid-asset-multipart', 'Invalid asset multipart request', 'ASSET_INVALID_MULTIPART', exception.message);
+      this.respond(
+        response,
+        400,
+        'invalid-asset-multipart',
+        'Invalid asset multipart request',
+        'ASSET_INVALID_MULTIPART',
+        exception.message,
+      );
       return;
     }
-    this.respond(response, 400, 'invalid-asset-content', 'Invalid asset content', 'ASSET_INVALID_CONTENT', exception.message);
+    this.respond(
+      response,
+      400,
+      'invalid-asset-content',
+      'Invalid asset content',
+      'ASSET_INVALID_CONTENT',
+      exception.message,
+    );
   }
 
   private respond(
@@ -73,12 +138,15 @@ export class AssetProblemDetailsFilter implements ExceptionFilter<AssetHttpError
     code: string,
     detail: string,
   ): void {
-    response.status(status).type('application/problem+json').json({
-      type: `https://dontskb.local/problems/${slug}`,
-      title,
-      status,
-      code,
-      detail,
-    });
+    response
+      .status(status)
+      .type('application/problem+json')
+      .json({
+        type: `https://dontskb.local/problems/${slug}`,
+        title,
+        status,
+        code,
+        detail,
+      });
   }
 }

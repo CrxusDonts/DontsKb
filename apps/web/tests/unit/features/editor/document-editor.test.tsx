@@ -39,7 +39,9 @@ function lastDocument(onChange: ReturnType<typeof vi.fn>): EditorDocument {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  const promise = new Promise<T>(resolvePromise => {
+    resolve = resolvePromise;
+  });
   return { promise, resolve };
 }
 
@@ -162,12 +164,20 @@ describe('DocumentEditor', () => {
     expect(editor.querySelector('h2')).not.toBeNull();
   });
 
-  it.each([0, 2, 4])('preserves text around a slash divider at offset %s', async (offset) => {
+  it.each([0, 2, 4])('preserves text around a slash divider at offset %s', async offset => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<DocumentEditor content={{ type: 'doc', content: [
-      { type: 'paragraph', attrs: { blockId: 'original' }, content: [{ type: 'text', text: '前文后文' }] },
-    ] }} onChange={onChange} />);
+    render(
+      <DocumentEditor
+        content={{
+          type: 'doc',
+          content: [
+            { type: 'paragraph', attrs: { blockId: 'original' }, content: [{ type: 'text', text: '前文后文' }] },
+          ],
+        }}
+        onChange={onChange}
+      />,
+    );
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await user.click(editor);
     placeCursor(editor, offset);
@@ -176,7 +186,11 @@ describe('DocumentEditor', () => {
     expect(editor.textContent).toBe('前文后文');
     const blocks = lastDocument(onChange).content ?? [];
     const dividerIndex = blocks.findIndex(block => block.type === 'horizontalRule');
-    const textOf = (nodes: typeof blocks) => nodes.flatMap(block => block.content ?? []).map(node => node.text ?? '').join('');
+    const textOf = (nodes: typeof blocks) =>
+      nodes
+        .flatMap(block => block.content ?? [])
+        .map(node => node.text ?? '')
+        .join('');
     expect(textOf(blocks.slice(0, dividerIndex))).toBe('前文后文'.slice(0, offset));
     expect(textOf(blocks.slice(dividerIndex + 1))).toBe('前文后文'.slice(offset));
   });
@@ -230,7 +244,7 @@ describe('DocumentEditor', () => {
     fireEvent.paste(editor, {
       clipboardData: {
         files: [],
-        getData: (type: string) => type === 'text/plain' ? 'code' : '',
+        getData: (type: string) => (type === 'text/plain' ? 'code' : ''),
         items: [],
         types: ['text/plain'],
       },
@@ -257,17 +271,13 @@ describe('DocumentEditor', () => {
 
   it('closes the slash session when the external document replaces its range', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(
-      <DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />,
-    );
+    const { rerender } = render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />);
     const editor = screen.getByRole('textbox');
     await user.click(editor);
     await user.keyboard('/head');
     expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
 
-    rerender(
-      <DocumentEditor content={createEmptyDocument('replacement-block')} onChange={vi.fn()} />,
-    );
+    rerender(<DocumentEditor content={createEmptyDocument('replacement-block')} onChange={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
@@ -312,16 +322,16 @@ describe('DocumentEditor', () => {
 
   it('does not emit an update when external content is synchronized', async () => {
     const onChange = vi.fn();
-    const { rerender } = render(
-      <DocumentEditor content={createEmptyDocument('block-1')} onChange={onChange} />,
-    );
+    const { rerender } = render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={onChange} />);
     const replacement: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'block-2' },
-        content: [{ type: 'text', text: 'Synced from server' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'block-2' },
+          content: [{ type: 'text', text: 'Synced from server' }],
+        },
+      ],
     };
 
     rerender(<DocumentEditor content={replacement} onChange={onChange} />);
@@ -361,10 +371,21 @@ describe('DocumentEditor', () => {
   });
 
   it('preserves paste undo when parent state returns parsed content containing marks', async () => {
-    const initial: EditorDocument = { type: 'doc', content: [
-      { type: 'paragraph', attrs: { blockId: 'linked' }, content: [{ type: 'text', text: 'link', marks: [{ type: 'link', attrs: { href: 'https://example.test' } }] }] },
-      { type: 'codeBlock', attrs: { blockId: 'code', language: 'java' }, content: [{ type: 'text', text: 'old code' }] },
-    ] };
+    const initial: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'linked' },
+          content: [{ type: 'text', text: 'link', marks: [{ type: 'link', attrs: { href: 'https://example.test' } }] }],
+        },
+        {
+          type: 'codeBlock',
+          attrs: { blockId: 'code', language: 'java' },
+          content: [{ type: 'text', text: 'old code' }],
+        },
+      ],
+    };
     function ControlledEditor() {
       const [content, setContent] = useState(initial);
       return <DocumentEditor content={content} onChange={setContent} />;
@@ -373,9 +394,13 @@ describe('DocumentEditor', () => {
     const element = screen.getByRole('textbox', { name: '正文编辑器' });
     const editor = (element as HTMLElement & { editor: Editor }).editor;
     editor.commands.setTextSelection({ from: 7, to: 15 });
-    fireEvent.paste(element, { clipboardData: {
-      files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? '# literal\n- item' : '',
-    } });
+    fireEvent.paste(element, {
+      clipboardData: {
+        files: [],
+        types: ['text/plain'],
+        getData: (type: string) => (type === 'text/plain' ? '# literal\n- item' : ''),
+      },
+    });
     await waitFor(() => expect(element.querySelector('pre > code')).toHaveTextContent('# literal'));
     fireEvent.keyDown(element, { key: 'z', ctrlKey: true });
     await waitFor(() => expect(element.querySelector('pre > code')).toHaveTextContent('old code'));
@@ -387,19 +412,23 @@ describe('DocumentEditor', () => {
     const user = userEvent.setup();
     const before: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'before-block' },
-        content: [{ type: 'text', text: 'Before sync' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'before-block' },
+          content: [{ type: 'text', text: 'Before sync' }],
+        },
+      ],
     };
     const after: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'after-block' },
-        content: [{ type: 'text', text: 'After sync' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'after-block' },
+          content: [{ type: 'text', text: 'After sync' }],
+        },
+      ],
     };
     const { rerender } = render(<DocumentEditor content={before} onChange={vi.fn()} />);
     const editor = screen.getByRole('textbox');
@@ -416,11 +445,13 @@ describe('DocumentEditor', () => {
   it('does not replace the rendered block for semantically identical external content', () => {
     const content: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'heading',
-        attrs: { blockId: 'block-1', level: 2 },
-        content: [{ type: 'text', text: 'Stable selection surface' }],
-      }],
+      content: [
+        {
+          type: 'heading',
+          attrs: { blockId: 'block-1', level: 2 },
+          content: [{ type: 'text', text: 'Stable selection surface' }],
+        },
+      ],
     };
     const { rerender } = render(<DocumentEditor content={content} onChange={vi.fn()} />);
     const heading = screen.getByRole('heading', { level: 2 });
@@ -455,9 +486,7 @@ describe('DocumentEditor', () => {
     const user = userEvent.setup();
     const content = createEmptyDocument('block-1');
     const onChange = vi.fn();
-    const { rerender } = render(
-      <DocumentEditor content={content} onChange={onChange} />,
-    );
+    const { rerender } = render(<DocumentEditor content={content} onChange={onChange} />);
     const editor = screen.getByRole('textbox');
     await user.click(editor);
     await user.keyboard('/');
@@ -474,16 +503,16 @@ describe('DocumentEditor', () => {
   it('closes an active formatting menu and rejects formatting after switching to read only', async () => {
     const content: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'block-1' },
-        content: [{ type: 'text', text: 'Read only text' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'block-1' },
+          content: [{ type: 'text', text: 'Read only text' }],
+        },
+      ],
     };
     const onChange = vi.fn();
-    const { rerender } = render(
-      <DocumentEditor content={content} onChange={onChange} />,
-    );
+    const { rerender } = render(<DocumentEditor content={content} onChange={onChange} />);
     const editor = screen.getByRole('textbox');
     await userEvent.setup().click(editor);
     selectText(editor, 0, 9);
@@ -519,9 +548,7 @@ describe('DocumentEditor', () => {
 
   it('destroys its Tiptap editor when unmounted', async () => {
     const destroy = vi.spyOn(Editor.prototype, 'destroy');
-    const { unmount } = render(
-      <DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />,
-    );
+    const { unmount } = render(<DocumentEditor content={createEmptyDocument('block-1')} onChange={vi.fn()} />);
 
     unmount();
 
@@ -544,17 +571,19 @@ describe('DocumentEditor', () => {
     await typeInternalLinkTrigger(user);
     await user.keyboard('架构{Enter}');
 
-    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.content).toEqual([
-      {
-        type: 'internalLink',
-        attrs: {
-          targetDocumentId: architectureId,
-          targetBlockId: null,
-          label: '架构',
+    await waitFor(() =>
+      expect(lastDocument(onChange).content?.[0]?.content).toEqual([
+        {
+          type: 'internalLink',
+          attrs: {
+            targetDocumentId: architectureId,
+            targetBlockId: null,
+            label: '架构',
+          },
         },
-      },
-      { type: 'text', text: ' ' },
-    ]));
+        { type: 'text', text: ' ' },
+      ]),
+    );
     expect(editor).not.toHaveTextContent('[[架构');
     expect(screen.queryByRole('listbox', { name: '链接到页面' })).not.toBeInTheDocument();
   });
@@ -574,9 +603,11 @@ describe('DocumentEditor', () => {
     await user.click(editor);
     await typeInternalLinkTrigger(user);
     await user.keyboard('{ArrowDown}{Enter}');
-    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.content?.[0]?.attrs).toMatchObject({
-      targetDocumentId: roadmapId,
-    }));
+    await waitFor(() =>
+      expect(lastDocument(onChange).content?.[0]?.content?.[0]?.attrs).toMatchObject({
+        targetDocumentId: roadmapId,
+      }),
+    );
 
     unmount();
     const secondChange = vi.fn();
@@ -592,9 +623,11 @@ describe('DocumentEditor', () => {
     await typeInternalLinkTrigger(user);
     await user.keyboard('{ArrowUp}{Enter}');
 
-    await waitFor(() => expect(lastDocument(secondChange).content?.[0]?.content?.[0]?.attrs).toMatchObject({
-      targetDocumentId: archiveId,
-    }));
+    await waitFor(() =>
+      expect(lastDocument(secondChange).content?.[0]?.content?.[0]?.attrs).toMatchObject({
+        targetDocumentId: archiveId,
+      }),
+    );
   });
 
   it('closes an internal-link session on Escape, blur, or selection leaving its mapped range', async () => {
@@ -649,7 +682,7 @@ describe('DocumentEditor', () => {
     fireEvent.paste(editor, {
       clipboardData: {
         files: [],
-        getData: (type: string) => type === 'text/plain' ? 'Road' : '',
+        getData: (type: string) => (type === 'text/plain' ? 'Road' : ''),
         items: [],
         types: ['text/plain'],
       },
@@ -687,12 +720,14 @@ describe('DocumentEditor', () => {
     expect(editor).toHaveFocus();
     fireEvent.click(option);
 
-    await waitFor(() => expect(
-      lastDocument(onChange).content?.[0]?.content?.find((node) => node.type === 'internalLink')?.attrs,
-    ).toMatchObject({
-      targetDocumentId: roadmapId,
-      targetBlockId: null,
-    }));
+    await waitFor(() =>
+      expect(
+        lastDocument(onChange).content?.[0]?.content?.find(node => node.type === 'internalLink')?.attrs,
+      ).toMatchObject({
+        targetDocumentId: roadmapId,
+        targetBlockId: null,
+      }),
+    );
     expect(editor).toHaveFocus();
   });
 
@@ -763,11 +798,13 @@ describe('DocumentEditor', () => {
         {
           type: 'callout',
           attrs: { blockId: 'history-callout', kind: 'warning' },
-          content: [{
-            type: 'paragraph',
-            attrs: { blockId: 'history-callout-child' },
-            content: [{ type: 'text', text: '历史提示' }],
-          }],
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'history-callout-child' },
+              content: [{ type: 'text', text: '历史提示' }],
+            },
+          ],
         },
         {
           type: 'codeBlock',
@@ -779,10 +816,7 @@ describe('DocumentEditor', () => {
     const onChange = vi.fn();
     render(<DocumentEditor content={content} onChange={onChange} editable={false} />);
 
-    expect(await screen.findByRole('group', { name: '提示块' })).toHaveAttribute(
-      'data-blockid',
-      'history-callout',
-    );
+    expect(await screen.findByRole('group', { name: '提示块' })).toHaveAttribute('data-blockid', 'history-callout');
     expect(screen.getByText('警告')).toBeVisible();
     const codeBlock = await screen.findByRole('group', { name: '代码块' });
     expect(codeBlock).toHaveAttribute('data-blockid', 'history-code');
@@ -797,26 +831,24 @@ describe('DocumentEditor', () => {
     const onOpenInternalLink = vi.fn();
     const content: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'source-block' },
-        content: [{
-          type: 'internalLink',
-          attrs: {
-            targetDocumentId: architectureId,
-            targetBlockId: 'target-block',
-            label: '架构',
-          },
-        }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'source-block' },
+          content: [
+            {
+              type: 'internalLink',
+              attrs: {
+                targetDocumentId: architectureId,
+                targetBlockId: 'target-block',
+                label: '架构',
+              },
+            },
+          ],
+        },
+      ],
     };
-    render(
-      <DocumentEditor
-        content={content}
-        onChange={vi.fn()}
-        onOpenInternalLink={onOpenInternalLink}
-      />,
-    );
+    render(<DocumentEditor content={content} onChange={vi.fn()} onOpenInternalLink={onOpenInternalLink} />);
 
     await userEvent.click(screen.getByRole('link', { name: '架构' }));
 

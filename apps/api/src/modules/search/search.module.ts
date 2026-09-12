@@ -20,9 +20,8 @@ export { SEARCH_PORT } from './search.tokens';
     {
       provide: SEARCH_PORT,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): SearchPort => (
-        new PostgresSearchAdapter(databaseConnection.db)
-      ),
+      useFactory: (databaseConnection: DatabaseConnection): SearchPort =>
+        new PostgresSearchAdapter(databaseConnection.db),
     },
     {
       provide: SearchService,

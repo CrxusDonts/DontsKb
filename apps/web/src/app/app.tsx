@@ -110,16 +110,32 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 
 function SessionRoot() {
   const { sessionAuth } = rootRoute.useRouteContext();
-  return <SessionBoundary session={sessionAuth}><AgentProvider><Outlet /></AgentProvider></SessionBoundary>;
+  return (
+    <SessionBoundary session={sessionAuth}>
+      <AgentProvider>
+        <Outlet />
+      </AgentProvider>
+    </SessionBoundary>
+  );
 }
 
 function SessionError({ error }: { error: Error }) {
   const appRouter = useRouter();
-  return <main className="login-page"><section className="login-panel"><p role="alert">{error.message}</p><button type="button" onClick={() => void appRouter.invalidate()}>重试</button><a href="/login">返回登录</a></section></main>;
+  return (
+    <main className="login-page">
+      <section className="login-panel">
+        <p role="alert">{error.message}</p>
+        <button type="button" onClick={() => void appRouter.invalidate()}>
+          重试
+        </button>
+        <a href="/login">返回登录</a>
+      </section>
+    </main>
+  );
 }
 
 function requireSession({ context, location }: { context: RouterContext; location: { href: string } }) {
-  return context.sessionAuth.hasSession().then((hasSession) => {
+  return context.sessionAuth.hasSession().then(hasSession => {
     if (!hasSession) {
       throw redirect({
         to: '/login',
@@ -129,7 +145,12 @@ function requireSession({ context, location }: { context: RouterContext; locatio
   });
 }
 
-const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', beforeLoad: requireSession, component: SettingsPage });
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  beforeLoad: requireSession,
+  component: SettingsPage,
+});
 
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -151,7 +172,7 @@ function WorkspaceRoute() {
       documentTitle="工作区"
       api={api}
       searchQuery={q}
-      onSearchQueryChange={(query) => {
+      onSearchQueryChange={query => {
         void navigate({
           to: '/',
           search: query === undefined ? {} : { q: query },
@@ -159,19 +180,21 @@ function WorkspaceRoute() {
           resetScroll: false,
         });
       }}
-      onOpenDocument={(documentId, blockId) => navigate({
-        to: '/documents/$documentId',
-        params: { documentId },
-        search: blockId === undefined ? {} : { block: blockId },
-        state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-        resetScroll: blockId === undefined,
-      })}
-      onCreatePage={(parentId) => void createPage(parentId)}
+      onOpenDocument={(documentId, blockId) =>
+        navigate({
+          to: '/documents/$documentId',
+          params: { documentId },
+          search: blockId === undefined ? {} : { block: blockId },
+          state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
+          resetScroll: blockId === undefined,
+        })
+      }
+      onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
       createPageError={error}
-      editor={error === null
-        ? <p className="document-loading">选择左侧的新建按钮开始写作。</p>
-        : <p role="alert">{error}</p>}
+      editor={
+        error === null ? <p className="document-loading">选择左侧的新建按钮开始写作。</p> : <p role="alert">{error}</p>
+      }
     />
   );
 }
@@ -181,9 +204,7 @@ const documentRoute = createRoute({
   path: '/documents/$documentId',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
-    ...(typeof search.block === 'string' && search.block.length > 0
-      ? { block: search.block }
-      : {}),
+    ...(typeof search.block === 'string' && search.block.length > 0 ? { block: search.block } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
   }),
   component: DocumentRoute,
@@ -192,14 +213,18 @@ const documentRoute = createRoute({
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
   const { block, q } = documentRoute.useSearch();
-  const blockNavigationToken = useLocation({ select: (location) => location.state.blockNavigationToken });
+  const blockNavigationToken = useLocation({ select: location => location.state.blockNavigationToken });
   const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   const navigate = useNavigate();
   const departureGuardRef = useRef<DocumentDepartureGuard | undefined>(undefined);
   const getDepartureGuard = useCallback(() => departureGuardRef.current, []);
   const registerLogoutDeparture = useLogoutDeparture();
-  useEffect(() => registerLogoutDeparture(() => departureGuardRef.current?.({ waitForCheckpoint: true }) ?? Promise.resolve(true)), [registerLogoutDeparture]);
+  useEffect(
+    () =>
+      registerLogoutDeparture(() => departureGuardRef.current?.({ waitForCheckpoint: true }) ?? Promise.resolve(true)),
+    [registerLogoutDeparture],
+  );
   const registerDepartureGuard = useCallback((guard: DocumentDepartureGuard | undefined) => {
     departureGuardRef.current = guard;
   }, []);
@@ -216,7 +241,7 @@ function DocumentRoute() {
       targetBlockId={block}
       blockNavigationToken={blockNavigationToken}
       searchQuery={q}
-      onSearchQueryChange={(query) => {
+      onSearchQueryChange={query => {
         void navigate({
           to: '/documents/$documentId',
           params: { documentId },
@@ -225,7 +250,7 @@ function DocumentRoute() {
             ...(query === undefined ? {} : { q: query }),
           },
           replace: true,
-          state: (state) => state,
+          state: state => state,
           resetScroll: false,
         });
       }}
@@ -238,7 +263,7 @@ function DocumentRoute() {
           resetScroll: blockId === undefined,
         });
       }}
-      onCreatePage={(parentId) => void createPage(parentId)}
+      onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
       createPageError={error}
       assetApi={assetApi}
@@ -277,9 +302,7 @@ const authorizeDeviceRoute = createRoute({
   path: '/authorize-device',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>): AuthorizeDeviceSearch =>
-    typeof search.user_code === 'string' && search.user_code.length > 0
-      ? { user_code: search.user_code }
-      : {},
+    typeof search.user_code === 'string' && search.user_code.length > 0 ? { user_code: search.user_code } : {},
   component: AuthorizeDeviceRoute,
 });
 
@@ -316,7 +339,7 @@ export function createAppRouter({
   // microtask checkpoint between callbacks. Register before TanStack can
   // start loading a route and unmount the departing document.
   window.addEventListener('popstate', dispatchHistoryGuard, { capture: true });
-  const routerHistory = typeof history === 'function' ? history() : history ?? createBrowserHistory();
+  const routerHistory = typeof history === 'function' ? history() : (history ?? createBrowserHistory());
   const destroyHistory = routerHistory.destroy;
   routerHistory.destroy = () => {
     historyGuard = undefined;
@@ -327,7 +350,7 @@ export function createAppRouter({
     routeTree,
     context: {
       sessionAuth,
-      registerHistoryGuard: (guard) => {
+      registerHistoryGuard: guard => {
         historyGuard = guard;
         return () => {
           if (historyGuard === guard) historyGuard = undefined;

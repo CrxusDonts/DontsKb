@@ -5,7 +5,12 @@ import { liftListItem, sinkListItem } from '@tiptap/pm/schema-list';
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { convertBlockRange, duplicateBlockRange, type BlockConversion } from './block-conversion';
 import { createBlockId } from './block-id';
-import { adjacentBlockSelection, isNodeRangeSelection, NodeRangeSelection, selectedBlockRange } from './block-range-selection';
+import {
+  adjacentBlockSelection,
+  isNodeRangeSelection,
+  NodeRangeSelection,
+  selectedBlockRange,
+} from './block-range-selection';
 
 export type BlockDirection = 'up' | 'down';
 export type BlockOperation =
@@ -34,7 +39,14 @@ function finish(tr: Transaction): Transaction {
   return closeHistory(tr).setMeta('blockTransform', true);
 }
 
-function restoreRange(tr: Transaction, firstId: unknown, lastId: unknown, backwards: boolean, firstChildId?: unknown, lastChildId?: unknown) {
+function restoreRange(
+  tr: Transaction,
+  firstId: unknown,
+  lastId: unknown,
+  backwards: boolean,
+  firstChildId?: unknown,
+  lastChildId?: unknown,
+) {
   let from = -1;
   let to = -1;
   tr.doc.descendants((node, pos) => {
@@ -47,7 +59,10 @@ function restoreRange(tr: Transaction, firstId: unknown, lastId: unknown, backwa
       if (to < 0 && node.attrs.blockId === lastChildId) to = pos + node.nodeSize;
     });
   }
-  if (from >= 0 && to > from) tr.setSelection(NodeRangeSelection.create(tr.doc, backwards ? to : from, backwards ? from : to, tr.doc.resolve(from).depth));
+  if (from >= 0 && to > from)
+    tr.setSelection(
+      NodeRangeSelection.create(tr.doc, backwards ? to : from, backwards ? from : to, tr.doc.resolve(from).depth),
+    );
 }
 
 function restoreTextSelection(tr: Transaction, selection: TextSelection) {
@@ -55,8 +70,10 @@ function restoreTextSelection(tr: Transaction, selection: TextSelection) {
   let anchor = -1;
   let head = -1;
   tr.doc.descendants((node, pos) => {
-    if (node.attrs.blockId === $anchor.parent.attrs.blockId) anchor = pos + 1 + Math.min($anchor.parentOffset, node.content.size);
-    if (node.attrs.blockId === $head.parent.attrs.blockId) head = pos + 1 + Math.min($head.parentOffset, node.content.size);
+    if (node.attrs.blockId === $anchor.parent.attrs.blockId)
+      anchor = pos + 1 + Math.min($anchor.parentOffset, node.content.size);
+    if (node.attrs.blockId === $head.parent.attrs.blockId)
+      head = pos + 1 + Math.min($head.parentOffset, node.content.size);
   });
   if (anchor >= 0 && head >= 0) tr.setSelection(TextSelection.create(tr.doc, anchor, head));
 }
@@ -64,7 +81,13 @@ function restoreTextSelection(tr: Transaction, selection: TextSelection) {
 /** Move an exact contiguous sibling range to a schema-valid insertion boundary. */
 export function moveSelectedBlocksTo(state: EditorState, destination: number): Transaction | null {
   const range = selectedBlockRange(state);
-  if (!range || destination < 0 || destination > state.doc.content.size || (destination >= range.from && destination <= range.to)) return null;
+  if (
+    !range ||
+    destination < 0 ||
+    destination > state.doc.content.size ||
+    (destination >= range.from && destination <= range.to)
+  )
+    return null;
   const $destination = state.doc.resolve(destination);
   const content = state.doc.slice(range.from, range.to).content;
   const index = $destination.index();
@@ -74,7 +97,14 @@ export function moveSelectedBlocksTo(state: EditorState, destination: number): T
   const tr = state.tr.deleteRange(range.from, range.to);
   const at = tr.mapping.map(destination, destination < range.from ? -1 : 1);
   tr.insert(at, content);
-  tr.setSelection(NodeRangeSelection.create(tr.doc, range.isBackwards ? at + content.size : at, range.isBackwards ? at : at + content.size, tr.doc.resolve(at).depth));
+  tr.setSelection(
+    NodeRangeSelection.create(
+      tr.doc,
+      range.isBackwards ? at + content.size : at,
+      range.isBackwards ? at : at + content.size,
+      tr.doc.resolve(at).depth,
+    ),
+  );
   return finish(tr);
 }
 
@@ -82,7 +112,10 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
   const range = selectedBlockRange(state);
   if (!range) return null;
   if (operation.kind === 'convert' || operation.kind === 'duplicate') {
-    const tr = operation.kind === 'convert' ? convertBlockRange(state, operation.type, operation.level) : duplicateBlockRange(state);
+    const tr =
+      operation.kind === 'convert'
+        ? convertBlockRange(state, operation.type, operation.level)
+        : duplicateBlockRange(state);
     return tr ? finish(tr) : null;
   }
   if (operation.kind === 'delete') return finish(state.tr.deleteRange(range.from, range.to));
@@ -93,7 +126,10 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
     const paragraph = state.schema.nodes.paragraph?.create({ blockId: createBlockId() });
     if (!paragraph) return null;
     const sibling = ['listItem', 'taskItem'].includes(first.type.name)
-      ? first.type.create({ blockId: createBlockId(), ...(first.type.name === 'taskItem' ? { checked: false } : {}) }, paragraph)
+      ? first.type.create(
+          { blockId: createBlockId(), ...(first.type.name === 'taskItem' ? { checked: false } : {}) },
+          paragraph,
+        )
       : paragraph;
     const at = operation.side === 'before' ? range.from : range.to;
     const $at = state.doc.resolve(at);
@@ -108,12 +144,23 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
     const selected = state.doc.slice(range.from, range.to).content;
     const from = operation.direction === 'up' ? range.from - adjacent.nodeSize : range.from;
     const to = operation.direction === 'up' ? range.to : range.to + adjacent.nodeSize;
-    const replacement = operation.direction === 'up' ? selected.append(Fragment.from(adjacent)) : Fragment.from(adjacent).append(selected);
+    const replacement =
+      operation.direction === 'up'
+        ? selected.append(Fragment.from(adjacent))
+        : Fragment.from(adjacent).append(selected);
     const $from = state.doc.resolve(from);
     if (!$from.parent.canReplace($from.index(), state.doc.resolve(to).index(), replacement)) return null;
     const tr = state.tr.replaceWith(from, to, replacement);
     if (originalSelection instanceof TextSelection) restoreTextSelection(tr, originalSelection);
-    else restoreRange(tr, first.attrs.blockId, last.attrs.blockId, range.isBackwards, first.firstChild?.attrs.blockId, last.lastChild?.attrs.blockId);
+    else
+      restoreRange(
+        tr,
+        first.attrs.blockId,
+        last.attrs.blockId,
+        range.isBackwards,
+        first.firstChild?.attrs.blockId,
+        last.lastChild?.attrs.blockId,
+      );
     return finish(tr);
   }
   if (!['listItem', 'taskItem'].includes(first.type.name)) return null;
@@ -132,15 +179,29 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
     return true;
   });
   if (anchor === undefined || head === undefined) return null;
-  const selectedState = EditorState.create({ schema: state.schema, doc: state.doc, selection: TextSelection.create(state.doc, anchor, head) });
+  const selectedState = EditorState.create({
+    schema: state.schema,
+    doc: state.doc,
+    selection: TextSelection.create(state.doc, anchor, head),
+  });
   const command = operation.kind === 'indent' ? sinkListItem(first.type) : liftListItem(first.type);
   let transformed: Transaction | null = null;
-  command(selectedState, next => { transformed = next; });
+  command(selectedState, next => {
+    transformed = next;
+  });
   if (!transformed) return null;
   const tr = state.tr;
   for (const step of (transformed as Transaction).steps) tr.step(step);
   if (originalSelection instanceof TextSelection) restoreTextSelection(tr, originalSelection);
-  else restoreRange(tr, first.attrs.blockId, last.attrs.blockId, range.isBackwards, first.firstChild?.attrs.blockId, last.lastChild?.attrs.blockId);
+  else
+    restoreRange(
+      tr,
+      first.attrs.blockId,
+      last.attrs.blockId,
+      range.isBackwards,
+      first.firstChild?.attrs.blockId,
+      last.lastChild?.attrs.blockId,
+    );
   return finish(tr);
 }
 
@@ -164,16 +225,21 @@ function transformCommand(operation: BlockOperation): Command {
     if (!editor.isEditable || editor.view.composing) return false;
     // Nested can() shares its enclosing command's chainable state/tr. A dry
     // run must see pending chain edits without writing into that transaction.
-    const transformState = dispatch ? state : EditorState.create({
-      schema: state.schema,
-      doc: state.doc,
-      selection: state.selection,
-      storedMarks: state.storedMarks,
-    });
+    const transformState = dispatch
+      ? state
+      : EditorState.create({
+          schema: state.schema,
+          doc: state.doc,
+          selection: state.selection,
+          storedMarks: state.storedMarks,
+        });
     if (!dispatch && operation.kind === 'convert') {
       // Availability checks must not allocate permanent identities or run repair.
       let sequence = 0;
-      return convertBlockRange(transformState, operation.type, operation.level, () => `can-conversion-${sequence++}`) !== null;
+      return (
+        convertBlockRange(transformState, operation.type, operation.level, () => `can-conversion-${sequence++}`) !==
+        null
+      );
     }
     const next = transformSelectedBlocks(transformState, operation);
     if (!next) return false;
@@ -191,31 +257,45 @@ export const BlockCommands = Extension.create({
   priority: 200,
   addCommands() {
     return {
-      convertSelectedBlocks: (type, level) => transformCommand({ kind: 'convert', type, ...(level === undefined ? {} : { level }) }),
+      convertSelectedBlocks: (type, level) =>
+        transformCommand({ kind: 'convert', type, ...(level === undefined ? {} : { level }) }),
       duplicateSelectedBlocks: () => transformCommand({ kind: 'duplicate' }),
       deleteSelectedBlocks: () => transformCommand({ kind: 'delete' }),
       insertSiblingBlock: side => transformCommand({ kind: 'insert', side }),
       moveSelectedBlocks: direction => transformCommand({ kind: 'move', direction }),
       indentSelectedBlocks: () => transformCommand({ kind: 'indent' }),
       outdentSelectedBlocks: () => transformCommand({ kind: 'outdent' }),
-      selectAdjacentBlock: (direction, extend) => ({ state, tr, dispatch }) => {
-        const selection = adjacentBlockSelection(state, direction, extend);
-        if (!selection) return false;
-        if (dispatch) tr.setSelection(selection);
-        return true;
-      },
+      selectAdjacentBlock:
+        (direction, extend) =>
+        ({ state, tr, dispatch }) => {
+          const selection = adjacentBlockSelection(state, direction, extend);
+          if (!selection) return false;
+          if (dispatch) tr.setSelection(selection);
+          return true;
+        },
     };
   },
   addKeyboardShortcuts() {
     const editable = () => this.editor.isEditable && !this.editor.view.composing;
-    const extend = (direction: BlockDirection) => editable() && isNodeRangeSelection(this.editor.state.selection) && this.editor.commands.selectAdjacentBlock(direction, true);
+    const extend = (direction: BlockDirection) =>
+      editable() &&
+      isNodeRangeSelection(this.editor.state.selection) &&
+      this.editor.commands.selectAdjacentBlock(direction, true);
     return {
       'Mod-Shift-ArrowUp': () => editable() && this.editor.commands.moveSelectedBlocks('up'),
       'Mod-Shift-ArrowDown': () => editable() && this.editor.commands.moveSelectedBlocks('down'),
       'Shift-ArrowUp': () => extend('up'),
       'Shift-ArrowDown': () => extend('down'),
-      Tab: () => editable() && !this.editor.isActive('table') && !this.editor.isActive('codeBlock') && this.editor.commands.indentSelectedBlocks(),
-      'Shift-Tab': () => editable() && !this.editor.isActive('table') && !this.editor.isActive('codeBlock') && this.editor.commands.outdentSelectedBlocks(),
+      Tab: () =>
+        editable() &&
+        !this.editor.isActive('table') &&
+        !this.editor.isActive('codeBlock') &&
+        this.editor.commands.indentSelectedBlocks(),
+      'Shift-Tab': () =>
+        editable() &&
+        !this.editor.isActive('table') &&
+        !this.editor.isActive('codeBlock') &&
+        this.editor.commands.outdentSelectedBlocks(),
       Escape: () => {
         if (!editable() || this.editor.isActive('codeBlock')) return false;
         const { state, view } = this.editor;
@@ -237,18 +317,25 @@ export const BlockHistoryBoundary = Extension.create({
   name: 'blockHistoryBoundary',
   priority: -100,
   addProseMirrorPlugins() {
-    return [new Plugin({
-      key: blockHistoryKey,
-      state: {
-        init: () => false,
-        apply: (tr, pending) => tr.getMeta(blockHistoryKey) === false ? false : tr.getMeta('blockTransform') ? true : pending,
-      },
-      appendTransaction: (_transactions, _old, state) => {
-        if (!blockHistoryKey.getState(state)) return null;
-        let missingId = false;
-        state.doc.descendants(node => { if ('blockId' in node.attrs && !node.attrs.blockId) missingId = true; });
-        return missingId ? null : closeHistory(state.tr).setMeta('addToHistory', false).setMeta(blockHistoryKey, false);
-      },
-    })];
+    return [
+      new Plugin({
+        key: blockHistoryKey,
+        state: {
+          init: () => false,
+          apply: (tr, pending) =>
+            tr.getMeta(blockHistoryKey) === false ? false : tr.getMeta('blockTransform') ? true : pending,
+        },
+        appendTransaction: (_transactions, _old, state) => {
+          if (!blockHistoryKey.getState(state)) return null;
+          let missingId = false;
+          state.doc.descendants(node => {
+            if ('blockId' in node.attrs && !node.attrs.blockId) missingId = true;
+          });
+          return missingId
+            ? null
+            : closeHistory(state.tr).setMeta('addToHistory', false).setMeta(blockHistoryKey, false);
+        },
+      }),
+    ];
   },
 });

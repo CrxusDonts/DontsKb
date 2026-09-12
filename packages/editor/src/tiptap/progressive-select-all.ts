@@ -13,13 +13,22 @@ export function nextSelectionScope(state: EditorState): Selection {
     if (node.type.name === 'tableRow') continue;
     if (selection instanceof CellSelection && ['tableCell', 'tableHeader'].includes(node.type.name)) continue;
     // Table editing normalizes a table NodeSelection into a full CellSelection.
-    if (node.type.name === 'table' && selection instanceof CellSelection
-      && selection.isColSelection() && selection.isRowSelection()) continue;
+    if (
+      node.type.name === 'table' &&
+      selection instanceof CellSelection &&
+      selection.isColSelection() &&
+      selection.isRowSelection()
+    )
+      continue;
     const candidate = node.isTextblock
       ? TextSelection.create(doc, $from.start(depth), $from.end(depth))
       : NodeSelection.create(doc, $from.before(depth));
-    if (candidate.from <= selection.from && candidate.to >= selection.to
-      && (candidate.from < selection.from || candidate.to > selection.to)) return candidate;
+    if (
+      candidate.from <= selection.from &&
+      candidate.to >= selection.to &&
+      (candidate.from < selection.from || candidate.to > selection.to)
+    )
+      return candidate;
   }
   return new AllSelection(doc);
 }
@@ -33,8 +42,12 @@ export const ProgressiveSelectAll = Extension.create({
         const { editor } = this;
         if (!editor.isEditable || editor.view.composing) return false;
         const focused = editor.view.dom.ownerDocument.activeElement;
-        if (focused instanceof HTMLElement && focused !== editor.view.dom
-          && focused.closest('input, textarea, select, button, [contenteditable="false"], [role="combobox"]')) return false;
+        if (
+          focused instanceof HTMLElement &&
+          focused !== editor.view.dom &&
+          focused.closest('input, textarea, select, button, [contenteditable="false"], [role="combobox"]')
+        )
+          return false;
         editor.view.dispatch(editor.state.tr.setSelection(nextSelectionScope(editor.state)));
         return true;
       },

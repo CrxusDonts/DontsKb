@@ -52,7 +52,10 @@ describe('bounded import multipart storage', () => {
     const request = new EventEmitter();
     const first = upload(storage, request);
     const second = upload(storage, request);
-    const failures = Promise.all([expect(first.result).rejects.toThrow('总大小'), expect(second.result).rejects.toThrow('总大小')]);
+    const failures = Promise.all([
+      expect(first.result).rejects.toThrow('总大小'),
+      expect(second.result).rejects.toThrow('总大小'),
+    ]);
     first.stream.write(Buffer.from('abc'));
     second.stream.end(Buffer.from('d'));
     first.stream.end();
@@ -90,7 +93,9 @@ describe('bounded import multipart storage', () => {
       const file = upload(storage, new EventEmitter());
       file.stream.end(Buffer.from('abc'));
       const saved: { buffer?: Buffer; size: number } = await file.result;
-      await new Promise<void>((resolve, reject) => storage._removeFile({}, saved, error => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) =>
+        storage._removeFile({}, saved, error => (error ? reject(error) : resolve())),
+      );
       expect(saved.buffer).toBeUndefined();
     }
   });

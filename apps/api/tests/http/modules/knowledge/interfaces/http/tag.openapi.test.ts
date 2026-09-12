@@ -15,9 +15,12 @@ type OpenApiOperation = {
   requestBody?: {
     content: { 'application/json': { schema: OpenApiSchema } };
   };
-  responses: Record<string, {
-    content: Record<string, { schema: OpenApiSchema }>;
-  }>;
+  responses: Record<
+    string,
+    {
+      content: Record<string, { schema: OpenApiSchema }>;
+    }
+  >;
 };
 
 type OpenApiDocument = {
@@ -35,12 +38,15 @@ describe('tag OpenAPI contract', () => {
   it('publishes all workspace and document tag operations', () => {
     const openapi = readOpenApi();
 
-    expect(openapi.paths['/api/v1/tags']?.get?.responses['200']?.content['application/json']?.schema)
-      .toEqual({ $ref: '#/components/schemas/TagListResponseDto' });
-    expect(openapi.paths['/api/v1/documents/{id}/tags']?.get?.responses['200']?.content['application/json']?.schema)
-      .toEqual({ $ref: '#/components/schemas/TagListResponseDto' });
-    expect(openapi.paths['/api/v1/documents/{id}/tags']?.put?.responses['200']?.content['application/json']?.schema)
-      .toEqual({ $ref: '#/components/schemas/TagListResponseDto' });
+    expect(openapi.paths['/api/v1/tags']?.get?.responses['200']?.content['application/json']?.schema).toEqual({
+      $ref: '#/components/schemas/TagListResponseDto',
+    });
+    expect(
+      openapi.paths['/api/v1/documents/{id}/tags']?.get?.responses['200']?.content['application/json']?.schema,
+    ).toEqual({ $ref: '#/components/schemas/TagListResponseDto' });
+    expect(
+      openapi.paths['/api/v1/documents/{id}/tags']?.put?.responses['200']?.content['application/json']?.schema,
+    ).toEqual({ $ref: '#/components/schemas/TagListResponseDto' });
   });
 
   it('publishes the strict replacement body and RFC9457 errors', () => {
@@ -48,9 +54,7 @@ describe('tag OpenAPI contract', () => {
     const replace = openapi.paths['/api/v1/documents/{id}/tags']?.put;
     const requestSchema = replace?.requestBody?.content['application/json'].schema;
     const schemaName = requestSchema?.$ref?.split('/').at(-1);
-    const resolved = schemaName === undefined
-      ? requestSchema
-      : openapi.components.schemas[schemaName];
+    const resolved = schemaName === undefined ? requestSchema : openapi.components.schemas[schemaName];
 
     expect(resolved).toMatchObject({
       type: 'object',
@@ -60,10 +64,12 @@ describe('tag OpenAPI contract', () => {
         names: { type: 'array', items: { type: 'string' } },
       },
     });
-    expect(replace?.responses['400']?.content['application/problem+json']?.schema)
-      .toEqual({ $ref: '#/components/schemas/ProblemDetailsDto' });
-    expect(replace?.responses['404']?.content['application/problem+json']?.schema)
-      .toEqual({ $ref: '#/components/schemas/ProblemDetailsDto' });
+    expect(replace?.responses['400']?.content['application/problem+json']?.schema).toEqual({
+      $ref: '#/components/schemas/ProblemDetailsDto',
+    });
+    expect(replace?.responses['404']?.content['application/problem+json']?.schema).toEqual({
+      $ref: '#/components/schemas/ProblemDetailsDto',
+    });
   });
 
   it('publishes tag fields used by the properties editor', () => {

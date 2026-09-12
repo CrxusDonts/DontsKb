@@ -6,7 +6,13 @@ import { strToU8, zipSync } from 'fflate';
 
 import type { AssetService } from '../../assets/application/asset-service';
 import { assetExportPath, documentExportPath, relativeAssetHref } from './export-paths';
-import type { ExportDocument, ExportSelection, ExportWarning, WorkspaceExport, WorkspaceExportReader } from './workspace-export-port';
+import type {
+  ExportDocument,
+  ExportSelection,
+  ExportWarning,
+  WorkspaceExport,
+  WorkspaceExportReader,
+} from './workspace-export-port';
 
 export const MAX_EXPORT_UNCOMPRESSED_BYTES = 20 * 1024 * 1024;
 export const MAX_EXPORT_MARKDOWN_BYTES = 8 * 1024 * 1024;
@@ -42,7 +48,10 @@ export class ExportAssetIntegrityError extends Error {
 }
 
 export class ExportContentVersionError extends Error {
-  constructor(readonly documentId: string, readonly version: number) {
+  constructor(
+    readonly documentId: string,
+    readonly version: number,
+  ) {
     super(`Document ${documentId} uses unsupported content schema version ${version}.`);
   }
 }
@@ -109,12 +118,16 @@ function readmeFor(documents: readonly ManifestDocument[], warnings: readonly Ex
       parentId = byId.get(parentId)!.parentId;
     }
     const parent = document.parentId === null ? '根页面' : `父页面 ${document.parentId}`;
-    lines.push(`${'  '.repeat(depth)}- [${escapeMarkdownText(document.title)}](${document.path}) — ${document.status}；${parent}；修订 ${document.revision}`);
+    lines.push(
+      `${'  '.repeat(depth)}- [${escapeMarkdownText(document.title)}](${document.path}) — ${document.status}；${parent}；修订 ${document.revision}`,
+    );
   }
   lines.push('', '## 转换告警', '');
   if (warnings.length === 0) lines.push('_无。_');
   for (const warning of warnings) {
-    lines.push(`- ${warning.documentId}: ${warning.code} at ${escapeMarkdownText(warning.path)} — ${escapeMarkdownText(warning.message)}`);
+    lines.push(
+      `- ${warning.documentId}: ${warning.code} at ${escapeMarkdownText(warning.path)} — ${escapeMarkdownText(warning.message)}`,
+    );
   }
   return `${lines.join('\n')}\n`;
 }
@@ -162,7 +175,10 @@ function normalizeHierarchy(snapshot: readonly ExportDocument[]): {
       parents.set(document.id, null);
     } else if (!byId.has(document.parentId)) {
       parents.set(document.id, null);
-      warn(document.id, `Parent ${document.parentId} is outside the export selection; the document is exported as a root.`);
+      warn(
+        document.id,
+        `Parent ${document.parentId} is outside the export selection; the document is exported as a root.`,
+      );
     } else if (document.parentId === document.id) {
       parents.set(document.id, null);
       warn(document.id, 'Self-parent hierarchy was removed from the export.');
@@ -195,7 +211,11 @@ function normalizeHierarchy(snapshot: readonly ExportDocument[]): {
   };
 }
 
-function portableLinkWarnings(node: EditorBlock, documentPaths: ReadonlyMap<DocumentId, string>, path = 'document'): ConversionWarning[] {
+function portableLinkWarnings(
+  node: EditorBlock,
+  documentPaths: ReadonlyMap<DocumentId, string>,
+  path = 'document',
+): ConversionWarning[] {
   const warnings: ConversionWarning[] = [];
   if (node.type === 'internalLink') {
     const targetDocumentId = String(node.attrs?.targetDocumentId) as DocumentId;
@@ -211,7 +231,8 @@ function portableLinkWarnings(node: EditorBlock, documentPaths: ReadonlyMap<Docu
       warnings.push({
         code: 'LOSSY_FORMAT',
         path,
-        message: 'Block address is omitted because Markdown cannot preserve application block identity; the document link is preserved.',
+        message:
+          'Block address is omitted because Markdown cannot preserve application block identity; the document link is preserved.',
       });
     }
   }
@@ -255,9 +276,11 @@ export class WorkspaceExportService {
       retainedBytes += bytes.byteLength;
     };
 
-    const referencedAssetIds = [...new Set(documents.flatMap(document =>
-      extractAssetReferences(document.content).map(reference => reference.assetId),
-    ))].sort();
+    const referencedAssetIds = [
+      ...new Set(
+        documents.flatMap(document => extractAssetReferences(document.content).map(reference => reference.assetId)),
+      ),
+    ].sort();
     if (referencedAssetIds.length > MAX_EXPORT_ASSETS) {
       throw new ExportTooLargeError(this.maximumBytes, `导出附件超过 ${MAX_EXPORT_ASSETS} 个上限。`);
     }
@@ -314,7 +337,10 @@ export class WorkspaceExportService {
       const path = documentExportPath(document.id);
       const markdownBytes = strToU8(markdown);
       if (markdownBytes.byteLength > this.maximumMarkdownBytes) {
-        throw new ExportTooLargeError(this.maximumBytes, `单个 Markdown 文件超过 ${this.maximumMarkdownBytes} 字节上限。`);
+        throw new ExportTooLargeError(
+          this.maximumBytes,
+          `单个 Markdown 文件超过 ${this.maximumMarkdownBytes} 字节上限。`,
+        );
       }
       retain(path, markdownBytes);
       manifestDocuments.push({
@@ -333,13 +359,22 @@ export class WorkspaceExportService {
     }
 
     retain('README.md', strToU8(readmeFor(manifestDocuments, allWarnings)));
-    retain('manifest.json', strToU8(`${JSON.stringify({
-      formatVersion: 1,
-      createdAt: createdAt.toISOString(),
-      documents: manifestDocuments,
-      assets: manifestAssets,
-      warnings: allWarnings,
-    }, null, 2)}\n`));
+    retain(
+      'manifest.json',
+      strToU8(
+        `${JSON.stringify(
+          {
+            formatVersion: 1,
+            createdAt: createdAt.toISOString(),
+            documents: manifestDocuments,
+            assets: manifestAssets,
+            warnings: allWarnings,
+          },
+          null,
+          2,
+        )}\n`,
+      ),
+    );
 
     if (Object.keys(entries).length > MAX_EXPORT_ARCHIVE_ENTRIES) {
       throw new ExportTooLargeError(this.maximumBytes, `ZIP 条目超过 ${MAX_EXPORT_ARCHIVE_ENTRIES} 个上限。`);

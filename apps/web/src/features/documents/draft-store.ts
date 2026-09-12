@@ -70,7 +70,10 @@ export class DraftStore implements DraftRepository {
     await this.database.transaction('rw', this.database.drafts, async () => {
       const current = await this.database.drafts.get(draft.documentId);
       const currentVersion = current?.contentSchemaVersion;
-      if (currentVersion !== undefined && !SUPPORTED_CONTENT_SCHEMA_VERSIONS.some(version => version === currentVersion)) {
+      if (
+        currentVersion !== undefined &&
+        !SUPPORTED_CONTENT_SCHEMA_VERSIONS.some(version => version === currentVersion)
+      ) {
         throw new UnsupportedDraftContentVersionError(draft.documentId, currentVersion);
       }
       await this.database.drafts.put({ ...draft, ...migrated });

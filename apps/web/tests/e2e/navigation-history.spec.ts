@@ -5,7 +5,9 @@ import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 
-test('persists favorites and recent visits, narrows search and compares a version before restoring', async ({ page }, testInfo) => {
+test('persists favorites and recent visits, narrows search and compares a version before restoring', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(90_000);
   const { accessToken } = await signInThroughUi(page, testInfo);
   page.setDefaultTimeout(10_000);
@@ -13,13 +15,19 @@ test('persists favorites and recent visits, narrows search and compares a versio
   const run = `${Date.now().toString(36)}-${testInfo.project.name}`;
   const term = `星海归档${run}`;
   const blockId = randomUUID();
-  const content = (text: string) => ({ type: 'doc', content: [
-    { type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] },
-  ] });
+  const content = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] }],
+  });
   async function create(title: string, parentId: string | null) {
-    const response = await api.post('/api/v1/documents', { data: {
-      title, parentId, content: content(term), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-    } });
+    const response = await api.post('/api/v1/documents', {
+      data: {
+        title,
+        parentId,
+        content: content(term),
+        contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+      },
+    });
     expect(response.status()).toBe(201);
     return response.json<{ id: string; revision: number }>();
   }
@@ -40,8 +48,12 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await page.getByRole('tab', { name: '属性', exact: true }).click();
   const addTag = page.getByRole('combobox', { name: '添加标签', exact: true });
   await addTag.fill(`分类${run}`);
-  const tagsSaved = page.waitForResponse(response => response.request().method() === 'PUT'
-    && new URL(response.url()).pathname === `/api/v1/documents/${child.id}/tags` && response.status() === 200);
+  const tagsSaved = page.waitForResponse(
+    response =>
+      response.request().method() === 'PUT' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${child.id}/tags` &&
+      response.status() === 200,
+  );
   await addTag.press('Enter');
   await tagsSaved;
 
@@ -74,21 +86,34 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await input.fill(term);
   await expect(results.getByRole('option')).toHaveCount(1);
   await results.getByRole('option').click();
-  await expect(page).toHaveURL(url => url.pathname === `/documents/${child.id}` && url.searchParams.get('block') === blockId);
-  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator(`[data-blockid="${blockId}"]`)).toBeInViewport();
+  await expect(page).toHaveURL(
+    url => url.pathname === `/documents/${child.id}` && url.searchParams.get('block') === blockId,
+  );
+  await expect(
+    page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator(`[data-blockid="${blockId}"]`),
+  ).toBeInViewport();
 
   if (await details.isVisible()) await details.click();
   await page.getByRole('tab', { name: '历史', exact: true }).click();
-  const checkpointResponse = page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === `/api/v1/documents/${child.id}/versions` && response.status() === 201);
+  const checkpointResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${child.id}/versions` &&
+      response.status() === 201,
+  );
   await page.getByRole('button', { name: '创建检查点', exact: true }).click();
-  const checkpoint = await (await checkpointResponse).json() as { id: string };
+  const checkpoint = (await (await checkpointResponse).json()) as { id: string };
   const title = page.getByRole('textbox', { name: '页面标题', exact: true });
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await title.fill(`修改后 ${run}`);
   await editor.fill('需要对比的新版正文');
   await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
-  await page.getByRole('list', { name: '版本记录', exact: true }).getByRole('button').filter({ hasText: `收藏页面 ${run}` }).first().click();
+  await page
+    .getByRole('list', { name: '版本记录', exact: true })
+    .getByRole('button')
+    .filter({ hasText: `收藏页面 ${run}` })
+    .first()
+    .click();
   const comparison = page.getByRole('region', { name: '恢复变更对比', exact: true });
   await expect(comparison).toContainText('标题变更');
   await expect(comparison).toContainText('需要对比的新版正文');
@@ -102,8 +127,12 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await expect(restore).toBeFocused();
   await expect(title).toHaveValue(`修改后 ${run}`);
   await restore.click();
-  const restored = page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === `/api/v1/documents/${child.id}/versions/${checkpoint.id}/restore` && response.status() === 200);
+  const restored = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${child.id}/versions/${checkpoint.id}/restore` &&
+      response.status() === 200,
+  );
   await confirmation.getByRole('button', { name: '确认恢复', exact: true }).click();
   await restored;
   await expect(title).toHaveValue(`收藏页面 ${run}`);

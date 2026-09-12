@@ -10,14 +10,15 @@ describe('LocalAssetStorage', () => {
   const temporaryDirectories: string[] = [];
 
   afterEach(async () => {
-    await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+    await Promise.all(temporaryDirectories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
   });
 
   it('persists and reads exact binary bytes beneath the configured root', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'dontskb-assets-'));
     temporaryDirectories.push(directory);
     const storage = new LocalAssetStorage(directory);
-    const key = 'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
+    const key =
+      'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
     const bytes = Uint8Array.from([0, 1, 2, 254, 255]);
 
     await storage.put(key, bytes);
@@ -37,6 +38,8 @@ describe('LocalAssetStorage', () => {
     temporaryDirectories.push(directory);
     const storage = new LocalAssetStorage(directory);
 
-    await expect(storage.put('../../../../../src/modules/assets/outside', Uint8Array.of(1))).rejects.toThrow(/storage key/i);
+    await expect(storage.put('../../../../../src/modules/assets/outside', Uint8Array.of(1))).rejects.toThrow(
+      /storage key/i,
+    );
   });
 });

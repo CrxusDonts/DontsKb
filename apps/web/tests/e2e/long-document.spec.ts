@@ -9,15 +9,21 @@ test('creates, edits and reloads a 500-block Chinese document larger than 100 Ki
 
   const body = {
     title: `长文档检查 ${randomUUID()}`,
-    content: { type: 'doc', content: Array.from({ length: 500 }, (_, index) => ({
-      type: 'paragraph', attrs: { blockId: randomUUID() },
-      content: [{ type: 'text', text: `第 ${index + 1} 段：知识库长文档编辑验证。稳定的块身份、连续输入和可恢复保存。` }],
-    })) },
+    content: {
+      type: 'doc',
+      content: Array.from({ length: 500 }, (_, index) => ({
+        type: 'paragraph',
+        attrs: { blockId: randomUUID() },
+        content: [
+          { type: 'text', text: `第 ${index + 1} 段：知识库长文档编辑验证。稳定的块身份、连续输入和可恢复保存。` },
+        ],
+      })),
+    },
   };
   expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(100 * 1024);
   const response = await api.post('/api/v1/documents', { data: body });
   expect(response.status()).toBe(201);
-  const document = await response.json() as { id: string };
+  const document = (await response.json()) as { id: string };
   await page.goto(`/documents/${document.id}`);
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(editor.locator('p')).toHaveCount(500);

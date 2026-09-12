@@ -4,39 +4,78 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DocumentVersionApi, DocumentVersionMetadata, DocumentVersionSnapshot } from '../../../../src/features/documents/use-document-versions';
+import type {
+  DocumentVersionApi,
+  DocumentVersionMetadata,
+  DocumentVersionSnapshot,
+} from '../../../../src/features/documents/use-document-versions';
 import { VersionHistory } from '../../../../src/features/documents/version-history';
 
 const version: DocumentVersionMetadata = {
-  id: 'version-1', documentId: 'doc-1', revision: 2, contentSchemaVersion: 1, title: 'Version A',
-  actorId: 'user-1', source: 'web', reason: 'checkpoint', summary: 'Version A',
+  id: 'version-1',
+  documentId: 'doc-1',
+  revision: 2,
+  contentSchemaVersion: 1,
+  title: 'Version A',
+  actorId: 'user-1',
+  source: 'web',
+  reason: 'checkpoint',
+  summary: 'Version A',
   createdAt: '2026-09-05T00:00:00.000Z',
 };
 
 const structuredVersionContent = {
   type: 'doc' as const,
   content: [
-    { type: 'heading', attrs: { blockId: 'version-heading', level: 2 }, content: [{ type: 'text', text: 'Version A' }] },
-    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { blockId: 'version-list-item' }, content: [{ type: 'text', text: 'Kept structure' }] }] }] },
+    {
+      type: 'heading',
+      attrs: { blockId: 'version-heading', level: 2 },
+      content: [{ type: 'text', text: 'Version A' }],
+    },
+    {
+      type: 'bulletList',
+      content: [
+        {
+          type: 'listItem',
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'version-list-item' },
+              content: [{ type: 'text', text: 'Kept structure' }],
+            },
+          ],
+        },
+      ],
+    },
   ],
 };
 
-function renderHistory(options: {
-  restoreDisabledReason?: string;
-  onCheckpoint?: () => Promise<void>;
-  onRestore?: (versionId: string) => Promise<void>;
-  getVersion?: (documentId: string, versionId: string) => Promise<DocumentVersionSnapshot>;
-  reason?: DocumentVersionMetadata['reason'];
-  versions?: DocumentVersionMetadata[];
-  currentContent?: DocumentVersionSnapshot['content'];
-} = {}) {
+function renderHistory(
+  options: {
+    restoreDisabledReason?: string;
+    onCheckpoint?: () => Promise<void>;
+    onRestore?: (versionId: string) => Promise<void>;
+    getVersion?: (documentId: string, versionId: string) => Promise<DocumentVersionSnapshot>;
+    reason?: DocumentVersionMetadata['reason'];
+    versions?: DocumentVersionMetadata[];
+    currentContent?: DocumentVersionSnapshot['content'];
+  } = {},
+) {
   const api: DocumentVersionApi = {
-    list: async () => ({ items: options.versions ?? [{ ...version, reason: options.reason ?? version.reason }], nextCursor: null }),
+    list: async () => ({
+      items: options.versions ?? [{ ...version, reason: options.reason ?? version.reason }],
+      nextCursor: null,
+    }),
     get: options.getVersion ?? (async () => ({ ...version, content: structuredVersionContent })),
     checkpoint: async () => version,
     restore: async () => ({
-      id: 'doc-1', workspaceId: 'workspace-1', title: 'Version A', content: createEmptyDocument('version-block'),
-      contentSchemaVersion: 2, revision: 3, updatedAt: '2026-09-05T00:01:00.000Z',
+      id: 'doc-1',
+      workspaceId: 'workspace-1',
+      title: 'Version A',
+      content: createEmptyDocument('version-block'),
+      contentSchemaVersion: 2,
+      revision: 3,
+      updatedAt: '2026-09-05T00:01:00.000Z',
     }),
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -114,7 +153,6 @@ describe('VersionHistory', () => {
   });
 });
 
-
 it('keeps confirmation bound to the previewed version and traps keyboard focus', async () => {
   const user = userEvent.setup();
   const { onRestore } = renderHistory({ versions: [version, { ...version, id: 'version-2', summary: 'Version B' }] });
@@ -146,8 +184,23 @@ it('cancels confirmation on Escape and restores focus without restoring content'
 it('shows formatting differences as a read-only preview even when text is unchanged', async () => {
   const user = userEvent.setup();
   renderHistory({
-    currentContent: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: '加粗' }] }] },
-    getVersion: async () => ({ ...version, content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: '加粗', marks: [{ type: 'bold' }] }] }] } }),
+    currentContent: {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: '加粗' }] }],
+    },
+    getVersion: async () => ({
+      ...version,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'current-block' },
+            content: [{ type: 'text', text: '加粗', marks: [{ type: 'bold' }] }],
+          },
+        ],
+      },
+    }),
   });
   await user.click(await screen.findByText('查看格式与结构变化'));
   const after = await screen.findByRole('textbox', { name: '恢复后块只读对比' });
@@ -155,7 +208,10 @@ it('shows formatting differences as a read-only preview even when text is unchan
   expect(after).toHaveAttribute('contenteditable', 'false');
 });
 
-it.each([['before-change', '外部修改前'], ['change', '外部修改']] as const)('labels API history reason %s', async (reason, label) => {
+it.each([
+  ['before-change', '外部修改前'],
+  ['change', '外部修改'],
+] as const)('labels API history reason %s', async (reason, label) => {
   renderHistory({ reason });
   expect(await screen.findByText(new RegExp(label))).toBeVisible();
 });

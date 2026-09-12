@@ -9,9 +9,21 @@ export function WorkspaceAgentPanel(props: ComponentProps<typeof AgentPanel>) {
 }
 export function WorkspaceContextPanel(props: ComponentProps<typeof ContextPanel>) {
   const live = useWorkspaceLiveContent(props.documentId);
-  return <ContextPanel {...props} content={live ? live.documentContent : props.content} history={live ? live.history : props.history} />;
+  return (
+    <ContextPanel
+      {...props}
+      content={live ? live.documentContent : props.content}
+      history={live ? live.history : props.history}
+    />
+  );
 }
-export function WorkspacePageAction({ documentId, fallback }: { documentId?: string | undefined; fallback: ComponentProps<typeof ContextPanel>['history'] }) {
+export function WorkspacePageAction({
+  documentId,
+  fallback,
+}: {
+  documentId?: string | undefined;
+  fallback: ComponentProps<typeof ContextPanel>['history'];
+}) {
   const live = useWorkspaceLiveContent(documentId);
   return live ? live.currentPageAction : fallback;
 }

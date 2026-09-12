@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderMermaid } from '../../../../src/features/editor/mermaid-renderer';
 const engine = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
 vi.mock('mermaid', () => ({ default: engine }));
-afterEach(() => { engine.render.mockReset(); });
+afterEach(() => {
+  engine.render.mockReset();
+});
 describe('Mermaid measuring lifecycle', () => {
   it('measures in an attached isolated surface and removes it after success', async () => {
     let surface: Element | undefined;
@@ -17,15 +19,22 @@ describe('Mermaid measuring lifecycle', () => {
     expect(surface?.isConnected).toBe(false);
   });
   it('preserves the diagram dimensions for readable native image zoom', async () => {
-    engine.render.mockResolvedValue({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1800 900" />' });
-    const svg = new DOMParser().parseFromString(await renderMermaid('flowchart LR; A-->B'), 'image/svg+xml').documentElement;
+    engine.render.mockResolvedValue({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1800 900" />',
+    });
+    const svg = new DOMParser().parseFromString(
+      await renderMermaid('flowchart LR; A-->B'),
+      'image/svg+xml',
+    ).documentElement;
     expect(svg.getAttribute('width')).toBe('1800');
     expect(svg.getAttribute('height')).toBe('900');
   });
   it('cleans up failed renders so invalid diagrams do not leave error DOM in the page', async () => {
     let surface: Element | undefined;
     engine.render.mockImplementation(async (_id, _source, container) => {
-      surface = container; container.innerHTML = '<div>error rendering</div>'; throw new Error('parse failed');
+      surface = container;
+      container.innerHTML = '<div>error rendering</div>';
+      throw new Error('parse failed');
     });
     await expect(renderMermaid('invalid')).rejects.toThrow();
     expect(surface?.isConnected).toBe(false);

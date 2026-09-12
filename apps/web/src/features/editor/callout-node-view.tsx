@@ -1,12 +1,7 @@
 import { BrandSelect } from '../../ui/brand-select';
 import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { Callout, type CalloutKind } from '@dontskb/editor';
-import {
-  NodeViewContent,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-  type NodeViewProps,
-} from '@tiptap/react';
+import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 
 const calloutLabels: Record<CalloutKind, string> = {
   note: '备注',
@@ -25,9 +20,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
     if (typeof position !== 'number' || !editor.isEditable) return;
     const currentNode = editor.state.doc.nodeAt(position);
     if (currentNode?.type.name !== 'callout') return;
-    editor.view.dispatch(
-      editor.state.tr.replaceWith(position, position + currentNode.nodeSize, currentNode.content),
-    );
+    editor.view.dispatch(editor.state.tr.replaceWith(position, position + currentNode.nodeSize, currentNode.content));
     editor.view.focus();
   };
 
@@ -55,13 +48,19 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
               onValueChange={kind => updateAttributes({ kind })}
             >
               {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
+                <option key={value} value={value}>
+                  {label}
+                </option>
               ))}
             </BrandSelect>
           </label>
-        ) : <span className="callout-kind-label">{calloutLabels[kind]}</span>}
+        ) : (
+          <span className="callout-kind-label">{calloutLabels[kind]}</span>
+        )}
         {editor.isEditable ? (
-          <button type="button" onClick={unwrap} aria-label="移除提示框">移除提示框</button>
+          <button type="button" onClick={unwrap} aria-label="移除提示框">
+            移除提示框
+          </button>
         ) : null}
       </div>
       <NodeViewContent className="callout-content" />

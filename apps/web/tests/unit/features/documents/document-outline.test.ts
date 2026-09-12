@@ -9,7 +9,14 @@ describe('deriveDocumentOutline', () => {
       type: 'doc',
       content: [
         { type: 'paragraph', attrs: { blockId: 'intro' }, content: [{ type: 'text', text: 'Intro' }] },
-        { type: 'heading', attrs: { blockId: 'heading-1', level: 1 }, content: [{ type: 'text', text: 'Notes ' }, { type: 'text', text: 'today' }] },
+        {
+          type: 'heading',
+          attrs: { blockId: 'heading-1', level: 1 },
+          content: [
+            { type: 'text', text: 'Notes ' },
+            { type: 'text', text: 'today' },
+          ],
+        },
         { type: 'heading', attrs: { blockId: 'heading-2', level: 3 }, content: [{ type: 'text', text: 'Next steps' }] },
         { type: 'heading', attrs: { blockId: 'blank', level: 2 } },
       ],

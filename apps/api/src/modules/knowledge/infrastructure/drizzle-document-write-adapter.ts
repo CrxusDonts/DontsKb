@@ -13,13 +13,41 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { DatabaseClient } from '../../../db/client';
-import { assets, documentChanges, documentAssetReferences, documentLinks, documentSearch, documentTags, documentVersions, documents, tags } from '../../../db/schema';
+import {
+  assets,
+  documentChanges,
+  documentAssetReferences,
+  documentLinks,
+  documentSearch,
+  documentTags,
+  documentVersions,
+  documents,
+  tags,
+} from '../../../db/schema';
 import { AssetNotFoundError } from '../../assets/domain/asset';
-import { DocumentNotFoundError, DocumentVersionNotFoundError, TooManyDocumentTagsError } from '../application/knowledge-errors';
-import type { DocumentTreeMutation, DocumentTreeMutationOptions, DocumentVersionWritePort, DocumentWrite, DocumentWritePort } from '../application/document-write-port';
+import {
+  DocumentNotFoundError,
+  DocumentVersionNotFoundError,
+  TooManyDocumentTagsError,
+} from '../application/knowledge-errors';
+import type {
+  DocumentTreeMutation,
+  DocumentTreeMutationOptions,
+  DocumentVersionWritePort,
+  DocumentWrite,
+  DocumentWritePort,
+} from '../application/document-write-port';
 import { maxDocumentTags, normalizeTagName } from '../application/tag-service';
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
-import { createDocumentVersion, DocumentVersion, hasSameVersionContent, type DocumentVersionMetadata, type DocumentVersionReason, type DocumentVersionSnapshot, type DocumentVersionSource } from '../domain/document-version';
+import {
+  createDocumentVersion,
+  DocumentVersion,
+  hasSameVersionContent,
+  type DocumentVersionMetadata,
+  type DocumentVersionReason,
+  type DocumentVersionSnapshot,
+  type DocumentVersionSource,
+} from '../domain/document-version';
 import { toDocument, toNewDocumentRow } from './document-mapper';
 
 import type { DocumentChangesPort, DocumentChangeResult } from '../application/document-changes-port';
@@ -56,29 +84,38 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     // Object key order has no semantic meaning; operation array order does.
     const canonicalRequest = JSON.stringify(input.request, (_key, value: unknown) => {
       if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+        return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
       }
       return value;
     });
     const requestHash = createHash('sha256').update(canonicalRequest).digest('hex');
     return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, input.workspaceId);
-      const [receipt] = await transaction.select().from(documentChanges).where(and(
-        eq(documentChanges.workspaceId, input.workspaceId),
-        eq(documentChanges.documentId, input.documentId),
-        eq(documentChanges.actorId, input.actorId),
-        eq(documentChanges.idempotencyKey, input.request.idempotencyKey),
-      ));
+      const [receipt] = await transaction
+        .select()
+        .from(documentChanges)
+        .where(
+          and(
+            eq(documentChanges.workspaceId, input.workspaceId),
+            eq(documentChanges.documentId, input.documentId),
+            eq(documentChanges.actorId, input.actorId),
+            eq(documentChanges.idempotencyKey, input.request.idempotencyKey),
+          ),
+        );
       if (receipt !== undefined) {
         if (receipt.requestHash !== requestHash) throw new IdempotencyConflictError();
         if (!input.preview) {
           const result = receipt.response as DocumentChangeResult;
-          return { ...result, replayed: true, document: {
-            ...result.document,
-            createdAt: new Date(result.document.createdAt),
-            updatedAt: new Date(result.document.updatedAt),
-            trashedAt: result.document.trashedAt === null ? null : new Date(result.document.trashedAt),
-          } };
+          return {
+            ...result,
+            replayed: true,
+            document: {
+              ...result.document,
+              createdAt: new Date(result.document.createdAt),
+              updatedAt: new Date(result.document.updatedAt),
+              trashedAt: result.document.trashedAt === null ? null : new Date(result.document.trashedAt),
+            },
+          };
         }
       }
       const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
@@ -86,49 +123,84 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         throw new RevisionConflictError(input.request.baseRevision, current.revision);
       }
       const migrated = migrateEditorDocument(current.content, current.contentSchemaVersion);
-      const mediaIds = [...new Set(input.request.operations.flatMap(operation => operation.type === 'replaceImage'
-        ? [operation.assetId] : operation.type === 'replaceDiagram' ? [operation.sourceAssetId, operation.previewAssetId] : []))];
-      const mediaAssets = mediaIds.length ? await transaction.select().from(assets).where(and(
-        eq(assets.workspaceId, input.workspaceId), eq(assets.status, 'active'), inArray(assets.id, mediaIds),
-      )) : [];
+      const mediaIds = [
+        ...new Set(
+          input.request.operations.flatMap(operation =>
+            operation.type === 'replaceImage'
+              ? [operation.assetId]
+              : operation.type === 'replaceDiagram'
+                ? [operation.sourceAssetId, operation.previewAssetId]
+                : [],
+          ),
+        ),
+      ];
+      const mediaAssets = mediaIds.length
+        ? await transaction
+            .select()
+            .from(assets)
+            .where(
+              and(eq(assets.workspaceId, input.workspaceId), eq(assets.status, 'active'), inArray(assets.id, mediaIds)),
+            )
+        : [];
       const mediaMap = new Map(mediaAssets.map(asset => [asset.id, asset]));
       for (const id of mediaIds) if (!mediaMap.has(id)) throw new AssetNotFoundError(id);
       const applied = applyContentOperations(migrated.content, input.request.operations, { assets: mediaMap });
       const document = Document.hydrate(current);
-      document.update({ content: applied.content, contentSchemaVersion: migrated.contentSchemaVersion,
+      document.update({
+        content: applied.content,
+        contentSchemaVersion: migrated.contentSchemaVersion,
         ...(input.request.title === undefined ? {} : { title: input.request.title }),
-        baseRevision: input.request.baseRevision, now: input.now });
-      const result: DocumentChangeResult = { document: document.snapshot(), changedBlockIds: applied.changedBlockIds, summary: summarizeContentChanges({title: current.title, content: migrated.content}, document.snapshot()), replayed: false, preview: input.preview };
+        baseRevision: input.request.baseRevision,
+        now: input.now,
+      });
+      const result: DocumentChangeResult = {
+        document: document.snapshot(),
+        changedBlockIds: applied.changedBlockIds,
+        summary: summarizeContentChanges({ title: current.title, content: migrated.content }, document.snapshot()),
+        replayed: false,
+        preview: input.preview,
+      };
       await this.validateAssetReferences(transaction, result.document);
       if (input.preview) return result;
       await this.insertVersion(transaction, current, input.actorId, 'api', 'before-change', input.now);
       await this.persistInTransaction(transaction, { document, expectedRevision: input.request.baseRevision });
       await this.insertVersion(transaction, result.document, input.actorId, 'api', 'change', input.now);
       await transaction.insert(documentChanges).values({
-        workspaceId: input.workspaceId, documentId: input.documentId, actorId: input.actorId,
-        idempotencyKey: input.request.idempotencyKey, requestHash, source: 'api',
-        baseRevision: input.request.baseRevision, resultingRevision: result.document.revision,
-        response: result, createdAt: input.now,
+        workspaceId: input.workspaceId,
+        documentId: input.documentId,
+        actorId: input.actorId,
+        idempotencyKey: input.request.idempotencyKey,
+        requestHash,
+        source: 'api',
+        baseRevision: input.request.baseRevision,
+        resultingRevision: result.document.revision,
+        response: result,
+        createdAt: input.now,
       });
       return result;
     });
   }
 
   async persist(input: DocumentWrite): Promise<void> {
-    await this.db.transaction(async (transaction) => {
+    await this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, input.document.snapshot().workspaceId);
       await this.persistInTransaction(transaction, input);
     });
   }
 
   async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
-    return this.db.transaction(async (transaction) => {
+    return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, workspaceId);
-      const current = await transaction.select().from(documents).where(and(
-        eq(documents.workspaceId, workspaceId),
-        options?.includeTrashed === true ? undefined : eq(documents.status, 'active'),
-      ));
-      const change = mutation(current.map((row) => toDocument(row).snapshot()));
+      const current = await transaction
+        .select()
+        .from(documents)
+        .where(
+          and(
+            eq(documents.workspaceId, workspaceId),
+            options?.includeTrashed === true ? undefined : eq(documents.status, 'active'),
+          ),
+        );
+      const change = mutation(current.map(row => toDocument(row).snapshot()));
       for (const write of change.writes) {
         await this.persistInTransaction(transaction, write);
       }
@@ -137,7 +209,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
   }
 
   async checkpoint(input: Parameters<DocumentVersionWritePort['checkpoint']>[0]): Promise<DocumentVersionMetadata> {
-    return this.db.transaction(async (transaction) => {
+    return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, input.workspaceId);
       const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
       if (current.revision !== input.baseRevision) {
@@ -152,17 +224,22 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
   }
 
   async restore(input: Parameters<DocumentVersionWritePort['restore']>[0]): Promise<DocumentSnapshot> {
-    return this.db.transaction(async (transaction) => {
+    return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, input.workspaceId);
       const current = await this.requireCurrentDocument(transaction, input.workspaceId, input.documentId);
       if (current.revision !== input.baseRevision) {
         throw new RevisionConflictError(input.baseRevision, current.revision);
       }
-      const [selectedRow] = await transaction.select().from(documentVersions).where(and(
-        eq(documentVersions.workspaceId, input.workspaceId),
-        eq(documentVersions.documentId, input.documentId),
-        eq(documentVersions.id, input.versionId),
-      ));
+      const [selectedRow] = await transaction
+        .select()
+        .from(documentVersions)
+        .where(
+          and(
+            eq(documentVersions.workspaceId, input.workspaceId),
+            eq(documentVersions.documentId, input.documentId),
+            eq(documentVersions.id, input.versionId),
+          ),
+        );
       if (selectedRow === undefined) throw new DocumentVersionNotFoundError(input.versionId);
       const selected = toVersionSnapshot(selectedRow);
       const migrated = migrateEditorDocument(selected.content, selected.contentSchemaVersion);
@@ -208,21 +285,20 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
           trashBatchId: snapshot.trashBatchId,
           updatedAt: snapshot.updatedAt,
         })
-        .where(and(
-          eq(documents.id, snapshot.id),
-          eq(documents.workspaceId, snapshot.workspaceId),
-          eq(documents.revision, input.expectedRevision),
-        ))
+        .where(
+          and(
+            eq(documents.id, snapshot.id),
+            eq(documents.workspaceId, snapshot.workspaceId),
+            eq(documents.revision, input.expectedRevision),
+          ),
+        )
         .returning({ revision: documents.revision });
 
       if (updated === undefined) {
         const [current] = await transaction
           .select({ revision: documents.revision })
           .from(documents)
-          .where(and(
-            eq(documents.id, snapshot.id),
-            eq(documents.workspaceId, snapshot.workspaceId),
-          ));
+          .where(and(eq(documents.id, snapshot.id), eq(documents.workspaceId, snapshot.workspaceId)));
         throw new RevisionConflictError(input.expectedRevision, current?.revision ?? input.expectedRevision);
       }
     }
@@ -234,37 +310,40 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
 
     await transaction
       .delete(documentAssetReferences)
-      .where(and(
-        eq(documentAssetReferences.documentId, snapshot.id),
-        eq(documentAssetReferences.workspaceId, snapshot.workspaceId),
-      ));
+      .where(
+        and(
+          eq(documentAssetReferences.documentId, snapshot.id),
+          eq(documentAssetReferences.workspaceId, snapshot.workspaceId),
+        ),
+      );
 
     if (assetReferences.length > 0) {
-      await transaction.insert(documentAssetReferences).values(assetReferences.map((reference) => ({
-        workspaceId: snapshot.workspaceId,
-        documentId: snapshot.id,
-        blockId: reference.blockId,
-        assetId: reference.assetId,
-        createdAt,
-      })));
+      await transaction.insert(documentAssetReferences).values(
+        assetReferences.map(reference => ({
+          workspaceId: snapshot.workspaceId,
+          documentId: snapshot.id,
+          blockId: reference.blockId,
+          assetId: reference.assetId,
+          createdAt,
+        })),
+      );
     }
 
     await transaction
       .delete(documentLinks)
-      .where(and(
-        eq(documentLinks.sourceDocumentId, snapshot.id),
-        eq(documentLinks.workspaceId, snapshot.workspaceId),
-      ));
+      .where(and(eq(documentLinks.sourceDocumentId, snapshot.id), eq(documentLinks.workspaceId, snapshot.workspaceId)));
 
     if (links.length > 0) {
-      await transaction.insert(documentLinks).values(links.map((link) => ({
-        workspaceId: snapshot.workspaceId,
-        sourceDocumentId: snapshot.id,
-        sourceBlockId: link.sourceBlockId,
-        targetDocumentId: link.targetDocumentId,
-        targetBlockId: link.targetBlockId,
-        createdAt,
-      })));
+      await transaction.insert(documentLinks).values(
+        links.map(link => ({
+          workspaceId: snapshot.workspaceId,
+          sourceDocumentId: snapshot.id,
+          sourceBlockId: link.sourceBlockId,
+          targetDocumentId: link.targetDocumentId,
+          targetBlockId: link.targetBlockId,
+          createdAt,
+        })),
+      );
     }
 
     await transaction
@@ -273,7 +352,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         documentId: snapshot.id,
         workspaceId: snapshot.workspaceId,
         title: snapshot.title,
-        bodyText: searchBlocks.map((block) => block.text).join('\n'),
+        bodyText: searchBlocks.map(block => block.text).join('\n'),
         blocks: searchBlocks,
         updatedAt: snapshot.updatedAt,
       })
@@ -282,7 +361,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         set: {
           workspaceId: snapshot.workspaceId,
           title: snapshot.title,
-          bodyText: searchBlocks.map((block) => block.text).join('\n'),
+          bodyText: searchBlocks.map(block => block.text).join('\n'),
           blocks: searchBlocks,
           updatedAt: snapshot.updatedAt,
         },
@@ -292,35 +371,53 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       const normalizedByName = new Map<string, ReturnType<typeof normalizeTagName>>();
       for (const rawName of input.tags) {
         const normalized = normalizeTagName(rawName);
-        if (!normalizedByName.has(normalized.normalizedName)) normalizedByName.set(normalized.normalizedName, normalized);
+        if (!normalizedByName.has(normalized.normalizedName))
+          normalizedByName.set(normalized.normalizedName, normalized);
       }
       if (normalizedByName.size > maxDocumentTags) throw new TooManyDocumentTagsError(maxDocumentTags);
       const normalizedTags = [...normalizedByName.values()];
       if (normalizedTags.length > 0) {
-        await transaction.insert(tags).values(normalizedTags.map((tag) => ({
-          workspaceId: snapshot.workspaceId,
-          name: tag.name,
-          normalizedName: tag.normalizedName,
-          createdAt,
-        }))).onConflictDoNothing({ target: [tags.workspaceId, tags.normalizedName] });
+        await transaction
+          .insert(tags)
+          .values(
+            normalizedTags.map(tag => ({
+              workspaceId: snapshot.workspaceId,
+              name: tag.name,
+              normalizedName: tag.normalizedName,
+              createdAt,
+            })),
+          )
+          .onConflictDoNothing({ target: [tags.workspaceId, tags.normalizedName] });
       }
-      const selectedTags = normalizedTags.length === 0 ? [] : await transaction.select({ id: tags.id }).from(tags).where(and(
-        eq(tags.workspaceId, snapshot.workspaceId),
-        inArray(tags.normalizedName, normalizedTags.map((tag) => tag.normalizedName)),
-      ));
+      const selectedTags =
+        normalizedTags.length === 0
+          ? []
+          : await transaction
+              .select({ id: tags.id })
+              .from(tags)
+              .where(
+                and(
+                  eq(tags.workspaceId, snapshot.workspaceId),
+                  inArray(
+                    tags.normalizedName,
+                    normalizedTags.map(tag => tag.normalizedName),
+                  ),
+                ),
+              );
       await transaction.delete(documentTags).where(eq(documentTags.documentId, snapshot.id));
       if (selectedTags.length > 0) {
-        await transaction.insert(documentTags).values(selectedTags.map((tag) => ({ documentId: snapshot.id, tagId: tag.id })));
+        await transaction
+          .insert(documentTags)
+          .values(selectedTags.map(tag => ({ documentId: snapshot.id, tagId: tag.id })));
       }
     }
 
     if (input.history !== undefined) {
       const latest = await this.latestVersion(transaction, snapshot.workspaceId, snapshot.id);
-      const shouldCreate = input.history.reason === 'initial'
-        || (
-          (latest === undefined || input.history.now.getTime() - latest.createdAt.getTime() >= intervalMilliseconds)
-          && (latest === undefined || !hasSameVersionContent(latest, snapshot))
-        );
+      const shouldCreate =
+        input.history.reason === 'initial' ||
+        ((latest === undefined || input.history.now.getTime() - latest.createdAt.getTime() >= intervalMilliseconds) &&
+          (latest === undefined || !hasSameVersionContent(latest, snapshot)));
       if (shouldCreate) {
         await this.insertVersion(
           transaction,
@@ -341,16 +438,17 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       const visibleAssets = await transaction
         .select({ id: assets.id })
         .from(assets)
-        .where(and(
-          eq(assets.workspaceId, snapshot.workspaceId),
-          eq(assets.status, 'active'),
-          inArray(assets.id, referencedAssetIds),
-        ));
+        .where(
+          and(
+            eq(assets.workspaceId, snapshot.workspaceId),
+            eq(assets.status, 'active'),
+            inArray(assets.id, referencedAssetIds),
+          ),
+        );
       const visibleAssetIds = new Set(visibleAssets.map(({ id }) => id));
-      const missingAssetId = referencedAssetIds.find((assetId) => !visibleAssetIds.has(assetId));
+      const missingAssetId = referencedAssetIds.find(assetId => !visibleAssetIds.has(assetId));
       if (missingAssetId !== undefined) throw new AssetNotFoundError(missingAssetId);
     }
-
   }
 
   private async requireCurrentDocument(
@@ -358,11 +456,10 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     workspaceId: WorkspaceId,
     documentId: string,
   ): Promise<DocumentSnapshot> {
-    const [row] = await transaction.select().from(documents).where(and(
-      eq(documents.workspaceId, workspaceId),
-      eq(documents.id, documentId),
-      eq(documents.status, 'active'),
-    ));
+    const [row] = await transaction
+      .select()
+      .from(documents)
+      .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId), eq(documents.status, 'active')));
     if (row === undefined) throw new DocumentNotFoundError(documentId);
     return toDocument(row).snapshot();
   }
@@ -372,14 +469,12 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     workspaceId: WorkspaceId,
     documentId: string,
   ): Promise<DocumentVersionSnapshot | undefined> {
-    const [row] = await transaction.select().from(documentVersions).where(and(
-      eq(documentVersions.workspaceId, workspaceId),
-      eq(documentVersions.documentId, documentId),
-    )).orderBy(
-      desc(documentVersions.revision),
-      desc(documentVersions.createdAt),
-      desc(documentVersions.id),
-    ).limit(1);
+    const [row] = await transaction
+      .select()
+      .from(documentVersions)
+      .where(and(eq(documentVersions.workspaceId, workspaceId), eq(documentVersions.documentId, documentId)))
+      .orderBy(desc(documentVersions.revision), desc(documentVersions.createdAt), desc(documentVersions.id))
+      .limit(1);
     return row === undefined ? undefined : toVersionSnapshot(row);
   }
 
@@ -404,15 +499,26 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     await transaction.insert(documentVersions).values(snapshot);
     // Every insertion path shares retention in the same document-write transaction.
     // Revision breaks timestamp ties so a restore keeps its resulting snapshot.
-    const obsolete = transaction.select({ id: documentVersions.id }).from(documentVersions).where(and(
-      eq(documentVersions.workspaceId, snapshot.workspaceId),
-      eq(documentVersions.documentId, snapshot.documentId),
-    )).orderBy(desc(documentVersions.revision), desc(documentVersions.createdAt), desc(documentVersions.id)).offset(retainedVersionCount);
-    await transaction.delete(documentVersions).where(and(
-      eq(documentVersions.workspaceId, snapshot.workspaceId),
-      eq(documentVersions.documentId, snapshot.documentId),
-      inArray(documentVersions.id, obsolete),
-    ));
+    const obsolete = transaction
+      .select({ id: documentVersions.id })
+      .from(documentVersions)
+      .where(
+        and(
+          eq(documentVersions.workspaceId, snapshot.workspaceId),
+          eq(documentVersions.documentId, snapshot.documentId),
+        ),
+      )
+      .orderBy(desc(documentVersions.revision), desc(documentVersions.createdAt), desc(documentVersions.id))
+      .offset(retainedVersionCount);
+    await transaction
+      .delete(documentVersions)
+      .where(
+        and(
+          eq(documentVersions.workspaceId, snapshot.workspaceId),
+          eq(documentVersions.documentId, snapshot.documentId),
+          inArray(documentVersions.id, obsolete),
+        ),
+      );
     return version.metadata();
   }
 }

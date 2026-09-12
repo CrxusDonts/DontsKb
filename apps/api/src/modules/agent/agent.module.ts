@@ -23,10 +23,64 @@ import { AgentEngine } from './application/agent-engine';
 import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from './infrastructure/pi-agent-engine';
 import { AgentController } from './interfaces/http/agent.controller';
-@Module({ imports: [AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule], controllers: [AgentController], providers: [
- { provide: AgentObserverRegistry, inject: [SettingsService], useFactory: (settings: SettingsService) => new AgentObserverRegistry(settings) },
- { provide: AgentStore, inject: [DatabaseConnection], useFactory: (db: DatabaseConnection) => new DrizzleAgentStore(db.db) },
- { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
- { provide: AgentService, inject: [AgentStore, AgentEngine, SettingsService, DocumentService, DocumentChangesService, SearchService, AgentObserverRegistry, AssetService, DatabaseConnection, TagService, BacklinkService], useFactory: (store: AgentStore, engine: AgentEngine, settings: SettingsService, documents: DocumentService, changes: DocumentChangesService, search: SearchService, observers: AgentObserverRegistry, assets: AssetService, db: DatabaseConnection, tags: TagService, backlinks: BacklinkService) => new AgentService(store, engine, settings, documents, changes, search, workspaceId => observers.forWorkspace(workspaceId), new TavilyAgentNetwork(), new AgentAttachments(assets), new DrizzleAgentPageOperations(db.db), new AgentRelations(documents,tags,backlinks)) },
-], exports: [AgentService] })
+@Module({
+  imports: [AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
+  controllers: [AgentController],
+  providers: [
+    {
+      provide: AgentObserverRegistry,
+      inject: [SettingsService],
+      useFactory: (settings: SettingsService) => new AgentObserverRegistry(settings),
+    },
+    {
+      provide: AgentStore,
+      inject: [DatabaseConnection],
+      useFactory: (db: DatabaseConnection) => new DrizzleAgentStore(db.db),
+    },
+    { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
+    {
+      provide: AgentService,
+      inject: [
+        AgentStore,
+        AgentEngine,
+        SettingsService,
+        DocumentService,
+        DocumentChangesService,
+        SearchService,
+        AgentObserverRegistry,
+        AssetService,
+        DatabaseConnection,
+        TagService,
+        BacklinkService,
+      ],
+      useFactory: (
+        store: AgentStore,
+        engine: AgentEngine,
+        settings: SettingsService,
+        documents: DocumentService,
+        changes: DocumentChangesService,
+        search: SearchService,
+        observers: AgentObserverRegistry,
+        assets: AssetService,
+        db: DatabaseConnection,
+        tags: TagService,
+        backlinks: BacklinkService,
+      ) =>
+        new AgentService(
+          store,
+          engine,
+          settings,
+          documents,
+          changes,
+          search,
+          workspaceId => observers.forWorkspace(workspaceId),
+          new TavilyAgentNetwork(),
+          new AgentAttachments(assets),
+          new DrizzleAgentPageOperations(db.db),
+          new AgentRelations(documents, tags, backlinks),
+        ),
+    },
+  ],
+  exports: [AgentService],
+})
 export class AgentModule {}

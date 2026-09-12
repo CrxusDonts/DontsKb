@@ -99,7 +99,7 @@ export function ExportDialog({
   const treeQuery = useQuery({
     queryKey: documentTreeQueryKey,
     queryFn: () => treeApi.listDocumentTree(),
-    select: items => workspaceId === undefined ? items : items.filter(item => item.workspaceId === workspaceId),
+    select: items => (workspaceId === undefined ? items : items.filter(item => item.workspaceId === workspaceId)),
   });
   const items = treeQuery.data ?? [];
   const rows = useMemo(() => exportTreeRows(items), [items]);
@@ -127,14 +127,18 @@ export function ExportDialog({
   const currentIds = useMemo(() => new Set(rows.map(row => row.id)), [rows]);
   const missingSelectedCount = [...selected].filter(id => !currentIds.has(id)).length;
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const visibleRows = normalizedQuery.length === 0
-    ? rows
-    : rows.filter(row => row.title.toLocaleLowerCase().includes(normalizedQuery)
-      || row.path.toLocaleLowerCase().includes(normalizedQuery));
+  const visibleRows =
+    normalizedQuery.length === 0
+      ? rows
+      : rows.filter(
+          row =>
+            row.title.toLocaleLowerCase().includes(normalizedQuery) ||
+            row.path.toLocaleLowerCase().includes(normalizedQuery),
+        );
   const overLimit = selected.size > 100 || effective.size > 100;
   const unavailable = treeQuery.isPending || treeQuery.error !== null || rows.length === 0;
-  const blocked = busy || unavailable || selected.size === 0 || overLimit
-    || missingSelectedCount > 0 || disabledReason !== undefined;
+  const blocked =
+    busy || unavailable || selected.size === 0 || overLimit || missingSelectedCount > 0 || disabledReason !== undefined;
 
   const releaseObjectUrl = (url: string) => {
     if (!objectUrls.current.delete(url)) return;
@@ -232,12 +236,12 @@ export function ExportDialog({
         aria-modal="true"
         aria-labelledby="export-dialog-title"
         tabIndex={-1}
-        onKeyDown={(event) => {
+        onKeyDown={event => {
           if (
-            !event.nativeEvent.isComposing
-            && (event.metaKey || event.ctrlKey)
-            && !event.altKey
-            && event.key.toLocaleLowerCase() === 'k'
+            !event.nativeEvent.isComposing &&
+            (event.metaKey || event.ctrlKey) &&
+            !event.altKey &&
+            event.key.toLocaleLowerCase() === 'k'
           ) {
             event.preventDefault();
             event.stopPropagation();
@@ -251,7 +255,9 @@ export function ExportDialog({
             <div className="document-dialog-kicker">Markdown 交换格式</div>
             <h2 id="export-dialog-title">导出 Markdown 与附件</h2>
           </div>
-          <button className="dialog-close" type="button" onClick={close}>关闭</button>
+          <button className="dialog-close" type="button" onClick={close}>
+            关闭
+          </button>
         </div>
         <p>选择要打包的页面。归档只包含所选范围引用的附件，最多 100 个页面，最终 ZIP 不超过 20 MiB。</p>
         <label className="export-search-field">
@@ -276,17 +282,22 @@ export function ExportDialog({
               setError(null);
             }}
           />
-          <span><strong>包含子页面</strong><small>将每个已选页面下的全部子页面一起导出</small></span>
+          <span>
+            <strong>包含子页面</strong>
+            <small>将每个已选页面下的全部子页面一起导出</small>
+          </span>
         </label>
         <p className="export-selection-summary" role="status">
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
         <div className="export-page-list" role="group" aria-label="可导出页面">
           {treeQuery.isPending ? <LoadingPlaceholder compact label="正在加载页面列表…" /> : null}
-          {treeQuery.error !== null ? <p className="dialog-error" role="alert">无法加载页面列表，请重试。</p> : null}
-          {!treeQuery.isPending && treeQuery.error === null && rows.length === 0
-            ? <p>当前没有可导出的页面。</p>
-            : null}
+          {treeQuery.error !== null ? (
+            <p className="dialog-error" role="alert">
+              无法加载页面列表，请重试。
+            </p>
+          ) : null}
+          {!treeQuery.isPending && treeQuery.error === null && rows.length === 0 ? <p>当前没有可导出的页面。</p> : null}
           {visibleRows.map(row => (
             <label key={row.id} className="export-page-option" style={{ '--export-depth': row.depth } as CSSProperties}>
               <input
@@ -296,19 +307,40 @@ export function ExportDialog({
                 disabled={busy}
                 onChange={() => toggle(row.id)}
               />
-              <span><strong>{row.title}</strong><small>{row.path}</small></span>
+              <span>
+                <strong>{row.title}</strong>
+                <small>{row.path}</small>
+              </span>
             </label>
           ))}
-          {!treeQuery.isPending && rows.length > 0 && visibleRows.length === 0
-            ? <p>没有匹配的页面。已选择的其他页面会继续保留。</p>
-            : null}
+          {!treeQuery.isPending && rows.length > 0 && visibleRows.length === 0 ? (
+            <p>没有匹配的页面。已选择的其他页面会继续保留。</p>
+          ) : null}
         </div>
-        {overLimit ? <p className="dialog-error" role="alert">实际会导出 {effective.size} 个页面，超过 100 个上限。请减少选择或关闭“包含子页面”。</p> : null}
-        {missingSelectedCount > 0 ? <p className="dialog-error" role="alert">有 {missingSelectedCount} 个已选页面已不在当前列表，请取消后重新打开导出并重新选择。</p> : null}
-        {disabledReason === undefined ? null : <p className="dialog-error" role="alert">{disabledReason}</p>}
-        {error === null ? null : <p className="dialog-error" role="alert">{error}</p>}
+        {overLimit ? (
+          <p className="dialog-error" role="alert">
+            实际会导出 {effective.size} 个页面，超过 100 个上限。请减少选择或关闭“包含子页面”。
+          </p>
+        ) : null}
+        {missingSelectedCount > 0 ? (
+          <p className="dialog-error" role="alert">
+            有 {missingSelectedCount} 个已选页面已不在当前列表，请取消后重新打开导出并重新选择。
+          </p>
+        ) : null}
+        {disabledReason === undefined ? null : (
+          <p className="dialog-error" role="alert">
+            {disabledReason}
+          </p>
+        )}
+        {error === null ? null : (
+          <p className="dialog-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="document-dialog-actions export-dialog-actions">
-          <button type="button" onClick={close}>取消</button>
+          <button type="button" onClick={close}>
+            取消
+          </button>
           <button className="primary-button" type="button" disabled={blocked} onClick={() => void download()}>
             {busy ? '正在导出…' : '下载 ZIP'}
           </button>

@@ -15,11 +15,7 @@ interface AssetUploadStorage {
   unsubscribe: (() => void) | null;
 }
 
-function ensureSubscribed(
-  editor: Editor,
-  controller: AssetUploadController,
-  storage: AssetUploadStorage,
-): void {
+function ensureSubscribed(editor: Editor, controller: AssetUploadController, storage: AssetUploadStorage): void {
   storage.unsubscribe ??= controller.subscribe(() => {
     if (!editor.isDestroyed) {
       editor.commands.updateDecorations(extensionName);
@@ -32,7 +28,10 @@ function uploadStorage(editor: Editor): AssetUploadStorage {
 }
 
 function topLevelBoundary(editor: Editor, requestedPosition?: number): number {
-  const position = Math.max(0, Math.min(requestedPosition ?? editor.state.selection.from, editor.state.doc.content.size));
+  const position = Math.max(
+    0,
+    Math.min(requestedPosition ?? editor.state.selection.from, editor.state.doc.content.size),
+  );
   const resolved = editor.state.doc.resolve(position);
   return resolved.depth === 0 ? position : resolved.before(1);
 }
@@ -161,21 +160,20 @@ export function createAssetUploadExtension(controller: AssetUploadController): E
     addDecorations() {
       return {
         update: 'manual',
-        create: () => [...this.storage.positions.entries()].flatMap(([id, position]) => {
-          const upload = controller.get(id);
-          if (upload === undefined) {
-            return [];
-          }
-          return [Decoration.Widget(
-            position,
-            () => renderUploadPlaceholder(this.editor, controller, upload),
-            {
-              key: `${id}-${upload.status}-${upload.attempt}`,
-              side: -1,
-              stopEvent: () => true,
-            },
-          )];
-        }),
+        create: () =>
+          [...this.storage.positions.entries()].flatMap(([id, position]) => {
+            const upload = controller.get(id);
+            if (upload === undefined) {
+              return [];
+            }
+            return [
+              Decoration.Widget(position, () => renderUploadPlaceholder(this.editor, controller, upload), {
+                key: `${id}-${upload.status}-${upload.attempt}`,
+                side: -1,
+                stopEvent: () => true,
+              }),
+            ];
+          }),
       };
     },
   });
@@ -198,21 +196,13 @@ export function startAssetUpload(
   return id;
 }
 
-export function retryAssetUpload(
-  editor: Editor,
-  controller: AssetUploadController,
-  id: string,
-): boolean {
+export function retryAssetUpload(editor: Editor, controller: AssetUploadController, id: string): boolean {
   const retried = controller.retry(id);
   if (retried) editor.commands.updateDecorations(extensionName);
   return retried;
 }
 
-export function removeAssetUpload(
-  editor: Editor,
-  controller: AssetUploadController,
-  id: string,
-): boolean {
+export function removeAssetUpload(editor: Editor, controller: AssetUploadController, id: string): boolean {
   uploadStorage(editor).positions.delete(id);
   const removed = controller.remove(id);
   editor.commands.updateDecorations(extensionName);

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,11 +13,18 @@ let stdoutWrite: typeof process.stdout.write;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kb-cli-main-'));
-  stderr = []; stdout = [];
+  stderr = [];
+  stdout = [];
   stderrWrite = process.stderr.write;
   stdoutWrite = process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderr.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.stdout.write = ((chunk: unknown) => { stdout.push(String(chunk)); return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: unknown) => {
+    stderr.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  process.stdout.write = ((chunk: unknown) => {
+    stdout.push(String(chunk));
+    return true;
+  }) as typeof process.stdout.write;
 });
 afterEach(async () => {
   process.stderr.write = stderrWrite;
@@ -39,14 +46,22 @@ describe('cli dispatch', () => {
   it('runs config use/list and keeps profiles isolated', async () => {
     const args = ['--config-dir', dir];
     expect(await main([...args, 'config', 'use', 'work', '--server', 'https://kb.example.test/api/v1/'])).toBe(0);
-    const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')) as { currentProfile: string; profiles: Record<string, { baseUrl?: string }> };
+    const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')) as {
+      currentProfile: string;
+      profiles: Record<string, { baseUrl?: string }>;
+    };
     expect(config.currentProfile).toBe('work');
     expect(config.profiles.work?.baseUrl).toBe('https://kb.example.test/api/v1');
     stdout.length = 0;
     expect(await main([...args, 'config', 'list'])).toBe(0);
-    const listed = lastJson(stdout) as { data: { currentProfile: string; profiles: Array<{ name: string; server: string | null; current: boolean }> } };
+    const listed = lastJson(stdout) as {
+      data: { currentProfile: string; profiles: Array<{ name: string; server: string | null; current: boolean }> };
+    };
     expect(listed.data.currentProfile).toBe('work');
-    expect(listed.data.profiles.find((profile) => profile.name === 'work')).toMatchObject({ server: 'https://kb.example.test/api/v1', current: true });
+    expect(listed.data.profiles.find(profile => profile.name === 'work')).toMatchObject({
+      server: 'https://kb.example.test/api/v1',
+      current: true,
+    });
   });
   it('rejects unknown commands and invalid profile names with usage exit code', async () => {
     expect(await main(['--config-dir', dir, 'docs', 'read'])).toBe(2);
@@ -55,7 +70,18 @@ describe('cli dispatch', () => {
     expect(lastJson(stderr).error).toMatchObject({ code: 'usage' });
   });
   it('rejects extra positional arguments instead of silently ignoring them', async () => {
-    expect(await main(['--config-dir', dir, 'config', 'use', 'work', 'accidental-extra', '--server', 'https://kb.example.test'])).toBe(2);
+    expect(
+      await main([
+        '--config-dir',
+        dir,
+        'config',
+        'use',
+        'work',
+        'accidental-extra',
+        '--server',
+        'https://kb.example.test',
+      ]),
+    ).toBe(2);
     expect(lastJson(stderr).error).toMatchObject({ code: 'usage' });
     expect(stderr.join('')).toContain('Expected 1 positional argument');
   });
@@ -68,10 +94,18 @@ describe('cli dispatch', () => {
   });
   it('refuses a session stored for another server and reports auth_required', async () => {
     await mkdir(join(dir, 'state', 'profiles', 'bound'), { recursive: true });
-    await writeJsonAtomic(join(dir, 'config.json'), { version: 1, currentProfile: 'bound', profiles: { bound: { baseUrl: 'https://a.example.test' } } });
+    await writeJsonAtomic(join(dir, 'config.json'), {
+      version: 1,
+      currentProfile: 'bound',
+      profiles: { bound: { baseUrl: 'https://a.example.test' } },
+    });
     await writeJsonAtomic(join(dir, 'state', 'profiles', 'bound', 'session.json'), {
-      version: 1, origin: 'https://b.example.test', state: 'active',
-      identity: { userId: 'u', workspaceId: 'w' }, refreshToken: 'r', refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+      version: 1,
+      origin: 'https://b.example.test',
+      state: 'active',
+      identity: { userId: 'u', workspaceId: 'w' },
+      refreshToken: 'r',
+      refreshExpiresAt: '2099-01-01T00:00:00.000Z',
     });
     expect(await main(['--config-dir', dir, 'auth', 'status'])).toBe(0);
     // The identity check never reaches the network: the store binding mismatch is refused first.
@@ -80,7 +114,9 @@ describe('cli dispatch', () => {
   it('never prints credentials in status output', async () => {
     await mkdir(join(dir, 'state', 'profiles', 'p'), { recursive: true });
     await writeJsonAtomic(join(dir, 'state', 'profiles', 'p', 'session.json'), {
-      version: 1, origin: 'https://b.example.test', state: 'recovery_required',
+      version: 1,
+      origin: 'https://b.example.test',
+      state: 'recovery_required',
     });
     expect(await main(['--config-dir', dir, '--profile', 'p', 'auth', 'status'])).toBe(0);
     expect(stdout.join('')).not.toContain('refresh');

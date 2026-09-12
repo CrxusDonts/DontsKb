@@ -1,15 +1,7 @@
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 
-import type {
-  NormalizedTagName,
-  Tag,
-  TagRepository,
-} from '../domain/tag-repository';
-import {
-  DocumentNotFoundError,
-  InvalidTagNameError,
-  TooManyDocumentTagsError,
-} from './knowledge-errors';
+import type { NormalizedTagName, Tag, TagRepository } from '../domain/tag-repository';
+import { DocumentNotFoundError, InvalidTagNameError, TooManyDocumentTagsError } from './knowledge-errors';
 
 export const maxDocumentTags = 20;
 export const maxTagNameCodePoints = 64;
@@ -33,16 +25,10 @@ export class TagService {
   constructor(private readonly tags: TagRepository) {}
 
   listWorkspaceTags(actor: ActorContext, prefix = ''): Promise<readonly Tag[]> {
-    return this.tags.listWorkspaceTags(
-      actor.workspaceId,
-      normalizeTagPrefix(prefix),
-    );
+    return this.tags.listWorkspaceTags(actor.workspaceId, normalizeTagPrefix(prefix));
   }
 
-  async listDocumentTags(
-    actor: ActorContext,
-    documentId: DocumentId,
-  ): Promise<readonly Tag[]> {
+  async listDocumentTags(actor: ActorContext, documentId: DocumentId): Promise<readonly Tag[]> {
     const tags = await this.tags.listDocumentTags(actor.workspaceId, documentId);
     if (tags === null) {
       throw new DocumentNotFoundError(documentId);

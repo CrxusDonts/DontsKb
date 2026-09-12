@@ -21,15 +21,17 @@ class RecordingSearchPort implements SearchPort {
   readonly requests: SearchRequest[] = [];
 
   response: SearchPortPage = {
-    items: [{
-      documentId: resultDocumentId,
-      title: 'Architecture',
-      snippet: 'Searchable body',
-      sourceBlockId: 'body-block',
-      matchedBy: 'body',
-      score: 250,
-      updatedAt: resultUpdatedAt,
-    }],
+    items: [
+      {
+        documentId: resultDocumentId,
+        title: 'Architecture',
+        snippet: 'Searchable body',
+        sourceBlockId: 'body-block',
+        matchedBy: 'body',
+        score: 250,
+        updatedAt: resultUpdatedAt,
+      },
+    ],
     nextCursor: null,
   };
 
@@ -52,20 +54,33 @@ describe('SearchService', () => {
       items: port.response.items,
       nextCursor: null,
     });
-    expect(port.requests).toEqual([{
-      workspaceId: actor.workspaceId,
-      query: 'Architecture',
-      limit: 20,
-      cursor: null,
-    }]);
+    expect(port.requests).toEqual([
+      {
+        workspaceId: actor.workspaceId,
+        query: 'Architecture',
+        limit: 20,
+        cursor: null,
+      },
+    ]);
   });
 
   it('binds pagination to normalized filters and rejects a changed scope', async () => {
     const { port, service } = createService();
     port.response.nextCursor = { score: 400, updatedAt: resultUpdatedAt, documentId: resultDocumentId };
-    const first = await service.search(actor, { query: 'notes', tag: ' ＡPI ', rootDocumentId: resultDocumentId, updatedAfter: '2026-09-01T00:00:00.000Z' });
-    expect(port.requests[0]).toMatchObject({ tag: 'api', rootDocumentId: resultDocumentId, updatedAfter: new Date('2026-09-01T00:00:00.000Z') });
-    await expect(service.search(actor, { query: 'notes', tag: 'other', cursor: first.nextCursor! })).rejects.toThrow(InvalidSearchRequestError);
+    const first = await service.search(actor, {
+      query: 'notes',
+      tag: ' ＡPI ',
+      rootDocumentId: resultDocumentId,
+      updatedAfter: '2026-09-01T00:00:00.000Z',
+    });
+    expect(port.requests[0]).toMatchObject({
+      tag: 'api',
+      rootDocumentId: resultDocumentId,
+      updatedAfter: new Date('2026-09-01T00:00:00.000Z'),
+    });
+    await expect(service.search(actor, { query: 'notes', tag: 'other', cursor: first.nextCursor! })).rejects.toThrow(
+      InvalidSearchRequestError,
+    );
   });
 
   it('returns an empty page without querying the port for blank input', async () => {
@@ -127,37 +142,51 @@ describe('SearchService', () => {
   it.each([
     'not+base64url',
     Buffer.from('not json', 'utf8').toString('base64url'),
-    Buffer.from(JSON.stringify({
-      score: 800,
-      updatedAt: resultUpdatedAt.toISOString(),
-      documentId: resultDocumentId,
-      extra: true,
-    }), 'utf8').toString('base64url'),
-    Buffer.from(JSON.stringify({
-      score: '800',
-      updatedAt: resultUpdatedAt.toISOString(),
-      documentId: resultDocumentId,
-    }), 'utf8').toString('base64url'),
-    Buffer.from(JSON.stringify({
-      score: 1001,
-      updatedAt: resultUpdatedAt.toISOString(),
-      documentId: resultDocumentId,
-    }), 'utf8').toString('base64url'),
-    Buffer.from(JSON.stringify({
-      score: 800,
-      updatedAt: '2026-09-05',
-      documentId: resultDocumentId,
-    }), 'utf8').toString('base64url'),
-    Buffer.from(JSON.stringify({
-      score: 800,
-      updatedAt: resultUpdatedAt.toISOString(),
-      documentId: 'not-a-uuid',
-    }), 'utf8').toString('base64url'),
-  ])('rejects a malformed opaque cursor before querying the port', async (cursor) => {
+    Buffer.from(
+      JSON.stringify({
+        score: 800,
+        updatedAt: resultUpdatedAt.toISOString(),
+        documentId: resultDocumentId,
+        extra: true,
+      }),
+      'utf8',
+    ).toString('base64url'),
+    Buffer.from(
+      JSON.stringify({
+        score: '800',
+        updatedAt: resultUpdatedAt.toISOString(),
+        documentId: resultDocumentId,
+      }),
+      'utf8',
+    ).toString('base64url'),
+    Buffer.from(
+      JSON.stringify({
+        score: 1001,
+        updatedAt: resultUpdatedAt.toISOString(),
+        documentId: resultDocumentId,
+      }),
+      'utf8',
+    ).toString('base64url'),
+    Buffer.from(
+      JSON.stringify({
+        score: 800,
+        updatedAt: '2026-09-05',
+        documentId: resultDocumentId,
+      }),
+      'utf8',
+    ).toString('base64url'),
+    Buffer.from(
+      JSON.stringify({
+        score: 800,
+        updatedAt: resultUpdatedAt.toISOString(),
+        documentId: 'not-a-uuid',
+      }),
+      'utf8',
+    ).toString('base64url'),
+  ])('rejects a malformed opaque cursor before querying the port', async cursor => {
     const { port, service } = createService();
 
-    await expect(service.search(actor, { query: 'Architecture', cursor }))
-      .rejects.toThrow(InvalidSearchRequestError);
+    await expect(service.search(actor, { query: 'Architecture', cursor })).rejects.toThrow(InvalidSearchRequestError);
     expect(port.requests).toEqual([]);
   });
 });

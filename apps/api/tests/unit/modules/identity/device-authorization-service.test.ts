@@ -1,7 +1,14 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import type { AuthSessionRepository, AuthSessionClientRecord, RefreshCredential } from '../../../../src/modules/identity/application/auth-ports';
-import type { DeviceClaimInput, DeviceClaimResult, DeviceAuthorizationRepository } from '../../../../src/modules/identity/application/device-authorization-ports';
+import type {
+  AuthSessionRepository,
+  AuthSessionClientRecord,
+} from '../../../../src/modules/identity/application/auth-ports';
+import type {
+  DeviceClaimInput,
+  DeviceClaimResult,
+  DeviceAuthorizationRepository,
+} from '../../../../src/modules/identity/application/device-authorization-ports';
 import { DeviceAuthorizationService } from '../../../../src/modules/identity/application/device-authorization-service';
 import {
   DEVICE_AUTHORIZATION_TTL_MS,
@@ -25,25 +32,45 @@ class MemoryAuthorizations implements DeviceAuthorizationRepository {
   rows = new Map<string, DeviceAuthorization>();
   cleanupCalls: Date[] = [];
   claims: DeviceClaimInput[] = [];
-  async create(authorization: DeviceAuthorization) { this.rows.set(authorization.id, { ...authorization }); }
-  async findByDeviceCodeDigest(digest: string) { return [...this.rows.values()].find((row) => row.deviceCodeDigest === digest) ?? null; }
-  async findByUserCodeDigest(digest: string) { return [...this.rows.values()].find((row) => row.userCodeDigest === digest) ?? null; }
-  async markPolled(id: string, at: Date, pollIntervalMs: number) { const row = this.rows.get(id)!; row.lastPolledAt = at; row.pollIntervalMs = pollIntervalMs; }
+  async create(authorization: DeviceAuthorization) {
+    this.rows.set(authorization.id, { ...authorization });
+  }
+  async findByDeviceCodeDigest(digest: string) {
+    return [...this.rows.values()].find(row => row.deviceCodeDigest === digest) ?? null;
+  }
+  async findByUserCodeDigest(digest: string) {
+    return [...this.rows.values()].find(row => row.userCodeDigest === digest) ?? null;
+  }
+  async markPolled(id: string, at: Date, pollIntervalMs: number) {
+    const row = this.rows.get(id)!;
+    row.lastPolledAt = at;
+    row.pollIntervalMs = pollIntervalMs;
+  }
   async decide(id: string, decision: 'allow' | 'deny', actor: { userId: string; workspaceId: string }, now: Date) {
     const row = this.rows.get(id);
     if (!row || row.status !== 'pending' || row.expiresAt.getTime() <= now.getTime()) return false;
     row.status = decision === 'allow' ? 'approved' : 'denied';
-    row.userId = actor.userId; row.workspaceId = actor.workspaceId; row.decidedAt = now;
+    row.userId = actor.userId;
+    row.workspaceId = actor.workspaceId;
+    row.decidedAt = now;
     return true;
   }
   async claimApproved(input: DeviceClaimInput): Promise<DeviceClaimResult> {
     this.claims.push(input);
-    const row = [...this.rows.values()].find((candidate) => candidate.deviceCodeDigest === input.deviceCodeDigest)!;
-    if (row.status !== 'approved' || row.expiresAt.getTime() <= input.now.getTime()) return { outcome: 'not_claimable' };
+    const row = [...this.rows.values()].find(candidate => candidate.deviceCodeDigest === input.deviceCodeDigest)!;
+    if (row.status !== 'approved' || row.expiresAt.getTime() <= input.now.getTime())
+      return { outcome: 'not_claimable' };
     if (!this.membership) return { outcome: 'membership_missing' };
-    if (this.claims.filter((claim) => claim.deviceCodeDigest === input.deviceCodeDigest).length > 1) return { outcome: 'not_claimable' };
+    if (this.claims.filter(claim => claim.deviceCodeDigest === input.deviceCodeDigest).length > 1)
+      return { outcome: 'not_claimable' };
     row.status = 'consumed';
-    const session = { id: input.sessionId, userId: row.userId!, createdAt: input.now, expiresAt: new Date(input.now.getTime() + 30 * 24 * 60 * 60 * 1000), revokedAt: null };
+    const session = {
+      id: input.sessionId,
+      userId: row.userId!,
+      createdAt: input.now,
+      expiresAt: new Date(input.now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      revokedAt: null,
+    };
     this.createdSessions.push({ ...session, clientKind: 'cli', clientName: row.displayName });
     return { outcome: 'claimed', session, displayName: row.displayName };
   }
@@ -51,7 +78,10 @@ class MemoryAuthorizations implements DeviceAuthorizationRepository {
     this.cleanupCalls.push(before);
     let removed = 0;
     for (const [id, row] of this.rows) {
-      if (row.status === 'denied' || row.status === 'consumed') { this.rows.delete(id); removed += 1; }
+      if (row.status === 'denied' || row.status === 'consumed') {
+        this.rows.delete(id);
+        removed += 1;
+      }
     }
     return removed;
   }
@@ -62,12 +92,22 @@ class MemoryAuthorizations implements DeviceAuthorizationRepository {
 class MemorySessions implements AuthSessionRepository {
   constructor(private readonly records: AuthSessionClientRecord[] = []) {}
   async create(): Promise<void> {}
-  async findActive(): Promise<null> { return null; }
-  async rotate(): Promise<null> { return null; }
+  async findActive(): Promise<null> {
+    return null;
+  }
+  async rotate(): Promise<null> {
+    return null;
+  }
   async revoke(): Promise<void> {}
-  async listClientSessions(): Promise<AuthSessionClientRecord[]> { return this.records; }
+  async listClientSessions(): Promise<AuthSessionClientRecord[]> {
+    return this.records;
+  }
   revoked: string[] = [];
-  async revokeUserSession(_userId: string, sessionId: string): Promise<boolean> { if (!this.revocable) return false; this.revoked.push(sessionId); return true; }
+  async revokeUserSession(_userId: string, sessionId: string): Promise<boolean> {
+    if (!this.revocable) return false;
+    this.revoked.push(sessionId);
+    return true;
+  }
   revocable = true;
 }
 
@@ -76,15 +116,25 @@ function setup() {
   const authorizations = new MemoryAuthorizations();
   const sessions = new MemorySessions();
   const service = new DeviceAuthorizationService(
-    authorizations, sessions,
+    authorizations,
+    sessions,
     new JwtAccessTokens({ secret: 'device-authorization-test-secret-32-bytes!', origin: 'https://kb.example.test' }),
     'https://kb.example.test',
     () => now,
   );
-  const advance = (ms: number) => { now = new Date(now.getTime() + ms); };
-  return { service, authorizations, sessions, advance, get now() { return now; } };
+  const advance = (ms: number) => {
+    now = new Date(now.getTime() + ms);
+  };
+  return {
+    service,
+    authorizations,
+    sessions,
+    advance,
+    get now() {
+      return now;
+    },
+  };
 }
-
 
 describe('device authorization use cases', () => {
   it('authorizes with entropy-rich codes, digests only, and a bounded verification link', async () => {
@@ -176,8 +226,12 @@ describe('device authorization use cases', () => {
     const { service, advance } = setup();
     const grant = await service.authorize('My CLI');
     advance(DEVICE_AUTHORIZATION_TTL_MS + 1_000);
-    await expect(service.decide(grant.userCode, 'allow', { userId: randomUUID(), workspaceId: randomUUID() })).rejects.toThrow(DeviceAuthorizationNotDecidable);
-    await expect(service.decide('!!!!-!!!!', 'allow', { userId: randomUUID(), workspaceId: randomUUID() })).rejects.toThrow(DeviceUserCodeInvalid);
+    await expect(
+      service.decide(grant.userCode, 'allow', { userId: randomUUID(), workspaceId: randomUUID() }),
+    ).rejects.toThrow(DeviceAuthorizationNotDecidable);
+    await expect(
+      service.decide('!!!!-!!!!', 'allow', { userId: randomUUID(), workspaceId: randomUUID() }),
+    ).rejects.toThrow(DeviceUserCodeInvalid);
   });
 
   it('inspects a request by user code in any spelling and hides expired pending requests', async () => {
@@ -191,9 +245,23 @@ describe('device authorization use cases', () => {
   });
 
   it('lists and revokes only CLI sessions owned by the user', async () => {
-    const records: AuthSessionClientRecord[] = [{ id: randomUUID(), clientKind: 'cli', clientName: 'My CLI', createdAt: new Date(), expiresAt: new Date(), revokedAt: null }];
+    const records: AuthSessionClientRecord[] = [
+      {
+        id: randomUUID(),
+        clientKind: 'cli',
+        clientName: 'My CLI',
+        createdAt: new Date(),
+        expiresAt: new Date(),
+        revokedAt: null,
+      },
+    ];
     const sessions = new MemorySessions(records);
-    const service = new DeviceAuthorizationService(new MemoryAuthorizations(), sessions, new JwtAccessTokens({ secret: 'device-authorization-test-secret-32-bytes!', origin: 'https://kb.example.test' }), 'https://kb.example.test');
+    const service = new DeviceAuthorizationService(
+      new MemoryAuthorizations(),
+      sessions,
+      new JwtAccessTokens({ secret: 'device-authorization-test-secret-32-bytes!', origin: 'https://kb.example.test' }),
+      'https://kb.example.test',
+    );
     const userId = randomUUID();
     expect(await service.listDevices(userId)).toEqual(records);
     await expect(service.revokeDevice(userId, 'not-a-uuid')).rejects.toThrow(DeviceUserCodeNotFound);

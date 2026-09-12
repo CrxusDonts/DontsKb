@@ -37,12 +37,7 @@ export interface DocumentSearchApi {
 type ApiClient = ReturnType<typeof createApiClient>;
 
 function requestError(error: unknown): Error {
-  if (
-    typeof error === 'object'
-    && error !== null
-    && 'detail' in error
-    && typeof error.detail === 'string'
-  ) {
+  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
     return new Error(error.detail);
   }
   return new Error('The search request failed.');
@@ -88,10 +83,10 @@ function appendUniqueResults(
   current: readonly DocumentSearchResult[],
   incoming: readonly DocumentSearchResult[],
 ): readonly DocumentSearchResult[] {
-  const documentIds = new Set(current.map((item) => item.documentId));
+  const documentIds = new Set(current.map(item => item.documentId));
   return [
     ...current,
-    ...incoming.filter((item) => {
+    ...incoming.filter(item => {
       if (documentIds.has(item.documentId)) {
         return false;
       }
@@ -101,17 +96,24 @@ function appendUniqueResults(
   ];
 }
 
-export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearchApi, filters: DocumentSearchFilters = {}) {
+export function useDocumentSearch(
+  rawQuery: string,
+  providedApi?: DocumentSearchApi,
+  filters: DocumentSearchFilters = {},
+) {
   const apiClient = useApiClient();
   const defaultApi = useMemo(() => createDocumentSearchApi(apiClient), [apiClient]);
   const api = providedApi ?? defaultApi;
   const normalizedInput = normalizeDocumentSearchQuery(rawQuery);
   const filterKey = JSON.stringify([filters.tag ?? null, filters.rootDocumentId ?? null, filters.updatedAfter ?? null]);
-  const normalizedFilters = useMemo(() => ({
-    ...(filters.tag === undefined ? {} : { tag: filters.tag }),
-    ...(filters.rootDocumentId === undefined ? {} : { rootDocumentId: filters.rootDocumentId }),
-    ...(filters.updatedAfter === undefined ? {} : { updatedAfter: filters.updatedAfter }),
-  }), [filterKey]);
+  const normalizedFilters = useMemo(
+    () => ({
+      ...(filters.tag === undefined ? {} : { tag: filters.tag }),
+      ...(filters.rootDocumentId === undefined ? {} : { rootDocumentId: filters.rootDocumentId }),
+      ...(filters.updatedAfter === undefined ? {} : { updatedAfter: filters.updatedAfter }),
+    }),
+    [filterKey],
+  );
   const inputKey = JSON.stringify([normalizedInput, filterKey]);
   const [debouncedKey, setDebouncedKey] = useState('');
   const [debouncedFilters, setDebouncedFilters] = useState<DocumentSearchFilters>({});
@@ -146,9 +148,10 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
   const cursor = cursorRequest.query === debouncedKey ? cursorRequest.cursor : null;
   const query = useQuery({
     queryKey: documentSearchQueryKey(debouncedQuery, cursor, debouncedFilters),
-    queryFn: ({ signal }) => Object.keys(debouncedFilters).length === 0
-      ? api.searchDocuments(debouncedQuery, cursor, signal)
-      : api.searchDocuments(debouncedQuery, cursor, signal, debouncedFilters),
+    queryFn: ({ signal }) =>
+      Object.keys(debouncedFilters).length === 0
+        ? api.searchDocuments(debouncedQuery, cursor, signal)
+        : api.searchDocuments(debouncedQuery, cursor, signal, debouncedFilters),
     enabled: debouncedQuery.length > 0,
   });
 
@@ -159,10 +162,8 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
     const responseQuery = debouncedKey;
     const responseCursor = cursor;
     const page = query.data;
-    setCollection((current) => {
-      const currentItems = responseCursor !== null && current.query === responseQuery
-        ? current.items
-        : [];
+    setCollection(current => {
+      const currentItems = responseCursor !== null && current.query === responseQuery ? current.items : [];
       return {
         query: responseQuery,
         items: appendUniqueResults(currentItems, page.items),
@@ -173,15 +174,11 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
 
   const requestMatchesInput = normalizedInput.length > 0 && inputKey === debouncedKey;
   const resultsCurrent = requestMatchesInput && collection.query === inputKey;
-  const visibleCollection = normalizedInput.length > 0
-    ? collection
-    : { query: '', items: [], nextCursor: null };
+  const visibleCollection = normalizedInput.length > 0 ? collection : { query: '', items: [], nextCursor: null };
   const isUpdating = normalizedInput.length > 0 && !resultsCurrent;
-  const initialPending = isUpdating && visibleCollection.items.length === 0
-    && (!requestMatchesInput || query.error === null);
-  const loadingMore = requestMatchesInput
-    && cursor !== null
-    && query.isFetching;
+  const initialPending =
+    isUpdating && visibleCollection.items.length === 0 && (!requestMatchesInput || query.error === null);
+  const loadingMore = requestMatchesInput && cursor !== null && query.isFetching;
 
   return {
     normalizedQuery: normalizedInput,
@@ -192,11 +189,7 @@ export function useDocumentSearch(rawQuery: string, providedApi?: DocumentSearch
     error: requestMatchesInput ? query.error : null,
     hasMore: resultsCurrent && visibleCollection.nextCursor !== null,
     loadMore: () => {
-      if (
-        query.isFetching
-        || visibleCollection.nextCursor === null
-        || !resultsCurrent
-      ) {
+      if (query.isFetching || visibleCollection.nextCursor === null || !resultsCurrent) {
         return;
       }
       setCursorRequest({ query: debouncedKey, cursor: visibleCollection.nextCursor });

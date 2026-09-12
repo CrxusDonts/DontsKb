@@ -27,19 +27,16 @@ function fuzzyIncludes(haystack: string, needle: string): boolean {
 }
 
 export function createInternalLinkItems(items: readonly DocumentTreeItem[]): InternalLinkItem[] {
-  return items.map((item) => ({
+  return items.map(item => ({
     documentId: item.id,
     label: item.title || '未命名页面',
   }));
 }
 
-export function filterInternalLinkItems(
-  items: readonly InternalLinkItem[],
-  query: string,
-): InternalLinkItem[] {
+export function filterInternalLinkItems(items: readonly InternalLinkItem[], query: string): InternalLinkItem[] {
   const normalizedQuery = normalize(query.trim());
   if (normalizedQuery.length === 0) {
     return [...items];
   }
-  return items.filter((item) => fuzzyIncludes(normalize(item.label), normalizedQuery));
+  return items.filter(item => fuzzyIncludes(normalize(item.label), normalizedQuery));
 }

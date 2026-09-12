@@ -9,13 +9,15 @@ const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 async function workspacePackageDirectories() {
   const packagesRoot = join(repositoryRoot, 'packages');
   const directories = await readdir(packagesRoot, { withFileTypes: true });
-  const entries = await Promise.all(directories
-    .filter(entry => entry.isDirectory())
-    .map(async (entry) => {
-      const relativeDirectory = `packages/${entry.name}`;
-      const manifest = JSON.parse(await readFile(join(repositoryRoot, relativeDirectory, 'package.json'), 'utf8'));
-      return [manifest.name, relativeDirectory];
-    }));
+  const entries = await Promise.all(
+    directories
+      .filter(entry => entry.isDirectory())
+      .map(async entry => {
+        const relativeDirectory = `packages/${entry.name}`;
+        const manifest = JSON.parse(await readFile(join(repositoryRoot, relativeDirectory, 'package.json'), 'utf8'));
+        return [manifest.name, relativeDirectory];
+      }),
+  );
   return new Map(entries);
 }
 

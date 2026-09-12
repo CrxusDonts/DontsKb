@@ -2,8 +2,17 @@ import { imageBlock } from '@dontskb/sdk';
 import { CliError } from '../errors.js';
 import type { CommandResult } from '../output.js';
 import {
-  assertTargetRevision, ensureAsset, finishPrepared, inspectAssetFile, prepareResourceEdits,
-  readBlock, requireAnchor, requireBaseRevision, requireBlockType, requirePresentation, requireString,
+  assertTargetRevision,
+  ensureAsset,
+  finishPrepared,
+  inspectAssetFile,
+  prepareResourceEdits,
+  readBlock,
+  requireAnchor,
+  requireBaseRevision,
+  requireBlockType,
+  requirePresentation,
+  requireString,
 } from '../resources.js';
 import type { CommandContext } from './context.js';
 import { openProfileClient } from '../client.js';
@@ -20,7 +29,13 @@ export async function imagesInsert(ctx: CommandContext, args: Record<string, unk
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
   await assertTargetRevision(client, ctx, documentId, baseRevision);
   const asset = await ensureAsset(ctx, client, ctx.layout, ctx.profile, info);
-  const edits = [{ type: 'insert', ...anchor, blocks: [imageBlock({ asset, ...(alt === undefined ? {} : { alt }), ...presentation })] }];
+  const edits = [
+    {
+      type: 'insert',
+      ...anchor,
+      blocks: [imageBlock({ asset, ...(alt === undefined ? {} : { alt }), ...presentation })],
+    },
+  ];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
   return finishPrepared(prepared, stringArg(args, 'out'));
 }

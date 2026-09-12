@@ -13,7 +13,8 @@ test('column selection toolbar paints above block handles and layout controls st
   const toolbar = page.locator('.selection-toolbar');
   await expect(toolbar).toBeVisible();
   expect(await toolbar.evaluate(el => Number(getComputedStyle(el).zIndex))).toBeGreaterThan(
-    await page.locator('.block-drag-handle').evaluate(el => Number(getComputedStyle(el).zIndex)));
+    await page.locator('.block-drag-handle').evaluate(el => Number(getComputedStyle(el).zIndex)),
+  );
   await toolbar.getByRole('button', { name: '加粗', exact: true }).click();
   await expect(text.locator('strong')).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });

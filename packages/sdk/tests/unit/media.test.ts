@@ -4,7 +4,12 @@ import type { AssetMetadata } from '../../src/assets';
 import { SdkError } from '../../src/errors';
 
 const asset = (id: string, filename: string, mimeType: string, size: number): AssetMetadata => ({
-  id, filename, mimeType, size, sha256: '0'.repeat(64), createdAt: '2026-01-01T00:00:00.000Z',
+  id,
+  filename,
+  mimeType,
+  size,
+  sha256: '0'.repeat(64),
+  createdAt: '2026-01-01T00:00:00.000Z',
 });
 const assetA = asset('0d3f4d1e-1000-4000-8000-000000000001', 'pixel.png', 'image/png', 1234);
 const source = asset('0d3f4d1e-1000-4000-8000-000000000002', 'flow.drawio', 'text/plain', 500);
@@ -18,7 +23,13 @@ describe('media blocks', () => {
       attrs: { assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 },
     });
     expect(imageBlock({ asset: assetA, alt: 'A pixel', widthPercent: 80, alignment: 'center' }).attrs).toEqual({
-      assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234, alt: 'A pixel', widthPercent: 80, alignment: 'center',
+      assetId: assetA.id,
+      filename: 'pixel.png',
+      mimeType: 'image/png',
+      size: 1234,
+      alt: 'A pixel',
+      widthPercent: 80,
+      alignment: 'center',
     });
     expect(imageBlock({ asset: assetA, alt: null }).attrs).toHaveProperty('alt', null);
     expect(imageBlock({ asset: assetA }).attrs).not.toHaveProperty('blockId');
@@ -35,7 +46,11 @@ describe('media blocks', () => {
     const block = diagramBlock({ source, preview, title: 'Flow', widthPercent: 50, alignment: 'left' });
     expect(block.type).toBe('diagram');
     expect(block.attrs).toEqual({
-      sourceAssetId: source.id, previewAssetId: preview.id, title: 'Flow', widthPercent: 50, alignment: 'left',
+      sourceAssetId: source.id,
+      previewAssetId: preview.id,
+      title: 'Flow',
+      widthPercent: 50,
+      alignment: 'left',
     });
     expect(diagramBlock({ source, preview }).attrs.title).toBeUndefined();
   });
@@ -58,7 +73,12 @@ describe('media blocks', () => {
     const patch = attachmentAttributesPatch(current, assetA);
     expect(patch).toEqual({ assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 });
     expect({ ...current, ...patch }).toMatchObject({ blockId: 'b1', alt: 'kept', assetId: assetA.id });
-    expect(attachmentAttributesPatch({}, assetA)).toEqual({ assetId: assetA.id, filename: 'pixel.png', mimeType: 'image/png', size: 1234 });
+    expect(attachmentAttributesPatch({}, assetA)).toEqual({
+      assetId: assetA.id,
+      filename: 'pixel.png',
+      mimeType: 'image/png',
+      size: 1234,
+    });
   });
 
   it('rejects attachment patches with unusable metadata', () => {

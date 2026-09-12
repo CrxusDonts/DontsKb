@@ -25,22 +25,37 @@ export const ASSET_STORAGE_CONFIG = Symbol('ASSET_STORAGE_CONFIG');
   providers: [
     AssetProblemDetailsFilter,
     { provide: ASSET_STORAGE_CONFIG, useFactory: () => parseAssetStorageConfig(process.env) },
-    { provide: ASSET_UPLOAD_REPOSITORY, inject: [DatabaseConnection],
-      useFactory: (connection: DatabaseConnection) => new DrizzleAssetUploadRepository(connection.db) },
+    {
+      provide: ASSET_UPLOAD_REPOSITORY,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) => new DrizzleAssetUploadRepository(connection.db),
+    },
     {
       provide: ASSET_REPOSITORY,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): AssetRepository => new DrizzleAssetRepository(databaseConnection.db),
+      useFactory: (databaseConnection: DatabaseConnection): AssetRepository =>
+        new DrizzleAssetRepository(databaseConnection.db),
     },
     {
       provide: ASSET_STORAGE,
       inject: [ASSET_STORAGE_CONFIG],
-      useFactory: (config: AssetStorageConfig): AssetStorage => config.driver === 'local' ? new LocalAssetStorage(config.path) : new S3AssetStorage(config),
+      useFactory: (config: AssetStorageConfig): AssetStorage =>
+        config.driver === 'local' ? new LocalAssetStorage(config.path) : new S3AssetStorage(config),
     },
     {
       provide: AssetService,
       inject: [ASSET_REPOSITORY, ASSET_STORAGE, ASSET_UPLOAD_REPOSITORY, ASSET_STORAGE_CONFIG],
-      useFactory: (repository: AssetRepository, storage: AssetStorage, uploads: AssetUploadRepository, config: AssetStorageConfig): AssetService => new AssetService(repository, storage, { uploads, uploadTtlSeconds: config.uploadTtlSeconds, readTtlSeconds: config.readTtlSeconds }),
+      useFactory: (
+        repository: AssetRepository,
+        storage: AssetStorage,
+        uploads: AssetUploadRepository,
+        config: AssetStorageConfig,
+      ): AssetService =>
+        new AssetService(repository, storage, {
+          uploads,
+          uploadTtlSeconds: config.uploadTtlSeconds,
+          readTtlSeconds: config.readTtlSeconds,
+        }),
     },
   ],
   exports: [AssetService],

@@ -20,7 +20,9 @@ async function makeRelease(root, { corruptChecksum = false } = {}) {
   await writeFile(binary, '#!/bin/sh\n[ "$1" = "--version" ] && printf "0.1.0\\n"\n', { mode: 0o755 });
   const archiveName = 'dontskb-linux-x64.tar.gz';
   await execFileAsync('tar', ['-czf', join(release, archiveName), '-C', staging, 'dontskb']);
-  const digest = createHash('sha256').update(await readFile(join(release, archiveName))).digest('hex');
+  const digest = createHash('sha256')
+    .update(await readFile(join(release, archiveName)))
+    .digest('hex');
   const checksum = corruptChecksum ? `${digest[0] === '0' ? '1' : '0'}${digest.slice(1)}` : digest;
   await writeFile(join(release, 'SHA256SUMS'), `${checksum}  ${archiveName}\n`);
   return release;
@@ -30,7 +32,9 @@ async function makeFakeTools(root, release) {
   const bin = join(root, 'fake-bin');
   await mkdir(bin, { recursive: true });
   const gh = join(bin, 'gh');
-  await writeFile(gh, `#!/bin/sh
+  await writeFile(
+    gh,
+    `#!/bin/sh
 set -eu
 printf '%s\\n' "$*" >> "$FAKE_GH_LOG"
 if [ "$1 $2" = "release view" ]; then
@@ -44,7 +48,8 @@ while [ "$#" -gt 0 ]; do
 done
 cp "${release}/dontskb-linux-x64.tar.gz" "$destination/"
 cp "${release}/SHA256SUMS" "$destination/"
-`);
+`,
+  );
   await chmod(gh, 0o755);
   const uname = join(bin, 'uname');
   await writeFile(uname, '#!/bin/sh\n[ "$1" = "-s" ] && printf "Linux\\n" || printf "x86_64\\n"\n', { mode: 0o755 });
@@ -56,10 +61,14 @@ function runInstaller(env) {
     const child = spawn('sh', [installer], { cwd: repositoryRoot, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.stdout.on('data', chunk => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
     child.on('error', reject);
-    child.on('close', (code) => resolveResult({ code, stdout, stderr }));
+    child.on('close', code => resolveResult({ code, stdout, stderr }));
   });
 }
 

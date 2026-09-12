@@ -14,12 +14,25 @@ function run(args: string[], signal?: NodeJS.Signals): Promise<RunResult> {
     const child = spawn(process.execPath, [CLI, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', chunk => { stdout += String(chunk); });
-    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    child.stdout.on('data', chunk => {
+      stdout += String(chunk);
+    });
+    child.stderr.on('data', chunk => {
+      stderr += String(chunk);
+    });
     if (signal !== undefined) setTimeout(() => child.kill(signal), 800);
-    const guard = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('child did not exit within 10s')); }, 10_000);
-    child.on('error', error => { clearTimeout(guard); reject(error); });
-    child.on('close', exitCode => { clearTimeout(guard); resolve({ exitCode, stdout, stderr }); });
+    const guard = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('child did not exit within 10s'));
+    }, 10_000);
+    child.on('error', error => {
+      clearTimeout(guard);
+      reject(error);
+    });
+    child.on('close', exitCode => {
+      clearTimeout(guard);
+      resolve({ exitCode, stdout, stderr });
+    });
   });
 }
 
@@ -27,7 +40,9 @@ function run(args: string[], signal?: NodeJS.Signals): Promise<RunResult> {
 function hangingServer(): Promise<{ url: string; close: () => Promise<void> }> {
   return new Promise(resolve => {
     const server = createServer();
-    server.on('request', () => { /* hold the request open */ });
+    server.on('request', () => {
+      /* hold the request open */
+    });
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address() as { port: number };
       resolve({ url: `http://127.0.0.1:${port}`, close: () => new Promise(done => server.close(() => done())) });
@@ -84,7 +99,11 @@ describe('built CLI process behavior', () => {
   });
 
   it('exits 3 when no session exists', async () => {
-    await writeJsonAtomic(join(dir, 'config.json'), { version: 1, currentProfile: 'p', profiles: { p: { baseUrl: 'https://kb.example.test' } } });
+    await writeJsonAtomic(join(dir, 'config.json'), {
+      version: 1,
+      currentProfile: 'p',
+      profiles: { p: { baseUrl: 'https://kb.example.test' } },
+    });
     const result = await run(args(['docs', 'get', '00000000-0000-4000-8000-000000000001']));
     expect(result.exitCode).toBe(3);
     const parsed = JSON.parse(result.stderr) as { error: { code: string } };
@@ -93,12 +112,23 @@ describe('built CLI process behavior', () => {
 
   it('interrupts an in-flight request with SIGINT: exit 130 and a canceled error', async () => {
     server = await hangingServer();
-    await writeJsonAtomic(join(dir, 'config.json'), { version: 1, currentProfile: 'p', profiles: { p: { baseUrl: server.url } } });
+    await writeJsonAtomic(join(dir, 'config.json'), {
+      version: 1,
+      currentProfile: 'p',
+      profiles: { p: { baseUrl: server.url } },
+    });
     await mkdir(join(dir, 'state', 'profiles', 'p'), { recursive: true });
-    await writeFile(join(dir, 'state', 'profiles', 'p', 'session.json'), JSON.stringify({
-      version: 1, origin: server.url, state: 'active',
-      identity: { userId: 'u1', workspaceId: 'w1' }, refreshToken: 'r1', refreshExpiresAt: '2099-01-01T00:00:00.000Z',
-    }));
+    await writeFile(
+      join(dir, 'state', 'profiles', 'p', 'session.json'),
+      JSON.stringify({
+        version: 1,
+        origin: server.url,
+        state: 'active',
+        identity: { userId: 'u1', workspaceId: 'w1' },
+        refreshToken: 'r1',
+        refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+      }),
+    );
     const result = await run(args(['docs', 'get', '00000000-0000-4000-8000-000000000001']), 'SIGINT');
     expect(result.exitCode).toBe(130);
     expect(result.stdout).toBe('');

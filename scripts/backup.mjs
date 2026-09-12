@@ -39,16 +39,16 @@ export async function createBackup({
     await mkdir(path.join(destination, 'assets'));
     const migrations = await readMigrationLedger({ databaseUrl, pgBinDirectory });
     const connection = postgresEnvironment(databaseUrl);
-    await runProcess(pgTool('pg_dump', pgBinDirectory), [
-      '--format=custom',
-      '--file',
-      path.join(destination, 'database.dump'),
-    ], {
-      env: connection.environment,
-      sensitiveValues: connection.sensitiveValues,
-    });
+    await runProcess(
+      pgTool('pg_dump', pgBinDirectory),
+      ['--format=custom', '--file', path.join(destination, 'database.dump')],
+      {
+        env: connection.environment,
+        sensitiveValues: connection.sensitiveValues,
+      },
+    );
     const inventory = await readActiveAssets({ databaseUrl, pgBinDirectory });
-    const assetMimeTypes = new Map(inventory.map((asset) => [`assets/${asset.storageKey}`, asset.mimeType]));
+    const assetMimeTypes = new Map(inventory.map(asset => [`assets/${asset.storageKey}`, asset.mimeType]));
     if (assetStorage) {
       for (const asset of inventory) {
         const bytes = await assetStorage.read(asset.storageKey);
@@ -89,11 +89,13 @@ export async function main(arguments_ = process.argv.slice(2), environment = pro
       pgBinDirectory: environment.PG_BIN_DIR,
     });
     process.stdout.write(`Backup created at ${outputDirectory} (${manifest.files.length} files).\n`);
-  } finally { storage?.close(); }
+  } finally {
+    storage?.close();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  main().catch(error => {
     process.stderr.write(`Backup failed: ${error.message}\n`);
     process.exitCode = 1;
   });

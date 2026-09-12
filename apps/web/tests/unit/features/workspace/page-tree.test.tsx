@@ -30,7 +30,14 @@ it('collapses and expands the workspace list instead of leaving an inert toggle'
 });
 
 it('shows creation failures beside enabled retry entry points', () => {
-  render(<PageTree currentDocumentId="parent" onCollapse={vi.fn()} onCreatePage={vi.fn()} createPageError="创建页面失败，请重试。" />);
+  render(
+    <PageTree
+      currentDocumentId="parent"
+      onCollapse={vi.fn()}
+      onCreatePage={vi.fn()}
+      createPageError="创建页面失败，请重试。"
+    />,
+  );
   expect(screen.getByRole('alert')).toHaveTextContent('创建页面失败，请重试。');
   expect(screen.getByRole('button', { name: '新建页面' })).toBeEnabled();
 });

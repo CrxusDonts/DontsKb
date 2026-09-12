@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
-import { createEditorExtensions, fromMarkdown, toMarkdown, parseVersionedDocument, migrateEditorDocument, extractPlainText, extractSearchBlocks } from '../../../src';
+import {
+  createEditorExtensions,
+  fromMarkdown,
+  toMarkdown,
+  parseVersionedDocument,
+  migrateEditorDocument,
+  extractPlainText,
+  extractSearchBlocks,
+} from '../../../src';
 
 const markdown = '| 名称 | 用途 |\n| --- | --- |\n| **MinIO** | 本地 S3 |';
 describe('versioned tables', () => {
@@ -29,7 +37,10 @@ describe('versioned tables', () => {
     malformed.content![0]!.content![1]!.content!.pop();
     expect(() => parseVersionedDocument(malformed, 3)).toThrow(/table/i);
     const unsafe = structuredClone(imported);
-    unsafe.content![0]!.content![0]!.content![0]!.attrs = { ...unsafe.content![0]!.content![0]!.content![0]!.attrs, colwidth: [-1] };
+    unsafe.content![0]!.content![0]!.content![0]!.attrs = {
+      ...unsafe.content![0]!.content![0]!.content![0]!.attrs,
+      colwidth: [-1],
+    };
     expect(() => parseVersionedDocument(unsafe, 3)).toThrow(/table/i);
   });
 });

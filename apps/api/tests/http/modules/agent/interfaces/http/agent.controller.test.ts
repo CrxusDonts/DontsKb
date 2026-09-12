@@ -8,37 +8,73 @@ import { AgentController } from '../../../../../../src/modules/agent/interfaces/
 import { AgentService } from '../../../../../../src/modules/agent/application/agent-service';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/knowledge/knowledge.tokens';
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
-const id = randomUUID(); const before = randomUUID();
+const id = randomUUID();
+const before = randomUUID();
 let app: INestApplication;
 const page = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
 const send = vi.fn().mockResolvedValue({ id: randomUUID(), networkEnabled: true });
 beforeEach(async () => {
- vi.clearAllMocks();
- const module = await Test.createTestingModule({ controllers: [AgentController], providers: [{ provide: AgentService, useValue: { store: { readMessagePage: page }, send } }, { provide: ACTOR_CONTEXT, useValue: actor }] }).compile();
- app = module.createNestApplication(); app.use((req: { authSessionId: string }, _res: unknown, next: () => void) => { req.authSessionId = 'test-session'; next(); }); await app.init();
+  vi.clearAllMocks();
+  const module = await Test.createTestingModule({
+    controllers: [AgentController],
+    providers: [
+      { provide: AgentService, useValue: { store: { readMessagePage: page }, send } },
+      { provide: ACTOR_CONTEXT, useValue: actor },
+    ],
+  }).compile();
+  app = module.createNestApplication();
+  app.use((req: { authSessionId: string }, _res: unknown, next: () => void) => {
+    req.authSessionId = 'test-session';
+    next();
+  });
+  await app.init();
 });
 afterEach(async () => app.close());
 it('passes the authenticated actor and default or explicit seek window', async () => {
- await request(app.getHttpServer()).get(`/agent/conversations/${id}/messages`).expect(200, { items: [], nextCursor: null });
- expect(page).toHaveBeenLastCalledWith(actor, id, undefined, 30);
- await request(app.getHttpServer()).get(`/agent/conversations/${id}/messages`).query({ before, limit: 100 }).expect(200);
- expect(page).toHaveBeenLastCalledWith(actor, id, before, 100);
+  await request(app.getHttpServer())
+    .get(`/agent/conversations/${id}/messages`)
+    .expect(200, { items: [], nextCursor: null });
+  expect(page).toHaveBeenLastCalledWith(actor, id, undefined, 30);
+  await request(app.getHttpServer())
+    .get(`/agent/conversations/${id}/messages`)
+    .query({ before, limit: 100 })
+    .expect(200);
+  expect(page).toHaveBeenLastCalledWith(actor, id, before, 100);
 });
-it.each(['before=bad', 'limit=0', 'limit=101', 'limit=1.5', 'limit=1e1', 'limit=01', 'limit=', 'limit=30&limit=31', 'offset=30'])('rejects malformed pagination %s', async query => {
- await request(app.getHttpServer()).get(`/agent/conversations/${id}/messages?${query}`).expect(400); expect(page).not.toHaveBeenCalled();
+it.each([
+  'before=bad',
+  'limit=0',
+  'limit=101',
+  'limit=1.5',
+  'limit=1e1',
+  'limit=01',
+  'limit=',
+  'limit=30&limit=31',
+  'offset=30',
+])('rejects malformed pagination %s', async query => {
+  await request(app.getHttpServer()).get(`/agent/conversations/${id}/messages?${query}`).expect(400);
+  expect(page).not.toHaveBeenCalled();
 });
 it('accepts automatic network selection and rejects client network overrides', async () => {
- const body = { clientOperationId: randomUUID(), text: 'Search recent facts', contexts: [] };
- await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
- expect(send).toHaveBeenCalledWith(actor, 'test-session', id, body);
- send.mockClear();
- await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send({ ...body, networkEnabled: false }).expect(400); expect(send).not.toHaveBeenCalled();
+  const body = { clientOperationId: randomUUID(), text: 'Search recent facts', contexts: [] };
+  await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
+  expect(send).toHaveBeenCalledWith(actor, 'test-session', id, body);
+  send.mockClear();
+  await request(app.getHttpServer())
+    .post(`/agent/conversations/${id}/messages`)
+    .send({ ...body, networkEnabled: false })
+    .expect(400);
+  expect(send).not.toHaveBeenCalled();
 });
 
-it('accepts an explicit refinement ID but rejects forged internal context bindings',async()=>{
- const body={clientOperationId:randomUUID(),text:'再精简结尾',contexts:[],refineProposalId:randomUUID()};
- await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
- expect(send).toHaveBeenCalledWith(actor,'test-session',id,body);send.mockClear();
- await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send({...body,contexts:[{kind:'draft',documentId:randomUUID(),proposalId:body.refineProposalId}]}).expect(400);
- expect(send).not.toHaveBeenCalled();
+it('accepts an explicit refinement ID but rejects forged internal context bindings', async () => {
+  const body = { clientOperationId: randomUUID(), text: '再精简结尾', contexts: [], refineProposalId: randomUUID() };
+  await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
+  expect(send).toHaveBeenCalledWith(actor, 'test-session', id, body);
+  send.mockClear();
+  await request(app.getHttpServer())
+    .post(`/agent/conversations/${id}/messages`)
+    .send({ ...body, contexts: [{ kind: 'draft', documentId: randomUUID(), proposalId: body.refineProposalId }] })
+    .expect(400);
+  expect(send).not.toHaveBeenCalled();
 });

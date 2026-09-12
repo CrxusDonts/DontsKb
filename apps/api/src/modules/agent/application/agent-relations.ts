@@ -22,20 +22,32 @@ export class AgentRelations {
     const active = new Map(tree.map(item => [item.id, item]));
     const outgoing = extractInternalDocumentLinks(document.content).flatMap(link => {
       const target = active.get(link.targetDocumentId as DocumentId);
-      return target ? [{
-        kind: 'outgoing', documentId: link.targetDocumentId, title: target.title,
-        blockId: link.targetBlockId, sourceBlockId: link.sourceBlockId,
-      }] : [];
+      return target
+        ? [
+            {
+              kind: 'outgoing',
+              documentId: link.targetDocumentId,
+              title: target.title,
+              blockId: link.targetBlockId,
+              sourceBlockId: link.sourceBlockId,
+            },
+          ]
+        : [];
     });
     const items = [
-      ...tree.filter(item => item.parentId === documentId).map(item => ({ kind: 'child', documentId: item.id, title: item.title })),
+      ...tree
+        .filter(item => item.parentId === documentId)
+        .map(item => ({ kind: 'child', documentId: item.id, title: item.title })),
       ...backlinks.map(item => ({ kind: 'backlink', ...item })),
       ...outgoing,
     ];
     return {
-      documentId, revision: document.revision, tags: tags.map(tag => tag.name),
+      documentId,
+      revision: document.revision,
+      tags: tags.map(tag => tag.name),
       parent: tree.find(item => item.id === document.parentId) ?? null,
-      items: items.slice(offset, offset + pageSize), total: items.length,
+      items: items.slice(offset, offset + pageSize),
+      total: items.length,
       nextOffset: offset + pageSize < items.length ? offset + pageSize : null,
     };
   }

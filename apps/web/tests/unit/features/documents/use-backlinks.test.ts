@@ -18,7 +18,7 @@ const backlink = {
 describe('backlinks query', () => {
   it('uses the generated backlinks endpoint and keeps source block locations', async () => {
     const requestedUrls: string[] = [];
-    const fetch: typeof globalThis.fetch = async (input) => {
+    const fetch: typeof globalThis.fetch = async input => {
       requestedUrls.push(input instanceof Request ? input.url : String(input));
       return new Response(JSON.stringify({ items: [backlink] }), {
         status: 200,
@@ -28,43 +28,27 @@ describe('backlinks query', () => {
     const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
 
     await expect(api.listBacklinks('target-document')).resolves.toEqual([backlink]);
-    expect(requestedUrls).toEqual([
-      'https://api.example.test/api/v1/documents/target-document/backlinks',
-    ]);
+    expect(requestedUrls).toEqual(['https://api.example.test/api/v1/documents/target-document/backlinks']);
   });
 
   it('loads backlinks for the requested document through React Query', async () => {
     const listBacklinks = vi.fn(async () => [backlink]);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const wrapper = ({ children }: { children: ReactNode }) => createElement(
-      QueryClientProvider,
-      { client: queryClient },
-      children,
-    );
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
 
-    const { result } = renderHook(
-      () => useBacklinks('target-document', { listBacklinks }),
-      { wrapper },
-    );
+    const { result } = renderHook(() => useBacklinks('target-document', { listBacklinks }), { wrapper });
 
     await waitFor(() => expect(result.current.items).toEqual([backlink]));
     expect(listBacklinks).toHaveBeenCalledWith('target-document');
   });
 
   it('retries the real query after a failure', async () => {
-    const listBacklinks = vi.fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce([backlink]);
+    const listBacklinks = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([backlink]);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const wrapper = ({ children }: { children: ReactNode }) => createElement(
-      QueryClientProvider,
-      { client: queryClient },
-      children,
-    );
-    const { result } = renderHook(
-      () => useBacklinks('target-document', { listBacklinks }),
-      { wrapper },
-    );
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    const { result } = renderHook(() => useBacklinks('target-document', { listBacklinks }), { wrapper });
     await waitFor(() => expect(result.current.error).toEqual(new Error('offline')));
 
     act(() => result.current.retry());

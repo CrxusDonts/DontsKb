@@ -34,7 +34,18 @@ beforeEach(() => {
 });
 
 it('lists device sessions with status and timestamps', async () => {
-  api.GET.mockResolvedValue({ data: { items: [session(), session({ id: '0b9e6c1e-aaaa-4222-8333-444455556666', clientName: 'stale', revokedAt: '2026-09-11T02:00:00.000Z' })] } });
+  api.GET.mockResolvedValue({
+    data: {
+      items: [
+        session(),
+        session({
+          id: '0b9e6c1e-aaaa-4222-8333-444455556666',
+          clientName: 'stale',
+          revokedAt: '2026-09-11T02:00:00.000Z',
+        }),
+      ],
+    },
+  });
   renderSection();
   expect(await screen.findByText('dontskb CLI on dev-box')).toBeInTheDocument();
   expect(screen.getByText('stale')).toBeInTheDocument();
@@ -54,8 +65,15 @@ it('revokes after explicit confirmation and refreshes the list', async () => {
   confirmAction.mockResolvedValue(true);
   renderSection();
   fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
-  expect(confirmAction).toHaveBeenCalledWith(expect.stringContaining('立即失去访问权限'), expect.objectContaining({ confirmLabel: '撤销授权' }));
-  await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/api/v1/auth/devices/{id}/revoke', { params: { path: { id: '0b9e6c1e-1111-4222-8333-444455556666' } } }));
+  expect(confirmAction).toHaveBeenCalledWith(
+    expect.stringContaining('立即失去访问权限'),
+    expect.objectContaining({ confirmLabel: '撤销授权' }),
+  );
+  await waitFor(() =>
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/auth/devices/{id}/revoke', {
+      params: { path: { id: '0b9e6c1e-1111-4222-8333-444455556666' } },
+    }),
+  );
   expect(await screen.findByText('已撤销该 CLI 的授权。')).toBeInTheDocument();
   expect(api.GET).toHaveBeenCalledTimes(2);
 });

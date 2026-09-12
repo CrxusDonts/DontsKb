@@ -1,6 +1,6 @@
 /** Persisted format identifiers; intentionally independent of Tiptap and validation. */
 export const SUPPORTED_CONTENT_SCHEMA_VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const;
-export type ContentSchemaVersion = typeof SUPPORTED_CONTENT_SCHEMA_VERSIONS[number];
+export type ContentSchemaVersion = (typeof SUPPORTED_CONTENT_SCHEMA_VERSIONS)[number];
 export const CURRENT_CONTENT_SCHEMA_VERSION = 7 as const;
 
 export function requireSupportedContentSchemaVersion(version: number): ContentSchemaVersion {

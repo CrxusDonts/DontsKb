@@ -13,8 +13,10 @@ import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledg
 const databaseUrl = process.env.DATABASE_URL;
 if (databaseUrl === undefined) throw new Error('DATABASE_URL is required for PostgreSQL integration tests.');
 const clients = [createDatabaseClient(databaseUrl), createDatabaseClient(databaseUrl)];
-const services = clients.map(({ db }) => new DocumentService(new DrizzleDocumentRepository(db), new DrizzleDocumentWriteAdapter(db)));
-afterAll(() => Promise.all(clients.map((client) => client.close())));
+const services = clients.map(
+  ({ db }) => new DocumentService(new DrizzleDocumentRepository(db), new DrizzleDocumentWriteAdapter(db)),
+);
+afterAll(() => Promise.all(clients.map(client => client.close())));
 
 async function createActor(): Promise<ActorContext> {
   const actor = { userId: randomUUID() as never, workspaceId: randomUUID() as WorkspaceId };
@@ -44,27 +46,50 @@ const now = new Date('2026-09-05T00:00:00Z');
 describe('PostgreSQL atomic document tree writes', () => {
   it('keeps concurrent automatic sibling creation title-sorted without assigning manual ranks', async () => {
     const actor = await createActor();
-    const created = await Promise.all(Array.from({ length: 8 }, (_, index) => services[index % 2]!.create(actor, {
-      id: randomUUID() as DocumentId, title: `Concurrent ${index}`, content: createEmptyDocument(`block-${index}`), now,
-    })));
+    const created = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        services[index % 2]!.create(actor, {
+          id: randomUUID() as DocumentId,
+          title: `Concurrent ${index}`,
+          content: createEmptyDocument(`block-${index}`),
+          now,
+        }),
+      ),
+    );
     expect(created.every(({ manualSortOrder }) => !manualSortOrder)).toBe(true);
     expect(new Set(created.map(({ sortOrder }) => sortOrder))).toEqual(new Set(['a0']));
     expect((await services[0]!.listTree(actor)).map(({ title }) => title)).toEqual([
-      'Concurrent 0', 'Concurrent 1', 'Concurrent 2', 'Concurrent 3',
-      'Concurrent 4', 'Concurrent 5', 'Concurrent 6', 'Concurrent 7',
+      'Concurrent 0',
+      'Concurrent 1',
+      'Concurrent 2',
+      'Concurrent 3',
+      'Concurrent 4',
+      'Concurrent 5',
+      'Concurrent 6',
+      'Concurrent 7',
     ]);
   });
 
   it('allows exactly one opposite concurrent move and keeps both documents reachable from a root', async () => {
     const actor = await createActor();
-    const a = await services[0]!.create(actor, { id: randomUUID() as DocumentId, title: 'A', content: createEmptyDocument('block-a'), now });
-    const b = await services[1]!.create(actor, { id: randomUUID() as DocumentId, title: 'B', content: createEmptyDocument('block-b'), now });
+    const a = await services[0]!.create(actor, {
+      id: randomUUID() as DocumentId,
+      title: 'A',
+      content: createEmptyDocument('block-a'),
+      now,
+    });
+    const b = await services[1]!.create(actor, {
+      id: randomUUID() as DocumentId,
+      title: 'B',
+      content: createEmptyDocument('block-b'),
+      now,
+    });
     const results = await Promise.allSettled([
       services[0]!.move(actor, a.id, { baseRevision: 1, targetParentId: b.id, beforeDocumentId: null, now }),
       services[1]!.move(actor, b.id, { baseRevision: 1, targetParentId: a.id, beforeDocumentId: null, now }),
     ]);
     expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
-    const failure = results.find((result) => result.status === 'rejected');
+    const failure = results.find(result => result.status === 'rejected');
     expect(failure?.status === 'rejected' && failure.reason).toBeInstanceOf(DocumentTreeCycleError);
     const tree = await services[0]!.listTree(actor);
     expect(tree).toHaveLength(2);

@@ -12,11 +12,16 @@ async function expectCompleteRectanglesNotToOverlap(first: Locator, second: Loca
   expect(firstBox).not.toBeNull();
   expect(secondBox).not.toBeNull();
 
-  const rectanglesAreSeparate = firstBox!.x + firstBox!.width <= secondBox!.x
-    || secondBox!.x + secondBox!.width <= firstBox!.x
-    || firstBox!.y + firstBox!.height <= secondBox!.y
-    || secondBox!.y + secondBox!.height <= firstBox!.y;
-  expect.soft(rectanglesAreSeparate, `expected non-overlapping rectangles, received ${JSON.stringify({ firstBox, secondBox })}`)
+  const rectanglesAreSeparate =
+    firstBox!.x + firstBox!.width <= secondBox!.x ||
+    secondBox!.x + secondBox!.width <= firstBox!.x ||
+    firstBox!.y + firstBox!.height <= secondBox!.y ||
+    secondBox!.y + secondBox!.height <= firstBox!.y;
+  expect
+    .soft(
+      rectanglesAreSeparate,
+      `expected non-overlapping rectangles, received ${JSON.stringify({ firstBox, secondBox })}`,
+    )
     .toBe(true);
 }
 
@@ -34,11 +39,14 @@ test('writes and restores a document through the real stack', async ({ page }, t
   await expect(page.getByRole('option', { name: /代码块/ })).toBeVisible();
   await editor.press('Enter');
 
-  const saveResponse = page.waitForResponse(async (response) => {
-    if (response.request().method() !== 'PATCH'
-      || !response.url().includes('/api/v1/documents/')
-      || response.status() !== 200) return false;
-    const saved = await response.json() as { content?: unknown };
+  const saveResponse = page.waitForResponse(async response => {
+    if (
+      response.request().method() !== 'PATCH' ||
+      !response.url().includes('/api/v1/documents/') ||
+      response.status() !== 200
+    )
+      return false;
+    const saved = (await response.json()) as { content?: unknown };
     return JSON.stringify(saved.content).includes('const ready = true;');
   });
   await editor.pressSequentially('const ready = true;');
@@ -64,17 +72,21 @@ test('writes and restores a document through the real stack', async ({ page }, t
 
   await page.reload();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
-  await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code'))
-    .toHaveText('const ready = true;');
+  await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code')).toHaveText(
+    'const ready = true;',
+  );
 
   await page.goto('/');
   await expectAuthenticatedWorkspace(page);
   await page.reload();
-  await page.getByRole('tree', { name: '工作区页面', exact: true })
-    .getByRole('button', { name: 'DontsKb 第一篇笔记', exact: true }).click();
+  await page
+    .getByRole('tree', { name: '工作区页面', exact: true })
+    .getByRole('button', { name: 'DontsKb 第一篇笔记', exact: true })
+    .click();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('DontsKb 第一篇笔记');
-  await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code'))
-    .toHaveText('const ready = true;');
+  await expect(page.getByRole('textbox', { name: '正文编辑器' }).locator('pre > code')).toHaveText(
+    'const ready = true;',
+  );
 
   await page.getByRole('button', { name: '收起页面列表' }).click();
   await expect(page.getByRole('navigation', { name: '页面列表' })).toBeHidden();

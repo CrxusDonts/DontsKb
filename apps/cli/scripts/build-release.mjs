@@ -13,7 +13,7 @@ function readOptions(argv) {
   const platformIndex = argv.indexOf('--platform');
   const platform = platformIndex === -1 ? undefined : argv[platformIndex + 1];
   if (platformIndex !== -1 && !platform) throw new Error('--platform requires a value.');
-  const targets = platform ? releaseTargets.filter((target) => target.platform === platform) : releaseTargets;
+  const targets = platform ? releaseTargets.filter(target => target.platform === platform) : releaseTargets;
   if (targets.length === 0) throw new Error(`Unsupported release platform: ${platform}.`);
   return { outputDirectory: resolve(argv[index + 1]), targets };
 }
@@ -55,7 +55,7 @@ for (const { platform, bunTarget } of targets) {
     },
   });
   if (!result.success) {
-    const messages = result.logs.map((log) => log.message).join('\n');
+    const messages = result.logs.map(log => log.message).join('\n');
     throw new Error(`Failed to compile ${platform}:\n${messages}`);
   }
   await chmod(executable, 0o755);

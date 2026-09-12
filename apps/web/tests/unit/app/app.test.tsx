@@ -8,7 +8,10 @@ import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tans
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { DocumentApi } from '../../../src/features/documents/use-document';
-import type { DocumentVersionApi, DocumentVersionMetadata } from '../../../src/features/documents/use-document-versions';
+import type {
+  DocumentVersionApi,
+  DocumentVersionMetadata,
+} from '../../../src/features/documents/use-document-versions';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { backlinksQueryKey } from '../../../src/features/documents/use-backlinks';
 import { documentSearchQueryKey } from '../../../src/features/search/use-document-search';
@@ -56,8 +59,8 @@ function longDocument(targetBlockId: string): EditorDocument {
 }
 
 function waitForQueryNavigation(router: ReturnType<typeof createAppRouter>) {
-  return new Promise<void>((resolve) => {
-    const unsubscribe = router.subscribe('onRendered', (event) => {
+  return new Promise<void>(resolve => {
+    const unsubscribe = router.subscribe('onRendered', event => {
       if (event.hrefChanged && !event.pathChanged) {
         unsubscribe();
         resolve();
@@ -74,14 +77,18 @@ function useNativeWindowPopStateOrdering() {
   const remove = window.removeEventListener.bind(window);
   const dispatch = (event: PopStateEvent) => {
     let stopped = false;
-    Object.defineProperty(event, 'stopImmediatePropagation', { value: () => { stopped = true; } });
+    Object.defineProperty(event, 'stopImmediatePropagation', {
+      value: () => {
+        stopped = true;
+      },
+    });
     void (async () => {
       for (const listener of [...listeners]) {
         if (stopped) break;
         if (!listeners.has(listener)) continue;
         if (typeof listener === 'function') listener.call(window, event);
         else listener.handleEvent(event);
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
     })();
   };
@@ -141,14 +148,17 @@ function seedNavigationDocuments(queryClient: QueryClient) {
   queryClient.setQueryData(['document', second.id], second);
   queryClient.setQueryData(backlinksQueryKey(first.id), []);
   queryClient.setQueryData(backlinksQueryKey(second.id), []);
-  queryClient.setQueryData(documentTreeQueryKey, [first, second].map((document, index) => ({
-    id: document.id,
-    workspaceId: document.workspaceId,
-    title: document.title,
-    parentId: null,
-    sortOrder: String(index),
-    revision: document.revision,
-  })));
+  queryClient.setQueryData(
+    documentTreeQueryKey,
+    [first, second].map((document, index) => ({
+      id: document.id,
+      workspaceId: document.workspaceId,
+      title: document.title,
+      parentId: null,
+      sortOrder: String(index),
+      revision: document.revision,
+    })),
+  );
 }
 
 function deferredAssetApi() {
@@ -178,12 +188,14 @@ function recordingVersionApi() {
   });
   const api: DocumentVersionApi = {
     list: async () => ({ items: [], nextCursor: null }),
-    get: async (documentId) => ({ ...metadata(documentId), content: createEmptyDocument(`${documentId}-version`) }),
+    get: async documentId => ({ ...metadata(documentId), content: createEmptyDocument(`${documentId}-version`) }),
     checkpoint: async (documentId, baseRevision) => {
       checkpoints.push({ documentId, baseRevision });
       return metadata(documentId);
     },
-    restore: async () => { throw new Error('Restore is outside this navigation fixture.'); },
+    restore: async () => {
+      throw new Error('Restore is outside this navigation fixture.');
+    },
   };
   return { api, checkpoints };
 }
@@ -233,7 +245,9 @@ function mutableNavigationApi() {
         revision: document.revision,
       }));
     },
-    async listBacklinks() { return []; },
+    async listBacklinks() {
+      return [];
+    },
     async moveDocument(input) {
       const current = documents.get(input.documentId)!;
       return { ...current, parentId: input.targetParentId, sortOrder: current.id, revision: current.revision + 1 };
@@ -244,7 +258,9 @@ function mutableNavigationApi() {
 
 async function startPendingImage() {
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
   const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
   expect(picker).not.toBeNull();
   await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
@@ -252,30 +268,55 @@ async function startPendingImage() {
 }
 
 it('keeps an uploading document open when logout is declined and checkpoints before an accepted logout', async () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
   seedNavigationDocuments(queryClient);
   const uploads = deferredAssetApi();
   const versions = recordingVersionApi();
   const documents = mutableNavigationApi();
   const storage = new Map<string, string>();
   const session = createAuthSession({
-    storage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => { storage.set(key, value); }, removeItem: (key) => { storage.delete(key); } },
-    now: Date.now, apiOrigin: 'https://kb.test', lock: async (run) => run(),
-    fetch: async (input) => {
+    storage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => {
+        storage.set(key, value);
+      },
+      removeItem: key => {
+        storage.delete(key);
+      },
+    },
+    now: Date.now,
+    apiOrigin: 'https://kb.test',
+    lock: async run => run(),
+    fetch: async input => {
       if (String(input).endsWith('/logout')) {
         expect(versions.checkpoints).toEqual([{ documentId: 'history-a', baseRevision: 1 }]);
         return new Response(null, { status: 204 });
       }
-      return Response.json({ tokenType: 'Bearer', accessToken: 'access', expiresIn: 900, refreshToken: 'refresh', refreshExpiresAt: '2099-01-01T00:00:00Z' });
+      return Response.json({
+        tokenType: 'Bearer',
+        accessToken: 'access',
+        expiresIn: 900,
+        refreshToken: 'refresh',
+        refreshExpiresAt: '2099-01-01T00:00:00Z',
+      });
     },
   });
   await session.signIn('owner@example.test', 'password');
   const appRouter = createAppRouter({
     history: createMemoryHistory({ initialEntries: ['/documents/history-a'] }),
-    sessionAuth: session, assetApi: uploads.api, versionApi: versions.api, documentApi: documents.api,
+    sessionAuth: session,
+    assetApi: uploads.api,
+    versionApi: versions.api,
+    documentApi: documents.api,
   });
   const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={appRouter} />
+    </QueryClientProvider>,
+  );
   await startPendingImage();
   await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
   await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
@@ -290,7 +331,7 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   expect(queryClient.getQueryData(['document', 'history-a'])).toBeUndefined();
 });
 
-it('blocks browser back and forward while an upload owns file bytes, then disposes accepted uploads', async (context) => {
+it('blocks browser back and forward while an upload owns file bytes, then disposes accepted uploads', async context => {
   context.onTestFinished(useNativeWindowPopStateOrdering());
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
@@ -386,9 +427,7 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
   await userEvent.click(screen.getByRole('button', { name: 'History A' }));
 
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
-  expect(confirm).toHaveBeenCalledExactlyOnceWith(
-    '文件尚未完成上传，离开此页面将取消上传。确定要离开吗？',
-  );
+  expect(confirm).toHaveBeenCalledExactlyOnceWith('文件尚未完成上传，离开此页面将取消上传。确定要离开吗？');
   expect(uploads.signals[0]?.aborted).toBe(true);
   expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
 });
@@ -401,7 +440,9 @@ it('opens a cached page without waiting for its saved predecessor checkpoint', a
   const versions = recordingVersionApi();
   const originalCheckpoint = versions.api.checkpoint;
   let finishCheckpoint!: () => void;
-  const checkpointGate = new Promise<void>((resolve) => { finishCheckpoint = resolve; });
+  const checkpointGate = new Promise<void>(resolve => {
+    finishCheckpoint = resolve;
+  });
   versions.api.checkpoint = async (...input) => {
     const result = await originalCheckpoint(...input);
     await checkpointGate;
@@ -430,7 +471,7 @@ it('opens a cached page without waiting for its saved predecessor checkpoint', a
   }
 });
 
-it('checkpoints saved changes before browser Back and Forward without rolling the live revision backward', async (context) => {
+it('checkpoints saved changes before browser Back and Forward without rolling the live revision backward', async context => {
   context.onTestFinished(useNativeWindowPopStateOrdering());
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
@@ -504,16 +545,18 @@ it('mounts the interactive document editor in the workspace writing slot', async
     getDocument: async () => document,
     updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
     createDocument: async ({ title, content }) => ({ ...document, id: 'copy-test', title, content, revision: 1 }),
-    listDocumentTree: async () => [{
-      id: document.id,
-      workspaceId: document.workspaceId,
-      title: document.title,
-      parentId: null,
-      sortOrder: 'a',
-      revision: document.revision,
-    }],
+    listDocumentTree: async () => [
+      {
+        id: document.id,
+        workspaceId: document.workspaceId,
+        title: document.title,
+        parentId: null,
+        sortOrder: 'a',
+        revision: document.revision,
+      },
+    ],
     listBacklinks: async () => [],
-    moveDocument: async (input) => ({
+    moveDocument: async input => ({
       ...document,
       id: input.documentId,
       workspaceId: document.workspaceId,
@@ -532,7 +575,9 @@ it('mounts the interactive document editor in the workspace writing slot', async
 
   await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API'));
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
   await user.click(editor);
   await user.keyboard('/');
 
@@ -580,14 +625,16 @@ it('navigates from the root workspace when a server page is clicked', async () =
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
-  queryClient.setQueryData(documentTreeQueryKey, [{
-    id: 'server-page',
-    workspaceId: 'workspace-1',
-    title: 'Server page',
-    parentId: null,
-    sortOrder: 'a',
-    revision: 1,
-  }]);
+  queryClient.setQueryData(documentTreeQueryKey, [
+    {
+      id: 'server-page',
+      workspaceId: 'workspace-1',
+      title: 'Server page',
+      parentId: null,
+      sortOrder: 'a',
+      revision: 1,
+    },
+  ]);
   const history = createMemoryHistory({ initialEntries: ['/'] });
   const appRouter = createAppRouter({
     history,
@@ -640,12 +687,14 @@ it('opens a direct root query after auth and mirrors input with history replacem
   await retyped;
   expect(appRouter.state.location.search).toEqual({ q: '知识组织' });
   expect.soft(scrollTo).not.toHaveBeenCalled();
-  expect.soft(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    to: '/',
-    search: { q: '知识组织' },
-    replace: true,
-    resetScroll: false,
-  }));
+  expect.soft(navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: '/',
+      search: { q: '知识组织' },
+      replace: true,
+      resetScroll: false,
+    }),
+  );
   expect(history.length).toBe(1);
   expect(historyActions.at(-1)).toBe('REPLACE');
 
@@ -656,12 +705,14 @@ it('opens a direct root query after auth and mirrors input with history replacem
   await closed;
   expect(appRouter.state.location.search).toEqual({});
   expect.soft(scrollTo).not.toHaveBeenCalled();
-  expect.soft(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    to: '/',
-    search: {},
-    replace: true,
-    resetScroll: false,
-  }));
+  expect.soft(navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: '/',
+      search: {},
+      replace: true,
+      resetScroll: false,
+    }),
+  );
 });
 
 it('opens a direct document query and preserves its block while replacing q', async () => {
@@ -713,13 +764,15 @@ it('opens a direct document query and preserves its block while replacing q', as
     q: '认证',
   });
   expect.soft(scrollTo).not.toHaveBeenCalled();
-  expect.soft(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    to: '/documents/$documentId',
-    params: { documentId },
-    search: { block: 'source-block', q: '认证' },
-    replace: true,
-    resetScroll: false,
-  }));
+  expect.soft(navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: '/documents/$documentId',
+      params: { documentId },
+      search: { block: 'source-block', q: '认证' },
+      replace: true,
+      resetScroll: false,
+    }),
+  );
   expect(actions.at(-1)).toBe('REPLACE');
 
   navigate.mockClear();
@@ -729,13 +782,15 @@ it('opens a direct document query and preserves its block while replacing q', as
   await closed;
   expect(appRouter.state.location.search).toEqual({ block: 'source-block' });
   expect(scrollTo).not.toHaveBeenCalled();
-  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    to: '/documents/$documentId',
-    params: { documentId },
-    search: { block: 'source-block' },
-    replace: true,
-    resetScroll: false,
-  }));
+  expect(navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: '/documents/$documentId',
+      params: { documentId },
+      search: { block: 'source-block' },
+      replace: true,
+      resetScroll: false,
+    }),
+  );
 });
 
 it('clears q and carries a search result block into document navigation', async () => {
@@ -834,84 +889,101 @@ it('clears q without inventing a block for a document-level search result', asyn
   expect(appRouter.state.location.search).toEqual({});
 });
 
-it.each(['search result', 'backlink'] as const)('recenters and flashes the same block for each explicit %s navigation without resetting to the top', async (entryPoint) => {
-  const user = userEvent.setup();
-  const documentId = `repeated-${entryPoint.replace(' ', '-')}`;
-  const targetBlockId = 'repeated-target';
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
-  });
-  queryClient.setQueryData(['document', documentId], {
-    id: documentId,
-    workspaceId: 'workspace-1',
-    title: 'Architecture notes',
-    content: longDocument(targetBlockId),
-    revision: 1,
-    updatedAt: '2026-09-05T00:00:00.000Z',
-  });
-  queryClient.setQueryData(documentTreeQueryKey, []);
-  queryClient.setQueryData(backlinksQueryKey(documentId), [{
-    sourceDocumentId: documentId,
-    sourceTitle: 'Architecture backlink',
-    sourceBlockId: targetBlockId,
-    targetBlockId: 'long-block-0',
-  }]);
-  queryClient.setQueryData(documentSearchQueryKey('architecture', null), {
-    items: [{
-      documentId,
+it.each(['search result', 'backlink'] as const)(
+  'recenters and flashes the same block for each explicit %s navigation without resetting to the top',
+  async entryPoint => {
+    const user = userEvent.setup();
+    const documentId = `repeated-${entryPoint.replace(' ', '-')}`;
+    const targetBlockId = 'repeated-target';
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+    });
+    queryClient.setQueryData(['document', documentId], {
+      id: documentId,
+      workspaceId: 'workspace-1',
       title: 'Architecture notes',
-      snippet: 'Architecture context',
-      sourceBlockId: targetBlockId,
-      matchedBy: 'body',
-      score: 8,
+      content: longDocument(targetBlockId),
+      revision: 1,
       updatedAt: '2026-09-05T00:00:00.000Z',
-    }],
-    nextCursor: null,
-  });
-  const history = createMemoryHistory({ initialEntries: [`/documents/${documentId}`] });
-  const appRouter = createAppRouter({ history, sessionAuth: { hasSession: async () => true } });
-  const scrollTo = vi.spyOn(window, 'scrollTo');
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={appRouter} /></QueryClientProvider>);
-  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'));
-  const target = editor.querySelector<HTMLElement>(`[data-blockid="${targetBlockId}"]`)!;
-  const scrollTarget = vi.spyOn(target, 'scrollIntoView');
-  scrollTarget.mockClear();
+    });
+    queryClient.setQueryData(documentTreeQueryKey, []);
+    queryClient.setQueryData(backlinksQueryKey(documentId), [
+      {
+        sourceDocumentId: documentId,
+        sourceTitle: 'Architecture backlink',
+        sourceBlockId: targetBlockId,
+        targetBlockId: 'long-block-0',
+      },
+    ]);
+    queryClient.setQueryData(documentSearchQueryKey('architecture', null), {
+      items: [
+        {
+          documentId,
+          title: 'Architecture notes',
+          snippet: 'Architecture context',
+          sourceBlockId: targetBlockId,
+          matchedBy: 'body',
+          score: 8,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    });
+    const history = createMemoryHistory({ initialEntries: [`/documents/${documentId}`] });
+    const appRouter = createAppRouter({ history, sessionAuth: { hasSession: async () => true } });
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={appRouter} />
+      </QueryClientProvider>,
+    );
+    const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+    );
+    const target = editor.querySelector<HTMLElement>(`[data-blockid="${targetBlockId}"]`)!;
+    const scrollTarget = vi.spyOn(target, 'scrollIntoView');
+    scrollTarget.mockClear();
 
-  const openTarget = async () => {
-    if (entryPoint === 'search result') {
-      await user.click(screen.getByRole('button', { name: '搜索页面' }));
-      const search = await screen.findByRole('combobox', { name: '搜索页面' });
-      const queryReplaced = waitForQueryNavigation(appRouter);
-      await act(async () => {
-        fireEvent.change(search, { target: { value: 'architecture' } });
-      });
-      await queryReplaced;
-      const result = await screen.findByRole('option', { name: /Architecture notes/ });
-      expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
-      expect(editor.querySelector(`[data-blockid="${targetBlockId}"]`)).toBe(target);
-      expect(target).not.toHaveClass('block-target-flash');
-      scrollTo.mockClear();
-      await act(async () => { fireEvent.click(result); });
-    } else {
-      await user.click(screen.getByRole('tab', { name: '反向链接' }));
-      scrollTo.mockClear();
-      const backlink = await screen.findByRole('button', { name: 'Architecture backlink' });
-      await act(async () => { fireEvent.click(backlink); });
-    }
-  };
+    const openTarget = async () => {
+      if (entryPoint === 'search result') {
+        await user.click(screen.getByRole('button', { name: '搜索页面' }));
+        const search = await screen.findByRole('combobox', { name: '搜索页面' });
+        const queryReplaced = waitForQueryNavigation(appRouter);
+        await act(async () => {
+          fireEvent.change(search, { target: { value: 'architecture' } });
+        });
+        await queryReplaced;
+        const result = await screen.findByRole('option', { name: /Architecture notes/ });
+        expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
+        expect(editor.querySelector(`[data-blockid="${targetBlockId}"]`)).toBe(target);
+        expect(target).not.toHaveClass('block-target-flash');
+        scrollTo.mockClear();
+        await act(async () => {
+          fireEvent.click(result);
+        });
+      } else {
+        await user.click(screen.getByRole('tab', { name: '反向链接' }));
+        scrollTo.mockClear();
+        const backlink = await screen.findByRole('button', { name: 'Architecture backlink' });
+        await act(async () => {
+          fireEvent.click(backlink);
+        });
+      }
+    };
 
-  await openTarget();
-  await waitFor(() => expect(target).toHaveClass('block-target-flash'));
-  expect(scrollTarget).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
-  expect.soft(scrollTo).not.toHaveBeenCalled();
-  fireEvent.animationEnd(target);
-  expect(target).not.toHaveClass('block-target-flash');
+    await openTarget();
+    await waitFor(() => expect(target).toHaveClass('block-target-flash'));
+    expect(scrollTarget).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
+    expect.soft(scrollTo).not.toHaveBeenCalled();
+    fireEvent.animationEnd(target);
+    expect(target).not.toHaveClass('block-target-flash');
 
-  await openTarget();
-  await waitFor(() => expect(scrollTarget).toHaveBeenCalledTimes(2));
-  expect(scrollTarget).toHaveBeenLastCalledWith({ block: 'center' });
-  expect(target).toHaveClass('block-target-flash');
-  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
-  expect(scrollTo).not.toHaveBeenCalled();
-});
+    await openTarget();
+    await waitFor(() => expect(scrollTarget).toHaveBeenCalledTimes(2));
+    expect(scrollTarget).toHaveBeenLastCalledWith({ block: 'center' });
+    expect(target).toHaveClass('block-target-flash');
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
+    expect(scrollTo).not.toHaveBeenCalled();
+  },
+);

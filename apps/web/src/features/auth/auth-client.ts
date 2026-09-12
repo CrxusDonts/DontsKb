@@ -10,22 +10,27 @@ export const authSession = createAuthSession({
   fetch: transport,
   now: Date.now,
   storage: {
-    getItem: (key) => window.localStorage.getItem(key),
+    getItem: key => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
-    removeItem: (key) => window.localStorage.removeItem(key),
+    removeItem: key => window.localStorage.removeItem(key),
   },
-  lock: navigator.locks === undefined ? undefined : async (run, scope) => await navigator.locks.request(
-    scope === 'storage' ? `${refreshStorageKey}:storage` : refreshStorageKey,
-    run,
-  ),
+  lock:
+    navigator.locks === undefined
+      ? undefined
+      : async (run, scope) =>
+          await navigator.locks.request(scope === 'storage' ? `${refreshStorageKey}:storage` : refreshStorageKey, run),
 });
 
-window.addEventListener('storage', (event) => {
+window.addEventListener('storage', event => {
   if (event.storageArea === window.localStorage && (event.key === refreshStorageKey || event.key === null)) {
     authSession.handleStorageChange();
   }
 });
 
-export const authenticatedFetch: typeof fetch = createAuthenticatedFetch({ session: authSession, fetch: transport, apiOrigin });
+export const authenticatedFetch: typeof fetch = createAuthenticatedFetch({
+  session: authSession,
+  fetch: transport,
+  apiOrigin,
+});
 export const loginPageAuth = { signIn: authSession.signIn };
 export const hasAuthenticatedSession = authSession.hasSession;

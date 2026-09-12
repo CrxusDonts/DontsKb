@@ -83,6 +83,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | --- | --- |
 | `corepack pnpm test` / `test:unit` | 快速包级测试，含进程内 HTTP；不需要数据库或 Docker |
 | `corepack pnpm check` | 业务与测试类型检查 |
+| `corepack pnpm lint` | Biome 静态检查：领域层依赖边界、未使用导入与变量；不需要数据库或 Docker |
 | `corepack pnpm test:integration` | 真实 PostgreSQL；必须设置 `TEST_DATABASE_URL` |
 | `corepack pnpm test:auth` | 真实认证；必须设置独立的 `TEST_DATABASE_URL` |
 | `corepack pnpm test:artifact` / `test:artifact:built` | 前者先构建，后者验证已构建的 Node API 与 SDK 产物 |
@@ -91,7 +92,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 | `corepack pnpm test:docker` | 设置 `MIGRATION_TEST_IMAGE` 为已构建的迁移镜像；验证普通用户在完全断网时能运行固定版本迁移工具，需要 Docker 引擎 |
 | `corepack pnpm test:restore` | 真实 dump/restore；需要两个专用数据库、PG 工具及全部 `SMOKE_*` 环境变量 |
 | `corepack pnpm test:e2e:chromium` / `test:e2e:webkit` | 已运行的完整服务、隔离测试账号和对应 Playwright 浏览器 |
-| `corepack pnpm verify` | 快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
+| `corepack pnpm verify` | 静态检查、快速测试、类型、构建、产物、备份逻辑、工具配置；不包含真实数据库/浏览器/恢复演练 |
 
 日常可以只运行一个文件：
 
@@ -184,7 +185,7 @@ docker compose --env-file .env.production up -d --build
 
 ## 数据库基线
 
-当前基线为 `0000_init.sql`；后续 `0001_asset_uploads.sql` 增加持久化上传申请，`0002_document_trash.sql` 增加回收站生命周期元数据与约束，`0003_document_navigation.sql` 增加按账号和工作区隔离的收藏及访问记录。迁移与快照以 `apps/api/src/db/migrations/` 为准，包含约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
+当前基线为 `0000_init.sql`；增量 `0001`–`0008` 依次增加附件直传申请、回收站生命周期、页面导航、原子文档变更、内部 Agent、手动排序、CLI 设备授权，并移除正文 schema 版本的数据库默认值。迁移与快照以 `apps/api/src/db/migrations/` 及 Drizzle journal 为准，包含约束、索引、搜索生成列及 `pg_trgm`。旧的未发布 `0000`–`0009` 迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
 
 ## 本次清理原则
 

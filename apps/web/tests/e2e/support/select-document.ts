@@ -5,7 +5,12 @@ import type { Locator, Page } from '@playwright/test';
 export async function selectDocumentWithKeyboard(page: Page, editor: Locator) {
   for (let depth = 0; depth < 32; depth += 1) {
     await page.keyboard.press('ControlOrMeta+a');
-    if (await editor.evaluate(element => (element as HTMLElement & { editor: Editor }).editor.state.selection.toJSON().type === 'all')) return;
+    if (
+      await editor.evaluate(
+        element => (element as HTMLElement & { editor: Editor }).editor.state.selection.toJSON().type === 'all',
+      )
+    )
+      return;
   }
   throw new Error('Progressive select-all did not reach the document');
 }

@@ -22,7 +22,7 @@ async function validate(t, message) {
   }
 }
 
-test('accepts conventional commit headers with a Chinese summary', async (t) => {
+test('accepts conventional commit headers with a Chinese summary', async t => {
   for (const message of [
     'feat(agent): 优化提案错误反馈\n',
     'fix: 修复文章切换时的闪烁\n',
@@ -32,7 +32,7 @@ test('accepts conventional commit headers with a Chinese summary', async (t) => 
   }
 });
 
-test('allows Git generated and autosquash commit headers', async (t) => {
+test('allows Git generated and autosquash commit headers', async t => {
   for (const message of [
     "Merge branch 'main' into codex/agent-tools\n",
     'Revert "feat(agent): 优化提案错误反馈"\n',
@@ -43,7 +43,7 @@ test('allows Git generated and autosquash commit headers', async (t) => {
   }
 });
 
-test('rejects unsupported types, malformed scopes and non-Chinese summaries', async (t) => {
+test('rejects unsupported types, malformed scopes and non-Chinese summaries', async t => {
   for (const message of [
     'feature(agent): 增加提案预览\n',
     'feat(Agent): 增加提案预览\n',
@@ -56,7 +56,7 @@ test('rejects unsupported types, malformed scopes and non-Chinese summaries', as
   }
 });
 
-test('rejects empty, punctuated and overly long summaries', async (t) => {
+test('rejects empty, punctuated and overly long summaries', async t => {
   for (const message of [
     'feat(agent): \n',
     'feat(agent): 优化提案错误反馈。\n',

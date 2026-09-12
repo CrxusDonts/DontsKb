@@ -12,13 +12,23 @@ describe('navigation HTTP', () => {
   let app: INestApplication;
   const repository = { list: vi.fn(), update: vi.fn() };
   beforeEach(async () => {
-    repository.list.mockResolvedValue({ favorites: [], recent: [] }); repository.update.mockResolvedValue(true);
-    const module = await Test.createTestingModule({ controllers: [NavigationController], providers: [
-      { provide: ACTOR_CONTEXT, useValue: actor }, { provide: NavigationService, useValue: new NavigationService(repository) },
-    ] }).compile();
-    app = module.createNestApplication(); app.setGlobalPrefix('api/v1'); await app.init();
+    repository.list.mockResolvedValue({ favorites: [], recent: [] });
+    repository.update.mockResolvedValue(true);
+    const module = await Test.createTestingModule({
+      controllers: [NavigationController],
+      providers: [
+        { provide: ACTOR_CONTEXT, useValue: actor },
+        { provide: NavigationService, useValue: new NavigationService(repository) },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await app.init();
   });
-  afterEach(async () => { await app.close(); vi.clearAllMocks(); });
+  afterEach(async () => {
+    await app.close();
+    vi.clearAllMocks();
+  });
   it('validates favorite input and UUIDs; returns no content for successful mutations', async () => {
     const id = randomUUID();
     await request(app.getHttpServer()).put(`/api/v1/documents/${id}/favorite`).send({ favorite: 'true' }).expect(400);
@@ -33,9 +43,12 @@ describe('navigation HTTP', () => {
     const id = randomUUID();
     const item = { documentId: id, title: 'Favorite', updatedAt: new Date('2026-09-08T00:00:00Z') };
     repository.list.mockResolvedValue({ favorites: [item], recent: [item] });
-    await request(app.getHttpServer()).get('/api/v1/navigation').expect(200).expect(({ body }) => {
-      expect(body.favorites[0].updatedAt).toBe('2026-09-08T00:00:00.000Z');
-    });
+    await request(app.getHttpServer())
+      .get('/api/v1/navigation')
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.favorites[0].updatedAt).toBe('2026-09-08T00:00:00.000Z');
+      });
     repository.update.mockResolvedValue(false);
     await request(app.getHttpServer()).post(`/api/v1/documents/${id}/visit`).expect(404);
   });

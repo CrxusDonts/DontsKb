@@ -7,7 +7,12 @@ type DragRange = { first: string; last: string };
 
 export function blockDropLabel(ancestors: readonly string[]): string {
   const names: Record<string, string> = {
-    doc: '页面', bulletList: '无序列表', orderedList: '有序列表', taskList: '任务列表', callout: '提示块', blockquote: '引用',
+    doc: '页面',
+    bulletList: '无序列表',
+    orderedList: '有序列表',
+    taskList: '任务列表',
+    callout: '提示块',
+    blockquote: '引用',
   };
   const parent = ancestors.at(-1) ?? 'doc';
   const listLevels = ancestors.filter(name => ['bulletList', 'orderedList', 'taskList'].includes(name)).length;
@@ -43,7 +48,10 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
     marker.setAttribute('aria-label', '块放置位置');
     marker.hidden = true;
     document.body.append(marker);
-    const clear = () => { active.current = null; marker.hidden = true; };
+    const clear = () => {
+      active.current = null;
+      marker.hidden = true;
+    };
     const destination = (event: DragEvent) => {
       const state = dragState();
       if (!state) return null;
@@ -52,10 +60,15 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
       while (element && content.contains(element)) {
         const id = element.getAttribute('data-blockid');
         let pos = -1;
-        state.doc.descendants((node, at) => { if (node.attrs.blockId === id) pos = at; });
+        state.doc.descendants((node, at) => {
+          if (node.attrs.blockId === id) pos = at;
+        });
         const node = pos < 0 ? null : state.doc.nodeAt(pos);
         const box = element.getBoundingClientRect();
-        if (node && (source?.type.name !== 'listItem' && source?.type.name !== 'taskItem' || node.type === source.type)) {
+        if (
+          node &&
+          ((source?.type.name !== 'listItem' && source?.type.name !== 'taskItem') || node.type === source.type)
+        ) {
           const before = event.clientY < box.top + box.height / 2;
           const at = pos + (before ? 0 : node.nodeSize);
           const tr = moveSelectedBlocksTo(state, at);
@@ -74,18 +87,29 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
       event.preventDefault();
       const drop = destination(event);
       marker.hidden = !drop;
-      if (!drop) { if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'; return; }
+      if (!drop) {
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+        return;
+      }
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-      Object.assign(marker.style, { left: `${drop.box.left}px`, top: `${drop.before ? drop.box.top : drop.box.bottom}px`, width: `${drop.box.width}px` });
+      Object.assign(marker.style, {
+        left: `${drop.box.left}px`,
+        top: `${drop.before ? drop.box.top : drop.box.bottom}px`,
+        width: `${drop.box.width}px`,
+      });
       marker.textContent = drop.label;
     };
     const drop = (event: DragEvent) => {
       if (!active.current) return;
-      event.preventDefault(); event.stopImmediatePropagation();
+      event.preventDefault();
+      event.stopImmediatePropagation();
       const result = editor.isEditable && !composition.current() ? destination(event) : null;
       editor.view.dragging = null;
       clear();
-      if (result) { editor.view.dispatch(result.tr.scrollIntoView()); editor.view.focus(); }
+      if (result) {
+        editor.view.dispatch(result.tr.scrollIntoView());
+        editor.view.focus();
+      }
     };
     content.addEventListener('dragover', over, true);
     content.addEventListener('drop', drop, true);
@@ -103,11 +127,20 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
 
   return (event: DragEvent) => {
     const hovered = target.current;
-    if (!editor.isEditable || composition.current() || !hovered) { event.preventDefault(); return; }
+    if (!editor.isEditable || composition.current() || !hovered) {
+      event.preventDefault();
+      return;
+    }
     const current = editor.state.selection;
-    const range = isNodeRangeSelection(current) && hovered.pos >= current.from && hovered.pos < current.to
-      ? current
-      : NodeRangeSelection.create(editor.state.doc, hovered.pos, hovered.pos + hovered.node.nodeSize, editor.state.doc.resolve(hovered.pos).depth);
+    const range =
+      isNodeRangeSelection(current) && hovered.pos >= current.from && hovered.pos < current.to
+        ? current
+        : NodeRangeSelection.create(
+            editor.state.doc,
+            hovered.pos,
+            hovered.pos + hovered.node.nodeSize,
+            editor.state.doc.resolve(hovered.pos).depth,
+          );
     active.current = {
       first: editor.state.doc.nodeAt(range.from)!.attrs.blockId as string,
       last: editor.state.doc.nodeAt(range.ranges.at(-1)!.$from.pos)!.attrs.blockId as string,

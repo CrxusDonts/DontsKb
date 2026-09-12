@@ -9,39 +9,79 @@ import { restoreBackup } from '../../scripts/restore.mjs';
 import { assertDatabaseEmpty, readActiveAssets, queryPostgres, runProcess } from '../../scripts/backup-format.mjs';
 import { openArchiveStorage } from '../../scripts/s3-operations.mjs';
 
-const required = (key) => { if (!process.env[key]) throw new Error(`${key} is required.`); return process.env[key]; };
+const required = key => {
+  if (!process.env[key]) throw new Error(`${key} is required.`);
+  return process.env[key];
+};
 const sourceUrl = required('SMOKE_SOURCE_DATABASE_URL');
 const destinationUrl = required('SMOKE_DESTINATION_DATABASE_URL');
 const backupPath = required('SMOKE_BACKUP_PATH');
 const cleanupScript = required('SMOKE_CLEANUP_SCRIPT');
 if (sourceUrl === destinationUrl) throw new Error('Smoke databases must be distinct.');
 const environment = process.env;
-if (environment.S3_BUCKET === environment.RESTORE_S3_BUCKET && environment.S3_PREFIX === environment.RESTORE_S3_PREFIX) throw new Error('Smoke prefixes must be distinct.');
+if (environment.S3_BUCKET === environment.RESTORE_S3_BUCKET && environment.S3_PREFIX === environment.RESTORE_S3_PREFIX)
+  throw new Error('Smoke prefixes must be distinct.');
 const source = await openArchiveStorage(environment);
 const destination = await openArchiveStorage(environment, { restore: true });
 if (!source || !destination) throw new Error('Smoke requires explicit source and destination S3 drivers.');
-const partial = await openArchiveStorage({ ...environment, RESTORE_S3_PREFIX: `${required('RESTORE_S3_PREFIX').replace(/\/$/, '')}-partial` }, { restore: true });
+const partial = await openArchiveStorage(
+  { ...environment, RESTORE_S3_PREFIX: `${required('RESTORE_S3_PREFIX').replace(/\/$/, '')}-partial` },
+  { restore: true },
+);
 const query = async (databaseUrl, sql) => (await queryPostgres({ databaseUrl, query: sql })).stdout.trim();
-const key = (n) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const key = n => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const user = '10000000-0000-4000-8000-000000000001';
 const workspace = '20000000-0000-4000-8000-000000000001';
 const document = '30000000-0000-4000-8000-000000000001';
-const storageKey = (n) => `workspaces/${workspace}/assets/2026/09/07/${key(n)}/original.txt`;
+const storageKey = n => `workspaces/${workspace}/assets/2026/09/07/${key(n)}/original.txt`;
 const payloads = [Buffer.from('active current bytes\n'), Buffer.from('history-only immutable bytes\n')];
-const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const content = (n) => JSON.stringify({ type: 'doc', content: [{ type: 'attachment', attrs: { blockId: `attachment-${n}`, assetId: key(n), filename: 'recovery.txt', mimeType: 'text/plain', size: payloads[n - 1].length } }] });
-const snapshot = (db) => query(db, `SELECT jsonb_build_object(
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const content = n =>
+  JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'attachment',
+        attrs: {
+          blockId: `attachment-${n}`,
+          assetId: key(n),
+          filename: 'recovery.txt',
+          mimeType: 'text/plain',
+          size: payloads[n - 1].length,
+        },
+      },
+    ],
+  });
+const snapshot = db =>
+  query(
+    db,
+    `SELECT jsonb_build_object(
   'assets', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM assets a),
   'documents', (SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM documents d),
   'versions', (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.id) FROM document_versions v),
-  'intents', (SELECT jsonb_agg(to_jsonb(u) ORDER BY u.id) FROM asset_uploads u))::text`);
-const cleanup = async (args) => runProcess(process.execPath, [cleanupScript, ...args], { env: { ...environment, DATABASE_URL: sourceUrl } });
+  'intents', (SELECT jsonb_agg(to_jsonb(u) ORDER BY u.id) FROM asset_uploads u))::text`,
+  );
+const cleanup = async args =>
+  runProcess(process.execPath, [cleanupScript, ...args], { env: { ...environment, DATABASE_URL: sourceUrl } });
 try {
   await assertDatabaseEmpty({ databaseUrl: destinationUrl });
-  await source.assertEmpty(); await destination.assertEmpty(); await partial.assertEmpty();
-  assert.equal(await query(sourceUrl, 'SELECT count(*) FROM "user"'), '0', 'Source must be migrated and contain no user data.');
-  const active = payloads.map((bytes, i) => `('${key(i + 1)}','${workspace}','${user}','recovery.txt','text/plain',${bytes.length},'${hash(bytes)}','${storageKey(i + 1)}','active',now())`).join(',');
-  await query(sourceUrl, `BEGIN;
+  await source.assertEmpty();
+  await destination.assertEmpty();
+  await partial.assertEmpty();
+  assert.equal(
+    await query(sourceUrl, 'SELECT count(*) FROM "user"'),
+    '0',
+    'Source must be migrated and contain no user data.',
+  );
+  const active = payloads
+    .map(
+      (bytes, i) =>
+        `('${key(i + 1)}','${workspace}','${user}','recovery.txt','text/plain',${bytes.length},'${hash(bytes)}','${storageKey(i + 1)}','active',now())`,
+    )
+    .join(',');
+  await query(
+    sourceUrl,
+    `BEGIN;
     INSERT INTO "user" (id,name,email,email_verified,created_at,updated_at) VALUES ('${user}','Smoke owner','r2-ops@example.test',true,now(),now());
     INSERT INTO workspaces (id,name,created_at,updated_at) VALUES ('${workspace}','Smoke workspace',now(),now());
     INSERT INTO workspace_members (workspace_id,user_id,created_at) VALUES ('${workspace}','${user}',now());
@@ -57,7 +97,8 @@ try {
       ('${key(4)}','${workspace}','${user}','${storageKey(4)}','grace.txt','text/plain',7,now(),now()-interval '10 seconds','pending'),
       ('${key(5)}','${workspace}','${user}','${storageKey(5)}','future.txt','text/plain',7,now(),now()+interval '1 hour','pending'),
       ('${key(1)}','${workspace}','${user}','${storageKey(1)}','active.txt','text/plain',${payloads[0].length},now(),now()-interval '1 hour','completed');
-    COMMIT;`);
+    COMMIT;`,
+  );
   for (let i = 0; i < 2; i++) await source.put(storageKey(i + 1), payloads[i]);
   await assert.rejects(source.put(storageKey(1), Buffer.from('overwrite')), /S3 archive operation failed/);
   assert.equal(hash(await source.read(storageKey(1))), hash(payloads[0]));
@@ -75,23 +116,42 @@ try {
     assert.match((await cleanup(['--execute'])).stdout, /execute: 0 intents/);
     assert.equal(Buffer.from(await source.read(storageKey(3))).toString(), 'pending');
     await lock.query('COMMIT');
-  } finally { lock.release(); await pool.end(); }
+  } finally {
+    lock.release();
+    await pool.end();
+  }
   assert.match((await cleanup(['--execute'])).stdout, /execute: 1 intents/);
   assert.match((await cleanup(['--execute'])).stdout, /execute: 0 intents/);
   await assert.rejects(source.read(storageKey(3)), /S3 archive operation failed/);
   for (const n of [4, 5, 6]) assert.equal(Buffer.from(await source.read(storageKey(n))).toString(), 'pending');
   const expectedSnapshot = await snapshot(sourceUrl);
   const manifest = await createBackup({ outputDirectory: backupPath, databaseUrl: sourceUrl, assetStorage: source });
-  assert.deepEqual(manifest.files.filter((file) => file.path.startsWith('assets/')).map((file) => file.path), [`assets/${storageKey(1)}`, `assets/${storageKey(2)}`]);
+  assert.deepEqual(
+    manifest.files.filter(file => file.path.startsWith('assets/')).map(file => file.path),
+    [`assets/${storageKey(1)}`, `assets/${storageKey(2)}`],
+  );
   const args = { inputDirectory: backupPath, databaseUrl: destinationUrl, assetStorage: destination };
   await assert.rejects(restoreBackup({ ...args, assetStorage: source }), /empty/i);
   const archiveFile = path.join(backupPath, 'assets', storageKey(1));
   await writeFile(archiveFile, Buffer.alloc(payloads[0].length));
   await assert.rejects(restoreBackup(args), /checksum/i);
-  await assertDatabaseEmpty({ databaseUrl: destinationUrl }); await destination.assertEmpty();
+  await assertDatabaseEmpty({ databaseUrl: destinationUrl });
+  await destination.assertEmpty();
   await writeFile(archiveFile, payloads[0]);
   let puts = 0;
-  await assert.rejects(restoreBackup({ ...args, assetStorage: { ...partial, async put(k, bytes) { if (++puts === 2) throw new Error('Injected partial failure.'); await partial.put(k, bytes); } } }), /partial/);
+  await assert.rejects(
+    restoreBackup({
+      ...args,
+      assetStorage: {
+        ...partial,
+        async put(k, bytes) {
+          if (++puts === 2) throw new Error('Injected partial failure.');
+          await partial.put(k, bytes);
+        },
+      },
+    }),
+    /partial/,
+  );
   assert.equal(hash(await partial.read(storageKey(1))), hash(payloads[0]));
   await assert.rejects(restoreBackup({ ...args, assetStorage: partial }), /empty/i);
   await assertDatabaseEmpty({ databaseUrl: destinationUrl });
@@ -102,5 +162,11 @@ try {
   assert.equal((await readActiveAssets({ databaseUrl: destinationUrl })).length, 2);
   await assert.rejects(restoreBackup(args), /empty/i);
   assert.equal(hash(await readFile(archiveFile)), hash(payloads[0]));
-  process.stdout.write('PASS: real PostgreSQL + S3 backup/restore, active and history-only bytes, excluded pending/unrelated objects, occupied target, checksum rejection, partial no-overwrite, pending recovery isolation, readonly preview, locked execution and idempotent exact-key cleanup.\n');
-} finally { source.close(); destination.close(); partial.close(); }
+  process.stdout.write(
+    'PASS: real PostgreSQL + S3 backup/restore, active and history-only bytes, excluded pending/unrelated objects, occupied target, checksum rejection, partial no-overwrite, pending recovery isolation, readonly preview, locked execution and idempotent exact-key cleanup.\n',
+  );
+} finally {
+  source.close();
+  destination.close();
+  partial.close();
+}

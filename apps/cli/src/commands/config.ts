@@ -6,19 +6,36 @@ import { loadConfig, mutateConfig, normalizeBaseUrl, profileSessionState } from 
 
 export async function configList(ctx: CommandContext): Promise<CommandResult> {
   const config = await loadConfig(ctx.layout);
-  const profiles = await Promise.all(Object.entries(config.profiles).map(async ([name, profile]) => ({
-    name,
-    server: profile.baseUrl ?? null,
-    current: name === config.currentProfile,
-    session: await profileSessionState(ctx.layout, name),
-  })));
+  const profiles = await Promise.all(
+    Object.entries(config.profiles).map(async ([name, profile]) => ({
+      name,
+      server: profile.baseUrl ?? null,
+      current: name === config.currentProfile,
+      session: await profileSessionState(ctx.layout, name),
+    })),
+  );
   profiles.sort((a, b) => a.name.localeCompare(b.name));
-  if (!profiles.some((profile) => profile.current)) {
-    profiles.unshift({ name: config.currentProfile, server: config.profiles[config.currentProfile]?.baseUrl ?? null, current: true, session: await profileSessionState(ctx.layout, config.currentProfile) });
+  if (!profiles.some(profile => profile.current)) {
+    profiles.unshift({
+      name: config.currentProfile,
+      server: config.profiles[config.currentProfile]?.baseUrl ?? null,
+      current: true,
+      session: await profileSessionState(ctx.layout, config.currentProfile),
+    });
   }
   return {
-    data: { configDir: ctx.layout.configDir, stateDir: ctx.layout.stateDir, currentProfile: config.currentProfile, profiles },
-    text: profiles.map((profile) => `${profile.current ? '* ' : '  '}${profile.name}  ${profile.server ?? '(no server)'}  session: ${profile.session}`).join('\n'),
+    data: {
+      configDir: ctx.layout.configDir,
+      stateDir: ctx.layout.stateDir,
+      currentProfile: config.currentProfile,
+      profiles,
+    },
+    text: profiles
+      .map(
+        profile =>
+          `${profile.current ? '* ' : '  '}${profile.name}  ${profile.server ?? '(no server)'}  session: ${profile.session}`,
+      )
+      .join('\n'),
   };
 }
 

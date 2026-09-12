@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { TagEditor } from '../../../../src/features/documents/tag-editor';
 import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
@@ -30,9 +30,7 @@ class TestDocumentTagsApi implements DocumentTagsApi {
   workspaceTags: DocumentTag[] = [];
   readonly replacements: string[][] = [];
   listDocumentTagsImplementation: (() => Promise<readonly DocumentTag[]>) | undefined;
-  listWorkspaceTagsImplementation:
-    | ((query?: string) => Promise<readonly DocumentTag[]>)
-    | undefined;
+  listWorkspaceTagsImplementation: ((query?: string) => Promise<readonly DocumentTag[]>) | undefined;
   replaceImplementation: ((names: readonly string[]) => Promise<readonly DocumentTag[]>) | undefined;
 
   async listWorkspaceTags(query?: string): Promise<readonly DocumentTag[]> {
@@ -40,7 +38,7 @@ class TestDocumentTagsApi implements DocumentTagsApi {
       return this.listWorkspaceTagsImplementation(query);
     }
     const normalizedQuery = query?.trim().normalize('NFKC').toLocaleLowerCase() ?? '';
-    return this.workspaceTags.filter((tag) => tag.normalizedName.startsWith(normalizedQuery));
+    return this.workspaceTags.filter(tag => tag.normalizedName.startsWith(normalizedQuery));
   }
 
   async listDocumentTags(): Promise<readonly DocumentTag[]> {
@@ -127,9 +125,7 @@ describe('TagEditor', () => {
   it('commits the raw input when a deferred suggestion arrives before Enter', async () => {
     const api = new TestDocumentTagsApi();
     const suggestionResponse = deferred<readonly DocumentTag[]>();
-    api.listWorkspaceTagsImplementation = async (query) => (
-      query === undefined ? [] : suggestionResponse.promise
-    );
+    api.listWorkspaceTagsImplementation = async query => (query === undefined ? [] : suggestionResponse.promise);
     renderEditor(api);
     const input = await screen.findByRole('combobox', { name: '添加标签' });
 

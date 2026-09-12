@@ -15,9 +15,13 @@ export function isActiveSession(session: AuthSession, now: Date): boolean {
 }
 
 export class InvalidCredentials extends Error {
-  constructor() { super('Invalid credentials'); }
+  constructor() {
+    super('Invalid credentials');
+  }
 }
 
 export class LoginThrottled extends Error {
-  constructor() { super('Too many login attempts'); }
+  constructor() {
+    super('Too many login attempts');
+  }
 }

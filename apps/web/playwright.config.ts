@@ -32,9 +32,10 @@ if (!['chromium', 'webkit', 'all'].includes(browserSelection)) {
   throw new Error(`Unknown E2E_BROWSER value: ${browserSelection}. Expected chromium, webkit, or all.`);
 }
 
-const projects = browserSelection === 'all'
-  ? [browserProjects.chromium, browserProjects.webkit]
-  : [browserProjects[browserSelection as 'chromium' | 'webkit']];
+const projects =
+  browserSelection === 'all'
+    ? [browserProjects.chromium, browserProjects.webkit]
+    : [browserProjects[browserSelection as 'chromium' | 'webkit']];
 
 export default defineConfig({
   testDir: './tests/e2e',

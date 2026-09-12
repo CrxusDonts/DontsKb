@@ -3,8 +3,17 @@ import { SdkError } from '@dontskb/sdk';
 import { say, type CommandResult } from '../output.js';
 import { join } from 'node:path';
 import {
-  assertTargetRevision, ensureAsset, finishPrepared, inspectAssetFile, prepareResourceEdits,
-  readBlock, requireAnchor, requireBaseRevision, requireBlockType, requirePresentation, requireString,
+  assertTargetRevision,
+  ensureAsset,
+  finishPrepared,
+  inspectAssetFile,
+  prepareResourceEdits,
+  readBlock,
+  requireAnchor,
+  requireBaseRevision,
+  requireBlockType,
+  requirePresentation,
+  requireString,
   writeBytes,
 } from '../resources.js';
 import { renderDiagram } from '../renderer.js';
@@ -14,26 +23,44 @@ import { numberArg, requireId, stringArg } from './docs.js';
 
 type Presentation = { widthPercent?: number; alignment?: 'left' | 'center' | 'right' };
 
-function diagramAttrs(sourceAssetId: string, previewAssetId: string, title: string | undefined, presentation: Presentation): Record<string, unknown> {
+function diagramAttrs(
+  sourceAssetId: string,
+  previewAssetId: string,
+  title: string | undefined,
+  presentation: Presentation,
+): Record<string, unknown> {
   return { sourceAssetId, previewAssetId, ...(title === undefined ? {} : { title }), ...presentation };
 }
 
 /** Resolves the diagram pair from files (uploaded cache-first) or from already-known asset
  * ids. Both files are validated before anything is uploaded, and a preview failure reports
  * the known source id so the pair is never uploaded twice. */
-async function resolveDiagramPair(ctx: CommandContext, client: Awaited<ReturnType<typeof openProfileClient>>['client'], args: Record<string, unknown>): Promise<{ sourceAssetId: string; previewAssetId: string }> {
+async function resolveDiagramPair(
+  ctx: CommandContext,
+  client: Awaited<ReturnType<typeof openProfileClient>>['client'],
+  args: Record<string, unknown>,
+): Promise<{ sourceAssetId: string; previewAssetId: string }> {
   const sourceFile = stringArg(args, 'source');
   const previewFile = stringArg(args, 'preview');
   const sourceAssetId = stringArg(args, 'source-asset-id');
   const previewAssetId = stringArg(args, 'preview-asset-id');
   if ((sourceFile !== undefined) !== (previewFile !== undefined)) {
-    throw new CliError('usage', 'Provide both --source and --preview, or both --source-asset-id and --preview-asset-id.');
+    throw new CliError(
+      'usage',
+      'Provide both --source and --preview, or both --source-asset-id and --preview-asset-id.',
+    );
   }
   if ((sourceAssetId !== undefined) !== (previewAssetId !== undefined)) {
-    throw new CliError('usage', 'Provide both --source-asset-id and --preview-asset-id, or upload files with --source and --preview.');
+    throw new CliError(
+      'usage',
+      'Provide both --source-asset-id and --preview-asset-id, or upload files with --source and --preview.',
+    );
   }
   if (sourceFile !== undefined && sourceAssetId !== undefined) {
-    throw new CliError('usage', 'Provide either files (--source/--preview) or asset ids (--source-asset-id/--preview-asset-id), not both.');
+    throw new CliError(
+      'usage',
+      'Provide either files (--source/--preview) or asset ids (--source-asset-id/--preview-asset-id), not both.',
+    );
   }
   if (sourceAssetId !== undefined) return { sourceAssetId, previewAssetId: previewAssetId! };
   const sourceInfo = await inspectAssetFile(sourceFile!, { expect: 'diagram-source' });
@@ -45,11 +72,16 @@ async function resolveDiagramPair(ctx: CommandContext, client: Awaited<ReturnTyp
   } catch (error) {
     if (error instanceof SdkError && error.kind === 'unknown_outcome') {
       say(`The source asset ${source.id} is known and will be reused on retry.`);
-      throw new CliError('unknown_outcome', `The preview upload of ${previewInfo.filename} may or may not have succeeded.`, {
-        retryable: true,
-        extra: { sourceAssetId: source.id },
-        nextAction: 'Do not re-upload blindly. Check whether the preview asset exists, then retry with --source-asset-id/--preview-asset-id.',
-      });
+      throw new CliError(
+        'unknown_outcome',
+        `The preview upload of ${previewInfo.filename} may or may not have succeeded.`,
+        {
+          retryable: true,
+          extra: { sourceAssetId: source.id },
+          nextAction:
+            'Do not re-upload blindly. Check whether the preview asset exists, then retry with --source-asset-id/--preview-asset-id.',
+        },
+      );
     }
     throw error;
   }
@@ -64,7 +96,13 @@ export async function diagramsInsert(ctx: CommandContext, args: Record<string, u
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
   await assertTargetRevision(client, ctx, documentId, baseRevision);
   const pair = await resolveDiagramPair(ctx, client, args);
-  const edits = [{ type: 'insert', ...anchor, blocks: [{ type: 'diagram', attrs: diagramAttrs(pair.sourceAssetId, pair.previewAssetId, title, presentation) }] }];
+  const edits = [
+    {
+      type: 'insert',
+      ...anchor,
+      blocks: [{ type: 'diagram', attrs: diagramAttrs(pair.sourceAssetId, pair.previewAssetId, title, presentation) }],
+    },
+  ];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
   return finishPrepared(prepared, stringArg(args, 'out'));
 }
@@ -77,7 +115,9 @@ export async function diagramsReplace(ctx: CommandContext, args: Record<string, 
   await assertTargetRevision(client, ctx, documentId, baseRevision);
   requireBlockType(await readBlock(client, ctx, documentId, blockId), 'diagram');
   const pair = await resolveDiagramPair(ctx, client, args);
-  const edits = [{ type: 'set_diagram', blockId, sourceAssetId: pair.sourceAssetId, previewAssetId: pair.previewAssetId }];
+  const edits = [
+    { type: 'set_diagram', blockId, sourceAssetId: pair.sourceAssetId, previewAssetId: pair.previewAssetId },
+  ];
   const prepared = await prepareResourceEdits(ctx, client, documentId, baseRevision, edits);
   return finishPrepared(prepared, stringArg(args, 'out'));
 }

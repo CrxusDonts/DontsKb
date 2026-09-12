@@ -2,17 +2,35 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 vi.mock('../../../../src/features/workspace/workspace-content-regions', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../../src/features/workspace/workspace-content-regions')>(),
-  WorkspaceAgentPanel: ({ open, onClose }: { open: boolean; onClose: () => void }) => open ? <aside><button onClick={onClose}>关闭测试助手</button></aside> : null,
+  ...(await importOriginal<typeof import('../../../../src/features/workspace/workspace-content-regions')>()),
+  WorkspaceAgentPanel: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    open ? (
+      <aside>
+        <button onClick={onClose}>关闭测试助手</button>
+      </aside>
+    ) : null,
 }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 it('temporarily yields navigation space to the assistant without changing the saved sidebar preference', () => {
   localStorage.clear();
-  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-    matches: query === '(min-width: 720px) and (max-width: 1439px)', media: query,
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), onchange: null,
-    addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: () => true,
-  })));
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query === '(min-width: 720px) and (max-width: 1439px)',
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: () => true,
+    })),
+  );
   render(<WorkspaceShell editor={<button>正文操作</button>} />);
   const tree = screen.getByRole('navigation', { name: '页面列表' });
   const preference = localStorage.getItem('dontskb:page-tree-collapsed');

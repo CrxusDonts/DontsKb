@@ -12,6 +12,20 @@ const sizes = {
   md: 'min-h-10 px-3.5 py-2 text-sm pointer-coarse:min-h-11',
   icon: 'size-10 shrink-0 p-2 pointer-coarse:size-11',
 };
-export function Button({ variant = 'secondary', size = 'md', className = '', type = 'button', ...props }: ComponentProps<'button'> & { variant?: keyof typeof variants; size?: keyof typeof sizes }) {
-  return <button {...props} type={type} className={twMerge(`inline-flex items-center justify-center gap-2 rounded-lg border border-solid font-medium leading-5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`)} />;
+export function Button({
+  variant = 'secondary',
+  size = 'md',
+  className = '',
+  type = 'button',
+  ...props
+}: ComponentProps<'button'> & { variant?: keyof typeof variants; size?: keyof typeof sizes }) {
+  return (
+    <button
+      {...props}
+      type={type}
+      className={twMerge(
+        `inline-flex items-center justify-center gap-2 rounded-lg border border-solid font-medium leading-5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`,
+      )}
+    />
+  );
 }

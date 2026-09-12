@@ -13,7 +13,9 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
     const update = () => {
       frame = 0;
       if (structureChanged) {
-        headings = [...editor.querySelectorAll<HTMLElement>('.document-editor-content :is(h1,h2,h3,h4,h5,h6)[data-blockid]')];
+        headings = [
+          ...editor.querySelectorAll<HTMLElement>('.document-editor-content :is(h1,h2,h3,h4,h5,h6)[data-blockid]'),
+        ];
         structureChanged = false;
       }
       const headerBottom = root.current?.querySelector('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
@@ -24,21 +26,33 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
         selected = heading;
       }
       const scrolling = document.scrollingElement;
-      if (scrolling && scrolling.scrollHeight > window.innerHeight
-        && window.scrollY + window.innerHeight >= scrolling.scrollHeight - 2) selected = headings.at(-1);
+      if (
+        scrolling &&
+        scrolling.scrollHeight > window.innerHeight &&
+        window.scrollY + window.innerHeight >= scrolling.scrollHeight - 2
+      )
+        selected = headings.at(-1);
       setActive(selected?.dataset.blockid);
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
     const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
-    const mutation = new MutationObserver(() => { structureChanged = true; schedule(); });
+    const mutation = new MutationObserver(() => {
+      structureChanged = true;
+      schedule();
+    });
     resize?.observe(editor);
     mutation.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-blockid'] });
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     schedule();
     return () => {
-      cancelAnimationFrame(frame); resize?.disconnect(); mutation.disconnect();
-      window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule);
+      cancelAnimationFrame(frame);
+      resize?.disconnect();
+      mutation.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
     };
   }, [root, documentId, enabled]);
   return active;

@@ -7,7 +7,13 @@ import { createEditorExtensions } from '../../../src/tiptap/create-editor-extens
 import { Column, Columns, validateColumns, validColumnRatios } from '../../../src/tiptap/columns';
 function create() {
   const base = createEditorExtensions();
-  return new Editor({ extensions: [...base.filter(extension => !['columns', 'column'].includes(extension.name)), Columns, Column], content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'original' }, content: [{ type: 'text', text: '保留正文' }] }] } });
+  return new Editor({
+    extensions: [...base.filter(extension => !['columns', 'column'].includes(extension.name)), Columns, Column],
+    content: {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'original' }, content: [{ type: 'text', text: '保留正文' }] }],
+    },
+  });
 }
 it('wraps in three editable columns and unwraps all blocks with identities intact; undo restores columns', () => {
   const editor = create();
@@ -29,11 +35,21 @@ it('wraps in three editable columns and unwraps all blocks with identities intac
 });
 it('rejects invalid ratios and nested columns', () => {
   const editor = create();
-  editor.commands.setTextSelection(2); editor.commands.setColumns(2);
+  editor.commands.setTextSelection(2);
+  editor.commands.setColumns(2);
   expect(editor.commands.setColumnRatios([10, 90])).toBe(false);
   expect(editor.commands.setColumnRatios([30, 70])).toBe(true);
   expect(editor.getJSON().content![0]!.attrs!.ratios).toEqual([30, 70]);
   expect(validColumnRatios([50, Number.NaN], 2)).toBe(false);
-  expect(validateColumns({ type: 'columns', attrs: { ratios: [50, 50] }, content: [{ type: 'column', content: [{ type: 'columns' }] }, { type: 'column', content: [{ type: 'paragraph' }] }] })).toBe(false);
+  expect(
+    validateColumns({
+      type: 'columns',
+      attrs: { ratios: [50, 50] },
+      content: [
+        { type: 'column', content: [{ type: 'columns' }] },
+        { type: 'column', content: [{ type: 'paragraph' }] },
+      ],
+    }),
+  ).toBe(false);
   editor.destroy();
 });

@@ -24,15 +24,23 @@ export async function authLogin(ctx: CommandContext, args: Record<string, unknow
 
   const stored = (await loadConfig(ctx.layout)).profiles[ctx.profile]?.baseUrl;
   if (!serverInput && !stored) {
-    throw new CliError('usage', 'No server configured for this profile.', { nextAction: 'Run: dontskb auth login --server <url>' });
+    throw new CliError('usage', 'No server configured for this profile.', {
+      nextAction: 'Run: dontskb auth login --server <url>',
+    });
   }
 
-  const { client, baseUrl } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs, ...(serverInput ? { baseUrl: serverInput } : {}) });
+  const { client, baseUrl } = await openProfileClient(ctx.layout, ctx.profile, {
+    timeoutMs: ctx.timeoutMs,
+    ...(serverInput ? { baseUrl: serverInput } : {}),
+  });
   const grant = await client.auth.device.start(displayName, { signal: ctx.signal });
   say(`Open this URL to approve access for "${displayName}":`);
   say(`  ${grant.verificationUriComplete}`);
   say(`Confirmation code: ${grant.userCode}`);
-  if (!noBrowser) say(`Browser: ${await openBrowser(grant.verificationUriComplete) ? 'opened' : 'not available, use the URL above'}`);
+  if (!noBrowser)
+    say(
+      `Browser: ${(await openBrowser(grant.verificationUriComplete)) ? 'opened' : 'not available, use the URL above'}`,
+    );
   say('Waiting for approval... (Ctrl+C to cancel)');
 
   const identity = await client.auth.device.awaitApproval(grant, {
@@ -59,13 +67,22 @@ export async function authStatus(ctx: CommandContext): Promise<CommandResult> {
   const record = await readSessionFile(ctx.layout.profile(ctx.profile).session);
   if (!record) return { data: { ...base, state: 'logged_out' }, text: `Profile "${ctx.profile}" is not signed in.` };
   if (record.state === 'recovery_required') {
-    return { data: { ...base, state: 'recovery_required' }, text: `Profile "${ctx.profile}" needs sign-in (recovery required).` };
+    return {
+      data: { ...base, state: 'recovery_required' },
+      text: `Profile "${ctx.profile}" needs sign-in (recovery required).`,
+    };
   }
   const { client } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
   try {
     const identity = await client.auth.me({ signal: ctx.signal });
     return {
-      data: { ...base, state: 'active', userId: identity.userId, workspaceId: identity.workspaceId, refreshExpiresAt: record.refreshExpiresAt },
+      data: {
+        ...base,
+        state: 'active',
+        userId: identity.userId,
+        workspaceId: identity.workspaceId,
+        refreshExpiresAt: record.refreshExpiresAt,
+      },
       text: `Profile "${ctx.profile}" is signed in as ${identity.userId} on ${base.server}.`,
     };
   } catch (error) {

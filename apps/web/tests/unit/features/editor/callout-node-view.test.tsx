@@ -8,15 +8,19 @@ import { createCalloutNodeViewExtension } from '../../../../src/features/editor/
 
 const content: EditorDocument = {
   type: 'doc',
-  content: [{
-    type: 'callout',
-    attrs: { blockId: 'callout-stable', kind: 'tip' },
-    content: [{
-      type: 'paragraph',
-      attrs: { blockId: 'callout-child-stable', textAlign: null },
-      content: [{ type: 'text', text: '保留这条提示' }],
-    }],
-  }],
+  content: [
+    {
+      type: 'callout',
+      attrs: { blockId: 'callout-stable', kind: 'tip' },
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'callout-child-stable', textAlign: null },
+          content: [{ type: 'text', text: '保留这条提示' }],
+        },
+      ],
+    },
+  ],
 };
 
 let editor: Editor | undefined;

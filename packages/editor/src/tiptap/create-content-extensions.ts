@@ -30,33 +30,59 @@ export interface ContentExtensionOptions {
 
 export function createContentExtensions(options: ContentExtensionOptions = {}): Extensions {
   const contentSchemaVersion = options.contentSchemaVersion ?? CURRENT_CONTENT_SCHEMA_VERSION;
-  const versionedExtensions = contentSchemaVersion >= 2
-    ? [options.callout ?? Callout, Highlight.configure({ multicolor: contentSchemaVersion >= 4 })]
-    : [];
-  const addressableTypes = contentSchemaVersion >= 2
-    ? BLOCK_ID_NODE_TYPES.filter(type => contentSchemaVersion >= 3 || !['table', 'tableRow', 'tableCell', 'tableHeader'].includes(type))
-    : BLOCK_ID_NODE_TYPES.filter(type => !['callout', 'table', 'tableRow', 'tableCell', 'tableHeader'].includes(type));
+  const versionedExtensions =
+    contentSchemaVersion >= 2
+      ? [options.callout ?? Callout, Highlight.configure({ multicolor: contentSchemaVersion >= 4 })]
+      : [];
+  const addressableTypes =
+    contentSchemaVersion >= 2
+      ? BLOCK_ID_NODE_TYPES.filter(
+          type => contentSchemaVersion >= 3 || !['table', 'tableRow', 'tableCell', 'tableHeader'].includes(type),
+        )
+      : BLOCK_ID_NODE_TYPES.filter(
+          type => !['callout', 'table', 'tableRow', 'tableCell', 'tableHeader'].includes(type),
+        );
 
   return [
     StarterKit.configure({
       link: false,
-      undoRedo: false, dropcursor: false, gapcursor: false, trailingNode: false, listKeymap: false,
+      undoRedo: false,
+      dropcursor: false,
+      gapcursor: false,
+      trailingNode: false,
+      listKeymap: false,
       ...(options.codeBlock === undefined ? {} : { codeBlock: false }),
     }),
     Link.configure({
       openOnClick: false,
       autolink: true,
       defaultProtocol: 'https',
-      isAllowedUri: (href) => normalizeSafeLink(href) !== null,
-      shouldAutoLink: (href) => normalizeSafeLink(href) !== null,
+      isAllowedUri: href => normalizeSafeLink(href) !== null,
+      shouldAutoLink: href => normalizeSafeLink(href) !== null,
     }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    ...(contentSchemaVersion >= 5 ? [
-      TextAlign.configure({ types: ['paragraph', 'heading', 'detailsSummary'], alignments: ['left', 'center', 'right'] }),
-      EditorDetails, DetailsSummary.extend({ content: 'inline*' }), DetailsContent,
-    ] : []),
-    ...(contentSchemaVersion >= 6 ? [options.diagram ?? Diagram, options.columns ?? Columns, Column, ImagePresentation.configure({ types: contentSchemaVersion >= 7 ? ['assetImage', 'diagram'] : ['assetImage'] })] : []),
+    ...(contentSchemaVersion >= 5
+      ? [
+          TextAlign.configure({
+            types: ['paragraph', 'heading', 'detailsSummary'],
+            alignments: ['left', 'center', 'right'],
+          }),
+          EditorDetails,
+          DetailsSummary.extend({ content: 'inline*' }),
+          DetailsContent,
+        ]
+      : []),
+    ...(contentSchemaVersion >= 6
+      ? [
+          options.diagram ?? Diagram,
+          options.columns ?? Columns,
+          Column,
+          ImagePresentation.configure({
+            types: contentSchemaVersion >= 7 ? ['assetImage', 'diagram'] : ['assetImage'],
+          }),
+        ]
+      : []),
     InternalLink,
     AssetImage,
     Attachment,
@@ -69,16 +95,22 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
       name: 'blockIdAttributes',
       priority: 10000,
       addGlobalAttributes() {
-        return [{
-          types: addressableTypes.filter(type => contentSchemaVersion >= 6 || !['diagram', 'columns', 'column'].includes(type)).filter(type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type)),
-          attributes: {
-            blockId: {
-              default: null,
-              parseHTML: element => element.getAttribute('data-blockId'),
-              renderHTML: attributes => attributes.blockId ? { 'data-blockId': attributes.blockId } : {},
+        return [
+          {
+            types: addressableTypes
+              .filter(type => contentSchemaVersion >= 6 || !['diagram', 'columns', 'column'].includes(type))
+              .filter(
+                type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type),
+              ),
+            attributes: {
+              blockId: {
+                default: null,
+                parseHTML: element => element.getAttribute('data-blockId'),
+                renderHTML: attributes => (attributes.blockId ? { 'data-blockId': attributes.blockId } : {}),
+              },
             },
           },
-        }];
+        ];
       },
     }),
   ];

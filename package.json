@@ -8,6 +8,9 @@
   "scripts": {
     "build": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run build",
     "check": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check",
+    "lint": "biome lint .",
+    "format": "biome format --write . && biome format --write .",
+    "format:check": "biome format .",
     "test": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --concurrency=2",
     "dev": "PATH=\"$PWD/scripts/bin:$PATH\" node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev --parallel",
     "dev:infra": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml up -d --wait && node --env-file=.env scripts/init-local-s3.mjs",
@@ -25,12 +28,13 @@
     "test:e2e": "corepack pnpm --filter @dontskb/web test:e2e",
     "test:e2e:chromium": "E2E_BROWSER=chromium pnpm --filter @dontskb/web test:e2e",
     "test:e2e:webkit": "E2E_BROWSER=webkit pnpm --filter @dontskb/web test:e2e",
-    "verify": "corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
+    "verify": "corepack pnpm lint && corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
     "test:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --filter=...[HEAD] --concurrency=2",
     "check:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check --filter=...[HEAD] --concurrency=2",
     "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs && corepack pnpm --filter @dontskb/sdk test:artifact"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.13",
     "turbo": "2.10.12",
     "typescript": "5.9.3",
     "vitest": "5.0.0"

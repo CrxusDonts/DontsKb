@@ -3,9 +3,188 @@ import { Button } from '../../ui/button';
 import { Fragment, useEffect, useState } from 'react';
 import type { useAgentConversation } from './use-agent-conversation';
 import type { AgentConversation } from './agent-types';
-function dateGroup(date: string) { const now = new Date(); const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(); const time = new Date(date).getTime(); return time >= day ? '今天' : time >= day - 7 * 86400000 ? '近 7 天' : '更早'; }
-export function AgentHistory({ agent, onSelect }: { agent: ReturnType<typeof useAgentConversation>; onSelect: () => void }) {
- const [query, setQuery] = useState(''); const [archived, setArchived] = useState(false); const [items, setItems] = useState<AgentConversation[]>([]); const [cursor, setCursor] = useState<string | null>(null); const [loading, setLoading] = useState(false); const [revision, setRevision] = useState(0); const [editing, setEditing] = useState<string | null>(null); const [name, setName] = useState(''); const [deleting, setDeleting] = useState<string | null>(null);
- useEffect(() => { let active = true; const timer = setTimeout(() => { setLoading(true); void agent.list(query, archived).then(value => { if (active) { setItems(value.items); setCursor(value.nextCursor); } }).catch(() => { if (active) agent.setError('无法加载会话历史'); }).finally(() => { if (active) setLoading(false); }); }, 200); return () => { active = false; clearTimeout(timer); }; }, [query, archived, revision]);
- return <section className="agent-history min-h-0 flex-1 overflow-auto p-4"><h2 className="mt-0 mb-5 text-lg font-semibold">历史会话</h2><label className="block text-xs leading-relaxed text-muted">搜索标题和消息<Input className="mt-2" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索会话…" /></label><label className="agent-check inline-flex min-h-11 items-center gap-2 text-xs text-muted"><input className="size-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]" type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />已归档</label>{loading ? <p role="status">正在读取会话…</p> : !items.length ? <p>没有找到会话。</p> : null}<ul className="m-0 list-none p-0">{items.map((item, index) => <Fragment key={item.id}>{index === 0 || dateGroup(items[index - 1]?.updatedAt ?? '') !== dateGroup(item.updatedAt) ? <li className="agent-history-group"><h3 className="mt-4 mb-2 text-xs font-medium text-muted">{dateGroup(item.updatedAt)}</h3></li> : null}<li className="mb-2 rounded-xl border border-subtle bg-raised p-2"><Button variant="ghost" className="agent-history-open flex w-full flex-col items-start gap-1 text-left [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere]" onClick={() => { agent.setConversationId(item.id); onSelect(); }}><strong>{item.title}</strong><time className="text-xs text-subtle">{new Date(item.updatedAt).toLocaleDateString('zh-CN')}</time></Button>{editing === item.id ? <form className="space-y-2 px-2 py-3" onSubmit={event => { event.preventDefault(); void agent.act(async () => { await agent.update(item, { title: name.trim() }); setEditing(null); setRevision(value => value + 1); }); }}><label className="block text-xs leading-relaxed text-muted">会话名称<Input className="mt-2" value={name} onChange={event => setName(event.target.value)} maxLength={120} /></label><Button variant="primary" type="submit" disabled={!name.trim() || agent.busy}>保存名称</Button><Button variant="ghost" type="button" onClick={() => setEditing(null)}>取消</Button></form> : <div className="agent-row flex flex-wrap justify-end gap-1 text-xs text-muted"><Button variant="ghost" onClick={() => { setEditing(item.id); setName(item.title); }}>重命名</Button><Button variant="ghost" onClick={() => void agent.act(async () => { await agent.update(item, { archived: !item.archived }); setRevision(value => value + 1); })}>{item.archived ? '取消归档' : '归档'}</Button><Button variant="ghost" onClick={() => setDeleting(item.id)}>删除</Button></div>}{deleting === item.id ? <div className="rounded-lg bg-[var(--status-danger-surface)] p-3 text-xs text-danger" role="alert"><p>删除此对话？已应用到文章的修改会保留。</p><Button variant="ghost" disabled={agent.busy} onClick={() => void agent.act(async () => { await agent.remove(item.id); setDeleting(null); setRevision(value => value + 1); })}>确认删除对话</Button><Button variant="ghost" onClick={() => setDeleting(null)}>取消</Button></div> : null}</li></Fragment>)}</ul>{cursor ? <Button variant="ghost" onClick={() => void agent.act(async () => { const next = await agent.list(query, archived, cursor); setItems(previous => [...previous, ...next.items]); setCursor(next.nextCursor); })}>加载更多</Button> : null}</section>;
+function dateGroup(date: string) {
+  const now = new Date();
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const time = new Date(date).getTime();
+  return time >= day ? '今天' : time >= day - 7 * 86400000 ? '近 7 天' : '更早';
+}
+export function AgentHistory({
+  agent,
+  onSelect,
+}: {
+  agent: ReturnType<typeof useAgentConversation>;
+  onSelect: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [archived, setArchived] = useState(false);
+  const [items, setItems] = useState<AgentConversation[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      void agent
+        .list(query, archived)
+        .then(value => {
+          if (active) {
+            setItems(value.items);
+            setCursor(value.nextCursor);
+          }
+        })
+        .catch(() => {
+          if (active) agent.setError('无法加载会话历史');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, archived, revision]);
+  return (
+    <section className="agent-history min-h-0 flex-1 overflow-auto p-4">
+      <h2 className="mt-0 mb-5 text-lg font-semibold">历史会话</h2>
+      <label className="block text-xs leading-relaxed text-muted">
+        搜索标题和消息
+        <Input
+          className="mt-2"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder="搜索会话…"
+        />
+      </label>
+      <label className="agent-check inline-flex min-h-11 items-center gap-2 text-xs text-muted">
+        <input
+          className="size-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+          type="checkbox"
+          checked={archived}
+          onChange={event => setArchived(event.target.checked)}
+        />
+        已归档
+      </label>
+      {loading ? <p role="status">正在读取会话…</p> : !items.length ? <p>没有找到会话。</p> : null}
+      <ul className="m-0 list-none p-0">
+        {items.map((item, index) => (
+          <Fragment key={item.id}>
+            {index === 0 || dateGroup(items[index - 1]?.updatedAt ?? '') !== dateGroup(item.updatedAt) ? (
+              <li className="agent-history-group">
+                <h3 className="mt-4 mb-2 text-xs font-medium text-muted">{dateGroup(item.updatedAt)}</h3>
+              </li>
+            ) : null}
+            <li className="mb-2 rounded-xl border border-subtle bg-raised p-2">
+              <Button
+                variant="ghost"
+                className="agent-history-open flex w-full flex-col items-start gap-1 text-left [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere]"
+                onClick={() => {
+                  agent.setConversationId(item.id);
+                  onSelect();
+                }}
+              >
+                <strong>{item.title}</strong>
+                <time className="text-xs text-subtle">{new Date(item.updatedAt).toLocaleDateString('zh-CN')}</time>
+              </Button>
+              {editing === item.id ? (
+                <form
+                  className="space-y-2 px-2 py-3"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    void agent.act(async () => {
+                      await agent.update(item, { title: name.trim() });
+                      setEditing(null);
+                      setRevision(value => value + 1);
+                    });
+                  }}
+                >
+                  <label className="block text-xs leading-relaxed text-muted">
+                    会话名称
+                    <Input
+                      className="mt-2"
+                      value={name}
+                      onChange={event => setName(event.target.value)}
+                      maxLength={120}
+                    />
+                  </label>
+                  <Button variant="primary" type="submit" disabled={!name.trim() || agent.busy}>
+                    保存名称
+                  </Button>
+                  <Button variant="ghost" type="button" onClick={() => setEditing(null)}>
+                    取消
+                  </Button>
+                </form>
+              ) : (
+                <div className="agent-row flex flex-wrap justify-end gap-1 text-xs text-muted">
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setEditing(item.id);
+                      setName(item.title);
+                    }}
+                  >
+                    重命名
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      void agent.act(async () => {
+                        await agent.update(item, { archived: !item.archived });
+                        setRevision(value => value + 1);
+                      })
+                    }
+                  >
+                    {item.archived ? '取消归档' : '归档'}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setDeleting(item.id)}>
+                    删除
+                  </Button>
+                </div>
+              )}
+              {deleting === item.id ? (
+                <div className="rounded-lg bg-[var(--status-danger-surface)] p-3 text-xs text-danger" role="alert">
+                  <p>删除此对话？已应用到文章的修改会保留。</p>
+                  <Button
+                    variant="ghost"
+                    disabled={agent.busy}
+                    onClick={() =>
+                      void agent.act(async () => {
+                        await agent.remove(item.id);
+                        setDeleting(null);
+                        setRevision(value => value + 1);
+                      })
+                    }
+                  >
+                    确认删除对话
+                  </Button>
+                  <Button variant="ghost" onClick={() => setDeleting(null)}>
+                    取消
+                  </Button>
+                </div>
+              ) : null}
+            </li>
+          </Fragment>
+        ))}
+      </ul>
+      {cursor ? (
+        <Button
+          variant="ghost"
+          onClick={() =>
+            void agent.act(async () => {
+              const next = await agent.list(query, archived, cursor);
+              setItems(previous => [...previous, ...next.items]);
+              setCursor(next.nextCursor);
+            })
+          }
+        >
+          加载更多
+        </Button>
+      ) : null}
+    </section>
+  );
 }

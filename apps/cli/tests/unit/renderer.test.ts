@@ -45,7 +45,9 @@ describe('renderDiagram', () => {
     const log = join(dir, 'args.log');
     const out = join(dir, 'preview.png');
     const result = await renderDiagram({
-      source: await source(), out, executable: exe,
+      source: await source(),
+      out,
+      executable: exe,
       env: { RENDER_LOG: log },
     });
     expect(result.output).toBe(out);
@@ -68,30 +70,45 @@ describe('renderDiagram', () => {
 
   it('surfaces nonzero exit status with the renderer output', async () => {
     const exe = await fakeExecutable('drawio-fake');
-    await expect(renderDiagram({
-      source: await source(), executable: exe, env: { RENDER_LOG: join(dir, 'args.log'), RENDER_EXIT: '2' },
-    })).rejects.toMatchObject({ code: 'usage', extra: { exitCode: 2 } });
+    await expect(
+      renderDiagram({
+        source: await source(),
+        executable: exe,
+        env: { RENDER_LOG: join(dir, 'args.log'), RENDER_EXIT: '2' },
+      }),
+    ).rejects.toMatchObject({ code: 'usage', extra: { exitCode: 2 } });
   });
 
   it('reports renderer_unavailable when the renderer succeeds but writes nothing', async () => {
     const exe = await fakeExecutable('drawio-fake');
-    await expect(renderDiagram({
-      source: await source(), executable: exe, env: { RENDER_LOG: join(dir, 'args.log'), RENDER_NO_CREATE: '1' },
-    })).rejects.toMatchObject({ code: 'renderer_unavailable' });
+    await expect(
+      renderDiagram({
+        source: await source(),
+        executable: exe,
+        env: { RENDER_LOG: join(dir, 'args.log'), RENDER_NO_CREATE: '1' },
+      }),
+    ).rejects.toMatchObject({ code: 'renderer_unavailable' });
   });
 
   it('kills runaway renders and reports renderer_unavailable', async () => {
     const exe = await fakeExecutable('drawio-fake');
-    await expect(renderDiagram({
-      source: await source(), executable: exe, timeoutMs: 300, env: { RENDER_LOG: join(dir, 'args.log'), RENDER_SLEEP: '10' },
-    })).rejects.toMatchObject({ code: 'renderer_unavailable' });
+    await expect(
+      renderDiagram({
+        source: await source(),
+        executable: exe,
+        timeoutMs: 300,
+        env: { RENDER_LOG: join(dir, 'args.log'), RENDER_SLEEP: '10' },
+      }),
+    ).rejects.toMatchObject({ code: 'renderer_unavailable' });
   }, 10_000);
 
   it('requires the explicit executable to exist and probes otherwise', async () => {
-    await expect(renderDiagram({ source: await source(), executable: join(dir, 'not-here') }))
-      .rejects.toMatchObject({ code: 'usage' });
-    await expect(renderDiagram({ source: await source(), searchPaths: [] }))
-      .rejects.toMatchObject({ code: 'renderer_unavailable' });
+    await expect(renderDiagram({ source: await source(), executable: join(dir, 'not-here') })).rejects.toMatchObject({
+      code: 'usage',
+    });
+    await expect(renderDiagram({ source: await source(), searchPaths: [] })).rejects.toMatchObject({
+      code: 'renderer_unavailable',
+    });
     const missingSource = join(dir, 'absent.drawio');
     await expect(renderDiagram({ source: missingSource, executable: 'x' })).rejects.toMatchObject({ code: 'usage' });
   });

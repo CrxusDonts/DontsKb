@@ -17,19 +17,21 @@ export class DrizzleDocumentLinkRepository implements DocumentLinkRepository {
         targetBlockId: documentLinks.targetBlockId,
       })
       .from(documentLinks)
-      .innerJoin(documents, and(
-        eq(documents.id, documentLinks.sourceDocumentId),
-        eq(documents.workspaceId, documentLinks.workspaceId),
-      ))
-      .where(and(
-        eq(documentLinks.workspaceId, workspaceId),
-        eq(documentLinks.targetDocumentId, targetDocumentId),
-        eq(documents.workspaceId, workspaceId),
-        eq(documents.status, 'active'),
-      ))
+      .innerJoin(
+        documents,
+        and(eq(documents.id, documentLinks.sourceDocumentId), eq(documents.workspaceId, documentLinks.workspaceId)),
+      )
+      .where(
+        and(
+          eq(documentLinks.workspaceId, workspaceId),
+          eq(documentLinks.targetDocumentId, targetDocumentId),
+          eq(documents.workspaceId, workspaceId),
+          eq(documents.status, 'active'),
+        ),
+      )
       .orderBy(desc(documents.updatedAt), asc(documents.id));
 
-    return rows.map((row) => ({
+    return rows.map(row => ({
       ...row,
       sourceDocumentId: row.sourceDocumentId as DocumentId,
     }));

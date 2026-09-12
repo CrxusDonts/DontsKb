@@ -1,0 +1,10 @@
+# 让 git blame 跳过纯排版提交，追溯到真实修改。
+#
+# 每个克隆或工作树执行一次：
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# 只登记不含行为修改的机械化提交。任何夹带真实修改的提交都不得写入此文件，
+# 否则 blame 会一并跳过那些修改。
+
+# chore(repo): 按 Biome 配置统一全仓代码格式
+828f266a675002b42ace596c936056df8fc18c94

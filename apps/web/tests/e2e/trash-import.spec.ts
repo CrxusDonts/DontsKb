@@ -11,11 +11,13 @@ import { createCredentialSafeApiClient } from './support/credential-safe-api-cli
 function content(text: string) {
   return {
     type: 'doc',
-    content: [{
-      type: 'paragraph',
-      attrs: { blockId: randomUUID() },
-      content: [{ type: 'text', text }],
-    }],
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: randomUUID() },
+        content: [{ type: 'text', text }],
+      },
+    ],
   };
 }
 
@@ -27,21 +29,33 @@ test('moves a parent subtree to trash and restores only that deletion batch', as
   const childTitle = `回收子页面 ${runId}`;
   const oldChildTitle = `此前已删除 ${runId}`;
   const finalSentence = ` 删除前最后修改 ${runId}`;
-  const parentResponse = await api.post('/api/v1/documents', { data: { title: parentTitle, content: content('parent') } });
+  const parentResponse = await api.post('/api/v1/documents', {
+    data: { title: parentTitle, content: content('parent') },
+  });
   expect(parentResponse.status()).toBe(201);
   const parent = await parentResponse.json<{ id: string; revision: number }>();
-  const childResponse = await api.post('/api/v1/documents', { data: { title: childTitle, parentId: parent.id, content: content('child') } });
+  const childResponse = await api.post('/api/v1/documents', {
+    data: { title: childTitle, parentId: parent.id, content: content('child') },
+  });
   const child = await childResponse.json<{ id: string; revision: number }>();
-  const oldChildResponse = await api.post('/api/v1/documents', { data: { title: oldChildTitle, parentId: parent.id, content: content('old child') } });
+  const oldChildResponse = await api.post('/api/v1/documents', {
+    data: { title: oldChildTitle, parentId: parent.id, content: content('old child') },
+  });
   const oldChild = await oldChildResponse.json<{ id: string; revision: number }>();
-  expect((await api.post(`/api/v1/documents/${oldChild.id}/trash`, { data: { baseRevision: oldChild.revision } })).status()).toBe(200);
+  expect(
+    (await api.post(`/api/v1/documents/${oldChild.id}/trash`, { data: { baseRevision: oldChild.revision } })).status(),
+  ).toBe(200);
 
   await page.goto(`/documents/${parent.id}`);
   await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(parentTitle);
   let releaseFinalSave!: () => void;
   let finalSaveIntercepted!: () => void;
-  const finalSaveGate = new Promise<void>(resolve => { releaseFinalSave = resolve; });
-  const intercepted = new Promise<void>(resolve => { finalSaveIntercepted = resolve; });
+  const finalSaveGate = new Promise<void>(resolve => {
+    releaseFinalSave = resolve;
+  });
+  const intercepted = new Promise<void>(resolve => {
+    finalSaveIntercepted = resolve;
+  });
   let gateNextSave = true;
   await page.route(`**/api/v1/documents/${parent.id}`, async route => {
     if (route.request().method() === 'PATCH' && gateNextSave) {
@@ -64,8 +78,11 @@ test('moves a parent subtree to trash and restores only that deletion batch', as
       trashRequestStarted = true;
     }
   });
-  const trashResponse = page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === `/api/v1/documents/${parent.id}/trash`);
+  const trashResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${parent.id}/trash`,
+  );
   await page.getByRole('button', { name: '确认移入回收站', exact: true }).click();
   const trashStartedBeforeSaveCompleted = trashRequestStarted;
   releaseFinalSave();
@@ -79,8 +96,11 @@ test('moves a parent subtree to trash and restores only that deletion batch', as
   await expect(dialog.getByText(parentTitle, { exact: true })).toBeVisible();
   await expect(dialog.getByText(childTitle, { exact: true })).toBeVisible();
   await expect(dialog.getByText(oldChildTitle, { exact: true })).toBeVisible();
-  const restoreResponse = page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === `/api/v1/documents/${parent.id}/restore`);
+  const restoreResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/documents/${parent.id}/restore`,
+  );
   await dialog.getByRole('button', { name: `恢复${parentTitle}`, exact: true }).click();
   expect((await restoreResponse).status()).toBe(200);
   await expect(dialog.getByText(parentTitle, { exact: true })).toHaveCount(0);
@@ -94,7 +114,9 @@ test('moves a parent subtree to trash and restores only that deletion batch', as
   expect((await api.get(`/api/v1/documents/${oldChild.id}`)).status()).toBe(404);
 });
 
-test('previews and imports an ordinary Markdown ZIP with its relative page link and image', async ({ page }, testInfo) => {
+test('previews and imports an ordinary Markdown ZIP with its relative page link and image', async ({
+  page,
+}, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
   const runId = `${Date.now().toString(36)}-${testInfo.project.name}`;
@@ -102,10 +124,16 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
   const childTitle = `导入子页面 ${runId}`;
   const fixtureRoot = testInfo.outputPath('ordinary-import');
   const notes = join(fixtureRoot, 'notes');
-  const imageBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const imageBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
   mkdirSync(notes, { recursive: true });
   writeFileSync(join(notes, 'parent.md'), `# ${parentTitle}\n\n父页面正文。\n`);
-  writeFileSync(join(notes, 'child.md'), `# ${childTitle}\n\n[打开父页面](./parent.md)\n\n![Imported pixel](./pixel.png)\n`);
+  writeFileSync(
+    join(notes, 'child.md'),
+    `# ${childTitle}\n\n[打开父页面](./parent.md)\n\n![Imported pixel](./pixel.png)\n`,
+  );
   writeFileSync(join(notes, 'pixel.png'), imageBytes);
   const archive = testInfo.outputPath(`ordinary-import-${runId}.zip`);
   execFileSync('/usr/bin/zip', ['-q', '-r', archive, 'notes'], { cwd: fixtureRoot });
@@ -117,8 +145,10 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
   const input = dialog.getByLabel('选择 Markdown 或 ZIP 文件', { exact: true });
   await expect(input).toBeFocused();
   await input.setInputFiles(archive);
-  const previewResponse = page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/api/v1/imports/preview');
+  const previewResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/imports/preview',
+  );
   await dialog.getByRole('button', { name: '预览导入', exact: true }).click();
   expect((await previewResponse).status()).toBe(200);
   await expect(dialog.getByText(parentTitle, { exact: true })).toBeVisible();
@@ -128,8 +158,12 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
 
   let releaseImport!: () => void;
   let importIntercepted!: () => void;
-  const importGate = new Promise<void>(resolve => { releaseImport = resolve; });
-  const importStarted = new Promise<void>(resolve => { importIntercepted = resolve; });
+  const importGate = new Promise<void>(resolve => {
+    releaseImport = resolve;
+  });
+  const importStarted = new Promise<void>(resolve => {
+    importIntercepted = resolve;
+  });
   await page.route('**/api/v1/imports/workspace', async route => {
     if (route.request().method() === 'POST') {
       importIntercepted();
@@ -137,8 +171,10 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
     }
     await route.continue();
   });
-  const importResponse = page.waitForResponse(response => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/api/v1/imports/workspace');
+  const importResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/imports/workspace',
+  );
   await dialog.getByRole('button', { name: '确认导入', exact: true }).click();
   await importStarted;
   const focusedBeforeTab = await dialog.evaluate(element => document.activeElement === element);
@@ -149,7 +185,7 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
   expect(focusedAfterTab).toBe(true);
   const response = await importResponse;
   expect(response.status()).toBe(201);
-  const result = await response.json() as { documents: Array<{ id: string; title: string; path: string }> };
+  const result = (await response.json()) as { documents: Array<{ id: string; title: string; path: string }> };
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: `已导入 ${result.documents.length} 个页面` })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('import-success-375.png') });
@@ -161,6 +197,9 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
 
   await page.goto(`/documents/${child!.id}`);
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
-  await expect(editor.getByRole('link', { name: '打开父页面', exact: true })).toHaveAttribute('href', `/documents/${parent!.id}`);
+  await expect(editor.getByRole('link', { name: '打开父页面', exact: true })).toHaveAttribute(
+    'href',
+    `/documents/${parent!.id}`,
+  );
   await expect(editor.getByRole('img', { name: 'Imported pixel', exact: true })).toBeVisible();
 });

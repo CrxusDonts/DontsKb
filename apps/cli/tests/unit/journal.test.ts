@@ -6,8 +6,12 @@ import { fileJournal, type JournalEntry } from '../../src/journal.js';
 import type { PreparedChange } from '@dontskb/sdk';
 
 let dir: string;
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'kb-cli-journal-')); });
-afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'kb-cli-journal-'));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
 
 const prepared = (idempotencyKey: string): PreparedChange => ({
   requestFormatVersion: 1,
@@ -29,13 +33,24 @@ describe('file journal', () => {
     expect(entry?.succeededAt).toBeUndefined();
     await journal.markSucceeded(change, {
       document: {
-        id: change.documentId, workspaceId: 'w', title: 'Page', parentId: null, sortOrder: 'a0', manualSortOrder: false,
-        content: {}, contentSchemaVersion: 7, revision: 4, status: 'active' as const,
-        createdAt: '2026-09-11T00:00:00.000Z', updatedAt: '2026-09-11T00:00:00.000Z',
+        id: change.documentId,
+        workspaceId: 'w',
+        title: 'Page',
+        parentId: null,
+        sortOrder: 'a0',
+        manualSortOrder: false,
+        content: {},
+        contentSchemaVersion: 7,
+        revision: 4,
+        status: 'active' as const,
+        createdAt: '2026-09-11T00:00:00.000Z',
+        updatedAt: '2026-09-11T00:00:00.000Z',
       },
-      changedBlockIds: ['b'], replayed: false, preview: false,
+      changedBlockIds: ['b'],
+      replayed: false,
+      preview: false,
     });
-    const done = await journal.read(change.request.idempotencyKey) as JournalEntry;
+    const done = (await journal.read(change.request.idempotencyKey)) as JournalEntry;
     expect(done.succeededAt).toBeTruthy();
     expect(done.result).toMatchObject({ replayed: false });
   });
@@ -51,7 +66,12 @@ describe('file journal', () => {
     await journal.save(first);
     await new Promise(resolve => setTimeout(resolve, 5));
     await journal.save(second);
-    await journal.markSucceeded(first, { document: { id: first.documentId, revision: 4 }, changedBlockIds: [], replayed: false, preview: false } as never);
+    await journal.markSucceeded(first, {
+      document: { id: first.documentId, revision: 4 },
+      changedBlockIds: [],
+      replayed: false,
+      preview: false,
+    } as never);
 
     await expect(journal.list({ outcome: 'pending', limit: 10 })).resolves.toMatchObject([
       { journalId: second.request.idempotencyKey, outcome: 'pending', documentId: second.documentId, baseRevision: 3 },

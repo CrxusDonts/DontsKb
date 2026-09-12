@@ -3,8 +3,15 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useMemo } from 'react';
 import { useApiClient } from '../../app/providers';
 
-export interface NavigationDocument { documentId: string; title: string; updatedAt: string }
-export interface DocumentNavigation { favorites: readonly NavigationDocument[]; recent: readonly NavigationDocument[] }
+export interface NavigationDocument {
+  documentId: string;
+  title: string;
+  updatedAt: string;
+}
+export interface DocumentNavigation {
+  favorites: readonly NavigationDocument[];
+  recent: readonly NavigationDocument[];
+}
 export interface NavigationApi {
   list(signal: AbortSignal): Promise<DocumentNavigation>;
   favorite(documentId: string, favorite: boolean): Promise<void>;
@@ -19,7 +26,10 @@ export function createNavigationApi(client: ReturnType<typeof createApiClient>):
       return data;
     },
     async favorite(id, favorite) {
-      const { response } = await client.PUT('/api/v1/documents/{id}/favorite', { params: { path: { id } }, body: { favorite } });
+      const { response } = await client.PUT('/api/v1/documents/{id}/favorite', {
+        params: { path: { id } },
+        body: { favorite },
+      });
       if (!response.ok) throw new Error('收藏未能更新，请重试。');
     },
     async visit(id) {
@@ -32,15 +42,26 @@ export function useDocumentNavigation(workspaceId: string | undefined, enabled =
   const client = useApiClient();
   const api = useMemo(() => providedApi ?? createNavigationApi(client), [client, providedApi]);
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: [...documentNavigationKey, workspaceId], queryFn: ({ signal }) => api.list(signal), enabled: enabled && workspaceId !== undefined, retry: false });
+  const query = useQuery({
+    queryKey: [...documentNavigationKey, workspaceId],
+    queryFn: ({ signal }) => api.list(signal),
+    enabled: enabled && workspaceId !== undefined,
+    retry: false,
+  });
   const mutation = useMutation({
-    mutationFn: ({ documentId, favorite }: { documentId: string; favorite: boolean }) => api.favorite(documentId, favorite),
+    mutationFn: ({ documentId, favorite }: { documentId: string; favorite: boolean }) =>
+      api.favorite(documentId, favorite),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: documentNavigationKey }),
   });
   return {
-    favorites: query.data?.favorites ?? [], recent: query.data?.recent ?? [],
-    isLoading: query.isLoading, error: query.error, retry: () => void query.refetch(),
-    favorite: mutation.mutate, favoritePending: mutation.isPending, favoriteError: mutation.error,
+    favorites: query.data?.favorites ?? [],
+    recent: query.data?.recent ?? [],
+    isLoading: query.isLoading,
+    error: query.error,
+    retry: () => void query.refetch(),
+    favorite: mutation.mutate,
+    favoritePending: mutation.isPending,
+    favoriteError: mutation.error,
   };
 }
 
@@ -50,19 +71,27 @@ export function useRecordDocumentVisit(documentId: string) {
   const queryClient = useQueryClient();
   useEffect(() => {
     const controller = new AbortController();
-    void client.POST('/api/v1/documents/{id}/visit', { params: { path: { id: documentId } }, signal: controller.signal })
+    void client
+      .POST('/api/v1/documents/{id}/visit', { params: { path: { id: documentId } }, signal: controller.signal })
       .then(({ response }) => {
         if (response.ok) return queryClient.invalidateQueries({ queryKey: documentNavigationKey });
         return undefined;
-      }).catch(() => { /* Visit metadata must never block reading or saving. */ });
+      })
+      .catch(() => {
+        /* Visit metadata must never block reading or saving. */
+      });
     return () => controller.abort();
   }, [client, documentId, queryClient]);
 }
 
 export function updateNavigationTitle(client: QueryClient, documentId: string, title: string | undefined) {
   if (title === undefined) return;
-  client.setQueriesData<DocumentNavigation>({ queryKey: documentNavigationKey }, current => current === undefined ? undefined : {
-    favorites: current.favorites.map(item => item.documentId === documentId ? { ...item, title } : item),
-    recent: current.recent.map(item => item.documentId === documentId ? { ...item, title } : item),
-  });
+  client.setQueriesData<DocumentNavigation>({ queryKey: documentNavigationKey }, current =>
+    current === undefined
+      ? undefined
+      : {
+          favorites: current.favorites.map(item => (item.documentId === documentId ? { ...item, title } : item)),
+          recent: current.recent.map(item => (item.documentId === documentId ? { ...item, title } : item)),
+        },
+  );
 }

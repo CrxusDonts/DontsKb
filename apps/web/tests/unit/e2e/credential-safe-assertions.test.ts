@@ -15,16 +15,20 @@ const refreshSentinel = 'REFRESH_CREDENTIAL_SENTINEL';
 const cookieSentinel = 'COOKIE_CREDENTIAL_SENTINEL';
 
 function validOrigins(): BrowserStorageOrigin[] {
-  return [{
-    origin,
-    localStorage: [{
-      name: storageKey,
-      value: JSON.stringify({
-        refreshToken: 'valid-refresh-value',
-        refreshExpiresAt: '2026-10-06T12:34:56.000Z',
-      }),
-    }],
-  }];
+  return [
+    {
+      origin,
+      localStorage: [
+        {
+          name: storageKey,
+          value: JSON.stringify({
+            refreshToken: 'valid-refresh-value',
+            refreshExpiresAt: '2026-10-06T12:34:56.000Z',
+          }),
+        },
+      ],
+    },
+  ];
 }
 
 function failureMessage(run: () => void): string {
@@ -81,10 +85,7 @@ describe('credential-safe Playwright assertions', () => {
   });
 
   it('redacts a refresh credential when logout storage was not cleared', () => {
-    const message = expectSafeFailure(
-      () => expectRefreshStorageValueCleared(refreshSentinel),
-      [refreshSentinel],
-    );
+    const message = expectSafeFailure(() => expectRefreshStorageValueCleared(refreshSentinel), [refreshSentinel]);
     expect(message).toContain('must be cleared after logout');
   });
 
@@ -115,10 +116,11 @@ describe('credential-safe Playwright assertions', () => {
     expect(authorizationMessage).toContain('must use Bearer authorization');
 
     const cookieMessage = expectSafeFailure(
-      () => expectBearerWithoutCookie({
-        authorization: 'Bearer access-token',
-        cookie: cookieSentinel,
-      }),
+      () =>
+        expectBearerWithoutCookie({
+          authorization: 'Bearer access-token',
+          cookie: cookieSentinel,
+        }),
       [accessSentinel, cookieSentinel],
     );
     expect(cookieMessage).toContain('must not send cookies');
@@ -131,10 +133,7 @@ describe('credential-safe Playwright assertions', () => {
       refreshExpiresAt: '2026-10-06T12:34:56.000Z',
     });
 
-    const message = expectSafeFailure(
-      () => expectRefreshStorageCleared(origins, origin),
-      [refreshSentinel],
-    );
+    const message = expectSafeFailure(() => expectRefreshStorageCleared(origins, origin), [refreshSentinel]);
     expect(message).toContain('must be absent after logout');
   });
 });

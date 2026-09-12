@@ -1,11 +1,7 @@
 import { X } from '@phosphor-icons/react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
 
-import {
-  type DocumentTag,
-  type DocumentTagsApi,
-  useDocumentTags,
-} from './use-document-tags';
+import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
 
 interface TagEditorProps {
   documentId: string;
@@ -37,12 +33,9 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   const [localError, setLocalError] = useState<string | null>(null);
   const listboxId = `${useId().replaceAll(':', '')}-tag-suggestions`;
   const tags = useDocumentTags(documentId, input, api);
-  const selectedNames = useMemo(
-    () => new Set(tags.items.map((tag) => tag.normalizedName)),
-    [tags.items],
-  );
-  const suggestions = tags.suggestions.filter((tag) => !selectedNames.has(tag.normalizedName));
-  const suggestionKey = suggestions.map((tag) => tag.normalizedName).join('\u0000');
+  const selectedNames = useMemo(() => new Set(tags.items.map(tag => tag.normalizedName)), [tags.items]);
+  const suggestions = tags.suggestions.filter(tag => !selectedNames.has(tag.normalizedName));
+  const suggestionKey = suggestions.map(tag => tag.normalizedName).join('\u0000');
   const listboxOpen = suggestionsOpen && suggestions.length > 0;
 
   useEffect(() => {
@@ -75,7 +68,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
         setLocalError(`每个文档最多添加 ${maxDocumentTags} 个标签。`);
         return;
       }
-      submitNames([...tags.items.map((tag) => tag.name), candidate.name]);
+      submitNames([...tags.items.map(tag => tag.name), candidate.name]);
       setInput('');
       setSuggestionsOpen(false);
     } catch (error) {
@@ -87,11 +80,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
     if (tags.isSaving) {
       return;
     }
-    submitNames(
-      tags.items
-        .filter((tag) => tag.normalizedName !== normalizedName)
-        .map((tag) => tag.name),
-    );
+    submitNames(tags.items.filter(tag => tag.normalizedName !== normalizedName).map(tag => tag.name));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -104,7 +93,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
       }
       event.preventDefault();
       setSuggestionsOpen(true);
-      setActiveIndex((current) => {
+      setActiveIndex(current => {
         if (current < 0) {
           return event.key === 'ArrowDown' ? 0 : suggestions.length - 1;
         }
@@ -141,27 +130,33 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   };
 
   if (tags.isPending) {
-    return <p className="tag-editor-status" role="status">正在加载标签…</p>;
+    return (
+      <p className="tag-editor-status" role="status">
+        正在加载标签…
+      </p>
+    );
   }
   if (tags.error !== null) {
     return (
       <div className="tag-editor-error" role="alert">
         <p>无法加载标签。</p>
-        <button type="button" onClick={tags.retry}>重试</button>
+        <button type="button" onClick={tags.retry}>
+          重试
+        </button>
       </div>
     );
   }
 
-  const activeOptionId = listboxOpen && activeIndex >= 0
-    ? `${listboxId}-option-${activeIndex}`
-    : undefined;
+  const activeOptionId = listboxOpen && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined;
 
   return (
     <section className="tag-editor" aria-label="文档标签">
       <div className="tag-editor-field-label">标签</div>
-      {tags.items.length === 0 ? <p className="tag-editor-empty">暂无标签</p> : (
+      {tags.items.length === 0 ? (
+        <p className="tag-editor-empty">暂无标签</p>
+      ) : (
         <div className="tag-chip-list" aria-label="已添加标签">
-          {tags.items.map((tag) => (
+          {tags.items.map(tag => (
             <span className="tag-chip" key={tag.normalizedName}>
               <span className="tag-chip-label">{tag.name}</span>
               <button
@@ -190,7 +185,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
           aria-activedescendant={activeOptionId}
           aria-busy={tags.isSaving}
           value={input}
-          onChange={(event) => {
+          onChange={event => {
             setInput(event.currentTarget.value);
             setSuggestionsOpen(true);
             setActiveIndex(-1);
@@ -217,7 +212,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
                 role="option"
                 tabIndex={-1}
                 aria-selected={index === activeIndex}
-                onPointerDown={(event) => event.preventDefault()}
+                onPointerDown={event => event.preventDefault()}
                 onPointerMove={() => setActiveIndex(index)}
                 onClick={() => commit(suggestion.name)}
               >
@@ -228,9 +223,17 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
         )}
       </div>
 
-      {tags.suggestionsPending ? <span className="tag-suggestion-status" role="status">正在查找标签…</span> : null}
+      {tags.suggestionsPending ? (
+        <span className="tag-suggestion-status" role="status">
+          正在查找标签…
+        </span>
+      ) : null}
       {tags.suggestionError === null ? null : <p className="tag-suggestion-error">无法加载标签建议。</p>}
-      {tags.isSaving ? <span className="tag-editor-saving" role="status">正在保存标签…</span> : null}
+      {tags.isSaving ? (
+        <span className="tag-editor-saving" role="status">
+          正在保存标签…
+        </span>
+      ) : null}
       {localError === null && tags.saveError === null ? null : (
         <p className="tag-editor-save-error" role="alert">
           {localError ?? '无法保存标签，已恢复原有标签。'}

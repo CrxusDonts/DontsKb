@@ -25,13 +25,7 @@ export function runDatabaseTests(arguments_ = process.argv.slice(2), environment
 
   const databaseUrl = requiredTestDatabaseUrl(environment);
   return new Promise((resolve, reject) => {
-    const child = spawn('corepack', [
-      'pnpm',
-      '--filter',
-      '@dontskb/api',
-      packageScript,
-      ...extraArguments,
-    ], {
+    const child = spawn('corepack', ['pnpm', '--filter', '@dontskb/api', packageScript, ...extraArguments], {
       cwd: new URL('..', import.meta.url),
       env: { ...environment, DATABASE_URL: databaseUrl },
       stdio: 'inherit',
@@ -51,7 +45,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  main().catch(error => {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   });

@@ -13,11 +13,19 @@ describe('syntax language coverage', () => {
   it.each(samples)('tokenizes %s while retaining exact source text', (language, source) => {
     const tree = codeLowlight.highlight(language, source);
     type TextTree = { type: string; value?: string; children?: readonly TextTree[] };
-    const flatten = (node: TextTree): string => typeof node.value === 'string' ? node.value : (node.children ?? []).map(flatten).join('');
+    const flatten = (node: TextTree): string =>
+      typeof node.value === 'string' ? node.value : (node.children ?? []).map(flatten).join('');
     expect(flatten(tree)).toBe(source);
     expect(JSON.stringify(tree)).toContain('hljs-');
   });
-  it.each([['ts', 'TypeScript'], ['yml', 'YAML'], ['C++', 'C++'], ['py', 'Python'], ['sh', 'Shell / Bash'], ['html', 'HTML / XML']])('labels %s as supported', (alias, label) => {
+  it.each([
+    ['ts', 'TypeScript'],
+    ['yml', 'YAML'],
+    ['C++', 'C++'],
+    ['py', 'Python'],
+    ['sh', 'Shell / Bash'],
+    ['html', 'HTML / XML'],
+  ])('labels %s as supported', (alias, label) => {
     expect(syntaxLanguageLabel(alias)).toBe(label);
   });
   it('registers every selectable grammar and keeps unknown languages explicit', () => {

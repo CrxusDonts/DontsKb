@@ -12,15 +12,25 @@ export function isEditorColor(value: unknown, background = false): boolean {
 }
 export function validateColorMark(type: string, attrs?: Record<string, unknown>): void {
   if (type === 'textColor' && !isEditorColor(attrs?.color)) throw new Error('Invalid text color.');
-  if (type === 'highlight' && attrs?.color != null && !isEditorColor(attrs.color, true)) throw new Error('Invalid highlight color.');
+  if (type === 'highlight' && attrs?.color != null && !isEditorColor(attrs.color, true))
+    throw new Error('Invalid highlight color.');
 }
 export const TextColor = Mark.create({
   name: 'textColor',
-  addAttributes() { return { color: { default: null } }; },
-  parseHTML() { return [{ tag: 'span[data-text-color]', getAttrs: element => {
-    const color = element.getAttribute('data-text-color');
-    return isEditorColor(color) ? { color } : false;
-  } }]; },
+  addAttributes() {
+    return { color: { default: null } };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'span[data-text-color]',
+        getAttrs: element => {
+          const color = element.getAttribute('data-text-color');
+          return isEditorColor(color) ? { color } : false;
+        },
+      },
+    ];
+  },
   renderHTML({ HTMLAttributes }) {
     const color = HTMLAttributes.color as string;
     return ['span', { 'data-text-color': color, style: `color: ${color}` }, 0];

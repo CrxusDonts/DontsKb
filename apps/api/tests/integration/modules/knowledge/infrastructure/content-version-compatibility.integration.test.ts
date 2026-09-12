@@ -26,19 +26,25 @@ describe('content schema version compatibility', () => {
     const currentContent = createEmptyDocument('current-block');
     const version1Content: EditorDocument = {
       type: 'doc',
-      content: [{
-        type: 'bulletList',
-        attrs: { blockId: 'legacy-list' },
-        content: [{
-          type: 'listItem',
-          attrs: { blockId: 'legacy-item' },
-          content: [{
-            type: 'paragraph',
-            attrs: { blockId: 'legacy-paragraph' },
-            content: [{ type: 'text', text: 'Legacy body' }],
-          }],
-        }],
-      }],
+      content: [
+        {
+          type: 'bulletList',
+          attrs: { blockId: 'legacy-list' },
+          content: [
+            {
+              type: 'listItem',
+              attrs: { blockId: 'legacy-item' },
+              content: [
+                {
+                  type: 'paragraph',
+                  attrs: { blockId: 'legacy-paragraph' },
+                  content: [{ type: 'text', text: 'Legacy body' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     };
     await client.db.insert(user).values({
       id: actorId,
@@ -48,7 +54,9 @@ describe('content schema version compatibility', () => {
       createdAt: now,
       updatedAt: now,
     });
-    await client.db.insert(workspaces).values({ id: workspaceId, name: 'Compatibility', createdAt: now, updatedAt: now });
+    await client.db
+      .insert(workspaces)
+      .values({ id: workspaceId, name: 'Compatibility', createdAt: now, updatedAt: now });
     await client.db.insert(documents).values({
       id: documentId,
       workspaceId,
@@ -95,12 +103,12 @@ describe('content schema version compatibility', () => {
       content: version1Content,
       contentSchemaVersion: 1,
     });
-    expect(history.items.map(({ reason, contentSchemaVersion }) => ({ reason, contentSchemaVersion })))
-      .toEqual(expect.arrayContaining([
+    expect(history.items.map(({ reason, contentSchemaVersion }) => ({ reason, contentSchemaVersion }))).toEqual(
+      expect.arrayContaining([
         { reason: 'restore', contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION },
         { reason: 'before-restore', contentSchemaVersion: 1 },
         { reason: 'initial', contentSchemaVersion: 1 },
-      ]));
+      ]),
+    );
   });
-
 });

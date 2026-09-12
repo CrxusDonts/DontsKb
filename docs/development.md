@@ -112,7 +112,7 @@ docker compose --env-file .env.prod -f compose.yaml config --quiet
 
 ### 数据库与内容升级
 
-数据库迁移位于 `apps/api/src/db/migrations/`，基线 `0000_init.sql` 建立完整表结构、索引、约束、搜索投影及认证会话，并创建 `pg_trgm` 扩展；增量 `0001_asset_uploads.sql` 增加直传申请表，`0002_document_trash.sql` 增加删除时间、删除批次及生命周期约束，并补齐旧回收站记录的元数据。数据库角色需要创建扩展的相应权限。此前未发布的旧迁移链已压成 `0000` 基线，旧链备份不能直接用于新基线；这段历史不构成重建现有数据库的授权。基于当前 `0000` 的数据库正常执行增量升级，重复迁移不会重置业务数据。
+数据库迁移位于 `apps/api/src/db/migrations/`，基线 `0000_init.sql` 建立完整表结构、索引、约束、搜索投影及认证会话，并创建 `pg_trgm` 扩展。当前增量迁移依次覆盖附件直传、回收站、页面导航、原子文档变更、内部 Agent、手动排序、CLI 设备授权，以及强制由应用显式写入正文 schema 版本；确切文件和执行顺序以该目录及 Drizzle journal 为准。数据库角色需要创建扩展的相应权限。此前未发布的旧迁移链已压成 `0000` 基线，旧链备份不能直接用于新基线；这段历史不构成重建现有数据库的授权。基于当前 `0000` 的数据库正常执行增量升级，重复迁移不会重置业务数据。
 
 数据库结构版本与正文格式版本分别管理。旧版正文和历史快照仍可读取；新建正文、正文写入和历史恢复使用当前格式。仅修改标题或页面位置不会重写正文版本。旧版无版本字段的本地草稿按版本 1 处理；遇到当前客户端无法读取的较新草稿时，会保留原始数据并阻止编辑，避免覆盖。
 
@@ -126,6 +126,28 @@ corepack pnpm check:changed
 ```
 
 上述命令选择相对 HEAD 的未提交改动及消费者，已提交改动需显式指定比较基点。根级运维与工具测试另行选择 `test:backup` / `test:tooling`。跨包交付使用 `corepack pnpm verify`，真实数据库、浏览器与恢复演练按影响范围追加。
+
+静态检查与格式化由 Biome 单一工具承担，配置在根 `biome.json`：
+
+```bash
+corepack pnpm lint
+corepack pnpm format
+corepack pnpm format:check
+```
+
+`lint` 检查领域层依赖边界、未使用的导入与变量，秒级完成，`verify` 已把它排在测试与构建之前。`format` 按配置重写格式，`format:check` 只报告漂移。格式化不接入提交钩子，只在编辑器保存或显式运行时生效。
+
+`format` 故意连跑两遍：Biome 单次 `--write` 对方法链等结构不是幂等的，全仓首次格式化时有 16 个文件在第二遍仍被改动。跑两遍才能落到不动点，否则下一次格式化会在没人碰过的文件上产生意外差异。
+
+领域层 `apps/api/src/modules/*/domain/` 禁止引入 NestJS、Drizzle、Express 和环境变量。这条边界只有 lint 拦得住：这些包在工作区可解析，类型检查对领域层里的 `@nestjs/common` 导入完全沉默。共享包反向依赖应用内部路径则由 `rootDir` 和模块解析在类型检查阶段拒绝，不需要额外 lint 规则。
+
+纯排版提交登记在根 `.git-blame-ignore-revs`，使 `git blame` 追溯到真实修改而非格式化。该文件不会自动生效，每个克隆或工作树执行一次：
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+只有不含行为修改的机械化提交才写入该文件。夹带真实修改的提交一旦登记，blame 会连带跳过那些修改。
 
 开发数据库使用 PG 16，与当前云库主版本一致。已有 PG 17 开发库需要逻辑导出后导入新的 PG 16 卷；不能让 PG 16 直接读取 PG 17 的数据目录。旧 `dontskb-dev_postgres-data` 卷不会自动删除。MinIO 卷与数据库连接端口保持不变。
 

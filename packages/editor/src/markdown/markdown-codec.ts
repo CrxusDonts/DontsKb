@@ -21,7 +21,10 @@ export type MarkdownImportAsset = {
   alt?: string | null;
 };
 export type MarkdownImportContext = {
-  documentReference?: (href: string, label: string) => {
+  documentReference?: (
+    href: string,
+    label: string,
+  ) => {
     targetDocumentId: string;
     targetBlockId: string | null;
     label: string;
@@ -46,7 +49,11 @@ function normalizeImportedContent(
   // semantics when Markdown nests it inside a link or presentation mark.
   const code = node.marks?.find(mark => mark.type === 'code');
   if (code && node.marks!.some(mark => mark.type !== 'code')) {
-    warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Inline code excludes other formatting; code and text are preserved.' });
+    warnings.push({
+      code: 'LOSSY_FORMAT',
+      path: `${path}.marks`,
+      message: 'Inline code excludes other formatting; code and text are preserved.',
+    });
   }
   const mappedLink = code ? null : node.marks?.find(mark => mark.type === 'link');
   if (node.type === 'text' && mappedLink) {
@@ -55,44 +62,73 @@ function normalizeImportedContent(
     const document = context?.documentReference?.(href, label);
     if (document) {
       if (node.marks!.some(mark => mark.type !== 'link')) {
-        warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Formatting around a resolved internal link is omitted; the link and label are preserved.' });
+        warnings.push({
+          code: 'LOSSY_FORMAT',
+          path: `${path}.marks`,
+          message: 'Formatting around a resolved internal link is omitted; the link and label are preserved.',
+        });
       }
       return { type: 'internalLink', attrs: document };
     }
     const asset = context?.assetReference?.(href, 'attachment', label);
     if (asset) {
       if (!allowBlockAssets) {
-        warnings.push({ code: 'LOSSY_FORMAT', path, message: 'An asset link nested in structured content remains readable text because attachments are block content.' });
+        warnings.push({
+          code: 'LOSSY_FORMAT',
+          path,
+          message:
+            'An asset link nested in structured content remains readable text because attachments are block content.',
+        });
         return { type: 'text', text: label || asset.filename };
       }
       if (node.marks!.some(mark => mark.type !== 'link')) {
-        warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks`, message: 'Formatting around a resolved attachment is omitted; the attachment and label are preserved.' });
+        warnings.push({
+          code: 'LOSSY_FORMAT',
+          path: `${path}.marks`,
+          message: 'Formatting around a resolved attachment is omitted; the attachment and label are preserved.',
+        });
       }
       return { type: 'attachment', attrs: asset };
     }
   }
-  const marks = code ? [code] : node.marks?.flatMap((mark, index) => {
-    if (mark.type !== 'link') return [mark];
-    const value = String(mark.attrs?.href ?? '');
-    const href = /^(?:https?:|mailto:)/i.test(value) ? normalizeSafeLink(value) : null;
-    if (href === null) {
-      warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.marks[${index}]`, message: 'Unsafe or unresolved link omitted; its label is preserved.' });
-      return [];
-    }
-    return [{ ...mark, attrs: { ...mark.attrs, href } }];
-  });
-  const childrenAllowBlockAssets = node.type === 'paragraph'
-    ? allowBlockAssets
-    : ['doc', 'blockquote'].includes(node.type);
+  const marks = code
+    ? [code]
+    : node.marks?.flatMap((mark, index) => {
+        if (mark.type !== 'link') return [mark];
+        const value = String(mark.attrs?.href ?? '');
+        const href = /^(?:https?:|mailto:)/i.test(value) ? normalizeSafeLink(value) : null;
+        if (href === null) {
+          warnings.push({
+            code: 'LOSSY_FORMAT',
+            path: `${path}.marks[${index}]`,
+            message: 'Unsafe or unresolved link omitted; its label is preserved.',
+          });
+          return [];
+        }
+        return [{ ...mark, attrs: { ...mark.attrs, href } }];
+      });
+  const childrenAllowBlockAssets =
+    node.type === 'paragraph' ? allowBlockAssets : ['doc', 'blockquote'].includes(node.type);
   let children = node.content?.flatMap((child, i) => {
-    const normalized = normalizeImportedContent(child, warnings, `${path}.content[${i}]`, context, childrenAllowBlockAssets);
-    return normalized.type === 'importBlockSequence' ? normalized.content ?? [] : [normalized];
+    const normalized = normalizeImportedContent(
+      child,
+      warnings,
+      `${path}.content[${i}]`,
+      context,
+      childrenAllowBlockAssets,
+    );
+    return normalized.type === 'importBlockSequence' ? (normalized.content ?? []) : [normalized];
   });
   if (node.type === 'paragraph' && children?.some(child => ['assetImage', 'attachment'].includes(child.type))) {
     if (!allowBlockAssets) {
       children = children.map((child, index) => {
         if (!['assetImage', 'attachment'].includes(child.type)) return child;
-        warnings.push({ code: 'LOSSY_FORMAT', path: `${path}.content[${index}]`, message: 'An image nested in structured content remains readable text because imported assets are block content.' });
+        warnings.push({
+          code: 'LOSSY_FORMAT',
+          path: `${path}.content[${index}]`,
+          message:
+            'An image nested in structured content remains readable text because imported assets are block content.',
+        });
         return { type: 'text', text: String(child.attrs?.alt || child.attrs?.filename || 'Asset') };
       });
     } else if (children.length === 1) {
@@ -115,20 +151,36 @@ function normalizeImportedContent(
     }
   }
   if (children && ['doc', 'blockquote', 'listItem', 'taskItem'].includes(node.type)) {
-    children = children.map(child => ['text', 'hardBreak'].includes(child.type) ? { type: 'paragraph', content: [child] } : child);
+    children = children.map(child =>
+      ['text', 'hardBreak'].includes(child.type) ? { type: 'paragraph', content: [child] } : child,
+    );
   }
   return { ...node, ...(marks ? { marks } : {}), ...(children ? { content: children } : {}) };
 }
 
-export function fromMarkdown(markdown: string, context?: MarkdownImportContext): { content: EditorDocument; contentSchemaVersion: typeof CURRENT_CONTENT_SCHEMA_VERSION; warnings: ConversionWarning[] } {
+export function fromMarkdown(
+  markdown: string,
+  context?: MarkdownImportContext,
+): {
+  content: EditorDocument;
+  contentSchemaVersion: typeof CURRENT_CONTENT_SCHEMA_VERSION;
+  warnings: ConversionWarning[];
+} {
   const warnings: ConversionWarning[] = [];
   const parsed = createMarkdownManager(warnings, context).parse(markdown) as EditorDocument;
   if (!parsed.content?.length) parsed.content = [{ type: 'paragraph' }];
   const normalized = normalizeImportedContent(parsed, warnings, 'document', context) as EditorDocument;
-  return { content: parseEditorDocument(repairMissingBlockIds(normalized)), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, warnings };
+  return {
+    content: parseEditorDocument(repairMissingBlockIds(normalized)),
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+    warnings,
+  };
 }
 
-export function toMarkdown(content: EditorDocument, context: MarkdownContext): { markdown: string; warnings: ConversionWarning[] } {
+export function toMarkdown(
+  content: EditorDocument,
+  context: MarkdownContext,
+): { markdown: string; warnings: ConversionWarning[] } {
   parseEditorDocument(content);
   const warnings: ConversionWarning[] = [];
   const manager = createMarkdownManager(warnings);
@@ -137,7 +189,17 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
     const href = safeExchangeHref(mapped);
     if (href === null) warn(path, 'Unsafe export URL omitted; the label is preserved.');
     // Encode delimiter characters before the Markdown renderer emits the destination.
-    return { type: 'text', text: label, ...(href ? { marks: [{ type: 'link', attrs: { href: href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/"/g, '%22') } }] } : {}) };
+    return {
+      type: 'text',
+      text: label,
+      ...(href
+        ? {
+            marks: [
+              { type: 'link', attrs: { href: href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/"/g, '%22') } },
+            ],
+          }
+        : {}),
+    };
   };
   const visit = (node: EditorBlock, path: string): EditorBlock => {
     if (node.type === 'text' && node.marks?.some(mark => mark.type === 'code')) {
@@ -147,17 +209,34 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
     }
     if (node.type === 'internalLink') {
       warn(path, 'Internal link identity is represented by the supplied exchange URL.');
-      return link(String(node.attrs?.label), context.documentHref(String(node.attrs?.targetDocumentId), node.attrs?.targetBlockId as string | null), path);
+      return link(
+        String(node.attrs?.label),
+        context.documentHref(String(node.attrs?.targetDocumentId), node.attrs?.targetBlockId as string | null),
+        path,
+      );
     }
     if (node.type === 'diagram') {
       warn(path, 'Diagram editing is represented by its preview image and source attachment link.');
       const title = String(node.attrs?.title ?? '图表');
-      if (!node.attrs?.sourceAssetId || !node.attrs?.previewAssetId) return { type: 'paragraph', content: [{ type: 'text', text: title }] };
+      if (!node.attrs?.sourceAssetId || !node.attrs?.previewAssetId)
+        return { type: 'paragraph', content: [{ type: 'text', text: title }] };
       const preview = link(title, context.assetHref(String(node.attrs.previewAssetId)), path);
-      return { type: 'exportGroup', content: [preview.marks?.length ? { type: 'exportImage', attrs: { label: title, href: preview.marks[0]!.attrs!.href } } : { type: 'paragraph', content: [preview] }, { type: 'paragraph', content: [link(`${title} (.drawio)`, context.assetHref(String(node.attrs.sourceAssetId)), path)] }] };
+      return {
+        type: 'exportGroup',
+        content: [
+          preview.marks?.length
+            ? { type: 'exportImage', attrs: { label: title, href: preview.marks[0]!.attrs!.href } }
+            : { type: 'paragraph', content: [preview] },
+          {
+            type: 'paragraph',
+            content: [link(`${title} (.drawio)`, context.assetHref(String(node.attrs.sourceAssetId)), path)],
+          },
+        ],
+      };
     }
     if (node.type === 'assetImage' || node.type === 'attachment') {
-      if (node.type === 'assetImage' && (node.attrs?.widthPercent !== undefined || node.attrs?.alignment !== undefined)) warn(path, 'Image width and alignment are omitted in Markdown; its label and image are preserved.');
+      if (node.type === 'assetImage' && (node.attrs?.widthPercent !== undefined || node.attrs?.alignment !== undefined))
+        warn(path, 'Image width and alignment are omitted in Markdown; its label and image are preserved.');
       const label = String(node.type === 'assetImage' ? node.attrs?.alt || node.attrs?.filename : node.attrs?.filename);
       const mapped = link(label, context.assetHref(String(node.attrs?.assetId)), path);
       if (node.type === 'assetImage' && mapped.marks?.length) {
@@ -168,7 +247,10 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
     }
     const children = node.content?.reduce<EditorBlock[]>((result, child, index) => {
       const converted = visit(child, `${path}.content[${index}]`);
-      if (converted.type === 'exportGroup') { result.push(...converted.content ?? []); return result; }
+      if (converted.type === 'exportGroup') {
+        result.push(...(converted.content ?? []));
+        return result;
+      }
       const previous = result.at(-1);
       if (previous?.type === 'exportCode' && converted.type === 'exportCode') {
         previous.attrs = { text: String(previous.attrs?.text) + String(converted.attrs?.text) };
@@ -180,19 +262,40 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
       return { type: 'exportGroup', content: children ?? [] };
     }
     if (node.type === 'tableCell' || node.type === 'tableHeader') {
-      if (Number(node.attrs?.colspan ?? 1) > 1 || Number(node.attrs?.rowspan ?? 1) > 1
-        || (node.content?.length ?? 0) > 1 || node.content?.some(child => child.type !== 'paragraph' || child.content?.some(inline => inline.type === 'hardBreak'))) {
+      if (
+        Number(node.attrs?.colspan ?? 1) > 1 ||
+        Number(node.attrs?.rowspan ?? 1) > 1 ||
+        (node.content?.length ?? 0) > 1 ||
+        node.content?.some(
+          child => child.type !== 'paragraph' || child.content?.some(inline => inline.type === 'hardBreak'),
+        )
+      ) {
         warn(path, 'Markdown tables flatten merged cells and complex cell layout; rendered cell content is preserved.');
       }
     }
     if (node.attrs?.textAlign) warn(path, 'Text alignment is omitted in Markdown; content is preserved.');
     if (node.type === 'details') {
       warn(path, 'Collapsed content is expanded in Markdown.');
-      return { type: 'blockquote', content: (children ?? []).flatMap(child => child.type === 'detailsContent' ? child.content ?? [] : child.type === 'detailsSummary' ? [{ type: 'paragraph', content: child.content ?? [] }] : [child]) };
+      return {
+        type: 'blockquote',
+        content: (children ?? []).flatMap(child =>
+          child.type === 'detailsContent'
+            ? (child.content ?? [])
+            : child.type === 'detailsSummary'
+              ? [{ type: 'paragraph', content: child.content ?? [] }]
+              : [child],
+        ),
+      };
     }
     if (node.type === 'callout') {
       warn(path, 'Callout presentation becomes a blockquote with its kind label.');
-      return { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: `[${String(node.attrs?.kind)}]` }] }, ...(children ?? [])] };
+      return {
+        type: 'blockquote',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: `[${String(node.attrs?.kind)}]` }] },
+          ...(children ?? []),
+        ],
+      };
     }
     const marks = node.marks?.flatMap((mark, i) => {
       if (mark.type === 'highlight' || mark.type === 'underline' || mark.type === 'textColor') {
@@ -205,9 +308,10 @@ export function toMarkdown(content: EditorDocument, context: MarkdownContext): {
           ...safeMark,
           attrs: {
             ...safeMark.attrs,
-            title: typeof mark.attrs?.title === 'string'
-              ? mark.attrs.title.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-              : null,
+            title:
+              typeof mark.attrs?.title === 'string'
+                ? mark.attrs.title.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+                : null,
           },
         }));
       }

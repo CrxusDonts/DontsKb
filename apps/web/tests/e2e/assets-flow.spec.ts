@@ -13,10 +13,10 @@ async function expectNotToOverlap(first: Locator, second: Locator) {
   expect(firstBox).not.toBeNull();
   expect(secondBox).not.toBeNull();
   expect(
-    firstBox!.x + firstBox!.width <= secondBox!.x
-      || secondBox!.x + secondBox!.width <= firstBox!.x
-      || firstBox!.y + firstBox!.height <= secondBox!.y
-      || secondBox!.y + secondBox!.height <= firstBox!.y,
+    firstBox!.x + firstBox!.width <= secondBox!.x ||
+      secondBox!.x + secondBox!.width <= firstBox!.x ||
+      firstBox!.y + firstBox!.height <= secondBox!.y ||
+      secondBox!.y + secondBox!.height <= firstBox!.y,
   ).toBe(true);
 }
 
@@ -37,7 +37,7 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await expect(contextButton).toBeVisible();
   await expectNotToOverlap(saveStatus, pagesButton);
   await expectNotToOverlap(saveStatus, contextButton);
-  const mobileLayout = await title.evaluate((element) => {
+  const mobileLayout = await title.evaluate(element => {
     const textarea = element as HTMLTextAreaElement;
     const style = getComputedStyle(textarea);
     return {
@@ -53,16 +53,19 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   expect(mobileLayout.clientHeight).toBeGreaterThanOrEqual(mobileLayout.lineHeight * 2);
   expect(mobileLayout.scrollHeight).toBeLessThanOrEqual(mobileLayout.clientHeight + 1);
   expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.viewportWidth);
-  expect(await saveStatus.locator('span').evaluate((element) => getComputedStyle(element).whiteSpace))
-    .toBe('nowrap');
+  expect(await saveStatus.locator('span').evaluate(element => getComputedStyle(element).whiteSpace)).toBe('nowrap');
 
   await page.setViewportSize({ width: 1280, height: 800 });
   let releaseImageUpload!: () => void;
   let markImageUploadIntercepted!: () => void;
-  const imageUploadGate = new Promise<void>((resolve) => { releaseImageUpload = resolve; });
-  const imageUploadIntercepted = new Promise<void>((resolve) => { markImageUploadIntercepted = resolve; });
+  const imageUploadGate = new Promise<void>(resolve => {
+    releaseImageUpload = resolve;
+  });
+  const imageUploadIntercepted = new Promise<void>(resolve => {
+    markImageUploadIntercepted = resolve;
+  });
   let gateFirstUpload = true;
-  await page.route('**/api/v1/assets', async (route) => {
+  await page.route('**/api/v1/assets', async route => {
     if (route.request().method() !== 'POST' || !gateFirstUpload) {
       await route.continue();
       return;
@@ -85,11 +88,12 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await expect(page.getByRole('status', { name: '图片上传状态' })).toHaveText(/上传中/);
   await editor.locator('p').last().click();
   await editor.pressSequentially('上传时仍可继续编辑');
-  const loadedImage = page.waitForResponse((response) => (
-    /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname)
-      && response.request().method() === 'GET'
-      && response.status() === 200
-  ));
+  const loadedImage = page.waitForResponse(
+    response =>
+      /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname) &&
+      response.request().method() === 'GET' &&
+      response.status() === 200,
+  );
   releaseImageUpload();
   const image = editor.locator('figure.asset-image img');
   await expect(image).toBeVisible();
@@ -112,30 +116,32 @@ test('uploads, saves, reloads and downloads editor assets through the real stack
   await expect(editor.getByRole('group', { name: '附件 round-trip.txt' })).toBeVisible();
   await expect(saveStatus).toHaveText(/已保存/);
 
-  const reloadedImage = page.waitForResponse((response) => (
-    /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname)
-      && response.request().method() === 'GET'
-      && response.status() === 200
-  ));
+  const reloadedImage = page.waitForResponse(
+    response =>
+      /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname) &&
+      response.request().method() === 'GET' &&
+      response.status() === 200,
+  );
   await page.reload();
   const reloadedImageResponse = await reloadedImage;
   expectBearerWithoutCookie(reloadedImageResponse.request().headers());
   await expect(title).toHaveValue(longTitle);
   await expect(editor).toContainText('上传时仍可继续编辑');
   await expect(page.getByRole('textbox', { name: '图片说明' })).toHaveValue('一像素验证图');
-  const dimensions = await image.evaluate((element) => ({
+  const dimensions = await image.evaluate(element => ({
     width: (element as HTMLImageElement).naturalWidth,
     height: (element as HTMLImageElement).naturalHeight,
   }));
   expect(dimensions).toEqual({ width: 1, height: 1 });
 
   const downloadPromise = page.waitForEvent('download');
-  const attachmentResponsePromise = page.waitForResponse((response) => (
-    /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname)
-      && response.request().method() === 'GET'
-      && response.status() === 200
-      && response.headers()['content-type']?.startsWith('text/plain') === true
-  ));
+  const attachmentResponsePromise = page.waitForResponse(
+    response =>
+      /\/api\/v1\/assets\/[0-9a-f-]{36}\/content$/.test(new URL(response.url()).pathname) &&
+      response.request().method() === 'GET' &&
+      response.status() === 200 &&
+      response.headers()['content-type']?.startsWith('text/plain') === true,
+  );
   await editor.getByRole('button', { name: '下载 round-trip.txt', exact: true }).click();
   const [download, attachmentResponse] = await Promise.all([downloadPromise, attachmentResponsePromise]);
   expectBearerWithoutCookie(attachmentResponse.request().headers());

@@ -33,7 +33,7 @@ function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps
       type="button"
       aria-label={label}
       aria-pressed={active}
-      onPointerDown={(event) => event.preventDefault()}
+      onPointerDown={event => event.preventDefault()}
       onClick={onSelect}
     >
       {children}
@@ -71,13 +71,13 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       aria-label="文字格式"
       updateDelay={0}
       resizeDelay={0}
-      shouldShow={({ editor: currentEditor, element, from, state, to, view }) => (
-        currentEditor.isEditable
-        && isTextSelection(state.selection)
-        && from < to
-        && (view.hasFocus() || element.contains(document.activeElement))
-        && !isComposing()
-      )}
+      shouldShow={({ editor: currentEditor, element, from, state, to, view }) =>
+        currentEditor.isEditable &&
+        isTextSelection(state.selection) &&
+        from < to &&
+        (view.hasFocus() || element.contains(document.activeElement)) &&
+        !isComposing()
+      }
       options={{ placement: 'top', offset: 8 }}
     >
       <ToolbarButton
@@ -94,7 +94,13 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       >
         <TextItalic aria-hidden size={17} />
       </ToolbarButton>
-      <ToolbarButton label="下划线" active={active.underline} onSelect={() => runFormatCommand(() => editor.chain().focus().toggleUnderline().run())}><TextUnderline aria-hidden size={17} /></ToolbarButton>
+      <ToolbarButton
+        label="下划线"
+        active={active.underline}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().toggleUnderline().run())}
+      >
+        <TextUnderline aria-hidden size={17} />
+      </ToolbarButton>
       <ToolbarButton
         label="删除线"
         active={active.strike}
@@ -116,7 +122,13 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       >
         <Highlighter aria-hidden size={17} />
       </ToolbarButton>
-      <ToolbarButton label="清除文字格式" active={false} onSelect={() => runFormatCommand(() => editor.chain().focus().unsetAllMarks().run())}><Eraser aria-hidden size={17} /></ToolbarButton>
+      <ToolbarButton
+        label="清除文字格式"
+        active={false}
+        onSelect={() => runFormatCommand(() => editor.chain().focus().unsetAllMarks().run())}
+      >
+        <Eraser aria-hidden size={17} />
+      </ToolbarButton>
       <div className="selection-toolbar-link">
         <button
           className="editor-toolbar-button"
@@ -125,9 +137,9 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
           aria-pressed={active.link}
           aria-haspopup="dialog"
           aria-expanded={linkOpen}
-          onPointerDown={(event) => event.preventDefault()}
+          onPointerDown={event => event.preventDefault()}
           onClick={() => {
-            if (canFormat()) setLinkOpen((current) => !current);
+            if (canFormat()) setLinkOpen(current => !current);
           }}
         >
           <LinkSimple aria-hidden size={17} />

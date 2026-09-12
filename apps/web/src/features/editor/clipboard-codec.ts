@@ -1,12 +1,18 @@
 import {
   BLOCK_ID_NODE_TYPES,
-  CURRENT_CONTENT_SCHEMA_VERSION, duplicateBlockWithFreshIds, normalizeSafeLink,
+  CURRENT_CONTENT_SCHEMA_VERSION,
+  duplicateBlockWithFreshIds,
+  normalizeSafeLink,
   parseAssetBlockAttributes,
   parseCalloutAttributes,
-  parseDiagramAttributes, parseInternalLinkAttributes, validateColorMark,
-  validateColumns, validateContentAttributes, validateTableAttributes,
+  parseDiagramAttributes,
+  parseInternalLinkAttributes,
+  validateColorMark,
+  validateColumns,
+  validateContentAttributes,
+  validateTableAttributes,
   validateTableGeometry,
-  type EditorBlock
+  type EditorBlock,
 } from '@dontskb/editor';
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 
@@ -52,7 +58,13 @@ function validateCanonicalMarkAttributes(type: string, attrs: Record<string, unk
 }
 
 function validateClipboardNode(value: unknown, schema: Schema, blockIds: Set<string>): EditorBlock {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['type', 'attrs', 'content', 'text', 'marks'].filter(key => key in value))) {
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(
+      value,
+      ['type', 'attrs', 'content', 'text', 'marks'].filter(key => key in value),
+    )
+  ) {
     throw new Error('Invalid clipboard node.');
   }
   if (typeof value.type !== 'string' || schema.nodes[value.type] === undefined) {
@@ -67,7 +79,8 @@ function validateClipboardNode(value: unknown, schema: Schema, blockIds: Set<str
       throw new Error('Unknown clipboard node attribute.');
     }
   }
-  if (validateContentAttributes(value.type, value.attrs ?? {}).length > 0) throw new Error('Invalid clipboard node attributes.');
+  if (validateContentAttributes(value.type, value.attrs ?? {}).length > 0)
+    throw new Error('Invalid clipboard node attributes.');
   validateTableAttributes(value as EditorBlock);
   if (blockIdNodeTypes.has(value.type)) {
     const blockId = value.attrs?.blockId;
@@ -93,7 +106,14 @@ function validateClipboardNode(value: unknown, schema: Schema, blockIds: Set<str
     throw new Error('Invalid clipboard marks.');
   }
   for (const mark of value.marks ?? []) {
-    if (!isRecord(mark) || !hasOnlyKeys(mark, ['type', 'attrs'].filter(key => key in mark)) || typeof mark.type !== 'string') {
+    if (
+      !isRecord(mark) ||
+      !hasOnlyKeys(
+        mark,
+        ['type', 'attrs'].filter(key => key in mark),
+      ) ||
+      typeof mark.type !== 'string'
+    ) {
       throw new Error('Invalid clipboard mark.');
     }
     const markType = schema.marks[mark.type];
@@ -126,7 +146,8 @@ function validatedSlice(value: unknown, schema: Schema): Slice {
   if (openStart < 0 || openEnd < 0) throw new Error('Invalid clipboard Slice bounds.');
   const blockIds = new Set<string>();
   const blocks = value.content.map(node => validateClipboardNode(node, schema, blockIds));
-  if (blocks.some(block => block.type === 'columns' && !validateColumns(block))) throw new Error('Invalid clipboard columns.');
+  if (blocks.some(block => block.type === 'columns' && !validateColumns(block)))
+    throw new Error('Invalid clipboard columns.');
   const fragment = Fragment.fromArray(blocks.map(node => schema.nodeFromJSON(node)));
   const maximum = Slice.maxOpen(fragment);
   if (openStart > maximum.openStart || openEnd > maximum.openEnd) {
@@ -150,36 +171,56 @@ export function payloadForSlice(slice: Slice, workspaceId: string, origin: strin
   };
 }
 
-export function readInternalSlice(candidates: readonly string[], schema: Schema, workspaceId: string, origin: string): Slice | null {
+export function readInternalSlice(
+  candidates: readonly string[],
+  schema: Schema,
+  workspaceId: string,
+  origin: string,
+): Slice | null {
   for (const candidate of candidates) {
     if (!candidate) continue;
     try {
       const payload: unknown = JSON.parse(candidate);
       if (
-        !isRecord(payload)
-        || !hasOnlyKeys(payload, ['format', 'transportVersion', 'origin', 'workspaceId', 'contentSchemaVersion', 'slice'])
-        || payload.format !== internalClipboardFormat
-        || payload.transportVersion !== internalClipboardTransportVersion
-        || payload.origin !== origin
-        || payload.workspaceId !== workspaceId
-        || (payload.contentSchemaVersion !== 5 && payload.contentSchemaVersion !== 6 && payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
+        !isRecord(payload) ||
+        !hasOnlyKeys(payload, [
+          'format',
+          'transportVersion',
+          'origin',
+          'workspaceId',
+          'contentSchemaVersion',
+          'slice',
+        ]) ||
+        payload.format !== internalClipboardFormat ||
+        payload.transportVersion !== internalClipboardTransportVersion ||
+        payload.origin !== origin ||
+        payload.workspaceId !== workspaceId ||
+        (payload.contentSchemaVersion !== 5 &&
+          payload.contentSchemaVersion !== 6 &&
+          payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
       ) {
         continue;
       }
       if (payload.contentSchemaVersion === 5) {
         const hasFutureNodes = (value: unknown): boolean => {
           if (!isRecord(value)) return false;
-          return ['columns', 'column', 'diagram'].includes(String(value.type))
-            || (value.type === 'assetImage' && isRecord(value.attrs) && ('widthPercent' in value.attrs || 'alignment' in value.attrs))
-            || (Array.isArray(value.content) && value.content.some(hasFutureNodes));
+          return (
+            ['columns', 'column', 'diagram'].includes(String(value.type)) ||
+            (value.type === 'assetImage' &&
+              isRecord(value.attrs) &&
+              ('widthPercent' in value.attrs || 'alignment' in value.attrs)) ||
+            (Array.isArray(value.content) && value.content.some(hasFutureNodes))
+          );
         };
         if (hasFutureNodes(payload.slice)) continue;
       }
       if (payload.contentSchemaVersion === 6) {
-        const hasNewLayout = (value: unknown): boolean => isRecord(value) && (
-          (value.type === 'diagram' && isRecord(value.attrs) && ('widthPercent' in value.attrs || 'alignment' in value.attrs))
-          || (Array.isArray(value.content) && value.content.some(hasNewLayout))
-        );
+        const hasNewLayout = (value: unknown): boolean =>
+          isRecord(value) &&
+          ((value.type === 'diagram' &&
+            isRecord(value.attrs) &&
+            ('widthPercent' in value.attrs || 'alignment' in value.attrs)) ||
+            (Array.isArray(value.content) && value.content.some(hasNewLayout)));
         if (hasNewLayout(payload.slice)) continue;
       }
       const slice = validatedSlice(payload.slice, schema);

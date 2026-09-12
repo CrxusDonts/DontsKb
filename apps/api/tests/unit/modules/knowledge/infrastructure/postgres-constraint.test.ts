@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { expectPostgresConstraintViolation } from '../../../../support/postgres-constraint';
 
 function failedQuery(code: string, constraint: string) {
-  const client = { query: async () => { throw Object.assign(new Error('duplicate key'), { code, constraint }); } };
+  const client = {
+    query: async () => {
+      throw Object.assign(new Error('duplicate key'), { code, constraint });
+    },
+  };
   return drizzle({ client: client as never }).execute(sql`select 1`);
 }
 
@@ -24,7 +28,10 @@ describe('PostgreSQL rollback assertion contract', () => {
           storedValue = 2;
         } else if (text.startsWith('insert')) {
           events.push('constraint-error');
-          throw Object.assign(new Error('duplicate key'), { code: '23505', constraint: 'document_links_unique_source_target_block' });
+          throw Object.assign(new Error('duplicate key'), {
+            code: '23505',
+            constraint: 'document_links_unique_source_target_block',
+          });
         } else if (text === 'rollback') {
           events.push('rollback');
           storedValue = committedValue;
@@ -38,7 +45,7 @@ describe('PostgreSQL rollback assertion contract', () => {
       },
     };
     const db = drizzle({ client: client as never });
-    const operation = db.transaction(async (transaction) => {
+    const operation = db.transaction(async transaction => {
       await transaction.execute(sql`update rollback_probe set value = 2`);
       await transaction.execute(sql`insert into rollback_probe values (2)`);
     });
@@ -52,10 +59,14 @@ describe('PostgreSQL rollback assertion contract', () => {
     ['23503', 'document_links_unique_source_target_block'],
     ['23505', 'another_constraint'],
   ])('does not swallow the wrong database failure %s / %s', async (code, constraint) => {
-    await expect(expectPostgresConstraintViolation(failedQuery(code, constraint), 'document_links_unique_source_target_block')).rejects.toThrow();
+    await expect(
+      expectPostgresConstraintViolation(failedQuery(code, constraint), 'document_links_unique_source_target_block'),
+    ).rejects.toThrow();
   });
 
   it('fails if the operation unexpectedly succeeds', async () => {
-    await expect(expectPostgresConstraintViolation(Promise.resolve(), 'document_tags_document_id_tag_id_pk')).rejects.toThrow();
+    await expect(
+      expectPostgresConstraintViolation(Promise.resolve(), 'document_tags_document_id_tag_id_pk'),
+    ).rejects.toThrow();
   });
 });

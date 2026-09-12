@@ -9,11 +9,13 @@ import { createCodeBlockNodeViewExtension } from '../../../../src/features/edito
 const codeText = 'const ready: boolean = true;\nconsole.log(ready);';
 const content: EditorDocument = {
   type: 'doc',
-  content: [{
-    type: 'codeBlock',
-    attrs: { blockId: 'code-block-stable', language: 'typescript' },
-    content: [{ type: 'text', text: codeText }],
-  }],
+  content: [
+    {
+      type: 'codeBlock',
+      attrs: { blockId: 'code-block-stable', language: 'typescript' },
+      content: [{ type: 'text', text: codeText }],
+    },
+  ],
 };
 
 let editor: Editor | undefined;
@@ -39,7 +41,10 @@ describe('code block node view', () => {
     const source = Array.from({ length: 24 }, (_, index) => `const item${index} = ${index};`).join('\n');
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    const current = createEditor(false, { ...content, content: [{ ...content.content![0]!, content: [{ type: 'text', text: source }] }] });
+    const current = createEditor(false, {
+      ...content,
+      content: [{ ...content.content![0]!, content: [{ type: 'text', text: source }] }],
+    });
     const block = await screen.findByRole('group', { name: '代码块' });
     const before = current.getJSON();
     await userEvent.click(screen.getByRole('button', { name: '自动换行' }));
@@ -67,8 +72,7 @@ describe('code block node view', () => {
       blockId: 'code-block-stable',
       language: 'java',
     });
-    expect((currentEditor.getJSON().content?.[0]?.content?.[0] as { text?: string } | undefined)?.text)
-      .toBe(codeText);
+    expect((currentEditor.getJSON().content?.[0]?.content?.[0] as { text?: string } | undefined)?.text).toBe(codeText);
   });
 
   it('copies only exact source bytes and reports clipboard success', async () => {
@@ -106,12 +110,14 @@ describe('code block node view', () => {
     });
     expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveTextContent('unknown-example');
     expect(screen.getByText('unknown-example（未启用高亮）')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent)
-      .toBe(codeText);
+    expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent).toBe(codeText);
   });
 
   it('shows aliases as supported without rewriting stored source or language', async () => {
-    const current = createEditor(true, { ...content, content: [{ ...content.content![0]!, attrs: { blockId: 'alias', language: 'ts' } }] });
+    const current = createEditor(true, {
+      ...content,
+      content: [{ ...content.content![0]!, attrs: { blockId: 'alias', language: 'ts' } }],
+    });
     await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
     expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('TypeScript');
     expect(current.getJSON().content?.[0]?.attrs?.language).toBe('ts');

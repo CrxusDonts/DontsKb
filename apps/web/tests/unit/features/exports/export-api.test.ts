@@ -41,8 +41,9 @@ describe('workspace export API', () => {
       response: response(200, { 'content-type': 'application/zip' }),
     }));
 
-    await expect(createWorkspaceExportApi({ POST } as never).download(selection))
-      .resolves.toMatchObject({ filename: 'dontskb-export.zip' });
+    await expect(createWorkspaceExportApi({ POST } as never).download(selection)).resolves.toMatchObject({
+      filename: 'dontskb-export.zip',
+    });
   });
 
   it('keeps a trusted 413 detail and tells the user how to reduce the selection', async () => {
@@ -55,8 +56,9 @@ describe('workspace export API', () => {
       response: response(413, { 'content-type': 'application/problem+json' }),
     }));
 
-    await expect(createWorkspaceExportApi({ POST } as never).download(selection))
-      .rejects.toThrow('单个 Markdown 文件超过 8388608 字节上限。请减少选择页面或关闭“包含子页面”后重试。');
+    await expect(createWorkspaceExportApi({ POST } as never).download(selection)).rejects.toThrow(
+      '单个 Markdown 文件超过 8388608 字节上限。请减少选择页面或关闭“包含子页面”后重试。',
+    );
   });
 
   it('uses a bounded fallback for an untrusted 413 payload', async () => {
@@ -65,8 +67,9 @@ describe('workspace export API', () => {
       response: response(413, { 'content-type': 'text/html' }),
     }));
 
-    await expect(createWorkspaceExportApi({ POST } as never).download(selection))
-      .rejects.toThrow('导出超过 100 个页面、100 个附件、单页 8 MiB 或 ZIP 20 MiB 上限');
+    await expect(createWorkspaceExportApi({ POST } as never).download(selection)).rejects.toThrow(
+      '导出超过 100 个页面、100 个附件、单页 8 MiB 或 ZIP 20 MiB 上限',
+    );
   });
 
   it('explains that a stale selection must be refreshed after a 404', async () => {
@@ -79,8 +82,9 @@ describe('workspace export API', () => {
       response: response(404, { 'content-type': 'application/problem+json' }),
     }));
 
-    await expect(createWorkspaceExportApi({ POST } as never).download(selection))
-      .rejects.toThrow('所选页面已不存在或已移入回收站，请刷新页面列表后重新选择。');
+    await expect(createWorkspaceExportApi({ POST } as never).download(selection)).rejects.toThrow(
+      '所选页面已不存在或已移入回收站，请刷新页面列表后重新选择。',
+    );
   });
 
   it('rejects a ZIP larger than the advertised 20 MiB client limit', async () => {
@@ -89,8 +93,9 @@ describe('workspace export API', () => {
       response: response(200, { 'content-type': 'application/zip' }),
     }));
 
-    await expect(createWorkspaceExportApi({ POST } as never).download(selection))
-      .rejects.toThrow('ZIP 超过 20 MiB 上限');
+    await expect(createWorkspaceExportApi({ POST } as never).download(selection)).rejects.toThrow(
+      'ZIP 超过 20 MiB 上限',
+    );
   });
 
   it('rejects an unexpected success payload and keeps transport failures retryable', async () => {
@@ -98,11 +103,15 @@ describe('workspace export API', () => {
       data: new Blob(['html error'], { type: 'text/html' }),
       response: response(200, { 'content-type': 'text/html' }),
     }));
-    const transportFailure = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    const transportFailure = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
 
-    await expect(createWorkspaceExportApi({ POST: badPayload } as never).download(selection))
-      .rejects.toThrow('导出失败，请重试');
-    await expect(createWorkspaceExportApi({ POST: transportFailure } as never).download(selection))
-      .rejects.toThrow('导出失败，请重试');
+    await expect(createWorkspaceExportApi({ POST: badPayload } as never).download(selection)).rejects.toThrow(
+      '导出失败，请重试',
+    );
+    await expect(createWorkspaceExportApi({ POST: transportFailure } as never).download(selection)).rejects.toThrow(
+      '导出失败，请重试',
+    );
   });
 });

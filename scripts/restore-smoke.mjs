@@ -21,7 +21,8 @@ const IDS = {
   sourceDocument: '30000000-0000-4000-8000-000000000001',
   targetDocument: '30000000-0000-4000-8000-000000000002',
   asset: '40000000-0000-4000-8000-000000000001',
-  storageKey: 'workspaces/20000000-0000-4000-8000-000000000001/assets/2026/09/05/40000000-0000-4000-8000-000000000001/original.txt',
+  storageKey:
+    'workspaces/20000000-0000-4000-8000-000000000001/assets/2026/09/05/40000000-0000-4000-8000-000000000001/original.txt',
   tag: '60000000-0000-4000-8000-000000000001',
   initialVersion: '70000000-0000-4000-8000-000000000001',
   checkpointVersion: '70000000-0000-4000-8000-000000000002',
@@ -33,14 +34,16 @@ const SOURCE_CONTENT = JSON.stringify({
     {
       type: 'paragraph',
       attrs: { blockId: 'smoke-link' },
-      content: [{
-        type: 'internalLink',
-        attrs: {
-          targetDocumentId: IDS.targetDocument,
-          targetBlockId: null,
-          label: 'Restore target',
+      content: [
+        {
+          type: 'internalLink',
+          attrs: {
+            targetDocumentId: IDS.targetDocument,
+            targetBlockId: null,
+            label: 'Restore target',
+          },
         },
-      }],
+      ],
     },
     {
       type: 'attachment',
@@ -57,20 +60,24 @@ const SOURCE_CONTENT = JSON.stringify({
 
 const TARGET_CONTENT = JSON.stringify({
   type: 'doc',
-  content: [{
-    type: 'paragraph',
-    attrs: { blockId: 'target-block' },
-    content: [{ type: 'text', text: 'Restore target body' }],
-  }],
+  content: [
+    {
+      type: 'paragraph',
+      attrs: { blockId: 'target-block' },
+      content: [{ type: 'text', text: 'Restore target body' }],
+    },
+  ],
 });
 
 const INITIAL_CONTENT = JSON.stringify({
   type: 'doc',
-  content: [{
-    type: 'paragraph',
-    attrs: { blockId: 'draft-block' },
-    content: [{ type: 'text', text: 'Initial operations draft' }],
-  }],
+  content: [
+    {
+      type: 'paragraph',
+      attrs: { blockId: 'draft-block' },
+      content: [{ type: 'text', text: 'Initial operations draft' }],
+    },
+  ],
 });
 
 const SNAPSHOT_QUERY = `
@@ -114,16 +121,14 @@ function requiredEnvironment(name) {
 
 async function query(databaseUrl, pgBinDirectory, sql) {
   const connection = postgresEnvironment(databaseUrl);
-  const { stdout } = await runProcess(pgTool('psql', pgBinDirectory), [
-    '--no-psqlrc',
-    '--no-align',
-    '--tuples-only',
-    '--command',
-    sql,
-  ], {
-    env: connection.environment,
-    sensitiveValues: connection.sensitiveValues,
-  });
+  const { stdout } = await runProcess(
+    pgTool('psql', pgBinDirectory),
+    ['--no-psqlrc', '--no-align', '--tuples-only', '--command', sql],
+    {
+      env: connection.environment,
+      sensitiveValues: connection.sensitiveValues,
+    },
+  );
   return stdout.trim();
 }
 
@@ -178,13 +183,19 @@ async function main() {
   await assertAssetDestinationEmpty(sourceAssetPath);
   await assertAssetDestinationEmpty(destinationAssetPath);
 
-  const existingRows = Number(await query(sourceDatabaseUrl, pgBinDirectory, `
+  const existingRows = Number(
+    await query(
+      sourceDatabaseUrl,
+      pgBinDirectory,
+      `
     SELECT (SELECT count(*) FROM "user")
       + (SELECT count(*) FROM workspaces)
       + (SELECT count(*) FROM documents)
       + (SELECT count(*) FROM assets)
       + (SELECT count(*) FROM document_versions)
-  `));
+  `,
+    ),
+  );
   if (existingRows !== 0) {
     throw new Error('The smoke source database must contain migrations only and no user data.');
   }
@@ -217,50 +228,62 @@ async function main() {
   assert.equal(destinationSnapshot.documents.length, 2);
   assert.equal(destinationSnapshot.links[0].target_document_id, IDS.targetDocument);
   assert.equal(destinationSnapshot.documentTags[0].tag_id, IDS.tag);
-  assert.deepEqual(destinationSnapshot.search.map((row) => row.body_text), [
-    'Restore target recovery.txt',
-    'Restore target body',
-  ]);
+  assert.deepEqual(
+    destinationSnapshot.search.map(row => row.body_text),
+    ['Restore target recovery.txt', 'Restore target body'],
+  );
   assert.equal(destinationSnapshot.assets[0].sha256, assetSha256);
   assert.equal(destinationSnapshot.assetReferences[0].asset_id, IDS.asset);
-  assert.deepEqual(destinationSnapshot.versions.map((version) => [version.revision, version.reason]), [
-    [1, 'initial'],
-    [2, 'checkpoint'],
-  ]);
+  assert.deepEqual(
+    destinationSnapshot.versions.map(version => [version.revision, version.reason]),
+    [
+      [1, 'initial'],
+      [2, 'checkpoint'],
+    ],
+  );
   assert.equal(await hashFile(path.join(destinationAssetPath, IDS.storageKey)), assetSha256);
-  assert.ok(manifest.files.some((file) => file.path === `assets/${IDS.storageKey}` && file.sha256 === assetSha256));
-  assert.ok(manifest.files.some((file) => file.path === 'database.dump'));
+  assert.ok(manifest.files.some(file => file.path === `assets/${IDS.storageKey}` && file.sha256 === assetSha256));
+  assert.ok(manifest.files.some(file => file.path === 'database.dump'));
 
-  await assert.rejects(restoreBackup({
-    inputDirectory: backupPath,
-    databaseUrl: destinationDatabaseUrl,
-    assetStoragePath: destinationAssetPath,
-    pgBinDirectory,
-  }), /empty/i);
+  await assert.rejects(
+    restoreBackup({
+      inputDirectory: backupPath,
+      databaseUrl: destinationDatabaseUrl,
+      assetStoragePath: destinationAssetPath,
+      pgBinDirectory,
+    }),
+    /empty/i,
+  );
 
   const sourceConnection = postgresEnvironment(sourceDatabaseUrl);
   const destinationConnection = postgresEnvironment(destinationDatabaseUrl);
-  process.stdout.write(`${JSON.stringify({
-    sourceDatabase: sourceConnection.databaseName,
-    destinationDatabase: destinationConnection.databaseName,
-    backupPath,
-    sourceAssetPath,
-    destinationAssetPath,
-    migrations: manifest.migrations.length,
-    files: manifest.files.length,
-    documents: destinationSnapshot.documents.length,
-    links: destinationSnapshot.links.length,
-    tags: destinationSnapshot.tags.length,
-    searchRows: destinationSnapshot.search.length,
-    assets: destinationSnapshot.assets.length,
-    assetReferences: destinationSnapshot.assetReferences.length,
-    versions: destinationSnapshot.versions.length,
-    assetSha256,
-    nonemptyRestoreRefused: true,
-  }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        sourceDatabase: sourceConnection.databaseName,
+        destinationDatabase: destinationConnection.databaseName,
+        backupPath,
+        sourceAssetPath,
+        destinationAssetPath,
+        migrations: manifest.migrations.length,
+        files: manifest.files.length,
+        documents: destinationSnapshot.documents.length,
+        links: destinationSnapshot.links.length,
+        tags: destinationSnapshot.tags.length,
+        searchRows: destinationSnapshot.search.length,
+        assets: destinationSnapshot.assets.length,
+        assetReferences: destinationSnapshot.assetReferences.length,
+        versions: destinationSnapshot.versions.length,
+        assetSha256,
+        nonemptyRestoreRefused: true,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
-main().catch((error) => {
+main().catch(error => {
   process.stderr.write(`Restore smoke failed: ${error.message}\n`);
   process.exitCode = 1;
 });

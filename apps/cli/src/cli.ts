@@ -6,11 +6,36 @@ import { loadConfig } from './config.js';
 import type { CommandContext } from './commands/context.js';
 import { authLogin, authLogout, authStatus } from './commands/auth.js';
 import { configList, configUse } from './commands/config.js';
-import { blocksGet, docsCreate, docsGet, docsMove, docsRead, docsRestore, docsTrash, docsTree, docsVersion, docsVersions, searchCommand } from './commands/docs.js';
-import { changesCommit, changesPending, changesPrepare, changesPreview, changesResume, changesShow } from './commands/changes.js';
+import {
+  blocksGet,
+  docsCreate,
+  docsGet,
+  docsMove,
+  docsRead,
+  docsRestore,
+  docsTrash,
+  docsTree,
+  docsVersion,
+  docsVersions,
+  searchCommand,
+} from './commands/docs.js';
+import {
+  changesCommit,
+  changesPending,
+  changesPrepare,
+  changesPreview,
+  changesResume,
+  changesShow,
+} from './commands/changes.js';
 import { assetsDownload, assetsUpload } from './commands/assets.js';
 import { imagesInsert, imagesReplace, imagesUpdate } from './commands/images.js';
-import { diagramsDownload, diagramsInsert, diagramsRender, diagramsReplace, diagramsUpdate } from './commands/diagrams.js';
+import {
+  diagramsDownload,
+  diagramsInsert,
+  diagramsRender,
+  diagramsReplace,
+  diagramsUpdate,
+} from './commands/diagrams.js';
 import { attachmentsInsert, attachmentsReplace } from './commands/attachments.js';
 import { schemaCommand } from './commands/schema.js';
 import { parserOptions, validateInvocation, type CommandContract } from './command-contract.js';
@@ -113,7 +138,14 @@ Errors print one JSON document on stderr with schemaVersion, code, and nextActio
 Exit codes: 0 ok, 1 internal/renderer/journal failure, 2 usage, 3 auth_required, 4 access denied,
 5 not found, 6 conflict, 7 unknown outcome, 8 network/busy, 130 canceled.`;
 
-type Globals = { profile?: string; configDir?: string; format: OutputFormat; timeoutMs: number; help?: boolean; version?: boolean };
+type Globals = {
+  profile?: string;
+  configDir?: string;
+  format: OutputFormat;
+  timeoutMs: number;
+  help?: boolean;
+  version?: boolean;
+};
 
 function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
   const globals: Globals = { format: 'json', timeoutMs: 30_000 };
@@ -123,7 +155,10 @@ function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
     const token = argv[index]!;
     const equals = token.indexOf('=');
     const flag = equals === -1 ? token : token.slice(0, equals);
-    if (!GLOBAL_FLAGS.has(flag)) { rest.push(token); continue; }
+    if (!GLOBAL_FLAGS.has(flag)) {
+      rest.push(token);
+      continue;
+    }
     const inline = equals === -1 ? undefined : token.slice(equals + 1);
     const takeValue = (): string => {
       if (inline !== undefined) return inline;
@@ -132,8 +167,12 @@ function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
       return value;
     };
     switch (flag) {
-      case '--profile': globals.profile = takeValue(); break;
-      case '--config-dir': globals.configDir = takeValue(); break;
+      case '--profile':
+        globals.profile = takeValue();
+        break;
+      case '--config-dir':
+        globals.configDir = takeValue();
+        break;
       case '--format': {
         const value = takeValue();
         if (value !== 'json' && value !== 'text') throw new CliError('usage', `Invalid --format: ${value}`);
@@ -142,12 +181,17 @@ function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
       }
       case '--timeout': {
         const seconds = Number(takeValue());
-        if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 2_147_483) throw new CliError('usage', 'Invalid --timeout (seconds).');
+        if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 2_147_483)
+          throw new CliError('usage', 'Invalid --timeout (seconds).');
         globals.timeoutMs = Math.round(seconds * 1000);
         break;
       }
-      case '--help': globals.help = true; break;
-      case '--version': globals.version = true; break;
+      case '--help':
+        globals.help = true;
+        break;
+      case '--version':
+        globals.version = true;
+        break;
     }
   }
   return { globals, rest };
@@ -155,7 +199,10 @@ function parseGlobals(argv: string[]): { globals: Globals; rest: string[] } {
 
 export type ParsedValues = Record<string, string | boolean | Array<string | boolean> | undefined>;
 type CommandSpec = CommandContract & {
-  run: (ctx: CommandContext, parsed: { values: ParsedValues; positionals: string[] }) => Promise<{ data: unknown; text?: string }>;
+  run: (
+    ctx: CommandContext,
+    parsed: { values: ParsedValues; positionals: string[] },
+  ) => Promise<{ data: unknown; text?: string }>;
 };
 
 const COMMANDS: Record<string, Record<string, CommandSpec>> = {
@@ -163,19 +210,39 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
     login: {
       description: 'Authorize this CLI through browser device approval.',
       options: { server: { type: 'string' }, name: { type: 'string' }, 'no-browser': { type: 'boolean' } },
-      sideEffect: 'remote', retry: 'verify-first',
+      sideEffect: 'remote',
+      retry: 'verify-first',
       run: (ctx, parsed) => authLogin(ctx, parsed.values),
     },
-    status: { description: 'Show session state.', options: {}, sideEffect: 'none', retry: 'safe', run: (ctx) => authStatus(ctx) },
-    logout: { description: 'Revoke this CLI session.', options: {}, sideEffect: 'remote', retry: 'verify-first', run: (ctx) => authLogout(ctx) },
+    status: {
+      description: 'Show session state.',
+      options: {},
+      sideEffect: 'none',
+      retry: 'safe',
+      run: ctx => authStatus(ctx),
+    },
+    logout: {
+      description: 'Revoke this CLI session.',
+      options: {},
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      run: ctx => authLogout(ctx),
+    },
   },
   config: {
-    list: { description: 'List profiles.', options: {}, sideEffect: 'none', retry: 'safe', run: (ctx) => configList(ctx) },
+    list: {
+      description: 'List profiles.',
+      options: {},
+      sideEffect: 'none',
+      retry: 'safe',
+      run: ctx => configList(ctx),
+    },
     use: {
       description: 'Select the current profile.',
       positionals: '<profile>',
       options: { server: { type: 'string' } },
-      sideEffect: 'local', retry: 'safe',
+      sideEffect: 'local',
+      retry: 'safe',
       run: (ctx, parsed) => configUse(ctx, { ...parsed.values, _positional: parsed.positionals[0] }),
     },
   },
@@ -183,111 +250,240 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
     query: {
       description: 'Full-text search.',
       positionals: '<query>',
-      options: { tag: { type: 'string' }, cursor: { type: 'string' }, limit: { type: 'string', minimum: 1, maximum: 100 } },
-      sideEffect: 'none', retry: 'safe',
+      options: {
+        tag: { type: 'string' },
+        cursor: { type: 'string' },
+        limit: { type: 'string', minimum: 1, maximum: 100 },
+      },
+      sideEffect: 'none',
+      retry: 'safe',
       run: (ctx, parsed) => searchCommand(ctx, parsed.values),
     },
   },
   docs: {
-    tree: { description: 'List the page tree.', options: { 'include-trashed': { type: 'boolean' } }, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => docsTree(ctx, parsed.values) },
-    get: { description: 'Show one page.', positionals: '<documentId>', options: {}, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => docsGet(ctx, parsed.values) },
+    tree: {
+      description: 'List the page tree.',
+      options: { 'include-trashed': { type: 'boolean' } },
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => docsTree(ctx, parsed.values),
+    },
+    get: {
+      description: 'Show one page.',
+      positionals: '<documentId>',
+      options: {},
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => docsGet(ctx, parsed.values),
+    },
     read: {
       description: 'Read bounded content.',
       positionals: '<documentId>',
-      options: { view: { type: 'string', enum: ['markdown', 'outline', 'blocks'] }, 'block-id': { type: 'string' }, cursor: { type: 'string' } },
-      sideEffect: 'none', retry: 'safe',
+      options: {
+        view: { type: 'string', enum: ['markdown', 'outline', 'blocks'] },
+        'block-id': { type: 'string' },
+        cursor: { type: 'string' },
+      },
+      sideEffect: 'none',
+      retry: 'safe',
       run: (ctx, parsed) => docsRead(ctx, parsed.values),
     },
     create: {
       description: 'Create a page.',
       options: { title: { type: 'string', required: true }, 'parent-id': { type: 'string' } },
-      sideEffect: 'remote', retry: 'verify-first',
+      sideEffect: 'remote',
+      retry: 'verify-first',
       run: (ctx, parsed) => docsCreate(ctx, parsed.values),
     },
     move: {
       description: 'Move a page in the tree.',
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, 'parent-id': { type: 'string' }, 'before-id': { type: 'string' } },
-      sideEffect: 'remote', retry: 'verify-first',
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        'parent-id': { type: 'string' },
+        'before-id': { type: 'string' },
+      },
+      sideEffect: 'remote',
+      retry: 'verify-first',
       run: (ctx, parsed) => docsMove(ctx, parsed.values),
     },
-    trash: { description: 'Move a page to trash.', positionals: '<documentId>', options: { 'base-revision': { type: 'string', required: true, minimum: 1 } }, sideEffect: 'remote', retry: 'verify-first', run: (ctx, parsed) => docsTrash(ctx, parsed.values) },
-    restore: { description: 'Restore a page from trash.', positionals: '<documentId>', options: { 'base-revision': { type: 'string', required: true, minimum: 1 } }, sideEffect: 'remote', retry: 'verify-first', run: (ctx, parsed) => docsRestore(ctx, parsed.values) },
+    trash: {
+      description: 'Move a page to trash.',
+      positionals: '<documentId>',
+      options: { 'base-revision': { type: 'string', required: true, minimum: 1 } },
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      run: (ctx, parsed) => docsTrash(ctx, parsed.values),
+    },
+    restore: {
+      description: 'Restore a page from trash.',
+      positionals: '<documentId>',
+      options: { 'base-revision': { type: 'string', required: true, minimum: 1 } },
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      run: (ctx, parsed) => docsRestore(ctx, parsed.values),
+    },
     versions: {
       description: 'List page versions.',
       positionals: '<documentId>',
       options: { cursor: { type: 'string' }, limit: { type: 'string', minimum: 1, maximum: 100 } },
-      sideEffect: 'none', retry: 'safe',
+      sideEffect: 'none',
+      retry: 'safe',
       run: (ctx, parsed) => docsVersions(ctx, parsed.values),
     },
-    version: { description: 'Show one stored version.', positionals: '<documentId> <versionId>', options: {}, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => docsVersion(ctx, parsed.values) },
+    version: {
+      description: 'Show one stored version.',
+      positionals: '<documentId> <versionId>',
+      options: {},
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => docsVersion(ctx, parsed.values),
+    },
   },
   blocks: {
-    get: { description: 'Read block rows.', positionals: '<documentId>', options: { 'block-id': { type: 'string' } }, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => blocksGet(ctx, parsed.values) },
+    get: {
+      description: 'Read block rows.',
+      positionals: '<documentId>',
+      options: { 'block-id': { type: 'string' } },
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => blocksGet(ctx, parsed.values),
+    },
   },
   changes: {
     prepare: {
       description: 'Compile intent edits into an atomic change; nothing is written.',
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, file: { type: 'string' }, 'operations-file': { type: 'string' }, title: { type: 'string' }, out: { type: 'string' } },
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        file: { type: 'string' },
+        'operations-file': { type: 'string' },
+        title: { type: 'string' },
+        out: { type: 'string' },
+      },
       constraints: [{ kind: 'exactlyOne', options: ['file', 'operations-file'] }],
       sideEffect: 'prepare',
       retry: 'safe',
       run: (ctx, parsed) => changesPrepare(ctx, parsed.values),
     },
-    preview: { description: 'Validate a prepared change; nothing is written.', options: { file: { type: 'string', required: true } }, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => changesPreview(ctx, parsed.values) },
-    commit: { description: 'Apply a prepared change atomically.', options: { file: { type: 'string', required: true } }, sideEffect: 'remote', retry: 'idempotent', run: (ctx, parsed) => changesCommit(ctx, parsed.values) },
+    preview: {
+      description: 'Validate a prepared change; nothing is written.',
+      options: { file: { type: 'string', required: true } },
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => changesPreview(ctx, parsed.values),
+    },
+    commit: {
+      description: 'Apply a prepared change atomically.',
+      options: { file: { type: 'string', required: true } },
+      sideEffect: 'remote',
+      retry: 'idempotent',
+      run: (ctx, parsed) => changesCommit(ctx, parsed.values),
+    },
     resume: {
       description: 'Resume a journaled or saved prepared change.',
       usage: 'dontskb changes resume <journalId> | dontskb changes resume --file <prepared.json>',
       positionals: '[journalId]',
       options: { file: { type: 'string' } },
-      constraints: [{ kind: 'exactlyOneInput', inputs: [{ kind: 'positional', name: 'journalId' }, { kind: 'option', name: 'file' }] }],
-      sideEffect: 'remote', retry: 'idempotent',
+      constraints: [
+        {
+          kind: 'exactlyOneInput',
+          inputs: [
+            { kind: 'positional', name: 'journalId' },
+            { kind: 'option', name: 'file' },
+          ],
+        },
+      ],
+      sideEffect: 'remote',
+      retry: 'idempotent',
       run: (ctx, parsed) => changesResume(ctx, parsed.values),
     },
-    pending: { description: 'List journaled changes that do not have a success receipt.', options: { limit: { type: 'string', minimum: 1, maximum: 100 } }, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => changesPending(ctx, parsed.values) },
-    show: { description: 'Show one local change journal entry.', positionals: '<journalId>', options: {}, sideEffect: 'none', retry: 'safe', run: (ctx, parsed) => changesShow(ctx, parsed.values) },
+    pending: {
+      description: 'List journaled changes that do not have a success receipt.',
+      options: { limit: { type: 'string', minimum: 1, maximum: 100 } },
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => changesPending(ctx, parsed.values),
+    },
+    show: {
+      description: 'Show one local change journal entry.',
+      positionals: '<journalId>',
+      options: {},
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => changesShow(ctx, parsed.values),
+    },
   },
   assets: {
     upload: {
       description: 'Upload a file as an asset (cached; identical files are reused).',
       positionals: '<file>',
       options: { 'asset-id': { type: 'string' } },
-      sideEffect: 'remote', retry: 'verify-first',
+      sideEffect: 'remote',
+      retry: 'verify-first',
       run: (ctx, parsed) => assetsUpload(ctx, parsed.values),
     },
-    download: { description: 'Download an asset to a local file.', positionals: '<assetId>', options: { out: { type: 'string', required: true } }, sideEffect: 'local', retry: 'safe', run: (ctx, parsed) => assetsDownload(ctx, parsed.values) },
+    download: {
+      description: 'Download an asset to a local file.',
+      positionals: '<assetId>',
+      options: { out: { type: 'string', required: true } },
+      sideEffect: 'local',
+      retry: 'safe',
+      run: (ctx, parsed) => assetsDownload(ctx, parsed.values),
+    },
   },
   images: {
     insert: {
       description: 'Prepare inserting an image block.',
       positionals: '<documentId>',
       options: {
-        'base-revision': { type: 'string', required: true, minimum: 1 }, file: { type: 'string', required: true }, alt: { type: 'string' },
-        'width-percent': { type: 'string', minimum: 20, maximum: 100 }, alignment: { type: 'string', enum: ['left', 'center', 'right'] },
-        'after-block-id': { type: 'string' }, 'before-block-id': { type: 'string' }, 'parent-block-id': { type: 'string' }, at: { type: 'string', enum: ['start', 'end'] },
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        file: { type: 'string', required: true },
+        alt: { type: 'string' },
+        'width-percent': { type: 'string', minimum: 20, maximum: 100 },
+        alignment: { type: 'string', enum: ['left', 'center', 'right'] },
+        'after-block-id': { type: 'string' },
+        'before-block-id': { type: 'string' },
+        'parent-block-id': { type: 'string' },
+        at: { type: 'string', enum: ['start', 'end'] },
         out: { type: 'string' },
       },
       constraints: [
         { kind: 'atLeastOne', options: ['after-block-id', 'before-block-id', 'parent-block-id', 'at'] },
         { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'parent-block-id'] },
         { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'at'] },
-      ], sideEffect: 'prepare', retry: 'verify-first',
+      ],
+      sideEffect: 'prepare',
+      retry: 'verify-first',
       run: (ctx, parsed) => imagesInsert(ctx, parsed.values),
     },
     replace: {
       description: 'Prepare replacing an image block.',
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, 'block-id': { type: 'string', required: true }, file: { type: 'string', required: true }, out: { type: 'string' } },
-      sideEffect: 'prepare', retry: 'verify-first',
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        'block-id': { type: 'string', required: true },
+        file: { type: 'string', required: true },
+        out: { type: 'string' },
+      },
+      sideEffect: 'prepare',
+      retry: 'verify-first',
       run: (ctx, parsed) => imagesReplace(ctx, parsed.values),
     },
     update: {
       description: 'Prepare image display attribute changes.',
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, 'block-id': { type: 'string', required: true }, alt: { type: 'string' }, 'width-percent': { type: 'string', minimum: 20, maximum: 100 }, alignment: { type: 'string', enum: ['left', 'center', 'right'] }, out: { type: 'string' } },
-      constraints: [{ kind: 'atLeastOne', options: ['alt', 'width-percent', 'alignment'] }], sideEffect: 'prepare', retry: 'safe',
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        'block-id': { type: 'string', required: true },
+        alt: { type: 'string' },
+        'width-percent': { type: 'string', minimum: 20, maximum: 100 },
+        alignment: { type: 'string', enum: ['left', 'center', 'right'] },
+        out: { type: 'string' },
+      },
+      constraints: [{ kind: 'atLeastOne', options: ['alt', 'width-percent', 'alignment'] }],
+      sideEffect: 'prepare',
+      retry: 'safe',
       run: (ctx, parsed) => imagesUpdate(ctx, parsed.values),
     },
   },
@@ -296,10 +492,18 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
       description: 'Prepare inserting a diagram block (source and preview together).',
       positionals: '<documentId>',
       options: {
-        'base-revision': { type: 'string', required: true, minimum: 1 }, source: { type: 'string' }, preview: { type: 'string' },
-        'source-asset-id': { type: 'string' }, 'preview-asset-id': { type: 'string' },
-        title: { type: 'string' }, 'width-percent': { type: 'string', minimum: 20, maximum: 100 }, alignment: { type: 'string', enum: ['left', 'center', 'right'] },
-        'after-block-id': { type: 'string' }, 'before-block-id': { type: 'string' }, 'parent-block-id': { type: 'string' }, at: { type: 'string', enum: ['start', 'end'] },
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        source: { type: 'string' },
+        preview: { type: 'string' },
+        'source-asset-id': { type: 'string' },
+        'preview-asset-id': { type: 'string' },
+        title: { type: 'string' },
+        'width-percent': { type: 'string', minimum: 20, maximum: 100 },
+        alignment: { type: 'string', enum: ['left', 'center', 'right'] },
+        'after-block-id': { type: 'string' },
+        'before-block-id': { type: 'string' },
+        'parent-block-id': { type: 'string' },
+        at: { type: 'string', enum: ['start', 'end'] },
         out: { type: 'string' },
       },
       constraints: [
@@ -309,38 +513,67 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
         { kind: 'atLeastOne', options: ['after-block-id', 'before-block-id', 'parent-block-id', 'at'] },
         { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'parent-block-id'] },
         { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'at'] },
-      ], sideEffect: 'prepare', retry: 'verify-first',
+      ],
+      sideEffect: 'prepare',
+      retry: 'verify-first',
       run: (ctx, parsed) => diagramsInsert(ctx, parsed.values),
     },
     replace: {
       description: 'Prepare replacing a diagram block (source and preview together).',
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, 'block-id': { type: 'string', required: true }, source: { type: 'string' }, preview: { type: 'string' }, 'source-asset-id': { type: 'string' }, 'preview-asset-id': { type: 'string' }, out: { type: 'string' } },
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        'block-id': { type: 'string', required: true },
+        source: { type: 'string' },
+        preview: { type: 'string' },
+        'source-asset-id': { type: 'string' },
+        'preview-asset-id': { type: 'string' },
+        out: { type: 'string' },
+      },
       constraints: [
         { kind: 'exactlyOne', options: ['source', 'source-asset-id'] },
         { kind: 'allOrNone', options: ['source', 'preview'] },
         { kind: 'allOrNone', options: ['source-asset-id', 'preview-asset-id'] },
-      ], sideEffect: 'prepare', retry: 'verify-first',
+      ],
+      sideEffect: 'prepare',
+      retry: 'verify-first',
       run: (ctx, parsed) => diagramsReplace(ctx, parsed.values),
     },
     update: {
       description: 'Prepare diagram display changes; never touches the source file.',
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, 'block-id': { type: 'string', required: true }, title: { type: 'string' }, 'width-percent': { type: 'string', minimum: 20, maximum: 100 }, alignment: { type: 'string', enum: ['left', 'center', 'right'] }, out: { type: 'string' } },
-      constraints: [{ kind: 'atLeastOne', options: ['title', 'width-percent', 'alignment'] }], sideEffect: 'prepare', retry: 'safe',
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        'block-id': { type: 'string', required: true },
+        title: { type: 'string' },
+        'width-percent': { type: 'string', minimum: 20, maximum: 100 },
+        alignment: { type: 'string', enum: ['left', 'center', 'right'] },
+        out: { type: 'string' },
+      },
+      constraints: [{ kind: 'atLeastOne', options: ['title', 'width-percent', 'alignment'] }],
+      sideEffect: 'prepare',
+      retry: 'safe',
       run: (ctx, parsed) => diagramsUpdate(ctx, parsed.values),
     },
     download: {
       description: "Download a diagram block's source and preview.",
       positionals: '<documentId>',
       options: { 'block-id': { type: 'string', required: true }, dir: { type: 'string' } },
-      sideEffect: 'local', retry: 'safe',
+      sideEffect: 'local',
+      retry: 'safe',
       run: (ctx, parsed) => diagramsDownload(ctx, parsed.values),
     },
     render: {
       description: 'Export one page to PNG with the local draw.io desktop app.',
-      options: { source: { type: 'string', required: true }, out: { type: 'string' }, page: { type: 'string', minimum: 1 }, executable: { type: 'string' }, 'timeout-ms': { type: 'string', minimum: 1 } },
-      sideEffect: 'local', retry: 'safe',
+      options: {
+        source: { type: 'string', required: true },
+        out: { type: 'string' },
+        page: { type: 'string', minimum: 1 },
+        executable: { type: 'string' },
+        'timeout-ms': { type: 'string', minimum: 1 },
+      },
+      sideEffect: 'local',
+      retry: 'safe',
       run: (ctx, parsed) => diagramsRender(ctx, parsed.values),
     },
   },
@@ -349,22 +582,34 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
       description: 'Prepare inserting an attachment block.',
       positionals: '<documentId>',
       options: {
-        'base-revision': { type: 'string', required: true, minimum: 1 }, file: { type: 'string', required: true },
-        'after-block-id': { type: 'string' }, 'before-block-id': { type: 'string' }, 'parent-block-id': { type: 'string' }, at: { type: 'string', enum: ['start', 'end'] },
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        file: { type: 'string', required: true },
+        'after-block-id': { type: 'string' },
+        'before-block-id': { type: 'string' },
+        'parent-block-id': { type: 'string' },
+        at: { type: 'string', enum: ['start', 'end'] },
         out: { type: 'string' },
       },
       constraints: [
         { kind: 'atLeastOne', options: ['after-block-id', 'before-block-id', 'parent-block-id', 'at'] },
         { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'parent-block-id'] },
         { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'at'] },
-      ], sideEffect: 'prepare', retry: 'verify-first',
+      ],
+      sideEffect: 'prepare',
+      retry: 'verify-first',
       run: (ctx, parsed) => attachmentsInsert(ctx, parsed.values),
     },
     replace: {
       description: "Prepare replacing an attachment block's file.",
       positionals: '<documentId>',
-      options: { 'base-revision': { type: 'string', required: true, minimum: 1 }, 'block-id': { type: 'string', required: true }, file: { type: 'string', required: true }, out: { type: 'string' } },
-      sideEffect: 'prepare', retry: 'verify-first',
+      options: {
+        'base-revision': { type: 'string', required: true, minimum: 1 },
+        'block-id': { type: 'string', required: true },
+        file: { type: 'string', required: true },
+        out: { type: 'string' },
+      },
+      sideEffect: 'prepare',
+      retry: 'verify-first',
       run: (ctx, parsed) => attachmentsReplace(ctx, parsed.values),
     },
   },
@@ -373,7 +618,8 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
       description: 'Print machine-readable command and contract reference (schema [group.command]).',
       positionals: '[group.command]',
       options: {},
-      sideEffect: 'none', retry: 'safe',
+      sideEffect: 'none',
+      retry: 'safe',
       run: (ctx, parsed) => Promise.resolve(schemaCommand(ctx, parsed.values, COMMANDS)),
     },
   },
@@ -381,7 +627,11 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
 
 const POSITIONAL_ALIASES = new Set(['search', 'docs', 'blocks', 'assets', 'images', 'diagrams', 'attachments']);
 
-async function dispatch(globals: Globals, rest: string[], signal: AbortSignal): Promise<{ data: unknown; text?: string }> {
+async function dispatch(
+  globals: Globals,
+  rest: string[],
+  signal: AbortSignal,
+): Promise<{ data: unknown; text?: string }> {
   // `search <query>` runs as the single "query" subcommand.
   if (rest[0] === 'search' && rest[1] !== 'query') rest = ['search', 'query', ...rest.slice(1)];
   // `dontskb schema [group.command]` runs as the "get" subcommand.
@@ -392,7 +642,12 @@ async function dispatch(globals: Globals, rest: string[], signal: AbortSignal): 
   if (!spec) throw new CliError('usage', `Unknown command: ${rest.join(' ')}`, { nextAction: 'Run: dontskb --help' });
   let parsed: { values: ParsedValues; positionals: string[] };
   try {
-    parsed = parseArgs({ args: rest.slice(2), options: parserOptions(spec.options), strict: true, allowPositionals: true });
+    parsed = parseArgs({
+      args: rest.slice(2),
+      options: parserOptions(spec.options),
+      strict: true,
+      allowPositionals: true,
+    });
   } catch (error) {
     throw new CliError('usage', error instanceof Error ? error.message : String(error));
   }
@@ -415,20 +670,33 @@ export async function main(argv: string[], options: { signal?: AbortSignal } = {
   const controller = new AbortController();
   let interrupted = false;
   const external = options.signal;
-  const abort = () => { interrupted = true; controller.abort(new CliError('canceled', 'Interrupted.')); };
+  const abort = () => {
+    interrupted = true;
+    controller.abort(new CliError('canceled', 'Interrupted.'));
+  };
   if (external) external.addEventListener('abort', abort, { once: true });
   const onSignal = () => abort();
   process.on('SIGINT', onSignal);
   try {
     const { globals, rest } = parseGlobals(argv);
-    if (globals.version) { process.stdout.write(`${CLI_VERSION}\n`); return 0; }
-    if (globals.help || rest[0] === 'help') { process.stdout.write(`${HELP}\n`); return 0; }
+    if (globals.version) {
+      process.stdout.write(`${CLI_VERSION}\n`);
+      return 0;
+    }
+    if (globals.help || rest[0] === 'help') {
+      process.stdout.write(`${HELP}\n`);
+      return 0;
+    }
     const result = await dispatch(globals, rest, controller.signal);
     emit(globals.format, result);
     return 0;
   } catch (error) {
     const cli = toCliError(error);
-    const format: OutputFormat = argv.some((value, index) => value === '--format=text' || (value === '--format' && argv[index + 1] === 'text')) ? 'text' : 'json';
+    const format: OutputFormat = argv.some(
+      (value, index) => value === '--format=text' || (value === '--format' && argv[index + 1] === 'text'),
+    )
+      ? 'text'
+      : 'json';
     emitError(format, cli);
     // An aborted request can leave its undici socket open, which would otherwise keep the
     // event loop alive after the user asked to stop; an interrupt must always terminate.

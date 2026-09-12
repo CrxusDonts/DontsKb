@@ -36,28 +36,139 @@ export const slashItemCategoryLabels: Record<SlashItemCategory, string> = {
 };
 
 export const slashItems: readonly SlashItem[] = [
-  { id: 'paragraph', label: '正文', description: '普通段落', keywords: ['paragraph', 'text', 'p', '正文', '文本'], category: 'text' },
-  { id: 'heading-1', label: '一级标题', description: '用于主要章节', keywords: ['heading 1', 'h1', 'title', '标题1', '一级标题'], category: 'text' },
-  { id: 'heading-2', label: '二级标题', description: '用于章节内的小节', keywords: ['heading 2', 'h2', 'subtitle', '标题2', '二级标题'], category: 'text' },
-  { id: 'heading-3', label: '三级标题', description: '用于更细的段落层级', keywords: ['heading 3', 'h3', '标题3', '三级标题'], category: 'text' },
-  { id: 'bullet-list', label: '无序列表', description: '使用项目符号排列内容', keywords: ['bullet list', 'bulleted list', 'unordered list', 'ul', '项目符号', '无序列表'], category: 'list' },
-  { id: 'ordered-list', label: '有序列表', description: '按顺序排列内容', keywords: ['ordered list', 'numbered list', 'ol', '编号列表', '有序列表'], category: 'list' },
-  { id: 'task-list', label: '待办列表', description: '用复选框记录待办事项', keywords: ['task list', 'todo', 'checklist', '代办', '待办', '任务'], category: 'list' },
-  { id: 'quote', label: '引用', description: '引用一段文字', keywords: ['quote', 'blockquote', '引用', '引语'], category: 'advanced' },
-  { id: 'callout', label: '提示块', description: '突出提示或注意事项', keywords: ['callout', 'note', 'tip', 'warning', '提示', '提示块', '备注', '警告'], category: 'advanced' },
-  { id: 'code-block', label: '代码块', description: '使用等宽字体编写代码', keywords: ['code', 'code block', 'pre', '代码', '代码块'], category: 'advanced' },
-  { id: 'columns-2', label: '双列排版', description: '将内容排列为两列', keywords: ['columns', '双列', '分栏'], category: 'advanced' },
-  { id: 'columns-3', label: '三列排版', description: '将内容排列为三列', keywords: ['columns', '三列', '分栏'], category: 'advanced' },
-  { id: 'details', label: '折叠块', description: '用摘要收起长内容', keywords: ['details', 'toggle', '折叠', '展开'], category: 'advanced' },
-  { id: 'table', label: '表格', description: '插入三列表格，支持调整行列', keywords: ['table', '表格', '行列'], category: 'advanced' },
-  { id: 'divider', label: '分隔线', description: '分隔不同内容', keywords: ['divider', 'horizontal rule', 'hr', '分隔线'], category: 'advanced' },
-  { id: 'diagram', label: 'Draw.io 图表', description: '绘制流程图与架构图', keywords: ['drawio', 'diagram', '图表', '流程图'], category: 'media' },
-  { id: 'image', label: '图片', description: '上传并插入图片', keywords: ['image', 'picture', 'photo', '图片', '图像', '照片'], category: 'media' },
-  { id: 'attachment', label: '附件', description: '上传并插入文件', keywords: ['attachment', 'file', '附件', '文件'], category: 'media' },
+  {
+    id: 'paragraph',
+    label: '正文',
+    description: '普通段落',
+    keywords: ['paragraph', 'text', 'p', '正文', '文本'],
+    category: 'text',
+  },
+  {
+    id: 'heading-1',
+    label: '一级标题',
+    description: '用于主要章节',
+    keywords: ['heading 1', 'h1', 'title', '标题1', '一级标题'],
+    category: 'text',
+  },
+  {
+    id: 'heading-2',
+    label: '二级标题',
+    description: '用于章节内的小节',
+    keywords: ['heading 2', 'h2', 'subtitle', '标题2', '二级标题'],
+    category: 'text',
+  },
+  {
+    id: 'heading-3',
+    label: '三级标题',
+    description: '用于更细的段落层级',
+    keywords: ['heading 3', 'h3', '标题3', '三级标题'],
+    category: 'text',
+  },
+  {
+    id: 'bullet-list',
+    label: '无序列表',
+    description: '使用项目符号排列内容',
+    keywords: ['bullet list', 'bulleted list', 'unordered list', 'ul', '项目符号', '无序列表'],
+    category: 'list',
+  },
+  {
+    id: 'ordered-list',
+    label: '有序列表',
+    description: '按顺序排列内容',
+    keywords: ['ordered list', 'numbered list', 'ol', '编号列表', '有序列表'],
+    category: 'list',
+  },
+  {
+    id: 'task-list',
+    label: '待办列表',
+    description: '用复选框记录待办事项',
+    keywords: ['task list', 'todo', 'checklist', '代办', '待办', '任务'],
+    category: 'list',
+  },
+  {
+    id: 'quote',
+    label: '引用',
+    description: '引用一段文字',
+    keywords: ['quote', 'blockquote', '引用', '引语'],
+    category: 'advanced',
+  },
+  {
+    id: 'callout',
+    label: '提示块',
+    description: '突出提示或注意事项',
+    keywords: ['callout', 'note', 'tip', 'warning', '提示', '提示块', '备注', '警告'],
+    category: 'advanced',
+  },
+  {
+    id: 'code-block',
+    label: '代码块',
+    description: '使用等宽字体编写代码',
+    keywords: ['code', 'code block', 'pre', '代码', '代码块'],
+    category: 'advanced',
+  },
+  {
+    id: 'columns-2',
+    label: '双列排版',
+    description: '将内容排列为两列',
+    keywords: ['columns', '双列', '分栏'],
+    category: 'advanced',
+  },
+  {
+    id: 'columns-3',
+    label: '三列排版',
+    description: '将内容排列为三列',
+    keywords: ['columns', '三列', '分栏'],
+    category: 'advanced',
+  },
+  {
+    id: 'details',
+    label: '折叠块',
+    description: '用摘要收起长内容',
+    keywords: ['details', 'toggle', '折叠', '展开'],
+    category: 'advanced',
+  },
+  {
+    id: 'table',
+    label: '表格',
+    description: '插入三列表格，支持调整行列',
+    keywords: ['table', '表格', '行列'],
+    category: 'advanced',
+  },
+  {
+    id: 'divider',
+    label: '分隔线',
+    description: '分隔不同内容',
+    keywords: ['divider', 'horizontal rule', 'hr', '分隔线'],
+    category: 'advanced',
+  },
+  {
+    id: 'diagram',
+    label: 'Draw.io 图表',
+    description: '绘制流程图与架构图',
+    keywords: ['drawio', 'diagram', '图表', '流程图'],
+    category: 'media',
+  },
+  {
+    id: 'image',
+    label: '图片',
+    description: '上传并插入图片',
+    keywords: ['image', 'picture', 'photo', '图片', '图像', '照片'],
+    category: 'media',
+  },
+  {
+    id: 'attachment',
+    label: '附件',
+    description: '上传并插入文件',
+    keywords: ['attachment', 'file', '附件', '文件'],
+    category: 'media',
+  },
 ];
 
 function normalize(value: string): string {
-  return value.toLocaleLowerCase().normalize('NFKC').replace(/[\s_-]+/g, '');
+  return value
+    .toLocaleLowerCase()
+    .normalize('NFKC')
+    .replace(/[\s_-]+/g, '');
 }
 
 function fuzzyIncludes(haystack: string, needle: string): boolean {
@@ -83,15 +194,25 @@ export function filterSlashItems(query: string): SlashItem[] {
     return [...slashItems];
   }
 
-  return slashItems.filter((item) => {
+  return slashItems.filter(item => {
     const searchValues = [item.id, item.label, ...item.keywords];
-    const queryWords = query.trim().toLocaleLowerCase().normalize('NFKC').split(/[\s_-]+/).filter(Boolean);
+    const queryWords = query
+      .trim()
+      .toLocaleLowerCase()
+      .normalize('NFKC')
+      .split(/[\s_-]+/)
+      .filter(Boolean);
 
     if (queryWords.length > 1) {
-      const searchWords = searchValues.flatMap((value) => value.toLocaleLowerCase().normalize('NFKC').split(/[\s_-]+/));
-      return queryWords.every((word) => searchWords.some((candidate) => candidate.startsWith(word)));
+      const searchWords = searchValues.flatMap(value =>
+        value
+          .toLocaleLowerCase()
+          .normalize('NFKC')
+          .split(/[\s_-]+/),
+      );
+      return queryWords.every(word => searchWords.some(candidate => candidate.startsWith(word)));
     }
 
-    return searchValues.some((value) => fuzzyIncludes(normalize(value), normalizedQuery));
+    return searchValues.some(value => fuzzyIncludes(normalize(value), normalizedQuery));
   });
 }

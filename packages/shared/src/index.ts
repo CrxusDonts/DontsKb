@@ -25,7 +25,7 @@ export function compareManualDocumentOrder(left: OrderableDocument, right: Order
 }
 
 export function hasManualDocumentOrder(documents: readonly OrderableDocument[]): boolean {
-  return documents.some((document) => document.manualSortOrder === true);
+  return documents.some(document => document.manualSortOrder === true);
 }
 
 export function orderDocumentSiblings<T extends OrderableDocument>(documents: readonly T[]): T[] {

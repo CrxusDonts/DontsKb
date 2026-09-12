@@ -15,7 +15,9 @@ export function isValidProfileName(name: string): boolean {
 
 export function resolveLayout(configDir?: string): Layout {
   const base = configDir ?? join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), '.config'), 'dontskb');
-  const stateDir = configDir ? join(configDir, 'state') : join(process.env.XDG_STATE_HOME?.trim() || join(homedir(), '.local/state'), 'dontskb');
+  const stateDir = configDir
+    ? join(configDir, 'state')
+    : join(process.env.XDG_STATE_HOME?.trim() || join(homedir(), '.local/state'), 'dontskb');
   return {
     configDir: base,
     stateDir,
@@ -23,7 +25,12 @@ export function resolveLayout(configDir?: string): Layout {
     profile(name) {
       if (!isValidProfileName(name)) throw new Error(`Invalid profile name: ${name}`);
       const dir = join(stateDir, 'profiles', name);
-      return { dir, session: join(dir, 'session.json'), journal: join(dir, 'journal'), commandLock: join(dir, 'command.lock') };
+      return {
+        dir,
+        session: join(dir, 'session.json'),
+        journal: join(dir, 'journal'),
+        commandLock: join(dir, 'command.lock'),
+      };
     },
   };
 }

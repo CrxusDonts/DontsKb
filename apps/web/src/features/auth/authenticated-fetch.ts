@@ -23,7 +23,10 @@ function preserveResponseMetadata(response: Response, source: Response): Respons
 function retainBodyCancellation(response: Response, signal: AbortSignal, unsubscribe: () => void): Response {
   // Some browsers expose an empty stream for native no-content responses.
   // Reconstructing those statuses with a stream body throws in Response().
-  if (response.body === null || [204, 205, 304].includes(response.status)) { unsubscribe(); return response; }
+  if (response.body === null || [204, 205, 304].includes(response.status)) {
+    unsubscribe();
+    return response;
+  }
   const reader = response.body.getReader();
   let ended = false;
   let reading = false;
@@ -40,58 +43,73 @@ function retainBodyCancellation(response: Response, signal: AbortSignal, unsubsc
     finish();
     void reader.cancel(signal.reason).catch(() => {});
   };
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) { streamController = controller; },
-    async pull(controller) {
-      reading = true;
-      try {
-        const next = await reader.read();
-        if (ended) return;
-        if (next.done) {
-          ended = true;
-          controller.close();
-          finish();
-        } else {
-          controller.enqueue(next.value);
-          if (sourceClosed) {
+  const body = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        streamController = controller;
+      },
+      async pull(controller) {
+        reading = true;
+        try {
+          const next = await reader.read();
+          if (ended) return;
+          if (next.done) {
             ended = true;
             controller.close();
             finish();
+          } else {
+            controller.enqueue(next.value);
+            if (sourceClosed) {
+              ended = true;
+              controller.close();
+              finish();
+            }
           }
+        } catch (error) {
+          if (ended) return;
+          ended = true;
+          controller.error(error);
+          finish();
+        } finally {
+          reading = false;
         }
-      } catch (error) {
+      },
+      cancel(reason) {
         if (ended) return;
         ended = true;
-        controller.error(error);
         finish();
-      } finally { reading = false; }
+        return reader.cancel(reason);
+      },
     },
-    cancel(reason) {
-      if (ended) return;
-      ended = true;
-      finish();
-      return reader.cancel(reason);
-    },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
   // Observe empty/failed bodies even if the caller never starts a read. Do not
   // close during a pending read: its last chunk must still reach the consumer.
-  void reader.closed.then(() => {
-    sourceClosed = true;
-    if (ended || reading) return;
-    ended = true;
-    streamController.close();
-    finish();
-  }, (error: unknown) => {
-    if (ended) return;
-    ended = true;
-    streamController.error(error);
-    finish();
-  });
+  void reader.closed.then(
+    () => {
+      sourceClosed = true;
+      if (ended || reading) return;
+      ended = true;
+      streamController.close();
+      finish();
+    },
+    (error: unknown) => {
+      if (ended) return;
+      ended = true;
+      streamController.error(error);
+      finish();
+    },
+  );
   signal.addEventListener('abort', abort, { once: true });
   if (signal.aborted) abort();
-  return preserveResponseMetadata(new Response(body, {
-    status: response.status, statusText: response.statusText, headers: response.headers,
-  }), response);
+  return preserveResponseMetadata(
+    new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    }),
+    response,
+  );
 }
 
 function discardResponse(response: Response | undefined) {
@@ -100,7 +118,11 @@ function discardResponse(response: Response | undefined) {
   }
 }
 
-export function createAuthenticatedFetch(deps: { fetch: typeof fetch; session: AuthSession; apiOrigin: string }): typeof fetch {
+export function createAuthenticatedFetch(deps: {
+  fetch: typeof fetch;
+  session: AuthSession;
+  apiOrigin: string;
+}): typeof fetch {
   return async (input, init) => {
     const source = input instanceof Request ? input : new URL(String(input), deps.apiOrigin).href;
     const request = new Request(source, { ...init, credentials: 'omit', redirect: 'error' });
@@ -113,7 +135,9 @@ export function createAuthenticatedFetch(deps: { fetch: typeof fetch; session: A
     }
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal]);
-    const unsubscribe = deps.session.subscribe((event) => { if (event === 'signed-out') controller.abort(); });
+    const unsubscribe = deps.session.subscribe(event => {
+      if (event === 'signed-out') controller.abort();
+    });
     let response: Response | undefined;
     try {
       const send = async (token: string | null) => {

@@ -22,11 +22,7 @@ export const BlockTarget = Extension.create<Record<string, never>, BlockTargetSt
         const decorations: Decoration[] = [];
         state.doc.descendants((node, position) => {
           if (node.attrs.blockId === targetBlockId) {
-            decorations.push(Decoration.Node(
-              position,
-              position + node.nodeSize,
-              { class: 'block-target-flash' },
-            ));
+            decorations.push(Decoration.Node(position, position + node.nodeSize, { class: 'block-target-flash' }));
             return false;
           }
           return true;

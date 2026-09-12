@@ -10,7 +10,8 @@ export function buildImageReplacement(
 ): ContentOperation {
   if (node.type !== 'assetImage') throw new Error('Image replacement requires an assetImage block.');
   const current = parseAssetBlockAttributes(node.attrs);
-  if (!/^image\/[a-z0-9][a-z0-9.+-]*$/i.test(asset.mimeType)) throw new Error('Image replacement requires an image asset.');
+  if (!/^image\/[a-z0-9][a-z0-9.+-]*$/i.test(asset.mimeType))
+    throw new Error('Image replacement requires an image asset.');
   const attributes = { assetId: asset.id, filename: asset.filename, mimeType: asset.mimeType, size: asset.size };
   parseAssetBlockAttributes({ ...current, ...attributes });
   return { type: 'updateBlockAttributes', blockId: current.blockId, attributes };

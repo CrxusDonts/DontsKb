@@ -5,7 +5,13 @@ import { it, expect, vi } from 'vitest';
 import { AccountMenu, SessionBoundary } from '../../../../src/features/auth/logout-button';
 it('keeps logout inside the account menu and restores focus after Escape', async () => {
   const logout = vi.fn(async () => ({ remoteRevoked: true }));
-  render(<QueryClientProvider client={new QueryClient()}><SessionBoundary session={{hasSession: async () => true, logout}}><AccountMenu /></SessionBoundary></QueryClientProvider>);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={{ hasSession: async () => true, logout }}>
+        <AccountMenu />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
   const user = userEvent.setup();
   const trigger = screen.getByRole('button', { name: '账号菜单' });
   expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();

@@ -92,7 +92,7 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
       className="link-popover"
       role="dialog"
       aria-label="编辑链接"
-      onKeyDown={(event) => {
+      onKeyDown={event => {
         if (event.key === 'Escape') {
           event.preventDefault();
           closeAndFocus();
@@ -100,7 +100,7 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
       }}
     >
       <form
-        onSubmit={(event) => {
+        onSubmit={event => {
           event.preventDefault();
           applyLink();
         }}
@@ -115,17 +115,25 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
           aria-invalid={error === null ? undefined : true}
           aria-describedby={error === null ? undefined : 'editor-link-error'}
           placeholder="https://example.com"
-          onChange={(event) => {
+          onChange={event => {
             setValue(event.currentTarget.value);
             setError(null);
           }}
         />
-        {error === null ? null : <p id="editor-link-error" role="alert">{error}</p>}
+        {error === null ? null : (
+          <p id="editor-link-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="link-popover-actions">
           {activeHref(editor).length > 0 ? (
-            <button type="button" className="link-popover-remove" onClick={removeLink}>移除链接</button>
+            <button type="button" className="link-popover-remove" onClick={removeLink}>
+              移除链接
+            </button>
           ) : null}
-          <button type="button" onClick={closeAndFocus}>取消</button>
+          <button type="button" onClick={closeAndFocus}>
+            取消
+          </button>
           <button type="submit">应用链接</button>
         </div>
       </form>

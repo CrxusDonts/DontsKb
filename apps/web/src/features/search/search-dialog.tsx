@@ -9,21 +9,10 @@ import { flattenDocumentTree } from '../workspace/document-tree';
 import { useDocumentNavigation } from '../navigation/use-document-navigation';
 import './search-filters.css';
 import { FileText, MagnifyingGlass, SpinnerGap } from '@phosphor-icons/react';
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { SearchSnippet } from './search-snippet';
-import {
-  type DocumentSearchApi,
-  type DocumentSearchResult,
-  useDocumentSearch,
-} from './use-document-search';
+import { type DocumentSearchApi, type DocumentSearchResult, useDocumentSearch } from './use-document-search';
 
 interface SearchDialogProps {
   workspaceId?: string | undefined;
@@ -70,24 +59,44 @@ export function SearchDialog({
   const [rootDocumentId, setRootDocumentId] = useState('');
   const [updatedRange, setUpdatedRange] = useState('all');
   const [updatedAfter, setUpdatedAfter] = useState<string | undefined>();
-  const filters = { ...(tag ? { tag } : {}), ...(rootDocumentId ? { rootDocumentId } : {}), ...(updatedAfter ? { updatedAfter } : {}) };
+  const filters = {
+    ...(tag ? { tag } : {}),
+    ...(rootDocumentId ? { rootDocumentId } : {}),
+    ...(updatedAfter ? { updatedAfter } : {}),
+  };
   const search = useDocumentSearch(open && !isComposing ? query : '', api, filters);
   const apiClient = useApiClient();
   const documents = useMemo(() => documentApi ?? createDocumentApi(apiClient), [apiClient, documentApi]);
   const tags = useMemo(() => tagsApi ?? createDocumentTagsApi(apiClient), [apiClient, tagsApi]);
-  const tree = useQuery({ queryKey: documentTreeQueryKey, queryFn: () => documents.listDocumentTree(), enabled: open && workspaceId !== undefined, staleTime: 30_000 });
-  const tagOptions = useQuery({ queryKey: workspaceTagsQueryKey(''), queryFn: () => tags.listWorkspaceTags(), enabled: open && workspaceId !== undefined });
+  const tree = useQuery({
+    queryKey: documentTreeQueryKey,
+    queryFn: () => documents.listDocumentTree(),
+    enabled: open && workspaceId !== undefined,
+    staleTime: 30_000,
+  });
+  const tagOptions = useQuery({
+    queryKey: workspaceTagsQueryKey(''),
+    queryFn: () => tags.listWorkspaceTags(),
+    enabled: open && workspaceId !== undefined,
+  });
   const navigation = useDocumentNavigation(workspaceId, open && query.trim().length === 0);
-  const recentItems: readonly DocumentSearchResult[] = navigation.recent.map((item) => ({ ...item, snippet: '', sourceBlockId: null, matchedBy: 'title', score: 0 }));
+  const recentItems: readonly DocumentSearchResult[] = navigation.recent.map(item => ({
+    ...item,
+    snippet: '',
+    sourceBlockId: null,
+    matchedBy: 'title',
+    score: 0,
+  }));
   const showingRecent = query.trim().length === 0;
   const visibleItems = showingRecent ? recentItems : search.items;
-  const treeOptions = flattenDocumentTree((tree.data ?? []).filter((item) => workspaceId === undefined || item.workspaceId === workspaceId), new Set());
+  const treeOptions = flattenDocumentTree(
+    (tree.data ?? []).filter(item => workspaceId === undefined || item.workspaceId === workspaceId),
+    new Set(),
+  );
 
   useLayoutEffect(() => {
     if (open && !wasOpenRef.current) {
-      returnFocusRef.current = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+      returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       inputRef.current?.focus();
     } else if (!open && wasOpenRef.current) {
       returnFocusRef.current?.focus();
@@ -124,7 +133,7 @@ export function SearchDialog({
   }, [query, tag, rootDocumentId, updatedAfter]);
 
   useEffect(() => {
-    setActiveIndex((current) => current < visibleItems.length ? current : -1);
+    setActiveIndex(current => (current < visibleItems.length ? current : -1));
   }, [visibleItems.length]);
 
   useEffect(() => {
@@ -143,9 +152,11 @@ export function SearchDialog({
     if (event.key !== 'Tab') {
       return;
     }
-    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]',
-    ) ?? []).filter((element) => element.tabIndex >= 0);
+    const focusable = Array.from(
+      dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]',
+      ) ?? [],
+    ).filter(element => element.tabIndex >= 0);
     const first = focusable[0];
     const last = focusable.at(-1);
     if (first === undefined || last === undefined) {
@@ -169,7 +180,7 @@ export function SearchDialog({
         return;
       }
       event.preventDefault();
-      setActiveIndex((current) => {
+      setActiveIndex(current => {
         if (current < 0) {
           return event.key === 'ArrowDown' ? 0 : visibleItems.length - 1;
         }
@@ -192,15 +203,13 @@ export function SearchDialog({
     return null;
   }
 
-  const activeOptionId = activeIndex < 0
-    ? undefined
-    : `${listboxId}-option-${activeIndex}`;
+  const activeOptionId = activeIndex < 0 ? undefined : `${listboxId}-option-${activeIndex}`;
   const hasQuery = search.normalizedQuery.length > 0;
 
   return (
     <div
       className="search-dialog-backdrop"
-      onPointerDown={(event) => {
+      onPointerDown={event => {
         if (event.target === event.currentTarget) {
           onClose();
         }
@@ -219,12 +228,7 @@ export function SearchDialog({
             <div className="search-dialog-kicker">工作区搜索</div>
             <h2 id={titleId}>搜索知识库</h2>
           </div>
-          <button
-            className="search-dialog-close"
-            type="button"
-            aria-label="关闭搜索"
-            onClick={() => onClose()}
-          >
+          <button className="search-dialog-close" type="button" aria-label="关闭搜索" onClick={() => onClose()}>
             Esc
           </button>
         </header>
@@ -243,7 +247,7 @@ export function SearchDialog({
             aria-busy={search.isPending || search.isLoadingMore}
             autoComplete="off"
             value={query}
-            onChange={(event) => onQueryChange(event.currentTarget.value)}
+            onChange={event => onQueryChange(event.currentTarget.value)}
             onKeyDown={onInputKeyDown}
             onCompositionStart={() => {
               compositionRef.current = true;
@@ -257,16 +261,78 @@ export function SearchDialog({
         </div>
 
         <div className="search-filters">
-          <label>标签<BrandSelect aria-label="筛选标签" value={tag} onValueChange={setTag}><option value="">全部标签</option>{tag && !(tagOptions.data ?? []).some((item) => item.normalizedName === tag) ? <option value={tag}>所选标签已不可用（{tag}）</option> : null}{(tagOptions.data ?? []).map((item) => <option key={item.normalizedName} value={item.normalizedName}>{item.name}</option>)}</BrandSelect></label>
-          <label>页面范围<BrandSelect aria-label="筛选页面子树" value={rootDocumentId} onValueChange={setRootDocumentId}><option value="">整个知识库</option>{rootDocumentId && !treeOptions.some((item) => item.id === rootDocumentId) ? <option value={rootDocumentId}>所选页面已不可用</option> : null}{treeOptions.map((item) => <option key={item.id} value={item.id}>{'　'.repeat(item.depth)}{item.title}（含子页面）</option>)}</BrandSelect></label>
-          <label>更新时间<BrandSelect aria-label="筛选更新时间" value={updatedRange} onValueChange={value => { setUpdatedRange(value); setUpdatedAfter(value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString()); }}><option value="all">全部时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></BrandSelect></label>
-          {tag || rootDocumentId || updatedAfter ? <button type="button" onClick={() => { setTag(''); setRootDocumentId(''); setUpdatedRange('all'); setUpdatedAfter(undefined); }}>清除筛选</button> : null}
+          <label>
+            标签
+            <BrandSelect aria-label="筛选标签" value={tag} onValueChange={setTag}>
+              <option value="">全部标签</option>
+              {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
+                <option value={tag}>所选标签已不可用（{tag}）</option>
+              ) : null}
+              {(tagOptions.data ?? []).map(item => (
+                <option key={item.normalizedName} value={item.normalizedName}>
+                  {item.name}
+                </option>
+              ))}
+            </BrandSelect>
+          </label>
+          <label>
+            页面范围
+            <BrandSelect aria-label="筛选页面子树" value={rootDocumentId} onValueChange={setRootDocumentId}>
+              <option value="">整个知识库</option>
+              {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) ? (
+                <option value={rootDocumentId}>所选页面已不可用</option>
+              ) : null}
+              {treeOptions.map(item => (
+                <option key={item.id} value={item.id}>
+                  {'　'.repeat(item.depth)}
+                  {item.title}（含子页面）
+                </option>
+              ))}
+            </BrandSelect>
+          </label>
+          <label>
+            更新时间
+            <BrandSelect
+              aria-label="筛选更新时间"
+              value={updatedRange}
+              onValueChange={value => {
+                setUpdatedRange(value);
+                setUpdatedAfter(
+                  value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString(),
+                );
+              }}
+            >
+              <option value="all">全部时间</option>
+              <option value="7">最近 7 天</option>
+              <option value="30">最近 30 天</option>
+            </BrandSelect>
+          </label>
+          {tag || rootDocumentId || updatedAfter ? (
+            <button
+              type="button"
+              onClick={() => {
+                setTag('');
+                setRootDocumentId('');
+                setUpdatedRange('all');
+                setUpdatedAfter(undefined);
+              }}
+            >
+              清除筛选
+            </button>
+          ) : null}
         </div>
         <div className="search-dialog-body">
           {!hasQuery && navigation.error !== null ? (
-            <div className="search-dialog-error" role="alert"><p>最近访问暂时不可用。</p><button type="button" onClick={() => navigation.retry()}>重试最近访问</button></div>
+            <div className="search-dialog-error" role="alert">
+              <p>最近访问暂时不可用。</p>
+              <button type="button" onClick={() => navigation.retry()}>
+                重试最近访问
+              </button>
+            </div>
           ) : !hasQuery && visibleItems.length === 0 ? (
-            <p className="search-dialog-hint">{navigation.isLoading ? '正在加载最近访问…' : '输入标题、标签或正文关键词。暂无最近访问页面。'}</p>
+            <p className="search-dialog-hint">
+              {navigation.isLoading ? '正在加载最近访问…' : '输入标题、标签或正文关键词。暂无最近访问页面。'}
+            </p>
           ) : hasQuery && search.isPending ? (
             <p className="search-dialog-status" role="status">
               <SpinnerGap aria-hidden="true" size={17} />
@@ -291,11 +357,21 @@ export function SearchDialog({
           ) : (
             <>
               {!hasQuery ? <p className="search-dialog-hint">最近访问 · 输入关键词后应用筛选</p> : null}
-              {hasQuery && search.isUpdating ? <p className="search-dialog-hint" role="status">{search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}</p> : null}
-              <div aria-busy={hasQuery && search.isUpdating} className="search-results" id={listboxId} role="listbox" aria-label={hasQuery ? "搜索结果" : "最近访问"}>
+              {hasQuery && search.isUpdating ? (
+                <p className="search-dialog-hint" role="status">
+                  {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
+                </p>
+              ) : null}
+              <div
+                aria-busy={hasQuery && search.isUpdating}
+                className="search-results"
+                id={listboxId}
+                role="listbox"
+                aria-label={hasQuery ? '搜索结果' : '最近访问'}
+              >
                 {visibleItems.map((item, index) => (
                   <button
-                    ref={(element) => {
+                    ref={element => {
                       optionRefs.current[index] = element;
                     }}
                     className="search-result"
@@ -306,7 +382,7 @@ export function SearchDialog({
                     disabled={hasQuery && search.isUpdating}
                     tabIndex={-1}
                     aria-selected={index === activeIndex}
-                    onPointerDown={(event) => event.preventDefault()}
+                    onPointerDown={event => event.preventDefault()}
                     onPointerMove={() => setActiveIndex(index)}
                     onClick={() => openResult(item)}
                   >

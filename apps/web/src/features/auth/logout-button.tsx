@@ -11,9 +11,17 @@ const LogoutContext = createContext<{
   busy: boolean;
 } | null>(null);
 const ignoreRegistration = (_guard: DepartureGuard) => () => {};
-export function useLogoutDeparture() { return useContext(LogoutContext)?.register ?? ignoreRegistration; }
+export function useLogoutDeparture() {
+  return useContext(LogoutContext)?.register ?? ignoreRegistration;
+}
 
-export function SessionBoundary({ children, session }: { children: ReactNode; session: Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>> }) {
+export function SessionBoundary({
+  children,
+  session,
+}: {
+  children: ReactNode;
+  session: Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
+}) {
   const queryClient = useQueryClient();
   const guardRef = useRef<DepartureGuard | undefined>(undefined);
   const busyRef = useRef(false);
@@ -22,14 +30,20 @@ export function SessionBoundary({ children, session }: { children: ReactNode; se
   const [message, setMessage] = useState<string | null>(null);
   const register = useCallback((guard: DepartureGuard) => {
     guardRef.current = guard;
-    return () => { if (guardRef.current === guard) guardRef.current = undefined; };
+    return () => {
+      if (guardRef.current === guard) guardRef.current = undefined;
+    };
   }, []);
-  useEffect(() => session.subscribe?.((event) => {
-    if (event !== 'signed-out') return;
-    void queryClient.cancelQueries();
-    queryClient.clear();
-    setSignedOut(true);
-  }), [queryClient, session]);
+  useEffect(
+    () =>
+      session.subscribe?.(event => {
+        if (event !== 'signed-out') return;
+        void queryClient.cancelQueries();
+        queryClient.clear();
+        setSignedOut(true);
+      }),
+    [queryClient, session],
+  );
 
   const logout = async () => {
     if (busyRef.current || session.logout === undefined) return;
@@ -37,17 +51,28 @@ export function SessionBoundary({ children, session }: { children: ReactNode; se
     setBusy(true);
     setMessage(null);
     try {
-      if (guardRef.current !== undefined && !await guardRef.current()) return;
+      if (guardRef.current !== undefined && !(await guardRef.current())) return;
       const result = await session.logout();
       setSignedOut(true);
-      setMessage(result.remoteRevoked ? '已退出登录。' : '仅完成本机退出，未能确认服务器会话已撤销。请检查网络；该会话可能仍有效。');
+      setMessage(
+        result.remoteRevoked
+          ? '已退出登录。'
+          : '仅完成本机退出，未能确认服务器会话已撤销。请检查网络；该会话可能仍有效。',
+      );
     } catch {
       setMessage('无法完成退出，请检查本地草稿保存状态后重试。');
-    } finally { busyRef.current = false; setBusy(false); }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
   return (
     <LogoutContext.Provider value={{ logout, register, busy }}>
-      {message === null ? null : <p className="login-error" role="status">{message}</p>}
+      {message === null ? null : (
+        <p className="login-error" role="status">
+          {message}
+        </p>
+      )}
       {signedOut ? <LoginPage /> : children}
     </LogoutContext.Provider>
   );
@@ -56,9 +81,12 @@ export function SessionBoundary({ children, session }: { children: ReactNode; se
 export function LogoutButton() {
   const context = useContext(LogoutContext);
   if (context === null) return null;
-  return <button className="save-status-trigger" type="button" disabled={context.busy} onClick={() => void context.logout()}>{context.busy ? '正在退出…' : '退出登录'}</button>;
+  return (
+    <button className="save-status-trigger" type="button" disabled={context.busy} onClick={() => void context.logout()}>
+      {context.busy ? '正在退出…' : '退出登录'}
+    </button>
+  );
 }
-
 
 export function AccountMenu({ compact = false, actions }: { compact?: boolean; actions?: ReactNode }) {
   const context = useContext(LogoutContext);
@@ -68,7 +96,9 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
   const id = useId();
   useEffect(() => {
     if (!open) return;
-    root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button:not(:disabled)')?.focus({ preventScroll: true });
+    root.current
+      ?.querySelector<HTMLButtonElement>('[role="dialog"] button:not(:disabled)')
+      ?.focus({ preventScroll: true });
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
@@ -76,30 +106,61 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
   if (!context && actions === undefined) return null;
-  return <div className={`account-menu${compact ? ' account-menu-compact' : ''}`} ref={root}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
-    onKeyDown={event => {
-      if (event.key === 'Escape' && !event.nativeEvent.isComposing && open) {
-        event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus({ preventScroll: true });
-      }
-    }}>
-    <button ref={trigger} className="account-trigger" type="button" aria-label="账号菜单"
-      title="账号菜单" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
-      onClick={() => setOpen(value => !value)}>
-      <UserCircle size={24} aria-hidden="true" />
-      {!compact && <><span>我的账号</span><CaretUp size={14} aria-hidden="true" /></>}
-    </button>
-    {open && <div className="account-popover" id={id} role="dialog" aria-label="账号"
-      onMouseDown={event => {
-        if (event.button !== 0) return;
-        const button = event.target instanceof Element ? event.target.closest('button') : null;
-        if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-        event.preventDefault();
-        button.focus({ preventScroll: true });
-      }}>
-      <strong>我的账号</strong><p>当前已登录 · 私有工作区</p>
-      {actions}
-      {context === null ? null : <LogoutButton />}
-    </div>}
-  </div>;
+  return (
+    <div
+      className={`account-menu${compact ? ' account-menu-compact' : ''}`}
+      ref={root}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing && open) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          trigger.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      <button
+        ref={trigger}
+        className="account-trigger"
+        type="button"
+        aria-label="账号菜单"
+        title="账号菜单"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(value => !value)}
+      >
+        <UserCircle size={24} aria-hidden="true" />
+        {!compact && (
+          <>
+            <span>我的账号</span>
+            <CaretUp size={14} aria-hidden="true" />
+          </>
+        )}
+      </button>
+      {open && (
+        <div
+          className="account-popover"
+          id={id}
+          role="dialog"
+          aria-label="账号"
+          onMouseDown={event => {
+            if (event.button !== 0) return;
+            const button = event.target instanceof Element ? event.target.closest('button') : null;
+            if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+            event.preventDefault();
+            button.focus({ preventScroll: true });
+          }}
+        >
+          <strong>我的账号</strong>
+          <p>当前已登录 · 私有工作区</p>
+          {actions}
+          {context === null ? null : <LogoutButton />}
+        </div>
+      )}
+    </div>
+  );
 }

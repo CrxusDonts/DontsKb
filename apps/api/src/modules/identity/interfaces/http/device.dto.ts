@@ -4,30 +4,45 @@ import { z } from 'zod';
 const deviceCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'deviceCode must be 43 base64url characters');
 const userCodeInput = z.string().trim().min(8).max(16);
 
-export const deviceAuthorizeSchema = z.object({
-  displayName: z.string().min(1).max(100),
-}).strict();
-export const deviceTokenSchema = z.object({
-  deviceCode: deviceCodeSchema,
-}).strict();
-export const deviceInspectSchema = z.object({
-  userCode: userCodeInput,
-}).strict();
-export const deviceDecisionSchema = z.object({
-  userCode: userCodeInput,
-  decision: z.enum(['allow', 'deny']),
-}).strict();
+export const deviceAuthorizeSchema = z
+  .object({
+    displayName: z.string().min(1).max(100),
+  })
+  .strict();
+export const deviceTokenSchema = z
+  .object({
+    deviceCode: deviceCodeSchema,
+  })
+  .strict();
+export const deviceInspectSchema = z
+  .object({
+    userCode: userCodeInput,
+  })
+  .strict();
+export const deviceDecisionSchema = z
+  .object({
+    userCode: userCodeInput,
+    decision: z.enum(['allow', 'deny']),
+  })
+  .strict();
 
 const closedDeviceSchema = { additionalProperties: false } as const;
 
 @ApiSchema({ name: 'DeviceAuthorizeDto', ...closedDeviceSchema })
 export class DeviceAuthorizeDto {
-  @ApiProperty({ type: String, minLength: 1, maxLength: 100, description: 'Untrusted CLI self-reported name shown on the confirmation page.' }) displayName!: string;
+  @ApiProperty({
+    type: String,
+    minLength: 1,
+    maxLength: 100,
+    description: 'Untrusted CLI self-reported name shown on the confirmation page.',
+  })
+  displayName!: string;
 }
 
 @ApiSchema({ name: 'DeviceTokenDto', ...closedDeviceSchema })
 export class DeviceTokenDto {
-  @ApiProperty({ type: String, description: 'Opaque device code returned by /auth/device/authorize.' }) deviceCode!: string;
+  @ApiProperty({ type: String, description: 'Opaque device code returned by /auth/device/authorize.' })
+  deviceCode!: string;
 }
 
 @ApiSchema({ name: 'DeviceInspectDto', ...closedDeviceSchema })
@@ -54,7 +69,11 @@ export class DeviceAuthorizationResponseDto {
 @ApiSchema({ name: 'DeviceInspectionResponseDto', ...closedDeviceSchema })
 export class DeviceInspectionResponseDto {
   @ApiProperty({ type: String }) displayName!: string;
-  @ApiProperty({ type: String, enum: ['pending', 'approved', 'denied', 'consumed'] }) status!: 'pending' | 'approved' | 'denied' | 'consumed';
+  @ApiProperty({ type: String, enum: ['pending', 'approved', 'denied', 'consumed'] }) status!:
+    | 'pending'
+    | 'approved'
+    | 'denied'
+    | 'consumed';
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: string;
   @ApiProperty({ type: String, format: 'date-time' }) expiresAt!: string;
 }

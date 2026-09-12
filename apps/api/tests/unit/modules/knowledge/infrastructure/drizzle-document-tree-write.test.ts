@@ -27,7 +27,24 @@ function databaseProbe(rejectCas = false) {
         events.push('read');
         expect(locked).toBe(true);
         expect(params).toEqual([workspaceId, 'active']);
-        return { rows: [[id, workspaceId, 'Fresh after lock', null, 'a0', false, createEmptyDocument('block'), 1, 1, 'active', now.toISOString(), now.toISOString()]] };
+        return {
+          rows: [
+            [
+              id,
+              workspaceId,
+              'Fresh after lock',
+              null,
+              'a0',
+              false,
+              createEmptyDocument('block'),
+              1,
+              1,
+              'active',
+              now.toISOString(),
+              now.toISOString(),
+            ],
+          ],
+        };
       } else if (text.startsWith('update "documents"')) {
         events.push('cas');
         expect(params.slice(-3)).toEqual([id, workspaceId, 1]);
@@ -54,7 +71,7 @@ describe('Drizzle document tree write boundary', () => {
   it('locks the workspace before reading and commits its fresh-tree plan, CAS and projections together', async () => {
     const { events, db } = databaseProbe();
     const writer = new DrizzleDocumentWriteAdapter(db);
-    const result = await writer.mutateTree(workspaceId, (current) => {
+    const result = await writer.mutateTree(workspaceId, current => {
       events.push('plan');
       expect(current[0]?.title).toBe('Fresh after lock');
       const document = Document.hydrate(current[0]!);
@@ -81,14 +98,16 @@ describe('Drizzle document tree write boundary', () => {
   it('rolls back the tree transaction on CAS conflict before touching projections', async () => {
     const { events, db } = databaseProbe(true);
     const writer = new DrizzleDocumentWriteAdapter(db);
-    await expect(writer.mutateTree(workspaceId, (current) => {
-      const document = Document.hydrate(current[0]!);
-      document.move({ parentId: null, sortOrder: 'a1', baseRevision: 1, now });
-      return {
-        document: document.snapshot(),
-        writes: [{ document, expectedRevision: 1 }],
-      };
-    })).rejects.toBeInstanceOf(RevisionConflictError);
+    await expect(
+      writer.mutateTree(workspaceId, current => {
+        const document = Document.hydrate(current[0]!);
+        document.move({ parentId: null, sortOrder: 'a1', baseRevision: 1, now });
+        return {
+          document: document.snapshot(),
+          writes: [{ document, expectedRevision: 1 }],
+        };
+      }),
+    ).rejects.toBeInstanceOf(RevisionConflictError);
     expect(events).toEqual(['begin', 'lock', 'read', 'cas', 'read-revision', 'rollback']);
   });
 });

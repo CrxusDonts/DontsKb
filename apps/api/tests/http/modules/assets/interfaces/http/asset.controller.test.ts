@@ -73,24 +73,51 @@ describe('AssetController', () => {
   });
 
   it('advertises local capability and returns deduplicated protected access with no-store', async () => {
-    await request(app.getHttpServer()).get('/api/v1/assets/config').expect(200).expect('cache-control', 'no-store')
+    await request(app.getHttpServer())
+      .get('/api/v1/assets/config')
+      .expect(200)
+      .expect('cache-control', 'no-store')
       .expect(({ body }) => expect(body).toEqual({ directUpload: false }));
-    const uploaded = await request(app.getHttpServer()).post('/api/v1/assets')
-      .attach('file', pngBytes, { filename: 'test.png', contentType: 'image/png' }).expect(201);
-    await request(app.getHttpServer()).post('/api/v1/assets/access').send({ assetIds: [uploaded.body.id, uploaded.body.id] })
-      .expect(200).expect('cache-control', 'no-store').expect(({ body }) => {
+    const uploaded = await request(app.getHttpServer())
+      .post('/api/v1/assets')
+      .attach('file', pngBytes, { filename: 'test.png', contentType: 'image/png' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/access')
+      .send({ assetIds: [uploaded.body.id, uploaded.body.id] })
+      .expect(200)
+      .expect('cache-control', 'no-store')
+      .expect(({ body }) => {
         expect(body.assets).toHaveLength(1);
         expect(body.assets[0].url).toBe(`/api/v1/assets/${uploaded.body.id}/content`);
       });
-    await request(app.getHttpServer()).post('/api/v1/assets/access').send({ assetIds: [uploaded.body.id, randomUUID()] }).expect(404);
-    await request(app.getHttpServer()).post('/api/v1/assets/access').send({ assetIds: Array.from({ length: 101 }, randomUUID) }).expect(400);
-    await request(app.getHttpServer()).post('/api/v1/assets/access').send({ assetIds: ['invalid'] }).expect(400);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/access')
+      .send({ assetIds: [uploaded.body.id, randomUUID()] })
+      .expect(404);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/access')
+      .send({ assetIds: Array.from({ length: 101 }, randomUUID) })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/access')
+      .send({ assetIds: ['invalid'] })
+      .expect(400);
   });
 
   it('validates direct-upload JSON and refuses the feature in local mode', async () => {
-    await request(app.getHttpServer()).post('/api/v1/assets/uploads').send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 }).expect(409);
-    await request(app.getHttpServer()).post('/api/v1/assets/uploads').send({ filename: 123, mimeType: 'text/plain', size: 5 }).expect(400);
-    await request(app.getHttpServer()).post('/api/v1/assets/uploads').send({ filename: 'bad.html', mimeType: 'text/plain', size: 5 }).expect(415);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/uploads')
+      .send({ filename: 'file.txt', mimeType: 'text/plain', size: 5 })
+      .expect(409);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/uploads')
+      .send({ filename: 123, mimeType: 'text/plain', size: 5 })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/v1/assets/uploads')
+      .send({ filename: 'bad.html', mimeType: 'text/plain', size: 5 })
+      .expect(415);
   });
 
   it.each([
@@ -161,8 +188,7 @@ describe('AssetController', () => {
     });
     storage.files.set(storageKey, Uint8Array.of(1, 2, 3, 4));
 
-    const foreignDownload = await request(app.getHttpServer())
-      .get(`/api/v1/assets/${foreignId}/content`);
+    const foreignDownload = await request(app.getHttpServer()).get(`/api/v1/assets/${foreignId}/content`);
 
     expect(foreignDownload.status).toBe(404);
     expect(foreignDownload.headers['content-type']).toMatch(/application\/problem\+json/);

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 
-import { createEmptyDocument, extractPlainText, parseEditorDocument, type EditorDocument } from '../../src/content-schema';
+import {
+  createEmptyDocument,
+  extractPlainText,
+  parseEditorDocument,
+  type EditorDocument,
+} from '../../src/content-schema';
 import { parseVersionedDocument } from '../../src/content-version';
 import { createEditorExtensions } from '../../src/tiptap/create-editor-extensions';
 
@@ -9,21 +14,23 @@ const targetDocumentId = '00000000-0000-4000-8000-000000000002';
 
 const linkedDocument = {
   type: 'doc',
-  content: [{
-    type: 'paragraph',
-    attrs: { blockId: 'source-block' },
-    content: [
-      { type: 'text', text: 'See ' },
-      {
-        type: 'internalLink',
-        attrs: {
-          targetDocumentId,
-          targetBlockId: null,
-          label: 'Architecture',
+  content: [
+    {
+      type: 'paragraph',
+      attrs: { blockId: 'source-block' },
+      content: [
+        { type: 'text', text: 'See ' },
+        {
+          type: 'internalLink',
+          attrs: {
+            targetDocumentId,
+            targetBlockId: null,
+            label: 'Architecture',
+          },
         },
-      },
-    ],
-  }],
+      ],
+    },
+  ],
 } satisfies EditorDocument;
 
 const representativePhaseOneDocument = {
@@ -47,52 +54,64 @@ const representativePhaseOneDocument = {
     {
       type: 'bulletList',
       attrs: { blockId: 'bullet-list-1' },
-      content: [{
-        type: 'listItem',
-        attrs: { blockId: 'list-item-1' },
-        content: [
-          {
-            type: 'paragraph',
-            attrs: { blockId: 'paragraph-2' },
-            content: [{ type: 'text', text: 'Nested list item' }],
-          },
-          {
-            type: 'orderedList',
-            attrs: { blockId: 'ordered-list-1', start: 1 },
-            content: [{
-              type: 'listItem',
-              attrs: { blockId: 'list-item-2' },
-              content: [{
-                type: 'paragraph',
-                attrs: { blockId: 'paragraph-3' },
-                content: [{ type: 'text', text: 'Deep item' }],
-              }],
-            }],
-          },
-        ],
-      }],
+      content: [
+        {
+          type: 'listItem',
+          attrs: { blockId: 'list-item-1' },
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'paragraph-2' },
+              content: [{ type: 'text', text: 'Nested list item' }],
+            },
+            {
+              type: 'orderedList',
+              attrs: { blockId: 'ordered-list-1', start: 1 },
+              content: [
+                {
+                  type: 'listItem',
+                  attrs: { blockId: 'list-item-2' },
+                  content: [
+                    {
+                      type: 'paragraph',
+                      attrs: { blockId: 'paragraph-3' },
+                      content: [{ type: 'text', text: 'Deep item' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     },
     {
       type: 'taskList',
       attrs: { blockId: 'task-list-1' },
-      content: [{
-        type: 'taskItem',
-        attrs: { blockId: 'task-item-1', checked: true },
-        content: [{
-          type: 'paragraph',
-          attrs: { blockId: 'paragraph-4' },
-          content: [{ type: 'text', text: 'Checked', marks: [{ type: 'code' }] }],
-        }],
-      }],
+      content: [
+        {
+          type: 'taskItem',
+          attrs: { blockId: 'task-item-1', checked: true },
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'paragraph-4' },
+              content: [{ type: 'text', text: 'Checked', marks: [{ type: 'code' }] }],
+            },
+          ],
+        },
+      ],
     },
     {
       type: 'blockquote',
       attrs: { blockId: 'blockquote-1' },
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'paragraph-5' },
-        content: [{ type: 'text', text: 'Quoted' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'paragraph-5' },
+          content: [{ type: 'text', text: 'Quoted' }],
+        },
+      ],
     },
     {
       type: 'codeBlock',
@@ -150,27 +169,37 @@ describe('editor document contract', () => {
       attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture', unexpected: true },
     },
   ])('rejects an internal link with $name', ({ attrs }) => {
-    expect(() => parseEditorDocument({
-      ...linkedDocument,
-      content: [{
-        ...linkedDocument.content[0],
-        content: [{ type: 'internalLink', attrs }],
-      }],
-    })).toThrow(/Invalid editor document/);
+    expect(() =>
+      parseEditorDocument({
+        ...linkedDocument,
+        content: [
+          {
+            ...linkedDocument.content[0],
+            content: [{ type: 'internalLink', attrs }],
+          },
+        ],
+      }),
+    ).toThrow(/Invalid editor document/);
   });
 
   it('rejects inline children on an internal-link atom', () => {
-    expect(() => parseEditorDocument({
-      ...linkedDocument,
-      content: [{
-        ...linkedDocument.content[0],
-        content: [{
-          type: 'internalLink',
-          attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture' },
-          content: [{ type: 'text', text: 'not allowed' }],
-        }],
-      }],
-    })).toThrow(/Invalid editor document/);
+    expect(() =>
+      parseEditorDocument({
+        ...linkedDocument,
+        content: [
+          {
+            ...linkedDocument.content[0],
+            content: [
+              {
+                type: 'internalLink',
+                attrs: { targetDocumentId, targetBlockId: null, label: 'Architecture' },
+                content: [{ type: 'text', text: 'not allowed' }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/Invalid editor document/);
   });
 
   it('rejects an addressable block without blockId', () => {
@@ -178,57 +207,83 @@ describe('editor document contract', () => {
   });
 
   it('rejects a nested list item without blockId', () => {
-    expect(() => parseEditorDocument({
-      type: 'doc',
-      content: [{
-        type: 'bulletList',
-        attrs: { blockId: 'list-1' },
-        content: [{
-          type: 'listItem',
-          content: [{ type: 'paragraph', attrs: { blockId: 'paragraph-1' } }],
-        }],
-      }],
-    })).toThrow(/blockId/);
+    expect(() =>
+      parseEditorDocument({
+        type: 'doc',
+        content: [
+          {
+            type: 'bulletList',
+            attrs: { blockId: 'list-1' },
+            content: [
+              {
+                type: 'listItem',
+                content: [{ type: 'paragraph', attrs: { blockId: 'paragraph-1' } }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/blockId/);
   });
 
   it('rejects duplicate blockIds anywhere in the document', () => {
-    expect(() => parseEditorDocument({
-      type: 'doc',
-      content: [
-        { type: 'paragraph', attrs: { blockId: 'same-block' } },
-        { type: 'blockquote', attrs: { blockId: 'quote-1' }, content: [{
-          type: 'paragraph', attrs: { blockId: 'same-block' },
-        }] },
-      ],
-    })).toThrow(/duplicate blockId/);
+    expect(() =>
+      parseEditorDocument({
+        type: 'doc',
+        content: [
+          { type: 'paragraph', attrs: { blockId: 'same-block' } },
+          {
+            type: 'blockquote',
+            attrs: { blockId: 'quote-1' },
+            content: [
+              {
+                type: 'paragraph',
+                attrs: { blockId: 'same-block' },
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/duplicate blockId/);
   });
 
   it('rejects a whitespace-only blockId', () => {
-    expect(() => parseEditorDocument({
-      type: 'doc',
-      content: [{ type: 'paragraph', attrs: { blockId: '   ' } }],
-    })).toThrow(/blockId/);
+    expect(() =>
+      parseEditorDocument({
+        type: 'doc',
+        content: [{ type: 'paragraph', attrs: { blockId: '   ' } }],
+      }),
+    ).toThrow(/blockId/);
   });
 
-  it.each(['image', 'callout'])(
-    'rejects the future %s node until an editor extension supports it',
-    (type) => {
-      expect(() => parseVersionedDocument({
-        type: 'doc',
-        content: [{ type, attrs: { blockId: `${type}-1` } }],
-      }, 1)).toThrow(/unknown node type/);
-    },
-  );
+  it.each(['image', 'callout'])('rejects the future %s node until an editor extension supports it', type => {
+    expect(() =>
+      parseVersionedDocument(
+        {
+          type: 'doc',
+          content: [{ type, attrs: { blockId: `${type}-1` } }],
+        },
+        1,
+      ),
+    ).toThrow(/unknown node type/);
+  });
 
   it('rejects version 2 highlight marks when validating the version 1 schema', () => {
-    expect(() => parseVersionedDocument({
-      type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'paragraph-1' },
-        content: [{ type: 'text', text: 'Not highlighted yet', marks: [{ type: 'highlight' }] }],
-      }],
-    }, 1)).toThrow(/unknown mark type/);
+    expect(() =>
+      parseVersionedDocument(
+        {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'paragraph-1' },
+              content: [{ type: 'text', text: 'Not highlighted yet', marks: [{ type: 'highlight' }] }],
+            },
+          ],
+        },
+        1,
+      ),
+    ).toThrow(/unknown mark type/);
   });
 
   it.each([
@@ -240,11 +295,13 @@ describe('editor document contract', () => {
       name: 'a paragraph directly under a bullet list',
       document: {
         type: 'doc',
-        content: [{
-          type: 'bulletList',
-          attrs: { blockId: 'bullet-list-1' },
-          content: [{ type: 'paragraph', attrs: { blockId: 'paragraph-1' } }],
-        }],
+        content: [
+          {
+            type: 'bulletList',
+            attrs: { blockId: 'bullet-list-1' },
+            content: [{ type: 'paragraph', attrs: { blockId: 'paragraph-1' } }],
+          },
+        ],
       },
     },
   ])('rejects structurally invalid content: $name', ({ document }) => {

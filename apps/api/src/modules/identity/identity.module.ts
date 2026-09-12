@@ -24,27 +24,30 @@ import { AuthMiddleware } from './interfaces/http/auth.middleware';
   providers: [
     {
       provide: DATABASE_CLIENT,
-      useFactory: (): ManagedDatabaseClient => createDatabaseClient(
-        process.env.DATABASE_URL ?? 'postgres://localhost/dontskb',
-      ),
+      useFactory: (): ManagedDatabaseClient =>
+        createDatabaseClient(process.env.DATABASE_URL ?? 'postgres://localhost/dontskb'),
     },
     DatabaseConnection,
     {
       provide: AuthService,
       inject: [DatabaseConnection],
-      useFactory: (connection: DatabaseConnection): AuthService => new AuthService(
-        new PasswordCredentials(connection.db), new DrizzleAuthSessionRepository(connection.db),
-        new JwtAccessTokens({ secret: process.env.JWT_SECRET, origin: process.env.APP_ORIGIN }),
-      ),
+      useFactory: (connection: DatabaseConnection): AuthService =>
+        new AuthService(
+          new PasswordCredentials(connection.db),
+          new DrizzleAuthSessionRepository(connection.db),
+          new JwtAccessTokens({ secret: process.env.JWT_SECRET, origin: process.env.APP_ORIGIN }),
+        ),
     },
     {
       provide: DeviceAuthorizationService,
       inject: [DatabaseConnection],
-      useFactory: (connection: DatabaseConnection): DeviceAuthorizationService => new DeviceAuthorizationService(
-        new DrizzleDeviceAuthorizationRepository(connection.db), new DrizzleAuthSessionRepository(connection.db),
-        new JwtAccessTokens({ secret: process.env.JWT_SECRET, origin: process.env.APP_ORIGIN }),
-        resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
-      ),
+      useFactory: (connection: DatabaseConnection): DeviceAuthorizationService =>
+        new DeviceAuthorizationService(
+          new DrizzleDeviceAuthorizationRepository(connection.db),
+          new DrizzleAuthSessionRepository(connection.db),
+          new JwtAccessTokens({ secret: process.env.JWT_SECRET, origin: process.env.APP_ORIGIN }),
+          resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
+        ),
     },
     { provide: LoginThrottle, useFactory: () => new LoginThrottle() },
     { provide: RequestThrottle, useFactory: () => new RequestThrottle() },
@@ -61,6 +64,13 @@ import { AuthMiddleware } from './interfaces/http/auth.middleware';
       },
     },
   ],
-  exports: [ACTOR_CONTEXT, AuthService, DeviceAuthorizationService, AuthMiddleware, DatabaseConnection, DATABASE_CLIENT],
+  exports: [
+    ACTOR_CONTEXT,
+    AuthService,
+    DeviceAuthorizationService,
+    AuthMiddleware,
+    DatabaseConnection,
+    DATABASE_CLIENT,
+  ],
 })
 export class IdentityModule {}

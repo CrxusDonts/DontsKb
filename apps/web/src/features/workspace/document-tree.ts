@@ -69,8 +69,8 @@ export function projectDocumentDrop(input: {
   indentationWidth: number;
 }): { targetParentId: string | null; beforeDocumentId: string | null } | null {
   const { items, activeId, overId, horizontalOffset, indentationWidth } = input;
-  const activeIndex = items.findIndex((item) => item.id === activeId);
-  const overIndex = items.findIndex((item) => item.id === overId);
+  const activeIndex = items.findIndex(item => item.id === activeId);
+  const overIndex = items.findIndex(item => item.id === overId);
   if (activeIndex < 0 || overIndex < 0 || indentationWidth <= 0) {
     return null;
   }
@@ -80,20 +80,19 @@ export function projectDocumentDrop(input: {
   while (subtreeEnd < items.length && items[subtreeEnd]!.depth > active.depth) {
     subtreeEnd += 1;
   }
-  const descendantIds = new Set(items.slice(activeIndex + 1, subtreeEnd).map((item) => item.id));
+  const descendantIds = new Set(items.slice(activeIndex + 1, subtreeEnd).map(item => item.id));
   if (descendantIds.has(overId)) {
     return null;
   }
 
-  const movingIds = new Set(items.slice(activeIndex, subtreeEnd).map((item) => item.id));
-  const remaining = items.filter((item) => !movingIds.has(item.id));
-  const remainingOverIndex = remaining.findIndex((item) => item.id === overId);
+  const movingIds = new Set(items.slice(activeIndex, subtreeEnd).map(item => item.id));
+  const remaining = items.filter(item => !movingIds.has(item.id));
+  const remainingOverIndex = remaining.findIndex(item => item.id === overId);
   if (activeId !== overId && remainingOverIndex < 0) {
     return null;
   }
-  const insertionIndex = activeId === overId
-    ? activeIndex
-    : activeIndex < overIndex ? remainingOverIndex + 1 : remainingOverIndex;
+  const insertionIndex =
+    activeId === overId ? activeIndex : activeIndex < overIndex ? remainingOverIndex + 1 : remainingOverIndex;
   const previous = remaining[insertionIndex - 1];
   const next = remaining[insertionIndex];
   const dragDepth = Math.round(horizontalOffset / indentationWidth);
@@ -138,7 +137,7 @@ export function projectDocumentDrop(input: {
     }
   }
 
-  const currentNextSibling = items.slice(subtreeEnd).find((item) => item.parentId === active.parentId);
+  const currentNextSibling = items.slice(subtreeEnd).find(item => item.parentId === active.parentId);
   if (targetParentId === active.parentId && beforeDocumentId === (currentNextSibling?.id ?? null)) {
     return null;
   }

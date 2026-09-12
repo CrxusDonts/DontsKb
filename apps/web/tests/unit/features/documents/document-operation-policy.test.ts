@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { requireServerSaved, operationBlockedMessage } from '../../../../src/features/documents/document-operation-policy';
+import {
+  requireServerSaved,
+  operationBlockedMessage,
+} from '../../../../src/features/documents/document-operation-policy';
 
 describe('server-backed document operations', () => {
   it.each(['export', 'trash'] as const)('never executes %s with unsafe server state', async operation => {
@@ -12,7 +15,15 @@ describe('server-backed document operations', () => {
   });
   it('flushes before permitting the operation', async () => {
     let status: 'dirty' | 'saved' = 'dirty';
-    await requireServerSaved({ flush: async () => { status = 'saved'; }, state: () => ({ status }) }, 'export');
+    await requireServerSaved(
+      {
+        flush: async () => {
+          status = 'saved';
+        },
+        state: () => ({ status }),
+      },
+      'export',
+    );
     expect(status).toBe('saved');
   });
   it('uses explicit operation wording', () => {

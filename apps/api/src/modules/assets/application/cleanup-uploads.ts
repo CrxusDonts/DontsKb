@@ -13,8 +13,16 @@ export function parseCleanupArguments(arguments_: string[]): boolean {
   throw new Error('Usage: cleanup-uploads [--dry-run | --execute]');
 }
 
-export async function cleanupUploads({ uploads, remove, execute, now = new Date() }: {
-  uploads: CleanupUploads; remove: (key: string) => Promise<void>; execute: boolean; now?: Date;
+export async function cleanupUploads({
+  uploads,
+  remove,
+  execute,
+  now = new Date(),
+}: {
+  uploads: CleanupUploads;
+  remove: (key: string) => Promise<void>;
+  execute: boolean;
+  now?: Date;
 }) {
   const cutoff = new Date(now.getTime() - UPLOAD_CLEANUP_GRACE_MS);
   // Execution reselects and locks in the repository; preview is never an execution plan.

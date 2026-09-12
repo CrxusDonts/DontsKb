@@ -1,45 +1,128 @@
 @layer theme, base, components, utilities;
 @layer components {
-.loading-placeholder { min-block-size: 16rem; padding-block: 1rem; }
-.loading-placeholder.is-compact { min-block-size: 6rem; }
-.loading-placeholder-lines { display: grid; gap: 1rem; opacity: 0; animation: loading-placeholder-reveal 120ms ease-out 180ms forwards; }
-.loading-placeholder-lines span {
-  display: block;
-  block-size: .875rem;
-  inline-size: 88%;
-  border-radius: .25rem;
-  background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-selected) 50%, var(--surface-hover) 75%);
-  background-size: 200% 100%;
-  animation: loading-placeholder-shimmer 1.6s ease-in-out infinite;
-}
-.loading-placeholder-lines span:nth-child(2n) { inline-size: 72%; animation-delay: 80ms; }
-.loading-placeholder-lines span:last-child { inline-size: 45%; animation-delay: 160ms; }
-@keyframes loading-placeholder-reveal { to { opacity: 1; } }
-@keyframes loading-placeholder-shimmer {
-  0% { background-position: 100% 0; }
-  100% { background-position: -100% 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .loading-placeholder-lines { animation: none; opacity: 1; }
-  .loading-placeholder-lines span { animation: none; background: var(--surface-hover); }
-}
+  .loading-placeholder {
+    min-block-size: 16rem;
+    padding-block: 1rem;
+  }
+  .loading-placeholder.is-compact {
+    min-block-size: 6rem;
+  }
+  .loading-placeholder-lines {
+    display: grid;
+    gap: 1rem;
+    opacity: 0;
+    animation: loading-placeholder-reveal 120ms ease-out 180ms forwards;
+  }
+  .loading-placeholder-lines span {
+    display: block;
+    block-size: 0.875rem;
+    inline-size: 88%;
+    border-radius: 0.25rem;
+    background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-selected) 50%, var(--surface-hover) 75%);
+    background-size: 200% 100%;
+    animation: loading-placeholder-shimmer 1.6s ease-in-out infinite;
+  }
+  .loading-placeholder-lines span:nth-child(2n) {
+    inline-size: 72%;
+    animation-delay: 80ms;
+  }
+  .loading-placeholder-lines span:last-child {
+    inline-size: 45%;
+    animation-delay: 160ms;
+  }
+  @keyframes loading-placeholder-reveal {
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes loading-placeholder-shimmer {
+    0% {
+      background-position: 100% 0;
+    }
+    100% {
+      background-position: -100% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loading-placeholder-lines {
+      animation: none;
+      opacity: 1;
+    }
+    .loading-placeholder-lines span {
+      animation: none;
+      background: var(--surface-hover);
+    }
+  }
 
-/* Article handoffs reserve a reading-shaped surface immediately, without a blank delay. */
-.loading-placeholder.is-article { position: relative; min-block-size: min(60vh, 36rem); padding-block: 2rem 1rem; }
-.loading-placeholder.is-article .loading-placeholder-lines { animation: none; opacity: 1; gap: 1.25rem; }
-.loading-placeholder.is-article .loading-placeholder-lines span { background: var(--surface-hover); animation: none; block-size: .7rem; }
-.loading-placeholder.is-article .loading-placeholder-lines span:nth-child(4),
-.loading-placeholder.is-article .loading-placeholder-lines span:nth-child(7) { margin-block-start: 2rem; inline-size: 36%; block-size: 1.25rem; }
-.loading-placeholder-caption { position: absolute; inset: 0 auto auto 0; color: var(--text-muted); font-size: .75rem; opacity: 0; animation: loading-placeholder-reveal 160ms ease-out 300ms forwards; }
-.document-load-progress { position: absolute; inset: auto 0 0; block-size: 2px; overflow: hidden; pointer-events: none; opacity: 0; }
-.document-load-progress.is-pending { animation: loading-placeholder-reveal 160ms ease-out 200ms forwards; }
-.document-load-progress span { display: block; block-size: 100%; inline-size: 30%; background: var(--accent); transform: translateX(-110%); }
-.document-load-progress.is-pending span { animation: document-loading-travel 1.4s ease-in-out infinite; }
-@keyframes document-loading-travel { to { transform: translateX(440%); } }
-@media (prefers-reduced-motion: reduce) {
-  .loading-placeholder-caption { animation: none; opacity: 1; }
-  .document-load-progress.is-pending { animation: none; opacity: 1; }
-  .document-load-progress.is-pending span { animation: none; transform: none; inline-size: 100%; }
-}
-
+  /* Article handoffs reserve a reading-shaped surface immediately, without a blank delay. */
+  .loading-placeholder.is-article {
+    position: relative;
+    min-block-size: min(60vh, 36rem);
+    padding-block: 2rem 1rem;
+  }
+  .loading-placeholder.is-article .loading-placeholder-lines {
+    animation: none;
+    opacity: 1;
+    gap: 1.25rem;
+  }
+  .loading-placeholder.is-article .loading-placeholder-lines span {
+    background: var(--surface-hover);
+    animation: none;
+    block-size: 0.7rem;
+  }
+  .loading-placeholder.is-article .loading-placeholder-lines span:nth-child(4),
+  .loading-placeholder.is-article .loading-placeholder-lines span:nth-child(7) {
+    margin-block-start: 2rem;
+    inline-size: 36%;
+    block-size: 1.25rem;
+  }
+  .loading-placeholder-caption {
+    position: absolute;
+    inset: 0 auto auto 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    opacity: 0;
+    animation: loading-placeholder-reveal 160ms ease-out 300ms forwards;
+  }
+  .document-load-progress {
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 2px;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .document-load-progress.is-pending {
+    animation: loading-placeholder-reveal 160ms ease-out 200ms forwards;
+  }
+  .document-load-progress span {
+    display: block;
+    block-size: 100%;
+    inline-size: 30%;
+    background: var(--accent);
+    transform: translateX(-110%);
+  }
+  .document-load-progress.is-pending span {
+    animation: document-loading-travel 1.4s ease-in-out infinite;
+  }
+  @keyframes document-loading-travel {
+    to {
+      transform: translateX(440%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loading-placeholder-caption {
+      animation: none;
+      opacity: 1;
+    }
+    .document-load-progress.is-pending {
+      animation: none;
+      opacity: 1;
+    }
+    .document-load-progress.is-pending span {
+      animation: none;
+      transform: none;
+      inline-size: 100%;
+    }
+  }
 }

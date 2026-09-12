@@ -93,11 +93,13 @@ it('loads a document route and centers its block search target', async () => {
     title: 'Target page',
     content: {
       type: 'doc' as const,
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'source-block' },
-        content: [{ type: 'text', text: 'Route target' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'source-block' },
+          content: [{ type: 'text', text: 'Route target' }],
+        },
+      ],
     },
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
@@ -106,14 +108,16 @@ it('loads a document route and centers its block search target', async () => {
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData(['document', snapshot.id], snapshot);
-  queryClient.setQueryData(documentTreeQueryKey, [{
-    id: snapshot.id,
-    workspaceId: snapshot.workspaceId,
-    title: snapshot.title,
-    parentId: null,
-    sortOrder: 'a',
-    revision: snapshot.revision,
-  }]);
+  queryClient.setQueryData(documentTreeQueryKey, [
+    {
+      id: snapshot.id,
+      workspaceId: snapshot.workspaceId,
+      title: snapshot.title,
+      parentId: null,
+      sortOrder: 'a',
+      revision: snapshot.revision,
+    },
+  ]);
   queryClient.setQueryData(backlinksQueryKey(snapshot.id), []);
   const history = createMemoryHistory({
     initialEntries: [`/documents/${snapshot.id}?block=source-block`],
@@ -123,11 +127,7 @@ it('loads a document route and centers its block search target', async () => {
     sessionAuth: { hasSession: async () => true },
   });
 
-  render(createElement(
-    QueryClientProvider,
-    { client: queryClient },
-    createElement(RouterProvider, { router }),
-  ));
+  render(createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router })));
 
   expect(await screen.findByText('Route target')).toBeVisible();
   await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }));

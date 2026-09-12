@@ -8,15 +8,19 @@ import { parseCalloutAttributes } from '../../../src/tiptap/callout';
 
 const calloutFixture = {
   type: 'doc',
-  content: [{
-    type: 'callout',
-    attrs: { blockId: 'callout-v2', kind: 'tip' },
-    content: [{
-      type: 'paragraph',
-      attrs: { blockId: 'callout-paragraph-v2', textAlign: null },
-      content: [{ type: 'text', text: 'Keep this', marks: [{ type: 'highlight', attrs: { color: null } }] }],
-    }],
-  }],
+  content: [
+    {
+      type: 'callout',
+      attrs: { blockId: 'callout-v2', kind: 'tip' },
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'callout-paragraph-v2', textAlign: null },
+          content: [{ type: 'text', text: 'Keep this', marks: [{ type: 'highlight', attrs: { color: null } }] }],
+        },
+      ],
+    },
+  ],
 };
 
 describe('callout extension', () => {
@@ -34,11 +38,13 @@ describe('callout extension', () => {
   it('preserves child block ids while wrapping and unwrapping a callout', () => {
     const original = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'kept-paragraph', textAlign: null },
-        content: [{ type: 'text', text: 'Keep my identity' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'kept-paragraph', textAlign: null },
+          content: [{ type: 'text', text: 'Keep my identity' }],
+        },
+      ],
     };
     const editor = new Editor({ extensions: createEditorExtensions(), content: original });
     editor.commands.selectAll();
@@ -58,11 +64,13 @@ describe('callout extension', () => {
   it('undoes and redoes a callout wrap without changing container or child identities', () => {
     const original = {
       type: 'doc',
-      content: [{
-        type: 'paragraph',
-        attrs: { blockId: 'undo-paragraph', textAlign: null },
-        content: [{ type: 'text', text: 'Undo-safe callout' }],
-      }],
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'undo-paragraph', textAlign: null },
+          content: [{ type: 'text', text: 'Undo-safe callout' }],
+        },
+      ],
     };
     const editor = new Editor({ extensions: createEditorExtensions(), content: original });
     editor.commands.selectAll();
@@ -90,11 +98,13 @@ describe('callout extension', () => {
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',
-        content: [{
-          type: 'paragraph',
-          attrs: { blockId: 'highlight-paragraph' },
-          content: [{ type: 'text', text: 'Highlight history' }],
-        }],
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'highlight-paragraph' },
+            content: [{ type: 'text', text: 'Highlight history' }],
+          },
+        ],
       },
     });
     editor.commands.selectAll();
@@ -110,7 +120,7 @@ describe('callout extension', () => {
     editor.destroy();
   });
 
-  it.each(['note', 'tip', 'warning'] as const)('accepts the canonical %s kind', (kind) => {
+  it.each(['note', 'tip', 'warning'] as const)('accepts the canonical %s kind', kind => {
     expect(parseCalloutAttributes({ blockId: `callout-${kind}`, kind })).toEqual({
       blockId: `callout-${kind}`,
       kind,

@@ -40,17 +40,32 @@ async function seedDocument(input: {
   blocks?: readonly SearchBlock[];
   status?: 'active' | 'trashed';
 }): Promise<DocumentId> {
-  const id = input.id ?? randomUUID() as DocumentId;
+  const id = input.id ?? (randomUUID() as DocumentId);
   const created = Document.create({
     id,
     workspaceId: input.workspaceId,
     title: input.title,
-    content: input.blocks?.length ? { type: 'doc', content: input.blocks.map(({ blockId, text }) => ({ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] })) } : createEmptyDocument(`canonical-${id}`),
+    content: input.blocks?.length
+      ? {
+          type: 'doc',
+          content: input.blocks.map(({ blockId, text }) => ({
+            type: 'paragraph',
+            attrs: { blockId },
+            content: [{ type: 'text', text }],
+          })),
+        }
+      : createEmptyDocument(`canonical-${id}`),
     now: input.updatedAt,
   });
-  const document = input.status === 'trashed'
-    ? Document.hydrate({ ...created.snapshot(), status: 'trashed', trashedAt: input.updatedAt, trashBatchId: randomUUID() })
-    : created;
+  const document =
+    input.status === 'trashed'
+      ? Document.hydrate({
+          ...created.snapshot(),
+          status: 'trashed',
+          trashedAt: input.updatedAt,
+          trashBatchId: randomUUID(),
+        })
+      : created;
   await writer.persist({
     document,
     expectedRevision: null,
@@ -69,14 +84,28 @@ describe('PostgresSearchAdapter', () => {
     const root = await seedDocument({ workspaceId, title: 'Filter scope', updatedAt: now });
     const child = await seedDocument({ workspaceId, title: 'Filter child', updatedAt: now });
     const outside = await seedDocument({ workspaceId, title: 'Filter outside', updatedAt: now });
-    const old = await seedDocument({ workspaceId, title: 'Filter old', updatedAt: new Date('2026-08-01T00:00:00.000Z') });
+    const old = await seedDocument({
+      workspaceId,
+      title: 'Filter old',
+      updatedAt: new Date('2026-08-01T00:00:00.000Z'),
+    });
     const foreign = await seedDocument({ workspaceId: otherWorkspaceId, title: 'Filter foreign', updatedAt: now });
-    for (const id of [child, old]) await client.db.update(documents).set({ parentId: root }).where(eq(documents.id, id));
-    for (const documentId of [child, old, outside]) await tags.replaceDocumentTags({ workspaceId, documentId, tags: [{ name: 'API', normalizedName: 'api' }] });
-    const filtered = await service.search(actor, { query: 'Filter', tag: 'api', rootDocumentId: root, updatedAfter: '2026-09-01T00:00:00.000Z' });
-    expect(filtered.items.map((item) => item.documentId)).toEqual([child]);
+    for (const id of [child, old])
+      await client.db.update(documents).set({ parentId: root }).where(eq(documents.id, id));
+    for (const documentId of [child, old, outside])
+      await tags.replaceDocumentTags({ workspaceId, documentId, tags: [{ name: 'API', normalizedName: 'api' }] });
+    const filtered = await service.search(actor, {
+      query: 'Filter',
+      tag: 'api',
+      rootDocumentId: root,
+      updatedAfter: '2026-09-01T00:00:00.000Z',
+    });
+    expect(filtered.items.map(item => item.documentId)).toEqual([child]);
     expect((await service.search(actor, { query: 'Filter', rootDocumentId: foreign })).items).toEqual([]);
-    await client.db.update(documents).set({ status: 'trashed', trashedAt: now, trashBatchId: randomUUID() }).where(eq(documents.id, root));
+    await client.db
+      .update(documents)
+      .set({ status: 'trashed', trashedAt: now, trashBatchId: randomUUID() })
+      .where(eq(documents.id, root));
     expect((await service.search(actor, { query: 'Filter', rootDocumentId: root })).items).toEqual([]);
   });
 
@@ -140,8 +169,8 @@ describe('PostgresSearchAdapter', () => {
     });
 
     const first = await service.search(actor, { query: ' ARCHITECTURE ', limit: 2 });
-    expect(first.items.map((item) => item.documentId)).toEqual([titleExactId, titlePrefixId]);
-    expect(first.items.map((item) => item.matchedBy)).toEqual(['title', 'title']);
+    expect(first.items.map(item => item.documentId)).toEqual([titleExactId, titlePrefixId]);
+    expect(first.items.map(item => item.matchedBy)).toEqual(['title', 'title']);
     expect(first.nextCursor).not.toBeNull();
     if (first.nextCursor === null) {
       throw new Error('Expected a cursor after the first ranked page.');
@@ -152,8 +181,8 @@ describe('PostgresSearchAdapter', () => {
       limit: 2,
       cursor: first.nextCursor,
     });
-    expect(second.items.map((item) => item.documentId)).toEqual([titleSubstringId, tagLowId]);
-    expect(second.items.map((item) => item.matchedBy)).toEqual(['title', 'tag']);
+    expect(second.items.map(item => item.documentId)).toEqual([titleSubstringId, tagLowId]);
+    expect(second.items.map(item => item.matchedBy)).toEqual(['title', 'tag']);
     expect(second.nextCursor).not.toBeNull();
     if (second.nextCursor === null) {
       throw new Error('Expected a cursor after the second ranked page.');
@@ -164,15 +193,15 @@ describe('PostgresSearchAdapter', () => {
       limit: 2,
       cursor: second.nextCursor,
     });
-    expect(third.items.map((item) => item.documentId)).toEqual([tagHighId, bodyId]);
-    expect(third.items.map((item) => item.matchedBy)).toEqual(['tag', 'body']);
+    expect(third.items.map(item => item.documentId)).toEqual([tagHighId, bodyId]);
+    expect(third.items.map(item => item.matchedBy)).toEqual(['tag', 'body']);
     expect(third.items[1]).toMatchObject({
       sourceBlockId: 'body-match',
       snippet: 'Architecture patterns live in this block.',
     });
     expect(third.nextCursor).toBeNull();
 
-    const allIds = [...first.items, ...second.items, ...third.items].map((item) => item.documentId);
+    const allIds = [...first.items, ...second.items, ...third.items].map(item => item.documentId);
     expect(new Set(allIds).size).toBe(allIds.length);
     expect(allIds).not.toContain(trashedId);
     expect(allIds).not.toContain(otherWorkspaceDocumentId);
@@ -194,12 +223,14 @@ describe('PostgresSearchAdapter', () => {
     });
 
     await expect(service.search(actor, { query: ' 知识库 ' })).resolves.toMatchObject({
-      items: [{
-        documentId: matchingDocumentId,
-        matchedBy: 'body',
-        sourceBlockId: 'first-match',
-        snippet: '这是一个可以长期维护的知识库。',
-      }],
+      items: [
+        {
+          documentId: matchingDocumentId,
+          matchedBy: 'body',
+          sourceBlockId: 'first-match',
+          snippet: '这是一个可以长期维护的知识库。',
+        },
+      ],
       nextCursor: null,
     });
   });
@@ -219,12 +250,14 @@ describe('PostgresSearchAdapter', () => {
     });
 
     await expect(service.search(actor, { query: 'cat dog bird fish' })).resolves.toMatchObject({
-      items: [{
-        documentId,
-        matchedBy: 'body',
-        sourceBlockId: 'fts-block',
-        snippet: 'A cat met a dog near a bird and a fish.',
-      }],
+      items: [
+        {
+          documentId,
+          matchedBy: 'body',
+          sourceBlockId: 'fts-block',
+          snippet: 'A cat met a dog near a bird and a fish.',
+        },
+      ],
       nextCursor: null,
     });
   });
@@ -247,12 +280,14 @@ describe('PostgresSearchAdapter', () => {
     const page = await service.search(actor, { query: 'archtecture' });
 
     expect(page).toMatchObject({
-      items: [{
-        documentId,
-        matchedBy: 'body',
-        sourceBlockId: 'fuzzy-block',
-        snippet: expect.stringContaining('architecture'),
-      }],
+      items: [
+        {
+          documentId,
+          matchedBy: 'body',
+          sourceBlockId: 'fuzzy-block',
+          snippet: expect.stringContaining('architecture'),
+        },
+      ],
       nextCursor: null,
     });
     expect([...(page.items[0]?.snippet ?? '')]).toHaveLength(180);
@@ -273,12 +308,14 @@ describe('PostgresSearchAdapter', () => {
     const page = await service.search(actor, { query: 'arch' });
 
     expect(page).toMatchObject({
-      items: [{
-        documentId,
-        matchedBy: 'body',
-        sourceBlockId: 'continuous-extent-block',
-        snippet: expect.stringContaining('arxchitecture'),
-      }],
+      items: [
+        {
+          documentId,
+          matchedBy: 'body',
+          sourceBlockId: 'continuous-extent-block',
+          snippet: expect.stringContaining('arxchitecture'),
+        },
+      ],
       nextCursor: null,
     });
     expect([...(page.items[0]?.snippet ?? '')]).toHaveLength(180);
@@ -299,12 +336,14 @@ describe('PostgresSearchAdapter', () => {
     });
 
     await expect(service.search(actor, { query: 'architecture patterns' })).resolves.toMatchObject({
-      items: [{
-        documentId,
-        matchedBy: 'body',
-        sourceBlockId: 'first-fts-block',
-        snippet: 'Architecture uses durable indexing patterns.',
-      }],
+      items: [
+        {
+          documentId,
+          matchedBy: 'body',
+          sourceBlockId: 'first-fts-block',
+          snippet: 'Architecture uses durable indexing patterns.',
+        },
+      ],
       nextCursor: null,
     });
   });

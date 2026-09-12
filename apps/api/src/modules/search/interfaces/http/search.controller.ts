@@ -14,12 +14,7 @@ import { parseHttpInput, ProblemDetailsDto } from '../../../knowledge/interfaces
 import { ProblemDetailsFilter } from '../../../knowledge/interfaces/http/problem-details.filter';
 import { InvalidSearchRequestError, SearchService } from '../../application/search-service';
 import type { SearchResult } from '../../domain/search-result';
-import {
-  searchOpenApiDefaults,
-  searchQuerySchema,
-  SearchResponseDto,
-  type SearchResultDto,
-} from './search.dto';
+import { searchOpenApiDefaults, searchQuerySchema, SearchResponseDto, type SearchResultDto } from './search.dto';
 
 function toHttpSearchResult(result: SearchResult): SearchResultDto {
   return {
@@ -69,17 +64,19 @@ export class SearchController {
   @ApiBadRequestResponse(problemDetailsResponse)
   async search(@Query() rawQuery: unknown): Promise<SearchResponseDto> {
     const query = parseHttpInput(searchQuerySchema, rawQuery);
-    const page = await this.searchService.search(this.actor, {
-      query: query.q,
-      ...(query.tag === undefined ? {} : { tag: query.tag }),
-      ...(query.rootDocumentId === undefined ? {} : { rootDocumentId: query.rootDocumentId }),
-      ...(query.updatedAfter === undefined ? {} : { updatedAfter: query.updatedAfter }),
-      ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
-      ...(query.limit === undefined ? {} : { limit: query.limit }),
-    }).catch((error: unknown) => {
-      if (error instanceof InvalidSearchRequestError) throw new BadRequestException(error.message);
-      throw error;
-    });
+    const page = await this.searchService
+      .search(this.actor, {
+        query: query.q,
+        ...(query.tag === undefined ? {} : { tag: query.tag }),
+        ...(query.rootDocumentId === undefined ? {} : { rootDocumentId: query.rootDocumentId }),
+        ...(query.updatedAfter === undefined ? {} : { updatedAfter: query.updatedAfter }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+      })
+      .catch((error: unknown) => {
+        if (error instanceof InvalidSearchRequestError) throw new BadRequestException(error.message);
+        throw error;
+      });
     return {
       items: page.items.map(toHttpSearchResult),
       nextCursor: page.nextCursor,

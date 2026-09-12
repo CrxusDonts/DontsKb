@@ -6,7 +6,10 @@ const actor = { userId: 'user', workspaceId: 'workspace' } as ActorContext;
 const id = 'document' as DocumentId;
 describe('NavigationService', () => {
   it('scopes navigation and mutations to the actor without writing content', async () => {
-    const repository = { list: vi.fn().mockResolvedValue({ favorites: [], recent: [] }), update: vi.fn().mockResolvedValue(true) };
+    const repository = {
+      list: vi.fn().mockResolvedValue({ favorites: [], recent: [] }),
+      update: vi.fn().mockResolvedValue(true),
+    };
     const service = new NavigationService(repository);
     await service.list(actor);
     await service.favorite(actor, id, true);
