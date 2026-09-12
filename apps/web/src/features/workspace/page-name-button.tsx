@@ -5,10 +5,12 @@ import { createPortal } from 'react-dom';
 
 export function PageNameButton({
   title,
+  path,
   current,
   onOpen,
 }: {
   title: string;
+  path?: string | undefined;
   depth: number;
   current: boolean;
   onOpen: () => void;
@@ -113,7 +115,8 @@ export function PageNameButton({
               onPointerEnter={cancelTimer}
               onPointerLeave={leave}
             >
-              {title}
+              <strong>{title}</strong>
+              {path ? <span>{path}</span> : null}
             </div>,
             document.body,
           )

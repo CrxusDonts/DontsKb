@@ -75,11 +75,14 @@ export function AgentTurnResult({
   const label =
     run.status === 'running' ? (toolLabels[String(current?.name)] ?? '正在思考…') : agentStatusLabels[run.status];
   return (
-    <section className="agent-turn-result" aria-label="本轮操作">
+    <section className="agent-turn-result" aria-label="本轮操作" data-status={run.status}>
       <div className="agent-run my-2 text-xs text-muted">
         <details>
           <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
-            <span aria-live={run.status === 'running' ? 'polite' : undefined}>{label}</span>
+            <span className="agent-run-status" aria-live={run.status === 'running' ? 'polite' : undefined}>
+              <span className="agent-run-status-dot" aria-hidden="true" />
+              {label}
+            </span>
             <span className="agent-run-hint text-subtle"> · 查看过程</span>
           </summary>
           <AgentExecutionDetails run={run} events={events} onOpenDocument={onOpenDocument} />

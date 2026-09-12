@@ -130,9 +130,10 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           <span className="code-block-language">{syntaxLanguageLabel(language)}</span>
         )}
         {isMermaid ? (
-          <div className="code-block-view-switch" role="group" aria-label="Mermaid 显示方式">
+          <div className="code-block-view-switch state-switch" role="group" aria-label="Mermaid 显示方式">
             <button
               type="button"
+              className="state-switch-option"
               aria-label="查看图表"
               aria-pressed={showDiagram}
               onClick={() => changeView('diagram')}
@@ -141,6 +142,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             </button>
             <button
               type="button"
+              className="state-switch-option"
               aria-label="查看源码"
               aria-pressed={!showDiagram}
               onClick={() => changeView('source')}
@@ -155,11 +157,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             className="code-block-wrap"
             aria-label="自动换行"
             aria-pressed={wrap}
-            title="自动换行"
+            title="超长行按代码块宽度折行，不改变代码内容"
             onClick={() => setWrap(value => !value)}
           >
             <ArrowElbowDownLeft size={16} aria-hidden="true" />
-            <span>换行</span>
+            <span>自动换行</span>
           </button>
         ) : null}
         <button
@@ -183,12 +185,12 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           复制失败，请手动选择代码
         </p>
       ) : null}
-      {showDiagram ? (
-        <div contentEditable={false}>
+      {isMermaid ? (
+        <div className="state-switch-panel" contentEditable={false} hidden={!showDiagram}>
           <MermaidPreview source={node.textContent} />
         </div>
       ) : null}
-      <pre hidden={showDiagram || isCollapsed}>
+      <pre className="state-switch-panel" hidden={showDiagram || isCollapsed}>
         <NodeViewContent<'code'>
           as="code"
           style={{ whiteSpace: wrap ? 'pre-wrap' : 'pre', overflowWrap: wrap ? 'anywhere' : 'normal' }}

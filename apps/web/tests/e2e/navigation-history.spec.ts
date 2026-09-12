@@ -73,6 +73,7 @@ test('persists favorites and recent visits, narrows search and compares a versio
   for (const title of [`归档目录 ${run}`, `收藏页面 ${run}`, `其他页面 ${run}`]) {
     await expect(results.getByRole('option').filter({ hasText: title })).toBeVisible();
   }
+  await search.getByRole('button', { name: '筛选', exact: true }).click();
   await search.getByLabel('筛选页面子树', { exact: true }).click();
   await page.getByRole('option', { name: `归档目录 ${run}（含子页面）`, exact: true }).click();
   await expect(results.getByRole('option')).toHaveCount(2);
@@ -146,6 +147,8 @@ test('persists favorites and recent visits, narrows search and compares a versio
   await page.setViewportSize({ width: 375, height: 812 });
   await page.keyboard.press('ControlOrMeta+k');
   await expect(search).toBeVisible();
+  const filterToggle = search.getByRole('button', { name: /筛选/, exact: true });
+  if ((await filterToggle.getAttribute('aria-expanded')) !== 'true') await filterToggle.click();
   for (const label of ['筛选标签', '筛选页面子树', '筛选更新时间']) {
     await expect(search.getByLabel(label, { exact: true })).toBeInViewport();
   }

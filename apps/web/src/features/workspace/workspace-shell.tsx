@@ -1,4 +1,3 @@
-import { DocumentOutlinePanel, DocumentOutlineToggle } from './document-outline-panel';
 import type { EditorDocument } from '@dontskb/editor';
 import { Check, CloudSlash, DotsThree, ListBullets, SidebarSimple, SpinnerGap, Warning } from '@phosphor-icons/react';
 import { QueryClientContext } from '@tanstack/react-query';
@@ -14,35 +13,34 @@ import {
   useRef,
   useState,
 } from 'react';
-import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding } from '../editor/format-toolbar';
-import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
-import {
-  WorkspaceAgentPanel as AgentPanel,
-  WorkspaceContextPanel as ContextPanel,
-  WorkspacePageAction,
-} from './workspace-content-regions';
-
+import { workspaceContentQueryRoots } from '../../app/query-keys';
 import { AccountMenu } from '../auth/logout-button';
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
+import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding } from '../editor/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import { ExportDialog } from '../exports/export-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { ImportDialog } from '../imports/import-dialog';
+import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import type { TrashApi } from '../trash/trash-api';
 import { TrashDialog } from '../trash/trash-dialog';
-
 import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
+import { DocumentOutlinePanel, DocumentOutlineToggle } from './document-outline-panel';
 import { PageTree } from './page-tree';
 import { ThemeToggle } from './theme-toggle';
 import { usePageTreeResize } from './use-page-tree-resize';
+import {
+  WorkspaceAgentPanel as AgentPanel,
+  WorkspaceContextPanel as ContextPanel,
+  WorkspacePageAction,
+} from './workspace-content-regions';
 import { createWorkspacePanelState, workspacePanelReducer } from './workspace-panel-state';
-import { workspaceContentQueryRoots } from '../../app/query-keys';
 
 export interface WorkspaceShellProps {
   editor: ReactNode;
@@ -88,11 +86,17 @@ export interface WorkspaceShellProps {
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
 const contextPanelPreferenceKey = 'dontskb:context-panel-collapsed';
+const readingWidthPreferenceKey = 'dontskb:reading-width';
 const narrowViewportQuery = '(max-width: 719px)';
 const mediumViewportQuery = '(min-width: 720px) and (max-width: 1439px)';
 
-function readCollapsePreference(key: string) {
-  return globalThis.localStorage?.getItem(key) === 'true';
+function readCollapsePreference(key: string, fallback = false) {
+  const stored = globalThis.localStorage?.getItem(key);
+  return stored === null ? fallback : stored === 'true';
+}
+
+function readReadingWidthPreference(): 'standard' | 'wide' {
+  return globalThis.localStorage?.getItem(readingWidthPreferenceKey) === 'wide' ? 'wide' : 'standard';
 }
 
 function useMediaQuery(query: string) {
@@ -201,7 +205,10 @@ export function WorkspaceShell({
     return () => window.removeEventListener('dontskb:agent-context', open);
   }, []);
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
-  const [contextCollapsed, setContextCollapsed] = useState(() => readCollapsePreference(contextPanelPreferenceKey));
+  const [contextCollapsed, setContextCollapsed] = useState(() =>
+    readCollapsePreference(contextPanelPreferenceKey, true),
+  );
+  const [readingWidth, setReadingWidth] = useState(readReadingWidthPreference);
   useEffect(() => {
     // Navigation (including creating a page) dismisses the mobile overlay,
     // while keeping the tree itself mounted with its expansion/scroll state.
@@ -296,6 +303,10 @@ export function WorkspaceShell({
   useEffect(() => {
     globalThis.localStorage?.setItem(contextPanelPreferenceKey, String(contextCollapsed));
   }, [contextCollapsed]);
+
+  useEffect(() => {
+    globalThis.localStorage?.setItem(readingWidthPreferenceKey, readingWidth);
+  }, [readingWidth]);
 
   useEffect(() => {
     dispatchPanels({
@@ -400,6 +411,28 @@ export function WorkspaceShell({
     if (!isNarrowViewport && !isMediumViewport) setContextCollapsed(false);
   };
 
+  const preserveReadingAnchor = (change: () => void) => {
+    const main = shellRef.current?.querySelector<HTMLElement>('.workspace-main');
+    const top = shellRef.current?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
+    const anchor = main
+      ? [...main.querySelectorAll<HTMLElement>('.document-editor-content [data-blockid]')].find(
+          block => block.getBoundingClientRect().bottom > top,
+        )
+      : undefined;
+    const anchorId = anchor?.dataset.blockid;
+    const anchorOffset = anchor?.getBoundingClientRect().top;
+    change();
+    if (anchorId === undefined || anchorOffset === undefined) return;
+    requestAnimationFrame(() => {
+      const restored = main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchorId)}"]`);
+      if (restored) window.scrollBy(0, restored.getBoundingClientRect().top - anchorOffset);
+    });
+  };
+  const changeReadingWidth = (next: 'standard' | 'wide') => {
+    if (next === readingWidth) return;
+    preserveReadingAnchor(() => setReadingWidth(next));
+  };
+
   const openFromPanel =
     onOpenDocument === undefined
       ? undefined
@@ -449,6 +482,17 @@ export function WorkspaceShell({
       <button className="save-status-trigger account-tool-button" type="button" onClick={() => setTrashOpen(true)}>
         回收站
       </button>
+      {currentDocumentId ? (
+        <button
+          className="save-status-trigger account-tool-button"
+          type="button"
+          onPointerDown={event => event.preventDefault()}
+          onClick={() => changeReadingWidth(readingWidth === 'standard' ? 'wide' : 'standard')}
+        >
+          正文宽度：{readingWidth === 'standard' ? '标准' : '宽版'}
+        </button>
+      ) : null}
+      <ThemeToggle menu />
     </>
   );
 
@@ -476,14 +520,14 @@ export function WorkspaceShell({
         <div className="navigation-slot" data-open={pagesOpen}>
           <PageTree
             navigation={
-              <div className="my-2 flex gap-1" role="group" aria-label="导航视图">
+              <div className="state-switch my-2 flex gap-1" role="group" aria-label="导航视图">
                 {(['pages', 'outline'] as const).map(tab => (
                   <button
                     key={tab}
                     type="button"
                     aria-pressed={navigationTab === tab}
                     onClick={() => dispatchPanels({ type: 'navigation/select', tab })}
-                    className="min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
+                    className="state-switch-option min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
                   >
                     {tab === 'pages' ? '页面' : '本文目录'}
                   </button>
@@ -526,7 +570,10 @@ export function WorkspaceShell({
           />
         </div>
         <main className="workspace-main isolate min-w-0 [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
-          <header className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2">
+          <header
+            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2"
+            data-view-mode={viewMode}
+          >
             <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
               {!pagesOpen ? (
                 <button
@@ -560,7 +607,7 @@ export function WorkspaceShell({
                 )}
               </div>
               {viewMode === undefined || onViewModeChange === undefined || documentLoading ? null : (
-                <div className="view-mode-switch" role="group" aria-label="页面模式">
+                <div className="view-mode-switch state-switch" role="group" aria-label="页面模式">
                   {(['browse', 'edit'] as const).map(candidate => {
                     const active = viewMode === candidate;
                     const blocked = active || viewModeSwitchLockedReason !== undefined;
@@ -569,7 +616,11 @@ export function WorkspaceShell({
                       <button
                         key={candidate}
                         type="button"
-                        className={active ? 'view-mode-option is-active' : 'view-mode-option'}
+                        className={
+                          active
+                            ? 'view-mode-option state-switch-option is-active'
+                            : 'view-mode-option state-switch-option'
+                        }
                         aria-pressed={active}
                         aria-disabled={blocked || undefined}
                         title={
@@ -579,8 +630,9 @@ export function WorkspaceShell({
                               ? viewModeSwitchLockedReason
                               : `切换到${label}模式`
                         }
+                        onPointerDown={event => event.preventDefault()}
                         onClick={() => {
-                          if (!blocked) onViewModeChange(candidate);
+                          if (!blocked) preserveReadingAnchor(() => onViewModeChange(candidate));
                         }}
                       >
                         {label}
@@ -589,6 +641,30 @@ export function WorkspaceShell({
                   })}
                 </div>
               )}
+              {currentDocumentId && !documentLoading ? (
+                <div className="view-mode-switch reading-width-switch state-switch" role="group" aria-label="正文宽度">
+                  {(['standard', 'wide'] as const).map(width => {
+                    const active = readingWidth === width;
+                    return (
+                      <button
+                        key={width}
+                        type="button"
+                        className={
+                          active
+                            ? 'view-mode-option state-switch-option is-active'
+                            : 'view-mode-option state-switch-option'
+                        }
+                        aria-pressed={active}
+                        title={width === 'standard' ? '适合连续阅读' : '适合宽表格与图表'}
+                        onPointerDown={event => event.preventDefault()}
+                        onClick={() => changeReadingWidth(width)}
+                      >
+                        {width === 'standard' ? '标准' : '宽版'}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div
                 aria-hidden={documentLoading}
                 style={{ visibility: documentLoading ? 'hidden' : 'visible' }}
@@ -623,7 +699,6 @@ export function WorkspaceShell({
               >
                 助手
               </button>
-              <ThemeToggle />
               {!pagesOpen ? <AccountMenu compact actions={accountActions} /> : null}
               <button
                 className="icon-button context-reveal"
@@ -715,7 +790,10 @@ export function WorkspaceShell({
               />
             </aside>
           ) : null}
-          <article className="writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full max-w-[892px] min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12">
+          <article
+            className={`writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[892px]'}`}
+            data-reading-width={readingWidth}
+          >
             {!documentLoading && (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
               <h1 className="mt-0 mb-6 py-[2px] text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]">
                 {documentTitle}

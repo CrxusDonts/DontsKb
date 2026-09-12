@@ -1,33 +1,33 @@
 import {
   closestCenter,
   DndContext,
+  type DragEndEvent,
+  type DragMoveEvent,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
-  type DragEndEvent,
-  type DragMoveEvent,
 } from '@dnd-kit/core';
 import {
-  sortableKeyboardCoordinates,
   SortableContext,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CaretDown, CaretRight, DotsSixVertical, Plus } from '@phosphor-icons/react';
-import { PageNameButton } from './page-name-button';
-import { type CSSProperties, useLayoutEffect, useMemo, useState } from 'react';
-import { hotkeysCoreFeature, syncDataLoaderFeature, type ItemInstance } from '@headless-tree/core';
+import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
-
+import { CaretDown, CaretRight, DotsSixVertical, DotsThree, Plus } from '@phosphor-icons/react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  type DocumentTreeItem,
+  type DocumentTreeNode,
   flattenDocumentTree,
   orderDocumentTreeSiblings,
   projectDocumentDrop,
-  type DocumentTreeItem,
-  type DocumentTreeNode,
 } from './document-tree';
+import { PageNameButton } from './page-name-button';
 import type { DocumentTreeMoveRequest } from './use-document-tree';
 
 interface SortablePageTreeProps {
@@ -77,8 +77,140 @@ function optimisticTreeItems(
   });
 }
 
+function parentPath(item: DocumentTreeNode, byId: ReadonlyMap<string, DocumentTreeItem>): string {
+  const names: string[] = [];
+  const visited = new Set([item.id]);
+  let parentId = item.parentId;
+  while (parentId && !visited.has(parentId)) {
+    visited.add(parentId);
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    names.unshift(parent.title || '未命名页面');
+    parentId = parent.parentId;
+  }
+  return names.length ? `工作区 / ${names.join(' / ')}` : '工作区顶层';
+}
+
+interface PageMenuState {
+  item: DocumentTreeNode;
+  anchor: HTMLElement;
+  x: number;
+  y: number;
+}
+
+function PageTreeMenu({
+  state,
+  createPageBusy,
+  onClose,
+  onOpen,
+  onCreate,
+}: {
+  state: PageMenuState;
+  createPageBusy?: boolean | undefined;
+  onClose: (restoreFocus?: boolean) => void;
+  onOpen?: ((documentId: string) => void | Promise<void>) | undefined;
+  onCreate?: ((parentId: string | null) => void) | undefined;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  useLayoutEffect(() => {
+    const menu = root.current;
+    if (!menu) return;
+    const bounds = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(state.x, window.innerWidth - bounds.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(state.y, window.innerHeight - bounds.height - 8))}px`;
+    menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  }, [state]);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) onClose(false);
+    };
+    const closeOnResize = () => onClose(false);
+    document.addEventListener('pointerdown', closeOutside, true);
+    window.addEventListener('resize', closeOnResize);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside, true);
+      window.removeEventListener('resize', closeOnResize);
+    };
+  }, [onClose]);
+  const buttons = () =>
+    Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+  return createPortal(
+    <div
+      ref={root}
+      className="page-tree-menu"
+      role="menu"
+      aria-label={`页面操作：${state.item.title || '未命名页面'}`}
+      style={{ left: state.x, top: state.y }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+          return;
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const items = buttons();
+        const current = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? items.length - 1
+              : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
+      }}
+    >
+      <p className="page-tree-menu-title">{state.item.title || '未命名页面'}</p>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose(false);
+          void onOpen?.(state.item.id);
+        }}
+      >
+        打开页面
+      </button>
+      {onCreate ? (
+        <button
+          type="button"
+          role="menuitem"
+          disabled={createPageBusy}
+          onClick={() => {
+            onClose(false);
+            onCreate(state.item.id);
+          }}
+        >
+          新建子页面
+        </button>
+      ) : null}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          void navigator.clipboard
+            .writeText(new URL(`/documents/${state.item.id}`, window.location.origin).href)
+            .then(() => setCopyStatus('页面链接已复制'))
+            .catch(() => setCopyStatus('无法复制链接，请检查浏览器剪贴板权限'));
+        }}
+      >
+        复制页面链接
+      </button>
+      {copyStatus ? (
+        <p className="page-tree-menu-status" role={copyStatus.startsWith('无法') ? 'alert' : 'status'}>
+          {copyStatus}
+        </p>
+      ) : null}
+    </div>,
+    document.body,
+  );
+}
+
 function SortablePageRow({
   item,
+  path,
   treeItem,
   dropTarget,
   hasChildren,
@@ -88,8 +220,10 @@ function SortablePageRow({
   onToggle,
   onCreatePage,
   createPageBusy,
+  onOpenMenu,
 }: {
   item: DocumentTreeNode;
+  path: string;
   treeItem: ItemInstance<DocumentTreeItem>;
   dropTarget?: 'inside' | 'before' | undefined;
   hasChildren: boolean;
@@ -99,6 +233,7 @@ function SortablePageRow({
   onToggle: (documentId: string) => void;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
+  onOpenMenu: (item: DocumentTreeNode, anchor: HTMLElement, x: number, y: number) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const title = item.title || '未命名页面';
@@ -114,8 +249,19 @@ function SortablePageRow({
       aria-selected={item.id === currentDocumentId}
       onClick={() => treeItem.setFocused()}
       onFocus={() => treeItem.setFocused()}
+      onContextMenu={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenMenu(item, event.currentTarget, event.clientX, event.clientY);
+      }}
       onKeyDown={event => {
         if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+          event.preventDefault();
+          const bounds = event.currentTarget.getBoundingClientRect();
+          onOpenMenu(item, event.currentTarget, bounds.left + 24, bounds.top + bounds.height);
+          return;
+        }
         if (event.key === 'Enter') {
           event.preventDefault();
           treeItem.primaryAction();
@@ -152,6 +298,7 @@ function SortablePageRow({
         )}
         <PageNameButton
           title={title}
+          path={path}
           depth={item.depth}
           current={item.id === currentDocumentId}
           onOpen={() => {
@@ -161,7 +308,7 @@ function SortablePageRow({
         {onCreatePage === undefined ? null : (
           <button
             type="button"
-            className="page-add-child inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-8 w-[22px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-8 [@media(pointer:coarse)]:opacity-100"
+            className="page-add-child inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-8 w-[22px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:hidden"
             aria-label={`在「${title}」下新建子页面`}
             title="新建子页面"
             disabled={createPageBusy}
@@ -173,6 +320,19 @@ function SortablePageRow({
             <Plus aria-hidden="true" size={16} />
           </button>
         )}
+        <button
+          type="button"
+          className="page-more-actions inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover h-8 w-[22px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-8 [@media(pointer:coarse)]:opacity-100"
+          aria-label={`页面操作：${title}`}
+          aria-haspopup="menu"
+          onClick={event => {
+            event.stopPropagation();
+            const bounds = event.currentTarget.getBoundingClientRect();
+            onOpenMenu(item, event.currentTarget, bounds.right, bounds.bottom);
+          }}
+        >
+          <DotsThree aria-hidden="true" size={17} weight="bold" />
+        </button>
         <button
           type="button"
           className="page-drag-handle inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-8 w-[22px] touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-8 [@media(pointer:coarse)]:opacity-100"
@@ -198,6 +358,7 @@ export function SortablePageTree({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [horizontalOffset, setHorizontalOffset] = useState(0);
   const [dropProjection, setDropProjection] = useState<ReturnType<typeof projectDocumentDrop>>(null);
+  const [menu, setMenu] = useState<PageMenuState | null>(null);
   const flattened = useMemo(() => flattenDocumentTree(items, collapsed), [collapsed, items]);
   const parentIds = useMemo(() => new Set(items.map(item => item.parentId).filter(id => id !== null)), [items]);
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
@@ -220,7 +381,7 @@ export function SortablePageTree({
   const expandedItems = useMemo(() => [...parentIds].filter(id => !collapsed.has(id)), [parentIds, collapsed]);
   const rootId = '__workspace_root__';
   const keyboardNavigationEnabled = () =>
-    !document.activeElement?.closest('.page-drag-handle, .page-add-child, .page-collapse-button');
+    !document.activeElement?.closest('.page-drag-handle, .page-add-child, .page-collapse-button, .page-more-actions');
   const tree = useTree<DocumentTreeItem>({
     rootItemId: rootId,
     dataLoader: {
@@ -328,6 +489,11 @@ export function SortablePageTree({
       return next;
     });
   };
+  const closeMenu = (restoreFocus = true) => {
+    const anchor = menu?.anchor;
+    setMenu(null);
+    if (restoreFocus) requestAnimationFrame(() => anchor?.isConnected && anchor.focus({ preventScroll: true }));
+  };
 
   const finishDrag = (event: DragEndEvent) => {
     setDropProjection(null);
@@ -392,6 +558,7 @@ export function SortablePageTree({
               <SortablePageRow
                 key={item.id}
                 item={item}
+                path={parentPath(item, byId)}
                 treeItem={treeItem}
                 dropTarget={
                   dropProjection?.beforeDocumentId === item.id
@@ -407,6 +574,7 @@ export function SortablePageTree({
                 onToggle={toggle}
                 onCreatePage={onCreatePage}
                 createPageBusy={createPageBusy}
+                onOpenMenu={(target, anchor, x, y) => setMenu({ item: target, anchor, x, y })}
               />
             );
           })}
@@ -420,6 +588,22 @@ export function SortablePageTree({
             : byId.get(dropProjection.targetParentId)?.title || '未命名页面'}
         </span>
       )}
+      {menu ? (
+        <PageTreeMenu
+          state={menu}
+          createPageBusy={createPageBusy}
+          onClose={closeMenu}
+          onOpen={onOpenDocument}
+          onCreate={
+            onCreatePage
+              ? parentId => {
+                  if (parentId && collapsed.has(parentId)) toggle(parentId);
+                  onCreatePage(parentId);
+                }
+              : undefined
+          }
+        />
+      ) : null}
     </DndContext>
   );
 }

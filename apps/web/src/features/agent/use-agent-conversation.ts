@@ -36,6 +36,7 @@ export function useAgentConversation() {
   const [error, setError] = useState('');
   const [connection, setConnection] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loadingConversation, setLoadingConversation] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [earlierError, setEarlierError] = useState('');
   const earlierRequest = useRef<AbortController | null>(null);
@@ -118,6 +119,7 @@ export function useAgentConversation() {
     setEvents([]);
     setLive({});
     setError('');
+    setLoadingConversation(!!conversationId);
     if (!conversationId) return;
     const id = conversationId;
     const controller = new AbortController();
@@ -135,6 +137,7 @@ export function useAgentConversation() {
       try {
         await refresh(id);
         if (controller.signal.aborted) return;
+        setLoadingConversation(false);
         const response = await authenticatedFetch(
           `/api/v1/agent/conversations/${encodeURIComponent(id)}/events?after=${sequence}`,
           { signal: controller.signal, headers: { Accept: 'text/event-stream' } },
@@ -165,6 +168,7 @@ export function useAgentConversation() {
         if (!controller.signal.aborted) throw new Error('disconnected');
       } catch {
         if (!controller.signal.aborted) {
+          setLoadingConversation(false);
           setConnection('连接中断，正在恢复状态');
           timer = setTimeout(() => void connect(), 2000);
         }
@@ -214,9 +218,15 @@ export function useAgentConversation() {
       setError('请等待附件上传完成，或移除失败的附件后发送');
       return;
     }
-    if (!session.beginSend()) return;
+    if (!session.beginSend(draft)) return;
     const selectionVersion = session.selectionVersion.current;
     try {
+      // Paint the pending request before serializing a potentially large attached context
+      // and entering the sequential create/send/refresh request chain.
+      await new Promise<void>(resolve => {
+        if (document.visibilityState === 'hidden') window.setTimeout(resolve, 0);
+        else window.requestAnimationFrame(() => resolve());
+      });
       await act(async () => {
         const fingerprint = JSON.stringify({ conversationId, draft });
         if (!session.pendingSends.current.has(fingerprint))
@@ -232,6 +242,7 @@ export function useAgentConversation() {
           item => item.status === 'pending' && !draft.refineProposalId,
         ) ?? [])
           await decide(proposal, false);
+        session.updateSendFeedback({ phase: 'sending' });
         requireAgentData(
           await api.POST('/api/v1/agent/conversations/{id}/messages', {
             params: { path: { id } },
@@ -244,6 +255,7 @@ export function useAgentConversation() {
             },
           }),
         );
+        session.updateSendFeedback({ phase: 'waiting', owner: id });
         session.pendingSends.current.delete(fingerprint);
         session.clearSubmitted(draft);
         if (!conversationId && session.selectionVersion.current === selectionVersion) {
@@ -295,6 +307,7 @@ export function useAgentConversation() {
   }
   return {
     ...session,
+    loadingConversation,
     loadingEarlier,
     earlierError,
     loadEarlier,

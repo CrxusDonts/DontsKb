@@ -3,6 +3,7 @@ import { SearchDialog } from '../../../src/features/search/search-dialog';
 import { createRoot } from 'react-dom/client';
 import { useRef, useState } from 'react';
 import { BrandSelect } from '../../../src/ui/brand-select';
+import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
 import '../../../src/features/editor/editor.css';

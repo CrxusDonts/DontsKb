@@ -1,14 +1,14 @@
-import { BrandSelect } from '../../ui/brand-select';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useApiClient } from '../../app/providers';
+import { BrandSelect } from '../../ui/brand-select';
 import { createDocumentApi, type DocumentApi } from '../documents/use-document';
-import { createDocumentTagsApi, workspaceTagsQueryKey, type DocumentTagsApi } from '../documents/use-document-tags';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
-import { flattenDocumentTree } from '../workspace/document-tree';
+import { createDocumentTagsApi, type DocumentTagsApi, workspaceTagsQueryKey } from '../documents/use-document-tags';
 import { useDocumentNavigation } from '../navigation/use-document-navigation';
+import { flattenDocumentTree } from '../workspace/document-tree';
+import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import './search-filters.css';
-import { FileText, MagnifyingGlass, SpinnerGap } from '@phosphor-icons/react';
+import { FileText, FunnelSimple, MagnifyingGlass, SpinnerGap, X } from '@phosphor-icons/react';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { SearchSnippet } from './search-snippet';
@@ -59,6 +59,7 @@ export function SearchDialog({
   const [rootDocumentId, setRootDocumentId] = useState('');
   const [updatedRange, setUpdatedRange] = useState('all');
   const [updatedAfter, setUpdatedAfter] = useState<string | undefined>();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const filters = {
     ...(tag ? { tag } : {}),
     ...(rootDocumentId ? { rootDocumentId } : {}),
@@ -93,6 +94,28 @@ export function SearchDialog({
     (tree.data ?? []).filter(item => workspaceId === undefined || item.workspaceId === workspaceId),
     new Set(),
   );
+  const pathsByDocumentId = useMemo(() => {
+    const items = tree.data ?? [];
+    const byId = new Map(items.map(item => [item.id, item]));
+    return new Map(
+      items.map(item => {
+        const names: string[] = [];
+        const visited = new Set([item.id]);
+        let parentId = item.parentId;
+        while (parentId && !visited.has(parentId)) {
+          visited.add(parentId);
+          const parent = byId.get(parentId);
+          if (!parent) break;
+          names.unshift(parent.title || '未命名页面');
+          parentId = parent.parentId;
+        }
+        return [item.id, names.join(' / ')] as const;
+      }),
+    );
+  }, [tree.data]);
+  const activeFilterCount = Number(Boolean(tag)) + Number(Boolean(rootDocumentId)) + Number(Boolean(updatedAfter));
+  const selectedTagName = (tagOptions.data ?? []).find(item => item.normalizedName === tag)?.name ?? tag;
+  const selectedRootTitle = treeOptions.find(item => item.id === rootDocumentId)?.title ?? '所选页面';
 
   useLayoutEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -223,17 +246,10 @@ export function SearchDialog({
         aria-labelledby={titleId}
         onKeyDown={onDialogKeyDown}
       >
-        <header className="search-dialog-heading">
-          <div>
-            <div className="search-dialog-kicker">工作区搜索</div>
-            <h2 id={titleId}>搜索知识库</h2>
-          </div>
-          <button className="search-dialog-close" type="button" aria-label="关闭搜索" onClick={() => onClose()}>
-            Esc
-          </button>
-        </header>
-
         <div className="search-dialog-input">
+          <h2 className="sr-only" id={titleId}>
+            搜索知识库
+          </h2>
           <MagnifyingGlass aria-hidden="true" size={18} />
           <input
             ref={inputRef}
@@ -258,69 +274,120 @@ export function SearchDialog({
               setIsComposing(false);
             }}
           />
+          <button className="search-dialog-close" type="button" aria-label="关闭搜索" onClick={() => onClose()}>
+            <X aria-hidden="true" size={18} />
+            <span className="search-close-hint">Esc</span>
+          </button>
         </div>
 
-        <div className="search-filters">
-          <label>
-            标签
-            <BrandSelect aria-label="筛选标签" value={tag} onValueChange={setTag}>
-              <option value="">全部标签</option>
-              {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
-                <option value={tag}>所选标签已不可用（{tag}）</option>
+        <div className="search-filter-summary">
+          <button
+            className="search-filter-toggle"
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls={`${titleId}-filters`}
+            onClick={() => setFiltersOpen(value => !value)}
+          >
+            <FunnelSimple aria-hidden="true" size={16} />
+            筛选{activeFilterCount ? `（${activeFilterCount}）` : ''}
+          </button>
+          {activeFilterCount ? (
+            <div className="search-active-filters" aria-label="已启用筛选">
+              {tag ? (
+                <button type="button" aria-label={`移除标签筛选：${selectedTagName}`} onClick={() => setTag('')}>
+                  标签：{selectedTagName} <X aria-hidden="true" size={12} />
+                </button>
               ) : null}
-              {(tagOptions.data ?? []).map(item => (
-                <option key={item.normalizedName} value={item.normalizedName}>
-                  {item.name}
-                </option>
-              ))}
-            </BrandSelect>
-          </label>
-          <label>
-            页面范围
-            <BrandSelect aria-label="筛选页面子树" value={rootDocumentId} onValueChange={setRootDocumentId}>
-              <option value="">整个知识库</option>
-              {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) ? (
-                <option value={rootDocumentId}>所选页面已不可用</option>
+              {rootDocumentId ? (
+                <button
+                  type="button"
+                  aria-label={`移除页面范围：${selectedRootTitle}`}
+                  onClick={() => setRootDocumentId('')}
+                >
+                  范围：{selectedRootTitle} <X aria-hidden="true" size={12} />
+                </button>
               ) : null}
-              {treeOptions.map(item => (
-                <option key={item.id} value={item.id}>
-                  {'　'.repeat(item.depth)}
-                  {item.title}（含子页面）
-                </option>
-              ))}
-            </BrandSelect>
-          </label>
-          <label>
-            更新时间
-            <BrandSelect
-              aria-label="筛选更新时间"
-              value={updatedRange}
-              onValueChange={value => {
-                setUpdatedRange(value);
-                setUpdatedAfter(
-                  value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString(),
-                );
-              }}
-            >
-              <option value="all">全部时间</option>
-              <option value="7">最近 7 天</option>
-              <option value="30">最近 30 天</option>
-            </BrandSelect>
-          </label>
-          {tag || rootDocumentId || updatedAfter ? (
-            <button
-              type="button"
-              onClick={() => {
-                setTag('');
-                setRootDocumentId('');
-                setUpdatedRange('all');
-                setUpdatedAfter(undefined);
-              }}
-            >
-              清除筛选
-            </button>
-          ) : null}
+              {updatedAfter ? (
+                <button
+                  type="button"
+                  aria-label="移除更新时间筛选"
+                  onClick={() => {
+                    setUpdatedRange('all');
+                    setUpdatedAfter(undefined);
+                  }}
+                >
+                  {updatedRange === '7' ? '最近 7 天' : '最近 30 天'} <X aria-hidden="true" size={12} />
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <span>按标签、页面范围或更新时间缩小结果</span>
+          )}
         </div>
+
+        {!filtersOpen ? null : (
+          <div className="search-filters" id={`${titleId}-filters`}>
+            <label>
+              标签
+              <BrandSelect aria-label="筛选标签" value={tag} onValueChange={setTag}>
+                <option value="">全部标签</option>
+                {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
+                  <option value={tag}>所选标签已不可用（{tag}）</option>
+                ) : null}
+                {(tagOptions.data ?? []).map(item => (
+                  <option key={item.normalizedName} value={item.normalizedName}>
+                    {item.name}
+                  </option>
+                ))}
+              </BrandSelect>
+            </label>
+            <label>
+              页面范围
+              <BrandSelect aria-label="筛选页面子树" value={rootDocumentId} onValueChange={setRootDocumentId}>
+                <option value="">整个知识库</option>
+                {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) ? (
+                  <option value={rootDocumentId}>所选页面已不可用</option>
+                ) : null}
+                {treeOptions.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {'　'.repeat(item.depth)}
+                    {item.title}（含子页面）
+                  </option>
+                ))}
+              </BrandSelect>
+            </label>
+            <label>
+              更新时间
+              <BrandSelect
+                aria-label="筛选更新时间"
+                value={updatedRange}
+                onValueChange={value => {
+                  setUpdatedRange(value);
+                  setUpdatedAfter(
+                    value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString(),
+                  );
+                }}
+              >
+                <option value="all">全部时间</option>
+                <option value="7">最近 7 天</option>
+                <option value="30">最近 30 天</option>
+              </BrandSelect>
+            </label>
+            {tag || rootDocumentId || updatedAfter ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTag('');
+                  setRootDocumentId('');
+                  setUpdatedRange('all');
+                  setUpdatedAfter(undefined);
+                }}
+              >
+                清除筛选
+              </button>
+            ) : null}
+          </div>
+        )}
         <div className="search-dialog-body">
           {!hasQuery && navigation.error !== null ? (
             <div className="search-dialog-error" role="alert">
@@ -356,7 +423,11 @@ export function SearchDialog({
             <p className="search-dialog-empty">没有找到相关页面。</p>
           ) : (
             <>
-              {!hasQuery ? <p className="search-dialog-hint">最近访问 · 输入关键词后应用筛选</p> : null}
+              {!hasQuery ? (
+                <p className="search-dialog-hint">
+                  最近访问{activeFilterCount ? ' · 当前筛选将在输入关键词后生效' : ' · 输入关键词后可应用筛选'}
+                </p>
+              ) : null}
               {hasQuery && search.isUpdating ? (
                 <p className="search-dialog-hint" role="status">
                   {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
@@ -396,6 +467,9 @@ export function SearchDialog({
                       <span className="search-result-snippet">
                         <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
                       </span>
+                      {pathsByDocumentId.get(item.documentId) ? (
+                        <span className="search-result-path">{pathsByDocumentId.get(item.documentId)}</span>
+                      ) : null}
                     </span>
                     <span className="search-result-match">{hasQuery ? matchLabels[item.matchedBy] : '最近访问'}</span>
                   </button>

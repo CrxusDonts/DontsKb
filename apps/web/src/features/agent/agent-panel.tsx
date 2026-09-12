@@ -1,40 +1,43 @@
-import { AgentAttachments } from './agent-attachments';
-import { Button } from '../../ui/button';
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
+  type ThreadMessageLike,
   ThreadPrimitive,
   useAuiState,
   useExternalStoreRuntime,
-  type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
+import { type EditorDocument, extractPlainText, parseEditorDocument } from '@dontskb/editor';
 import {
   ArrowsIn,
   ArrowsOut,
   ClockCounterClockwise,
-  Sparkle,
   PaperPlaneTilt,
   Plus,
+  Sparkle,
   Stop,
   X,
 } from '@phosphor-icons/react';
-import { extractPlainText, parseEditorDocument, type EditorDocument } from '@dontskb/editor';
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { applicationIsPending } from './agent-provider';
+import { BrandSelect } from '../../ui/brand-select';
+import { Button } from '../../ui/button';
 import { DraftStore } from '../documents/draft-store';
 import type { SaveStatus } from '../documents/save-controller';
+import { AgentAttachments } from './agent-attachments';
+import { applicationIsPending } from './agent-provider';
+
 export { attachSelectionToAgent } from './agent-provider';
+
 import { affectedDocumentIds, applicationLockTarget, canApplyAgentProposal } from './agent-application-policy';
-import { AgentReview } from './agent-review';
-import { AgentTurnResult } from './agent-turn-result';
 import { AgentHistory } from './agent-history';
-import { readAgentPreview, type PreviewPosition } from './agent-preview';
-import { safeAgentUrl, agentDocumentTarget } from './agent-stream';
-import { useAgentConversation } from './use-agent-conversation';
+import { type PreviewPosition, readAgentPreview } from './agent-preview';
+import { AgentReview } from './agent-review';
+import { agentDocumentTarget, safeAgentUrl } from './agent-stream';
+import { AgentTurnResult } from './agent-turn-result';
+import { runMessageAnchor, agentStatusLabels as statusLabels } from './agent-turns';
 import type { AgentContext, AgentProposal } from './agent-types';
-import { agentStatusLabels as statusLabels, runMessageAnchor } from './agent-turns';
+import { useAgentConversation } from './use-agent-conversation';
 import './agent-panel.css';
 
 export interface AgentPanelProps {
@@ -92,6 +95,7 @@ function Message() {
       className="agent-message group mb-6 text-sm leading-relaxed [overflow-wrap:anywhere]"
       data-message-id={id}
       data-role={role}
+      data-live={id.startsWith('live-') || undefined}
     >
       <div className="agent-message-label mb-2 flex items-center gap-1.5 text-xs font-medium text-muted group-data-[role=user]:justify-end">
         {role === 'user' ? (
@@ -126,6 +130,8 @@ export function AgentPanel(props: AgentPanelProps) {
   const [applying, setApplying] = useState<string | null>(null);
   const [unknownResult, setUnknownResult] = useState<string | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  const [present, setPresent] = useState(props.open);
+  const [closing, setClosing] = useState(false);
   const overlay = viewportWidth < 768;
   const widthLimit = viewportWidth < 1440 ? Math.floor(viewportWidth * 0.44) : 560;
   const minimumWidth = Math.min(360, widthLimit);
@@ -148,6 +154,7 @@ export function AgentPanel(props: AgentPanelProps) {
   }, [agent.application]);
   const active = snapshot?.runs.find(run => run.status === 'running' || run.status === 'waiting_confirmation');
   const pending = snapshot?.proposals.filter(proposal => proposal.status === 'pending') ?? [];
+  const sendFeedback = agent.sendFeedback?.owner === (agent.conversationId ?? 'new') ? agent.sendFeedback : undefined;
   const proposal = snapshot?.proposals.find(item => item.id === previewId);
   const preview = useMemo(() => (proposal ? readAgentPreview(proposal) : null), [proposal?.preview, proposal?.action]);
   if (proposal && !reviewPositions.current.has(proposal.id))
@@ -294,11 +301,30 @@ export function AgentPanel(props: AgentPanelProps) {
     return () => window.removeEventListener('resize', resize);
   }, []);
   useEffect(() => {
+    if (props.open) {
+      setPresent(true);
+      setClosing(false);
+      return;
+    }
+    if (!present) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPresent(false);
+      setClosing(false);
+      return;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setPresent(false);
+      setClosing(false);
+    }, 170);
+    return () => window.clearTimeout(timer);
+  }, [present, props.open]);
+  useEffect(() => {
     if (!props.open) return;
     trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     input.current?.focus();
     return () => trigger.current?.focus();
-  }, [props.open]);
+  }, [present, props.open]);
 
   useEffect(() => {
     if (!previewId) return;
@@ -460,18 +486,27 @@ export function AgentPanel(props: AgentPanelProps) {
     else if (history) setHistory(false);
     else props.onClose();
   }
-  if (!props.open) return null;
+  if (!present) return null;
   const modal = overlay || expanded || !!proposal;
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      {modal ? <button className="agent-backdrop" aria-label="关闭助手覆盖层" onClick={closeTop} /> : null}
+      {modal ? (
+        <button
+          className={`agent-backdrop${closing ? ' agent-backdrop-closing' : ''}`}
+          aria-label="关闭助手覆盖层"
+          onClick={closeTop}
+          disabled={closing}
+        />
+      ) : null}
       <aside
         ref={root}
-        className={`agent-panel${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}`}
+        className={`agent-panel${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}${closing ? ' agent-panel-closing' : ''}`}
         style={{ '--agent-width': `${visibleWidth}px` } as React.CSSProperties}
         role={modal ? 'dialog' : 'complementary'}
         aria-modal={modal || undefined}
         aria-label="助手"
+        aria-hidden={closing || undefined}
+        inert={closing || undefined}
         onKeyDown={event => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation();
@@ -577,10 +612,10 @@ export function AgentPanel(props: AgentPanelProps) {
           </Button>
         </header>
         {proposal && (
-          <div className="agent-mobile-review-switch" role="group" aria-label="助手工作区">
+          <div className="agent-mobile-review-switch state-switch" role="group" aria-label="助手工作区">
             <Button
               variant="ghost"
-              className="aria-pressed:bg-selected aria-pressed:text-foreground"
+              className="state-switch-option aria-pressed:bg-selected aria-pressed:text-foreground"
               aria-pressed={!reviewChatOpen}
               onClick={() => setReviewChatOpen(false)}
             >
@@ -588,7 +623,7 @@ export function AgentPanel(props: AgentPanelProps) {
             </Button>
             <Button
               variant="ghost"
-              className="aria-pressed:bg-selected aria-pressed:text-foreground"
+              className="state-switch-option aria-pressed:bg-selected aria-pressed:text-foreground"
               aria-pressed={reviewChatOpen}
               onClick={() => setReviewChatOpen(true)}
             >
@@ -697,7 +732,14 @@ export function AgentPanel(props: AgentPanelProps) {
                       {agent.earlierError ? <p role="alert">{agent.earlierError}</p> : null}
                     </div>
                   ) : null}
-                  {!messages.length ? (
+                  {agent.loadingConversation ? (
+                    <section className="agent-conversation-loading" role="status" aria-label="正在读取当前会话">
+                      <span />
+                      <span />
+                      <span />
+                      <p>正在读取当前会话…</p>
+                    </section>
+                  ) : !messages.length && !sendFeedback ? (
                     <section className="agent-empty px-1 pt-5 pb-5 max-md:pt-6">
                       <div className="agent-empty-mark mb-6 grid size-11 place-items-center rounded-xl border border-subtle bg-raised text-accent">
                         <Sparkle size={28} weight="light" />
@@ -730,6 +772,18 @@ export function AgentPanel(props: AgentPanelProps) {
                       <p className="agent-muted text-xs leading-relaxed text-muted">
                         引用文章或选中文字，让回答更贴近你的内容。
                       </p>
+                    </section>
+                  ) : null}
+                  {sendFeedback ? (
+                    <section className="agent-send-feedback" role="status" aria-live="polite">
+                      <p className="agent-send-feedback-stage">
+                        {sendFeedback.phase === 'preparing'
+                          ? '正在准备发送…'
+                          : sendFeedback.phase === 'sending'
+                            ? '正在发送请求…'
+                            : '请求已接收，正在等待助手回复…'}
+                      </p>
+                      <p>{sendFeedback.draft.text.trim()}</p>
                     </section>
                   ) : null}
                   <MessageExtras.Provider
@@ -913,11 +967,13 @@ export function AgentPanel(props: AgentPanelProps) {
                       void agent.uploadFile(file);
                     }}
                   />
-                  <select
-                    className="min-h-10 w-0 min-w-0 flex-1 truncate rounded-md border-0 bg-transparent px-1 py-2 font-[inherit] text-xs text-muted focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11"
+                  <BrandSelect
+                    className="agent-model-select w-0 min-w-0 flex-1 text-xs"
+                    variant="ghost"
                     aria-label="选择助手模型"
                     value={selectedModel}
-                    onChange={event => agent.updateDraft({ modelId: event.target.value })}
+                    disabled={!models.length}
+                    onValueChange={modelId => agent.updateDraft({ modelId })}
                   >
                     {!models.length ? (
                       <option value="">未配置模型</option>
@@ -928,7 +984,7 @@ export function AgentPanel(props: AgentPanelProps) {
                         </option>
                       ))
                     )}
-                  </select>
+                  </BrandSelect>
                   {active?.status === 'running' ? (
                     <Button
                       variant="ghost"
@@ -942,7 +998,7 @@ export function AgentPanel(props: AgentPanelProps) {
                   ) : null}
                   <Button type="submit" variant="primary" className="min-w-20 whitespace-normal" disabled={!canSend}>
                     <PaperPlaneTilt size={17} />
-                    <span>{active?.status === 'running' ? '排队' : '发送'}</span>
+                    <span>{agent.busy ? '提交中…' : active?.status === 'running' ? '排队' : '发送'}</span>
                   </Button>
                 </div>
               </form>

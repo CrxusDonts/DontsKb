@@ -14,6 +14,7 @@ import { AssetContentProvider } from '../../../src/features/assets/asset-content
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
 import { syntaxContent } from './syntax-content';
 import { mermaidContent } from './mermaid-content';
+import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';

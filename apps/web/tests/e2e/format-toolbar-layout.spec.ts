@@ -27,6 +27,7 @@ for (const width of [1600, 375]) {
       });
     // Wait until ProseMirror has observed the browser's selectionchange.
     await expect(page.getByLabel('文字格式', { exact: true })).toBeVisible();
+    await toolbar.locator('summary').filter({ hasText: '更多' }).click();
     await toolbar.getByRole('button', { name: '下划线', exact: true }).click();
     await expect(editor.locator('u')).toHaveText('First paragraph');
     await toolbar.locator('summary').filter({ hasText: '颜色' }).click();
@@ -93,11 +94,10 @@ test('header stays above long content and insert actions remain available', asyn
 
 test('outline navigation accounts for the sticky editing header', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/tests/e2e/fixtures/editor-controls.html?outline');
-  const reveal = page.getByRole('button', { name: '展开页面详情', exact: true });
-  if (await reveal.isVisible()) await reveal.click();
-  await page.locator('.outline-list').getByRole('button', { name: '目标章节', exact: true }).click();
-  const heading = page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('h2');
+  await page.goto('/tests/e2e/fixtures/page-creation.html?outline');
+  await page.getByRole('button', { name: '本文目录', exact: true }).click();
+  await page.getByRole('navigation', { name: '本文目录' }).getByRole('button', { name: '章节 8' }).click();
+  const heading = page.getByRole('textbox', { name: '正文编辑器', exact: true }).locator('h2').nth(7);
   await expect
     .poll(async () => {
       const target = await heading.boundingBox();

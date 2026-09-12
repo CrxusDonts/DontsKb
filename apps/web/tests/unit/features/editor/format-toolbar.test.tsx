@@ -17,7 +17,8 @@ it('formats the retained selection, clears marks and inserts a table from the he
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   editor.commands.setTextSelection({ from: 1, to: 6 });
   render(<FormatToolbar editor={editor} isComposing={() => false} requestAsset={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: '下划线' }));
+  fireEvent.click(screen.getByText('更多'));
+  fireEvent.click(await screen.findByRole('button', { name: '下划线' }));
   expect(editor.isActive('underline')).toBe(true);
   fireEvent.click(screen.getByText('颜色'));
   fireEvent.click(await screen.findByRole('button', { name: '文字色：蓝色' }));
@@ -51,7 +52,7 @@ it('does not evaluate closed menu commands until the menu opens', async () => {
   expect(insertTable).toHaveBeenCalled();
 });
 
-it('keeps the same toolbar controls while unbinding an old editor and preparing a new document', async () => {
+it('hides editing controls while unbinding an old editor and restores them for the next document', async () => {
   const onChange = vi.fn();
   const content = createEmptyDocument('toolbar-block');
   function Workspace({
@@ -84,27 +85,23 @@ it('keeps the same toolbar controls while unbinding an old editor and preparing 
     );
   }
   const { rerender } = render(<Workspace id="first" />);
-  const toolbar = screen.getByRole('group', { name: '编辑工具栏' });
   const bold = screen.getByRole('button', { name: '加粗' });
   await waitFor(() => expect(bold).toBeEnabled());
   fireEvent.click(screen.getByText('插入'));
   expect(await screen.findByRole('button', { name: '插入表格' })).toBeVisible();
   rerender(<Workspace id={null} />);
-  expect(screen.getByRole('group', { name: '编辑工具栏' })).toBe(toolbar);
-  expect(screen.getByRole('button', { name: '加粗' })).toBe(bold);
-  expect(bold).toBeDisabled();
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).toBeNull();
   expect(screen.queryByRole('button', { name: '插入表格' })).toBeNull();
-  fireEvent.click(bold);
   expect(onChange).not.toHaveBeenCalled();
   rerender(<Workspace id="second" editable={false} />);
-  expect(screen.getByRole('button', { name: '加粗' })).toBe(bold);
-  expect(bold).toBeDisabled();
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).toBeNull();
   rerender(<Workspace id="second" />);
-  await waitFor(() => expect(bold).toBeEnabled());
+  const secondBold = await screen.findByRole('button', { name: '加粗' });
+  await waitFor(() => expect(secondBold).toBeEnabled());
   expect(screen.getAllByRole('group', { name: '编辑工具栏' })).toHaveLength(1);
   expect(onChange).not.toHaveBeenCalled();
   rerender(<Workspace id="second" preview />);
-  expect(bold).toBeEnabled();
+  expect(secondBold).toBeEnabled();
   expect(screen.getAllByRole('group', { name: '编辑工具栏' })).toHaveLength(1);
   rerender(<Workspace id="second" />);
   expect(bold).toBeEnabled();
@@ -124,7 +121,7 @@ it('only applies commands to the newly bound editor', () => {
   expect(editor.getHTML()).toContain('<strong>second</strong>');
 });
 
-it('keeps attach-to-agent available in browse mode while format commands stay disabled', () => {
+it('keeps attach-to-agent available in browse mode without presenting inert format menus', () => {
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   editor.setEditable(false, false);
   editor.commands.setTextSelection({ from: 1, to: 12 });
@@ -141,7 +138,10 @@ it('keeps attach-to-agent available in browse mode while format commands stay di
       }}
     />,
   );
-  expect(screen.getByRole('button', { name: '下划线' })).toBeDisabled();
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: '阅读工具' })).toBeVisible();
+  expect(screen.queryByText('更多')).not.toBeInTheDocument();
+  expect(screen.queryByText('插入')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '交给助手' }));
   expect(listener).toHaveBeenCalledTimes(1);
   expect((listener.mock.calls[0]![0] as CustomEvent).detail).toEqual({
@@ -173,7 +173,7 @@ it('closes editing popovers after entering browse mode', () => {
   expect(screen.queryByRole('dialog', { name: '编辑链接' })).not.toBeInTheDocument();
 });
 
-it('keeps a collapsed toolbar expandable in browse mode', async () => {
+it('hides a previously collapsed editing toolbar in browse mode', async () => {
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   const binding = {
     editor,
@@ -189,5 +189,6 @@ it('keeps a collapsed toolbar expandable in browse mode', async () => {
   act(() => editor.setEditable(false, false));
   rendered.rerender(<FormatToolbarView binding={{ ...binding, enabled: false }} />);
 
-  expect(screen.getByRole('button', { name: '展开编辑工具栏' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '展开编辑工具栏' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: '编辑工具栏' })).not.toBeInTheDocument();
 });

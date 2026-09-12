@@ -80,6 +80,44 @@ it('navigates the tree by keyboard without opening pages or expanding on title c
   expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
 });
 
+it('opens a target-specific context menu without navigating and restores focus on Escape', async () => {
+  const open = vi.fn();
+  const createPage = vi.fn();
+  render(
+    <SortablePageTree
+      items={[treeItem('alpha', 'workspace-1', 'a'), treeItem('beta', 'workspace-1', 'b')]}
+      currentDocumentId="alpha"
+      onOpenDocument={open}
+      onMoveDocument={async () => undefined}
+      onCreatePage={createPage}
+    />,
+  );
+  const beta = screen.getByRole('treeitem', { name: 'beta' });
+  fireEvent.contextMenu(beta, { clientX: 40, clientY: 60 });
+
+  const menu = screen.getByRole('menu', { name: '页面操作：beta' });
+  expect(menu).toBeVisible();
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getByRole('menuitem', { name: '打开页面' })).toHaveFocus();
+  await userEvent.click(screen.getByRole('menuitem', { name: '新建子页面' }));
+  expect(createPage).toHaveBeenCalledWith('beta');
+  expect(open).not.toHaveBeenCalled();
+
+  beta.focus();
+  fireEvent.keyDown(beta, { key: 'F10', shiftKey: true });
+  expect(screen.getByRole('menu', { name: '页面操作：beta' })).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(beta).toHaveFocus());
+});
+
+it('exposes the same page menu from the touch-friendly more button', async () => {
+  render(<SortablePageTree items={[treeItem('alpha', 'workspace-1', 'a')]} onMoveDocument={async () => undefined} />);
+  const trigger = screen.getByRole('button', { name: '页面操作：alpha' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('menu', { name: '页面操作：alpha' })).toBeVisible();
+  expect(screen.queryByRole('menuitem', { name: '新建子页面' })).not.toBeInTheDocument();
+});
+
 it('renders only current-workspace server pages with active navigation and named drag handles', async () => {
   const openDocument = vi.fn();
   const createPage = vi.fn();

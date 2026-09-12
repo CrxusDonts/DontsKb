@@ -70,7 +70,7 @@ export function ContextPanel({
       </div>
 
       <div
-        className="context-tabs my-4 grid shrink-0 grid-cols-3 gap-1 border-0 border-b border-solid border-subtle pb-2"
+        className="context-tabs state-switch my-4 grid shrink-0 grid-cols-3 gap-1 border-0 border-b border-solid border-subtle pb-2"
         role="tablist"
         aria-label="页面详情分类"
       >
@@ -81,7 +81,7 @@ export function ContextPanel({
           return (
             <button
               key={tab}
-              className="context-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border-0 bg-transparent px-1 text-xs whitespace-nowrap text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-foreground aria-selected:font-semibold"
+              className="context-tab state-switch-option flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border-0 bg-transparent px-1 text-xs whitespace-nowrap text-muted cursor-pointer hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-foreground aria-selected:font-semibold"
               type="button"
               role="tab"
               id={`${tabsId}-${tab}`}
@@ -119,7 +119,7 @@ export function ContextPanel({
       </div>
 
       <div
-        className="context-content min-h-0 flex-1 overflow-auto overscroll-contain text-[13px] leading-relaxed text-muted [&_p]:m-0"
+        className="context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain text-[13px] leading-relaxed text-muted [&_p]:m-0"
         role="tabpanel"
         id={`${tabsId}-panel`}
         aria-labelledby={`${tabsId}-${activeTab}`}

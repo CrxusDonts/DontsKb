@@ -122,7 +122,7 @@ export function ImagePresentationFrame({
           }}
         >
           <summary>{label}设置</summary>
-          <div role="group" aria-label={`${label}尺寸与对齐`}>
+          <div className="state-switch" role="group" aria-label={`${label}尺寸与对齐`}>
             <label>
               宽度{' '}
               <input
@@ -142,6 +142,7 @@ export function ImagePresentationFrame({
             {[25, 50, 75, 100].map(value => (
               <button
                 type="button"
+                className="state-switch-option"
                 key={value}
                 aria-pressed={width === value}
                 onClick={() => onChange({ widthPercent: value })}

@@ -1,33 +1,33 @@
 import { EDITOR_COLORS } from '@dontskb/editor';
 import {
-  ArrowCounterClockwise,
   ArrowClockwise,
+  ArrowCounterClockwise,
+  CaretUp,
+  Code,
+  Eraser,
+  LinkSimple,
+  MagnifyingGlass,
+  TextAa,
   TextB,
   TextItalic,
-  TextUnderline,
   TextStrikethrough,
-  Code,
-  LinkSimple,
-  CaretUp,
-  TextAa,
-  Eraser,
-  MagnifyingGlass,
+  TextUnderline,
 } from '@phosphor-icons/react';
 import { type Editor, useEditorState } from '@tiptap/react';
-import { ToolbarMenu as Menu } from './toolbar-menu';
 import {
   createContext,
+  type Dispatch,
   memo,
+  type ReactNode,
+  type SetStateAction,
   useContext,
   useEffect,
   useLayoutEffect,
   useState,
-  type ReactNode,
-  type Dispatch,
-  type SetStateAction,
 } from 'react';
 import { FindReplacePanel } from './find-replace-panel';
 import { LinkPopover } from './link-popover';
+import { ToolbarMenu as Menu } from './toolbar-menu';
 
 export interface ToolbarBinding {
   editor: Editor;
@@ -152,6 +152,35 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
     : editor?.isActive('blockquote')
       ? '引用'
       : '正文';
+  const selectionAction =
+    documentId && editor && !editor.state.selection.empty ? (
+      <button
+        type="button"
+        onPointerDown={event => event.preventDefault()}
+        onClick={() => {
+          if (!editor || isComposing?.()) return;
+          const { from, to } = editor.state.selection;
+          const text = editor.state.doc.textBetween(from, to, '\n');
+          const blockIds: string[] = [];
+          editor.state.doc.nodesBetween(from, to, node => {
+            if (typeof node.attrs.blockId === 'string') blockIds.push(node.attrs.blockId);
+          });
+          window.dispatchEvent(
+            new CustomEvent('dontskb:agent-context', {
+              detail: { kind: 'selection', documentId, text, blockIds },
+            }),
+          );
+        }}
+      >
+        交给助手
+      </button>
+    ) : null;
+  if (!commandEditor)
+    return selectionAction ? (
+      <div className="format-toolbar format-toolbar-browse" role="group" aria-label="阅读工具">
+        {selectionAction}
+      </div>
+    ) : null;
   const toolbar = (
     <div className={`format-toolbar${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label="编辑工具栏">
       {collapsed ? (
@@ -167,28 +196,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         </button>
       ) : (
         <>
-          {documentId && editor && !editor.state.selection.empty ? (
-            <button
-              type="button"
-              onPointerDown={event => event.preventDefault()}
-              onClick={() => {
-                if (!editor || isComposing?.()) return;
-                const { from, to } = editor?.state.selection;
-                const text = editor?.state.doc.textBetween(from, to, '\n');
-                const blockIds: string[] = [];
-                editor?.state.doc.nodesBetween(from, to, node => {
-                  if (typeof node.attrs.blockId === 'string') blockIds.push(node.attrs.blockId);
-                });
-                window.dispatchEvent(
-                  new CustomEvent('dontskb:agent-context', {
-                    detail: { kind: 'selection', documentId, text, blockIds },
-                  }),
-                );
-              }}
-            >
-              交给助手
-            </button>
-          ) : null}
+          {selectionAction}
           <div className="format-group">
             {button(
               '撤销',
@@ -236,12 +244,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               </>
             )}
           </Menu>
-          <div className="format-group">
-            {mark('加粗', 'bold', <TextB size={18} weight="bold" />)}
-            {mark('斜体', 'italic', <TextItalic size={18} />)}
-            {mark('下划线', 'underline', <TextUnderline size={18} />)}
-            <span className="format-wide">{mark('删除线', 'strike', <TextStrikethrough size={18} />)}</span>
-          </div>
+          <div className="format-group">{mark('加粗', 'bold', <TextB size={18} weight="bold" />)}</div>
           <Menu editor={commandEditor} label="对齐">
             {() => (
               <>
@@ -424,7 +427,6 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               </>
             )}
           </Menu>
-          {button('查找替换', () => setFindOpen(value => !value), <MagnifyingGlass size={18} />, findOpen)}
           {editor?.isActive('table') ? (
             <Menu editor={commandEditor} label="表格操作">
               {() => (
@@ -494,6 +496,22 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
             {() => (
               <>
                 {mark(
+                  '斜体',
+                  'italic',
+                  <>
+                    <TextItalic size={18} />
+                    斜体
+                  </>,
+                )}
+                {mark(
+                  '下划线',
+                  'underline',
+                  <>
+                    <TextUnderline size={18} />
+                    下划线
+                  </>,
+                )}
+                {mark(
                   '行内代码',
                   'code',
                   <>
@@ -516,6 +534,15 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                     <Eraser size={18} />
                     清除文字格式
                   </>,
+                )}
+                {button(
+                  '查找替换',
+                  () => setFindOpen(value => !value),
+                  <>
+                    <MagnifyingGlass size={18} />
+                    查找替换
+                  </>,
+                  findOpen,
                 )}
                 <p className="format-shortcuts">
                   ⌘ / Ctrl + B 加粗

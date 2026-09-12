@@ -101,14 +101,41 @@ it('keeps writing space central while both context panels can collapse', async (
 
   expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
   expect(screen.getByLabelText('正文编辑器')).toBeVisible();
-  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
 
+  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
   await userEvent.click(screen.getByRole('button', { name: '收起页面详情' }));
 
   expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
   expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('正文编辑器')).toBeVisible();
+});
+
+it('retains an explicit preference to keep page details expanded', async () => {
+  const view = render(<WorkspaceShell editor={<div />} />);
+  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  expect(localStorage.getItem('dontskb:context-panel-collapsed')).toBe('false');
+  view.unmount();
+  render(<WorkspaceShell editor={<div />} />);
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+});
+
+it('persists the reading width without replacing the editor', async () => {
+  const editor = <div data-testid="stable-editor" />;
+  const { unmount } = render(<WorkspaceShell currentDocumentId="doc-1" editor={editor} />);
+  const originalEditor = screen.getByTestId('stable-editor');
+  expect(screen.getByRole('article')).toHaveAttribute('data-reading-width', 'standard');
+
+  await userEvent.click(screen.getByRole('button', { name: '宽版' }));
+  expect(screen.getByRole('article')).toHaveAttribute('data-reading-width', 'wide');
+  expect(screen.getByTestId('stable-editor')).toBe(originalEditor);
+  expect(localStorage.getItem('dontskb:reading-width')).toBe('wide');
+
+  unmount();
+  render(<WorkspaceShell currentDocumentId="doc-1" editor={<div />} />);
+  expect(screen.getByRole('article')).toHaveAttribute('data-reading-width', 'wide');
 });
 
 it('keeps narrow overlays mutually exclusive and preserves the editor after closure', async () => {

@@ -24,15 +24,16 @@ for (const viewport of [
     await expect(page.getByRole('textbox', { name: '修改后预览' })).toBeVisible();
     await expect(apply).toBeEnabled();
     const scroll = page.locator('.agent-preview-scroll');
-    await scroll.evaluate(node => {
-      node.scrollTop = 200;
-    });
-    await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBe(200);
+    const scrollTarget = await scroll.evaluate(node => Math.min(200, node.scrollHeight - node.clientHeight));
+    await scroll.evaluate((node, target) => {
+      node.scrollTop = target;
+    }, scrollTarget);
+    await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBe(scrollTarget);
     await page.getByRole('button', { name: '关闭预览', exact: true }).click();
     await page.getByRole('button', { name: '展开预览', exact: true }).click();
     await expect(apply).toBeEnabled();
     await expect(page.getByRole('button', { name: '最终效果', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBe(200);
+    await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBe(scrollTarget);
     if (viewport.width < 768) {
       await page.getByRole('button', { name: '对话', exact: true }).click();
       await expect(page.getByText('对话保留在这里，可继续提出修改要求。')).toBeVisible();
@@ -83,4 +84,47 @@ for (const width of [1280, 390])
     await page.getByRole('textbox', { name: '给助手的问题' }).fill('再精简一点');
     await page.getByRole('button', { name: '取消继续调整' }).click();
     await expect(page.getByRole('textbox', { name: '给助手的问题' })).toHaveValue('再精简一点');
+  });
+
+test('shows a local pending turn before a slow message request is accepted and preserves later input', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto('/tests/e2e/fixtures/agent-citation.html?panel&send-delay');
+  const input = page.getByRole('textbox', { name: '给助手的问题' });
+  await input.fill('需要立即看到的请求');
+  const send = page.getByRole('button', { name: '发送', exact: true });
+  await send.click();
+
+  const pending = page.locator('.agent-send-feedback');
+  await expect(pending).toContainText('需要立即看到的请求', { timeout: 250 });
+  await expect(pending).toContainText('正在发送请求', { timeout: 250 });
+  await expect(page.getByRole('button', { name: '提交中…', exact: true })).toBeDisabled();
+  await page
+    .getByRole('button', { name: '提交中…', exact: true })
+    .evaluate(button => (button as HTMLButtonElement).click());
+  await expect.poll(() => page.locator('html').getAttribute('data-message-posts')).toBe('1');
+
+  await input.fill('网络等待期间写下的下一条');
+  await expect(page.getByText('需要立即看到的请求', { exact: true })).toBeVisible();
+  await expect(pending).toHaveCount(0, { timeout: 2500 });
+  await expect(page.getByText('需要立即看到的请求', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue('网络等待期间写下的下一条');
+});
+
+for (const width of [1280, 390])
+  test(`opens and closes the assistant with focus return at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/tests/e2e/fixtures/agent-citation.html?panel&motion');
+    const opener = page.getByRole('button', { name: '打开助手', exact: true });
+    await opener.focus();
+    await opener.click();
+    const panel = page.getByRole(width < 768 ? 'dialog' : 'complementary', { name: '助手', exact: true });
+    await expect(panel).toBeVisible();
+    await expect(page.getByRole('textbox', { name: '给助手的问题' })).toBeFocused();
+    await panel.getByRole('button', { name: '关闭助手', exact: true }).click();
+    const closingPanel = page.locator('.agent-panel.agent-panel-closing');
+    await expect(closingPanel).toBeAttached();
+    await expect(opener).toBeFocused();
+    await expect(closingPanel).toHaveCount(0, { timeout: 500 });
   });

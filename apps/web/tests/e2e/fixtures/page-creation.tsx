@@ -6,6 +6,7 @@ import { createAppRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
+import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';

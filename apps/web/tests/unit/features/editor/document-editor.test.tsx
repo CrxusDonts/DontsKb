@@ -500,6 +500,27 @@ describe('DocumentEditor', () => {
     expect(screen.queryByLabelText('块操作')).not.toBeInTheDocument();
   });
 
+  it('keeps the browser text range when the editor switches to read only', async () => {
+    const content: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'block-1' },
+          content: [{ type: 'text', text: 'Selection remains readable' }],
+        },
+      ],
+    };
+    const { rerender } = render(<DocumentEditor content={content} onChange={vi.fn()} />);
+    const editor = screen.getByRole('textbox');
+    selectText(editor, 0, 9);
+
+    rerender(<DocumentEditor content={content} onChange={vi.fn()} editable={false} />);
+
+    await waitFor(() => expect(window.getSelection()?.toString()).toBe('Selection'));
+    expect(editor).toHaveAttribute('contenteditable', 'false');
+  });
+
   it('closes an active formatting menu and rejects formatting after switching to read only', async () => {
     const content: EditorDocument = {
       type: 'doc',

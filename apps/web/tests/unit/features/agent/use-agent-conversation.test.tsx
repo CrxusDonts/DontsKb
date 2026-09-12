@@ -176,6 +176,30 @@ it('sends explicit refinement atomically without first rejecting the selected pr
   expect(result.current.draft.refineProposalId).toBeUndefined();
 });
 
+it('publishes send feedback before a slow request and preserves input typed while it is pending', async () => {
+  const { result } = await setup();
+  const request = deferred<{ data: { id: string } }>();
+  api.POST.mockReturnValueOnce(request.promise);
+  act(() => result.current.updateDraft({ text: '第一条请求', modelId: 'fixture' }));
+
+  let sending!: ReturnType<typeof result.current.send>;
+  act(() => {
+    sending = result.current.send();
+  });
+  expect(result.current.sending).toBe(true);
+  expect(result.current.sendFeedback).toMatchObject({ phase: 'preparing', draft: { text: '第一条请求' }, owner: 'a' });
+  await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+  expect(result.current.sendFeedback?.phase).toBe('sending');
+
+  act(() => result.current.updateDraft({ text: '等待时写下的下一条' }));
+  await act(async () => {
+    request.resolve({ data: { id: 'run' } });
+    await sending;
+  });
+  expect(result.current.draft.text).toBe('等待时写下的下一条');
+  expect(result.current.sendFeedback).toBeNull();
+});
+
 function sentMessageBody() {
   const call = api.POST.mock.calls.find((entry: unknown[]) => entry[0] === '/api/v1/agent/conversations/{id}/messages');
   if (!call) throw new Error('The message request was never sent.');

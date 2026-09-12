@@ -70,8 +70,16 @@ export function AgentHistory({
         />
         已归档
       </label>
-      {loading ? <p role="status">正在读取会话…</p> : !items.length ? <p>没有找到会话。</p> : null}
-      <ul className="m-0 list-none p-0">
+      {loading ? (
+        <div className="agent-history-loading" role="status">
+          <span />
+          <span />
+          <p>正在读取会话…</p>
+        </div>
+      ) : !items.length ? (
+        <p className="agent-history-empty">没有找到会话。</p>
+      ) : null}
+      <ul className="m-0 list-none p-0" aria-busy={loading || undefined}>
         {items.map((item, index) => (
           <Fragment key={item.id}>
             {index === 0 || dateGroup(items[index - 1]?.updatedAt ?? '') !== dateGroup(item.updatedAt) ? (

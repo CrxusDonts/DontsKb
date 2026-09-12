@@ -1,16 +1,16 @@
-import { ImagePresentationFrame } from '../assets/image-controls';
-import { confirmAction } from '../../ui/confirm-action';
-import { PencilSimple, Graph } from '@phosphor-icons/react';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { Graph, PencilSimple } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
+import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApiClient } from '../../app/providers';
-import { createAssetApi, type AssetApi, type AssetMetadata } from '../assets/asset-api';
+import { confirmAction } from '../../ui/confirm-action';
+import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
-import { ZoomableImage } from '../media/image-viewer';
+import { ImagePresentationFrame } from '../assets/image-controls';
 import { useEditorEditable } from '../editor/editability-context';
+import { ZoomableImage } from '../media/image-viewer';
 import { DIAGRAM_EMBED_URL, diagramMessage, diagramPng, validateDiagramXml } from './diagram-protocol';
 import './diagram.css';
 
@@ -179,6 +179,7 @@ export function DiagramDialog({
     confirmAction('图表有未保存的修改，确定放弃吗？', {
       title: '放弃图表修改？',
       confirmLabel: '放弃修改',
+      cancelLabel: '继续编辑图表',
       signal: active.current?.signal,
     });
   const close = async () => {

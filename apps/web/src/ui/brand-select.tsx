@@ -1,6 +1,7 @@
-import * as Select from '@radix-ui/react-select';
 import { CaretDown, CaretUp, Check } from '@phosphor-icons/react';
-import { Children, isValidElement, useRef, useState, type ReactNode } from 'react';
+import * as Select from '@radix-ui/react-select';
+import { Children, isValidElement, type ReactNode, useRef, useState } from 'react';
+import { twMerge } from 'tailwind-merge';
 import './brand-select.css';
 
 type OptionProps = { value: string; children: ReactNode; disabled?: boolean };
@@ -11,13 +12,25 @@ export function BrandSelect({
   onValueChange,
   children,
   renderIcon,
+  disabled = false,
+  variant = 'default',
+  className = '',
+  id,
   'aria-label': label,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   children: ReactNode;
   renderIcon?: (value: string) => ReactNode;
+  disabled?: boolean;
+  variant?: 'default' | 'ghost';
+  className?: string;
+  id?: string;
   'aria-label': string;
+  'aria-describedby'?: string | undefined;
+  'aria-invalid'?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -28,8 +41,17 @@ export function BrandSelect({
       onOpenChange={setOpen}
       value={`value:${value}`}
       onValueChange={next => onValueChange(next.slice(6))}
+      disabled={disabled}
     >
-      <Select.Trigger ref={trigger} className="brand-select-trigger" aria-label={label}>
+      <Select.Trigger
+        ref={trigger}
+        id={id}
+        className={twMerge('brand-select-trigger', className)}
+        data-variant={variant}
+        aria-label={label}
+        aria-describedby={describedBy}
+        aria-invalid={invalid}
+      >
         <Select.Value />
         <Select.Icon>
           <CaretDown size={14} aria-hidden="true" />
@@ -57,7 +79,9 @@ export function BrandSelect({
                 className="brand-select-item"
               >
                 {renderIcon?.(option.props.value)}
-                <Select.ItemText>{option.props.children}</Select.ItemText>
+                <Select.ItemText>
+                  <span className="brand-select-item-label">{option.props.children}</span>
+                </Select.ItemText>
                 <Select.ItemIndicator>
                   <Check size={16} aria-hidden="true" />
                 </Select.ItemIndicator>

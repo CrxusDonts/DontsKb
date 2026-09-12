@@ -165,13 +165,14 @@ describe('SearchDialog', () => {
     renderDialog({ api, initiallyOpen: true });
 
     const close = screen.getByRole('button', { name: '关闭搜索' });
+    const filterToggle = screen.getByRole('button', { name: '筛选' });
     expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('combobox', { name: '筛选标签' })).toHaveFocus();
-    await user.tab();
-    await user.tab();
-    await user.tab();
     expect(close).toHaveFocus();
+    await user.tab();
+    expect(filterToggle).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('combobox', { name: '搜索页面' })).toHaveFocus();
 
     await user.click(close);
     expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
@@ -227,6 +228,7 @@ describe('SearchDialog', () => {
       workspaceId: 'workspace',
       initiallyOpen: true,
     });
+    await user.click(screen.getByRole('button', { name: '筛选' }));
     await user.click(screen.getByLabelText('筛选页面子树'));
     await user.click(await screen.findByRole('option', { name: 'Selected page（含子页面）' }));
     await user.click(screen.getByLabelText('筛选标签'));
@@ -256,6 +258,7 @@ describe('SearchDialog', () => {
     const user = userEvent.setup();
     const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
     renderDialog({ api: { searchDocuments }, initiallyOpen: true, initialQuery: 'notes' });
+    await user.click(screen.getByRole('button', { name: '筛选' }));
     await user.click(screen.getByRole('combobox', { name: '筛选更新时间' }));
     await user.click(screen.getByRole('option', { name: '最近 7 天' }));
     await waitFor(() =>

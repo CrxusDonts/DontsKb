@@ -10,7 +10,7 @@ const themeDetails: Record<ThemePreference, { label: string; title: string; Icon
   system: { label: '跟随系统', title: '主题：跟随系统（点击切换为浅色）', Icon: Monitor },
 };
 
-export function ThemeToggle() {
+export function ThemeToggle({ menu = false }: { menu?: boolean }) {
   const [preference, setPreference] = useThemePreference();
   const { label, title, Icon } = themeDetails[preference];
 
@@ -21,13 +21,14 @@ export function ThemeToggle() {
 
   return (
     <button
-      className="icon-button theme-toggle"
+      className={menu ? 'save-status-trigger account-tool-button theme-toggle' : 'icon-button theme-toggle'}
       type="button"
       aria-label={`切换主题（当前：${label}）`}
       title={title}
       onClick={cycleTheme}
     >
       <Icon size={19} aria-hidden="true" />
+      {menu ? <span>主题：{label}</span> : null}
     </button>
   );
 }

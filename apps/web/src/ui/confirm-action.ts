@@ -8,10 +8,12 @@ export function confirmAction(
   {
     title = '确认离开',
     confirmLabel = '放弃并离开',
+    cancelLabel = '继续编辑',
     signal,
   }: {
     title?: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     signal?: AbortSignal | undefined;
   } = {},
 ): Promise<boolean> {
@@ -33,7 +35,7 @@ export function confirmAction(
     actions.className = 'brand-confirm-actions';
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.textContent = '继续编辑';
+    cancel.textContent = cancelLabel;
     const accept = document.createElement('button');
     accept.type = 'button';
     accept.textContent = confirmLabel;
@@ -55,6 +57,17 @@ export function confirmAction(
     dialog.oncancel = event => {
       event.preventDefault();
       finish(false);
+    };
+    dialog.onclick = event => {
+      if (event.target !== dialog) return;
+      const bounds = dialog.getBoundingClientRect();
+      if (
+        event.clientX < bounds.left ||
+        event.clientX > bounds.right ||
+        event.clientY < bounds.top ||
+        event.clientY > bounds.bottom
+      )
+        finish(false);
     };
     dialog.onclose = () => finish(false);
     actions.append(cancel, accept);

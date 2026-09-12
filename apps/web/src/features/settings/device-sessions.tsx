@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { confirmAction } from '../../ui/confirm-action';
 import { Button } from '../../ui/button';
+import { confirmAction } from '../../ui/confirm-action';
 
 type DeviceSession = {
   id: string;
@@ -44,6 +44,7 @@ export function DeviceSessionsSection() {
       !(await confirmAction('撤销后该 CLI 将立即失去访问权限，需要重新登录授权。', {
         title: '撤销此 CLI 授权？',
         confirmLabel: '撤销授权',
+        cancelLabel: '保留授权',
       }))
     )
       return;

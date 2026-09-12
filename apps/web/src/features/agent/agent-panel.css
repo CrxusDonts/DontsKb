@@ -17,15 +17,39 @@
     font-size: 14px;
     z-index: 50;
   }
+  .agent-panel-closing {
+    position: fixed;
+    inset: 0 0 0 auto;
+    pointer-events: none;
+  }
   .agent-panel * {
     box-sizing: border-box;
+  }
+  .agent-send-feedback {
+    max-inline-size: 88%;
+    margin: 0 0 var(--space-4) auto;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-lg);
+    padding: var(--space-3);
+    background: color-mix(in srgb, var(--accent-surface) 38%, var(--surface-raised));
+    color: var(--text-primary);
+  }
+  .agent-send-feedback > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .agent-send-feedback .agent-send-feedback-stage {
+    margin-block-end: var(--space-2);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
   }
   .agent-backdrop {
     position: fixed;
     inset: 0;
     border: 0;
-    background: color-mix(in srgb, var(--text-primary) 22%, transparent);
-    backdrop-filter: blur(2px);
+    background: var(--overlay-scrim);
+    backdrop-filter: blur(4px);
     z-index: 49;
   }
   .agent-panel-overlay {
@@ -33,6 +57,10 @@
     inset: 0 0 0 auto;
     max-width: calc(100vw - 48px);
     box-shadow: var(--shadow-overlay);
+  }
+  .agent-model-select.brand-select-trigger {
+    justify-content: flex-start;
+    overflow: hidden;
   }
   .agent-panel-expanded {
     width: min(1000px, calc(100vw - 48px));
@@ -460,22 +488,49 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .agent-panel-overlay {
-      animation: agent-panel-enter var(--motion-standard) var(--ease-out);
+    .agent-panel {
+      animation: agent-panel-enter 180ms var(--ease-out);
+    }
+    .agent-panel-closing {
+      animation: agent-panel-exit 170ms ease-in forwards;
     }
     .agent-backdrop {
       animation: backdrop-enter 140ms ease-out;
+    }
+    .agent-backdrop-closing {
+      animation: backdrop-exit 160ms ease-in forwards;
+    }
+    .agent-message[data-live="true"] {
+      animation: agent-message-enter 150ms var(--ease-out);
     }
   }
 
   @keyframes agent-panel-enter {
     from {
-      opacity: 0.4;
-      translate: 24px 0;
+      opacity: 0;
+      transform: translateX(16px);
     }
     to {
       opacity: 1;
-      translate: 0 0;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes agent-panel-exit {
+    to {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes backdrop-exit {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes agent-message-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
     }
   }
 
@@ -483,6 +538,63 @@
   .agent-messages {
     overflow-anchor: none;
     scroll-behavior: auto;
+  }
+  .agent-conversation-loading,
+  .agent-history-loading {
+    display: grid;
+    gap: 10px;
+    padding: 24px 4px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  .agent-conversation-loading span,
+  .agent-history-loading span {
+    display: block;
+    height: 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel);
+  }
+  .agent-conversation-loading span:nth-child(2),
+  .agent-history-loading span:nth-child(2) {
+    width: 78%;
+  }
+  .agent-conversation-loading span:nth-child(3) {
+    width: 54%;
+  }
+  .agent-conversation-loading p,
+  .agent-history-loading p {
+    margin: 4px 0 0;
+  }
+  .agent-history-empty {
+    padding-block: 20px;
+    color: var(--text-secondary);
+  }
+  .agent-run-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .agent-run-status-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: var(--text-subtle);
+  }
+  .agent-turn-result[data-status="running"] .agent-run-status-dot,
+  .agent-turn-result[data-status="queued"] .agent-run-status-dot {
+    background: var(--accent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .agent-turn-result[data-status="running"] .agent-run-status-dot {
+      animation: agent-status-pulse 1.4s ease-in-out infinite;
+    }
+  }
+  @keyframes agent-status-pulse {
+    50% {
+      opacity: 0.35;
+      transform: scale(0.8);
+    }
   }
 
   /* Markdown is rendered by assistant-ui, so its descendant typography stays here. */
@@ -513,28 +625,10 @@
   .agent-context-chip:has(details[open]) {
     flex-basis: 100%;
   }
-  .agent-panel:not(.agent-panel-overlay) {
-    animation: agent-panel-enter 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  @keyframes agent-panel-enter {
-    from {
-      transform: translateX(16px);
-      opacity: 0;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
-  }
   @media (min-width: 768px) and (max-width: 1439px) {
     .agent-panel:not(.agent-panel-overlay) {
       width: min(var(--agent-width), 44vw);
       flex-basis: min(var(--agent-width), 44vw);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .agent-panel:not(.agent-panel-overlay) {
-      animation: none;
     }
   }
 }

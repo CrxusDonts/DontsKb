@@ -52,10 +52,11 @@ for (const width of [1440, 375, 667]) {
     if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
     const scroll = page.getByRole('region', { name: '页面树滚动区域' });
     const heading = page.getByRole('button', { name: '搜索页面' });
+    await expect.poll(async () => (await heading.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(8);
     const before = await heading.boundingBox();
     await expect(scroll).toBeVisible();
     await expect(scroll.locator('[data-page-id="tree-8"]')).toHaveCount(1);
-    await expect(scroll).toHaveCSS('scrollbar-width', 'thin');
+    await expect(scroll).toHaveCSS('scrollbar-width', 'none');
     expect(await scroll.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await scroll.hover();
 
@@ -115,10 +116,12 @@ test('tree keyboard navigation separates focus, activation and expansion', async
   await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
   await page.keyboard.press('ArrowRight');
+  await expect(item).toBeFocused();
+  await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toBeVisible();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toBeFocused();
+  await expect(page.getByRole('treeitem', { name: '灵感与参考', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('知识工作区');
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('灵感与参考');
 });
 
 test('pointer dragging reparents a leaf and sidebar collapse retains branches', async ({ page }) => {
@@ -140,4 +143,44 @@ test('pointer dragging reparents a leaf and sidebar collapse retains branches', 
   await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
   await expect(page.getByRole('button', { name: '展开页面：产品与设计', exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
+});
+
+for (const width of [1440, 390])
+  test(`page context menu targets the invoked row at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+    if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
+    const row = page.getByRole('treeitem', { name: '工程笔记', exact: true });
+    await row.click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: '页面操作：工程笔记' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '打开页面' })).toBeFocused();
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
+    await page.keyboard.press('Escape');
+    await expect(row).toBeFocused();
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press('Shift+F10');
+    await menu.getByRole('menuitem', { name: '打开页面' }).click();
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('工程笔记');
+  });
+
+test('page more button opens the same menu on a narrow layout', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+  await page.getByRole('button', { name: '展开页面列表' }).click();
+  const trigger = page.getByRole('button', { name: '页面操作：工程笔记', exact: true });
+  await trigger.click();
+  const menu = page.getByRole('menu', { name: '页面操作：工程笔记' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: '新建子页面' })).toBeVisible();
+  await expect
+    .poll(() =>
+      menu.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        return (
+          bounds.left >= 8 && bounds.right <= innerWidth - 8 && bounds.top >= 8 && bounds.bottom <= innerHeight - 8
+        );
+      }),
+    )
+    .toBe(true);
 });

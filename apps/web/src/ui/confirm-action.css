@@ -14,8 +14,8 @@
     font-family: var(--font-sans);
   }
   .brand-confirm::backdrop {
-    background: rgb(41 40 36 / 35%);
-    backdrop-filter: blur(3px);
+    background: var(--overlay-scrim);
+    backdrop-filter: blur(4px);
   }
   .brand-confirm[open] {
     animation: surface-enter var(--motion-enter, 180ms) var(--ease-out, ease-out);
@@ -55,6 +55,10 @@
   }
   .brand-confirm button:hover {
     background: var(--surface-hover);
+  }
+  .brand-confirm button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
   .brand-confirm button:active {
     transform: scale(0.97);

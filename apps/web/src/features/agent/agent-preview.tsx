@@ -118,11 +118,11 @@ export function AgentPreview({
   if (!preview) return <p role="alert">无法验证修改预览，不能确认此提案。</p>;
   return (
     <PreviewBoundary onFailure={onFailure}>
-      <div className="agent-review-tabs" role="group" aria-label="预览视图">
+      <div className="agent-review-tabs state-switch" role="group" aria-label="预览视图">
         {(['changes', 'result'] as const).map(value => (
           <Button
             variant="ghost"
-            className="aria-pressed:bg-selected aria-pressed:text-foreground"
+            className="state-switch-option aria-pressed:bg-selected aria-pressed:text-foreground"
             key={value}
             aria-pressed={view === value}
             onClick={() => {
@@ -160,7 +160,7 @@ export function AgentPreview({
           </ul>
         </details>
       )}
-      <div hidden={view !== 'changes'}>
+      <div className="state-switch-panel" hidden={view !== 'changes'}>
         {preview.previous && result && (
           <details className="agent-previous-proposal">
             <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
@@ -180,7 +180,7 @@ export function AgentPreview({
         hidden={view !== 'result'}
         onLoadCapture={() => updateReady.current()}
         onErrorCapture={() => onReadyChange(false)}
-        className="agent-preview-columns"
+        className="agent-preview-columns state-switch-panel"
       >
         <section className="agent-result-document">
           <h3>{preview.title}</h3>

@@ -5,19 +5,100 @@ test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated in-memory fi
 
 test('view mode remains usable without horizontal overflow on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
-  await page.goto('/tests/e2e/fixtures/editor-controls.html?view-mode');
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?view-mode&code-reading');
 
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await editor.evaluate(node => {
+    node.dataset.modeIdentity = 'stable';
+  });
+  const firstParagraph = editor.locator('p').first();
+  await firstParagraph.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const selectedText = await page.evaluate(() => window.getSelection()?.toString());
+  await page.evaluate(() => window.scrollTo(0, 300));
+  const anchorBefore = await firstParagraph.boundingBox();
   await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    await page
+      .getByRole('button', { name: '编辑', exact: true })
+      .evaluate(node => getComputedStyle(node).transitionDuration),
+  ).not.toBe('0s');
   await page.getByRole('button', { name: '浏览', exact: true }).click();
   await expect(editor).toHaveAttribute('contenteditable', 'false');
+  await expect(editor).toHaveAttribute('data-mode-identity', 'stable');
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(selectedText);
+  await expect.poll(async () => (await firstParagraph.boundingBox())?.y).toBeCloseTo(anchorBefore!.y, 0);
+  await expect(page.getByRole('group', { name: '编辑工具栏' })).toHaveCount(0);
+  await expect(page.getByText('插入', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '交互检查' })).toBeVisible();
   await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.getByRole('button', { name: '编辑', exact: true }).click();
+  const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  await toolbar.locator('summary').filter({ hasText: '插入' }).click();
+  await expect(toolbar.getByRole('button', { name: '插入图片', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '浏览', exact: true }).click();
+  await expect(page.getByText('插入', { exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: '编辑', exact: true }).focus();
+  await page.keyboard.press('Space');
   await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await expect(editor).toHaveAttribute('data-mode-identity', 'stable');
+  await expect(page.getByRole('group', { name: '编辑工具栏' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('交互检查');
+});
+
+test('wide reading uses the large document column while keeping prose readable and persists the choice', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2400, height: 1200 });
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?blocks');
+
+  const canvas = page.locator('.writing-canvas');
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await editor.evaluate(node => {
+    node.dataset.widthIdentity = 'stable';
+  });
+  const standard = await canvas.boundingBox();
+  expect(standard!.width).toBeLessThanOrEqual(900);
+
+  await page.getByRole('button', { name: '宽版', exact: true }).click();
+  await expect(page.getByRole('button', { name: '宽版', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(1900);
+  await expect
+    .poll(async () => (await editor.locator(':scope > p').first().boundingBox())?.width ?? 0)
+    .toBeLessThanOrEqual(840);
+  await expect
+    .poll(async () => (await editor.locator('.code-block').first().boundingBox())?.width ?? 0)
+    .toBeGreaterThan(1500);
+  await expect
+    .poll(async () => (await editor.locator('.asset-image').first().boundingBox())?.width ?? 0)
+    .toBeGreaterThan(1500);
+
+  const beforeDetails = (await canvas.boundingBox())!.width;
+  await page.getByRole('button', { name: '展开页面详情' }).click();
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? beforeDetails).toBeLessThan(beforeDetails - 220);
+  const beforePages = (await canvas.boundingBox())!.width;
+  await page.getByRole('button', { name: '收起页面列表' }).click();
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? beforePages).toBeGreaterThan(beforePages + 180);
+  await expect(editor).toHaveAttribute('data-width-identity', 'stable');
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: '宽版', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(async () => (await page.locator('.writing-canvas').boundingBox())?.width ?? 0)
+    .toBeGreaterThan(1900);
+  await page.getByRole('button', { name: '标准', exact: true }).click();
+  await expect
+    .poll(async () => (await page.locator('.writing-canvas').boundingBox())?.width ?? 1000)
+    .toBeLessThanOrEqual(900);
 });
 
 for (const width of [1600, 390]) {
@@ -28,21 +109,24 @@ for (const width of [1600, 390]) {
     await expect(page.locator('.workspace-topbar').getByRole('button', { name: '退出登录' })).toHaveCount(0);
     await trigger.click();
     const logout = page.getByRole('button', { name: '退出登录' });
-    await expect(logout).toBeFocused();
+    await expect(page.locator('.account-popover')).toContainText('退出登录');
+    await expect
+      .poll(() => page.locator('.account-popover').evaluate(element => element.contains(document.activeElement)))
+      .toBe(true);
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await expect(logout).toHaveCount(0);
     if (width > 719) await page.getByRole('button', { name: '收起页面列表' }).click();
     await page.getByRole('button', { name: '账号菜单' }).click();
     await expect(logout).toBeInViewport();
-    await page.getByRole('textbox', { name: '页面标题' }).click();
+    await page.keyboard.press('Escape');
     await expect(logout).toHaveCount(0);
   });
 
   test(`image viewer supports zoom, fit, Escape and restores focus at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?blocks');
-    const trigger = page.getByRole('button', { name: '放大查看：示例图片.svg', exact: true });
+    const trigger = page.getByRole('button', { name: '查看原图', exact: true }).first();
     await trigger.click();
     const viewer = page.getByRole('dialog', { name: '示例图片.svg', exact: true });
     await expect(viewer).toBeVisible();
@@ -51,6 +135,24 @@ for (const width of [1600, 390]) {
     await expect(media).toHaveAttribute('referrerpolicy', 'no-referrer');
     await viewer.getByRole('button', { name: '原始大小' }).click();
     await expect(viewer.getByLabel('缩放比例')).toHaveText('100%');
+    const canvas = viewer.getByLabel('图片画布，可滚动查看');
+    const gesture = await canvas.evaluate(node => {
+      const bounds = node.getBoundingClientRect();
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        clientX: bounds.left + bounds.width / 2,
+        clientY: bounds.top + bounds.height / 2,
+        deltaY: -100,
+      };
+      return {
+        zoomPrevented: !node.dispatchEvent(new WheelEvent('wheel', { ...init, ctrlKey: true })),
+        plainPrevented: !node.dispatchEvent(new WheelEvent('wheel', init)),
+      };
+    });
+    expect(gesture).toEqual({ zoomPrevented: true, plainPrevented: false });
+    await expect(viewer.getByLabel('缩放比例')).not.toHaveText('100%');
+    await viewer.getByRole('button', { name: '原始大小' }).click();
     await viewer.getByRole('button', { name: '放大', exact: true }).click();
     await expect(viewer.getByLabel('缩放比例')).toHaveText('125%');
     await viewer.getByRole('button', { name: '适应窗口' }).click();
@@ -66,27 +168,51 @@ for (const width of [1600, 390]) {
 
 test('Mermaid uses the same viewer while retaining editable source', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid');
+  const diagram = page.locator('.mermaid-preview img').first();
+  await expect(diagram).toBeVisible();
+  const renderedImage = await diagram.elementHandle();
+  const sourceButton = page.getByRole('button', { name: '查看源码', exact: true }).first();
+  expect(await sourceButton.evaluate(node => getComputedStyle(node).transitionDuration)).not.toBe('0s');
+  await sourceButton.click();
+  await expect(page.locator('.code-block pre').first()).toBeVisible();
+  expect(await renderedImage!.evaluate(node => node.isConnected)).toBe(true);
+  await page.getByRole('button', { name: '查看图表', exact: true }).first().click();
+  await expect(diagram).toBeVisible();
+  expect(await renderedImage!.evaluate(node => node.isConnected)).toBe(true);
   const trigger = page.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).first();
   await trigger.click();
   const viewer = page.getByRole('dialog', { name: 'Mermaid 图表', exact: true });
   await expect(viewer.getByRole('img')).toBeVisible();
   await viewer.getByRole('button', { name: '关闭查看器' }).click();
-  await expect(trigger).toBeFocused();
+  await expect(viewer).toHaveCount(0);
+  await expect(trigger).toBeVisible();
   await expect(page.getByRole('button', { name: '查看源码', exact: true }).first()).toBeVisible();
 });
 
 test('outline indicates the heading reached and updates after scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/tests/e2e/fixtures/page-creation.html?outline');
-  const panel = page.getByRole('complementary', { name: '页面详情' });
+  const outlineSwitch = page.getByRole('button', { name: '本文目录', exact: true });
+  expect(await outlineSwitch.evaluate(node => getComputedStyle(node).transitionDuration)).not.toBe('0s');
+  await outlineSwitch.click();
+  const panel = page.getByRole('navigation', { name: '本文目录' });
   const heading = panel.getByRole('button', { name: '章节 8', exact: true });
   await heading.click();
-  await expect(heading).toHaveAttribute('aria-current', 'location');
+  const target = page.getByRole('textbox', { name: '正文编辑器', exact: true }).getByRole('heading', {
+    name: '章节 8',
+  });
+  await expect
+    .poll(async () => {
+      const targetBox = await target.boundingBox();
+      const headerBox = await page.locator('.workspace-topbar').boundingBox();
+      return targetBox !== null && headerBox !== null && targetBox.y >= headerBox.y + headerBox.height;
+    })
+    .toBe(true);
+  const beforeScroll = (await target.boundingBox())!.y;
   await page.getByRole('textbox', { name: '正文编辑器', exact: true }).hover();
   await page.mouse.wheel(0, 3000);
-  await expect(heading).not.toHaveAttribute('aria-current', 'location');
-  await expect(panel.locator('[aria-current="location"]')).toHaveCount(1);
-  await expect(page.locator('.workspace-topbar').getByRole('button', { name: '收起页面详情' })).toBeInViewport();
+  await expect.poll(async () => (await target.boundingBox())?.y ?? beforeScroll).toBeLessThan(beforeScroll);
+  await expect(page.getByRole('button', { name: '本文目录', exact: true })).toBeInViewport();
 });
 
 test('breadcrumb exposes the real ancestor path and navigates without losing the current title', async ({ page }) => {

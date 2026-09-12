@@ -1,12 +1,13 @@
 // Real citation and router components. All API responses are local fixture data.
 import { createRoot } from 'react-dom/client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AgentPanel } from '../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../src/features/agent/agent-provider';
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { AgentCitation } from '../../../src/features/agent/agent-citation';
 import { authSession } from '../../../src/features/auth/auth-client';
 import '../../../src/styles/tokens.css';
+import '../../../src/styles/tailwind.css';
 import '../../../src/styles/workspace.css';
 import '../../../src/features/agent/agent-panel.css';
 const content = {
@@ -32,9 +33,34 @@ const snapshot = {
     },
   ],
 };
+const sendDelay = new URLSearchParams(location.search).has('send-delay');
+let delayedMessageAccepted = false;
+let delayedMessageText = '';
+const delayedSnapshot = () => ({
+  schemaVersion: 1,
+  sequence: delayedMessageAccepted ? 2 : 1,
+  conversation: { id: 'conversation', title: '发送反馈' },
+  messages: delayedMessageAccepted
+    ? [
+        {
+          id: 'delayed-user',
+          runId: 'delayed-run',
+          role: 'user',
+          text: delayedMessageText,
+          createdAt: '2026-09-13T00:00:00Z',
+          contexts: [],
+        },
+      ]
+    : [],
+  runs: delayedMessageAccepted
+    ? [{ id: 'delayed-run', status: 'running', modelId: 'fixture', networkEnabled: false }]
+    : [],
+  proposals: [],
+});
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
+  const method = input instanceof Request ? input.method : init?.method;
   if (url.pathname === '/api/v1/auth/login')
     return Response.json({
       tokenType: 'Bearer',
@@ -59,15 +85,36 @@ globalThis.fetch = async (input, init) => {
       }),
       { headers: { 'Content-Type': 'text/event-stream' } },
     );
-  if (url.pathname === '/api/v1/agent/conversations/conversation') return Response.json(snapshot);
+  if (sendDelay && url.pathname === '/api/v1/agent/conversations/conversation/messages' && method === 'POST') {
+    window.document.documentElement.dataset.messagePosts = String(
+      Number(window.document.documentElement.dataset.messagePosts ?? '0') + 1,
+    );
+    const body = (input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body))) as {
+      text: string;
+    };
+    delayedMessageText = body.text;
+    await new Promise(resolve => window.setTimeout(resolve, 900));
+    delayedMessageAccepted = true;
+    return Response.json({ id: 'delayed-run' });
+  }
+  if (url.pathname === '/api/v1/agent/conversations/conversation')
+    return Response.json(sendDelay ? delayedSnapshot() : snapshot);
   if (url.pathname.startsWith('/api/v1/documents/')) return Response.json({ revision: 4 });
   if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 });
   return originalFetch(input, init);
 };
 function SelectedPanel() {
   const session = useAgentSessionStore();
+  const [open, setOpen] = useState(!new URLSearchParams(location.search).has('motion'));
   useEffect(() => session.setConversationId('conversation'), []);
-  return <AgentPanel open onClose={() => {}} />;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        打开助手
+      </button>
+      <AgentPanel open={open} onClose={() => setOpen(false)} />
+    </>
+  );
 }
 const root = createRootRoute({ component: () => <Outlet /> });
 const fixture = createRoute({

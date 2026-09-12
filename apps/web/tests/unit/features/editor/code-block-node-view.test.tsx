@@ -50,6 +50,10 @@ describe('code block node view', () => {
     const before = current.getJSON();
     await userEvent.click(screen.getByRole('button', { name: '自动换行' }));
     expect(screen.getByRole('button', { name: '自动换行' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '自动换行' })).toHaveAttribute(
+      'title',
+      '超长行按代码块宽度折行，不改变代码内容',
+    );
     await userEvent.click(screen.getByRole('button', { name: '收起代码' }));
     expect(block.querySelector('pre')).not.toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: '复制代码' }));

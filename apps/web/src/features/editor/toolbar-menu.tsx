@@ -36,11 +36,21 @@ export function ToolbarMenu({
     const outside = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) ref.current!.open = false;
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const focusIsInside = ref.current?.contains(document.activeElement);
+      ref.current!.open = false;
+      if (focusIsInside) ref.current?.querySelector('summary')?.focus();
+    };
     document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
     return () => {
       active = false;
       cleanup();
       document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
     };
   }, [open]);
   return (
@@ -68,6 +78,7 @@ export function ToolbarMenu({
     >
       <summary
         aria-disabled={!editor?.isEditable}
+        onPointerDown={event => event.preventDefault()}
         onClick={event => {
           if (!editor?.isEditable) event.preventDefault();
         }}

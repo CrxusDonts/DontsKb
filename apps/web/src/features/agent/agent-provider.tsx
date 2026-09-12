@@ -17,6 +17,11 @@ export interface AgentDraft {
   contexts: AgentContext[];
   modelId: string;
 }
+export interface AgentSendFeedback {
+  phase: 'preparing' | 'sending' | 'waiting';
+  draft: AgentDraft;
+  owner: string;
+}
 const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '' };
 export function attachSelectionToAgent(context: Omit<AgentContext, 'kind'>) {
   window.dispatchEvent(new CustomEvent('dontskb:agent-context', { detail: { ...context, kind: 'selection' } }));
@@ -47,19 +52,25 @@ function useAgentSession() {
   const pendingResumes = useRef(new Map<string, string>());
   const sendingRef = useRef(false);
   const [sending, setSending] = useState(false);
+  const [sendFeedback, setSendFeedback] = useState<AgentSendFeedback | null>(null);
   function setConversationId(id: string | null) {
     selectionVersion.current++;
     selectConversation(id);
   }
-  function beginSend() {
+  function beginSend(draft: AgentDraft) {
     if (sendingRef.current) return false;
     sendingRef.current = true;
     setSending(true);
+    setSendFeedback({ phase: 'preparing', draft, owner: conversationId ?? 'new' });
     return true;
+  }
+  function updateSendFeedback(update: Pick<AgentSendFeedback, 'phase'> & { owner?: string }) {
+    setSendFeedback(current => (current ? { ...current, ...update } : current));
   }
   function endSend() {
     sendingRef.current = false;
     setSending(false);
+    setSendFeedback(null);
   }
   const [drafts, setDrafts] = useState<Record<string, AgentDraft>>({});
   const [, refreshUploads] = useState(0);
@@ -166,7 +177,9 @@ function useAgentSession() {
     pendingSends,
     pendingResumes,
     sending,
+    sendFeedback,
     beginSend,
+    updateSendFeedback,
     endSend,
     promoteConversation,
     draft,

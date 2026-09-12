@@ -1,32 +1,32 @@
+import {
+  ArrowLeft,
+  ChartLine,
+  Globe,
+  PlugsConnected,
+  Sparkle,
+  SquaresFour,
+  TerminalWindow,
+} from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
+import { BrandSelect } from '../../ui/brand-select';
+import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { DeviceSessionsSection } from './device-sessions';
 import { DomainField, SecretField, SettingsField } from './settings-controls';
 import {
+  type Connection,
   editableSettings,
   newConfiguredModel,
   normalizeDefaultModel,
+  type SettingsErrors,
+  type SettingsInput,
   secretPatch,
   validateSettings,
-  type SettingsInput,
-  type SettingsErrors,
-  type Connection,
 } from './settings-form';
-import {
-  ArrowLeft,
-  PlugsConnected,
-  SquaresFour,
-  Sparkle,
-  Globe,
-  ChartLine,
-  TerminalWindow,
-} from '@phosphor-icons/react';
-import { Button } from '../../ui/button';
-import { inputClassName } from '../../ui/input';
-import { DeviceSessionsSection } from './device-sessions';
 
 const sections = ['模型连接', '模型列表', '助手', '网络搜索', '观测', '已授权 CLI'] as const;
 type Section = (typeof sections)[number];
@@ -66,7 +66,10 @@ export function SettingsPage() {
     disabled: !dirty,
     enableBeforeUnload: dirty,
     shouldBlockFn: async () =>
-      !(await confirmAction('设置尚未保存，离开将放弃本次更改。', { title: '放弃设置更改？' })),
+      !(await confirmAction('设置尚未保存，离开将放弃本次更改。', {
+        title: '放弃设置更改？',
+        cancelLabel: '保留并继续设置',
+      })),
   });
   function update(change: (value: SettingsInput) => SettingsInput) {
     if (busy) return;
@@ -358,15 +361,16 @@ export function SettingsPage() {
                       {catalogs[c.id] && (
                         <label className="grid min-w-0 flex-1 gap-2 text-sm">
                           从目录添加
-                          <select
-                            className={inputClassName}
+                          <BrandSelect
+                            className="w-full"
+                            aria-label={`从${c.name}目录添加模型`}
                             value=""
                             disabled={c.models.length >= 100}
-                            onChange={e => {
-                              if (e.target.value)
+                            onValueChange={modelId => {
+                              if (modelId)
                                 connectionChange(ci, entry => ({
                                   ...entry,
-                                  models: [...entry.models, newConfiguredModel(e.target.value)],
+                                  models: [...entry.models, newConfiguredModel(modelId)],
                                 }));
                             }}
                           >
@@ -380,7 +384,7 @@ export function SettingsPage() {
                                 {id}
                               </option>
                             ))}
-                          </select>
+                          </BrandSelect>
                         </label>
                       )}
                     </div>
@@ -514,10 +518,12 @@ export function SettingsPage() {
               <div className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6">
                 <SettingsField label="默认模型">
                   {props => (
-                    <select
+                    <BrandSelect
                       {...props}
+                      aria-label="默认模型"
+                      className="w-full"
                       value={form.defaultModelId ?? ''}
-                      onChange={e => update(v => ({ ...v, defaultModelId: e.target.value || null }))}
+                      onValueChange={modelId => update(v => ({ ...v, defaultModelId: modelId || null }))}
                     >
                       <option value="">请选择模型</option>
                       {models.map(m => (
@@ -525,7 +531,7 @@ export function SettingsPage() {
                           {m.name}
                         </option>
                       ))}
-                    </select>
+                    </BrandSelect>
                   )}
                 </SettingsField>
                 <p className="my-3 break-words text-xs leading-6 text-muted">
@@ -557,19 +563,21 @@ export function SettingsPage() {
                 />
                 <SettingsField label="搜索深度">
                   {props => (
-                    <select
+                    <BrandSelect
                       {...props}
+                      aria-label="搜索深度"
+                      className="w-full"
                       value={form.tavily.searchDepth}
-                      onChange={e =>
+                      onValueChange={searchDepth =>
                         update(v => ({
                           ...v,
-                          tavily: { ...v.tavily, searchDepth: e.target.value as 'basic' | 'advanced' },
+                          tavily: { ...v.tavily, searchDepth: searchDepth as 'basic' | 'advanced' },
                         }))
                       }
                     >
                       <option value="basic">基础</option>
                       <option value="advanced">深入</option>
-                    </select>
+                    </BrandSelect>
                   )}
                 </SettingsField>
                 <SettingsField label="最多结果数" error={errors['tavily.maxResults']}>
@@ -617,20 +625,22 @@ export function SettingsPage() {
                 </label>
                 <SettingsField label="数据区域">
                   {props => (
-                    <select
+                    <BrandSelect
                       {...props}
+                      aria-label="数据区域"
+                      className="w-full"
                       value={form.langfuse.baseUrl}
-                      onChange={e =>
+                      onValueChange={baseUrl =>
                         update(v => ({
                           ...v,
-                          langfuse: { ...v.langfuse, baseUrl: e.target.value as SettingsInput['langfuse']['baseUrl'] },
+                          langfuse: { ...v.langfuse, baseUrl: baseUrl as SettingsInput['langfuse']['baseUrl'] },
                         }))
                       }
                     >
                       <option value="https://jp.cloud.langfuse.com">日本</option>
                       <option value="https://cloud.langfuse.com">欧盟</option>
                       <option value="https://us.cloud.langfuse.com">美国</option>
-                    </select>
+                    </BrandSelect>
                   )}
                 </SettingsField>
                 <p className="my-3 break-words text-xs leading-6 text-muted">

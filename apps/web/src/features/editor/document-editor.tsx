@@ -492,6 +492,14 @@ export function DocumentEditor({
 
   useLayoutEffect(() => {
     const changed = editor.isEditable !== editable;
+    const browserSelection = window.getSelection();
+    const retainedRange =
+      changed &&
+      !editable &&
+      browserSelection?.rangeCount === 1 &&
+      editor.view.dom.contains(browserSelection.getRangeAt(0).commonAncestorContainer)
+        ? browserSelection.getRangeAt(0).cloneRange()
+        : null;
     editor.setEditable(editable, false);
     if (changed && editable) {
       // Refresh selection decorations after a read-only draft check without changing content.
@@ -502,6 +510,14 @@ export function DocumentEditor({
       updateSelectedIndex(0);
       updateInternalLinkSession(null);
       updateInternalLinkSelectedIndex(0);
+    }
+    if (retainedRange) {
+      requestAnimationFrame(() => {
+        if (!retainedRange.commonAncestorContainer.isConnected) return;
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(retainedRange);
+      });
     }
   }, [editable, editor]);
 

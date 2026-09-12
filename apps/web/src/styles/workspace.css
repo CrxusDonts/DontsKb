@@ -1,5 +1,91 @@
 @layer theme, base, components, utilities;
 @layer components {
+  .page-tree-menu {
+    position: fixed;
+    z-index: 110;
+    display: grid;
+    min-width: 210px;
+    max-width: min(300px, calc(100vw - 16px));
+    padding: 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-overlay);
+    color: var(--text-primary);
+  }
+  .state-switch {
+    position: relative;
+    isolation: isolate;
+  }
+  .state-switch-option {
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      border-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out);
+  }
+  .state-switch-option:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .state-switch-option:is([aria-pressed="true"], [aria-selected="true"]) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, var(--border-subtle));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .state-switch-panel:not([hidden]) {
+      animation: state-switch-panel-enter var(--motion-fast) var(--ease-out);
+    }
+  }
+  @keyframes state-switch-panel-enter {
+    from {
+      opacity: 0.55;
+      transform: translateY(2px);
+    }
+  }
+  .page-tree-menu-title {
+    margin: 0;
+    padding: 7px 9px 6px;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-tree-menu > button {
+    min-height: 36px;
+    padding: 7px 9px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .page-tree-menu > button:hover,
+  .page-tree-menu > button:focus-visible {
+    background: var(--surface-hover);
+    outline: none;
+  }
+  .page-tree-menu > button:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--focus-ring);
+  }
+  .page-tree-menu > button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .page-tree-menu-status {
+    margin: 4px 9px 5px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  @media (pointer: coarse) {
+    .page-tree-menu > button {
+      min-height: 44px;
+    }
+  }
   * {
     box-sizing: border-box;
   }
@@ -235,9 +321,9 @@
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border-subtle);
     border-radius: 0.375rem;
-    background: var(--surface-panel);
+    background: var(--surface-raised);
     color: var(--text-primary);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: var(--shadow-float);
     font-size: 0.8125rem;
     line-height: 1.5;
     overflow-wrap: anywhere;
@@ -404,6 +490,7 @@
   }
 
   .view-mode-switch {
+    position: relative;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
@@ -424,8 +511,10 @@
     white-space: nowrap;
     cursor: pointer;
     transition:
-      background-color var(--motion-fast) ease,
-      color var(--motion-fast) ease;
+      background-color 160ms ease,
+      box-shadow 160ms ease,
+      color 160ms ease,
+      transform 160ms ease;
   }
 
   .view-mode-option:hover {
@@ -441,8 +530,11 @@
   }
 
   .view-mode-option.is-active {
-    background: var(--surface-selected);
+    background: color-mix(in srgb, var(--accent-surface) 58%, var(--surface-raised));
     color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+    font-weight: 650;
+    transform: translateY(-1px);
   }
 
   .document-title-input {
@@ -482,6 +574,20 @@
     opacity: 0.72;
   }
 
+  /* Wide reading uses the available document column for structured content,
+     while prose keeps a calm, readable line length. */
+  @media (min-width: 960px) {
+    .writing-canvas[data-reading-width="wide"] > :is(h1, .document-title-input),
+    .writing-canvas[data-reading-width="wide"] .document-editor-content > :is(p, h1, h2, h3, blockquote, ul, ol) {
+      max-inline-size: 52rem;
+      margin-inline: auto;
+    }
+
+    .writing-canvas[data-reading-width="wide"] .asset-image {
+      inline-size: 100%;
+    }
+  }
+
   .document-loading {
     color: var(--text-muted);
   }
@@ -519,16 +625,16 @@
     place-items: center;
     inset: 0;
     padding: var(--space-4);
-    background: color-mix(in srgb, var(--surface-base) 68%, transparent);
-    backdrop-filter: blur(3px);
+    background: var(--overlay-scrim);
+    backdrop-filter: blur(4px);
   }
 
   .document-dialog {
     inline-size: min(100%, 30rem);
     border: 1px solid var(--border-subtle);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-lg);
     padding: var(--space-6);
-    background: var(--surface-panel);
+    background: var(--surface-raised);
     box-shadow: var(--shadow-overlay);
   }
 
@@ -570,6 +676,12 @@
 
   .document-dialog-actions button:hover:not(:disabled) {
     background: var(--surface-hover);
+  }
+
+  .document-dialog button:focus-visible,
+  .search-dialog button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 
   .document-dialog-actions button:disabled {
@@ -885,7 +997,7 @@
     justify-items: center;
     inset: 0;
     padding: clamp(3rem, 12vh, 7.5rem) var(--space-4) var(--space-4);
-    background: color-mix(in srgb, var(--surface-base) 72%, transparent);
+    background: var(--overlay-scrim);
     backdrop-filter: blur(4px);
   }
 
@@ -893,7 +1005,7 @@
     inline-size: min(100%, 42rem);
     overflow: hidden;
     border: 1px solid var(--border-subtle);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-lg);
     background: var(--surface-raised);
     box-shadow: var(--shadow-overlay);
   }
@@ -927,14 +1039,18 @@
   }
 
   .search-dialog-close {
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.375rem;
-    padding: 0.125rem var(--space-2);
-    background: var(--surface-panel);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: 2.25rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    padding: var(--space-1) var(--space-2);
+    background: transparent;
     color: var(--text-muted);
     cursor: pointer;
     font: inherit;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
   }
 
   .search-dialog-close:hover {
@@ -944,9 +1060,17 @@
 
   .search-dialog-input {
     gap: var(--space-3);
-    border-block: 1px solid var(--border-subtle);
+    border-block-end: 1px solid var(--border-subtle);
     padding-inline: var(--space-5);
     color: var(--text-muted);
+    transition:
+      border-color var(--motion-fast) ease,
+      box-shadow var(--motion-fast) ease;
+  }
+
+  .search-dialog-input:focus-within {
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 64%, transparent);
   }
 
   .search-dialog-input input {
@@ -965,6 +1089,10 @@
     outline: none;
   }
 
+  .search-close-hint {
+    font-variant-caps: all-small-caps;
+  }
+
   .search-dialog-body {
     max-block-size: min(28rem, 58vh);
     overflow-y: auto;
@@ -980,6 +1108,22 @@
     color: var(--text-muted);
     font-size: 0.8125rem;
     line-height: 1.5;
+  }
+
+  .page-name-tooltip strong,
+  .page-name-tooltip span {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .page-name-tooltip strong {
+    font-weight: 600;
+  }
+
+  .page-name-tooltip span {
+    margin-block-start: var(--space-1);
+    color: var(--text-muted);
+    font-size: 0.75rem;
   }
 
   .search-dialog-status {
@@ -1063,9 +1207,16 @@
   }
 
   .search-result-snippet,
-  .search-result-match {
+  .search-result-match,
+  .search-result-path {
     color: var(--text-muted);
     font-size: 0.75rem;
+  }
+
+  .search-result-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .search-result-match {
@@ -1602,7 +1753,7 @@
     border-radius: 0.625rem;
     padding: 1rem;
     background: var(--surface-raised);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: var(--shadow-float);
     font-size: 0.8125rem;
   }
   .account-popover p {
@@ -1666,10 +1817,10 @@
     inset: calc(100% + 0.375rem) 0 auto auto;
     inline-size: 11rem;
     border: 1px solid var(--border-subtle);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     padding: 0.375rem;
     background: var(--surface-raised);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: var(--shadow-float);
   }
   .page-action-popover button {
     display: flex;
@@ -1773,7 +1924,7 @@
     flex-direction: column;
   }
   .image-viewer::backdrop {
-    background: rgb(29 28 25 / 65%);
+    background: var(--overlay-scrim-strong);
   }
   .image-viewer-toolbar {
     display: flex;
@@ -1896,8 +2047,22 @@
     .image-viewer-toolbar .icon-button {
       min-inline-size: 44px;
     }
+    .view-mode-option,
+    .search-dialog-close,
+    .search-filter-toggle {
+      min-block-size: 44px;
+    }
+    .search-result {
+      min-block-size: 44px;
+    }
     .image-expand-hint {
       opacity: 1;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .reading-width-switch {
+      display: none;
     }
   }
   .page-tree .account-menu {
@@ -2084,7 +2249,7 @@
 
   /* 图片灯箱遮罩更柔和 */
   .image-viewer::backdrop {
-    background: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    background: var(--overlay-scrim-strong);
     backdrop-filter: blur(6px);
   }
 
