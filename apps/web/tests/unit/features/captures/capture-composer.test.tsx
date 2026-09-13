@@ -12,6 +12,8 @@ import {
 import { CaptureComposer } from '../../../../src/features/captures/capture-composer';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
 
+import { seedLegacyFrozenDraft } from './legacy-capture-draft';
+
 const receipt = {
   captureId: 'capture',
   revision: 1,
@@ -505,5 +507,28 @@ it.each([
         : Array.from({ length: recovery === 'replace' ? count + 1 : 1 }, (_, index) => `fresh-${index + 1}`),
     );
     expect(await store.latest()).toBeUndefined();
+  },
+);
+
+it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
+  'two composers checkpoint historical %s frozen input without resurrecting the acknowledged request',
+  async algorithm => {
+    const name = `historical-composers-${crypto.randomUUID()}`;
+    const legacy = await seedLegacyFrozenDraft(name, algorithm);
+    const storeA = new CaptureStore(name),
+      storeB = new CaptureStore(name);
+    const first = setup({ store: storeA });
+    const second = setup({ store: storeB });
+    await within(first.container).findByRole('button', { name: '重试保存' });
+    await within(second.container).findByRole('button', { name: '重试保存' });
+    fireEvent.click(within(first.container).getByRole('button', { name: '重试保存' }));
+    await within(first.container).findByRole('button', { name: '已保存' });
+    expect(await storeA.latest()).toBeUndefined();
+    second.confirmLeave.mockResolvedValue(true);
+    fireEvent.click(within(second.container).getByRole('button', { name: '关闭收集' }));
+    await waitFor(() => expect(second.onClose).toHaveBeenCalledOnce());
+    expect(await storeB.latest()).toBeUndefined();
+    expect(second.create).not.toHaveBeenCalled();
+    expect(first.create.mock.calls[0]?.[0].clientOperationId).toBe(legacy.clientOperationId);
   },
 );

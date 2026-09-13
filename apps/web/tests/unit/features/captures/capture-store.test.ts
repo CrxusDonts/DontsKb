@@ -3,6 +3,8 @@ import Dexie from 'dexie';
 import { afterEach, expect, it } from 'vitest';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
 
+import { seedLegacyFrozenDraft } from './legacy-capture-draft';
+
 const stores: CaptureStore[] = [];
 const names: string[] = [];
 function setup() {
@@ -45,6 +47,7 @@ it('preserves future-version drafts on read, overwrite and cleanup', async () =>
   const future = { ...newCaptureDraft(), schemaVersion: 999, extra: 'untouched' };
   await db.table('drafts').put(future);
   await expect(store.latest()).rejects.toThrow(/999/);
+  await expect(store.get(future.id)).rejects.toThrow(/999/);
   await expect(store.save({ ...newCaptureDraft(), id: future.id })).rejects.toThrow(/999/);
   await expect(store.clearIfUnchanged(future.id, future.updatedAt)).rejects.toThrow(/999/);
   expect(await db.table('drafts').get(future.id)).toEqual(future);
@@ -163,3 +166,39 @@ it('upgrades old local drafts with snapshot provenance and removes the receipt t
   expect(upgraded.tables.map(table => table.name)).toEqual(['drafts']);
   upgraded.close();
 });
+
+it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
+  'does not resurrect an acknowledged historical %s frozen draft after an unchanged second-store checkpoint',
+  async algorithm => {
+    const { store, name } = setup();
+    const legacy = await seedLegacyFrozenDraft(name, algorithm);
+    const other = new CaptureStore(name);
+    stores.push(other);
+    const first = (await store.get(legacy.id))!;
+    const stale = (await other.latest())!;
+    const raw = new Dexie(name);
+    await raw.open();
+    expect(await raw.table('drafts').get(legacy.id)).toEqual(legacy);
+    expect(raw.verno).toBe(3);
+    raw.close();
+    expect(await store.clearIfUnchanged(first.id, first.updatedAt)).toBe(true);
+    const checkpoint = await other.save(stale);
+    expect(checkpoint.id).toBe(legacy.id);
+    expect(checkpoint.clientOperationId).toBe(legacy.clientOperationId);
+    expect(await other.latest()).toBeUndefined();
+    expect(await store.get(legacy.id)).toBeUndefined();
+    const edited = await other.save({ ...stale, rawText: '真实新编辑' });
+    expect(edited.id).not.toBe(legacy.id);
+    expect(edited.clientOperationId).not.toBe(legacy.clientOperationId);
+    expect(edited.submission?.rawText).toBe('真实新编辑');
+    const unresolved = await other.save({ ...stale, unresolvedAssetIds: ['legacy-image'] });
+    expect(unresolved.id).not.toBe(legacy.id);
+    expect(unresolved.id).not.toBe(edited.id);
+    expect(unresolved.clientOperationId).not.toBe(legacy.clientOperationId);
+    expect((await store.get(unresolved.id))?.unresolvedAssetIds).toEqual(['legacy-image']);
+    await store.clearIfUnchanged(unresolved.id, unresolved.updatedAt);
+    const resolved = await other.save({ ...unresolved, unresolvedAssetIds: [] });
+    expect(resolved.id).not.toBe(unresolved.id);
+    expect(resolved.clientOperationId).not.toBe(unresolved.clientOperationId);
+  },
+);

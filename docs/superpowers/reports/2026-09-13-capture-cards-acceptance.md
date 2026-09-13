@@ -106,3 +106,11 @@ Scoped rereview 复现 `assetIds=[legacy-without-file, uploaded-new]` 时，旧�
 `corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/captures`：9 files / 68 passed（4.71s）。`E2E_BASE_URL=http://127.0.0.1:5195 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/capture-inbox.spec.ts -g 'mixed legacy|expired attachment'`：4 passed（12.1s），Chrome 151.0.7922.34 / Playwright 1.62.1。Web check、scoped Biome、文档链接及diff检查通过；日志 `/tmp/capture-mixed-legacy-{green,e2e,check,biome}.log`。截图保存在 `/tmp/capture-mixed-legacy-visual/`。范围只涉及Web草稿、恢复UI及测试，不修改API/DB协议，不重复运行无变化的PG或全量门禁。真实手机AI/S3/原生扩展与前述两个既有编辑器缺口不因此视为已验收。
 
 混合旧附件最终截图启用 reduced-motion，避免把打开动画中的半透明帧当作验收；重跑4项通过后重新复制截图并人工查看，旧动画帧不再引用。
+
+## 历史草稿摘要兼容复验
+
+最后 scoped rereview 发现：`unresolvedAssetIds: []` 等新字段进入 comparable 后，历史 savedFingerprint 仍使用旧投影。A 标签成功清理记录，B 标签未编辑却在 checkpoint 时因摘要不等而分叉，可能以新 operation ID 复活冻结请求。仅验证用当前 Store 创建的草稿不能证明历史兼容。
+
+测试辅助按 `2cb19002`、`b4a50b80`、`cc0b3cc8` 的真实历史字段顺序构造 SHA-256，再直接写入旧 snapshot，不调用当前指纹实现。双 Store 与双 composer 三代矩阵先得到 **4 failed / 2 passed**。修复只调整 `get/latest`：savedFingerprint 是从实际持久快照派生的检查点，读取时按当前投影重新计算返回值，不继续信任旧算法留下的 hint；正文、frozen submission、ID、updatedAt 和磁盘记录均不改。读取结果因此绑定同一实际快照，A 删除后 B 原样保存为 no-op；B 真正编辑、新增/解决 unresolved 列表仍改变摘要并分叉新身份。没有数据库版本升级或历史数据重写；测试直接核对底层记录与版本 3 不变，未来 schemaVersion 999 的 get/latest/save/cleanup 仍拒绝且原样保留。
+
+`corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/captures`：**9 files / 74 passed，5.33s**。最后补充原记录/版本不变断言后，store+composer **2 files / 34 passed，3.55s**。Web check、scoped Biome 4 files、文档链接及 diff 检查通过。日志 `/tmp/capture-fingerprint-compat-{red,green,final,check,biome}.log`。本次仅本机草稿派生检查点变化，未重跑无变化的 API/PG/Chromium/全量门禁，也不改变前述环境限制。

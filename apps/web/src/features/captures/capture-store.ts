@@ -105,15 +105,18 @@ export class CaptureStore {
   close() {
     this.database.close();
   }
+  // Fingerprints are a derived checkpoint, not durable content authority. Rebase
+  // the hint on the exact snapshot read so older projection algorithms cannot
+  // turn an unchanged stale tab into a new operation after another tab deletes it.
   async get(id: string): Promise<CaptureDraft | undefined> {
     const draft = await this.database.drafts.get(id);
     supported(draft);
-    return draft ? { ...draft, savedFingerprint: draft.savedFingerprint ?? (await fingerprint(draft)) } : undefined;
+    return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
   }
   async latest(): Promise<CaptureDraft | undefined> {
     const draft = await this.database.drafts.orderBy('updatedAt').last();
     supported(draft);
-    return draft ? { ...draft, savedFingerprint: draft.savedFingerprint ?? (await fingerprint(draft)) } : undefined;
+    return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
   }
   async save(draft: CaptureDraft): Promise<CaptureDraft> {
     supported(draft);
