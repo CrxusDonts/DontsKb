@@ -10,12 +10,13 @@ const workflow = new URL('../../.github/workflows/deploy-production.yml', import
 const packageManifest = new URL('../../package.json', import.meta.url).pathname;
 const revision = 'a'.repeat(40);
 
-test('production verification gates formatting and lint before tests', async () => {
+test('production verification gates formatting, lint and deprecations before tests', async () => {
   const source = await readFile(workflow, 'utf8');
   const lint = source.indexOf('run: corepack pnpm lint');
   const format = source.indexOf('run: corepack pnpm format:check');
+  const deprecations = source.indexOf('run: corepack pnpm check:deprecations');
   const tests = source.indexOf('corepack pnpm exec turbo run test');
-  assert.ok(lint >= 0 && format > lint && tests > format);
+  assert.ok(lint >= 0 && format > lint && deprecations > format && tests > deprecations);
 });
 
 test('root verification and browser commands stay on the pinned package manager', async () => {

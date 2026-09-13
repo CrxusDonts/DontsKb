@@ -51,6 +51,8 @@ jobs:
         run: corepack pnpm lint
       - name: Verify repository formatting
         run: corepack pnpm format:check
+      - name: Check deprecated Web APIs
+        run: corepack pnpm check:deprecations
       - name: Run unit and HTTP tests without caching
         run: 'corepack pnpm exec turbo run test --cache=local: --concurrency=2'
       - name: Check types without caching
