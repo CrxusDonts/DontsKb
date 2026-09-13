@@ -1,35 +1,32 @@
+import { createHash, randomUUID } from 'node:crypto';
 import {
   applyContentOperations,
-  summarizeContentChanges,
   extractAssetReferences,
   extractInternalDocumentLinks,
   extractSearchBlocks,
   migrateEditorDocument,
   parseVersionedDocument,
   requireSupportedContentSchemaVersion,
+  summarizeContentChanges,
 } from '@dontskb/editor';
 import type { UserId, WorkspaceId } from '@dontskb/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { createHash, randomUUID } from 'node:crypto';
 
 import type { DatabaseClient } from '../../../db/client';
 import {
   assets,
-  documentChanges,
   documentAssetReferences,
+  documentChanges,
   documentLinks,
   documentSearch,
+  documents,
   documentTags,
   documentVersions,
-  documents,
   tags,
 } from '../../../db/schema';
 import { AssetNotFoundError } from '../../assets/domain/asset';
-import {
-  DocumentNotFoundError,
-  DocumentVersionNotFoundError,
-  TooManyDocumentTagsError,
-} from '../application/knowledge-errors';
+import { IdempotencyConflictError } from '../application/document-changes-errors';
+import type { DocumentChangeResult, DocumentChangesPort } from '../application/document-changes-port';
 import type {
   DocumentTreeMutation,
   DocumentTreeMutationOptions,
@@ -37,21 +34,23 @@ import type {
   DocumentWrite,
   DocumentWritePort,
 } from '../application/document-write-port';
+import {
+  DocumentNotFoundError,
+  DocumentVersionNotFoundError,
+  TooManyDocumentTagsError,
+} from '../application/knowledge-errors';
 import { maxDocumentTags, normalizeTagName } from '../application/tag-service';
-import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
+import { Document, type DocumentSnapshot, RevisionConflictError } from '../domain/document';
 import {
   createDocumentVersion,
   DocumentVersion,
-  hasSameVersionContent,
   type DocumentVersionMetadata,
   type DocumentVersionReason,
   type DocumentVersionSnapshot,
   type DocumentVersionSource,
+  hasSameVersionContent,
 } from '../domain/document-version';
 import { toDocument, toNewDocumentRow } from './document-mapper';
-
-import type { DocumentChangesPort, DocumentChangeResult } from '../application/document-changes-port';
-import { IdempotencyConflictError } from '../application/document-changes-errors';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
@@ -263,7 +262,8 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     });
   }
 
-  private async persistInTransaction(transaction: Transaction, input: DocumentWrite): Promise<void> {
+  /** Infrastructure-only: caller owns the same database transaction and workspace tree lock. */
+  async persistInTransaction(transaction: Transaction, input: DocumentWrite): Promise<void> {
     const snapshot = input.document.snapshot();
     const createdAt = new Date();
 

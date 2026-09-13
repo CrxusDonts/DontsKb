@@ -207,3 +207,34 @@ describe('capture client transport integration', () => {
     await expect(captures.get('card')).rejects.toBe(error);
   });
 });
+
+it('routes reviewed capture document operations and freezes the commit request across retries', async () => {
+  const { captures, ctx, fetcher } = fixture({ documentId: 'new' });
+  const input = {
+    baseRevision: 1,
+    title: 'Reviewed',
+    markdown: 'original',
+    parentId: null,
+    digest: 'a'.repeat(64),
+    clientOperationId: 'op',
+  };
+  await captures.linkDocument('capture', ['page']);
+  await captures.unlinkDocument('capture', 'page');
+  await captures.previewDocument('capture', { baseRevision: 1, parentId: null });
+  const pending = captures.createDocument('capture', input);
+  input.markdown = 'mutated';
+  await pending;
+  const requests = fetcher.mock.calls.map(([request]) => request as Request);
+  expect(requests.map(request => [new URL(request.url).pathname, request.method])).toEqual([
+    ['/prefix/api/v1/captures/capture/document-links', 'POST'],
+    ['/prefix/api/v1/captures/capture/document-links/page', 'DELETE'],
+    ['/prefix/api/v1/captures/capture/document-preview', 'POST'],
+    ['/prefix/api/v1/captures/capture/create-document', 'POST'],
+  ]);
+  expect(await requests[3]!.json()).toMatchObject({
+    markdown: 'original',
+    digest: 'a'.repeat(64),
+    clientOperationId: 'op',
+  });
+  expect(ctx.call).toHaveBeenLastCalledWith(expect.any(Function), { retry: 'idempotent' });
+});

@@ -39,6 +39,45 @@ export class CaptureReceiptDto implements CaptureReceipt {
   duplicateUrl!: boolean;
   @ApiProperty({ type: String }) webPath!: string;
 }
+export class CaptureDocumentLinkDto {
+  @ApiProperty({ type: String, format: 'uuid' }) documentId!: string;
+  @ApiProperty({ type: String }) title!: string;
+  @ApiProperty({ enum: ['active', 'trashed'] }) status!: 'active' | 'trashed';
+}
+@ApiSchema(closedSchema)
+export class LinkCaptureDocumentsDto {
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' }, minItems: 1, maxItems: 50 })
+  documentIds!: string[];
+}
+@ApiSchema(closedSchema)
+export class PreviewCaptureDocumentDto extends CaptureRevisionDto {
+  @ApiPropertyOptional({ type: String, minLength: 1, maxLength: 500 }) title?: string;
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) parentId?: string | null;
+}
+export class CaptureDocumentPreviewDto {
+  @ApiProperty({ type: String, format: 'uuid' }) captureId!: string;
+  @ApiProperty({ type: Number }) captureRevision!: number;
+  @ApiProperty({ type: String }) title!: string;
+  @ApiProperty({ type: String }) markdown!: string;
+  @ApiProperty({ type: String, nullable: true }) parentId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) sourceUrl!: string | null;
+  @ApiProperty({ type: String }) digest!: string;
+  @ApiProperty({ type: String, format: 'uuid' }) clientOperationId!: string;
+}
+@ApiSchema(closedSchema)
+export class CreateCaptureDocumentDto extends CaptureRevisionDto {
+  @ApiProperty({ type: String, minLength: 1, maxLength: 500 }) title!: string;
+  @ApiProperty({ type: String, maxLength: 100000 }) markdown!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) parentId!: string | null;
+  @ApiProperty({ type: String, pattern: '^[a-f0-9]{64}$' }) digest!: string;
+  @ApiProperty({ type: String, format: 'uuid' }) clientOperationId!: string;
+}
+export class CaptureDocumentReceiptDto {
+  @ApiProperty({ type: String, format: 'uuid' }) captureId!: string;
+  @ApiProperty({ type: String, format: 'uuid' }) documentId!: string;
+  @ApiProperty({ type: Number }) captureRevision!: number;
+  @ApiProperty({ type: String }) webPath!: string;
+}
 export class CaptureDetailDto extends OmitType(CreateCaptureDto, [
   'browserPreview',
   'userTitle',
@@ -46,6 +85,7 @@ export class CaptureDetailDto extends OmitType(CreateCaptureDto, [
   'sourceUrl',
   'assetIds',
 ] as const) {
+  @ApiPropertyOptional({ type: [CaptureDocumentLinkDto] }) documentLinks?: CaptureDocumentLinkDto[];
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'uuid' }) workspaceId!: string;
   @ApiProperty({ type: String, format: 'uuid' }) actorId!: string;

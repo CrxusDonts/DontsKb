@@ -1,6 +1,10 @@
 export type { AssetAccessBatch, AssetMetadata, AssetOptions, AssetUpload, DiagramAssets } from './assets.js';
 export type {
   CaptureDetail,
+  CaptureDocumentCommitInput,
+  CaptureDocumentPreview,
+  CaptureDocumentPreviewInput,
+  CaptureDocumentReceipt,
   CaptureListQuery,
   CapturePage,
   CaptureReceipt,

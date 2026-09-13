@@ -1,5 +1,18 @@
 import type { ActorContext } from '@dontskb/shared';
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Res, UseFilters } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UseFilters,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -18,6 +31,7 @@ import {
 import { z } from 'zod';
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { ProblemDetailsDto } from '../../../knowledge/interfaces/http/document.dto';
+import { CaptureDocumentService } from '../../application/capture-document-service';
 import {
   CaptureService,
   captureListSchema,
@@ -28,10 +42,16 @@ import {
 } from '../../application/capture-service';
 import {
   CaptureDetailDto,
+  CaptureDocumentLinkDto,
+  CaptureDocumentPreviewDto,
+  CaptureDocumentReceiptDto,
   CapturePageDto,
   CaptureReceiptDto,
   CaptureRevisionDto,
+  CreateCaptureDocumentDto,
   CreateCaptureDto,
+  LinkCaptureDocumentsDto,
+  PreviewCaptureDocumentDto,
   toHttpCapture,
   UpdateCaptureDto,
 } from './capture.dto';
@@ -55,6 +75,7 @@ const listQuery = captureListSchema.extend({
 export class CaptureController {
   constructor(
     @Inject(CaptureService) private readonly captures: CaptureService,
+    @Inject(CaptureDocumentService) private readonly captureDocuments: CaptureDocumentService,
     @InjectActorContext() private readonly actor: ActorContext,
   ) {}
   @Post()
@@ -96,7 +117,10 @@ export class CaptureController {
   @ApiOkResponse({ type: CaptureDetailDto })
   @ApiNotFoundResponse(problem)
   async get(@Param('id') id: string): Promise<CaptureDetailDto> {
-    return toHttpCapture(await this.captures.get(this.actor, id));
+    return {
+      ...toHttpCapture(await this.captures.get(this.actor, id)),
+      documentLinks: await this.captureDocuments.links(this.actor, id),
+    };
   }
   @Patch(':id')
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
@@ -126,5 +150,45 @@ export class CaptureController {
   @ApiConflictResponse(problem)
   async restore(@Param('id') id: string, @Body() raw: unknown): Promise<CaptureReceiptDto> {
     return this.captures.restore(this.actor, id, parseCaptureInput(captureRevisionSchema, raw).baseRevision);
+  }
+  @Post(':id/document-links')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: LinkCaptureDocumentsDto })
+  @ApiOkResponse({ type: [CaptureDocumentLinkDto] })
+  @ApiConflictResponse(problem)
+  @ApiNotFoundResponse(problem)
+  linkDocuments(@Param('id') id: string, @Body() raw: unknown) {
+    return this.captureDocuments.link(this.actor, id, raw);
+  }
+  @Delete(':id/document-links/:documentId')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiParam({ name: 'documentId', type: String, format: 'uuid' })
+  @ApiOkResponse({ type: [CaptureDocumentLinkDto] })
+  @ApiConflictResponse(problem)
+  @ApiNotFoundResponse(problem)
+  unlinkDocument(@Param('id') id: string, @Param('documentId') documentId: string) {
+    return this.captureDocuments.unlink(this.actor, id, documentId);
+  }
+  @Post(':id/document-preview')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: PreviewCaptureDocumentDto })
+  @ApiOkResponse({ type: CaptureDocumentPreviewDto })
+  @ApiConflictResponse(problem)
+  @ApiNotFoundResponse(problem)
+  previewDocument(@Param('id') id: string, @Body() raw: unknown) {
+    return this.captureDocuments.preview(this.actor, id, raw);
+  }
+  @Post(':id/create-document')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: CreateCaptureDocumentDto })
+  @ApiOkResponse({ type: CaptureDocumentReceiptDto })
+  @ApiConflictResponse(problem)
+  @ApiNotFoundResponse(problem)
+  createDocument(@Param('id') id: string, @Body() raw: unknown) {
+    return this.captureDocuments.create(this.actor, id, raw);
   }
 }

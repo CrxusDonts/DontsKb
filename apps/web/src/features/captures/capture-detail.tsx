@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
+import { useApiClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
 import { useLogoutDeparture } from '../auth/logout-button';
 import {
@@ -18,6 +19,8 @@ import {
   updateCaptureCaches,
 } from './capture-cache';
 import { CaptureImage, captureKindLabels, captureSourceLabels } from './capture-card';
+import { createCaptureDocumentApi } from './capture-document-api';
+import { CaptureDocumentDialog } from './capture-document-dialog';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
 import './capture-detail.css';
 
@@ -56,8 +59,12 @@ export function CaptureDetail({
 }
 function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDetailApi }) {
   const client = useQueryClient();
+  const apiClient = useApiClient();
+  const [documentMode, setDocumentMode] = useState<'create' | 'link' | null>(null);
   const router = useRouter({ warn: false });
   const [capture, setCapture] = useState(initial);
+  const captureRef = useRef(capture);
+  captureRef.current = capture;
   const [title, setTitle] = useState(initial.userTitle ?? '');
   const [note, setNote] = useState(initial.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -303,6 +310,65 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           }}
         />
       </div>
+      <section aria-label="关联页面">
+        <h2>关联页面</h2>
+        {(capture.documentLinks ?? []).map(link => (
+          <div key={link.documentId} className="capture-detail-actions">
+            {link.status === 'active' ? (
+              <a href={`/documents/${link.documentId}`}>{link.title}</a>
+            ) : (
+              <span>{link.title}（回收站）</span>
+            )}
+            {!capture.trashedAt ? (
+              <button
+                type="button"
+                disabled={busy || dirty}
+                onClick={() => {
+                  setBusy(true);
+                  void createCaptureDocumentApi(apiClient)
+                    .unlink(capture.id, link.documentId)
+                    .then(documentLinks => accept({ ...captureRef.current, documentLinks }))
+                    .catch(failed)
+                    .finally(() => setBusy(false));
+                }}
+              >
+                取消关联
+              </button>
+            ) : null}
+          </div>
+        ))}
+        {!capture.trashedAt ? (
+          <div className="capture-detail-actions">
+            <button type="button" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
+              关联已有页面
+            </button>
+            <button type="button" disabled={busy || dirty} onClick={() => setDocumentMode('create')}>
+              整理成页面
+            </button>
+          </div>
+        ) : null}
+        {dirty ? <p>先保存修改，再关联或整理成页面。</p> : null}
+      </section>
+      {documentMode ? (
+        <CaptureDocumentDialog
+          capture={capture}
+          mode={documentMode}
+          onClose={() => setDocumentMode(null)}
+          onLinked={documentLinks => accept({ ...captureRef.current, documentLinks })}
+          onRefresh={reload}
+          onCreated={(receipt, pageTitle) => {
+            accept({
+              ...captureRef.current,
+              revision: Math.max(captureRef.current.revision, receipt.captureRevision),
+              documentLinks: [
+                ...(captureRef.current.documentLinks ?? []).filter(link => link.documentId !== receipt.documentId),
+                { documentId: receipt.documentId, title: pageTitle, status: 'active' },
+              ],
+            });
+            void client.invalidateQueries({ queryKey: ['document-tree'] });
+          }}
+        />
+      ) : null}
       <section aria-label="原始输入">
         <h2>原始输入</h2>
         <p className="capture-original">{capture.rawText || '无文字输入'}</p>

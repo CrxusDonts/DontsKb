@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SdkError } from '@dontskb/sdk';
@@ -8,6 +8,8 @@ import { captureWebUrl } from '../../src/presentation.js';
 
 const captures = vi.hoisted(() => ({
   create: vi.fn(),
+  previewDocument: vi.fn(),
+  createDocument: vi.fn(),
   list: vi.fn(),
   get: vi.fn(),
   update: vi.fn(),
@@ -198,4 +200,49 @@ describe('capture Web URL', () => {
   it.each(['', '.', '..'])('rejects path traversal %s', value => {
     expect(() => captureWebUrl('https://kb.example.test', value)).toThrow('Invalid capture id.');
   });
+});
+
+it('requires a saved preview and commits only its original digest, operation id and payload', async () => {
+  const preview = {
+    captureId: id,
+    captureRevision: 2,
+    title: 'Review',
+    markdown: 'Original',
+    parentId: null,
+    sourceUrl: null,
+    digest: 'a'.repeat(64),
+    clientOperationId: op,
+  };
+  captures.previewDocument.mockResolvedValue(preview);
+  captures.createDocument.mockResolvedValue({
+    captureId: id,
+    documentId: 'new',
+    captureRevision: 3,
+    webPath: '/documents/new',
+  });
+  expect(await run(['captures', 'create-document', id])).not.toBe(0);
+  expect(captures.createDocument).not.toHaveBeenCalled();
+  const out = join(dir, 'preview.json');
+  expect(await run(['captures', 'document-preview', id, '--base-revision', '2', '--out', out])).toBe(0);
+  expect(JSON.parse(await readFile(out, 'utf8'))).toEqual({
+    version: 1,
+    baseUrl: 'https://kb.example.test/api/v1',
+    preview,
+  });
+  expect(await run(['captures', 'create-document', id, '--preview-file', out])).toBe(0);
+  expect(captures.createDocument).toHaveBeenCalledWith(
+    id,
+    {
+      baseRevision: 2,
+      title: 'Review',
+      markdown: 'Original',
+      parentId: null,
+      digest: preview.digest,
+      clientOperationId: op,
+    },
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
+  await writeFile(out, JSON.stringify({ version: 1, baseUrl: 'https://different.test', preview }));
+  expect(await run(['captures', 'create-document', id, '--preview-file', out])).not.toBe(0);
+  expect(captures.createDocument).toHaveBeenCalledTimes(1);
 });

@@ -1,0 +1,125 @@
+.capture-document-dialog {
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 24px;
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  box-shadow: 0 20px 80px #0002;
+  animation: capture-document-enter 180ms ease-out;
+}
+.capture-document-dialog::backdrop {
+  background: #0006;
+}
+.capture-document-dialog header,
+.capture-document-dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.capture-document-dialog footer {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+.capture-document-dialog label {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+}
+.capture-document-dialog input:not([type="checkbox"]),
+.capture-document-dialog select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  color: inherit;
+  border-radius: 8px;
+}
+.capture-document-dialog button,
+.capture-document-dialog a {
+  min-height: 44px;
+  padding: 8px 16px;
+}
+.capture-document-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  max-height: 36dvh;
+  overflow-y: auto;
+}
+.capture-document-options {
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+.capture-document-options label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.capture-document-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@keyframes capture-document-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-document-dialog {
+    animation: none;
+  }
+}
+
+.capture-document-dialog :is(button, input, select) {
+  font: inherit;
+  box-sizing: border-box;
+}
+.capture-document-dialog button {
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-panel);
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.capture-document-dialog button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.capture-document-dialog .capture-primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-document-dialog button {
+    transition: none;
+  }
+}
+
+.capture-document-content p {
+  white-space: pre-wrap;
+}
+.capture-document-content a {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.capture-document-content a {
+  color: var(--accent);
+}

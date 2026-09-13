@@ -5,6 +5,8 @@ import { attachmentsInsert, attachmentsReplace } from './commands/attachments.js
 import { authLogin, authLogout, authStatus } from './commands/auth.js';
 import {
   capturesCreate,
+  capturesCreateDocument,
+  capturesDocumentPreview,
   capturesGet,
   capturesList,
   capturesRestore,
@@ -75,6 +77,8 @@ Commands:
                  options: --note <text> --title <text> --asset-id <id> (repeatable, max 20) --operation-id <uuid>
   captures list [--query <text>] [--kind note|link|quote|image] [--source web|cli|extension]
                  options: --trashed --cursor <cursor> --limit <1-50>
+  captures document-preview <id> --base-revision <n> --out <json> [--title <text>] [--parent-id <id>]
+  captures create-document <id> --preview-file <json>
   captures get <id>
   captures update <id> --base-revision <n> [--title <text|null>] [--note <text|null>]
   captures trash <id> / captures restore <id> --base-revision <n>
@@ -377,6 +381,27 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
     },
   },
   captures: {
+    'document-preview': {
+      description: 'Save an immutable capture-to-page preview for review before creating a page.',
+      positionals: '<id>',
+      options: {
+        'base-revision': { type: 'string' },
+        title: { type: 'string' },
+        'parent-id': { type: 'string' },
+        out: { type: 'string' },
+      },
+      sideEffect: 'prepare',
+      retry: 'verify-first',
+      run: (ctx, parsed) => capturesDocumentPreview(ctx, parsed.values),
+    },
+    'create-document': {
+      description: 'Create exactly the reviewed preview; retries reuse its operation ID and receipt.',
+      positionals: '<id>',
+      options: { 'preview-file': { type: 'string' } },
+      sideEffect: 'remote',
+      retry: 'idempotent',
+      run: (ctx, parsed) => capturesCreateDocument(ctx, parsed.values),
+    },
     create: {
       description:
         'Save a capture. Same operation ID and body replay the original receipt; the same URL can be saved again. Preview unavailable is successful, not an article snapshot.',

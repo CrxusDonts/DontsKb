@@ -1,0 +1,241 @@
+import { randomUUID } from 'node:crypto';
+import type { ActorContext, DocumentId } from '@dontskb/shared';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDatabaseClient } from '../../../../../src/db/client';
+import {
+  assets,
+  captures,
+  documentAssetReferences,
+  documentLinks,
+  documentSearch,
+  documents,
+  documentVersions,
+  user,
+  workspaces,
+} from '../../../../../src/db/schema';
+import type { CaptureDocumentPreview } from '../../../../../src/modules/captures/application/capture-document-port';
+import {
+  CaptureAccessDeniedError,
+  CaptureAssetNotFoundError,
+  CaptureNotFoundError,
+  CaptureOperationConflictError,
+  CaptureRevisionConflictError,
+  CaptureService,
+} from '../../../../../src/modules/captures/application/capture-service';
+import { DrizzleCaptureDocumentWriter } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-document-writer';
+import { DrizzleCaptureRepository } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-repository';
+import { Document } from '../../../../../src/modules/knowledge/domain/document';
+import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
+import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
+import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
+
+const commit = (p: CaptureDocumentPreview) => ({
+  baseRevision: p.captureRevision,
+  title: p.title,
+  markdown: p.markdown,
+  parentId: p.parentId,
+  digest: p.digest,
+  clientOperationId: p.clientOperationId,
+});
+describe('capture document transaction', () => {
+  const client = createDatabaseClient(requireIntegrationDatabaseUrl());
+  const capturesService = new CaptureService(new DrizzleCaptureRepository(client.db));
+  const writer = new DrizzleCaptureDocumentWriter(client.db);
+  let actor: ActorContext;
+  let other: ActorContext;
+  let outsider: ActorContext;
+  let assetId: string;
+  beforeAll(async () => {
+    actor = await seedWorkspaceOwner(client.db, { member: true });
+    other = await seedWorkspaceOwner(client.db, { member: true });
+    outsider = await seedWorkspaceOwner(client.db, { member: false });
+    assetId = randomUUID();
+    await client.db.insert(assets).values({
+      id: assetId,
+      workspaceId: actor.workspaceId,
+      uploadedBy: actor.userId,
+      filename: '参考.png',
+      mimeType: 'image/png',
+      size: 10,
+      sha256: 'a'.repeat(64),
+      storageKey: `test/${assetId}`,
+      status: 'active',
+      createdAt: new Date(),
+    });
+  });
+  afterAll(async () => {
+    for (const owner of [actor, other, outsider]) {
+      if (!owner) continue;
+      await client.db.delete(captures).where(eq(captures.workspaceId, owner.workspaceId));
+      await client.db.delete(documents).where(eq(documents.workspaceId, owner.workspaceId));
+      await client.db.delete(assets).where(eq(assets.workspaceId, owner.workspaceId));
+      await client.db.delete(workspaces).where(eq(workspaces.id, owner.workspaceId));
+      await client.db.delete(user).where(eq(user.id, owner.userId));
+    }
+    await client.close();
+  });
+  async function capture(assetIds: string[] = []) {
+    return (
+      await capturesService.create(actor, {
+        clientOperationId: randomUUID(),
+        rawText: '# 摘录\n![bad](https://remote.test/image)',
+        note: '我的备注',
+        sourceUrl: 'https://source.test/a',
+        source: 'web',
+        assetIds,
+      })
+    ).captureId;
+  }
+  async function page(owner = actor) {
+    const doc = Document.create({
+      id: randomUUID() as DocumentId,
+      workspaceId: owner.workspaceId,
+      title: '目标页面',
+      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: randomUUID() } }] },
+      now: new Date(),
+    });
+    await new DrizzleDocumentWriteAdapter(client.db).persist({ document: doc, expectedRevision: null });
+    return doc.snapshot().id;
+  }
+  it('atomically creates final content, block ids, projections, assets, initial version and relation while retaining capture', async () => {
+    const id = await capture([assetId]);
+    const parentId = await page();
+    const preview = await writer.preview(actor, id, { baseRevision: 1, title: '搜索参考', parentId });
+    const result = await writer.createDocumentFromCapture(actor, id, commit(preview));
+    expect(result.captureRevision).toBe(2);
+    expect((await capturesService.get(actor, id)).rawText).toContain('# 摘录');
+    const [doc] = await client.db.select().from(documents).where(eq(documents.id, result.documentId));
+    expect(doc).toMatchObject({ title: '搜索参考', parentId, revision: 1 });
+    expect(doc!.content.content!.every(block => !!block.attrs?.blockId)).toBe(true);
+    const [search] = await client.db
+      .select()
+      .from(documentSearch)
+      .where(eq(documentSearch.documentId, result.documentId));
+    expect(search!.bodyText).toContain('我的备注');
+    expect(search!.bodyText).toContain('# 摘录');
+    expect(
+      await client.db
+        .select()
+        .from(documentAssetReferences)
+        .where(eq(documentAssetReferences.documentId, result.documentId)),
+    ).toEqual([expect.objectContaining({ assetId })]);
+    expect(
+      await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, result.documentId)),
+    ).toHaveLength(1);
+    expect(
+      await client.db.select().from(documentLinks).where(eq(documentLinks.sourceDocumentId, result.documentId)),
+    ).toHaveLength(0);
+    expect(await writer.links(actor, id)).toEqual([
+      expect.objectContaining({ documentId: result.documentId, title: '搜索参考' }),
+    ]);
+  });
+  it('serializes concurrent commits and replays original receipt after capture/page changes or trash', async () => {
+    const id = await capture();
+    const p = await writer.preview(actor, id, { baseRevision: 1, parentId: null });
+    const input = commit(p);
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => writer.createDocumentFromCapture(actor, id, input)),
+    );
+    expect(new Set(results.map(r => r.documentId)).size).toBe(1);
+    await capturesService.trash(actor, id, 2);
+    await client.db
+      .update(documents)
+      .set({ title: '修改后', status: 'trashed', trashedAt: new Date(), trashBatchId: randomUUID() })
+      .where(eq(documents.id, results[0]!.documentId));
+    expect(await writer.createDocumentFromCapture(actor, id, input)).toEqual(results[0]);
+    await expect(writer.createDocumentFromCapture(actor, id, { ...input, title: 'tamper' })).rejects.toThrow(
+      CaptureOperationConflictError,
+    );
+  });
+  it('rejects missing preview, tampered content, stale revision and cross-workspace or trashed parents', async () => {
+    const id = await capture();
+    const parentId = await page();
+    const p = await writer.preview(actor, id, { baseRevision: 1, parentId });
+    await expect(writer.createDocumentFromCapture(actor, id, { ...commit(p), markdown: 'arbitrary' })).rejects.toThrow(
+      CaptureOperationConflictError,
+    );
+    await expect(
+      writer.createDocumentFromCapture(actor, id, { ...commit(p), clientOperationId: randomUUID() }),
+    ).rejects.toThrow(CaptureOperationConflictError);
+    await expect(writer.preview(actor, id, { baseRevision: 1, parentId: await page(other) })).rejects.toThrow(
+      CaptureNotFoundError,
+    );
+    await client.db
+      .update(documents)
+      .set({ status: 'trashed', trashedAt: new Date(), trashBatchId: randomUUID() })
+      .where(eq(documents.id, parentId));
+    await expect(writer.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow(CaptureRevisionConflictError);
+    await capturesService.update(actor, id, { baseRevision: 1, note: 'changed' });
+    await expect(writer.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow(CaptureRevisionConflictError);
+    expect(await writer.links(actor, id)).toHaveLength(0);
+  });
+  it('keeps the immutable preview stable when background metadata changes without a revision', async () => {
+    const id = await capture();
+    const p = await writer.preview(actor, id, { baseRevision: 1, parentId: null });
+    await client.db.update(captures).set({ previewTitle: 'New metadata' }).where(eq(captures.id, id));
+    const receipt = await writer.createDocumentFromCapture(actor, id, commit(p));
+    const [doc] = await client.db.select().from(documents).where(eq(documents.id, receipt.documentId));
+    expect(doc!.title).toBe(p.title);
+  });
+  it('rechecks attachment state and rolls back the document when final relation insertion fails', async () => {
+    const id = await capture([assetId]);
+    const p = await writer.preview(actor, id, { baseRevision: 1, parentId: null });
+    await client.db.update(assets).set({ status: 'deleting' }).where(eq(assets.id, assetId));
+    await expect(writer.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow(CaptureAssetNotFoundError);
+    await client.db.update(assets).set({ status: 'active' }).where(eq(assets.id, assetId));
+    await client.db.execute(
+      sql.raw(
+        `CREATE FUNCTION capture_task13_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.capture_id = '${id}' THEN RAISE EXCEPTION 'test relation failure'; END IF; RETURN NEW; END $$`,
+      ),
+    );
+    await client.db.execute(
+      sql.raw(
+        'CREATE TRIGGER capture_task13_fail BEFORE INSERT ON capture_document_links FOR EACH ROW EXECUTE FUNCTION capture_task13_fail()',
+      ),
+    );
+    const before = await client.db.select({ id: documents.id }).from(documents);
+    try {
+      await expect(writer.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow();
+      expect(await client.db.select({ id: documents.id }).from(documents)).toEqual(before);
+      expect((await capturesService.get(actor, id)).revision).toBe(1);
+    } finally {
+      await client.db.execute(sql.raw('DROP TRIGGER capture_task13_fail ON capture_document_links'));
+      await client.db.execute(sql.raw('DROP FUNCTION capture_task13_fail()'));
+    }
+    expect((await writer.createDocumentFromCapture(actor, id, commit(p))).captureRevision).toBe(2);
+  });
+  it('links as an idempotent atomic batch and unlink never edits page or capture', async () => {
+    const id = await capture();
+    const a = await page();
+    const b = await page();
+    const foreign = await page(other);
+    await expect(writer.link(actor, id, [a, foreign])).rejects.toThrow(CaptureNotFoundError);
+    expect(await writer.links(actor, id)).toEqual([]);
+    const first = await writer.link(actor, id, [a, b, a]);
+    expect(await writer.link(actor, id, [a, b])).toEqual(first);
+    await writer.unlink(actor, id, a);
+    await writer.unlink(actor, id, a);
+    expect(await writer.links(actor, id)).toHaveLength(1);
+    expect((await capturesService.get(actor, id)).revision).toBe(1);
+    expect((await client.db.select().from(documents).where(eq(documents.id, a)))[0]!.revision).toBe(1);
+    await expect(writer.links(other, id)).rejects.toThrow(CaptureNotFoundError);
+    await expect(writer.links(outsider, id)).rejects.toThrow(CaptureAccessDeniedError);
+    await capturesService.trash(actor, id, 1);
+    await expect(writer.link(actor, id, [a])).rejects.toThrow(CaptureRevisionConflictError);
+  });
+  it('derives a valid title from long indented and supplementary Unicode input', async () => {
+    for (const rawText of [' '.repeat(1000) + '内容', 'a' + '😀'.repeat(300)]) {
+      const id = (await capturesService.create(actor, { clientOperationId: randomUUID(), rawText, source: 'web' }))
+        .captureId;
+      const p = await writer.preview(actor, id, { baseRevision: 1, parentId: null });
+      expect(p.title.trim().length).toBeGreaterThan(0);
+      expect(p.title.length).toBeLessThanOrEqual(500);
+      expect(p.title).not.toMatch(/[\uD800-\uDBFF]$/);
+      await expect(writer.createDocumentFromCapture(actor, id, commit(p))).resolves.toMatchObject({
+        captureId: id,
+        captureRevision: 2,
+      });
+    }
+  });
+});

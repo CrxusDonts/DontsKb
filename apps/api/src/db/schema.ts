@@ -877,3 +877,30 @@ export const agentOperations = pgTable(
   },
   table => [primaryKey({ columns: [table.workspaceId, table.actorId, table.operationKey] })],
 );
+
+// A reviewed payload and its original commit receipt survive later capture/page edits.
+export const captureDocumentPreviews = pgTable(
+  'capture_document_previews',
+  {
+    clientOperationId: uuid('client_operation_id').primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    captureId: uuid('capture_id').notNull(),
+    digest: text('digest').notNull(),
+    payload: jsonb('payload').notNull(),
+    assetIds: jsonb('asset_ids').$type<string[]>().notNull(),
+    requestHash: text('request_hash'),
+    receipt: jsonb('receipt'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    foreignKey({
+      columns: [table.workspaceId, table.captureId],
+      foreignColumns: [captures.workspaceId, captures.id],
+      name: 'capture_document_previews_capture_workspace_fk',
+    }).onDelete('cascade'),
+    index('capture_document_previews_capture_idx').on(table.workspaceId, table.captureId),
+  ],
+);

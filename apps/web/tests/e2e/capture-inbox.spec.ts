@@ -77,6 +77,50 @@ async function fixture(page: Page) {
       });
       return;
     }
+    if (path === '/api/v1/documents/tree') {
+      await route.fulfill({
+        json: {
+          items: [
+            { id: 'page-1', title: '已有页面一' },
+            { id: 'page-2', title: '已有页面二' },
+          ],
+        },
+      });
+      return;
+    }
+    if (path.endsWith('/document-preview')) {
+      const input = request.postDataJSON();
+      await route.fulfill({
+        json: {
+          captureId: 'capture-0',
+          captureRevision: 1,
+          title: input.title,
+          markdown: '## 原始输入\n\n保留完整的收集内容。\n\n## 来源\n\n[原始链接](https://example.com)',
+          parentId: input.parentId,
+          sourceUrl: 'https://example.com',
+          digest: 'a'.repeat(64),
+          clientOperationId: 'preview-op',
+        },
+      });
+      return;
+    }
+    if (path.endsWith('/create-document')) {
+      captures[0]!.revision = 2;
+      await route.fulfill({
+        json: { captureId: 'capture-0', documentId: 'new-page', captureRevision: 2, webPath: '/documents/new-page' },
+      });
+      return;
+    }
+    if (path.endsWith('/document-links')) {
+      await route.fulfill({
+        json: request.postDataJSON().documentIds.map((documentId: string) => ({
+          documentId,
+          title: documentId === 'page-1' ? '已有页面一' : '已有页面二',
+          status: 'active',
+        })),
+      });
+      return;
+    }
     const match = /^\/api\/v1\/captures\/(capture-\d+)(?:\/(trash|restore))?$/.exec(path);
     if (match) {
       const capture = captures.find(item => item.id === match[1])!;
@@ -274,5 +318,40 @@ test('logout keeps dirty and pending detail edits until confirmation or mutation
   await logout();
   await page.getByRole('button', { name: '放弃修改并离开', exact: true }).click();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
-  expect(state.logoutCalls()).toBe(1);
+  await expect.poll(() => state.logoutCalls()).toBe(1);
 });
+
+for (const width of [375, 1024])
+  test(`${width}px reviewed capture conversion traps focus, protects departure and retains source`, async ({
+    page,
+  }, testInfo) => {
+    await fixture(page);
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/captures/capture-0');
+    await page.getByRole('button', { name: '整理成页面', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '整理成页面' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('页面标题').fill('整理后的参考');
+    await dialog.getByLabel('目标父页面').selectOption('page-1');
+    await dialog.getByRole('button', { name: '生成预览', exact: true }).click();
+    await expect(dialog.getByText('保留完整的收集内容。', { exact: false })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const confirm = page.getByRole('dialog', { name: '确认离开' });
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: '继续整理' }).click();
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`capture-document-${width}.png`) });
+    await dialog.getByRole('button', { name: '创建页面', exact: true }).click();
+    await expect(dialog.getByRole('link', { name: '打开新页面' })).toHaveAttribute('href', '/documents/new-page');
+    await dialog.getByRole('button', { name: '关闭整理窗口' }).click();
+    await expect(page.getByRole('heading', { name: '设计参考 0', exact: true, level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: '关联已有页面' }).click();
+    const linkDialog = page.getByRole('dialog', { name: '关联页面' });
+    await linkDialog.getByLabel('已有页面一').check();
+    await linkDialog.getByLabel('已有页面二').check();
+    await linkDialog.getByRole('button', { name: '关联 2 个页面' }).click();
+    await expect(linkDialog).not.toBeVisible();
+    await expect(page.locator('.capture-detail').getByRole('link', { name: '已有页面一' })).toBeVisible();
+  });

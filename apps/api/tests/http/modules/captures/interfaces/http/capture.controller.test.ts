@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CaptureDocumentService } from '../../../../../../src/modules/captures/application/capture-document-service';
 import { CaptureService } from '../../../../../../src/modules/captures/application/capture-service';
 import { CaptureController } from '../../../../../../src/modules/captures/interfaces/http/capture.controller';
 import { CaptureProblemDetailsFilter } from '../../../../../../src/modules/captures/interfaces/http/capture-problem-details.filter';
@@ -19,6 +20,31 @@ describe('Capture HTTP contract', () => {
       controllers: [CaptureController],
       providers: [
         CaptureProblemDetailsFilter,
+        {
+          provide: CaptureDocumentService,
+          useValue: new CaptureDocumentService({
+            links: async () => [],
+            link: async (_actor, _id, ids) =>
+              ids.map(documentId => ({ documentId, title: '关联页面', status: 'active' as const })),
+            unlink: async () => [],
+            preview: async (_actor, id, input) => ({
+              captureId: id,
+              captureRevision: input.baseRevision,
+              title: input.title ?? '预览',
+              markdown: '正文',
+              parentId: input.parentId,
+              sourceUrl: null,
+              digest: 'a'.repeat(64),
+              clientOperationId: randomUUID(),
+            }),
+            createDocumentFromCapture: async (_actor, id, input) => ({
+              captureId: id,
+              documentId: randomUUID(),
+              captureRevision: input.baseRevision + 1,
+              webPath: '/documents/new',
+            }),
+          }),
+        },
         requestActorProvider(),
         { provide: CaptureService, useValue: new CaptureService(repository) },
       ],
@@ -140,5 +166,48 @@ describe('Capture HTTP contract', () => {
         .get(`/api/v1/captures?${query}`)
         .set('Authorization', 'Bearer test-access')
         .expect(400);
+  });
+  it('publishes strict document preview, commit and relation contracts', async () => {
+    const id = randomUUID();
+    const auth = { Authorization: 'Bearer test-access' };
+    const p = await request(app.getHttpServer())
+      .post(`/api/v1/captures/${id}/document-preview`)
+      .set(auth)
+      .send({ baseRevision: 1, parentId: null })
+      .expect(200);
+    expect(p.body).toMatchObject({ captureId: id, captureRevision: 1, digest: 'a'.repeat(64) });
+    await request(app.getHttpServer())
+      .post(`/api/v1/captures/${id}/create-document`)
+      .set(auth)
+      .send({ baseRevision: 1, parentId: null, title: '直接写入', markdown: '正文' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/api/v1/captures/${id}/create-document`)
+      .set(auth)
+      .send({
+        baseRevision: 1,
+        parentId: null,
+        title: p.body.title,
+        markdown: p.body.markdown,
+        digest: p.body.digest,
+        clientOperationId: p.body.clientOperationId,
+      })
+      .expect(200);
+    const documentId = randomUUID();
+    await request(app.getHttpServer())
+      .post(`/api/v1/captures/${id}/document-links`)
+      .set(auth)
+      .send({ documentIds: [documentId] })
+      .expect(200)
+      .expect(({ body }) => expect(body).toEqual([{ documentId, title: '关联页面', status: 'active' }]));
+    await request(app.getHttpServer())
+      .delete(`/api/v1/captures/${id}/document-links/${documentId}`)
+      .set(auth)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/api/v1/captures/${id}/document-preview`)
+      .set(auth)
+      .send({ baseRevision: 1, markdown: 'injected' })
+      .expect(400);
   });
 });

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { CaptureListQuery, CreateCaptureInput } from '@dontskb/sdk';
+import type { CaptureDocumentPreview, CaptureListQuery, CreateCaptureInput } from '@dontskb/sdk';
 import { openProfileClient } from '../client.js';
 import { CliError, toCliError } from '../errors.js';
+import { writeJsonAtomic } from '../files.js';
 import { readTextInput } from '../input.js';
 import { type CommandResult, say } from '../output.js';
 import { captureWebUrl } from '../presentation.js';
@@ -154,3 +155,83 @@ async function lifecycle(
 }
 export const capturesTrash = (ctx: CommandContext, args: Record<string, unknown>) => lifecycle(ctx, args, 'trash');
 export const capturesRestore = (ctx: CommandContext, args: Record<string, unknown>) => lifecycle(ctx, args, 'restore');
+
+export async function capturesDocumentPreview(
+  ctx: CommandContext,
+  args: Record<string, unknown>,
+): Promise<CommandResult> {
+  const id = uuid(args._positional, 'Capture id');
+  const out = stringArg(args, 'out');
+  if (!out || out === '-') throw new CliError('usage', '--out requires a preview JSON file path.');
+  const baseRevision = revision(args);
+  const parent = stringArg(args, 'parent-id');
+  const title = text(args, 'title', 500);
+  const { client, baseUrl } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
+  const preview = await client.captures.previewDocument(
+    id,
+    { baseRevision, parentId: parent ? uuid(parent, '--parent-id') : null, ...(title === undefined ? {} : { title }) },
+    { signal: ctx.signal },
+  );
+  await writeJsonAtomic(out, { version: 1, baseUrl, preview });
+  return {
+    data: { preview, file: out },
+    text: `${preview.title}\n\n${preview.markdown}\n\nPreview saved to ${out}. Review it before running captures create-document ${id} --preview-file ${out}.`,
+  };
+}
+export async function capturesCreateDocument(
+  ctx: CommandContext,
+  args: Record<string, unknown>,
+): Promise<CommandResult> {
+  const id = uuid(args._positional, 'Capture id');
+  const file = stringArg(args, 'preview-file');
+  if (!file || file === '-') throw new CliError('usage', '--preview-file requires the saved preview JSON file.');
+  let record: { version: number; baseUrl: string; preview: CaptureDocumentPreview };
+  try {
+    record = JSON.parse(await readTextInput(file, 'preview-file', ctx.signal));
+  } catch {
+    throw new CliError('usage', 'Invalid preview JSON file.');
+  }
+  const p = record?.preview;
+  if (
+    record?.version !== 1 ||
+    !p ||
+    p.captureId !== id ||
+    !Number.isInteger(p.captureRevision) ||
+    p.captureRevision < 1 ||
+    typeof p.title !== 'string' ||
+    typeof p.markdown !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(p.digest) ||
+    !UUID.test(p.clientOperationId) ||
+    (p.parentId !== null && !UUID.test(p.parentId))
+  )
+    throw new CliError('usage', 'Invalid capture preview. Generate and review a new preview.');
+  const { client, baseUrl } = await openProfileClient(ctx.layout, ctx.profile, { timeoutMs: ctx.timeoutMs });
+  if (record.baseUrl !== baseUrl) throw new CliError('usage', 'The preview belongs to a different server.');
+  say(JSON.stringify({ event: 'capture_create_document', operationId: p.clientOperationId }));
+  try {
+    const result = await client.captures.createDocument(
+      id,
+      {
+        baseRevision: p.captureRevision,
+        title: p.title,
+        markdown: p.markdown,
+        parentId: p.parentId,
+        digest: p.digest,
+        clientOperationId: p.clientOperationId,
+      },
+      { signal: ctx.signal },
+    );
+    return { data: result, text: `Created document ${result.documentId}; the capture is retained.` };
+  } catch (error) {
+    const cli = toCliError(error);
+    throw new CliError(cli.code, cli.message, {
+      exitCode: cli.exitCode,
+      retryable: cli.retryable,
+      nextAction:
+        cli.code === 'unknown_outcome'
+          ? 'Retry with the same unmodified --preview-file; do not generate a new preview.'
+          : 'Resolve the reported conflict before generating and reviewing another preview.',
+      extra: { ...cli.extra, operationId: p.clientOperationId },
+    });
+  }
+}
