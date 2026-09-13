@@ -50,7 +50,7 @@ import { CliError, toCliError } from './errors.js';
 import { emit, emitError, type OutputFormat } from './output.js';
 import { isValidProfileName, resolveLayout } from './paths.js';
 
-export const CLI_VERSION = '0.1.0';
+export const CLI_VERSION = '0.2.0';
 
 const HELP = `DontsKb CLI — operate your knowledge base from agents and scripts.
 

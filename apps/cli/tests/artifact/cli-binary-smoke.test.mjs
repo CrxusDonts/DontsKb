@@ -15,7 +15,7 @@ test('compiled CLI executes commands without Node.js', async () => {
   const configDir = await mkdtemp(join(tmpdir(), 'dontskb-binary-'));
   try {
     const version = await execFileAsync(binary, ['--version']);
-    assert.equal(version.stdout.trim(), process.env.DONTKSB_EXPECTED_VERSION ?? '0.1.0');
+    assert.equal(version.stdout.trim(), process.env.DONTKSB_EXPECTED_VERSION ?? '0.2.0');
 
     const schema = await execFileAsync(binary, ['schema', 'changes.prepare']);
     const schemaEnvelope = JSON.parse(schema.stdout);

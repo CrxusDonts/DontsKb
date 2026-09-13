@@ -19,10 +19,10 @@ gh release download \
 可固定版本或修改安装目录：
 
 ```bash
-gh release download v0.1.0 \
+gh release download v0.2.0 \
   --repo CrxusDonts/DontsKb \
   --pattern install.sh \
-  --output - | DONTKSB_VERSION=v0.1.0 DONTKSB_INSTALL_DIR="$HOME/bin" sh
+  --output - | DONTKSB_VERSION=v0.2.0 DONTKSB_INSTALL_DIR="$HOME/bin" sh
 ```
 
 安装器还支持 `DONTKSB_REPO`，用于从仓库的镜像或 fork 下载。它只通过已经登录的 `gh` 访问私有 Release，不接收或持久化 GitHub Token。
@@ -51,7 +51,7 @@ corepack pnpm --filter @dontskb/cli build
 corepack pnpm --filter @dontskb/cli exec node scripts/generate-intent-schema.mjs
 ```
 
-维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.1.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测及全部四个平台的 Skill 压缩包路径、内容和权限检查，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
+维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.2.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测及全部四个平台的 Skill 压缩包路径、内容和权限检查，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
 
 ## 输出与退出码约定
 
