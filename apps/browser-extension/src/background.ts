@@ -1,5 +1,6 @@
 import { createCaptureClient } from '@dontskb/sdk/browser';
 import { ExtensionAuth } from './auth';
+import { readTabMetadata, toCaptureInput } from './page-metadata';
 import { CaptureQueue } from './capture-queue';
 import { parseMessage, stableError, trustedSender, type Reply } from './messages';
 import { ExtensionSessionStore } from './session-store';
@@ -29,8 +30,12 @@ async function recover() {
   const generation = authGeneration;
   await auth.resume();
   const sender = await auth.sender();
-  if (!sender) return;
+  if (!sender) {
+    await updateBadge();
+    return;
+  }
   await queue.run({ ...sender, isCurrent: () => generation === authGeneration && changingAuth === 0 });
+  await updateBadge();
 }
 async function changeAuth<T>(action: () => Promise<T>) {
   ++authGeneration;
@@ -73,12 +78,30 @@ chrome.runtime.onMessage.addListener((value: unknown, sender, respond: (reply: R
           await auth.logout();
           return auth.status();
         });
-      case 'GET_JOB':
-        return queue.get(message.id);
+      case 'LIST_JOBS': {
+        const status = await auth.status();
+        return status.server ? queue.recent(status.server, status.identity) : [];
+      }
+      case 'GET_JOB': {
+        const status = await auth.status();
+        const jobs = status.server ? await queue.recent(status.server, status.identity) : [];
+        return jobs.find(job => job.id === message.id) ?? null;
+      }
+      case 'RETRY_JOB': {
+        const generation = authGeneration;
+        const sender = await auth.sender();
+        const job = await queue.retry(
+          message.id,
+          sender ? { ...sender, isCurrent: () => generation === authGeneration && changingAuth === 0 } : null,
+        );
+        await updateBadge();
+        return job;
+      }
       case 'CAPTURE_CURRENT_PAGE': {
         const status = await auth.status();
-        if (!status.server) throw new Error('SERVER_PERMISSION_REQUIRED');
+        if (!status.server || status.state !== 'active') throw new Error('SERVER_PERMISSION_REQUIRED');
         const job = await queue.enqueue(message.input, status.server, status.identity);
+        await updateBadge();
         wake();
         return job;
       }
@@ -93,7 +116,72 @@ chrome.alarms.onAlarm.addListener(alarm => {
   if ([LOGIN_ALARM, QUEUE_ALARM].includes(alarm.name)) wake();
 });
 chrome.runtime.onStartup.addListener(wake);
-chrome.runtime.onInstalled.addListener(wake);
+export const SELECTION_MENU = 'dontskb-capture-selection';
+export async function installSelectionMenu() {
+  await chrome.contextMenus.removeAll();
+  chrome.contextMenus.create({
+    id: SELECTION_MENU,
+    title: '收集选中文字',
+    contexts: ['selection'],
+    documentUrlPatterns: ['http://*/*', 'https://*/*'],
+  });
+}
+/** Handles only the registered explicit selection gesture. */
+export async function handleSelectionMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
+  if (info.editable || info.menuItemId !== SELECTION_MENU || tab?.id === undefined || !info.selectionText?.trim())
+    return;
+  try {
+    const status = await auth.status();
+    if (!status.server) throw new Error('LOGIN_REQUIRED');
+    const sourceUrl = info.pageUrl || tab.url || '';
+    let page = {
+      url: sourceUrl,
+      title: tab.title ? [...tab.title].slice(0, 300).join('') : null,
+      description: null as string | null,
+      siteName: null as string | null,
+      selection: info.selectionText,
+    };
+    try {
+      const metadata = await readTabMetadata(tab.id);
+      if (metadata.url === sourceUrl) page = { ...metadata, selection: info.selectionText };
+    } catch {
+      /* The gesture's explicit selection and source survive missing metadata. */
+    }
+    await queue.enqueue(toCaptureInput(page, '', crypto.randomUUID()), status.server, status.identity);
+    await updateBadge();
+    wake();
+  } catch (error) {
+    await chrome.action.setBadgeText({ text: '!' });
+    await chrome.action.setTitle({
+      title:
+        error instanceof Error && error.message === 'SELECTION_TOO_LONG'
+          ? '选区过长，请收集少于 20000 字的内容'
+          : '请打开收集箱检查连接后重试',
+    });
+  }
+}
+async function updateBadge() {
+  const status = await auth.status();
+  const jobs = status.server ? await queue.recent(status.server, status.identity) : [];
+  const pending = jobs.some(job => job.state !== 'succeeded');
+  const failed = jobs.some(job => ['unknown', 'failed'].includes(job.state));
+  await chrome.action.setBadgeBackgroundColor({ color: failed ? '#923d34' : '#355d47' });
+  await chrome.action.setBadgeText({
+    text: failed || status.state === 'permission_missing' ? '!' : pending ? '…' : jobs.length ? '✓' : '',
+  });
+  await chrome.action.setTitle({
+    title: failed ? '内容已保留，打开收集箱重试' : pending ? '内容已排队，等待保存' : 'DontsKb 收集箱',
+  });
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  void handleSelectionMenu(info, tab);
+});
+chrome.permissions.onRemoved.addListener(wake);
+chrome.permissions.onAdded.addListener(wake);
+chrome.runtime.onInstalled.addListener(() => {
+  void installSelectionMenu().catch(() => {});
+  wake();
+});
 // Recreate this watchdog after every start: Chrome does not promise alarms survive
 // browser restart. It is a wake event, not a permanently running timer.
 void chrome.alarms

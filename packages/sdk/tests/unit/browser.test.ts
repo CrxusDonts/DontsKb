@@ -110,3 +110,45 @@ describe('browser SDK session continuation', () => {
     expect(fetcher.mock.calls.filter(call => String(call[0]).endsWith('/refresh'))).toHaveLength(1);
   });
 });
+
+it('binds default native browser fetch to its global receiver for session and transport methods', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async function (this: unknown, input: RequestInfo | URL) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+    calls.push(path);
+    if (path.endsWith('/device/token'))
+      return Response.json({
+        accessToken: 'fixture-access',
+        refreshToken: 'fixture-refresh',
+        expiresIn: 900,
+        refreshExpiresAt: '2099-01-01T00:00:00Z',
+      });
+    if (path.endsWith('/auth/me')) return Response.json({ userId: 'u', workspaceId: 'w' });
+    return Response.json({
+      captureId: 'c',
+      revision: 1,
+      previewStatus: 'pending',
+      duplicateUrl: false,
+      webPath: '/captures/c',
+    });
+  });
+  try {
+    const client = createCaptureClient({ baseUrl: 'https://kb.example' });
+    await client.auth.device.pollOnce({
+      deviceCode: 'd'.repeat(43),
+      userCode: 'ABCD-2345',
+      verificationUri: 'https://kb.example/authorize-device',
+      verificationUriComplete: 'https://kb.example/authorize-device?user_code=ABCD-2345',
+      expiresIn: 600,
+      interval: 5,
+    });
+    expect(
+      await client.captures.create({ clientOperationId: crypto.randomUUID(), rawText: 'idea', source: 'extension' }),
+    ).toMatchObject({ captureId: 'c' });
+    expect(calls).toContain('/api/v1/auth/me');
+    expect(calls).toContain('/api/v1/captures');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

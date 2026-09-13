@@ -165,3 +165,23 @@ it('does not start a stale sender that was waiting behind another worker at logo
   await Promise.all([run, blocker]);
   expect(send).not.toHaveBeenCalled();
 });
+it('explicit retry selects only one failed job and preserves its operation and account binding', async () => {
+  const queue = new CaptureQueue(area(), locks());
+  const a = await queue.enqueue(input, 'https://kb.example', identity);
+  const b = await queue.enqueue({ ...input, clientOperationId: crypto.randomUUID() }, 'https://kb.example', identity);
+  await queue.run({
+    server: 'https://kb.example',
+    identity,
+    send: async () => {
+      throw new SdkError('http', 'rejected', { status: 422 });
+    },
+  });
+  const send = vi.fn(async () => receipt);
+  await expect(queue.retry(a.id, { server: 'https://other.example', identity, send })).rejects.toThrow(
+    'JOB_ACCOUNT_MISMATCH',
+  );
+  await queue.retry(a.id, { server: 'https://kb.example', identity, send });
+  expect(send).toHaveBeenCalledExactlyOnceWith(input);
+  expect((await queue.get(b.id))?.state).toBe('failed');
+  expect((await queue.recent('https://kb.example', identity)).map(j => j.id)).toContain(a.id);
+});

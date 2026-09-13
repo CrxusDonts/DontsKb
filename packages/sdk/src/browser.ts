@@ -15,7 +15,9 @@ export function createCaptureClient(options: {
   const timeoutMs = options.timeoutMs ?? 30000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647)
     throw new SdkError('invalid_input', 'timeoutMs must be a positive bounded integer.');
-  const fetcher = options.fetch ?? globalThis.fetch;
+  // SessionManager calls its stored fetch as a member; native browser fetch
+  // requires the Window/Worker receiver, unlike Node fetch or most test fakes.
+  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
   const session = new SessionManager(baseUrl, fetcher, {
     timeoutMs,
     ...(options.sessionStore ? { store: options.sessionStore } : {}),

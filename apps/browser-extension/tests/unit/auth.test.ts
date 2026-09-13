@@ -155,3 +155,20 @@ it('stops after three consecutive transport failures', async () => {
   expect(x.pollOnce).toHaveBeenCalledTimes(3);
   expect((await x.auth.status()).errorCode).toBe('LOGIN_NETWORK_ERROR');
 });
+it('exposes missing precise host permission even with a valid active session', async () => {
+  const x = setup();
+  await x.auth.start('https://kb.example');
+  await x.store.write({
+    version: 1,
+    state: 'active',
+    origin: 'https://kb.example',
+    refreshToken: 'private-refresh',
+    refreshExpiresAt: new Date(999999).toISOString(),
+    identity: { userId: 'u', workspaceId: 'w' },
+  });
+  x.contains.mockResolvedValue(false);
+  expect(await x.auth.status()).toMatchObject({ state: 'permission_missing', server: 'https://kb.example' });
+  expect(await x.auth.sender()).toBeNull();
+  x.contains.mockResolvedValue(true);
+  expect((await x.auth.status()).state).toBe('active');
+});

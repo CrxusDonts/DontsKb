@@ -53,10 +53,17 @@ export class ExtensionAuth {
       session?.state === 'active' &&
       session.origin === state?.server &&
       Date.parse(session.refreshExpiresAt) > this.now();
+    const permissionMissing = !!state?.server && !(await this.deps.contains(serverPermission(state.server)));
     return {
       server: state?.server ?? null,
       profile: 'default',
-      state: active ? 'active' : session ? 'recovery_required' : 'logged_out',
+      state: permissionMissing
+        ? 'permission_missing'
+        : active
+          ? 'active'
+          : session
+            ? 'recovery_required'
+            : 'logged_out',
       identity: active ? session.identity : null,
       login: state?.login ? { userCode: state.login.grant.userCode, expiresAt: state.login.expiresAt } : null,
       errorCode: state?.errorCode ?? null,

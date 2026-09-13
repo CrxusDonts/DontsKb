@@ -79,6 +79,37 @@ export class CaptureQueue {
   async get(id: string) {
     return (await this.read()).jobs.find(job => job.id === id) ?? null;
   }
+  async recent(server: string, owner: Identity | null) {
+    return (await this.read()).jobs
+      .filter(
+        job =>
+          job.server === server &&
+          (!job.owner || (owner && job.owner.userId === owner.userId && job.owner.workspaceId === owner.workspaceId)),
+      )
+      .slice(-200)
+      .reverse();
+  }
+  async retry(id: string, sender: QueueSender | null) {
+    if (!sender || sender.isCurrent?.() === false) throw new Error('LOGIN_REQUIRED');
+    await this.mutate(state => {
+      const job = state.jobs.find(candidate => candidate.id === id);
+      if (!job) throw new Error('JOB_NOT_FOUND');
+      if (
+        job.server !== sender.server ||
+        (job.owner &&
+          (job.owner.userId !== sender.identity.userId || job.owner.workspaceId !== sender.identity.workspaceId))
+      )
+        throw new Error('JOB_ACCOUNT_MISMATCH');
+      if (job.state === 'failed' || job.state === 'unknown' || job.state === 'queued') {
+        job.state = 'queued';
+        job.nextAttemptAt = 0;
+        job.attempts = 0;
+        delete job.errorCode;
+      }
+    });
+    await this.run(sender, true, id);
+    return this.get(id);
+  }
   async pendingCount() {
     return (await this.read()).jobs.filter(job => ['queued', 'unknown', 'sending'].includes(job.state)).length;
   }
@@ -93,7 +124,7 @@ export class CaptureQueue {
         }
     });
   }
-  async run(sender: QueueSender | null, force = false) {
+  async run(sender: QueueSender | null, force = false, onlyId?: string) {
     if (!sender || sender.isCurrent?.() === false) return;
     await this.lock('queue-worker', async () => {
       // Acquiring this lock proves any prior worker is gone. A persisted sending
@@ -105,6 +136,7 @@ export class CaptureQueue {
           ids: state.jobs
             .filter(
               job =>
+                (!onlyId || job.id === onlyId) &&
                 job.server === sender.server &&
                 (!job.owner ||
                   (job.owner.userId === sender.identity.userId &&

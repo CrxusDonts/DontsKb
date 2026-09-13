@@ -1,6 +1,8 @@
 import type { CreateCaptureInput } from '@dontskb/sdk/browser';
 export type ExtensionMessage =
   | { type: 'GET_STATUS' }
+  | { type: 'LIST_JOBS' }
+  | { type: 'RETRY_JOB'; id: string }
   | { type: 'START_LOGIN'; server: string }
   | { type: 'LOGOUT' }
   | { type: 'CAPTURE_CURRENT_PAGE'; input: CreateCaptureInput }
@@ -73,11 +75,13 @@ export function parseMessage(value: unknown): ExtensionMessage | null {
   if (!object(value)) return null;
   switch (value.type) {
     case 'GET_STATUS':
+    case 'LIST_JOBS':
     case 'LOGOUT':
       return keys(value, ['type']) ? (value as ExtensionMessage) : null;
     case 'START_LOGIN':
       return keys(value, ['type', 'server']) && text(value.server, 4096) ? (value as ExtensionMessage) : null;
     case 'GET_JOB':
+    case 'RETRY_JOB':
       return keys(value, ['type', 'id']) && typeof value.id === 'string' && uuid.test(value.id)
         ? (value as ExtensionMessage)
         : null;
@@ -95,6 +99,11 @@ export const stableError = (error: unknown) =>
   error instanceof Error &&
   [
     'INVALID_SERVER',
+    'PAGE_UNAVAILABLE',
+    'SELECTION_TOO_LONG',
+    'JOB_NOT_FOUND',
+    'JOB_ACCOUNT_MISMATCH',
+    'LOGIN_REQUIRED',
     'SERVER_PERMISSION_REQUIRED',
     'INVALID_VERIFICATION_URL',
     'QUEUE_FULL',
