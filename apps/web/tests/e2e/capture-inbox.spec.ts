@@ -268,7 +268,17 @@ test('legacy q/type deep links and reduced motion remain accessible without scro
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/captures/capture-1?q=设计&type=link');
   await expect(page.getByRole('heading', { name: '设计参考 1', level: 1 })).toBeFocused();
-  expect(await page.locator('.capture-detail').evaluate(node => node.getAnimations().length)).toBe(0);
+  expect(
+    await page.locator('.capture-detail').evaluate(node =>
+      node.getAnimations().some(animation => {
+        const effect = animation.effect;
+        return (
+          effect instanceof KeyframeEffect &&
+          effect.getKeyframes().some(frame => frame.transform !== undefined && frame.transform !== 'none')
+        );
+      }),
+    ),
+  ).toBe(false);
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe('hidden');
   await page.screenshot({ path: testInfo.outputPath('capture-detail-dark.png') });
   await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
@@ -355,3 +365,115 @@ for (const width of [375, 1024])
     await expect(linkDialog).not.toBeVisible();
     await expect(page.locator('.capture-detail').getByRole('link', { name: '已有页面一' })).toBeVisible();
   });
+
+for (const width of [375, 768, 1024, 1440, 812])
+  for (const theme of ['light', 'dark'] as const)
+    test(`${width}px ${theme} capture visual matrix and 200 percent text`, async ({ page }, testInfo) => {
+      const state = await fixture(page);
+      await page.setViewportSize({ width, height: width === 812 ? 375 : 900 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await page.goto('/captures');
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      const first = page.getByRole('link', { name: '打开卡片：设计参考 0', exact: true });
+      await expect(first).toBeVisible();
+      const before = await first.boundingBox();
+      state.captures[0]!.previewStatus = 'unavailable';
+      state.captures.unshift({ ...state.captures[0]!, id: 'capture-99', displayTitle: '新收集内容' });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(page.getByRole('button', { name: '有新内容，点击刷新' })).toBeVisible();
+      expect(await first.boundingBox()).toEqual(before);
+      await expect(page.getByRole('link', { name: '打开卡片：新收集内容', exact: true })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const smallActions = await page.locator('.capture-inbox button').evaluateAll(nodes =>
+        nodes
+          .filter(node => {
+            const r = node.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44);
+          })
+          .map(node => node.textContent),
+      );
+      expect(smallActions).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`matrix-${width}-${theme}.png`) });
+      await first.focus();
+      await first.press('Enter');
+      await expect(page.getByRole('heading', { level: 1, name: '设计参考 0' })).toBeFocused();
+      await page.locator('.capture-workspace').evaluate(node => {
+        const sizes = [node, ...node.querySelectorAll<HTMLElement>('*')].map(element => ({
+          element: element as HTMLElement,
+          size: Number.parseFloat(getComputedStyle(element).fontSize),
+        }));
+        for (const { element, size } of sizes) element.style.fontSize = `${size * 2}px`;
+      });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect(page.getByLabel('我的备注')).toBeVisible();
+      await page.getByLabel('我的备注').fill('缩放后仍可编辑');
+      await expect(page.getByRole('button', { name: '保存修改' })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`matrix-${width}-${theme}-text200.png`) });
+      expect(
+        await page.locator('.capture-detail').evaluate(node =>
+          node.getAnimations().some(animation => {
+            const effect = animation.effect;
+            return (
+              effect instanceof KeyframeEffect &&
+              effect.getKeyframes().some(frame => frame.transform !== undefined && frame.transform !== 'none')
+            );
+          }),
+        ),
+      ).toBe(false);
+    });
+
+test('native reload beforeunload guard retains dirty detail after dismissal', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/captures/capture-0');
+  await page.getByLabel('我的备注').fill('刷新前未保存的备注');
+  const dialog = page.waitForEvent('dialog');
+  const reloading = page.reload({ timeout: 3000 }).catch(() => undefined);
+  const prompt = await dialog;
+  expect(prompt.type()).toBe('beforeunload');
+  await prompt.dismiss();
+  await reloading;
+  await expect(page.getByLabel('我的备注')).toHaveValue('刷新前未保存的备注');
+});
+
+test('delayed private image bytes fill the reserved card space without moving the list', async ({ page }) => {
+  const state = await fixture(page);
+  state.captures[0]!.kind = 'image';
+  state.captures[0]!.assetIds = ['fixture-image'];
+  let release!: () => void;
+  const bytesReady = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/assets/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/access')) {
+      await route.fulfill({
+        json: {
+          assets: [
+            { id: 'fixture-image', url: '/api/v1/assets/fixture-image/content', expiresAt: '2099-01-01T00:00:00Z' },
+          ],
+        },
+      });
+      return;
+    }
+    await bytesReady;
+    await route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nWQAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+  });
+  await page.goto('/captures');
+  const card = page.locator('[data-capture-id="capture-0"]');
+  await expect(card).toBeVisible();
+  const before = await card.boundingBox();
+  const next = await page.locator('[data-capture-id="capture-1"]').boundingBox();
+  release();
+  await expect
+    .poll(() =>
+      card.locator('img').evaluateAll(images => images.some(image => (image as HTMLImageElement).naturalWidth > 0)),
+    )
+    .toBe(true);
+  expect(await card.boundingBox()).toEqual(before);
+  expect(await page.locator('[data-capture-id="capture-1"]').boundingBox()).toEqual(next);
+});

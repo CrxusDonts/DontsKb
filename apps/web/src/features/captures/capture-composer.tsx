@@ -205,7 +205,6 @@ export function CaptureComposer({
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (hasContent(active.current)) {
         event.preventDefault();
-        event.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', beforeUnload);

@@ -52,3 +52,16 @@
 老卡片在工作区第一次混合/卡片搜索前完成应用层回填：每批最多 100 行并锁定目标行，单批事务提交，只修改派生列；不改变 revision、updatedAt 或用户内容。失败时当前批回滚、搜索报错而非返回缺失 hostname 的结果，已完成批次可保留，下一次搜索继续。无来源行保持 NULL；有来源且 NULL 表示待回填；无法解析的旧来源记为空串作为终态，仍可按文本检索。投影不经公开 DTO 输出。旧版应用若仍写入 NULL，新版搜索会在执行查询前补齐。
 
 投影可以在受控数据操作中把选定工作区的 `source_hostname` 置 NULL 后重建（无来源行除外）。这是派生数据修复，仍应遵循数据库操作的备份要求；无需修改原始来源或幂等记录。回滚应用可保留新增列/索引，旧版会忽略它们；不要重写已有迁移。大规模旧数据的首次搜索可能有额外回填延迟，若规模增长，可复用同一批处理在维护窗口预热。
+
+## 关联与整理为页面
+
+| 接口 | 契约 |
+| --- | --- |
+| `POST /api/v1/captures/:id/document-links` | `documentIds` 至多 50 个；同工作区正常页面整批校验并幂等关联 |
+| `DELETE /api/v1/captures/:id/document-links/:documentId` | 只移除关系，可解除已回收页面关系 |
+| `POST /api/v1/captures/:id/document-preview` | `baseRevision`、可选 title/parentId；返回冻结正文、来源、digest 和服务端 operation ID |
+| `POST /api/v1/captures/:id/create-document` | 提交原 preview 字段、digest 与 operation ID；同事务创建页面及关系，重复请求返回原回执 |
+
+详情返回关联页面摘要与 active/trashed 状态。link/unlink 不改正文和 capture revision；整理成功递增一次。整理预览正文由共享 Markdown codec 从字面原文及明确附件块生成，正文最大 250,000 字符以容纳转义膨胀，原始输入配额不变。提交拒绝改动 preview、过期、修订冲突、失效附件或不属于当前工作区的目标；失败回滚整个页面/投影/历史/关联事务。
+
+未提交 preview 30 天失效；新建 preview 时按当前 actor/workspace 清理至多 50 条过期且 receipt 为空的行，已提交回执长期保留。未知结果必须原 preview 重试；内容后续被编辑或回收不改变已提交请求的原始回执。

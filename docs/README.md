@@ -64,3 +64,6 @@
 | [2026-09-05-phase-2-knowledge-organization](superpowers/reports/2026-09-05-phase-2-knowledge-organization.md) |
 
 - [内置助手架构审查](internal-agent-architecture-review.md)：状态归属、历史存储与连接绑定的审查修复及规模边界。
+
+- [收集卡片](capture-cards.md)：Web、外部 AI + CLI/Skill、浏览器扩展入口，预览、恢复与整理。
+- [收集卡片首轮验收](superpowers/reports/2026-09-13-capture-cards-acceptance.md)：本地验证证据及未验证边界。

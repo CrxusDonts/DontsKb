@@ -19,7 +19,7 @@ flowchart TB
     subgraph Server["自托管服务 · Docker Compose"]
         Caddy["Caddy<br/>同源访问入口"]
         Static["Web 容器<br/>静态资源"]
-        API["NestJS API<br/>身份验证 · 知识<br/>搜索 · 资源"]
+        API["NestJS API<br/>身份验证 · 知识<br/>搜索 · 资源 · 收集卡片"]
         DB[("PostgreSQL<br/>正文 · 关系 · 搜索 · 历史<br/>资源元数据 · 认证会话")]
         Assets[("local 附件卷<br/>图片与文件原始内容")]
 
@@ -76,7 +76,7 @@ sequenceDiagram
 | Web | React 19、Vite、TanStack Router / Query；Dexie 管理草稿，Web Locks 协调跨标签页的会话刷新 |
 | 编辑器 | Tiptap 3 / ProseMirror；共享内容结构、版本校验和内容投影 |
 | API | NestJS 12、Express 5、jose JWT；分层处理知识、搜索、资源与身份；Better Auth 仅保留初始化/密码兼容 |
-| 数据库 | PostgreSQL 17、Drizzle ORM；保存正文、页面关系、搜索数据与历史快照 |
+| 数据库 | PostgreSQL 16/17（开发默认 16）、Drizzle ORM；保存正文、页面关系、搜索数据与历史快照 |
 | 接口契约 | OpenAPI、openapi-typescript、openapi-fetch；Web 通过公开 HTTP API 访问数据 |
 | 工程与部署 | pnpm workspace、Turborepo、TypeScript、Vitest、Playwright、Docker Compose、Caddy |
 
@@ -97,6 +97,7 @@ apps/
       modules/
         identity/       JWT 签发、刷新轮换、会话撤销与当前用户上下文
         knowledge/      页面、页面树、标签、链接与版本历史
+        captures/       卡片、关联/整理事务、安全链接预览与租约 runner
         search/         搜索查询与 PostgreSQL 搜索适配
         exports/        选中页面的 Markdown 与附件导出
         imports/        Markdown/ZIP 预览、资源映射与批量新建
@@ -106,6 +107,7 @@ apps/
       scripts/          过期上传清理 CLI 入口
     scripts/            所有者初始化与 OpenAPI 生成
     tests/              unit、http、integration、artifact 和 support
+  browser-extension/    MV3 收集弹窗、设备授权与持久队列
   cli/                  通过设备授权供外部 Agent 使用的可执行客户端
     src/                命令协议、文件输入、资源缓存、凭据和恢复日志
     tests/              命令、进程与发布产物验证
@@ -330,3 +332,35 @@ sequenceDiagram
 工作区外壳属性与正文相关区域分开发布：正文、历史和当前页面操作由局部区域订阅，标题、权限及布局仍更新外壳。操作回调保留稳定入口，在提交后的布局阶段切换到最新实现；页面标识校验避免新旧页面内容配错。编辑会话仍是正文和保存策略的唯一负责人。
 
 Agent 工具集合位于 `agent-tools.ts`，运行服务提供必须执行的取消/租约检查，提案的实际审批写入继续由运行服务协调。剪贴板分为纯协议解析、HTML 转换和浏览器事件适配；协议共享正文属性规则，同时保留 Slice、来源工作区及版本检查。路由入口只接入独立的历史离开保护与创建页面用例。导入的路径、排序、引用转换等计算集中于 `workspace-import-plan.ts`，上传失败补偿和数据库提交仍由导入服务统一协调。
+
+## 收集卡片与异步预览
+
+```mermaid
+flowchart LR
+  Web[Web 收集箱] --> Client[公开 API 契约]
+  AI[外部 AI + Skill] --> CLI[CLI]
+  CLI --> SDK[Node SDK]
+  Extension[MV3 弹窗 / 后台队列] --> BrowserSDK[SDK browser 入口]
+  SDK --> HTTP[Bearer API]
+  BrowserSDK --> HTTP
+  Client --> HTTP
+  HTTP --> Capture[CaptureService]
+  Capture --> DB[(PostgreSQL)]
+  Runner[同进程 Preview runner] -->|短事务领取 / 回写| DB
+  Runner --> Fetcher[安全 HTTP 获取 / metascraper]
+  Fetcher --> Internet[外部 HTML]
+  Capture --> Writer[同事务 DocumentWriteAdapter]
+  Writer --> DB
+```
+
+`captures` 是独立聚合，不把临时收集塞入页面树。`captures` 保存原文、用户字段、来源、预览、CAS revision、请求 hash 与不可变创建回执；`capture_asset_references`、`capture_document_links` 通过 workspace 复合外键保留资源/页面关系；`capture_preview_jobs` 保存来源版本、状态和租约；`capture_document_previews` 保存不可变整理预览及提交回执。新增来源 hostname 是可重建投影，混合搜索前按工作区每批 100 条回填。搜索在同一个 PostgreSQL UNION ALL 查询中按相关度、时间、类型和 ID 排序。
+
+创建事务同时保存卡片、active 附件引用、原始回执和预览任务；同 actor/workspace/operation ID 相同 hash 重放回执，不同 hash 冲突。整理成页面先生成持久化预览，提交锁定预览、卡片和工作区树，复验修订/归属/附件，再通过唯一正文写入适配器的同事务入口写页面、所有投影、初始历史、关联及回执。事务中不请求外网。普通关联不改正文或卡片修订；整理成功只递增一次。
+
+runner 每秒尝试领取，最多五个并发任务，`FOR UPDATE SKIP LOCKED` 和 60 秒租约支持重启及多进程。完成时校验 owner、attempt、租约、来源版本和回收状态。来源版本首版固定为 1，用户标题/备注修改不使网络结果失效；预览不会覆盖用户字段、编辑 revision 或 updatedAt。网络/5xx 最多三次重试，延迟 1/5/30 分钟；其他终态保持 unavailable。关闭 API 时取消网络并等待批次，之后关闭 DB。
+
+获取器每跳校验全部 A/AAAA，阻止私网、loopback、link-local、组播及特殊地址，并将已验证 IP 固定到连接；HTTPS 保留 SNI 和正常证书校验。最多五次跳转、2 MiB HTML、连接/TLS 三秒、总共十五秒；不携带 Cookie/Auth/Referer，不执行脚本，压缩或非 HTML 响应降级。metascraper 仅提供有界文本元数据，远端封面下载尚未实现；日志仅稳定错误码。
+
+扩展只在明确页面/选区操作时读取有限元数据。可选 host 声明允许自托管，实际授权仅配置服务器的精确 origin；非 loopback HTTP 被拒绝。storage.local 保存刷新凭据、绑定 server/account 的队列，访问 JWT 只在 storage.session/内存；受信任扩展上下文可读，网页与内容脚本不可读。后台 Web Locks、持久租约状态与 epoch 防止 worker 重启或账号切换污染请求；不依赖弹窗存活，浏览器关闭期间暂停。队列至多 200 条，只淘汰最旧成功回执，unknown/pending 保留。
+
+整理预览未提交时有效 30 天；新预览请求按 actor/workspace 机会清理至多 50 条已过期且无回执的记录，使用部分索引及 SKIP LOCKED。提交在锁内再次验证期限，已提交回执永不被该清理删除。空闲系统允许过期记录延后物理清理。

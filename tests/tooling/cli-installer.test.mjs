@@ -178,3 +178,46 @@ test('installer can install historical binary-only releases and reports no bundl
     await rm(root, { recursive: true, force: true });
   }
 });
+
+for (const failure of ['staging', 'publication']) {
+  test(`installer reports Skill ${failure} failure without claiming complete installation`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-skill-failure-'));
+    try {
+      const release = await makeRelease(root);
+      const fakeBin = await makeFakeTools(root, release);
+      const installDir = join(root, 'installed');
+      await mkdir(installDir, { recursive: true });
+      const installed = join(installDir, 'dontskb');
+      await writeFile(installed, '#!/bin/sh\nprintf "old\\n"\n', { mode: 0o755 });
+      if (failure === 'staging') {
+        await writeFile(join(installDir, 'dontskb-skills'), 'directory blocked');
+      } else {
+        await writeFile(
+          join(fakeBin, 'mv'),
+          '#!/bin/sh\ncase "$2" in */SKILL.md) exit 1 ;; esac\nexec /bin/mv "$@"\n',
+          { mode: 0o755 },
+        );
+      }
+      const result = await runInstaller({
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH}`,
+        HOME: join(root, 'home'),
+        DONTKSB_INSTALL_DIR: installDir,
+        FAKE_GH_LOG: join(root, 'gh.log'),
+      });
+      assert.notEqual(result.code, 0);
+      assert.doesNotMatch(result.stdout, /Installed DontsKb CLI/);
+      const { stdout } = await execFileAsync(installed, ['--version']);
+      assert.equal(stdout.trim(), failure === 'staging' ? 'old' : '0.1.0');
+      if (failure === 'publication')
+        assert.match(result.stderr, /Partial installation: CLI 0.1.0 is installed.*Skill could not be published/);
+      assert.equal(
+        (await readdir(installDir)).some(name => name.startsWith('.dontskb.new.')),
+        false,
+      );
+      assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}

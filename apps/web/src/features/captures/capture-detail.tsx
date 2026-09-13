@@ -120,7 +120,6 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
     const before = (event: BeforeUnloadEvent) => {
       if (guard.current.dirty || guard.current.busy) {
         event.preventDefault();
-        event.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', before);

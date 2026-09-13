@@ -102,7 +102,6 @@ export function CaptureDocumentDialog({
     const before = (event: BeforeUnloadEvent) => {
       if (!receipt) {
         event.preventDefault();
-        event.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', before);

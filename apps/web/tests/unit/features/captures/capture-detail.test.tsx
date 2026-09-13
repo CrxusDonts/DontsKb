@@ -205,7 +205,7 @@ it('undo fences an older in-flight list response before restoring list membershi
   let finish!: () => void;
   let signal!: AbortSignal;
   const oldRequest = client
-    .fetchQuery({
+    .query({
       queryKey: key,
       queryFn: context => {
         signal = context.signal;

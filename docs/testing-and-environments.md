@@ -285,3 +285,19 @@ TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests
 ### 嵌套 pnpm 版本
 
 根 Turbo 入口把仓库 `scripts/bin` 放到当前子进程 PATH 前面，令 Turbo 调用的 `pnpm` 经 Corepack 解析仓库固定版本。API 构建及产物测试的嵌套命令也显式使用 `corepack pnpm`，避免全局 pnpm 版本覆盖；不修改全局配置。
+
+## 收集卡片验证
+
+常规 `corepack pnpm verify` 包含收集 API/Web/SDK/CLI/扩展单元测试与类型/构建、API 和 SDK artifact、备份和安装器工具测试；真实 PostgreSQL 与浏览器单独执行。卡片任务领取是全局队列，集成文件串行避免不同 fixture 互相领取：
+
+```sh
+TEST_DATABASE_URL=<专用新建且已迁移的测试库> corepack pnpm test:integration --no-file-parallelism
+E2E_BASE_URL=http://127.0.0.1:5186 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/capture-inbox.spec.ts
+corepack pnpm --filter @dontskb/browser-extension build
+corepack pnpm --filter @dontskb/browser-extension test:artifact
+corepack pnpm --filter @dontskb/browser-extension test:e2e
+```
+
+Web capture suite 使用实际 app/router 与拦截公开 HTTP 的无凭据 fixture；扩展 suite 使用真实 MV3 worker/storage/网络与本地协议 fixture。它们分别证明浏览器行为，不能代替真实 API+DB 验证。扩展 popup 作为扩展标签加载，原生工具栏、右键菜单、初次权限面板仍需普通桌面人工验收；不添加生产测试后门来绕过原生限制。
+
+视觉矩阵包括 375/768/1024/1440、手机横屏、light/dark、200% 文本、键盘/焦点/44px、预览空间稳定、新内容提示和 reduced-motion。截图只使用非敏感 fixture；trace/HAR 关闭。CLI 产物+授权协议、Skill 压力用例与真实手机 AI 转发必须分别报告。最新证据见[收集卡片验收](superpowers/reports/2026-09-13-capture-cards-acceptance.md)。

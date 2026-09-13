@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { Client } from 'pg';
 import type { ActorContext } from '@dontskb/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
-import { capturePreviewJobs, captures, user, workspaces } from '../../../../../src/db/schema';
+import { capturePreviewJobs, captures } from '../../../../../src/db/schema';
 import { CaptureService } from '../../../../../src/modules/captures/application/capture-service';
 import { DrizzleCaptureRepository } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-repository';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
@@ -17,21 +20,37 @@ const preview = {
   canonicalUrl: 'https://example.com',
 };
 describe('capture preview leases and fenced writes', () => {
-  const client = createDatabaseClient(requireIntegrationDatabaseUrl());
+  // Claiming is intentionally global. An isolated database prevents jobs left
+  // by other fixture suites (or parallel processes) from changing these batches.
+  const databaseName = `capture_jobs_${randomUUID().replaceAll('-', '')}`;
+  const databaseUrl = new URL(requireIntegrationDatabaseUrl());
+  const admin = new Client({ connectionString: databaseUrl.href });
+  databaseUrl.pathname = `/${databaseName}`;
+  let created = false;
+  const client = createDatabaseClient(databaseUrl.href);
   const repo = new DrizzleCaptureRepository(client.db);
   const service = new CaptureService(repo);
   let actor: ActorContext;
   const now = () => new Date(Date.now() + 1000);
   beforeAll(async () => {
+    await admin.connect();
+    await admin.query(`CREATE DATABASE "${databaseName}"`);
+    created = true;
+    await migrate(client.db, {
+      migrationsFolder: fileURLToPath(new URL('../../../../../src/db/migrations/', import.meta.url)),
+    });
     actor = await seedWorkspaceOwner(client.db, { member: true });
   });
   afterEach(async () => {
     await client.db.delete(captures).where(eq(captures.workspaceId, actor.workspaceId));
   });
   afterAll(async () => {
-    await client.db.delete(workspaces).where(eq(workspaces.id, actor.workspaceId));
-    await client.db.delete(user).where(eq(user.id, actor.userId));
-    await client.close();
+    try {
+      await client.close();
+      if (created) await admin.query(`DROP DATABASE "${databaseName}"`);
+    } finally {
+      await admin.end();
+    }
   });
   const create = () =>
     service.create(actor, { clientOperationId: randomUUID(), rawText: 'https://example.com/article', source: 'web' });

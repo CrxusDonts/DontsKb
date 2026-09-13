@@ -52,6 +52,7 @@ describe('initial database schema', () => {
         'auth_sessions',
         'capture_asset_references',
         'capture_document_links',
+        'capture_document_previews',
         'capture_preview_jobs',
         'captures',
         'document_asset_references',

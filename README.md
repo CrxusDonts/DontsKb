@@ -149,3 +149,5 @@ docs/                 使用、开发、架构与验收文档
 ## SDK
 
 脚本、内置 `dontskb` CLI 和外部 Agent 可复用仓库内私有 [@dontskb/sdk](packages/sdk/README.md)。无需发布 npm；Web 会话、草稿和自动保存继续由 Web 管理。
+
+收集箱支持先保存链接、摘录、想法和图片，再关联或整理为页面；提供 Web、CLI + AI Skill 和 Chromium 扩展入口。链接预览尽力生成，收藏成功不依赖预览。见[收集卡片指南](docs/capture-cards.md)。

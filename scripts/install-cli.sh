@@ -99,23 +99,35 @@ if [ "$installed_version" != "$version" ]; then
   exit 1
 fi
 
+# Stage every bundled file before replacing the installed binary. A failed Skill
+# directory/copy/chmod leaves the existing CLI untouched.
 mkdir -p "$install_dir"
 staged_path="$install_dir/.dontskb.new.$$"
 cp "$extract_dir/dontskb" "$staged_path"
 chmod 755 "$staged_path"
-mv "$staged_path" "$install_dir/dontskb"
-staged_path=''
-
-# Keep bundled resources in the CLI's own install directory. Never discover or
-# mutate any AI runtime's configuration/skill directory.
 bundled_skill="$extract_dir/skills/dontskb-capture/SKILL.md"
 if [ -f "$bundled_skill" ]; then
   skill_dir="$install_dir/dontskb-skills/dontskb-capture"
   mkdir -p "$skill_dir"
+  if [ -d "$skill_dir/SKILL.md" ]; then
+    printf 'Skill install target is a directory; existing CLI is unchanged.\n' >&2
+    exit 1
+  fi
   staged_skill_path="$skill_dir/.SKILL.md.new.$$"
   cp "$bundled_skill" "$staged_skill_path"
   chmod 644 "$staged_skill_path"
-  mv "$staged_skill_path" "$skill_dir/SKILL.md"
+fi
+mv "$staged_path" "$install_dir/dontskb"
+staged_path=''
+
+# Keep resources in the CLI install directory; never discover or mutate an AI
+# runtime. Two paths cannot be atomically renamed together, so report a late
+# publication failure accurately rather than claiming a complete installation.
+if [ -n "$staged_skill_path" ]; then
+  if ! mv "$staged_skill_path" "$skill_dir/SKILL.md"; then
+    printf 'Partial installation: CLI %s is installed at %s/dontskb, but the bundled Skill could not be published. Retry the installer after fixing %s; AI runtime Skills are unchanged.\n' "$version" "$install_dir" "$skill_dir" >&2
+    exit 1
+  fi
   staged_skill_path=''
   printf 'Capture Skill: %s/SKILL.md\n' "$skill_dir"
   printf 'To enable it, manually copy the dontskb-capture directory into your chosen AI runtime skill directory.\n'
