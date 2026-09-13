@@ -17,6 +17,29 @@ const packages = [
   'packages/shared',
 ];
 
+test('browser extension tests build the browser SDK entrypoint first', () => {
+  const report = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        path.join(root, 'node_modules/turbo/bin/turbo'),
+        'run',
+        'test',
+        '--filter=@dontskb/browser-extension',
+        '--dry=json',
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    ),
+  );
+  const extensionTestTask = report.tasks.find(task => task.taskId === '@dontskb/browser-extension#test');
+  assert.ok(extensionTestTask, 'expected the browser extension test task in the Turbo graph');
+  assert.ok(extensionTestTask.dependencies.includes('@dontskb/sdk#build'));
+});
+
 // Exercise the installed Turbo graph and Git change detection, not a second hand-maintained graph.
 test('changed tests select consumers, exclude unrelated dependencies, and broaden for root configuration', async t => {
   const directory = await mkdtemp(path.join(tmpdir(), 'dontskb-test-selection-'));
