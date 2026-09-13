@@ -4,16 +4,25 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, expect, it, vi } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
 import {
+  agentAssetReferences,
+  agentConversations,
   assets,
   assetUploads,
+  captureAssetReferences,
+  captures,
+  documentChanges,
   documents,
   documentVersions,
-  documentChanges,
   user,
   workspaces,
 } from '../../../../../src/db/schema';
-import { DrizzleAssetCleanupRepository } from '../../../../../src/modules/assets/infrastructure/drizzle-asset-cleanup-repository';
 import { createAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
+import { DrizzleAssetCleanupRepository } from '../../../../../src/modules/assets/infrastructure/drizzle-asset-cleanup-repository';
+import {
+  CaptureAssetNotFoundError,
+  CaptureService,
+} from '../../../../../src/modules/captures/application/capture-service';
+import { DrizzleCaptureRepository } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-repository';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
@@ -31,6 +40,8 @@ const image = (id: string): EditorDocument => ({
 const owned: { workspaceId: string; userId: string }[] = [];
 afterAll(async () => {
   for (const fixture of owned) {
+    await client.db.delete(agentConversations).where(eq(agentConversations.workspaceId, fixture.workspaceId));
+    await client.db.delete(captures).where(eq(captures.workspaceId, fixture.workspaceId));
     await client.db.delete(documents).where(eq(documents.workspaceId, fixture.workspaceId));
     await client.db.delete(workspaces).where(eq(workspaces.id, fixture.workspaceId));
     await client.db.delete(user).where(eq(user.id, fixture.userId));
@@ -43,7 +54,14 @@ async function fixture() {
     id = randomUUID(),
     documentId = randomUUID();
   owned.push({ workspaceId, userId });
-  await seedWorkspaceOwner(client.db, { userId, workspaceId, userName: 'cleanup', workspaceName: 'cleanup', now: old });
+  const actor = await seedWorkspaceOwner(client.db, {
+    userId,
+    workspaceId,
+    userName: 'cleanup',
+    workspaceName: 'cleanup',
+    now: old,
+    member: true,
+  });
   const asset = {
     id,
     workspaceId,
@@ -66,7 +84,7 @@ async function fixture() {
     createdAt: old,
     updatedAt: old,
   });
-  return { workspaceId, userId, id, documentId, asset };
+  return { workspaceId, userId, id, documentId, asset, actor };
 }
 it.each(['current', 'trash', 'history', 'receipt'])(
   'retains %s snapshot references without relying on projections',
@@ -212,4 +230,144 @@ it('bounds each batch and reaches orphans after more than 100 protected rows whi
   expect(await client.db.select().from(assets).where(eq(assets.id, protectedIds[0]!))).toHaveLength(1);
   // Finish this fixture's remaining eligible orphan so repeated runs stay independent.
   await repository.run(cutoff, 100, true, async () => {});
+});
+
+const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
+it.each(['content', 'preview'] as const)(
+  'retains normal and trashed capture %s bytes older than the 24h candidate cutoff',
+  async role => {
+    for (const trashed of [false, true]) {
+      const f = await fixture();
+      const actor = f.actor;
+      const receipt = await captureService.create(actor, {
+        clientOperationId: randomUUID(),
+        rawText: '留下图片',
+        source: 'web',
+        assetIds: [f.id],
+      });
+      if (role === 'preview')
+        await client.db
+          .update(captureAssetReferences)
+          .set({ role: 'preview' })
+          .where(eq(captureAssetReferences.captureId, receipt.captureId));
+      if (trashed) await captureService.trash(actor, receipt.captureId, 1);
+      const bytes = new Map([[f.asset.storageKey, Buffer.from('immutable image')]]);
+      const remove = vi.fn(async (key: string) => {
+        bytes.delete(key);
+      });
+      await repository.run(cutoff, 100, true, remove);
+      expect(remove).not.toHaveBeenCalledWith(f.asset.storageKey);
+      expect(bytes.has(f.asset.storageKey)).toBe(true);
+      expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('active');
+    }
+  },
+);
+it('capture create wins before cleanup snapshot and keeps bytes through a controlled row-lock race', async () => {
+  const f = await fixture();
+  let release!: () => void, locked!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const ready = new Promise<void>(resolve => {
+    locked = resolve;
+  });
+  const blocker = client.db.transaction(async tx => {
+    await tx.select().from(assets).where(eq(assets.id, f.id)).for('update');
+    locked();
+    await gate;
+  });
+  await ready;
+  const creating = captureService.create(f.actor, {
+    clientOperationId: randomUUID(),
+    rawText: '并发保留',
+    source: 'web',
+    assetIds: [f.id],
+  });
+  let cleaning: Promise<unknown> | undefined;
+  const remove = vi.fn(async () => {});
+  try {
+    // Parameterized queries do not contain UUID literals; observe the actual blocked assets read.
+    await expect
+      .poll(async () =>
+        Number(
+          (
+            await client.db.execute(
+              sql`select count(*)::int as n from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like '%"assets"%'`,
+            )
+          ).rows[0]?.n,
+        ),
+      )
+      .toBeGreaterThanOrEqual(1);
+    cleaning = repository.run(cutoff, 100, true, remove);
+    await expect
+      .poll(async () =>
+        Number(
+          (
+            await client.db.execute(
+              sql`select count(*)::int as n from pg_stat_activity where datname=current_database() and wait_event_type='Lock'`,
+            )
+          ).rows[0]?.n,
+        ),
+      )
+      .toBeGreaterThanOrEqual(2);
+  } finally {
+    release();
+    await blocker;
+  }
+  await creating;
+  await cleaning;
+  expect(remove).not.toHaveBeenCalledWith(f.asset.storageKey);
+  expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('active');
+});
+it('cleanup marker commits before bytes removal and a later capture cannot reference deleting assets', async () => {
+  const f = await fixture();
+  let release!: () => void, removing!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const ready = new Promise<void>(resolve => {
+    removing = resolve;
+  });
+  const cleaning = repository.run(cutoff, 100, true, async key => {
+    if (key === f.asset.storageKey) {
+      removing();
+      await gate;
+    }
+  });
+  await ready;
+  try {
+    expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('deleting');
+    await expect(
+      captureService.create(f.actor, {
+        clientOperationId: randomUUID(),
+        rawText: 'too late',
+        source: 'web',
+        assetIds: [f.id],
+      }),
+    ).rejects.toBeInstanceOf(CaptureAssetNotFoundError);
+    expect(
+      await client.db.select().from(captureAssetReferences).where(eq(captureAssetReferences.assetId, f.id)),
+    ).toHaveLength(0);
+  } finally {
+    release();
+    await cleaning;
+  }
+});
+
+it('retains existing Agent conversation references alongside capture references', async () => {
+  const f = await fixture();
+  const conversationId = randomUUID();
+  await client.db.insert(agentConversations).values({
+    id: conversationId,
+    workspaceId: f.workspaceId,
+    userId: f.userId,
+    title: 'asset retention',
+    createdAt: old,
+    updatedAt: old,
+  });
+  await client.db.insert(agentAssetReferences).values({ conversationId, workspaceId: f.workspaceId, assetId: f.id });
+  const remove = vi.fn(async () => {});
+  await repository.run(cutoff, 100, true, remove);
+  expect(remove).not.toHaveBeenCalled();
+  expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('active');
 });

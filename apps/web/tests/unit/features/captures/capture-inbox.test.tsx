@@ -125,3 +125,86 @@ it('keeps the collection update region mounted before and after external arrival
   expect(screen.getByRole('status', { name: '收集更新' })).toBe(updateRegion);
   expect(updateRegion).toContainElement(screen.getByRole('button', { name: '有新内容，点击刷新' }));
 });
+
+it.each([{ remote: [] }, { remote: [captureFixture({ id: 'replacement', displayTitle: '替代匹配' })] }])(
+  'notifies remote removal/filter loss without mutating loaded members until refresh (%j)',
+  async ({ remote }) => {
+    const first = captureFixture();
+    const second = captureFixture({ id: 'page-two', displayTitle: '第二页' });
+    const list = vi
+      .fn<CaptureApi['list']>()
+      .mockResolvedValueOnce({ items: [first], nextCursor: 'page2' })
+      .mockResolvedValueOnce({ items: [second], nextCursor: null });
+    const { client } = setup({ list }, { query: '原筛选' });
+    await screen.findByRole('link', { name: '打开卡片：站点标题' });
+    fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+    await screen.findByRole('link', { name: '打开卡片：第二页' });
+    list.mockResolvedValue({ items: remote, nextCursor: null });
+    fireEvent.focus(window);
+    await screen.findByRole('button', { name: '内容有更新，点击刷新' });
+    expect(screen.getByRole('link', { name: '打开卡片：站点标题' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '打开卡片：第二页' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '内容有更新，点击刷新' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: '打开卡片：站点标题' })).not.toBeInTheDocument());
+    expect(client.getQueryData(captureKeys.list({ query: '原筛选' }))).toMatchObject({
+      pageParams: [undefined],
+      pages: [{ items: remote }],
+    });
+  },
+);
+
+it('classifies a full-page prefix insertion as new content rather than removed membership', async () => {
+  const originals = Array.from({ length: 20 }, (_, index) => captureFixture({ id: `old-${index}` }));
+  const list = vi
+    .fn<CaptureApi['list']>()
+    .mockResolvedValueOnce({ items: originals, nextCursor: 'next' })
+    .mockResolvedValue({ items: [captureFixture({ id: 'new' }), ...originals.slice(0, 19)], nextCursor: 'next' });
+  setup({ list });
+  await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(20));
+  fireEvent.focus(window);
+  await screen.findByRole('button', { name: '有新内容，点击刷新' });
+  expect(screen.queryByRole('button', { name: '内容有更新，点击刷新' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('article')).toHaveLength(20);
+});
+
+it('enriches a preview-only change without a membership notice', async () => {
+  const list = vi
+    .fn<CaptureApi['list']>()
+    .mockResolvedValueOnce({ items: [captureFixture({ previewStatus: 'pending' })], nextCursor: null })
+    .mockResolvedValue({ items: [captureFixture({ revision: 2, displayTitle: '预览已完成' })], nextCursor: null });
+  setup({ list });
+  await screen.findByRole('link', { name: '打开卡片：站点标题' });
+  fireEvent.focus(window);
+  await screen.findByRole('link', { name: '打开卡片：预览已完成' });
+  expect(screen.queryByRole('button', { name: /点击刷新/ })).not.toBeInTheDocument();
+});
+
+it('does not carry a pending membership probe or notice across filter changes', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let resolveProbe!: (page: Awaited<ReturnType<CaptureApi['list']>>) => void;
+  let calls = 0;
+  const api: CaptureApi = {
+    list: async filters => {
+      if (filters.query === 'new')
+        return { items: [captureFixture({ id: 'new-filter', displayTitle: '新筛选卡片' })], nextCursor: null };
+      calls++;
+      if (calls === 1) return { items: [captureFixture()], nextCursor: null };
+      return new Promise(resolve => {
+        resolveProbe = resolve;
+      });
+    },
+  };
+  const tree = (query: string) => (
+    <QueryClientProvider client={client}>
+      <CaptureInbox api={api} filters={{ query }} onFiltersChange={() => {}} onCollect={() => {}} />
+    </QueryClientProvider>
+  );
+  const view = render(tree('old'));
+  await screen.findByRole('link', { name: '打开卡片：站点标题' });
+  fireEvent.focus(window);
+  view.rerender(tree('new'));
+  await screen.findByRole('link', { name: '打开卡片：新筛选卡片' });
+  await act(async () => resolveProbe({ items: [], nextCursor: null }));
+  expect(screen.queryByRole('button', { name: /点击刷新/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '打开卡片：新筛选卡片' })).toBeInTheDocument();
+});

@@ -4,6 +4,7 @@ import { useApiClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import {
+  CaptureAssetRejectedError,
   CaptureRejectedError,
   type CaptureWriterApi,
   createCaptureWriterApi,
@@ -172,6 +173,8 @@ export function CaptureComposer({
           setMore(Boolean(restored.userTitle || restored.note || restored.uploads.length || restored.assetIds.length));
           setStatus(restored.submission ? 'unknown' : 'idle');
           if (restored.submission) setError('上次保存结果尚未确认，请重试保存。');
+          else if (restored.assetRecoveryRequired)
+            setError('附件已失效，可重新上传；旧草稿若没有图片文件，请重新选择图片，或仅保存文字和链接。');
         },
         reason => {
           if (generation.current === current)
@@ -273,6 +276,11 @@ export function CaptureComposer({
       edit({
         uploads: active.current.uploads.filter(item => item.id !== id),
         assetIds: [...active.current.assetIds, asset.id],
+        completedUploads: [
+          ...(active.current.completedUploads ?? []),
+          { id: item.id, file: item.file, assetId: asset.id },
+        ],
+        assetRecoveryRequired: active.current.uploads.some(upload => upload.id !== id),
       });
     } catch {
       if (controller.signal.aborted || !active.current) return;
@@ -288,10 +296,11 @@ export function CaptureComposer({
     if (textOnly) {
       for (const controller of uploads.current.values()) controller.abort();
       uploads.current.clear();
-      edit({ uploads: [] });
+      edit({ uploads: [], assetIds: [], completedUploads: [], assetRecoveryRequired: false });
     }
     const value = active.current;
-    if (value.uploads.length || (!value.rawText.trim() && !value.assetIds.length)) return;
+    if (value.assetRecoveryRequired || value.uploads.length || (!value.rawText.trim() && !value.assetIds.length))
+      return;
     if ([...value.rawText].length > 20000 || [...value.note].length > 10000 || [...value.userTitle].length > 300) {
       setError('内容过长：正文最多 20000 字，备注 10000 字，标题 300 字。');
       return;
@@ -352,7 +361,9 @@ export function CaptureComposer({
     } catch (reason) {
       if (ownsRequest()) {
         if (reason instanceof CaptureRejectedError) {
-          const editable = await store.releaseRejected(submitted, ownsRequest).catch(() => undefined);
+          const editable = await store
+            .releaseRejected(submitted, ownsRequest, reason instanceof CaptureAssetRejectedError)
+            .catch(() => undefined);
           if (!ownsRequest()) return;
           if (editable) {
             display(editable);
@@ -483,7 +494,7 @@ export function CaptureComposer({
             </ul>
           ) : null}
           <footer>
-            {draft.uploads.length ? (
+            {draft.uploads.length || draft.assetRecoveryRequired ? (
               <button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
                 仅保存文字和链接
               </button>
@@ -492,7 +503,10 @@ export function CaptureComposer({
               className="capture-composer-save"
               type="submit"
               disabled={
-                status === 'saving' || draft.uploads.length > 0 || (!draft.rawText.trim() && !draft.assetIds.length)
+                status === 'saving' ||
+                Boolean(draft.assetRecoveryRequired) ||
+                draft.uploads.length > 0 ||
+                (!draft.rawText.trim() && !draft.assetIds.length)
               }
             >
               {status === 'saving' ? '保存中…' : status === 'unknown' ? '重试保存' : '保存'}

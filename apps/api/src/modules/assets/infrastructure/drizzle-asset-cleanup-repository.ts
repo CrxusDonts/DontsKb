@@ -2,13 +2,14 @@ import { extractAssetReferences, parseVersionedDocument } from '@dontskb/editor'
 import { and, asc, eq, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
+  agentAssetReferences,
   assets,
   assetUploads,
+  captureAssetReferences,
+  documentAssetReferences,
+  documentChanges,
   documents,
   documentVersions,
-  documentChanges,
-  documentAssetReferences,
-  agentAssetReferences,
 } from '../../../db/schema';
 import type { AssetCleanupRepository, AssetCleanupResult } from '../application/cleanup-assets';
 
@@ -52,6 +53,13 @@ async function references(tx: Transaction, workspaceId: string): Promise<Set<str
     .select({ assetId: agentAssetReferences.assetId })
     .from(agentAssetReferences)
     .where(eq(agentAssetReferences.workspaceId, workspaceId)))
+    refs.add(row.assetId);
+  // Captures retain their references even in Trash, for both user content and
+  // preview roles. Creation takes this same workspace lock before validating assets.
+  for (const row of await tx
+    .select({ assetId: captureAssetReferences.assetId })
+    .from(captureAssetReferences)
+    .where(eq(captureAssetReferences.workspaceId, workspaceId)))
     refs.add(row.assetId);
   return refs;
 }

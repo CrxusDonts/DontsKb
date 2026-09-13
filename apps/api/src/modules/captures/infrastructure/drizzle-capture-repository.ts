@@ -77,6 +77,10 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   }
   async create(capture: Capture, requestHash: string, assetIds: readonly string[]) {
     return this.db.transaction(async tx => {
+      // Match document/agent writers and orphan cleanup: workspace first, then
+      // membership/owner/capture and asset rows. A committed deleting marker can
+      // never gain a reference after cleanup has released the workspace lock.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${capture.workspaceId}, 0))`);
       await this.lockMember(tx, { workspaceId: capture.workspaceId, userId: capture.actorId } as ActorContext);
       // Serialize receipt generation per owner so simultaneous URL captures have a consistent duplicate hint.
       await tx.execute(

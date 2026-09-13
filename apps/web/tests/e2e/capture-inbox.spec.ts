@@ -530,3 +530,131 @@ test('delayed private image bytes fill the reserved card space without moving th
   expect(await card.boundingBox()).toEqual(before);
   expect(await page.locator('[data-capture-id="capture-1"]').boundingBox()).toEqual(next);
 });
+
+for (const action of ['关联已有页面', '整理成页面'])
+  test(`closed ${action} preserves detail logout guard`, async ({ page }) => {
+    const state = await fixture(page);
+    await page.goto('/captures/capture-0');
+    await page.getByRole('button', { name: action, exact: true }).click();
+    await page.getByRole('button', { name: '关闭整理窗口' }).click();
+    await page.getByLabel('我的备注').fill('嵌套窗口关闭后的未保存修改');
+    const logout = async () => {
+      if (!(await page.getByRole('button', { name: '退出登录', exact: true }).isVisible()))
+        await page.getByRole('button', { name: '账号菜单' }).click();
+      await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    };
+    await logout();
+    await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+    expect(state.logoutCalls()).toBe(0);
+    await expect(page.getByLabel('我的备注')).toHaveValue('嵌套窗口关闭后的未保存修改');
+    await logout();
+    await page.getByRole('button', { name: '放弃修改并离开', exact: true }).click();
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+    await expect.poll(() => state.logoutCalls()).toBe(1);
+  });
+
+for (const width of [375, 1440])
+  for (const scroll of [false, true])
+    test(`${width}px remote empty page retains viewport at ${scroll ? 'scroll' : 'top'} until refresh`, async ({
+      page,
+    }, testInfo) => {
+      const state = await fixture(page);
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto('/captures?query=设计');
+      await page.getByRole('button', { name: '加载更多' }).click();
+      const anchor = page.getByRole('link', { name: `打开卡片：设计参考 ${scroll ? 25 : 0}`, exact: true });
+      if (scroll) await anchor.scrollIntoViewIfNeeded();
+      else {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      }
+      const before = await anchor.boundingBox();
+      const scrollBefore = await page.evaluate(() => scrollY);
+      state.captures.splice(0);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(page.getByRole('button', { name: '内容有更新，点击刷新' })).toBeAttached();
+      expect(await anchor.boundingBox()).toEqual(before);
+      expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+      expect(await page.locator('.capture-card').count()).toBe(40);
+      await page.screenshot({ path: testInfo.outputPath(`remote-removal-${width}-${scroll ? 'scroll' : 'top'}.png`) });
+      await page.getByRole('button', { name: '内容有更新，点击刷新' }).click();
+      await expect(page.locator('.capture-card')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '清除筛选' })).toBeVisible();
+    });
+
+for (const recovery of ['reupload', 'text-only'])
+  test(`expired attachment ${recovery} survives draft reopen and retires rejected operation`, async ({ page }) => {
+    const state = await fixture(page);
+    const uploads: string[] = [];
+    const submissions: { clientOperationId: string; assetIds: string[] }[] = [];
+    await page.route('**/api/v1/assets**', async route => {
+      if (new URL(route.request().url()).pathname.endsWith('/config'))
+        return route.fulfill({ json: { directUpload: false } });
+      const id = `00000000-0000-4000-8000-00000000000${uploads.length + 1}`;
+      expect(route.request().postDataBuffer()?.includes(Buffer.from('fixture-image-bytes'))).toBe(true);
+      uploads.push(id);
+      await route.fulfill({
+        json: {
+          id,
+          filename: 'reference.png',
+          mimeType: 'image/png',
+          size: 19,
+          sha256: 'a'.repeat(64),
+          createdAt: '2026-09-13T00:00:00Z',
+        },
+      });
+    });
+    await page.route('**/api/v1/captures', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      submissions.push(route.request().postDataJSON());
+      if (submissions.length === 1)
+        return route.fulfill({
+          status: 404,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ type: 'about:blank', status: 404, title: 'Asset not found', code: 'ASSET_NOT_FOUND' }),
+        });
+      state.captures.unshift({
+        ...state.captures[0]!,
+        id: 'capture-41',
+        displayTitle: '附件恢复记录',
+        assetIds: submissions[1]!.assetIds,
+      });
+      await route.fulfill({
+        json: {
+          captureId: 'capture-41',
+          revision: 1,
+          previewStatus: 'not_requested',
+          duplicateUrl: false,
+          webPath: '/captures/capture-41',
+        },
+      });
+    });
+    await page.goto('/captures');
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByLabel('收集内容').fill('附件恢复记录');
+    await page.getByRole('button', { name: '更多', exact: true }).click();
+    await page
+      .getByLabel('添加图片')
+      .setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: Buffer.from('fixture-image-bytes') });
+    await expect(page.getByText('已上传 1 张图片')).toBeVisible();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByText(/附件已失效，可重新上传/)).toBeVisible();
+    await page.getByRole('button', { name: '关闭收集' }).click();
+    await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await expect(page.getByLabel('收集内容')).toHaveValue('附件恢复记录');
+    if (recovery === 'reupload') {
+      await page.getByRole('button', { name: '重试上传' }).click();
+      await expect(page.getByText('已上传 1 张图片')).toBeVisible();
+      await page.getByRole('button', { name: '保存', exact: true }).click();
+    } else await page.getByRole('button', { name: '仅保存文字和链接' }).click();
+    await expect(page.getByText('内容已放进收集箱')).toBeVisible();
+    expect(submissions).toHaveLength(2);
+    expect(submissions[1]!.clientOperationId).not.toBe(submissions[0]!.clientOperationId);
+    expect(submissions[1]!.assetIds).toEqual(recovery === 'reupload' ? [uploads[1]] : []);
+    expect(uploads).toHaveLength(recovery === 'reupload' ? 2 : 1);
+    await page.getByRole('button', { name: '关闭收集' }).click();
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await expect(page.getByLabel('收集内容')).toHaveValue('');
+    await expect(page.getByRole('button', { name: '重试保存' })).toHaveCount(0);
+  });

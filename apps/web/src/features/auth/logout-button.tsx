@@ -1,16 +1,17 @@
-import { UserCircleIcon, CaretUpIcon } from '@phosphor-icons/react';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { CaretUpIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
 
 type DepartureGuard = () => Promise<boolean>;
+type GuardOptions = { isBusy?: () => boolean };
 const LogoutContext = createContext<{
   logout: () => Promise<void>;
-  register: (guard: DepartureGuard) => () => void;
+  register: (guard: DepartureGuard, options?: GuardOptions) => () => void;
   busy: boolean;
 } | null>(null);
-const ignoreRegistration = (_guard: DepartureGuard) => () => {};
+const ignoreRegistration = (_guard: DepartureGuard, _options?: GuardOptions) => () => {};
 export function useLogoutDeparture() {
   return useContext(LogoutContext)?.register ?? ignoreRegistration;
 }
@@ -23,15 +24,16 @@ export function SessionBoundary({
   session: Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
 }) {
   const queryClient = useQueryClient();
-  const guardRef = useRef<DepartureGuard | undefined>(undefined);
+  const guards = useRef(new Map<symbol, { check: DepartureGuard; options: GuardOptions }>());
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const register = useCallback((guard: DepartureGuard) => {
-    guardRef.current = guard;
+  const register = useCallback((guard: DepartureGuard, options: GuardOptions = {}) => {
+    const token = Symbol('logout guard');
+    guards.current.set(token, { check: guard, options });
     return () => {
-      if (guardRef.current === guard) guardRef.current = undefined;
+      guards.current.delete(token);
     };
   }, []);
   useEffect(
@@ -51,7 +53,19 @@ export function SessionBoundary({
     setBusy(true);
     setMessage(null);
     try {
-      if (guardRef.current !== undefined && !(await guardRef.current())) return;
+      const snapshot = [...guards.current.entries()].reverse();
+      // Busy/unknown work vetoes before any discard confirmation. Otherwise the
+      // latest mounted (innermost) guard runs first, then every surviving parent.
+      const blocked = snapshot.find(([, guard]) => guard.options.isBusy?.());
+      if (blocked) {
+        await blocked[1].check();
+        return;
+      }
+      for (const [token, guard] of snapshot) {
+        if (guards.current.has(token) && !(await guard.check())) return;
+      }
+      // New UI mounted during an asynchronous confirmation has not been checked.
+      if ([...guards.current.keys()].some(token => !snapshot.some(([checked]) => checked === token))) return;
       const result = await session.logout();
       setSignedOut(true);
       setMessage(

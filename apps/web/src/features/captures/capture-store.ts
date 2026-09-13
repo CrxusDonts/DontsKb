@@ -15,6 +15,9 @@ export interface CaptureDraft {
   note: string;
   assetIds: string[];
   uploads: CaptureUploadDraft[];
+  /** Keep confirmed upload bytes until the card receipt, so expired assets can be reuploaded. */
+  completedUploads?: { id: string; assetId: string; file: File }[];
+  assetRecoveryRequired?: boolean;
   updatedAt: number;
   /** Fingerprint of the last durable snapshot; follows stale tabs without a receipt ledger. */
   savedFingerprint?: string;
@@ -31,6 +34,7 @@ export function newCaptureDraft(): CaptureDraft {
     note: '',
     assetIds: [],
     uploads: [],
+    completedUploads: [],
     updatedAt: Date.now(),
   };
 }
@@ -56,6 +60,8 @@ function comparable(draft: CaptureDraft): string {
     note: draft.note,
     assetIds: draft.assetIds,
     uploads: draft.uploads.map(upload => ({ id: upload.id, status: upload.status })),
+    completedUploads: (draft.completedUploads ?? []).map(upload => ({ id: upload.id, assetId: upload.assetId })),
+    assetRecoveryRequired: draft.assetRecoveryRequired ?? false,
     submission: draft.submission ?? null,
   });
 }
@@ -134,10 +140,29 @@ export class CaptureStore {
   async releaseRejected(
     submitted: CaptureDraft,
     isCurrent: () => boolean = () => true,
+    invalidateAssets = false,
   ): Promise<CaptureDraft | undefined> {
     supported(submitted);
     const { submission: _submission, ...content } = submitted;
-    const editable = { ...content, clientOperationId: crypto.randomUUID() };
+    const editable: CaptureDraft = {
+      ...content,
+      clientOperationId: crypto.randomUUID(),
+      ...(invalidateAssets
+        ? {
+            assetIds: [],
+            completedUploads: [],
+            assetRecoveryRequired: true,
+            uploads: [
+              ...content.uploads,
+              ...(content.completedUploads ?? []).map(upload => ({
+                id: upload.id,
+                file: upload.file,
+                status: 'failed' as const,
+              })),
+            ],
+          }
+        : {}),
+    };
     const forked = { ...editable, id: crypto.randomUUID() };
     const [digest, forkDigest] = await Promise.all([fingerprint(editable), fingerprint(forked)]);
     try {

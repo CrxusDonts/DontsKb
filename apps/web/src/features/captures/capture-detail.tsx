@@ -93,7 +93,10 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
       }))
     );
   };
-  useEffect(() => registerLogoutDeparture(() => mayLeave.current()), [registerLogoutDeparture]);
+  useEffect(
+    () => registerLogoutDeparture(() => mayLeave.current(), { isBusy: () => guard.current.busy }),
+    [registerLogoutDeparture],
+  );
   useEffect(() => {
     alive.current = true;
     window.scrollTo({ top: 0, behavior: 'instant' });

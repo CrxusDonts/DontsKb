@@ -62,6 +62,8 @@ export function CaptureDocumentDialog({
     preview.title === title.trim() &&
     preview.parentId === parentId;
   const closeGuard = useRef(async () => true);
+  const blocked = useRef(false);
+  blocked.current = busy || unknown;
   closeGuard.current = async () => {
     if (busy || unknown) {
       setError(unknown ? '请先用原预览确认创建结果，再离开。' : '正在处理，请稍后再离开。');
@@ -90,7 +92,10 @@ export function CaptureDocumentDialog({
       });
     return accepted;
   };
-  useEffect(() => registerLogoutDeparture(() => closeGuard.current()), [registerLogoutDeparture]);
+  useEffect(
+    () => registerLogoutDeparture(() => closeGuard.current(), { isBusy: () => blocked.current }),
+    [registerLogoutDeparture],
+  );
   useEffect(
     () => router?.history.block({ enableBeforeUnload: false, blockerFn: async () => !(await closeGuard.current()) }),
     [router],

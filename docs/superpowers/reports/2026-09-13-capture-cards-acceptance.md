@@ -69,3 +69,28 @@ Chromium（Google Chrome for Testing 151.0.7922.34）由 Playwright 1.62.1 提�
 ## Review fix round 1
 
 修复视觉测试的证据缺口：原测试仅设置 inline fontSize，没有等待 computed size 和编辑后的稳定值，不能据此断言所有文字确实翻倍。现保存完整 baseline/target/afterEditing，等待每个元素差值不超过 0.05 CSS px，确认焦点、44px 和无水平溢出后才截图；新 10 组矩阵和人工视觉复查替代旧 200% 结论，生产 UI 未改。数据库说明同时更正：全局 preview claim 由 suite 随机专用数据库隔离，需 CREATEDB；串行仅为此次命令选择，不能防止历史 fixture 遗留任务互领。
+
+## Final review 修复与追加样式验收
+
+本节所在提交处理全分支 review 的四项发现，并纳入用户追加的编辑态切换样式要求。前述 A–D 的真实手机、扩展原生 UI、S3/恢复等未验证边界继续有效。
+
+- **附件生命周期**：孤立资源 retain 集合加入正常/回收站卡片的 content 和 preview 引用；卡片创建先取与清理、页面写入、Agent 相同的工作区事务锁，再检查成员和 active 资源。清理提交 deleting 标记后才能删除字节，后来的创建明确拒绝。真实 PG 控制行锁/工作区锁的先后顺序，分别验证创建先到不会删字节或标记 deleting、清理先到不会新增引用。当前唯一生产卡片附件写入路径是 create；preview role 纳入保留测试，但自动下载封面仍未实现。
+- **退出保护**：SessionBoundary 使用独立 token 注册栈，精确注销；busy/unknown 先阻止退出，其余从内到外逐一检查，任一拒绝即停止。关联/整理窗口卸载不会丢失父详情保护。单测覆盖不同卸载顺序、busy 优先；真实浏览器分别关闭两类窗口后编辑，再验证退出取消/确认。
+- **失效附件恢复**：真实 Problem Details 的 `404 ASSET_NOT_FOUND` 才被识别为该资产提交的明确拒绝；普通 404 保持 unknown。冻结提交退役并更换 op，保留原 File，全部已完成附件回到可重试状态；关闭后从 IndexedDB 重开仍可重新上传新 ID，或明确仅保存文字和链接。成功后再开没有旧请求。旧草稿没有 File 时必须重新选择，普通保存被阻止，不能静默丢图。
+- **外部成员变化**：第一页远端删除/失去筛选匹配、空页触发“内容有更新”；新内容推挤尾部仍提示新内容，只有预览变化则原位补充。probe 不删卡、不重排、不重置加载页；点击刷新才更新。单测还覆盖旧筛选异步 probe 取消；375/1440 顶端与滚动状态保持卡片 bounding box 和 scrollY，提示占位不变化。
+- **模式控件**：在源码与真实页面定位 `.workspace-topbar` 中页面模式和正文宽度两组控件，原样式为 999px pill、选中上浮 1px。只将这两组改为语义 token 的圆角矩形分段，选中有边框/表面差异，hover/focus/pressed/locked 可辨，固定字重、不缩放/平移。桌面 44×32px、窄屏/coarse pointer 高度 44px；同顶栏允许自然换行，200% 文字下其他按钮也不会被裁切。侧栏页面/目录与图表源码切换已有矩形样式，不批量重绘；切换业务处理器、快捷键、离开保护、阅读锚点和选区代码未改。
+
+| 最终验证 | 命令/证据 | 结果 |
+| --- | --- | --- |
+| 完整门禁 | `corepack pnpm verify`；`/tmp/capture-final-verify.log` | PASS：unit 9 tasks、check 8、build 7、API 4/SDK 2 artifact、backup 23、tooling 61；API 723、Web 716。其后补充的草稿兼容断言/导入排序/顶栏换行另跑下列受影响检查 |
+| 真实 PostgreSQL | 原专用 `capture_task14_final` 上根 `test:integration --no-file-parallelism`；`/tmp/capture-final-pg.log` | 22 files / 118 passed，S3 9 skipped，22.07s；最终类型化 fixture 的资产 suite 再跑 13 passed / 1.83s |
+| Web 目标单测 | `corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/captures tests/unit/features/auth/logout-button.test.tsx` | 10 files / 70 passed，4.76s；`/tmp/capture-final-web-target.log` |
+| Chromium 组合 | `E2E_BASE_URL=http://127.0.0.1:5193 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/capture-inbox.spec.ts tests/e2e/workspace-mode-controls.spec.ts` | 37 passed / 1.1m（卡片 29 + 模式矩阵 8）；`/tmp/capture-final-accepted-e2e.log` |
+| 最后恢复/顶端复验 | 新 Vite 5194 上同卡片命令加 `-g 'remote empty\|expired attachment'` | 6 passed / 13.2s；`/tmp/capture-final-recovery-removal-e2e.log`。明确 scrollTo(0,0)，避免加载更多的自动滚动被误称为顶端 |
+| 类型/静态 | Web `check`、修改范围 `biome check`、文档相对链接、`git diff --check` | PASS；不关闭类型或删行为断言 |
+
+最终无敏感截图及 computed 字号 JSON 保存 `/tmp/capture-final-visual/`，Chromium 151.0.7922.34 / Playwright 1.62.1。卡片 10 组矩阵沿用逐元素 baseline→2x→编辑后复验（0.05 CSS px）；新模式矩阵覆盖 375/768/1024/1440 双主题、按钮 computed 12→24px、Space/Enter、焦点轮廓、固定按钮占位和 reduced-motion。200% 各自针对收集内容区或两组模式按钮，并非整页浏览器缩放。人工查看新 375 暗色卡片、1440 亮色卡片、375 暗色 200% 模式及 1440 亮色工具栏：文字层级清楚，窄屏顶栏可换行，按钮均在视口内。最新证据替代同名旧图片。
+
+扩大运行既有 `workspace-polish-layout.spec.ts` 时 **7 passed / 2 failed**：离屏首段锚点期待 -42.8125，切换后为 154.1875；Mermaid viewer 中没有 img。以 `git show HEAD:apps/web/src/styles/workspace.css` 旧样式注入真实浏览器确认 999px pill 后，两项现象相同，未修改其断言或生产行为；不能将该扩大套件称为通过，也不据此声称已验证全部编辑器行为。本轮模式矩阵和已有单测中的切换/组合输入/离开保护证据与这两个既有缺口分别记录。
+
+本轮 RED 还发现测试本身的问题：Agent retain 新 fixture 清理需先删自身会话再删工作区，否则复合 FK 正确阻止 cascade；类型检查要求复用 seed 返回的 ActorContext，不能直接强转整份 fixture。旧 `article` 计数包含工作区容器，改为断言所有 `.capture-card`；退出网络撤销异步完成，使用 expect.poll 等待实际调用。上述修正不放宽生产行为断言。没有 push、merge、deploy 或生产/日常数据操作。

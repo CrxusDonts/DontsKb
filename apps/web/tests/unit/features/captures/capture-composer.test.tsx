@@ -1,9 +1,12 @@
+import { createApiClient } from '@dontskb/api-client';
+import type { AssetApi } from '../../../../src/features/assets/asset-api';
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   CaptureRejectedError,
   type CaptureWriterApi,
+  createCaptureWriterApi,
   UnknownOutcomeError,
 } from '../../../../src/features/captures/capture-api';
 import { CaptureComposer } from '../../../../src/features/captures/capture-composer';
@@ -30,7 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 function setup(
-  options: { create?: CaptureWriterApi['create']; upload?: () => Promise<never>; store?: CaptureStore } = {},
+  options: { create?: CaptureWriterApi['create']; upload?: AssetApi['upload']; store?: CaptureStore } = {},
 ) {
   const store = options.store ?? new CaptureStore(`composer-${crypto.randomUUID()}`);
   stores.push(store);
@@ -357,4 +360,79 @@ it('retains the retry draft when a previous session cleanup resumes after reopen
   view.rerender(<CaptureComposer open {...props} />);
   expect(await screen.findByRole('button', { name: '重试保存' })).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: '收集内容' })).toHaveValue('清理中仍保留');
+});
+
+it.each(['reupload', 'text-only'])(
+  'recovers an authoritative stale asset via %s and never restores its old frozen request',
+  async recovery => {
+    const requests: unknown[] = [];
+    const transport = vi.fn<typeof fetch>(async input => {
+      requests.push(await (input as Request).json());
+      return requests.length === 1
+        ? new Response(
+            JSON.stringify({ type: 'about:blank', status: 404, code: 'ASSET_NOT_FOUND', detail: 'Asset not found' }),
+            { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+          )
+        : Response.json(receipt);
+    });
+    const writer = createCaptureWriterApi(createApiClient('https://kb.test', transport));
+    const upload = vi
+      .fn<AssetApi['upload']>()
+      .mockResolvedValueOnce({ id: 'stale' } as Awaited<ReturnType<AssetApi['upload']>>)
+      .mockResolvedValueOnce({ id: 'fresh' } as Awaited<ReturnType<AssetApi['upload']>>);
+    const view = setup({ create: writer.create, upload });
+    fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: '保留我的想法' } });
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
+    const file = new File(['original pixels'], 'idea.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('添加图片'), { target: { files: [file] } });
+    await screen.findByText('已上传 1 张图片');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await screen.findByText(/附件已失效，可重新上传/);
+    const rejected = await view.store.latest();
+    expect(rejected?.submission).toBeUndefined();
+    expect(rejected?.assetIds).toEqual([]);
+    expect(rejected?.uploads[0]?.status).toBe('failed');
+    expect(rejected?.uploads[0]?.file).toBeDefined();
+    if (recovery === 'reupload') {
+      fireEvent.click(screen.getByRole('button', { name: '重试上传' }));
+      await screen.findByText('已上传 1 张图片');
+      expect(upload.mock.calls[1]?.[0]).toBe(file);
+      fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    } else fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
+    await screen.findByRole('button', { name: '已保存' });
+    const [first, next] = requests as { clientOperationId: string; assetIds: string[] }[];
+    expect(next?.clientOperationId).not.toBe(first?.clientOperationId);
+    expect(next?.assetIds).toEqual(recovery === 'reupload' ? ['fresh'] : []);
+    expect(await view.store.latest()).toBeUndefined();
+    view.unmount();
+    setup({ store: view.store });
+    expect(await screen.findByRole('textbox', { name: '收集内容' })).toHaveValue('');
+    expect(screen.queryByRole('button', { name: '重试保存' })).not.toBeInTheDocument();
+  },
+);
+
+it('requires explicit text-only recovery for a legacy expired upload whose File was not retained', async () => {
+  const store = new CaptureStore(`legacy-${crypto.randomUUID()}`);
+  await store.save({ ...newCaptureDraft(), rawText: '旧草稿文字', assetIds: ['expired'] });
+  const writer = createCaptureWriterApi(
+    createApiClient(
+      'https://kb.test',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 404, code: 'ASSET_NOT_FOUND' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/problem+json' },
+          }),
+        )
+        .mockResolvedValue(Response.json(receipt)),
+    ),
+  );
+  const view = setup({ store, create: writer.create });
+  fireEvent.click(await screen.findByRole('button', { name: /^保存$/ }));
+  await screen.findByText(/附件已失效/);
+  expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
+  await screen.findByRole('button', { name: '已保存' });
+  expect(view.create.mock.calls[1]?.[0].assetIds).toEqual([]);
 });

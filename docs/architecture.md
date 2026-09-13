@@ -355,7 +355,7 @@ flowchart LR
 
 `captures` 是独立聚合，不把临时收集塞入页面树。`captures` 保存原文、用户字段、来源、预览、CAS revision、请求 hash 与不可变创建回执；`capture_asset_references`、`capture_document_links` 通过 workspace 复合外键保留资源/页面关系；`capture_preview_jobs` 保存来源版本、状态和租约；`capture_document_previews` 保存不可变整理预览及提交回执。新增来源 hostname 是可重建投影，混合搜索前按工作区每批 100 条回填。搜索在同一个 PostgreSQL UNION ALL 查询中按相关度、时间、类型和 ID 排序。
 
-创建事务同时保存卡片、active 附件引用、原始回执和预览任务；同 actor/workspace/operation ID 相同 hash 重放回执，不同 hash 冲突。整理成页面先生成持久化预览，提交锁定预览、卡片和工作区树，复验修订/归属/附件，再通过唯一正文写入适配器的同事务入口写页面、所有投影、初始历史、关联及回执。事务中不请求外网。普通关联不改正文或卡片修订；整理成功只递增一次。
+创建事务先获取与正文写入、Agent 引用和孤立附件清理相同的 workspace advisory lock，再获取成员/卡片/资源锁；同时保存卡片、active 附件引用、原始回执和预览任务。清理的 retain 集合包含所有正常及回收站卡片的 content/preview 引用；deleting 标记提交后拒绝新增引用，存储字节删除在事务外也不会与新引用竞争；同 actor/workspace/operation ID 相同 hash 重放回执，不同 hash 冲突。整理成页面先生成持久化预览，提交锁定预览、卡片和工作区树，复验修订/归属/附件，再通过唯一正文写入适配器的同事务入口写页面、所有投影、初始历史、关联及回执。事务中不请求外网。普通关联不改正文或卡片修订；整理成功只递增一次。
 
 runner 每秒尝试领取，最多五个并发任务，`FOR UPDATE SKIP LOCKED` 和 60 秒租约支持重启及多进程。完成时校验 owner、attempt、租约、来源版本和回收状态。来源版本首版固定为 1，用户标题/备注修改不使网络结果失效；预览不会覆盖用户字段、编辑 revision 或 updatedAt。网络/5xx 最多三次重试，延迟 1/5/30 分钟；其他终态保持 unavailable。关闭 API 时取消网络并等待批次，之后关闭 DB。
 
@@ -364,3 +364,5 @@ runner 每秒尝试领取，最多五个并发任务，`FOR UPDATE SKIP LOCKED` 
 扩展只在明确页面/选区操作时读取有限元数据。可选 host 声明允许自托管，实际授权仅配置服务器的精确 origin；非 loopback HTTP 被拒绝。storage.local 保存刷新凭据、绑定 server/account 的队列，访问 JWT 只在 storage.session/内存；受信任扩展上下文可读，网页与内容脚本不可读。后台 Web Locks、持久租约状态与 epoch 防止 worker 重启或账号切换污染请求；不依赖弹窗存活，浏览器关闭期间暂停。队列至多 200 条，只淘汰最旧成功回执，unknown/pending 保留。
 
 整理预览未提交时有效 30 天；新预览请求按 actor/workspace 机会清理至多 50 条已过期且无回执的记录，使用部分索引及 SKIP LOCKED。提交在锁内再次验证期限，已提交回执永不被该清理删除。空闲系统允许过期记录延后物理清理。
+
+工作区顶栏的页面模式（浏览/编辑）与正文宽度（标准/宽版）共用圆角矩形分段按钮，复用 surface/border/text/focus token。选中状态不平移、不改变文字字重或占位；桌面最小 44×32px，窄屏和 coarse pointer 高度至少 44px。该调整只改变这两组同容器控件的样式，保留 aria-pressed、离开保护、键盘操作及阅读锚点/选区逻辑。

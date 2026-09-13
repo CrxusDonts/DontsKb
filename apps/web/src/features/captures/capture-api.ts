@@ -64,6 +64,11 @@ export interface CaptureWriterApi {
   get(id: string): Promise<Capture>;
 }
 export class CaptureRejectedError extends Error {}
+export class CaptureAssetRejectedError extends CaptureRejectedError {
+  constructor() {
+    super('附件已失效，可重新上传，或仅保存文字和链接。');
+  }
+}
 export class UnknownOutcomeError extends Error {
   constructor() {
     super('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');
@@ -74,6 +79,15 @@ export function createCaptureWriterApi(client: ReturnType<typeof createApiClient
     async create(input) {
       try {
         const { data, error, response } = await client.POST('/api/v1/captures', { body: input });
+        if (
+          !data &&
+          response.status === 404 &&
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'ASSET_NOT_FOUND'
+        )
+          throw new CaptureAssetRejectedError();
         if (!data && [400, 401, 403, 413, 422].includes(response.status))
           throw new CaptureRejectedError(
             typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string'

@@ -43,6 +43,7 @@ export function CaptureInbox({
   const key = captureKeys.list(filters);
   const filterKey = JSON.stringify(key);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
+  const [membershipChangeKey, setMembershipChangeKey] = useState<string | null>(null);
   const hasFilters = Boolean(filters.query?.trim() || filters.kind || filters.source || filters.trashed);
   const listing = useInfiniteQuery({
     queryKey: key,
@@ -120,7 +121,23 @@ export function CaptureInbox({
         const current = snapshot.current;
         if (!current) return;
         const known = new Set(current.pages.flatMap(page => page.items.map(item => item.id)));
-        if (latest.items.some(item => !known.has(item.id))) setNoticeKey(filterKey);
+        const firstIds = current.pages[0]?.items.slice(0, 20).map(item => item.id) ?? [];
+        const latestIds = new Set(latest.items.map(item => item.id));
+        const missing = firstIds.some(id => !latestIds.has(id));
+        const added = latest.items.filter(item => !known.has(item.id));
+        const surviving = latest.items.filter(item => firstIds.includes(item.id)).map(item => item.id);
+        // A full newer page may push only the old suffix out of its 20 slots.
+        // Empty/short pages and gaps within the old prefix instead signal removal
+        // or lost filter membership. Never remove/reorder cached pages on a probe.
+        const pushedSuffix =
+          latest.items.length === 20 &&
+          added.length > 0 &&
+          surviving.every((id, index) => id === firstIds[index]) &&
+          surviving.length + added.length === 20;
+        if (missing && !pushedSuffix) {
+          setNoticeKey(filterKey);
+          setMembershipChangeKey(filterKey);
+        } else if (added.length) setNoticeKey(filterKey);
         // Preview enrichment is allowed in place; item order and membership stay fixed.
         const updates = new Map(latest.items.map(item => [item.id, item]));
         client.setQueryData<InfiniteData<CapturePage, string | undefined>>(
@@ -159,7 +176,10 @@ export function CaptureInbox({
       data => data && { pages: data.pages.slice(0, 1), pageParams: [undefined] },
     );
     const result = await listing.refetch();
-    if (result.isSuccess) setNoticeKey(null);
+    if (result.isSuccess) {
+      setNoticeKey(null);
+      setMembershipChangeKey(null);
+    }
   };
   const items = [
     ...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values(),
@@ -234,7 +254,7 @@ export function CaptureInbox({
         <div className="capture-new-content" role="status" aria-label="收集更新">
           {noticeKey === filterKey ? (
             <button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
-              有新内容，点击刷新
+              {membershipChangeKey === filterKey ? '内容有更新，点击刷新' : '有新内容，点击刷新'}
             </button>
           ) : null}
         </div>

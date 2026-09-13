@@ -78,3 +78,30 @@ it('uses public mutation receipts, revision bodies and classifies revision confl
   );
   await expect(conflict.update('one', { baseRevision: 1 })).rejects.toBeInstanceOf(CaptureRevisionConflictError);
 });
+
+it('recognizes only the proven asset-not-found Problem Details 404 as pre-write rejection', async () => {
+  const { createCaptureWriterApi, CaptureRejectedError, UnknownOutcomeError } = await import(
+    '../../../../src/features/captures/capture-api'
+  );
+  for (const code of ['ASSET_NOT_FOUND', 'CAPTURE_NOT_FOUND', undefined]) {
+    const api = createCaptureWriterApi(
+      createApiClient(
+        'https://kb.test',
+        async () =>
+          new Response(
+            JSON.stringify({
+              type: 'about:blank',
+              title: 'Not Found',
+              status: 404,
+              detail: 'Asset is unavailable',
+              code,
+            }),
+            { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+      ),
+    );
+    await expect(api.create({ clientOperationId: 'op', rawText: 'text', source: 'web' })).rejects.toBeInstanceOf(
+      code === 'ASSET_NOT_FOUND' ? CaptureRejectedError : UnknownOutcomeError,
+    );
+  }
+});
