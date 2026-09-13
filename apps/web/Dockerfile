@@ -18,6 +18,9 @@ COPY packages/api-client packages/api-client
 RUN corepack pnpm --filter @dontskb/web build
 
 FROM caddy:2.10.2-alpine
+RUN addgroup -S caddy && adduser -S -D -H -G caddy caddy \
+  && chown -R caddy:caddy /config /data
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
+USER caddy
 EXPOSE 80
