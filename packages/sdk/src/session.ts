@@ -13,11 +13,17 @@ export type SessionRecord =
       refreshExpiresAt: string;
     }
   | { version: 1; origin: string; state: 'recovery_required' };
+/** Optional volatile cache. Implementations must never persist access tokens to disk/local storage. */
+export type SessionAccessRecord = { token: string; until: number; refreshToken: string };
 /** All instances sharing credentials must share the same exclusive lock, including across
- * processes when applicable. Writes must be atomic and durable. Never store access tokens
- * or passwords. Scope one store to one API base URL/account. A pending write keeps its lock
- * until it settles, even if its caller times out; late writes cannot activate local state. */
+ * processes when applicable. Session record writes must be atomic and durable and never
+ * include access tokens or passwords. Optional access methods must use volatile storage.
+ * Scope one store to one API base URL/account. A pending write keeps its lock until it
+ * settles, even if its caller times out; late writes cannot activate local state. */
 export interface SessionStore {
+  readAccess?(): Promise<SessionAccessRecord | null>;
+  writeAccess?(record: SessionAccessRecord): Promise<void>;
+  clearAccess?(): Promise<void>;
   read(): Promise<SessionRecord | null>;
   write(record: SessionRecord): Promise<void>;
   clear(): Promise<void>;
@@ -210,6 +216,8 @@ export class SessionManager {
     }
     this.assertGeneration(generation, signal);
     this.access = { token: pair.accessToken, until: Date.now() + pair.expiresIn * 1000 - 30000 };
+    await this.store.writeAccess?.({ ...this.access, refreshToken: pair.refreshToken });
+    this.assertGeneration(generation, signal);
     this.current = { ...identity };
     this.ownershipIdentity = { ...identity };
   }
@@ -351,7 +359,21 @@ export class SessionManager {
               Date.parse(record.refreshExpiresAt) <= Date.now()
             )
               throw new SdkError('session_required', 'Session expired; sign in again.');
+            const cached = await this.store.readAccess?.();
+            this.assertGeneration(generation, refreshSignal);
+            if (
+              cached &&
+              cached.refreshToken === record.refreshToken &&
+              cached.until > Date.now() &&
+              cached.token !== rejectedToken
+            ) {
+              this.access = { token: cached.token, until: cached.until };
+              this.current = identity;
+              this.ownershipIdentity = identity;
+              return cached.token;
+            }
             try {
+              await this.store.clearAccess?.();
               await this.store.write({ version: 1, origin: this.origin, state: 'recovery_required' });
               this.assertGeneration(generation, refreshSignal);
               const pair = this.parsePair(
@@ -411,6 +433,7 @@ export class SessionManager {
             'Shared session identity changed; only the local session was signed out.',
           );
         }
+        await this.store.clearAccess?.();
         await this.store.clear();
         assertSignal(signal);
         if (record?.state === 'active')

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "DontsKb 收集箱",
+  "version": "0.1.0",
+  "description": "把链接与片刻想法放进自己的 DontsKb 收集箱。",
+  "permissions": ["activeTab", "contextMenus", "scripting", "storage", "alarms"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_title": "收集到 DontsKb",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "minimum_chrome_version": "120"
+}

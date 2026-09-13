@@ -107,6 +107,15 @@ async function post(
 
 export function createDeviceAuth(ctx: SdkContext, session: SessionManager, fetcher: typeof globalThis.fetch) {
   return {
+    /** One resumable polling step for event-driven hosts. Pending/slow-down errors are
+     * returned to the caller, which owns durable deadlines and scheduling. */
+    async pollOnce(grant: DeviceAuthorizationGrant, options: DeviceRequestOptions = {}): Promise<Identity> {
+      const checked = assertGrant(grant);
+      const pair = assertPair(
+        await post(fetcher, ctx, 'device/token', { deviceCode: checked.deviceCode }, options.signal),
+      );
+      return session.adopt(pair, options);
+    },
     async start(displayName: string, options: DeviceRequestOptions = {}): Promise<DeviceAuthorizationGrant> {
       if (typeof displayName !== 'string' || displayName.length < 1 || displayName.length > 100) {
         throw new SdkError('invalid_input', 'displayName must be 1-100 characters.');

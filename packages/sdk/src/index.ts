@@ -29,4 +29,4 @@ export type { SdkErrorKind } from './errors.js';
 export { SdkError } from './errors.js';
 export type { ImagePresentation, MediaBlock } from './media.js';
 export { attachmentAttributesPatch, attachmentBlock, diagramBlock, imageBlock } from './media.js';
-export type { Identity, SessionRecord, SessionStore } from './session.js';
+export type { Identity, SessionAccessRecord, SessionRecord, SessionStore } from './session.js';

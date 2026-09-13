@@ -108,3 +108,11 @@ corepack pnpm --filter @dontskb/sdk test:artifact
 ```
 
 产物验证包含 NodeNext 类型消费者及独立目录的真实 Node 导入。真实 API、PostgreSQL 和 MinIO 的隔离执行方式见 [tests/integration/README.md](tests/integration/README.md)。
+
+## 浏览器收集入口
+
+`@dontskb/sdk/browser` 导出 `createCaptureClient`，共享同一 HTTP 契约、会话与 `captures` 方法，但不加载 Node 专用的同步文档变更日志。浏览器入口通过 `esbuild --platform=browser` 单独打包。
+
+事件驱动宿主可调用 `client.auth.device.pollOnce(grant, { signal })`，每次只请求一次；`AUTHORIZATION_PENDING` / `SLOW_DOWN` 错误由宿主持久调度，宿主负责原始授权的到期时间，不能重建相对期限延长授权。CLI 继续使用 `awaitApproval`。
+
+`SessionStore` 可选实现 `readAccess/writeAccess/clearAccess`，仅用于可信易失存储（扩展 `storage.session`）。普通 session record 仍禁止持久化访问令牌。缓存与当前 refresh record 绑定、在相同 exclusive lock 下读写，过期或被 401 拒绝的 access 不会复用；没有这些方法的宿主行为保持不变。

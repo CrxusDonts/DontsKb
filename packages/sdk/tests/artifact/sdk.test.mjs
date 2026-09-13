@@ -42,3 +42,13 @@ test('built SDK runs in independent Node without workspace runtime dependencies'
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('browser capture entry imports without Node-only modules', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../dist/browser.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /from ["']node:/);
+  const { createCaptureClient } = await import('../../dist/browser.js');
+  const client = createCaptureClient({ baseUrl: 'https://kb.example' });
+  assert.equal(typeof client.auth.device.pollOnce, 'function');
+  assert.equal(typeof client.captures.create, 'function');
+});
