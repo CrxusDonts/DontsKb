@@ -2,6 +2,19 @@
 
 This guide covers the shared HTTP Compose topology for test and production and the matching native and containerized backup/restore commands. The backup is one coordinated PostgreSQL-and-files snapshot; it is not a workspace export format.
 
+## 按操作选择入口
+
+只读取与本次目标有关的小节；文档示例不构成生产执行或数据清理授权。既有主机的路径、wrapper 和连接模式先通过只读检查核实，不从历史验收推断当前状态。
+
+| 操作 | 入口与完成条件 |
+| --- | --- |
+| 新环境初始化 | [Compose 初始化](#one-http-deployment-for-test-and-production)；确认空目标后迁移、启动与所有者初始化 |
+| 既有主机日常发布 | [Actions 部署](#github-actions-production-deployment)；核对指定 SHA、Compose health 与公网 readiness |
+| 数据库切换 | [External PostgreSQL](#external-postgresql)；使用旧连接联合备份，导入验证后切换配置 |
+| S3 首次接入或协议变更 | [存储配置](#private-s3--r2-storage)与[真实 R2 验收](#real-r2-acceptance)；按实际改动验证协议边界 |
+| 备份与灾难恢复 | [联合备份](#coordinated-production-backup)与[空目标恢复](#restore-into-an-empty-destination)；恢复验证后再切换路由 |
+| 资源清理 | [过期上传](#explicit-expired-upload-cleanup)或[孤立附件](#已激活孤立附件清理)；核对目标及 dry-run，按当前授权执行 |
+
 ## One HTTP deployment for test and production
 
 Requirements:
@@ -96,7 +109,7 @@ GitHub concurrency and the server's `flock` serialize deployments; running
 deployments are not cancelled by subsequent pushes. The workflow pins its actions
 to commit SHAs and uses the repository's Corepack/pnpm version.
 
-Verification has separately timed dependency installation, tests, type checks,
+The verification gate set is defined by the root package.json `verify` script; CI keeps separate steps for diagnosis, including lint, formatting and Web deprecation checks. Verification has separately timed dependency installation, tests, type checks,
 build, artifact tests, backup tests, and tooling tests. Actions caches the pnpm
 store (not `node_modules`) by OS, architecture, Node/pnpm versions, and lockfile;
 installation always runs with `--frozen-lockfile`, including on cache hits.
@@ -129,7 +142,7 @@ The currently provisioned Ubuntu host keeps this application under
 | `incoming/`, `logs/` | Deployment scripts and local operational output |
 | `deployed-commit` | Last commit whose local health checks succeeded |
 
-The wrapper runs:
+For a self-hosted PostgreSQL topology, the wrapper is shown below. External PostgreSQL hosts must additionally select `compose.external-db.yaml` last, as shown in [Existing host cutover](#existing-host-cutover). Inspect the actual wrapper before a daily deployment; do not replace it from this example:
 
 ```sh
 #!/bin/sh
@@ -414,9 +427,9 @@ The fixture creates active/current and history-only assets, pending/expired/unre
 
 For an operations-image run, mount this test file read-only under `/app/tests/operations/s3-restore-smoke.mjs`, mount an isolated writable `/backups` directory, and pass a private `--env-file`. Container database hostnames must be reachable from that container. For HTTP local S3 only, keep `NODE_ENV=test` and a loopback endpoint; an isolated test-container loopback TCP relay can forward to the host. Do not weaken production endpoint validation to accommodate test networking.
 
-## Real R2 acceptance still required
+## Real R2 acceptance
 
-Local MinIO/PostgreSQL and browser evidence does not establish R2 deployment acceptance. Before deployment, verify with a private R2 bucket: exact-origin CORS preflight; real signed raw PUT/GET; signed Content-Type and If-None-Match with altered/missing header rejection; second PUT refusal and original byte preservation; expired grants; completion byte/hash/content validation; no application credentials in object requests; historical download/restore; cleanup grace and locks; and a complete backup into an independently empty recovery prefix/database. Keep diagnostic artifacts signature-safe. Real R2 credentials have not yet been supplied for this implementation.
+Local MinIO/PostgreSQL and browser evidence does not establish R2 deployment acceptance. For first-time R2 integration, verify the following with a private R2 bucket. For later storage protocol or recovery changes, rerun the affected boundaries; unrelated deployments do not require repeating this full suite: exact-origin CORS preflight; real signed raw PUT/GET; signed Content-Type and If-None-Match with altered/missing header rejection; second PUT refusal and original byte preservation; expired grants; completion byte/hash/content validation; no application credentials in object requests; historical download/restore; cleanup grace and locks; and a complete backup into an independently empty recovery prefix/database. Keep diagnostic artifacts signature-safe. Record the tested revision and environment in a dated acceptance report; this guide does not establish current credentials or deployment status.
 
 ### 已激活孤立附件清理
 

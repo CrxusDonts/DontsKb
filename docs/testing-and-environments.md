@@ -75,7 +75,7 @@ corepack pnpm --filter @dontskb/web exec vitest run --project=components
 corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/document-departure.test.ts
 ```
 
-共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 先运行 lint 与只读格式检查，再运行测试、类型、构建和 `test:artifact:built`，避免产物检查再次构建；独立 `test:artifact` 仍会先构建。发布 CI 使用同样的 lint/格式门禁，并继续执行完整的包级测试、类型、构建、产物与运维检查。
+共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 的门禁集合以根 package.json 为准：先运行 lint、只读格式与 Web 弃用检查，再运行测试、类型、构建和 `test:artifact:built`，避免产物检查再次构建；独立 `test:artifact` 仍会先构建。发布 CI 使用同样的 lint/格式门禁，并继续执行完整的包级测试、类型、构建、产物与运维检查。
 
 ## 常用命令
 
@@ -106,11 +106,11 @@ corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/editor/d
 
 Markdown 转换样本位于 `packages/editor/tests/fixtures/markdown/`。`clipboard-flow.spec.ts` 同时在隔离浏览器页面运行独立转换器，并通过真实系统剪贴板验证网页、Markdown、选区 URL、代码块、undo/redo 和保存重载。`support/clipboard.ts` 用真实按钮点击写入测试样本，再按 Cmd/Ctrl+V；Chromium 授予剪贴板权限，WebKit 使用受信任用户激活，不 mock `navigator.clipboard`。这些测试会覆盖系统剪贴板为测试样本；不读取或记录用户原有剪贴板内容。物理中文输入法验收仍需单独执行。
 
-阶段验收应绕过 Turbo 缓存，再分别执行外部服务测试；缓存命中不是本次实际重跑：
+测试与类型检查已禁用缓存。仅在核查冷构建、缓存异常或新增构建输入时强制重建；已有构建后直接验证产物，再按影响范围补专项：
 
 ```bash
 corepack pnpm exec turbo run test check build --force
-corepack pnpm test:artifact
+corepack pnpm test:artifact:built
 corepack pnpm test:backup
 corepack pnpm test:tooling
 ```
@@ -185,21 +185,13 @@ docker compose --env-file .env.production up -d --build
 
 开发模板默认通过 MinIO 使用 S3；未设置 driver 时 API 仍回退 local。运行 MinIO 不会修改已有应用配置；需要在独立空测试库的服务环境中显式设置 `ASSET_STORAGE_DRIVER=s3` 和本机 S3 参数，见 [开发指南](development.md)。浏览器测试继续使用独立数据库与前缀，不通过切换日常数据库的 driver 来隔离测试；MinIO 的 CORS 必须包含实际测试 Web 源。HTTP loopback endpoint 只供本机 development/test API 使用，不能替代生产 HTTPS 要求。
 
-常规启动不删除已有数据。此次用户明确确认没有历史数据并授权重启/清理后，旧 DontsKb 开发容器、测试卷及临时数据库已重建；此授权不适用于其他项目或未来生产数据。后续验收结束可以清理本次明确创建的一次性项目/数据库，不使用全局 prune。`docker compose config` 成功只证明配置可解析，不能替代镜像构建、容器运行和业务验收。
+常规启动不删除已有数据。已确认隔离的测试可运行、修复并重跑受影响用例，无需逐步确认；清理范围来自当前会话对具体资源的授权，不能继承历史重置许可或使用全局 prune。`docker compose config` 成功只证明配置可解析。
 
 ## 数据库基线
 
-当前基线为 `0000_init.sql`；增量 `0001`–`0009` 依次增加附件直传申请、回收站生命周期、页面导航、原子文档变更、内部 Agent、手动排序、CLI 设备授权、正文 schema 版本显式写入和 Agent 提案决策幂等绑定。迁移与快照以 `apps/api/src/db/migrations/` 及 Drizzle journal 为准，包含约束、索引、搜索生成列及 `pg_trgm`。旧的未发布迁移链已收敛，旧开发库必须重建，旧链备份不能直接用于此基线。未来新增结构变更使用增量迁移；重复执行当前迁移保留业务数据。初始结构集成测试验证空库启动、约束、真实搜索和重复迁移，而不是匹配 SQL 字符串。
+基线为 `0000_init.sql`，后续结构变更使用增量迁移；完整迁移链以 `apps/api/src/db/migrations/` 与 Drizzle journal 为准。重复迁移应保留业务数据，初始结构测试验证空库启动、约束、搜索与幂等性。发现不兼容的旧迁移链时，先核对实际迁移账本及数据归属，再制定迁移方案，不直接重建日常库。
 
-## 本次清理原则
-
-- 测试、辅助工具、内容版本样本全部移出业务源码；HTTP 模拟测试不再命名为全栈 E2E。
-- Compose 附件卷断言合并到统一环境配置测试；备份格式测试不再依赖 Docker CLI。
-- 删除旧链专用的页面树/搜索回填及版本默认值迁移测试，由真实空库初始化和幂等性测试替代；保留当前业务的搜索行为与历史内容兼容性测试。
-- 删除 API client 仅检查函数存在的重复断言，保留通过包名调用客户端并检查实际请求/响应的测试。
-- 保留版本 1 历史数据、未来版本保护、事务并发、恢复检查点和编辑草稿等有效回归。修正恢复检查点用例中落后的内容版本样本，不削弱去重断言。
-
-JWT 认证已在后续同分支变更中完成：业务 API 只接受短期访问 JWT，浏览器仅持久化轮换刷新凭据，退出撤销当前服务端会话，图片与附件通过统一鉴权 fetch 加载。测试环境整理时的旧 Cookie 认证结果仅是历史证据；当前发布状态与实际验收见 [JWT 认证报告](superpowers/reports/2026-09-06-jwt-authentication.md)。
+一次性环境整理与旧链处理记录见[历史环境验收](superpowers/reports/2026-09-06-test-environment-hygiene.md)，不能视为当前操作指令或授权。当前认证与图片请求行为分别见[认证生命周期](operations.md#authentication-lifecycle)和[附件 API](assets-api.md)。
 
 ## S3 运维验证
 

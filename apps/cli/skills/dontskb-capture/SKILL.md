@@ -1,6 +1,6 @@
 ---
 name: dontskb-capture
-description: Use when the user explicitly asks to 收藏、收一下、保存到知识库 or save a forwarded link, excerpt, image, or temporary idea as a DontsKb capture card.
+description: Use when the user explicitly asks to save content as a DontsKb capture card.
 ---
 
 # DontsKb 收集卡片
@@ -16,7 +16,7 @@ description: Use when the user explicitly asks to 收藏、收一下、保存到
 ## 执行
 
 1. 使用已配置的 DontsKb CLI；需要确认状态时运行 `dontskb auth status`。未登录时通过 `dontskb auth login` 的浏览器设备授权继续，不向用户索取密码或 token。若 AI 环境不能运行 CLI 或安全传入输入，说明当前不能直接保存，不能假装已连接。
-2. 以 `dontskb schema captures.create` 和 `dontskb schema assets.upload` 核对当前命令。正文使用 UTF-8 stdin，CLI 负责构造结构化请求；不要把 JSON 当作正文协议。
+2. 以 `dontskb schema captures.create` 核对当前命令；需要上传附件时再读取 `dontskb schema assets.upload`。正文使用 UTF-8 stdin，CLI 负责构造结构化请求；不要把 JSON 当作正文协议。
 3. 附件可读取时，先用参数数组或安全变量执行 `dontskb assets upload "$CAPTURE_ASSET_PATH"`。仅将成功回执 `data.id` 通过重复 `--asset-id` 加入创建命令（最多 20 个）。附件失败或不可读取时，如实报告哪些未保存；可保存已有文字与成功附件，不能声称全部成功。没有文字且附件全部失败时，不创建空卡片。
 4. 调用方通过执行工具的独立环境参数安全设置 `CAPTURE_TEXT`、`CAPTURE_NOTE` 和新 UUID `CAPTURE_OPERATION_ID`，保留这些值及成功资产 ID 供重试。无备注用空字符串。**不在 shell 中拼接转发正文**，不使用 `eval`、`sh -c "$CAPTURE_TEXT"`、可展开 heredoc 或内联变量赋值装入内容；不打印凭据，也不运行 `env`、`set -x` 或输出认证配置。工具没有安全环境通道时，改用其文件写入接口保留原文，再交给 `--text-file`，不要自行构造 shell 转义。
 
