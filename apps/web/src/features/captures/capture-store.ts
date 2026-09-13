@@ -18,6 +18,8 @@ export interface CaptureDraft {
   /** Keep confirmed upload bytes until the card receipt, so expired assets can be reuploaded. */
   completedUploads?: { id: string; assetId: string; file: File }[];
   assetRecoveryRequired?: boolean;
+  /** Expired attachment identities without local File bytes; only explicit removal/replacement resolves them. */
+  unresolvedAssetIds?: string[];
   updatedAt: number;
   /** Fingerprint of the last durable snapshot; follows stale tabs without a receipt ledger. */
   savedFingerprint?: string;
@@ -35,6 +37,7 @@ export function newCaptureDraft(): CaptureDraft {
     assetIds: [],
     uploads: [],
     completedUploads: [],
+    unresolvedAssetIds: [],
     updatedAt: Date.now(),
   };
 }
@@ -62,6 +65,7 @@ function comparable(draft: CaptureDraft): string {
     uploads: draft.uploads.map(upload => ({ id: upload.id, status: upload.status })),
     completedUploads: (draft.completedUploads ?? []).map(upload => ({ id: upload.id, assetId: upload.assetId })),
     assetRecoveryRequired: draft.assetRecoveryRequired ?? false,
+    unresolvedAssetIds: draft.unresolvedAssetIds ?? [],
     submission: draft.submission ?? null,
   });
 }
@@ -152,6 +156,14 @@ export class CaptureStore {
             assetIds: [],
             completedUploads: [],
             assetRecoveryRequired: true,
+            unresolvedAssetIds: [
+              ...new Set([
+                ...(content.unresolvedAssetIds ?? []),
+                ...content.assetIds.filter(
+                  assetId => !(content.completedUploads ?? []).some(upload => upload.assetId === assetId),
+                ),
+              ]),
+            ],
             uploads: [
               ...content.uploads,
               ...(content.completedUploads ?? []).map(upload => ({

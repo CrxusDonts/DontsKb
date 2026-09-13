@@ -76,7 +76,7 @@ Chromium（Google Chrome for Testing 151.0.7922.34）由 Playwright 1.62.1 提�
 
 - **附件生命周期**：孤立资源 retain 集合加入正常/回收站卡片的 content 和 preview 引用；卡片创建先取与清理、页面写入、Agent 相同的工作区事务锁，再检查成员和 active 资源。清理提交 deleting 标记后才能删除字节，后来的创建明确拒绝。真实 PG 控制行锁/工作区锁的先后顺序，分别验证创建先到不会删字节或标记 deleting、清理先到不会新增引用。当前唯一生产卡片附件写入路径是 create；preview role 纳入保留测试，但自动下载封面仍未实现。
 - **退出保护**：SessionBoundary 使用独立 token 注册栈，精确注销；busy/unknown 先阻止退出，其余从内到外逐一检查，任一拒绝即停止。关联/整理窗口卸载不会丢失父详情保护。单测覆盖不同卸载顺序、busy 优先；真实浏览器分别关闭两类窗口后编辑，再验证退出取消/确认。
-- **失效附件恢复**：真实 Problem Details 的 `404 ASSET_NOT_FOUND` 才被识别为该资产提交的明确拒绝；普通 404 保持 unknown。冻结提交退役并更换 op，保留原 File，全部已完成附件回到可重试状态；关闭后从 IndexedDB 重开仍可重新上传新 ID，或明确仅保存文字和链接。成功后再开没有旧请求。旧草稿没有 File 时必须重新选择，普通保存被阻止，不能静默丢图。
+- **失效附件恢复**：真实 Problem Details 的 `404 ASSET_NOT_FOUND` 才被识别为该资产提交的明确拒绝；普通 404 保持 unknown。冻结提交退役并更换 op，保留原 File，全部已完成附件回到可重试状态；关闭后从 IndexedDB 重开仍可重新上传新 ID，或明确仅保存文字和链接。成功后再开没有旧请求。该次修复覆盖纯旧草稿，但混合旧/新附件仍有未解决旧图被隐式略过的缺口；见下节追加修复，不将初次检查当作混合场景的完整证据。
 - **外部成员变化**：第一页远端删除/失去筛选匹配、空页触发“内容有更新”；新内容推挤尾部仍提示新内容，只有预览变化则原位补充。probe 不删卡、不重排、不重置加载页；点击刷新才更新。单测还覆盖旧筛选异步 probe 取消；375/1440 顶端与滚动状态保持卡片 bounding box 和 scrollY，提示占位不变化。
 - **模式控件**：在源码与真实页面定位 `.workspace-topbar` 中页面模式和正文宽度两组控件，原样式为 999px pill、选中上浮 1px。只将这两组改为语义 token 的圆角矩形分段，选中有边框/表面差异，hover/focus/pressed/locked 可辨，固定字重、不缩放/平移。桌面 44×32px、窄屏/coarse pointer 高度 44px；同顶栏允许自然换行，200% 文字下其他按钮也不会被裁切。侧栏页面/目录与图表源码切换已有矩形样式，不批量重绘；切换业务处理器、快捷键、离开保护、阅读锚点和选区代码未改。
 
@@ -94,3 +94,15 @@ Chromium（Google Chrome for Testing 151.0.7922.34）由 Playwright 1.62.1 提�
 扩大运行既有 `workspace-polish-layout.spec.ts` 时 **7 passed / 2 failed**：离屏首段锚点期待 -42.8125，切换后为 154.1875；Mermaid viewer 中没有 img。以 `git show HEAD:apps/web/src/styles/workspace.css` 旧样式注入真实浏览器确认 999px pill 后，两项现象相同，未修改其断言或生产行为；不能将该扩大套件称为通过，也不据此声称已验证全部编辑器行为。本轮模式矩阵和已有单测中的切换/组合输入/离开保护证据与这两个既有缺口分别记录。
 
 本轮 RED 还发现测试本身的问题：Agent retain 新 fixture 清理需先删自身会话再删工作区，否则复合 FK 正确阻止 cascade；类型检查要求复用 seed 返回的 ActorContext，不能直接强转整份 fixture。旧 `article` 计数包含工作区容器，改为断言所有 `.capture-card`；退出网络撤销异步完成，使用 expect.poll 等待实际调用。上述修正不放宽生产行为断言。没有 push、merge、deploy 或生产/日常数据操作。
+
+## Final fix wave 追加：混合旧附件恢复
+
+Scoped rereview 复现 `assetIds=[legacy-without-file, uploaded-new]` 时，旧附件没有 File，而新附件可重传。原单一 `assetRecoveryRequired` 在新附件重传完成后变 false，普通保存可能只包含新图。新增三项参数化测试先得到 RED（3 failed），未放宽原有保存断言。
+
+现在单独持久化 `unresolvedAssetIds`，以原 asset ID 区分缺少 File 的旧项；普通提交同时检查这个列表，其他上传完成不会清空它。UI 显示每个待处理项，提供明确移除或“选择图片替换”；选择替换时该旧项由指定的新 File 接替，上传失败仍保留 File 并阻止普通保存。直接添加图片不算替换。显式纯文字保存才清空所有附件。该列表参与草稿 fingerprint/CAS，关闭重开、浏览器刷新后继续有效；旧 frozen body 不恢复，明确拒绝后仍使用新 operation ID。
+
+验收包含一个旧项+新File、多个旧项+新File、其他上传完成后仍禁止保存、持久化身份及重开、逐项移除、逐项替换、纯文字提交，以及成功后清理草稿。Chromium 使用真实 IndexedDB 植入历史草稿形状，通过实际 composer 上传新File，经历 ASSET_NOT_FOUND、重传、关闭完成、整页reload，然后替换两项或text-only；新File单独恢复两个原用例同时回归。第一次浏览器脚本在关闭动画/草稿保存尚未完成时就reload，旧状态仍可能被读取；修正为等待可观察的dialog关闭完成后再reload，保持所有持久化/附件/operation断言。
+
+`corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/captures`：9 files / 68 passed（4.71s）。`E2E_BASE_URL=http://127.0.0.1:5195 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/capture-inbox.spec.ts -g 'mixed legacy|expired attachment'`：4 passed（12.1s），Chrome 151.0.7922.34 / Playwright 1.62.1。Web check、scoped Biome、文档链接及diff检查通过；日志 `/tmp/capture-mixed-legacy-{green,e2e,check,biome}.log`。截图保存在 `/tmp/capture-mixed-legacy-visual/`。范围只涉及Web草稿、恢复UI及测试，不修改API/DB协议，不重复运行无变化的PG或全量门禁。真实手机AI/S3/原生扩展与前述两个既有编辑器缺口不因此视为已验收。
+
+混合旧附件最终截图启用 reduced-motion，避免把打开动画中的半透明帧当作验收；重跑4项通过后重新复制截图并人工查看，旧动画帧不再引用。

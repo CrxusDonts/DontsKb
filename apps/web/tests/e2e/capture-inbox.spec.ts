@@ -658,3 +658,128 @@ for (const recovery of ['reupload', 'text-only'])
     await expect(page.getByLabel('收集内容')).toHaveValue('');
     await expect(page.getByRole('button', { name: '重试保存' })).toHaveCount(0);
   });
+
+for (const recovery of ['replace', 'text-only'])
+  test(`mixed legacy attachments require explicit ${recovery} after other upload and browser reload`, async ({
+    page,
+  }, testInfo) => {
+    await fixture(page);
+    await page.setViewportSize({ width: 375, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const legacy = ['legacy-without-file-1', 'legacy-without-file-2'];
+    const submissions: { clientOperationId: string; assetIds: string[] }[] = [];
+    let uploads = 0;
+    await page.route('**/api/v1/assets**', async route => {
+      if (new URL(route.request().url()).pathname.endsWith('/config'))
+        return route.fulfill({ json: { directUpload: false } });
+      await route.fulfill({
+        json: {
+          id: `fresh-${++uploads}`,
+          filename: 'new.png',
+          mimeType: 'image/png',
+          size: 5,
+          sha256: 'a'.repeat(64),
+          createdAt: '2026-09-13T00:00:00Z',
+        },
+      });
+    });
+    await page.route('**/api/v1/captures', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      submissions.push(route.request().postDataJSON());
+      if (submissions.length === 1)
+        return route.fulfill({
+          status: 404,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 404, code: 'ASSET_NOT_FOUND' }),
+        });
+      await route.fulfill({
+        json: {
+          captureId: 'capture-0',
+          revision: 1,
+          previewStatus: 'not_requested',
+          duplicateUrl: false,
+          webPath: '/captures/capture-0',
+        },
+      });
+    });
+    await page.goto('/captures');
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await expect(page.getByLabel('收集内容')).toBeVisible();
+    await page.getByRole('button', { name: '关闭收集' }).click();
+    // Seed only the historical draft shape in the real browser database. No File
+    // was retained by that version; subsequent uploads use the actual composer.
+    await page.evaluate(async ids => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('dontskb-capture-drafts');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('drafts', 'readwrite');
+          tx.objectStore('drafts').put({
+            schemaVersion: 1,
+            id: crypto.randomUUID(),
+            clientOperationId: crypto.randomUUID(),
+            rawText: '混合旧附件',
+            userTitle: '',
+            note: '',
+            assetIds: ids,
+            uploads: [],
+            updatedAt: Date.now(),
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      });
+    }, legacy);
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page
+      .getByLabel('添加图片')
+      .setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('new image') });
+    await expect(page.getByText('已上传 3 张图片')).toBeVisible();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByRole('button', { name: /移除失效附件/ })).toHaveCount(2);
+    await page.getByRole('button', { name: '重试上传' }).click();
+    await expect(page.getByText('已上传 1 张图片')).toBeVisible();
+    await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: '关闭收集' }).click();
+    await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '收集', exact: true })).not.toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await expect(page.getByText('已上传 1 张图片')).toBeVisible();
+    await expect(page.getByRole('button', { name: /移除失效附件/ })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+    expect(submissions).toHaveLength(1);
+    expect(await page.locator('.capture-composer').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`mixed-legacy-${recovery}.png`) });
+    if (recovery === 'replace') {
+      for (let index = 0; index < 2; index++) {
+        await page
+          .getByLabel(/选择图片替换失效附件/)
+          .first()
+          .setInputFiles({
+            name: `replacement-${index}.png`,
+            mimeType: 'image/png',
+            buffer: Buffer.from('explicit replacement'),
+          });
+        await expect(page.getByText(`已上传 ${index + 2} 张图片`)).toBeVisible();
+        if (index === 0) await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+      }
+      await page.getByRole('button', { name: '保存', exact: true }).click();
+    } else await page.getByRole('button', { name: '仅保存文字和链接' }).click();
+    await expect(page.getByText('内容已放进收集箱')).toBeVisible();
+    expect(submissions).toHaveLength(2);
+    expect(submissions[0]!.assetIds).toEqual([...legacy, 'fresh-1']);
+    expect(submissions[1]!.assetIds).toEqual(recovery === 'replace' ? ['fresh-2', 'fresh-3', 'fresh-4'] : []);
+    expect(submissions[1]!.clientOperationId).not.toBe(submissions[0]!.clientOperationId);
+    await page.getByRole('button', { name: '关闭收集' }).click();
+    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await expect(page.getByLabel('收集内容')).toHaveValue('');
+    await expect(page.getByRole('button', { name: /移除失效附件/ })).toHaveCount(0);
+  });

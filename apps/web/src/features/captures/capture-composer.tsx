@@ -30,6 +30,7 @@ function hasContent(draft: CaptureDraft | null) {
         draft.userTitle.trim() ||
         draft.assetIds.length ||
         draft.uploads.length ||
+        draft.unresolvedAssetIds?.length ||
         draft.submission),
   );
 }
@@ -173,7 +174,7 @@ export function CaptureComposer({
           setMore(Boolean(restored.userTitle || restored.note || restored.uploads.length || restored.assetIds.length));
           setStatus(restored.submission ? 'unknown' : 'idle');
           if (restored.submission) setError('上次保存结果尚未确认，请重试保存。');
-          else if (restored.assetRecoveryRequired)
+          else if (restored.assetRecoveryRequired || restored.unresolvedAssetIds?.length)
             setError('附件已失效，可重新上传；旧草稿若没有图片文件，请重新选择图片，或仅保存文字和链接。');
         },
         reason => {
@@ -280,7 +281,8 @@ export function CaptureComposer({
           ...(active.current.completedUploads ?? []),
           { id: item.id, file: item.file, assetId: asset.id },
         ],
-        assetRecoveryRequired: active.current.uploads.some(upload => upload.id !== id),
+        assetRecoveryRequired:
+          Boolean(active.current.unresolvedAssetIds?.length) || active.current.uploads.some(upload => upload.id !== id),
       });
     } catch {
       if (controller.signal.aborted || !active.current) return;
@@ -291,15 +293,37 @@ export function CaptureComposer({
       uploads.current.delete(id);
     }
   }
+  function resolveLegacyAsset(assetId: string, replacement?: File) {
+    const value = active.current;
+    if (!value?.unresolvedAssetIds?.includes(assetId) || busy.current?.generation === generation.current) return;
+    const unresolvedAssetIds = value.unresolvedAssetIds.filter(id => id !== assetId);
+    const added = replacement
+      ? { id: crypto.randomUUID(), file: replacement, status: 'uploading' as const }
+      : undefined;
+    const nextUploads = added ? [...value.uploads, added] : value.uploads;
+    // Choosing a specific replacement (or removing this item) is the user's
+    // explicit decision. Completing unrelated uploads never resolves this list.
+    edit({
+      unresolvedAssetIds,
+      uploads: nextUploads,
+      assetRecoveryRequired: unresolvedAssetIds.length > 0 || nextUploads.length > 0,
+    });
+    if (added) void upload(added.id);
+  }
   async function submit(textOnly = false) {
     if (busy.current?.generation === generation.current || !active.current) return;
     if (textOnly) {
       for (const controller of uploads.current.values()) controller.abort();
       uploads.current.clear();
-      edit({ uploads: [], assetIds: [], completedUploads: [], assetRecoveryRequired: false });
+      edit({ uploads: [], assetIds: [], completedUploads: [], unresolvedAssetIds: [], assetRecoveryRequired: false });
     }
     const value = active.current;
-    if (value.assetRecoveryRequired || value.uploads.length || (!value.rawText.trim() && !value.assetIds.length))
+    if (
+      value.assetRecoveryRequired ||
+      value.unresolvedAssetIds?.length ||
+      value.uploads.length ||
+      (!value.rawText.trim() && !value.assetIds.length)
+    )
       return;
     if ([...value.rawText].length > 20000 || [...value.note].length > 10000 || [...value.userTitle].length > 300) {
       setError('内容过长：正文最多 20000 字，备注 10000 字，标题 300 字。');
@@ -460,7 +484,13 @@ export function CaptureComposer({
                     onChange={event => {
                       const files = Array.from(event.target.files ?? []);
                       event.target.value = '';
-                      if (files.length + draft.uploads.length + draft.assetIds.length > 20) {
+                      if (
+                        files.length +
+                          draft.uploads.length +
+                          draft.assetIds.length +
+                          (draft.unresolvedAssetIds?.length ?? 0) >
+                        20
+                      ) {
                         setError('每张卡片最多添加 20 张图片。');
                         return;
                       }
@@ -478,6 +508,40 @@ export function CaptureComposer({
             ) : null}
           </fieldset>
           {draft.assetIds.length ? <p>已上传 {draft.assetIds.length} 张图片</p> : null}
+          {draft.unresolvedAssetIds?.length ? (
+            <section aria-label="待处理的失效附件">
+              <p>以下旧附件没有本机原文件。请逐项选择图片替换或移除；添加、重传其他图片不会替换它们。</p>
+              <ul className="capture-upload-list">
+                {draft.unresolvedAssetIds.map((assetId, index) => (
+                  <li key={assetId}>
+                    <span>失效附件 {index + 1} · 需要原文件</span>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      aria-label={`移除失效附件 ${index + 1}`}
+                      onClick={() => resolveLegacyAsset(assetId)}
+                    >
+                      移除
+                    </button>
+                    <label className="capture-file">
+                      选择图片替换
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={locked}
+                        aria-label={`选择图片替换失效附件 ${index + 1}`}
+                        onChange={event => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          if (file) resolveLegacyAsset(assetId, file);
+                        }}
+                      />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {draft.uploads.length ? (
             <ul className="capture-upload-list">
               {draft.uploads.map(item => (
@@ -494,7 +558,7 @@ export function CaptureComposer({
             </ul>
           ) : null}
           <footer>
-            {draft.uploads.length || draft.assetRecoveryRequired ? (
+            {draft.uploads.length || draft.assetRecoveryRequired || draft.unresolvedAssetIds?.length ? (
               <button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
                 仅保存文字和链接
               </button>
@@ -505,6 +569,7 @@ export function CaptureComposer({
               disabled={
                 status === 'saving' ||
                 Boolean(draft.assetRecoveryRequired) ||
+                Boolean(draft.unresolvedAssetIds?.length) ||
                 draft.uploads.length > 0 ||
                 (!draft.rawText.trim() && !draft.assetIds.length)
               }

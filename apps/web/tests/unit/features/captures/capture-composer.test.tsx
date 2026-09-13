@@ -436,3 +436,74 @@ it('requires explicit text-only recovery for a legacy expired upload whose File 
   await screen.findByRole('button', { name: '已保存' });
   expect(view.create.mock.calls[1]?.[0].assetIds).toEqual([]);
 });
+
+it.each([
+  { count: 1, recovery: 'remove' },
+  { count: 2, recovery: 'replace' },
+  { count: 2, recovery: 'text-only' },
+])(
+  'keeps $count unresolved legacy assets after new File retry and reopen until explicit $recovery',
+  async ({ count, recovery }) => {
+    const store = new CaptureStore(`mixed-legacy-${crypto.randomUUID()}`);
+    const legacy = Array.from({ length: count }, (_, index) => `legacy-${index}`);
+    const file = new File(['new image'], 'new.png', { type: 'image/png' });
+    await store.save({
+      ...newCaptureDraft(),
+      rawText: '混合旧附件和新图片',
+      assetIds: [...legacy, 'uploaded-new'],
+      completedUploads: [{ id: 'new-file', assetId: 'uploaded-new', file }],
+    });
+    let calls = 0;
+    const writer = createCaptureWriterApi(
+      createApiClient('https://kb.test', async () =>
+        ++calls === 1
+          ? new Response(JSON.stringify({ status: 404, code: 'ASSET_NOT_FOUND' }), {
+              status: 404,
+              headers: { 'Content-Type': 'application/problem+json' },
+            })
+          : Response.json(receipt),
+      ),
+    );
+    let uploadCount = 0;
+    const upload: AssetApi['upload'] = async () =>
+      ({ id: `fresh-${++uploadCount}` }) as Awaited<ReturnType<AssetApi['upload']>>;
+    const first = setup({ store, create: writer.create, upload });
+    fireEvent.click(await screen.findByRole('button', { name: /^保存$/ }));
+    await screen.findByText(/附件已失效/);
+    const oldOperation = first.create.mock.calls[0]![0].clientOperationId;
+    fireEvent.click(screen.getByRole('button', { name: '重试上传' }));
+    await screen.findByText('已上传 1 张图片');
+    expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
+    await waitFor(async () => expect((await store.latest())?.assetIds).toEqual(['fresh-1']));
+    expect((await store.latest())?.unresolvedAssetIds).toEqual(legacy);
+    first.unmount();
+    const next = setup({ store, create: writer.create, upload });
+    await screen.findByText('已上传 1 张图片');
+    expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /移除失效附件/ })).toHaveLength(count);
+    if (recovery === 'text-only') fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
+    else {
+      for (let index = 0; index < count; index++) {
+        if (recovery === 'remove') fireEvent.click(screen.getAllByRole('button', { name: /移除失效附件/ })[0]!);
+        else {
+          fireEvent.change(screen.getAllByLabelText(/选择图片替换失效附件/)[0]!, {
+            target: { files: [new File([`replacement ${index}`], `replacement-${index}.png`, { type: 'image/png' })] },
+          });
+          await screen.findByText(`已上传 ${index + 2} 张图片`);
+        }
+        if (index < count - 1) expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
+      }
+      fireEvent.click(screen.getByRole('button', { name: /^保存$/ }));
+    }
+    await screen.findByRole('button', { name: '已保存' });
+    expect(calls).toBe(2);
+    const body = next.create.mock.calls[0]![0];
+    expect(body.clientOperationId).not.toBe(oldOperation);
+    expect(body.assetIds).toEqual(
+      recovery === 'text-only'
+        ? []
+        : Array.from({ length: recovery === 'replace' ? count + 1 : 1 }, (_, index) => `fresh-${index + 1}`),
+    );
+    expect(await store.latest()).toBeUndefined();
+  },
+);
