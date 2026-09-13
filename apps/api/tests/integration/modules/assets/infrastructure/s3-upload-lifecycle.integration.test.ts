@@ -29,6 +29,7 @@ import { DrizzleAssetRepository } from '../../../../../src/modules/assets/infras
 import { DrizzleAssetUploadRepository } from '../../../../../src/modules/assets/infrastructure/drizzle-asset-upload-repository';
 import { parseAssetStorageConfig } from '../../../../../src/modules/assets/infrastructure/asset-storage-config';
 import { S3AssetStorage } from '../../../../../src/modules/assets/infrastructure/s3-asset-storage';
+import { listenTestHttpApp } from '../../../../support/http-testing';
 
 // Only opt in when the root database entrypoint AND an actual S3 environment are configured.
 const enabled = Boolean(process.env.TEST_DATABASE_URL && process.env.ASSET_STORAGE_DRIVER === 's3');
@@ -84,7 +85,7 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
       .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
     const now = new Date();
     await client.db.insert(user).values({
       id: actor.userId,

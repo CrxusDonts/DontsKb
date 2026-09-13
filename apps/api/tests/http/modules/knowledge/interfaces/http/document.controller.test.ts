@@ -33,6 +33,7 @@ import {
   KnowledgeModule,
 } from '../../../../../../src/modules/knowledge/knowledge.module';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
+import { listenTestHttpApp } from '../../../../../support/http-testing';
 
 const actor = {
   userId: 'user-1' as never,
@@ -120,7 +121,7 @@ describe('DocumentController', () => {
 
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => {

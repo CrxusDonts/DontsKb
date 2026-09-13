@@ -7,7 +7,12 @@ import { CaptureDocumentService } from '../../../../../../src/modules/captures/a
 import { CaptureService } from '../../../../../../src/modules/captures/application/capture-service';
 import { CaptureController } from '../../../../../../src/modules/captures/interfaces/http/capture.controller';
 import { CaptureProblemDetailsFilter } from '../../../../../../src/modules/captures/interfaces/http/capture-problem-details.filter';
-import { testActor as actor, installTestAuth, requestActorProvider } from '../../../../../support/http-testing';
+import {
+  installTestAuth,
+  listenTestHttpApp,
+  requestActorProvider,
+  testActor as actor,
+} from '../../../../../support/http-testing';
 import { InMemoryCaptureStore } from '../../../../../support/in-memory-capture-store';
 
 describe('Capture HTTP contract', () => {
@@ -51,7 +56,7 @@ describe('Capture HTTP contract', () => {
     }).compile();
     app = module.createNestApplication();
     installTestAuth(app, actor);
-    await app.init();
+    await listenTestHttpApp(app);
   });
   afterEach(async () => {
     await app?.close();

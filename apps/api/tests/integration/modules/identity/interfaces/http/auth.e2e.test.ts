@@ -15,6 +15,7 @@ import { documents, user, workspaceMembers, workspaces } from '../../../../../..
 import { configureHttpApplication } from '../../../../../../src/main';
 import { createAuth } from '../../../../../../src/modules/identity/infrastructure/auth';
 import { DatabaseConnection } from '../../../../../../src/db/database-connection';
+import { listenTestHttpApp } from '../../../../../support/http-testing';
 
 const configuredDatabaseUrl = process.env.TEST_DATABASE_URL;
 const databaseUrl = configuredDatabaseUrl ?? '';
@@ -35,7 +36,7 @@ describeWithDatabase('authentication boundary', () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
     configureHttpApplication(app);
-    await app.init();
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => {

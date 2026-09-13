@@ -53,3 +53,7 @@ export function installTestAuth(app: INestApplication, actor: ActorContext = tes
   app.use(middleware.use.bind(middleware));
   app.setGlobalPrefix('api/v1');
 }
+
+export async function listenTestHttpApp(app: INestApplication) {
+  await app.listen(0, '127.0.0.1');
+}

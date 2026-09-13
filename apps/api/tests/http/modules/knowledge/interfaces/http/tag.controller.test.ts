@@ -30,6 +30,7 @@ import {
   TAG_REPOSITORY,
 } from '../../../../../../src/modules/knowledge/knowledge.module';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
+import { listenTestHttpApp } from '../../../../../support/http-testing';
 
 const actor = {
   userId: 'user-1' as never,
@@ -146,8 +147,7 @@ describe('TagController', () => {
 
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    // Own one ready loopback listener per fixture instead of reopening a port for each request.
-    await app.listen(0, '127.0.0.1');
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => {

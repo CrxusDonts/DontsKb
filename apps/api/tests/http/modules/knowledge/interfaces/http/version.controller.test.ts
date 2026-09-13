@@ -8,7 +8,7 @@ import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.t
 import { ProblemDetailsFilter } from '../../../../../../src/modules/knowledge/interfaces/http/problem-details.filter';
 import { VersionController } from '../../../../../../src/modules/knowledge/interfaces/http/version.controller';
 import { encodeVersionCursor } from '../../../../../../src/modules/knowledge/infrastructure/drizzle-document-version-repository';
-import { testActor } from '../../../../../support/http-testing';
+import { listenTestHttpApp, testActor } from '../../../../../support/http-testing';
 
 const actor = testActor;
 const documentId = '00000000-0000-4000-8000-000000000003';
@@ -69,7 +69,7 @@ describe('VersionController', () => {
     }).compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => app.close());

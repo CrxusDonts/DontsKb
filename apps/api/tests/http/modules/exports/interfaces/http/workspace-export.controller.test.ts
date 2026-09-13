@@ -10,7 +10,7 @@ import {
 } from '../../../../../../src/modules/exports/application/workspace-export-service';
 import { ExportProblemDetailsFilter } from '../../../../../../src/modules/exports/interfaces/http/export-problem-details.filter';
 import { WorkspaceExportController } from '../../../../../../src/modules/exports/interfaces/http/workspace-export.controller';
-import { staticActorProvider, testActor } from '../../../../../support/http-testing';
+import { listenTestHttpApp, staticActorProvider, testActor } from '../../../../../support/http-testing';
 
 const actor = testActor;
 
@@ -28,7 +28,7 @@ async function createApp(
   }).compile();
   const app = module.createNestApplication();
   app.setGlobalPrefix('api/v1');
-  await app.init();
+  await listenTestHttpApp(app);
   return app;
 }
 

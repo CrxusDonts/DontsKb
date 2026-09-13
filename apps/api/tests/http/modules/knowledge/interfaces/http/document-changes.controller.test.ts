@@ -15,7 +15,12 @@ import { Document, RevisionConflictError } from '../../../../../../src/modules/k
 import { DocumentChangesController } from '../../../../../../src/modules/knowledge/interfaces/http/document-changes.controller';
 import { DocumentChangesFilter } from '../../../../../../src/modules/knowledge/interfaces/http/document-changes.filter';
 import { ProblemDetailsFilter } from '../../../../../../src/modules/knowledge/interfaces/http/problem-details.filter';
-import { installTestAuth, requestActorProvider, testActor } from '../../../../../support/http-testing';
+import {
+  installTestAuth,
+  listenTestHttpApp,
+  requestActorProvider,
+  testActor,
+} from '../../../../../support/http-testing';
 
 const actor = testActor;
 const documentId = '00000000-0000-4000-8000-000000000003' as DocumentId;
@@ -57,7 +62,7 @@ describe('authenticated document changes HTTP boundary', () => {
     }).compile();
     app = module.createNestApplication();
     installTestAuth(app);
-    await app.init();
+    await listenTestHttpApp(app);
   });
   afterEach(async () => app.close());
 

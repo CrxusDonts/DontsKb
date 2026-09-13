@@ -13,7 +13,7 @@ import type { AssetRepository } from '../../../../../../src/modules/assets/domai
 import type { AssetStorage } from '../../../../../../src/modules/assets/domain/asset-storage';
 import { ASSET_REPOSITORY, ASSET_STORAGE, AssetsModule } from '../../../../../../src/modules/assets/assets.module';
 import { normalizeMultipartFilename } from '../../../../../../src/modules/assets/interfaces/http/asset.controller';
-import { testActor } from '../../../../../support/http-testing';
+import { listenTestHttpApp, testActor } from '../../../../../support/http-testing';
 
 const actor = testActor;
 const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -63,7 +63,7 @@ describe('AssetController', () => {
       .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => {

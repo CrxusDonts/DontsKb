@@ -10,7 +10,12 @@ import { DocumentNotFoundError } from '../../../../../../src/modules/knowledge/a
 import { Document } from '../../../../../../src/modules/knowledge/domain/document';
 import { DocumentContentController } from '../../../../../../src/modules/knowledge/interfaces/http/document-content.controller';
 import { ProblemDetailsFilter } from '../../../../../../src/modules/knowledge/interfaces/http/problem-details.filter';
-import { installTestAuth, requestActorProvider, testActor } from '../../../../../support/http-testing';
+import {
+  installTestAuth,
+  listenTestHttpApp,
+  requestActorProvider,
+  testActor,
+} from '../../../../../support/http-testing';
 
 const actor = testActor;
 const documentId = '00000000-0000-4000-8000-000000000003' as DocumentId;
@@ -45,7 +50,7 @@ describe('document content HTTP boundary', () => {
     }).compile();
     app = module.createNestApplication();
     installTestAuth(app);
-    await app.init();
+    await listenTestHttpApp(app);
   });
   afterEach(async () => app.close());
 

@@ -11,7 +11,7 @@ import {
 import { WorkspaceImportService } from '../../../../../../src/modules/imports/application/workspace-import-service';
 import { ImportProblemDetailsFilter } from '../../../../../../src/modules/imports/interfaces/http/import-problem-details.filter';
 import { WorkspaceImportController } from '../../../../../../src/modules/imports/interfaces/http/workspace-import.controller';
-import { staticActorProvider, testActor } from '../../../../../support/http-testing';
+import { listenTestHttpApp, staticActorProvider, testActor } from '../../../../../support/http-testing';
 
 const actor = testActor;
 
@@ -29,7 +29,7 @@ async function createApp(
   }).compile();
   const app = module.createNestApplication();
   app.setGlobalPrefix('api/v1');
-  await app.init();
+  await listenTestHttpApp(app);
   return app;
 }
 

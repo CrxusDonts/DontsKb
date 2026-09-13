@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NavigationService } from '../../../../../../src/modules/knowledge/application/navigation-service';
 import { NavigationController } from '../../../../../../src/modules/knowledge/interfaces/http/navigation.controller';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
+import { listenTestHttpApp } from '../../../../../support/http-testing';
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 describe('navigation HTTP', () => {
   let app: INestApplication;
@@ -23,7 +24,7 @@ describe('navigation HTTP', () => {
     }).compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
   });
   afterEach(async () => {
     await app.close();

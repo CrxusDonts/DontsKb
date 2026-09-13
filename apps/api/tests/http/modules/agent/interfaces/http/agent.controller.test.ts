@@ -8,6 +8,7 @@ import { AgentController } from '../../../../../../src/modules/agent/interfaces/
 import { AgentService } from '../../../../../../src/modules/agent/application/agent-service';
 import { AgentConversationService } from '../../../../../../src/modules/agent/application/agent-conversation-service';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
+import { listenTestHttpApp } from '../../../../../support/http-testing';
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 const id = randomUUID();
 const before = randomUUID();
@@ -29,7 +30,7 @@ beforeEach(async () => {
     req.authSessionId = 'test-session';
     next();
   });
-  await app.init();
+  await listenTestHttpApp(app);
 });
 afterEach(async () => app.close());
 it('passes the authenticated actor and default or explicit seek window', async () => {

@@ -11,6 +11,7 @@ import type {
   SearchRequest,
 } from '../../../../../../src/modules/search/application/search-port';
 import { SEARCH_PORT, SearchModule } from '../../../../../../src/modules/search/search.module';
+import { listenTestHttpApp } from '../../../../../support/http-testing';
 
 const actor = {
   userId: 'search-user' as never,
@@ -64,7 +65,7 @@ describe('SearchController', () => {
       .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => {

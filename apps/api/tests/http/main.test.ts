@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { configureHttpApplication } from '../../src/main';
 import { AUTH_INSTANCE } from '../../src/modules/identity/infrastructure/auth';
+import { listenTestHttpApp } from '../support/http-testing';
 
 @Controller('documents')
 class JsonBodyProbeController {
@@ -34,7 +35,7 @@ describe('configureHttpApplication JSON body limit', () => {
     const module = await Test.createTestingModule({ imports: [JsonBodyProbeModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
     configureHttpApplication(app);
-    await app.init();
+    await listenTestHttpApp(app);
   });
 
   afterEach(async () => {

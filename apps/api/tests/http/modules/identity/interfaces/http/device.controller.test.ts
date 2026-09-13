@@ -17,7 +17,7 @@ import {
 import { RequestThrottle } from '../../../../../../src/modules/identity/infrastructure/request-throttle';
 import { DeviceAuthController } from '../../../../../../src/modules/identity/interfaces/http/device.controller';
 import { AuthProblemDetailsFilter } from '../../../../../../src/modules/identity/interfaces/http/auth-problem-details.filter';
-import { createTestAuthMiddleware, requestActorProvider } from '../../../../../support/http-testing';
+import { createTestAuthMiddleware, listenTestHttpApp, requestActorProvider } from '../../../../../support/http-testing';
 
 const grant = {
   deviceCode: 'A'.repeat(43),
@@ -71,9 +71,20 @@ describe('device authorization HTTP boundary', () => {
       middleware.use(req as never, res as never, next);
     });
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    await listenTestHttpApp(app);
   });
   afterEach(async () => app.close());
+
+  it('keeps the test listener available for request objects created before earlier requests finish', async () => {
+    authorize.mockResolvedValue(grant);
+    const first = request(app.getHttpServer()).post('/api/v1/auth/device/authorize').send({ displayName: 'First CLI' });
+    const second = request(app.getHttpServer())
+      .post('/api/v1/auth/device/authorize')
+      .send({ displayName: 'Second CLI' });
+
+    await first.expect(200);
+    await second.expect(200);
+  });
 
   it('exposes anonymous authorization with a bounded grant shape', async () => {
     authorize.mockResolvedValue(grant);
