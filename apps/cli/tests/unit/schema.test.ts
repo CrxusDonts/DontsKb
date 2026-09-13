@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -129,6 +129,35 @@ describe('schema command', () => {
       ],
     });
     expect(data.usage).toContain('<journalId> |');
+  });
+
+  it('describes captures create receipts, repeated assets and safe retry constraints', async () => {
+    expect(await main(args(['schema', 'captures.create']))).toBe(0);
+    const data = lastJson().data as {
+      options: Record<string, unknown>;
+      constraints: unknown[];
+      retry: string;
+      output: { stdout: { properties: { data: { required: string[] } } } };
+      exitCodes: Record<string, number>;
+    };
+    expect(data.options['asset-id']).toMatchObject({ multiple: true, maxItems: 20 });
+    expect(data.options['text-file']).toMatchObject({ description: expect.stringContaining('stdin') });
+    expect(data.constraints).toContainEqual({ kind: 'exactlyOne', options: ['url', 'text-file'] });
+    expect(data.retry).toBe('idempotent');
+    expect(data.output.stdout.properties.data.required).toEqual(
+      expect.arrayContaining(['captureId', 'previewStatus', 'duplicateUrl', 'webUrl']),
+    );
+    expect(data.exitCodes.unknown_outcome).toBe(7);
+  });
+
+  it.each(['list', 'get', 'update', 'trash', 'restore'])('publishes the captures.%s contract', async command => {
+    expect(await main(args(['schema', `captures.${command}`]))).toBe(0);
+    const data = lastJson().data as { command: string; options: Record<string, unknown>; constraints: unknown[] };
+    expect(data.command).toBe(`captures.${command}`);
+    if (['update', 'trash', 'restore'].includes(command))
+      expect(data.options['base-revision']).toMatchObject({ required: true, integer: true, minimum: 1 });
+    if (command === 'update')
+      expect(data.constraints).toContainEqual({ kind: 'atLeastOne', options: ['title', 'note'] });
   });
 
   it('rejects unknown commands with the usage exit code', async () => {

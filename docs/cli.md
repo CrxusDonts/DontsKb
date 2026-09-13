@@ -80,6 +80,39 @@ dontskb docs version <documentId> <versionId>
 
 `docs read` 默认每页 12000 字符并返回 `nextCursor`；`blocks` 视图返回带 `blockId` 的块行与资源引用。历史版本不可原地改写，旧版本引用的资源始终可读。
 
+## 收集链接与临时想法
+
+外部 AI 可通过同一个已授权的 CLI 将用户转发的内容收进卡片箱，来源记为 `cli`：
+
+```bash
+dontskb captures create --url 'https://example.com/article' --note '搜索参考'
+dontskb captures create --text-file idea.txt --title '临时想法'
+cat idea.txt | dontskb captures create --text-file -
+dontskb captures create --text-file idea.txt --asset-id <assetId> --asset-id <anotherAssetId>
+dontskb captures list [--query <text>] [--kind note|link|quote|image] [--source web|cli|extension] [--trashed] [--cursor <c>] [--limit <1-50>]
+dontskb captures get <id>
+dontskb captures update <id> --base-revision <n> [--title <text|null>] [--note <text|null>]
+dontskb captures trash <id> --base-revision <n>
+dontskb captures restore <id> --base-revision <n>
+dontskb schema captures.create
+```
+
+`--url` 与 `--text-file` 必须且只能提供一个。文件或 stdin 按 UTF-8 原样读取，不执行其中的 shell 表达式；长文本不要拼进 argv，使用文件或 stdin。正文最多 20,000 个 Unicode 字符，URL 最多 4,096，标题最多 300，备注最多 10,000；重复 `--asset-id` 最多 20 次，仅接受已有资源 UUID。`assets upload` 可以先上传附件。此命令不自动抓取文章正文，也不把输入转换成正式页面。
+
+成功回执在 stdout 的单个 JSON envelope 的 `data` 中包含 `captureId`、`revision`、`previewStatus`、`duplicateUrl`、`webPath`、`webUrl`。`previewStatus: pending` 表示后台正在补充预览；`unavailable` 同样表示卡片已保存。链接已保存不代表原网页正文快照已保存；`ready` 也只是链接卡片元数据。相同 URL 可以多次收藏，`duplicateUrl` 仅提示创建时已有活动卡片。
+
+创建前，CLI 将 `{ "event": "capture_create", "operationId": "…" }` 作为独立一行写到 stderr，便于在中断或丢响应后恢复。可以显式传 `--operation-id <uuid>`，未传则生成 UUID；operation ID 不加入成功 stdout。请保留 stderr 诊断；它可以同时含进度行和最后的错误 JSON，不能把整个 stderr 当作单个 JSON 文档读取。
+
+退出码 `7` 表示写入结果未知。错误 JSON 的 `error.operationId` 和 `nextAction` 会要求用相同 operation ID、相同原始文件或 stdin 字节、URL、标题、备注及资源列表重试：
+
+```bash
+dontskb captures create --text-file idea.txt --operation-id <operationId-from-stderr>
+```
+
+同 ID、同请求返回最初保存的回执；同 ID 换内容退出 `6`（冲突）。未知结果时不能修改输入或换 ID，否则可能创建另一张卡片。CLI 不自动持久化输入文件；从 stdin 发送前应保留输入副本。确认创建后的新收藏使用新 ID。
+
+列表默认只返回活动卡片，`--trashed` 只看回收站；下一页带回 `nextCursor` 并保持原筛选条件。修改、回收、恢复都要求当前 `baseRevision`（严格正十进制安全整数）；冲突退出 `6`，先 `get` 核对。`update` 至少提供标题或备注一个字段：省略表示保持原值，精确字面量 `null` 表示清除，该命令不能用这个字面量存储字符串 “null”。回收与恢复在未知结果后应先读取当前状态与修订再决定下一步。
+
 ## 创建页面
 
 可只创建空页面，也可把 Markdown 在本地转换为当前内容 schema，并与标题、父页面一起原子写入：
@@ -94,7 +127,7 @@ dontskb --verbose docs create --title "CLI 设计" --markdown-file article.md
 
 ## 变更工作流（prepare → preview → commit）
 
-所有写入（文本与资源）都是两步的：先 `prepare` 生成本地 PreparedChange（未写任何内容），再 `commit` 原子提交。
+正式页面的正文与资源编辑采用两步流程：先 `prepare` 生成本地 PreparedChange（未写任何内容），再 `commit` 原子提交。
 
 ```bash
 dontskb changes prepare <documentId> --base-revision <n> --file edits.json [--title "…"] [--out prepared.json]

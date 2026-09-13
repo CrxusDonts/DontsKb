@@ -1,5 +1,20 @@
 import type { ChangeResult, PreparedChange } from '@dontskb/sdk';
 
+import { CliError } from './errors.js';
+
+export function captureWebUrl(baseUrl: string, captureId: string): string {
+  let base: URL;
+  try {
+    base = new URL(baseUrl);
+    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash)
+      throw new Error();
+  } catch {
+    throw new CliError('usage', 'Invalid capture server URL.');
+  }
+  if (!captureId || captureId === '.' || captureId === '..') throw new CliError('usage', 'Invalid capture id.');
+  return new URL(`/captures/${encodeURIComponent(captureId)}`, base.origin).href;
+}
+
 const AFFECTED_BLOCK_LIMIT = 12;
 
 export function documentWebUrl(baseUrl: string, documentId: string): string {

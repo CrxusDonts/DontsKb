@@ -1,8 +1,8 @@
-import type { CommandContext } from './context.js';
-import { CliError, EXIT_CODES as CLI_ERROR_EXIT_CODES } from '../errors.js';
-import { components, intentEdits, operations } from '../intent-schema.generated.js';
 import type { ParsedValues } from '../cli.js';
-import { optionSchema, positionalArguments, type CommandContract } from '../command-contract.js';
+import { type CommandContract, optionSchema, positionalArguments } from '../command-contract.js';
+import { EXIT_CODES as CLI_ERROR_EXIT_CODES, CliError } from '../errors.js';
+import { components, intentEdits, operations } from '../intent-schema.generated.js';
+import type { CommandContext } from './context.js';
 
 const EXIT_CODES: Record<string, number> = {
   ok: 0,
@@ -83,7 +83,15 @@ export function schemaCommand(
     retry: spec.retry ?? 'safe',
     usage,
     exitCodes: EXIT_CODES,
-    output: OUTPUT_CONTRACT,
+    output: spec.result
+      ? {
+          ...OUTPUT_CONTRACT,
+          stdout: {
+            ...OUTPUT_CONTRACT.stdout,
+            properties: { ...OUTPUT_CONTRACT.stdout.properties, data: spec.result },
+          },
+        }
+      : OUTPUT_CONTRACT,
   };
   if (group === 'changes' && command === 'prepare') {
     data.components = components;

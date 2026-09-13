@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -9,9 +9,10 @@ const CLI = new URL('../../dist/cli.js', import.meta.url).pathname;
 
 type RunResult = { exitCode: number | null; stdout: string; stderr: string };
 
-function run(args: string[], signal?: NodeJS.Signals): Promise<RunResult> {
+function run(args: string[], signal?: NodeJS.Signals, stdin?: string): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [CLI, ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stdin.end(stdin);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', chunk => {
@@ -110,6 +111,52 @@ describe('built CLI process behavior', () => {
     expect(parsed.error.code).toBe('auth_required');
   });
 
+  it('saves stdin bytes and returns one receipt while preview is unavailable', async () => {
+    const bodies: string[] = [];
+    server = await captureServer(bodies, () => false);
+    await captureProfile(server.url);
+    const rawText = '临时想法\n$(printf nope) `id`\n';
+    const result = await run(args(['captures', 'create', '--text-file', '-']), undefined, rawText);
+    expect(result.exitCode).toBe(0);
+    const receipt = JSON.parse(result.stdout).data;
+    expect(receipt).toMatchObject({
+      captureId: CAPTURE_ID,
+      previewStatus: 'unavailable',
+      duplicateUrl: false,
+      webUrl: `${server.url}/captures/${CAPTURE_ID}`,
+    });
+    expect(JSON.parse(bodies[0]!).rawText).toBe(rawText);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      event: 'capture_create',
+      operationId: JSON.parse(bodies[0]!).clientOperationId,
+    });
+  });
+
+  it('reports lost write responses as exit 7 and replays the same generated operation and body', async () => {
+    const bodies: string[] = [];
+    let loseResponse = true;
+    server = await captureServer(bodies, () => loseResponse);
+    await captureProfile(server.url);
+    const input = ['captures', 'create', '--url', 'https://example.com/article', '--note', '参考'];
+    const first = await run(args(input));
+    expect(first.exitCode).toBe(7);
+    expect(first.stdout).toBe('');
+    const newline = first.stderr.indexOf('\n');
+    const diagnostic = JSON.parse(first.stderr.slice(0, newline));
+    const failure = JSON.parse(first.stderr.slice(newline + 1));
+    expect(failure.error).toMatchObject({ code: 'unknown_outcome', operationId: diagnostic.operationId });
+    expect(failure.error.nextAction).toContain('same input');
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(new Set(bodies).size).toBe(1);
+    loseResponse = false;
+    const retry = await run(args([...input, '--operation-id', diagnostic.operationId]));
+    expect(retry.exitCode).toBe(0);
+    expect(new Set(bodies).size).toBe(1);
+    expect(JSON.parse(retry.stdout).data.captureId).toBe(CAPTURE_ID);
+    expect(first.stderr + retry.stderr + retry.stdout).not.toContain('fixture-access');
+    expect(first.stderr + retry.stderr + retry.stdout).not.toContain('fixture-refresh');
+  });
+
   it('interrupts an in-flight request with SIGINT: exit 130 and a canceled error', async () => {
     server = await hangingServer();
     await writeJsonAtomic(join(dir, 'config.json'), {
@@ -136,3 +183,62 @@ describe('built CLI process behavior', () => {
     expect(parsed.error.code).toBe('canceled');
   }, 15_000);
 });
+
+const CAPTURE_ID = '00000000-0000-4000-8000-000000000001';
+async function captureProfile(baseUrl: string) {
+  await writeJsonAtomic(join(dir, 'config.json'), { version: 1, currentProfile: 'p', profiles: { p: { baseUrl } } });
+  await writeJsonAtomic(join(dir, 'state', 'profiles', 'p', 'session.json'), {
+    version: 1,
+    origin: baseUrl,
+    state: 'active',
+    identity: { userId: 'u1', workspaceId: 'w1' },
+    refreshToken: 'fixture-refresh',
+    refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+  });
+}
+function captureServer(bodies: string[], drop: () => boolean): Promise<{ url: string; close: () => Promise<void> }> {
+  return new Promise(resolve => {
+    const http = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/api/v1/auth/refresh') {
+        res.end(
+          JSON.stringify({
+            accessToken: 'fixture-access',
+            refreshToken: 'fixture-refresh',
+            expiresIn: 600,
+            refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+          }),
+        );
+      } else if (req.url === '/api/v1/captures' && req.method === 'POST') {
+        bodies.push(Buffer.concat(chunks).toString('utf8'));
+        if (drop()) req.socket.destroy();
+        else
+          res.end(
+            JSON.stringify({
+              captureId: CAPTURE_ID,
+              revision: 1,
+              previewStatus: 'unavailable',
+              duplicateUrl: false,
+              webPath: `/captures/${CAPTURE_ID}`,
+            }),
+          );
+      } else {
+        res.statusCode = 404;
+        res.end('{}');
+      }
+    });
+    http.listen(0, '127.0.0.1', () => {
+      const { port } = http.address() as { port: number };
+      resolve({
+        url: `http://127.0.0.1:${port}`,
+        close: () =>
+          new Promise(done => {
+            http.closeAllConnections();
+            http.close(() => done());
+          }),
+      });
+    });
+  });
+}

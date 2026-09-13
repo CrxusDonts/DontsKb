@@ -1,11 +1,33 @@
 import { parseArgs } from 'node:util';
-import { resolveLayout, isValidProfileName } from './paths.js';
-import { CliError, toCliError } from './errors.js';
-import { emit, emitError, type OutputFormat } from './output.js';
-import { loadConfig } from './config.js';
-import type { CommandContext } from './commands/context.js';
+import { type CommandContract, parserOptions, validateInvocation } from './command-contract.js';
+import { assetsDownload, assetsUpload } from './commands/assets.js';
+import { attachmentsInsert, attachmentsReplace } from './commands/attachments.js';
 import { authLogin, authLogout, authStatus } from './commands/auth.js';
+import {
+  capturesCreate,
+  capturesGet,
+  capturesList,
+  capturesRestore,
+  capturesTrash,
+  capturesUpdate,
+} from './commands/captures.js';
+import {
+  changesCommit,
+  changesPending,
+  changesPrepare,
+  changesPreview,
+  changesResume,
+  changesShow,
+} from './commands/changes.js';
 import { configList, configUse } from './commands/config.js';
+import type { CommandContext } from './commands/context.js';
+import {
+  diagramsDownload,
+  diagramsInsert,
+  diagramsRender,
+  diagramsReplace,
+  diagramsUpdate,
+} from './commands/diagrams.js';
 import {
   blocksGet,
   docsCreate,
@@ -19,26 +41,12 @@ import {
   docsVersions,
   searchCommand,
 } from './commands/docs.js';
-import {
-  changesCommit,
-  changesPending,
-  changesPrepare,
-  changesPreview,
-  changesResume,
-  changesShow,
-} from './commands/changes.js';
-import { assetsDownload, assetsUpload } from './commands/assets.js';
 import { imagesInsert, imagesReplace, imagesUpdate } from './commands/images.js';
-import {
-  diagramsDownload,
-  diagramsInsert,
-  diagramsRender,
-  diagramsReplace,
-  diagramsUpdate,
-} from './commands/diagrams.js';
-import { attachmentsInsert, attachmentsReplace } from './commands/attachments.js';
 import { schemaCommand } from './commands/schema.js';
-import { parserOptions, validateInvocation, type CommandContract } from './command-contract.js';
+import { loadConfig } from './config.js';
+import { CliError, toCliError } from './errors.js';
+import { emit, emitError, type OutputFormat } from './output.js';
+import { isValidProfileName, resolveLayout } from './paths.js';
 
 export const CLI_VERSION = '0.1.0';
 
@@ -63,6 +71,14 @@ Commands:
   config list    List profiles and their servers
   config use     Select the current profile
                  usage: dontskb config use <profile> [--server <url>]
+  captures create (--url <url> | --text-file <file|->)
+                 options: --note <text> --title <text> --asset-id <id> (repeatable, max 20) --operation-id <uuid>
+  captures list [--query <text>] [--kind note|link|quote|image] [--source web|cli|extension]
+                 options: --trashed --cursor <cursor> --limit <1-50>
+  captures get <id>
+  captures update <id> --base-revision <n> [--title <text|null>] [--note <text|null>]
+  captures trash <id> / captures restore <id> --base-revision <n>
+                 A saved link is not an article snapshot; unavailable previews still mean saved.
   search <query> Full-text search
                  options: --scope documents|captures|all --tag <tag> --cursor <cursor> --limit <n>
   docs tree      List the page tree
@@ -358,6 +374,124 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
       sideEffect: 'none',
       retry: 'safe',
       run: (ctx, parsed) => docsVersion(ctx, parsed.values),
+    },
+  },
+  captures: {
+    create: {
+      description:
+        'Save a capture. Same operation ID and body replay the original receipt; the same URL can be saved again. Preview unavailable is successful, not an article snapshot.',
+      usage:
+        'dontskb captures create (--url <url> | --text-file <file|->) [--note <text>] [--title <text>] [--asset-id <id>...] [--operation-id <uuid>]',
+      options: {
+        url: { type: 'string', description: 'HTTP(S) URL, at most 4096 Unicode characters.' },
+        'text-file': {
+          type: 'string',
+          description:
+            'UTF-8 plain text file, at most 20000 Unicode characters. Use - for stdin. No text argv or shell evaluation.',
+        },
+        note: { type: 'string', description: 'Optional note, at most 10000 Unicode characters.' },
+        title: { type: 'string', description: 'Optional title, at most 300 Unicode characters.' },
+        'asset-id': {
+          type: 'string',
+          multiple: true,
+          maxItems: 20,
+          description: 'Existing asset UUID; repeat the flag, at most 20 values.',
+        },
+        'operation-id': {
+          type: 'string',
+          description:
+            'UUID; generated before the write when omitted and emitted only in stderr diagnostics. Unknown outcome: reuse this UUID with exactly the same input.',
+        },
+      },
+      constraints: [{ kind: 'exactlyOne', options: ['url', 'text-file'] }],
+      sideEffect: 'remote',
+      retry: 'idempotent',
+      result: {
+        type: 'object',
+        required: ['captureId', 'revision', 'previewStatus', 'duplicateUrl', 'webPath', 'webUrl'],
+        properties: {
+          captureId: { type: 'string', format: 'uuid' },
+          revision: { type: 'integer', minimum: 1 },
+          previewStatus: { type: 'string', enum: ['pending', 'ready', 'unavailable'] },
+          duplicateUrl: { type: 'boolean' },
+          webPath: { type: 'string' },
+          webUrl: { type: 'string', format: 'uri' },
+        },
+      },
+      run: (ctx, parsed) => capturesCreate(ctx, parsed.values),
+    },
+    list: {
+      description: 'List capture cards; default active only. Preserve nextCursor with the same filters.',
+      options: {
+        query: { type: 'string' },
+        kind: { type: 'string', enum: ['note', 'link', 'quote', 'image'] },
+        source: { type: 'string', enum: ['web', 'cli', 'extension'], description: 'Capture source.' },
+        trashed: { type: 'boolean' },
+        cursor: { type: 'string' },
+        limit: { type: 'string', integer: true, minimum: 1, maximum: 50 },
+      },
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => capturesList(ctx, parsed.values),
+    },
+    get: {
+      description: 'Read one capture including saved source text and preview fields.',
+      positionals: '<id>',
+      options: {},
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => capturesGet(ctx, parsed.values),
+    },
+    update: {
+      description: 'Update user title or note. Literal null clears a field; an omitted field is unchanged.',
+      positionals: '<id>',
+      options: {
+        'base-revision': {
+          type: 'string',
+          required: true,
+          integer: true,
+          minimum: 1,
+          description: 'Current capture revision.',
+        },
+        title: { type: 'string' },
+        note: { type: 'string' },
+      },
+      constraints: [{ kind: 'atLeastOne', options: ['title', 'note'] }],
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      run: (ctx, parsed) => capturesUpdate(ctx, parsed.values),
+    },
+    trash: {
+      description: 'Move one capture to trash with revision protection.',
+      positionals: '<id>',
+      options: {
+        'base-revision': {
+          type: 'string',
+          required: true,
+          integer: true,
+          minimum: 1,
+          description: 'Current capture revision.',
+        },
+      },
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      run: (ctx, parsed) => capturesTrash(ctx, parsed.values),
+    },
+    restore: {
+      description: 'Restore one capture with revision protection.',
+      positionals: '<id>',
+      options: {
+        'base-revision': {
+          type: 'string',
+          required: true,
+          integer: true,
+          minimum: 1,
+          description: 'Current capture revision.',
+        },
+      },
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      run: (ctx, parsed) => capturesRestore(ctx, parsed.values),
     },
   },
   blocks: {

@@ -5,6 +5,9 @@ export type CommandOptionSpec = {
   type: 'string' | 'boolean';
   description?: string;
   required?: boolean;
+  multiple?: boolean;
+  maxItems?: number;
+  integer?: boolean;
   enum?: readonly string[];
   minimum?: number;
   maximum?: number;
@@ -28,6 +31,7 @@ export type CommandContract = {
   constraints?: readonly CommandConstraint[];
   sideEffect?: 'none' | 'local' | 'prepare' | 'remote';
   retry?: 'safe' | 'idempotent' | 'verify-first';
+  result?: Record<string, unknown>;
 };
 
 export type PositionalArgument = { name: string; required: boolean };
@@ -41,7 +45,12 @@ export function positionalArguments(summary?: string): PositionalArgument[] {
 }
 
 export function parserOptions(options: CommandContract['options']): NonNullable<ParseArgsConfig['options']> {
-  return Object.fromEntries(Object.entries(options).map(([name, option]) => [name, { type: option.type }]));
+  return Object.fromEntries(
+    Object.entries(options).map(([name, option]) => [
+      name,
+      { type: option.type, ...(option.multiple ? { multiple: true } : {}) },
+    ]),
+  );
 }
 
 function present(value: unknown): boolean {
@@ -66,6 +75,14 @@ export function validateInvocation(
   for (const [name, option] of Object.entries(contract.options)) {
     if (option.required && !present(values[name])) throw new CliError('usage', `--${name} is required.`);
     const value = values[name];
+    if (Array.isArray(value) && option.maxItems !== undefined && value.length > option.maxItems)
+      throw new CliError('usage', `--${name} accepts at most ${option.maxItems} values.`);
+    if (
+      typeof value === 'string' &&
+      option.integer &&
+      (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
+    )
+      throw new CliError('usage', `--${name} requires a positive decimal integer.`);
     if (typeof value === 'string' && option.enum && !option.enum.includes(value)) {
       throw new CliError('usage', `--${name} must be one of: ${option.enum.join(', ')}.`);
     }
@@ -152,6 +169,9 @@ export function optionSchema(name: string, option: CommandOptionSpec): Record<st
   return {
     type: option.type,
     required: option.required ?? false,
+    ...(option.multiple ? { multiple: true } : {}),
+    ...(option.maxItems === undefined ? {} : { maxItems: option.maxItems }),
+    ...(option.integer ? { integer: true } : {}),
     ...(description ? { description } : {}),
     ...(option.enum ? { enum: [...option.enum] } : {}),
     ...(option.minimum === undefined ? {} : { minimum: option.minimum }),

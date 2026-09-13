@@ -3,8 +3,8 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const binary = process.env.DONTKSB_CLI_BINARY;
@@ -21,6 +21,11 @@ test('compiled CLI executes commands without Node.js', async () => {
     const schemaEnvelope = JSON.parse(schema.stdout);
     assert.equal(schemaEnvelope.ok, true);
     assert.equal(schemaEnvelope.data.command, 'changes.prepare');
+
+    const captureSchema = await execFileAsync(binary, ['schema', 'captures.create']);
+    const captureContract = JSON.parse(captureSchema.stdout).data;
+    assert.equal(captureContract.retry, 'idempotent');
+    assert.ok(captureContract.output.stdout.properties.data.required.includes('webUrl'));
 
     const status = await execFileAsync(binary, ['--config-dir', configDir, 'auth', 'status']);
     const statusEnvelope = JSON.parse(status.stdout);
