@@ -288,7 +288,7 @@ TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests
 
 ## 收集卡片验证
 
-常规 `corepack pnpm verify` 包含收集 API/Web/SDK/CLI/扩展单元测试与类型/构建、API 和 SDK artifact、备份和安装器工具测试；真实 PostgreSQL 与浏览器单独执行。卡片任务领取是全局队列，集成文件串行避免不同 fixture 互相领取：
+常规 `corepack pnpm verify` 包含收集 API/Web/SDK/CLI/扩展单元测试与类型/构建、API 和 SDK artifact、备份和安装器工具测试；真实 PostgreSQL 与浏览器单独执行。卡片任务领取是全局队列，preview jobs suite 创建、迁移并在结束时删除自己的随机专用数据库，以隔离其他 fixture 的任务；测试角色因此需要 CREATEDB（与初始 schema suite 一致）。下例串行仅是本轮运行方式，不能代替数据库隔离，也不要求生产账号具备 CREATEDB：
 
 ```sh
 TEST_DATABASE_URL=<专用新建且已迁移的测试库> corepack pnpm test:integration --no-file-parallelism

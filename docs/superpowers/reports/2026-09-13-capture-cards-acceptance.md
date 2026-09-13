@@ -27,7 +27,8 @@
 | 备份/工具 | verify 内 `test:backup` / `test:tooling` | 23 / 61 通过；安装器真实 shell 测试 5 项包含 staging/publish 失败 |
 | 真实 PostgreSQL | 新建迁移 `capture_task14_final` 后，`TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:49354/capture_task14_final corepack pnpm test:integration --no-file-parallelism` | 22 files / 113 passed，S3 lifecycle 的 1 file / 9 tests 因未提供专用对象存储配置跳过；17.05s |
 | 队列最终清理修正 | 同入口指定 `tests/integration/modules/captures/infrastructure/capture-preview-jobs.integration.test.ts` | 7 passed；随机专用子库创建/迁移/关闭/删除，670ms |
-| Chromium Web | `E2E_BASE_URL=http://127.0.0.1:5188 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/capture-inbox.spec.ts` | 21 项通过（39.0s）：原 9 流程 + 10 视觉矩阵 + native beforeunload + 延迟私有图片布局 |
+| Chromium Web | `E2E_BASE_URL=http://127.0.0.1:5188 E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/capture-inbox.spec.ts` | 初轮 21 项通过（39.0s），但其中 200% 视觉断言缺少 computed 字号稳定证据，已被下行 fix round 1 的新矩阵证据替代；其余 11 项行为证据保留 |
+| 200% 视觉复验（fix round 1） | 上述 Chromium 命令加 `-g 'visual matrix'` | 10 项通过（11.7s）；每个元素的 computed 字号相对 baseline 翻倍（容差 0.05 CSS px），编辑前后均等待确认，再检查溢出、焦点、44px 和截图 |
 | 扩展 E2E | `corepack pnpm --filter @dontskb/browser-extension test:e2e` | 8 passed，40.0s；真实 MV3/本地协议 fixture，见 C 的原生 UI 限制 |
 | 扩展产物 | `corepack pnpm --filter @dontskb/browser-extension test:artifact` | 1 passed |
 | CLI 进程 | `corepack pnpm --filter @dontskb/cli exec vitest run tests/process` | 9 passed，2.24s；已构建命令、JSON/退出码、SIGINT/阻塞 stdin 等 |
@@ -42,10 +43,10 @@ PG 使用既有任务隔离容器 `dontskb-capture-task13-pg`（PostgreSQL 16、
 
 ## 视觉与交互
 
-Chromium（Google Chrome for Testing 151.0.7922.34）由 Playwright 1.62.1 提供，实际 app 地址 `http://127.0.0.1:5188`；fixture 内容均非敏感。截图位于本机 `/tmp/capture-task14-visual/`，运行目录原始输出为 `apps/web/test-results/`。trace/HAR/video 关闭。
+Chromium（Google Chrome for Testing 151.0.7922.34）由 Playwright 1.62.1 提供，实际 app 地址 `http://127.0.0.1:5188`；fixture 内容均非敏感。本节仅使用 fix round 1 新截图与字号 JSON，位于本机 `/tmp/capture-task14-visual-fix1/`；旧 `/tmp/capture-task14-visual/` 不再作为 200% 视觉验收证据，运行目录原始输出为 `apps/web/test-results/`。trace/HAR/video 关闭。
 
 - **375 / 768 / 1024 / 1440 × light/dark**，以及 **812×375 横屏**：无页面水平溢出；宽屏网格、窄屏详情/返回和编辑均可操作。
-- **200% 文本**：按每个收集内容元素的实际 computed font-size 放大两倍，而非只修改根字号；详情无水平溢出，标题/备注和保存操作可滚动访问。人工查看 375 暗色放大、1440 亮色列表、812 横屏暗色放大截图，层次与焦点清楚；不会把超出一屏的正常纵向内容视为裁切。
+- **200% 文本**：先记录每个收集内容元素的 computed font-size baseline，再设置两倍；`expect.poll` 等待所有原始元素达到各自目标（容差 **0.05 CSS px**），备注编辑并保持焦点后再次验证字号。JSON 同时记录 baseline、target 和 afterEditing，不能以样式赋值代替结果。375px 暗色最终实测详情 H1 为 24→48px、label 为 14→28px、input/textarea 为 16→32px。字号稳定后检查无水平溢出、详情按钮至少 44px，再截图。人工重新查看 `matrix-375-dark-text200.png`、`matrix-1440-light-text200.png`、`matrix-812-dark-text200.png` 及 `matrix-1440-light.png`：标题/标签/输入文字均放大，详情可纵向滚动，焦点清楚。顶部应用外壳不在本次文本缩放范围内；不把旧截图当作新证据。
 - **新内容/预览**：外部 probe 后只显示刷新提示；已有首卡 bounding box 与位置完全相同，新卡未强插。私有图片延迟返回后实际 `naturalWidth > 0`，自身与相邻卡 bounding box 相同。
 - **键盘/焦点/触控**：筛选与列表按钮至少 44px；Enter 打开、返回恢复焦点/筛选/加载页/滚动，转换对话框焦点限制与离开取消经过真实 Chromium；详情 native beforeunload 取消保留备注。
 - **减少动态效果**：检测实际动画 keyframes，无 transform 位移动画；允许不移动布局的颜色变化。此检查没有将所有颜色过渡都误判为失败。
@@ -64,3 +65,7 @@ Chromium（Google Chrome for Testing 151.0.7922.34）由 Playwright 1.62.1 提�
 ## 部署前约束
 
 0010–0013 涉及 schema，部署前走既有停写+数据库/附件联合备份，保留最近三份成功完整备份。当前本地结果不授权生产变更；未来发布仍须按运维流程核对 Actions、deployed SHA、Compose health 与公网 readiness。正文快照、远端封面资产化、手机 AI 宿主和原生扩展手势的剩余边界应独立跟进。
+
+## Review fix round 1
+
+修复视觉测试的证据缺口：原测试仅设置 inline fontSize，没有等待 computed size 和编辑后的稳定值，不能据此断言所有文字确实翻倍。现保存完整 baseline/target/afterEditing，等待每个元素差值不超过 0.05 CSS px，确认焦点、44px 和无水平溢出后才截图；新 10 组矩阵和人工视觉复查替代旧 200% 结论，生产 UI 未改。数据库说明同时更正：全局 preview claim 由 suite 随机专用数据库隔离，需 CREATEDB；串行仅为此次命令选择，不能防止历史 fixture 遗留任务互领。

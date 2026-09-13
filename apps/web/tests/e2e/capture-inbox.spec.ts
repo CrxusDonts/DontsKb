@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import type { Capture } from '../../src/features/captures/capture-api';
 
@@ -397,17 +398,69 @@ for (const width of [375, 768, 1024, 1440, 812])
       await first.focus();
       await first.press('Enter');
       await expect(page.getByRole('heading', { level: 1, name: '设计参考 0' })).toBeFocused();
-      await page.locator('.capture-workspace').evaluate(node => {
-        const sizes = [node, ...node.querySelectorAll<HTMLElement>('*')].map(element => ({
+      const fontTargets = await page.locator('.capture-workspace').evaluate(node => {
+        // Snapshot every computed size before changing any ancestor. The marker
+        // exists only in this test DOM and lets polling detect React replacements.
+        const sizes = [node, ...node.querySelectorAll<HTMLElement>('*')].map((element, index) => ({
           element: element as HTMLElement,
-          size: Number.parseFloat(getComputedStyle(element).fontSize),
+          id: String(index),
+          before: Number.parseFloat(getComputedStyle(element).fontSize),
         }));
-        for (const { element, size } of sizes) element.style.fontSize = `${size * 2}px`;
+        for (const { element, id, before } of sizes) {
+          element.setAttribute('data-test-text-zoom', id);
+          element.style.fontSize = `${before * 2}px`;
+        }
+        return sizes.map(({ id, before, element }) => ({
+          id,
+          tag: element.tagName,
+          before,
+          target: before * 2,
+        }));
       });
+      const measuredFonts = () =>
+        page.locator('.capture-workspace').evaluate(node =>
+          [node, ...node.querySelectorAll('[data-test-text-zoom]')].map(element => ({
+            id: element.getAttribute('data-test-text-zoom'),
+            actual: Number.parseFloat(getComputedStyle(element).fontSize),
+          })),
+        );
+      const expectDoubleText = async () => {
+        // A 0.05 CSS-pixel tolerance allows fractional computed values, never
+        // accepts an unchanged 14/16/24px label/input/title as doubled text.
+        await expect
+          .poll(async () => {
+            const actual = new Map((await measuredFonts()).map(item => [item.id, item.actual]));
+            return fontTargets.filter(item => Math.abs((actual.get(item.id) ?? 0) - item.target) > 0.05);
+          })
+          .toEqual([]);
+      };
+      await expectDoubleText();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.getByLabel('我的备注')).toBeVisible();
       await page.getByLabel('我的备注').fill('缩放后仍可编辑');
+      await expect(page.getByLabel('我的备注')).toBeFocused();
+      await expectDoubleText();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.getByRole('button', { name: '保存修改' })).toBeVisible();
+      const undersizedDetailActions = await page.locator('.capture-detail button').evaluateAll(nodes =>
+        nodes
+          .filter(node => {
+            const rect = node.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && (rect.width < 44 || rect.height < 44);
+          })
+          .map(node => node.textContent),
+      );
+      expect(undersizedDetailActions).toEqual([]);
+      const measurementPath = testInfo.outputPath(`matrix-${width}-${theme}-text200-sizes.json`);
+      await writeFile(
+        measurementPath,
+        JSON.stringify(
+          { toleranceCssPixels: 0.05, targets: fontTargets, afterEditing: await measuredFonts() },
+          null,
+          2,
+        ),
+      );
+      await testInfo.attach('text200-computed-sizes', { path: measurementPath, contentType: 'application/json' });
       await page.screenshot({ path: testInfo.outputPath(`matrix-${width}-${theme}-text200.png`) });
       expect(
         await page.locator('.capture-detail').evaluate(node =>
