@@ -25,6 +25,10 @@
       "outputs": [],
       "cache": false
     },
+    "@dontskb/browser-extension#check": {
+      "dependsOn": ["@dontskb/sdk#build"],
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true,

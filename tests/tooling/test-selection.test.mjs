@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const packages = [
   'apps/api',
+  'apps/browser-extension',
   'apps/cli',
   'apps/web',
   'packages/api-client',
@@ -17,27 +18,30 @@ const packages = [
   'packages/shared',
 ];
 
-test('browser extension tests build the browser SDK entrypoint first', () => {
-  const report = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        path.join(root, 'node_modules/turbo/bin/turbo'),
-        'run',
-        'test',
-        '--filter=@dontskb/browser-extension',
-        '--dry=json',
-      ],
-      {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    ),
-  );
-  const extensionTestTask = report.tasks.find(task => task.taskId === '@dontskb/browser-extension#test');
-  assert.ok(extensionTestTask, 'expected the browser extension test task in the Turbo graph');
-  assert.ok(extensionTestTask.dependencies.includes('@dontskb/sdk#build'));
+test('browser extension tasks build the browser SDK entrypoint first', () => {
+  for (const taskName of ['test', 'check', 'build']) {
+    const report = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          path.join(root, 'node_modules/turbo/bin/turbo'),
+          'run',
+          taskName,
+          '--filter=@dontskb/browser-extension',
+          '--dry=json',
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      ),
+    );
+    const taskId = `@dontskb/browser-extension#${taskName}`;
+    const extensionTask = report.tasks.find(task => task.taskId === taskId);
+    assert.ok(extensionTask, `expected ${taskId} in the Turbo graph`);
+    assert.ok(extensionTask.dependencies.includes('@dontskb/sdk#build'), `${taskId} must build the browser SDK`);
+  }
 });
 
 // Exercise the installed Turbo graph and Git change detection, not a second hand-maintained graph.
@@ -113,6 +117,7 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
   await change('packages/sdk/src/change.ts');
   assert.deepEqual(selectedTests(), [
     '@dontskb/api#test',
+    '@dontskb/browser-extension#test',
     '@dontskb/cli#test',
     '@dontskb/editor#test',
     '@dontskb/sdk#test',
@@ -124,6 +129,7 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
     [
       '@dontskb/api#test',
       '@dontskb/api-client#test',
+      '@dontskb/browser-extension#test',
       '@dontskb/cli#test',
       '@dontskb/editor#test',
       '@dontskb/sdk#test',

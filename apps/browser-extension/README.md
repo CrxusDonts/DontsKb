@@ -1,6 +1,6 @@
 # DontsKb 浏览器扩展
 
-Chromium Manifest V3 扩展；最低 Chrome 120。提供设备授权、当前页收藏、选区收集和持久队列。
+Chromium Manifest V3 扩展；最低 Chrome 120。提供设备授权、当前页收藏、选区收集和持久队列。从干净检出执行包级命令时，先构建 SDK，再按需运行扩展命令：
 
 ```bash
 corepack pnpm --filter @dontskb/sdk build
