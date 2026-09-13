@@ -1,6 +1,6 @@
-import { moveSelectedBlocksTo, NodeRangeSelection, isNodeRangeSelection } from '@dontskb/editor';
+import { isNodeRangeSelection, moveSelectedBlocksTo, NodeRangeSelection } from '@dontskb/editor';
 import type { Editor } from '@tiptap/react';
-import { useEffect, useRef, type RefObject } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 type BlockTarget = { pos: number; node: Editor['state']['doc'] };
 type DragRange = { first: string; last: string };

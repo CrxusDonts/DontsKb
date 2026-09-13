@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-
+import { queryKeys } from '../../app/query-keys';
 import { documentMutations } from '../documents/document-mutations';
 import {
   type DocumentApi,
   DocumentMoveConflictError,
-  type MoveDocumentInput,
   type DocumentSnapshot,
+  type MoveDocumentInput,
 } from '../documents/use-document';
-import { queryKeys } from '../../app/query-keys';
 import type { DocumentTreeItem } from './document-tree';
 
 export const documentTreeQueryKey = queryKeys.documents.tree;

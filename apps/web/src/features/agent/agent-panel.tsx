@@ -327,6 +327,13 @@ export function AgentPanel(props: AgentPanelProps) {
   }, [present, props.open]);
 
   useEffect(() => {
+    if (!props.open) return;
+    const focus = () => requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    window.addEventListener('dontskb:agent-focus', focus);
+    return () => window.removeEventListener('dontskb:agent-focus', focus);
+  }, [props.open]);
+
+  useEffect(() => {
     if (!previewId) return;
     const previous = previewTrigger.current;
     root.current?.querySelector<HTMLElement>('.agent-review h2')?.focus({ preventScroll: true });

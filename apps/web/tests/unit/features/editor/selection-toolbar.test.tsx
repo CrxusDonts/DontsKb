@@ -1,21 +1,22 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { Editor, EditorContent } from '@tiptap/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { SelectionToolbar } from '../../../../src/features/editor/selection-toolbar';
+import { SelectionToolbar, selectionToolbarOptions } from '../../../../src/features/editor/selection-toolbar';
 
 let editor: Editor | undefined;
 
-function renderToolbar(content: EditorDocument) {
+function renderToolbar(content: EditorDocument, documentId?: string) {
   editor = new Editor({ extensions: createEditorExtensions(), content });
   render(
-    <div>
+    <main className="workspace-main">
+      <header className="workspace-topbar" />
       <button type="button">侧栏操作</button>
       <EditorContent editor={editor} />
-      <SelectionToolbar editor={editor} isComposing={() => false} />
-    </div>,
+      <SelectionToolbar editor={editor} documentId={documentId} isComposing={() => false} />
+    </main>,
   );
   return editor;
 }
@@ -26,6 +27,89 @@ afterEach(() => {
 });
 
 describe('SelectionToolbar', () => {
+  it('uses the visible workspace column for collision and available-width calculations', () => {
+    const boundary = document.createElement('main');
+    const topbar = document.createElement('header');
+    topbar.className = 'workspace-topbar';
+    topbar.getBoundingClientRect = () => ({ height: 48 }) as DOMRect;
+    boundary.append(topbar);
+
+    const options = selectionToolbarOptions(boundary, false);
+
+    expect(options.strategy).toBe('fixed');
+    expect(options.placement).toBe('top');
+    expect(options.shift).toMatchObject({ boundary, padding: { top: 56, right: 8, bottom: 8, left: 8 } });
+    expect(options.flip).toMatchObject({ boundary, padding: { top: 56, right: 8, bottom: 8, left: 8 } });
+    const size = options.size;
+    if (size === undefined || typeof size === 'boolean' || typeof size === 'function' || size.apply === undefined)
+      throw new Error('Selection toolbar size middleware is missing.');
+    const floating = document.createElement('div');
+    size.apply({ availableWidth: 312, elements: { floating } } as unknown as Parameters<typeof size.apply>[0]);
+    expect(floating.style.getPropertyValue('--selection-toolbar-available-width')).toBe('312px');
+  });
+
+  it('quotes selected text to the assistant without changing the selection', async () => {
+    const currentEditor = renderToolbar(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'quoted-block' },
+            content: [{ type: 'text', text: 'Selected text' }],
+          },
+        ],
+      },
+      'document-1',
+    );
+    const received: unknown[] = [];
+    window.addEventListener('dontskb:agent-context', event => received.push((event as CustomEvent).detail), {
+      once: true,
+    });
+    currentEditor.commands.focus();
+    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
+    await waitFor(() => expect(screen.getByRole('button', { name: '引用到助手' })).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: '引用到助手' }));
+
+    expect(received).toEqual([
+      { kind: 'selection', documentId: 'document-1', text: 'Selected', blockIds: ['quoted-block'] },
+    ]);
+    expect(currentEditor.state.selection).toMatchObject({ from: 1, to: 9 });
+  });
+
+  it('closes the current selection toolbar with Escape and exposes a keyboard quote action', async () => {
+    const currentEditor = renderToolbar(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'keyboard-block' },
+            content: [{ type: 'text', text: 'Keyboard selection' }],
+          },
+        ],
+      },
+      'document-1',
+    );
+    const received: unknown[] = [];
+    window.addEventListener('dontskb:agent-context', event => received.push((event as CustomEvent).detail), {
+      once: true,
+    });
+    currentEditor.commands.focus();
+    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
+    const quote = await screen.findByRole('button', { name: '引用到助手' });
+    expect(quote).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+A Meta+Shift+A');
+
+    fireEvent.keyDown(document, { key: 'a', ctrlKey: true, shiftKey: true });
+    expect(received).toEqual([
+      { kind: 'selection', documentId: 'document-1', text: 'Keyboard', blockIds: ['keyboard-block'] },
+    ]);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '引用到助手' })).not.toBeInTheDocument());
+  });
+
   it('does not show text formatting for a selected image node', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',

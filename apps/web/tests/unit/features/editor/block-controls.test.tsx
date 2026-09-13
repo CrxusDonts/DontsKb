@@ -1,10 +1,14 @@
+import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
 import { Editor } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BlockActionsMenu, blockSupportsTypeConversion } from '../../../../src/features/editor/block-controls';
+import {
+  BlockActionsMenu,
+  blockControlGutter,
+  blockSupportsTypeConversion,
+} from '../../../../src/features/editor/block-controls';
 
 const nestedListDocument: EditorDocument = {
   type: 'doc',
@@ -37,6 +41,13 @@ afterEach(() => {
 });
 
 describe('nested block actions', () => {
+  it('moves controls outside the nearest list boundary and caps deeply nested offsets', () => {
+    expect(blockControlGutter(180)).toBe(12);
+    expect(blockControlGutter(180, 156)).toBe(36);
+    expect(blockControlGutter(260, 120)).toBe(72);
+    expect(blockControlGutter(120, 140)).toBe(12);
+  });
+
   it('offers type conversion for a nested list-item container', async () => {
     const user = userEvent.setup();
     editor = new Editor({

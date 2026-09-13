@@ -1,5 +1,5 @@
-import type { AgentProposal } from './agent-types';
 import type { SaveStatus } from '../documents/save-controller';
+import type { AgentProposal } from './agent-types';
 
 export function affectedDocumentIds(proposal: AgentProposal): string[] {
   const affected = proposal.preview.affectedPages;

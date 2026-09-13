@@ -551,6 +551,43 @@
     transform: none;
   }
 
+  .view-mode-switch[data-mode] {
+    display: inline-grid;
+    grid-template-columns: repeat(2, minmax(44px, 1fr));
+  }
+
+  .view-mode-switch[data-mode]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset-block: 2px;
+    inset-inline-start: 2px;
+    inline-size: calc((100% - 6px) / 2);
+    box-sizing: border-box;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    transform: translateX(0);
+    transition: transform 220ms var(--ease-out);
+  }
+
+  .view-mode-switch[data-mode="edit"]::before {
+    transform: translateX(calc(100% + 2px));
+  }
+
+  .view-mode-switch[data-mode] .view-mode-option.is-active {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .view-mode-switch[data-mode]::before,
+    .view-mode-switch[data-mode] .view-mode-option {
+      transition: none;
+    }
+  }
+
   @media (max-width: 600px) {
     .view-mode-option {
       min-block-size: 44px;
@@ -594,13 +631,12 @@
     opacity: 0.72;
   }
 
-  /* Wide reading uses the available document column for structured content,
-     while prose keeps a calm, readable line length. */
+  /* Wide reading intentionally uses the complete document column for all content. */
   @media (min-width: 960px) {
     .writing-canvas[data-reading-width="wide"] > :is(h1, .document-title-input),
     .writing-canvas[data-reading-width="wide"] .document-editor-content > :is(p, h1, h2, h3, blockquote, ul, ol) {
-      max-inline-size: 52rem;
-      margin-inline: auto;
+      max-inline-size: none;
+      margin-inline: 0;
     }
 
     .writing-canvas[data-reading-width="wide"] .asset-image {

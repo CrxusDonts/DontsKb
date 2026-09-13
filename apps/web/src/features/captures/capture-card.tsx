@@ -8,6 +8,35 @@ import './capture-card.css';
 export const captureKindLabels = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
 export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件' } as const;
 const kindIcons = { note: NoteIcon, link: LinkIcon, quote: QuotesIcon, image: ImageIcon };
+
+export function captureCardCopy(capture: Capture): { title: string; summary: string } {
+  let source: URL | null = null;
+  let displayTitleUrl: URL | null = null;
+  try {
+    source = capture.sourceUrl ? new URL(capture.sourceUrl) : null;
+  } catch {
+    source = null;
+  }
+  try {
+    displayTitleUrl = new URL(capture.displayTitle);
+  } catch {
+    displayTitleUrl = null;
+  }
+  const title =
+    capture.userTitle?.trim() ||
+    (displayTitleUrl ? '' : capture.displayTitle.trim()) ||
+    capture.previewTitle?.trim() ||
+    source?.hostname ||
+    '无标题卡片';
+  const raw = capture.rawText.trim();
+  const sourcePath = source ? `${source.pathname}${source.search}` : '';
+  const candidates = [capture.note?.trim(), capture.previewDescription?.trim(), raw];
+  const summary =
+    candidates.find(
+      value => value && value !== title && value !== capture.sourceUrl && value !== capture.displayTitle,
+    ) || (sourcePath && sourcePath !== '/' ? sourcePath : captureKindLabels[capture.kind]);
+  return { title, summary };
+}
 export function CaptureImage({ assetId, alt = '' }: { assetId: string; alt?: string }) {
   const image = useProtectedImage(assetId);
   return image.url ? (
@@ -70,15 +99,20 @@ export function CaptureCard({
     };
   }, [capture.id, capture.previewStatus]);
   const Icon = kindIcons[capture.kind];
-  const hostname = capture.sourceUrl ? new URL(capture.sourceUrl).hostname : null;
+  let hostname: string | null = null;
+  try {
+    hostname = capture.sourceUrl ? new URL(capture.sourceUrl).hostname : null;
+  } catch {
+    hostname = null;
+  }
   const imageId = capture.previewImageAssetId ?? (capture.kind === 'image' ? capture.assetIds[0] : undefined);
-  const summary = capture.note || capture.previewDescription || capture.rawText;
+  const copy = captureCardCopy(capture);
   return (
     <article className="capture-card" data-capture-id={capture.id}>
       <a
         className="capture-card-detail"
         href={href}
-        aria-label={`打开卡片：${capture.displayTitle}`}
+        aria-label={`打开卡片：${copy.title}`}
         onClick={event => {
           if (!router || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -92,7 +126,7 @@ export function CaptureCard({
       >
         <div className="capture-preview" ref={previewRef}>
           <div className="capture-card-heading">
-            <h2>{capture.displayTitle}</h2>
+            <h2>{copy.title}</h2>
             <div className="capture-media" data-testid="capture-media" aria-busy={capture.previewStatus === 'pending'}>
               {imageId ? <CaptureImage key={imageId} assetId={imageId} /> : <Icon aria-hidden="true" size={24} />}
               {capture.previewStatus === 'pending' ? (
@@ -100,7 +134,7 @@ export function CaptureCard({
               ) : null}
             </div>
           </div>
-          <p className="capture-card-summary">{summary}</p>
+          <p className="capture-card-summary">{copy.summary}</p>
         </div>
         <span className="capture-card-meta">
           {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]}
@@ -114,9 +148,9 @@ export function CaptureCard({
             target="_blank"
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
-            aria-label={`访问来源：${hostname}`}
+            aria-label={`访问来源：${hostname ?? '原始链接'}`}
           >
-            <span>{hostname}</span>
+            <span>{hostname ?? '原始链接'}</span>
             <ArrowUpRightIcon size={14} aria-hidden="true" />
           </a>
         ) : (

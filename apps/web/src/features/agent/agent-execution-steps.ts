@@ -1,5 +1,6 @@
 import type { components } from '@dontskb/api-client';
 import type { AgentEvent } from './agent-types';
+
 const terminal = new Set(['completed', 'success', 'failed', 'cancelled']);
 /** Snapshot and retained streaming events overlap; a stale start must not reopen a finished span. */
 export function executionSteps(

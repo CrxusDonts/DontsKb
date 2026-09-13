@@ -570,8 +570,58 @@
     /* Stay above the neighboring block drag handle (25), below block menus (30). */
     z-index: 26;
     display: flex;
+    max-inline-size: min(var(--selection-toolbar-available-width, calc(100vw - 1rem)), calc(100vw - 1rem));
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 2px;
     padding: var(--space-1);
+    container-type: inline-size;
+  }
+
+  .selection-agent-action {
+    display: inline-flex;
+    min-block-size: 2rem;
+    align-items: center;
+    gap: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding-inline: var(--space-3);
+    background: var(--accent-surface);
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    min-inline-size: 0;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .selection-agent-shortcut {
+    border: 0;
+    border-radius: 0.25rem;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    padding: 0.125rem 0.3rem;
+    font: inherit;
+    font-size: 0.6875rem;
+    opacity: 0.72;
+  }
+
+  @media (pointer: coarse) {
+    .selection-agent-shortcut {
+      display: none;
+    }
+  }
+
+  @container (max-width: 26rem) {
+    .selection-agent-shortcut {
+      display: none;
+    }
+  }
+
+  .selection-agent-action:hover {
+    background: var(--surface-selected);
   }
 
   .workspace-main:has(.format-menu[open]) .selection-toolbar {
@@ -588,7 +638,7 @@
     position: absolute;
     z-index: 40;
     inset: calc(100% + var(--space-2)) 0 auto auto;
-    inline-size: min(22rem, calc(100vw - var(--space-6)));
+    inline-size: min(22rem, calc(var(--selection-toolbar-available-width, 100vw) - var(--space-6)));
     border: 1px solid var(--border-subtle);
     border-radius: 0.625rem;
     background: var(--surface-raised);
@@ -773,6 +823,7 @@
     display: flex;
     gap: 1px;
     padding-inline-end: var(--space-1);
+    translate: calc(-1 * var(--block-control-gutter, 12px)) 0;
   }
 
   .block-grip {
@@ -812,6 +863,9 @@
   }
 
   @media (max-width: 719px) {
+    .block-controls {
+      translate: 0 0;
+    }
     .block-add {
       display: none;
     }

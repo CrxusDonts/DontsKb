@@ -1,8 +1,8 @@
-import { Button } from '../../ui/button';
-import { useMemo, useRef, useState } from 'react';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
-import { compareDocumentVersions } from '../documents/version-diff';
+import { useMemo, useRef, useState } from 'react';
+import { Button } from '../../ui/button';
 import { useProtectedImage } from '../assets/asset-content';
+import { compareDocumentVersions } from '../documents/version-diff';
 import { ZoomableImage } from '../media/image-viewer';
 import { inlineChanges } from './agent-inline-diff';
 

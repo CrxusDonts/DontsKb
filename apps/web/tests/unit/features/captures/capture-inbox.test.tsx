@@ -49,6 +49,18 @@ it('distinguishes empty and filtered states and connects collect and clear actio
   expect(filtered.onFiltersChange).toHaveBeenCalledWith({});
 });
 
+it('places collection creation in the heading and clears each active filter independently', async () => {
+  const filters = { query: '设计', kind: 'link' as const, source: 'extension' as const, trashed: true };
+  const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, filters);
+  const heading = view.container.querySelector('.capture-list-heading');
+  expect(heading).toHaveTextContent('收集回收站');
+  expect(heading).toContainElement(screen.getByRole('button', { name: '新建收集' }));
+
+  fireEvent.click(await screen.findByRole('button', { name: '类型：链接' }));
+
+  expect(view.onFiltersChange).toHaveBeenCalledWith({ query: '设计', source: 'extension', trashed: true });
+});
+
 it('holds external arrivals until the user refreshes and resets pagination', async () => {
   const list = vi.fn<CaptureApi['list']>().mockResolvedValue({ items: [captureFixture()], nextCursor: 'next' });
   const { client } = setup({ list });

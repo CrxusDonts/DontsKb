@@ -1,20 +1,27 @@
 import {
   ArrowLeftIcon,
-  ChartLineIcon,
-  GlobeIcon,
-  PlugsConnectedIcon,
+  ArrowsOutLineHorizontalIcon,
+  DownloadSimpleIcon,
+  MonitorIcon,
+  MoonIcon,
   SparkleIcon,
-  SquaresFourIcon,
+  SunIcon,
   TerminalWindowIcon,
+  UploadSimpleIcon,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
+import { type ThemePreference, useThemePreference } from '../../app/theme';
 import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { useDocumentApi } from '../documents/use-document';
+import { ExportDialog } from '../exports/export-dialog';
+import { ImportDialog } from '../imports/import-dialog';
+import { useReadingWidthPreference } from '../workspace/reading-preference';
 import { DeviceSessionsSection } from './device-sessions';
 import { DomainField, SecretField, SettingsField } from './settings-controls';
 import {
@@ -28,16 +35,16 @@ import {
   validateSettings,
 } from './settings-form';
 
-const sections = ['模型连接', '模型列表', '助手', '网络搜索', '观测', '已授权 CLI'] as const;
+const sections = ['通用', 'AI 与助手', '数据管理', '连接与授权'] as const;
 type Section = (typeof sections)[number];
 const sectionIcons = {
-  '模型连接': PlugsConnectedIcon,
-  '模型列表': SquaresFourIcon,
-  '助手': SparkleIcon,
-  '网络搜索': GlobeIcon,
-  '观测': ChartLineIcon,
-  '已授权 CLI': TerminalWindowIcon,
+  '通用': MonitorIcon,
+  'AI 与助手': SparkleIcon,
+  '数据管理': UploadSimpleIcon,
+  '连接与授权': TerminalWindowIcon,
 };
+const aiTabs = ['模型管理', '网络搜索', '运行诊断'] as const;
+type AiTab = (typeof aiTabs)[number];
 export function SettingsPage() {
   const api = useApiClient();
   const cache = useQueryClient();
@@ -50,10 +57,19 @@ export function SettingsPage() {
     },
   });
   const [form, setForm] = useState<SettingsInput | null>(null);
-  const [section, setSection] = useState<Section>('模型连接');
+  const documentApi = useDocumentApi();
+  const [theme, setTheme] = useThemePreference();
+  const [readingWidth, setReadingWidth] = useReadingWidthPreference();
+  const [section, setSection] = useState<Section>('通用');
+  const [aiTab, setAiTab] = useState<AiTab>('模型管理');
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [transferNotice, setTransferNotice] = useState('');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const operation = useRef(false);
+  const settingsForm = useRef<HTMLFieldSetElement>(null);
+  const shouldFocusError = useRef(false);
   const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState<SettingsErrors>({});
   const [catalogs, setCatalogs] = useState<Record<string, string[]>>({});
@@ -62,6 +78,13 @@ export function SettingsPage() {
   useEffect(() => {
     if (query.data && !dirty) setForm(editableSettings(query.data));
   }, [query.data, dirty]);
+  useEffect(() => {
+    if (!shouldFocusError.current) return;
+    const field = settingsForm.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!field) return;
+    shouldFocusError.current = false;
+    field.focus();
+  }, [aiTab, errors, section]);
   useBlocker({
     disabled: !dirty,
     enableBeforeUnload: dirty,
@@ -88,15 +111,9 @@ export function SettingsPage() {
     setErrors(invalid);
     if (Object.keys(invalid).length) {
       const first = Object.keys(invalid)[0]!;
-      setSection(
-        first.startsWith('tavily.')
-          ? '网络搜索'
-          : first.startsWith('langfuse.')
-            ? '观测'
-            : first.includes('.models.')
-              ? '模型列表'
-              : '模型连接',
-      );
+      shouldFocusError.current = true;
+      setSection('AI 与助手');
+      setAiTab(first.startsWith('tavily.') ? '网络搜索' : first.startsWith('langfuse.') ? '运行诊断' : '模型管理');
       setNotice('请修正标出的字段后保存。');
       return;
     }
@@ -179,6 +196,7 @@ export function SettingsPage() {
   }
   const models = form?.connections.filter(c => c.enabled).flatMap(c => c.models.filter(m => m.enabled)) ?? [];
   const diagnosticsDisabled = Boolean(busy || dirty || !query.data?.encryptionAvailable);
+  const showSave = section === 'AI 与助手' || dirty;
   return (
     <main className="grid h-dvh grid-cols-1 overflow-y-auto bg-surface text-foreground md:grid-cols-[216px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="min-w-0 self-start border-b border-subtle bg-panel px-4 py-4 md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0 md:px-5 md:py-7">
@@ -215,18 +233,36 @@ export function SettingsPage() {
             <p className="m-0 text-xs font-medium text-subtle">个人工作区</p>
             <h2 className="mt-1 mb-0 text-xl font-semibold tracking-tight md:text-2xl">{section}</h2>
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            className="min-h-11 shrink-0"
-            disabled={!dirty || Boolean(busy) || !query.data?.encryptionAvailable}
-            onClick={() => void save()}
-          >
-            {busy === 'save' ? '正在保存…' : '保存更改'}
-          </Button>
+          {showSave ? (
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-11 shrink-0"
+              disabled={!dirty || Boolean(busy) || !query.data?.encryptionAvailable}
+              onClick={() => void save()}
+            >
+              {busy === 'save' ? '正在保存…' : '保存更改'}
+            </Button>
+          ) : null}
         </header>
+        {section === 'AI 与助手' ? (
+          <nav className="mt-5 flex gap-1 overflow-x-auto border-b border-subtle pb-2" aria-label="AI 与助手分类">
+            {aiTabs.map(tab => (
+              <Button
+                key={tab}
+                type="button"
+                variant="ghost"
+                className="min-h-10 shrink-0 rounded-md px-4 text-muted aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                aria-current={aiTab === tab ? 'page' : undefined}
+                onClick={() => setAiTab(tab)}
+              >
+                {tab}
+              </Button>
+            ))}
+          </nav>
+        ) : null}
         <p className="my-3 min-h-6 max-w-3xl text-sm leading-relaxed text-muted" role="status">
-          {notice || (dirty ? '有未保存的更改' : '')}
+          {notice || (dirty ? '有未保存的服务配置更改' : '')}
         </p>
         {query.isPending ? (
           <p>正在读取设置…</p>
@@ -240,6 +276,7 @@ export function SettingsPage() {
         ) : null}
         {form && (
           <fieldset
+            ref={settingsForm}
             className="m-0 min-w-0 max-w-3xl border-0 p-0 disabled:opacity-80"
             disabled={Boolean(busy)}
             aria-busy={Boolean(busy)}
@@ -249,300 +286,502 @@ export function SettingsPage() {
                 服务器尚未设置配置加密密钥，暂时无法保存或测试服务配置。
               </p>
             )}
-            {section === '模型连接' && (
-              <>
-                <p className="mt-0 mb-6 text-sm leading-7 text-muted">
-                  连接提供模型服务的端点。密钥仅在服务器使用，保存后不回显。
-                </p>
-                {form.connections.map((connection, index) => {
-                  const prefix = `connections.${index}`;
-                  const saved = query.data?.connections.find(c => c.id === connection.id);
-                  return (
-                    <fieldset
-                      className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6"
-                      key={connection.id}
-                    >
-                      <legend className="px-2 text-sm font-semibold">{connection.name || '新连接'}</legend>
-                      <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                        <input
-                          className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                          type="checkbox"
-                          checked={connection.enabled}
-                          onChange={e => connectionChange(index, c => ({ ...c, enabled: e.target.checked }))}
-                        />
-                        启用连接
-                      </label>
-                      <SettingsField label="连接名称" error={errors[`${prefix}.name`]}>
-                        {props => (
-                          <input
-                            {...props}
-                            value={connection.name}
-                            onChange={e => connectionChange(index, c => ({ ...c, name: e.target.value }))}
-                          />
-                        )}
-                      </SettingsField>
-                      <SettingsField label="Base URL" error={errors[`${prefix}.baseUrl`]}>
-                        {props => (
-                          <input
-                            {...props}
-                            type="url"
-                            value={connection.baseUrl}
-                            onChange={e => connectionChange(index, c => ({ ...c, baseUrl: e.target.value }))}
-                          />
-                        )}
-                      </SettingsField>
-                      <p className="my-3 break-words text-xs leading-6 text-muted">
-                        协议：Responses · 修改端点需要重新填写密钥
-                      </p>
-                      <SecretField
-                        label="API Key"
-                        configured={Boolean(saved?.apiKeyConfigured && saved.baseUrl === connection.baseUrl)}
-                        value={connection.apiKey}
-                        error={errors[`${prefix}.apiKey`]}
-                        onChange={text => connectionChange(index, c => secretPatch(c, 'apiKey', text))}
-                      />
-                      <Button
-                        type="button"
-                        variant="danger"
-                        onClick={() =>
-                          update(v => ({ ...v, connections: v.connections.filter(c => c.id !== connection.id) }))
-                        }
-                      >
-                        移除连接及模型
-                      </Button>
-                    </fieldset>
-                  );
-                })}
-                <Button
-                  type="button"
-                  disabled={form.connections.length >= 20}
-                  onClick={() =>
-                    update(v => ({
-                      ...v,
-                      connections: [
-                        ...v.connections,
-                        {
-                          id: crypto.randomUUID(),
-                          name: '新连接',
-                          baseUrl: 'https://',
-                          protocol: 'responses',
-                          enabled: false,
-                          models: [],
-                        },
-                      ],
-                    }))
-                  }
+            {section === '通用' && (
+              <div className="grid gap-6">
+                <section
+                  className="rounded-xl border border-subtle bg-raised p-4 sm:p-6"
+                  aria-labelledby="theme-heading"
                 >
-                  添加连接
-                </Button>
-              </>
-            )}
-            {section === '模型列表' && (
-              <>
-                <p className="mt-0 mb-6 text-sm leading-7 text-muted">
-                  手动添加或读取供应商目录。能力配置由你指定，目录查询不会自动验证兼容性。
-                </p>
-                {dirty && (
-                  <p className="my-3 break-words text-xs leading-6 text-muted">先保存更改，再读取目录或运行测试。</p>
-                )}
-                {form.connections.map((c, ci) => (
-                  <fieldset className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6" key={c.id}>
-                    <legend className="px-2 text-sm font-semibold">{c.name}</legend>
-                    <div className="my-3 flex flex-wrap items-center gap-2">
+                  <h3 id="theme-heading" className="mt-0 mb-2 text-base font-semibold">
+                    主题
+                  </h3>
+                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
+                    选择舒适的界面明暗；跟随系统会随设备设置自动切换。
+                  </p>
+                  <div className="state-switch inline-flex flex-wrap gap-1" role="group" aria-label="主题">
+                    {(
+                      [
+                        ['light', '浅色', SunIcon],
+                        ['dark', '深色', MoonIcon],
+                        ['system', '跟随系统', MonitorIcon],
+                      ] as const
+                    ).map(([value, label, Icon]) => (
                       <Button
+                        key={value}
                         type="button"
-                        disabled={
-                          diagnosticsDisabled || !query.data?.connections.find(v => v.id === c.id)?.apiKeyConfigured
-                        }
-                        onClick={() => void catalog(c.id)}
+                        variant="ghost"
+                        className="min-h-11 gap-2 px-4 aria-pressed:bg-selected aria-pressed:text-accent"
+                        aria-pressed={theme === value}
+                        onClick={() => setTheme(value as ThemePreference)}
                       >
-                        {busy === `catalog:${c.id}` ? '读取目录…' : '读取模型目录'}
+                        <Icon size={18} aria-hidden="true" />
+                        {label}
                       </Button>
-                      {catalogs[c.id] && (
-                        <label className="grid min-w-0 flex-1 gap-2 text-sm">
-                          从目录添加
-                          <BrandSelect
-                            className="w-full"
-                            aria-label={`从${c.name}目录添加模型`}
-                            value=""
-                            disabled={c.models.length >= 100}
-                            onValueChange={modelId => {
-                              if (modelId)
-                                connectionChange(ci, entry => ({
-                                  ...entry,
-                                  models: [...entry.models, newConfiguredModel(modelId)],
-                                }));
-                            }}
-                          >
-                            <option value="">选择模型…</option>
-                            {catalogs[c.id]!.map(id => (
-                              <option
-                                key={id}
-                                value={id}
-                                disabled={form.connections.some(entry => entry.models.some(model => model.id === id))}
-                              >
-                                {id}
-                              </option>
-                            ))}
-                          </BrandSelect>
-                        </label>
-                      )}
+                    ))}
+                  </div>
+                </section>
+                <section
+                  className="rounded-xl border border-subtle bg-raised p-4 sm:p-6"
+                  aria-labelledby="width-heading"
+                >
+                  <h3 id="width-heading" className="mt-0 mb-2 text-base font-semibold">
+                    正文宽度
+                  </h3>
+                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
+                    标准适合连续阅读；宽版让正文、列表、图片、表格与图表共同使用可用空间。
+                  </p>
+                  <div className="state-switch inline-flex gap-1" role="group" aria-label="正文宽度">
+                    {(['standard', 'wide'] as const).map(value => (
+                      <Button
+                        key={value}
+                        type="button"
+                        variant="ghost"
+                        className="min-h-11 gap-2 px-4 aria-pressed:bg-selected aria-pressed:text-accent"
+                        aria-pressed={readingWidth === value}
+                        onClick={() => setReadingWidth(value)}
+                      >
+                        <ArrowsOutLineHorizontalIcon size={18} aria-hidden="true" />
+                        {value === 'standard' ? '标准' : '宽版'}
+                      </Button>
+                    ))}
+                  </div>
+                  <div
+                    className="mt-5 overflow-hidden rounded-lg border border-subtle bg-panel p-3"
+                    aria-label={`正文宽度预览：${readingWidth === 'standard' ? '标准' : '宽版'}`}
+                  >
+                    <div
+                      className={`mx-auto rounded-md bg-surface px-4 py-3 transition-[max-width] duration-200 ${
+                        readingWidth === 'standard' ? 'max-w-md' : 'max-w-none'
+                      }`}
+                    >
+                      <div className="mb-2 h-2 w-1/3 rounded-full bg-[var(--text-subtle)] opacity-45" />
+                      <div className="grid gap-1.5" aria-hidden="true">
+                        <span className="h-1.5 w-full rounded-full bg-[var(--border-subtle)]" />
+                        <span className="h-1.5 w-5/6 rounded-full bg-[var(--border-subtle)]" />
+                        <span className="h-1.5 w-3/4 rounded-full bg-[var(--border-subtle)]" />
+                      </div>
                     </div>
-                    {c.models.map((m, mi) => {
-                      const prefix = `connections.${ci}.models.${mi}`;
-                      const change = (patch: Partial<typeof m>) =>
-                        connectionChange(ci, entry => ({
-                          ...entry,
-                          models: entry.models.map((model, j) => (j === mi ? { ...model, ...patch } : model)),
-                        }));
-                      const probeId = `${c.id}:${m.id}`;
-                      return (
-                        <div className="my-5 min-w-0 rounded-lg border border-subtle bg-panel p-4" key={mi}>
-                          <SettingsField label="模型 ID" error={errors[`${prefix}.id`]}>
-                            {props => <input {...props} value={m.id} onChange={e => change({ id: e.target.value })} />}
-                          </SettingsField>
-                          <SettingsField label="显示名称" error={errors[`${prefix}.name`]}>
-                            {props => (
-                              <input {...props} value={m.name} onChange={e => change({ name: e.target.value })} />
-                            )}
-                          </SettingsField>
+                    <p className="mt-2 mb-0 text-center text-xs text-subtle">
+                      {readingWidth === 'standard' ? '较短行宽，适合连续阅读' : '使用更多可用空间，适合图表与并列内容'}
+                    </p>
+                  </div>
+                </section>
+              </div>
+            )}
+            {section === '数据管理' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <section className="rounded-xl border border-subtle bg-raised p-5">
+                  <UploadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
+                  <h3 className="mb-2 text-base font-semibold">导入 Markdown</h3>
+                  <p className="min-h-14 text-sm leading-7 text-muted">
+                    导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。
+                  </p>
+                  <Button
+                    type="button"
+                    className="min-h-11"
+                    onClick={() => {
+                      setTransferNotice('');
+                      setImportOpen(true);
+                    }}
+                  >
+                    选择要导入的内容
+                  </Button>
+                </section>
+                <section className="rounded-xl border border-subtle bg-raised p-5">
+                  <DownloadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
+                  <h3 className="mb-2 text-base font-semibold">导出 Markdown 与附件</h3>
+                  <p className="min-h-14 text-sm leading-7 text-muted">
+                    选择页面并下载可迁移的 ZIP，附件与页面结构一并保留。
+                  </p>
+                  <Button
+                    type="button"
+                    className="min-h-11"
+                    onClick={() => {
+                      setTransferNotice('');
+                      setExportOpen(true);
+                    }}
+                  >
+                    选择要导出的页面
+                  </Button>
+                </section>
+                <p className="sm:col-span-2 min-h-6 text-sm text-muted" role="status">
+                  {transferNotice}
+                </p>
+              </div>
+            )}
+            {section === 'AI 与助手' && aiTab === '模型管理' && (
+              <div className="grid gap-5">
+                <section
+                  className="rounded-xl border border-subtle bg-raised p-4 sm:p-6"
+                  aria-labelledby="default-model-heading"
+                >
+                  <h3 id="default-model-heading" className="mt-0 mb-2 text-base font-semibold">
+                    默认模型
+                  </h3>
+                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
+                    助手默认使用已启用连接中的已启用模型。正式内容修改仍会先显示提案。
+                  </p>
+                  <SettingsField label="默认模型">
+                    {props => (
+                      <BrandSelect
+                        {...props}
+                        aria-label="默认模型"
+                        className="w-full"
+                        value={form.defaultModelId ?? ''}
+                        onValueChange={modelId => update(v => ({ ...v, defaultModelId: modelId || null }))}
+                      >
+                        <option value="">请选择模型</option>
+                        {models.map(model => (
+                          <option key={model.id} value={model.id}>
+                            {model.name}
+                          </option>
+                        ))}
+                      </BrandSelect>
+                    )}
+                  </SettingsField>
+                </section>
+                <div>
+                  <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h3 className="m-0 text-base font-semibold">服务连接与模型</h3>
+                      <p className="mt-1 mb-0 text-sm leading-7 text-muted">
+                        连接配置默认收起；模型目录、启用状态和兼容性测试按连接分组。
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      disabled={form.connections.length >= 20}
+                      onClick={() =>
+                        update(v => ({
+                          ...v,
+                          connections: [
+                            ...v.connections,
+                            {
+                              id: crypto.randomUUID(),
+                              name: '新连接',
+                              baseUrl: 'https://',
+                              protocol: 'responses',
+                              enabled: false,
+                              models: [],
+                            },
+                          ],
+                        }))
+                      }
+                    >
+                      添加连接
+                    </Button>
+                  </div>
+                  {dirty ? (
+                    <p className="my-3 text-xs leading-6 text-muted">先保存服务配置，再读取目录或运行测试。</p>
+                  ) : null}
+                  {form.connections.map((connection, connectionIndex) => {
+                    const connectionPrefix = `connections.${connectionIndex}`;
+                    const saved = query.data?.connections.find(item => item.id === connection.id);
+                    const connectionHasError = Object.keys(errors).some(key => key.startsWith(`${connectionPrefix}.`));
+                    return (
+                      <section
+                        className="mb-5 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6"
+                        key={connection.id}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h4 className="m-0 text-base font-semibold">{connection.name || '新连接'}</h4>
+                            <p className="mt-1 mb-0 break-all text-xs leading-6 text-muted">{connection.baseUrl}</p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs ${connection.enabled ? 'bg-selected text-accent' : 'bg-panel text-muted'}`}
+                          >
+                            {connection.enabled ? '已启用' : '未启用'}
+                          </span>
+                        </div>
+                        <details
+                          className="mt-4 border-t border-subtle pt-2"
+                          open={connectionHasError || connection.baseUrl === 'https://' || undefined}
+                        >
+                          <summary className="cursor-pointer rounded-md py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                            连接配置
+                          </summary>
                           <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
                             <input
                               className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
                               type="checkbox"
-                              checked={m.enabled}
-                              onChange={e => change({ enabled: e.target.checked })}
-                            />
-                            启用模型
-                          </label>
-                          <details
-                            open={
-                              Boolean(errors[`${prefix}.contextWindow`] || errors[`${prefix}.maxOutputTokens`]) ||
-                              undefined
-                            }
-                          >
-                            <summary className="cursor-pointer rounded-md py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-                              能力与输出限制
-                            </summary>
-                            <SettingsField label="上下文窗口" error={errors[`${prefix}.contextWindow`]}>
-                              {props => (
-                                <input
-                                  {...props}
-                                  type="number"
-                                  min={1024}
-                                  max={10000000}
-                                  value={m.contextWindow}
-                                  onChange={e => change({ contextWindow: Number(e.target.value) })}
-                                />
-                              )}
-                            </SettingsField>
-                            <SettingsField label="最大输出" error={errors[`${prefix}.maxOutputTokens`]}>
-                              {props => (
-                                <input
-                                  {...props}
-                                  type="number"
-                                  min={1}
-                                  max={1000000}
-                                  value={m.maxOutputTokens}
-                                  onChange={e => change({ maxOutputTokens: Number(e.target.value) })}
-                                />
-                              )}
-                            </SettingsField>
-                            <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                              <input
-                                className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                                type="checkbox"
-                                checked={m.supportsImages}
-                                onChange={e => change({ supportsImages: e.target.checked })}
-                              />
-                              图片输入
-                            </label>
-                            <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                              <input
-                                className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                                type="checkbox"
-                                checked={m.supportsReasoning}
-                                onChange={e => change({ supportsReasoning: e.target.checked })}
-                              />
-                              推理能力
-                            </label>
-                          </details>
-                          <p className="my-3 break-words text-xs leading-6 text-muted">
-                            测试将发起两次可能计费的模型请求，分别检查流式文本与简单工具调用。仅发送诊断文本。
-                          </p>
-                          <div className="my-3 flex flex-wrap items-center gap-2">
-                            <Button
-                              type="button"
-                              disabled={
-                                diagnosticsDisabled ||
-                                !m.id ||
-                                !query.data?.connections.find(v => v.id === c.id)?.apiKeyConfigured
-                              }
-                              onClick={() => void testModel(c.id, m.id)}
-                            >
-                              {busy === probeId ? '测试中…' : '测试模型（2 次请求）'}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="danger"
-                              onClick={() =>
-                                connectionChange(ci, entry => ({
-                                  ...entry,
-                                  models: entry.models.filter((_, index) => index !== mi),
+                              checked={connection.enabled}
+                              onChange={event =>
+                                connectionChange(connectionIndex, current => ({
+                                  ...current,
+                                  enabled: event.target.checked,
                                 }))
                               }
+                            />
+                            启用连接
+                          </label>
+                          <SettingsField label="连接名称" error={errors[`${connectionPrefix}.name`]}>
+                            {props => (
+                              <input
+                                {...props}
+                                value={connection.name}
+                                onChange={event =>
+                                  connectionChange(connectionIndex, current => ({
+                                    ...current,
+                                    name: event.target.value,
+                                  }))
+                                }
+                              />
+                            )}
+                          </SettingsField>
+                          <SettingsField label="Base URL" error={errors[`${connectionPrefix}.baseUrl`]}>
+                            {props => (
+                              <input
+                                {...props}
+                                type="url"
+                                value={connection.baseUrl}
+                                onChange={event =>
+                                  connectionChange(connectionIndex, current => ({
+                                    ...current,
+                                    baseUrl: event.target.value,
+                                  }))
+                                }
+                              />
+                            )}
+                          </SettingsField>
+                          <p className="my-3 text-xs leading-6 text-muted">
+                            协议：Responses · 修改端点需要重新填写密钥
+                          </p>
+                          <SecretField
+                            label="API Key"
+                            configured={Boolean(saved?.apiKeyConfigured && saved.baseUrl === connection.baseUrl)}
+                            value={connection.apiKey}
+                            error={errors[`${connectionPrefix}.apiKey`]}
+                            onChange={text =>
+                              connectionChange(connectionIndex, current => secretPatch(current, 'apiKey', text))
+                            }
+                          />
+                          <Button
+                            type="button"
+                            variant="danger"
+                            onClick={() => {
+                              void confirmAction(`将移除连接“${connection.name || '新连接'}”及其全部模型。`, {
+                                title: '移除连接？',
+                                confirmLabel: '移除连接及模型',
+                                cancelLabel: '保留连接',
+                              }).then(confirmed => {
+                                if (confirmed)
+                                  update(v => ({
+                                    ...v,
+                                    connections: v.connections.filter(item => item.id !== connection.id),
+                                  }));
+                              });
+                            }}
+                          >
+                            移除连接及模型
+                          </Button>
+                        </details>
+                        <div className="mt-5 border-t border-subtle pt-5">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h4 className="m-0 text-sm font-semibold">模型 · {connection.models.length}</h4>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={diagnosticsDisabled || !saved?.apiKeyConfigured}
+                              onClick={() => void catalog(connection.id)}
                             >
-                              移除模型
+                              {busy === `catalog:${connection.id}` ? '读取目录…' : '读取模型目录'}
                             </Button>
                           </div>
-                          <p className="my-3 break-words text-xs leading-6 text-muted" role="status">
-                            {probes[probeId] ?? '尚未验证当前模型配置'}
-                          </p>
+                          {catalogs[connection.id] ? (
+                            <label className="mt-4 grid gap-2 text-sm">
+                              从目录添加
+                              <BrandSelect
+                                className="w-full"
+                                aria-label={`从${connection.name}目录添加模型`}
+                                value=""
+                                disabled={connection.models.length >= 100}
+                                onValueChange={modelId => {
+                                  if (modelId)
+                                    connectionChange(connectionIndex, current => ({
+                                      ...current,
+                                      models: [...current.models, newConfiguredModel(modelId)],
+                                    }));
+                                }}
+                              >
+                                <option value="">选择模型…</option>
+                                {catalogs[connection.id]!.map(id => (
+                                  <option
+                                    key={id}
+                                    value={id}
+                                    disabled={form.connections.some(item => item.models.some(model => model.id === id))}
+                                  >
+                                    {id}
+                                  </option>
+                                ))}
+                              </BrandSelect>
+                            </label>
+                          ) : null}
+                          {connection.models.map((model, modelIndex) => {
+                            const modelPrefix = `${connectionPrefix}.models.${modelIndex}`;
+                            const probeId = `${connection.id}:${model.id}`;
+                            const changeModel = (patch: Partial<typeof model>) =>
+                              connectionChange(connectionIndex, current => ({
+                                ...current,
+                                models: current.models.map((item, index) =>
+                                  index === modelIndex ? { ...item, ...patch } : item,
+                                ),
+                              }));
+                            return (
+                              <details
+                                className="mt-4 rounded-lg border border-subtle bg-panel px-4"
+                                key={`${model.id}-${modelIndex}`}
+                                open={
+                                  Boolean(
+                                    errors[`${modelPrefix}.id`] ||
+                                      errors[`${modelPrefix}.name`] ||
+                                      errors[`${modelPrefix}.contextWindow`] ||
+                                      errors[`${modelPrefix}.maxOutputTokens`],
+                                  ) || undefined
+                                }
+                              >
+                                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                  <span className="min-w-0 truncate text-sm font-medium">
+                                    {model.name || model.id || '未命名模型'}
+                                  </span>
+                                  <span className="shrink-0 text-xs text-muted">
+                                    {model.enabled ? '已启用' : '未启用'}
+                                  </span>
+                                </summary>
+                                <div className="border-t border-subtle py-3">
+                                  <SettingsField label="模型 ID" error={errors[`${modelPrefix}.id`]}>
+                                    {props => (
+                                      <input
+                                        {...props}
+                                        value={model.id}
+                                        onChange={event => changeModel({ id: event.target.value })}
+                                      />
+                                    )}
+                                  </SettingsField>
+                                  <SettingsField label="显示名称" error={errors[`${modelPrefix}.name`]}>
+                                    {props => (
+                                      <input
+                                        {...props}
+                                        value={model.name}
+                                        onChange={event => changeModel({ name: event.target.value })}
+                                      />
+                                    )}
+                                  </SettingsField>
+                                  <label className="my-3 flex min-h-11 items-center gap-3 text-sm">
+                                    <input
+                                      className="size-4 accent-[var(--accent)]"
+                                      type="checkbox"
+                                      checked={model.enabled}
+                                      onChange={event => changeModel({ enabled: event.target.checked })}
+                                    />
+                                    启用模型
+                                  </label>
+                                  <SettingsField label="上下文窗口" error={errors[`${modelPrefix}.contextWindow`]}>
+                                    {props => (
+                                      <input
+                                        {...props}
+                                        type="number"
+                                        min={1024}
+                                        max={10000000}
+                                        value={model.contextWindow}
+                                        onChange={event => changeModel({ contextWindow: Number(event.target.value) })}
+                                      />
+                                    )}
+                                  </SettingsField>
+                                  <SettingsField label="最大输出" error={errors[`${modelPrefix}.maxOutputTokens`]}>
+                                    {props => (
+                                      <input
+                                        {...props}
+                                        type="number"
+                                        min={1}
+                                        max={1000000}
+                                        value={model.maxOutputTokens}
+                                        onChange={event => changeModel({ maxOutputTokens: Number(event.target.value) })}
+                                      />
+                                    )}
+                                  </SettingsField>
+                                  <div className="grid gap-1 sm:grid-cols-2">
+                                    <label className="flex min-h-11 items-center gap-3 text-sm">
+                                      <input
+                                        className="size-4 accent-[var(--accent)]"
+                                        type="checkbox"
+                                        checked={model.supportsImages}
+                                        onChange={event => changeModel({ supportsImages: event.target.checked })}
+                                      />
+                                      图片输入
+                                    </label>
+                                    <label className="flex min-h-11 items-center gap-3 text-sm">
+                                      <input
+                                        className="size-4 accent-[var(--accent)]"
+                                        type="checkbox"
+                                        checked={model.supportsReasoning}
+                                        onChange={event => changeModel({ supportsReasoning: event.target.checked })}
+                                      />
+                                      推理能力
+                                    </label>
+                                  </div>
+                                  <p className="my-3 text-xs leading-6 text-muted">
+                                    测试会发起两次可能计费的请求，仅发送诊断文本。
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button
+                                      type="button"
+                                      disabled={diagnosticsDisabled || !model.id || !saved?.apiKeyConfigured}
+                                      onClick={() => void testModel(connection.id, model.id)}
+                                    >
+                                      {busy === probeId ? '测试中…' : '测试模型（2 次请求）'}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="danger"
+                                      onClick={() => {
+                                        void confirmAction(
+                                          `将从“${connection.name}”移除模型“${model.name || model.id}”。`,
+                                          {
+                                            title: '移除模型？',
+                                            confirmLabel: '移除模型',
+                                            cancelLabel: '保留模型',
+                                          },
+                                        ).then(confirmed => {
+                                          if (confirmed)
+                                            connectionChange(connectionIndex, current => ({
+                                              ...current,
+                                              models: current.models.filter((_, index) => index !== modelIndex),
+                                            }));
+                                        });
+                                      }}
+                                    >
+                                      移除模型
+                                    </Button>
+                                  </div>
+                                  <p className="my-3 text-xs leading-6 text-muted" role="status">
+                                    {probes[probeId] ?? '尚未验证当前模型配置'}
+                                  </p>
+                                </div>
+                              </details>
+                            );
+                          })}
+                          <Button
+                            className="mt-4"
+                            type="button"
+                            disabled={connection.models.length >= 100}
+                            onClick={() =>
+                              connectionChange(connectionIndex, current => ({
+                                ...current,
+                                models: [...current.models, newConfiguredModel()],
+                              }))
+                            }
+                          >
+                            手动添加模型
+                          </Button>
                         </div>
-                      );
-                    })}
-                    <Button
-                      type="button"
-                      disabled={c.models.length >= 100}
-                      onClick={() =>
-                        connectionChange(ci, entry => ({ ...entry, models: [...entry.models, newConfiguredModel()] }))
-                      }
-                    >
-                      手动添加模型
-                    </Button>
-                  </fieldset>
-                ))}
-              </>
-            )}
-            {section === '助手' && (
-              <div className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6">
-                <SettingsField label="默认模型">
-                  {props => (
-                    <BrandSelect
-                      {...props}
-                      aria-label="默认模型"
-                      className="w-full"
-                      value={form.defaultModelId ?? ''}
-                      onValueChange={modelId => update(v => ({ ...v, defaultModelId: modelId || null }))}
-                    >
-                      <option value="">请选择模型</option>
-                      {models.map(m => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </BrandSelect>
-                  )}
-                </SettingsField>
-                <p className="my-3 break-words text-xs leading-6 text-muted">
-                  这里只显示已启用连接中的已启用模型。移除或禁用默认模型后，需要重新选择。
-                </p>
-                <p className="my-3 break-words text-xs leading-6 text-muted">
-                  正式内容修改会先显示提案，由你确认后应用。
-                </p>
+                      </section>
+                    );
+                  })}
+                </div>
               </div>
             )}
-            {section === '网络搜索' && (
+            {section === 'AI 与助手' && aiTab === '网络搜索' && (
               <div className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Tavily</h3>
                 <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
@@ -608,7 +847,7 @@ export function SettingsPage() {
                 />
               </div>
             )}
-            {section === '观测' && (
+            {section === 'AI 与助手' && aiTab === '运行诊断' && (
               <div className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Langfuse Cloud</h3>
                 <p className="text-sm leading-7 text-muted">
@@ -704,8 +943,29 @@ export function SettingsPage() {
             )}
           </fieldset>
         )}
-        {section === '已授权 CLI' && <DeviceSessionsSection />}
+        {section === '连接与授权' && <DeviceSessionsSection />}
       </section>
+      {importOpen ? (
+        <ImportDialog
+          open
+          onClose={() => setImportOpen(false)}
+          onImported={documents => {
+            setImportOpen(false);
+            setTransferNotice(`已导入 ${documents.length} 个页面`);
+            void cache.invalidateQueries({ queryKey: ['document-tree'] });
+          }}
+        />
+      ) : null}
+      {exportOpen ? (
+        <ExportDialog
+          treeApi={documentApi}
+          onClose={() => setExportOpen(false)}
+          onExported={count => {
+            setExportOpen(false);
+            setTransferNotice(`已导出 ${count} 个页面`);
+          }}
+        />
+      ) : null}
     </main>
   );
 }

@@ -8,10 +8,10 @@ import { CaptureService } from '../../../../../../src/modules/captures/applicati
 import { CaptureController } from '../../../../../../src/modules/captures/interfaces/http/capture.controller';
 import { CaptureProblemDetailsFilter } from '../../../../../../src/modules/captures/interfaces/http/capture-problem-details.filter';
 import {
+  testActor as actor,
   installTestAuth,
   listenTestHttpApp,
   requestActorProvider,
-  testActor as actor,
 } from '../../../../../support/http-testing';
 import { InMemoryCaptureStore } from '../../../../../support/in-memory-capture-store';
 
@@ -157,6 +157,10 @@ describe('Capture HTTP contract', () => {
   it('rejects changed filter cursors and invalid query values', async () => {
     await create().expect(201);
     await create().expect(201);
+    await request(app.getHttpServer())
+      .get('/api/v1/captures?trashed=true&limit=50')
+      .set('Authorization', 'Bearer test-access')
+      .expect(200);
     const { body } = await request(app.getHttpServer())
       .get('/api/v1/captures?limit=1')
       .set('Authorization', 'Bearer test-access')

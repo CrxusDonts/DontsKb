@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/agent/agent-panel';
-import { useEffect } from 'react';
-import { useAgentSessionStore, AgentProvider } from '../../../../src/features/agent/agent-provider';
+import { AgentProvider, useAgentSessionStore } from '../../../../src/features/agent/agent-provider';
+
 const upload = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({ upload }) }));
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -90,6 +91,19 @@ describe('AgentPanel safe composition', () => {
     view.rerender(<View open={false} documentId="second" />);
     view.rerender(<View open documentId="second" />);
     expect((screen.getByRole('textbox', { name: '给助手的问题' }) as HTMLTextAreaElement).value).toBe('尚未发送的问题');
+  });
+  it('focuses the composer when a new selection is quoted while the panel is already open', async () => {
+    render(
+      <AgentProvider>
+        <AgentPanel open onClose={() => {}} currentDocumentId="article" />
+      </AgentProvider>,
+    );
+    const input = screen.getByRole('textbox', { name: '给助手的问题' });
+    screen.getByRole('button', { name: '关闭助手' }).focus();
+
+    window.dispatchEvent(new Event('dontskb:agent-focus'));
+
+    await waitFor(() => expect(input).toHaveFocus());
   });
   it('blocks sending after an attachment upload failure until it is removed', async () => {
     upload.mockRejectedValue(new Error('文件上传失败，请重试。'));

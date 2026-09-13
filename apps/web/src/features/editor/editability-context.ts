@@ -1,5 +1,5 @@
-import { createContext, useContext } from 'react';
 import type { Editor } from '@tiptap/react';
+import { createContext, useContext } from 'react';
 
 /**
  * Node views must gate their controls on this React value instead of reading

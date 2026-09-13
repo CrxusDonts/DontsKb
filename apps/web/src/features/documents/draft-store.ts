@@ -1,8 +1,8 @@
 import {
-  migrateEditorDocument,
-  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
   type ContentSchemaVersion,
   type EditorDocument,
+  migrateEditorDocument,
+  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
 } from '@dontskb/editor';
 import Dexie, { type Table } from 'dexie';
 

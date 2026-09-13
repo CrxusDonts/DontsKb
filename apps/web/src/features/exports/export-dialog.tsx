@@ -1,8 +1,7 @@
-import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-
 import { useApiClient } from '../../app/providers';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { containModalFocus } from '../workspace/modal-focus';

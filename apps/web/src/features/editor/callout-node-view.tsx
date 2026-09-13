@@ -1,7 +1,7 @@
-import { BrandSelect } from '../../ui/brand-select';
-import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { Callout, type CalloutKind } from '@dontskb/editor';
-import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { BrandSelect } from '../../ui/brand-select';
 import { useEditorEditable } from './editability-context';
 
 const calloutLabels: Record<CalloutKind, string> = {

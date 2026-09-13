@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { TrashDialog, type TrashDialogApi } from '../../../../src/features/trash/trash-dialog';
+import { captureFixture } from '../captures/capture-fixture';
 
 function renderDialog(api: TrashDialogApi, onClose = vi.fn()) {
   render(
@@ -115,10 +116,239 @@ it('contains reverse tab navigation after the trash list loads', async () => {
     ],
     restore: vi.fn(),
   });
-  const close = await screen.findByRole('button', { name: '关闭' });
+  const close = await screen.findByRole('button', { name: '关闭回收站' });
   close.focus();
 
   await userEvent.tab({ shift: true });
 
   expect(screen.getByRole('button', { name: '恢复页面' })).toHaveFocus();
+});
+
+it('switches to the capture trash and restores a capture with its own revision', async () => {
+  const capture = captureFixture({ trashedAt: '2026-09-13T03:00:00.000Z', revision: 7 });
+  let resolveRefresh!: (page: { items: never[]; nextCursor: null }) => void;
+  const captureList = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [capture], nextCursor: null })
+    .mockImplementationOnce(() => new Promise(resolve => (resolveRefresh = resolve)));
+  const captureRestore = vi.fn(async () => ({
+    captureId: capture.id,
+    revision: 8,
+    previewStatus: 'ready' as const,
+    duplicateUrl: false,
+    webPath: `/captures/${capture.id}`,
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TrashDialog
+        open
+        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        captureApi={{ list: captureList, restore: captureRestore }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await waitFor(() =>
+    expect(captureList).toHaveBeenNthCalledWith(1, { trashed: true, limit: 50 }, expect.any(AbortSignal)),
+  );
+  await userEvent.click(await screen.findByRole('button', { name: '恢复收集站点标题' }));
+
+  await waitFor(() => expect(captureRestore).toHaveBeenCalledWith(capture.id, 7));
+  await waitFor(() => expect(captureList).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('button', { name: '恢复收集站点标题' })).not.toBeInTheDocument();
+  expect(screen.getByText('正在刷新…')).toBeVisible();
+  await act(async () => resolveRefresh({ items: [], nextCursor: null }));
+  expect(await screen.findByText('回收站中没有收集。')).toBeVisible();
+});
+
+it('shows a stable loading placeholder until the first delayed capture page resolves', async () => {
+  let resolveList!: (page: { items: never[]; nextCursor: null }) => void;
+  const captureList = vi.fn(
+    () => new Promise<{ items: never[]; nextCursor: null }>(resolve => (resolveList = resolve)),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TrashDialog
+        open
+        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        captureApi={{ list: captureList, restore: vi.fn() }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+
+  expect(screen.getByText('正在加载收集回收站…')).toBeVisible();
+  expect(screen.queryByText('回收站中没有收集。')).not.toBeInTheDocument();
+  await act(async () => resolveList({ items: [], nextCursor: null }));
+  expect(await screen.findByText('回收站中没有收集。')).toBeVisible();
+});
+
+it('keeps both loaded trash kinds when switching and does not request them again', async () => {
+  const page = {
+    id: 'doc',
+    workspaceId: 'workspace-1',
+    title: '已删除页面',
+    parentId: null,
+    sortOrder: 'a',
+    manualSortOrder: false,
+    revision: 1,
+    status: 'trashed' as const,
+    updatedAt: '2026-09-07T02:00:00.000Z',
+    trashedAt: '2026-09-07T02:00:00.000Z',
+  };
+  const capture = captureFixture({ displayTitle: '已删除收集', trashedAt: '2026-09-13T03:00:00.000Z' });
+  const pageList = vi.fn(async () => [page]);
+  const captureList = vi.fn(async () => ({ items: [capture], nextCursor: null }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TrashDialog
+        open
+        api={{ list: pageList, restore: vi.fn() }}
+        captureApi={{ list: captureList, restore: vi.fn() }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('已删除页面')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  expect(await screen.findByText('已删除收集')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '页面' }));
+  expect(screen.getByText('已删除页面')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  expect(screen.getByText('已删除收集')).toBeVisible();
+  expect(pageList).toHaveBeenCalledTimes(1);
+  expect(captureList).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/正在加载/)).not.toBeInTheDocument();
+});
+
+it('clears retained results while closed and reads fresh data when reopened', async () => {
+  const page = (id: string, title: string) => ({
+    id,
+    workspaceId: 'workspace-1',
+    title,
+    parentId: null,
+    sortOrder: 'a',
+    manualSortOrder: false,
+    revision: 1,
+    status: 'trashed' as const,
+    updatedAt: '2026-09-07T02:00:00.000Z',
+    trashedAt: '2026-09-07T02:00:00.000Z',
+  });
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce([page('old', '旧结果')])
+    .mockResolvedValueOnce([page('new', '新结果')]);
+  const pageApi = { list, restore: vi.fn() };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <TrashDialog open api={pageApi} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('旧结果')).toBeVisible();
+
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <TrashDialog open={false} api={pageApi} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <TrashDialog open api={pageApi} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByText('正在加载页面回收站…')).toBeVisible();
+  expect(await screen.findByText('新结果')).toBeVisible();
+  expect(screen.queryByText('旧结果')).not.toBeInTheDocument();
+  expect(list).toHaveBeenCalledTimes(2);
+});
+
+it('loads capture trash through the public 50-item contract and appends later pages', async () => {
+  const first = captureFixture({ id: 'capture-1', displayTitle: '第一页' });
+  const second = captureFixture({ id: 'capture-2', displayTitle: '第二页' });
+  const captureList = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [first], nextCursor: 'next-page' })
+    .mockResolvedValueOnce({ items: [second], nextCursor: null });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TrashDialog
+        open
+        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        captureApi={{ list: captureList, restore: vi.fn() }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  expect(await screen.findByText('第一页')).toBeVisible();
+  expect(captureList).toHaveBeenNthCalledWith(1, { trashed: true, limit: 50 }, expect.any(AbortSignal));
+  await userEvent.click(screen.getByRole('button', { name: '加载更多收集' }));
+
+  expect(await screen.findByText('第二页')).toBeVisible();
+  expect(screen.getByText('第一页')).toBeVisible();
+  expect(captureList).toHaveBeenNthCalledWith(
+    2,
+    { trashed: true, limit: 50, cursor: 'next-page' },
+    expect.any(AbortSignal),
+  );
+  expect(screen.queryByRole('button', { name: '加载更多收集' })).not.toBeInTheDocument();
+});
+
+it('cancels an in-flight capture request when switching trash kinds', async () => {
+  let requestSignal: AbortSignal | undefined;
+  const captureList = vi.fn(
+    (_options, signal?: AbortSignal) =>
+      new Promise<never>(() => {
+        requestSignal = signal;
+      }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TrashDialog
+        open
+        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        captureApi={{ list: captureList, restore: vi.fn() }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await waitFor(() => expect(requestSignal).toBeDefined());
+  await userEvent.click(screen.getByRole('button', { name: '页面' }));
+
+  expect(requestSignal?.aborted).toBe(true);
+  expect(await screen.findByText('回收站中没有页面。')).toBeVisible();
+});
+
+it('shows a retry action when the capture trash request fails', async () => {
+  const captureList = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('无法读取收集回收站'))
+    .mockResolvedValueOnce({ items: [], nextCursor: null });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TrashDialog
+        open
+        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        captureApi={{ list: captureList, restore: vi.fn() }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('无法读取收集回收站');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+
+  expect(await screen.findByText('回收站中没有收集。')).toBeVisible();
+  expect(captureList).toHaveBeenCalledTimes(2);
 });

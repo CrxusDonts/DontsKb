@@ -1,5 +1,5 @@
-import { createApiClient, type components } from '@dontskb/api-client';
-import { parseVersionedDocument, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
+import { type components, createApiClient } from '@dontskb/api-client';
+import { type ContentSchemaVersion, type EditorDocument, parseVersionedDocument } from '@dontskb/editor';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 

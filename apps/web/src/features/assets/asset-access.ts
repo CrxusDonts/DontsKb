@@ -1,4 +1,4 @@
-import { createApiClient, type components } from '@dontskb/api-client';
+import { type components, createApiClient } from '@dontskb/api-client';
 import { authenticatedFetch, authSession } from '../auth/auth-client';
 import type { AuthEvent } from '../auth/auth-session';
 

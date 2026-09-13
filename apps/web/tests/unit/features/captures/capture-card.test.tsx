@@ -1,7 +1,22 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { CaptureCard } from '../../../../src/features/captures/capture-card';
+import { CaptureCard, captureCardCopy } from '../../../../src/features/captures/capture-card';
 import { captureFixture } from './capture-fixture';
+
+it('uses domain and path for a URL-only card without repeating the raw URL', () => {
+  const capture = captureFixture({
+    displayTitle: 'https://example.com/articles/design?from=inbox',
+    previewTitle: null,
+    previewDescription: null,
+    rawText: 'https://example.com/articles/design?from=inbox',
+    sourceUrl: 'https://example.com/articles/design?from=inbox',
+  });
+
+  expect(captureCardCopy(capture)).toEqual({
+    title: 'example.com',
+    summary: '/articles/design?from=inbox',
+  });
+});
 
 it('opens internal detail separately from the source link without nested controls', () => {
   render(<CaptureCard capture={captureFixture()} />);

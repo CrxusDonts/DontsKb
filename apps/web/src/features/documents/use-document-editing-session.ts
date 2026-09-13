@@ -1,23 +1,23 @@
-import { confirmAction } from '../../ui/confirm-action';
-import { updateNavigationTitle } from '../navigation/use-document-navigation';
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import { queryKeys } from '../../app/query-keys';
-import type { DocumentTreeItem } from '../workspace/document-tree';
-import { prepareDocumentDeparture, type DocumentDepartureOptions } from './document-departure';
-import { UnsupportedDraftContentVersionError, type DocumentDraft, type DraftRepository } from './draft-store';
-import { SaveController } from './save-controller';
-import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from './use-document';
+import { confirmAction } from '../../ui/confirm-action';
+import { updateNavigationTitle } from '../navigation/use-document-navigation';
 import type { TrashApi } from '../trash/trash-api';
-import type { DocumentVersionApi } from './use-document-versions';
+import type { DocumentTreeItem } from '../workspace/document-tree';
+import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { type DocumentDepartureOptions, prepareDocumentDeparture } from './document-departure';
 import {
-  operationBlockedMessage,
-  requireServerSaved,
   type DocumentOperation,
   type DocumentOperationBlock,
+  operationBlockedMessage,
+  requireServerSaved,
 } from './document-operation-policy';
+import { type DocumentDraft, type DraftRepository, UnsupportedDraftContentVersionError } from './draft-store';
+import { SaveController } from './save-controller';
+import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from './use-document';
+import type { DocumentVersionApi } from './use-document-versions';
 
 type DraftRecoveryState =
   | { kind: 'checking' }

@@ -1,11 +1,11 @@
-import { Button } from '../../ui/button';
-import { AgentCitation, parseBlockCitation, type BlockCitation } from './agent-citation';
 import { SparkleIcon } from '@phosphor-icons/react';
+import { Button } from '../../ui/button';
+import { AgentCitation, type BlockCitation, parseBlockCitation } from './agent-citation';
 import { AgentExecutionDetails } from './agent-execution-details';
 import { AgentTextChanges, readAgentPreview } from './agent-preview';
 import { safeAgentUrl } from './agent-stream';
-import type { AgentEvent, AgentProposal, AgentSnapshot } from './agent-types';
 import { agentStatusLabels } from './agent-turns';
+import type { AgentEvent, AgentProposal, AgentSnapshot } from './agent-types';
 
 const toolLabels: Record<string, string> = {
   cite_document_block: '正在核对引用',

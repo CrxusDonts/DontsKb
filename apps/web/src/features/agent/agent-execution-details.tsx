@@ -1,9 +1,10 @@
-import { AgentStepSummary } from './agent-step-summary';
-import { Button } from '../../ui/button';
 import type { components } from '@dontskb/api-client';
+import { Button } from '../../ui/button';
 import { executionSteps } from './agent-execution-steps';
+import { AgentStepSummary } from './agent-step-summary';
 import { safeAgentUrl } from './agent-stream';
 import type { AgentEvent } from './agent-types';
+
 const names: Record<string, string> = {
   cite_document_block: '核对内容引用',
   read_document_relations: '查看文章关联',

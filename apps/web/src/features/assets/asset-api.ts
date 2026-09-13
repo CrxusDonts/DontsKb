@@ -1,4 +1,4 @@
-import { createApiClient, type components } from '@dontskb/api-client';
+import { type components, createApiClient } from '@dontskb/api-client';
 import { assetAccess, type createAssetAccess } from './asset-access';
 
 export type AssetMetadata = components['schemas']['AssetResponseDto'];

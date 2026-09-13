@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 
 /** Observe only the current writing surface, excluding history previews and dialogs. */
 export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId?: string, enabled = true) {

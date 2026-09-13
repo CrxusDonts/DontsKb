@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { authenticatedFetch } from '../auth/auth-client';
 import { useAgentSessionStore } from './agent-provider';
+import { agentRequestError } from './agent-request-error';
 import { readAgentStream } from './agent-stream';
 import type { AgentConversation, AgentEvent, AgentProposal, AgentSettings, AgentSnapshot } from './agent-types';
-import { agentRequestError } from './agent-request-error';
 
 export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentSnapshot): AgentSnapshot {
   if (!previous || previous.conversation.id !== value.conversation.id) return value;

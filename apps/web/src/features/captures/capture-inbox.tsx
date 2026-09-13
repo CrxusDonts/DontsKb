@@ -1,5 +1,7 @@
+import { FunnelSimpleIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '../../ui/button';
 import {
   type Capture,
   type CaptureApi,
@@ -44,6 +46,23 @@ export function CaptureInbox({
   const filterKey = JSON.stringify(key);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const [membershipChangeKey, setMembershipChangeKey] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterControl = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !filterControl.current?.contains(event.target)) setFiltersOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing) setFiltersOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [filtersOpen]);
   const hasFilters = Boolean(filters.query?.trim() || filters.kind || filters.source || filters.trashed);
   const listing = useInfiniteQuery({
     queryKey: key,
@@ -184,10 +203,29 @@ export function CaptureInbox({
   const items = [
     ...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values(),
   ];
+  const clearFilter = (key: keyof CaptureFilters) => {
+    const next = { ...filters };
+    delete next[key];
+    onFiltersChange(next);
+  };
   return (
     <section className="capture-inbox" aria-label="收集箱列表">
       {restorePosition ? <CaptureUndoNotice /> : null}
       <CaptureComposer open={composing} onClose={() => setComposing(false)} />
+      <div className="capture-list-heading">
+        <span>{filters.trashed ? '收集回收站' : '最近收集'}</span>
+        <div className="capture-new-content" role="status" aria-label="收集更新">
+          {noticeKey === filterKey ? (
+            <Button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
+              {membershipChangeKey === filterKey ? '内容有更新，点击刷新' : '有新内容，点击刷新'}
+            </Button>
+          ) : null}
+        </div>
+        <Button type="button" className="capture-primary" onClick={collect}>
+          <PlusIcon size={18} aria-hidden="true" />
+          新建收集
+        </Button>
+      </div>
       <div className="capture-inbox-toolbar">
         <label className="capture-search">
           <span className="sr-only">搜索收集</span>
@@ -198,67 +236,96 @@ export function CaptureInbox({
             placeholder="搜索链接、文字、想法"
           />
         </label>
-        <label>
-          <span className="sr-only">内容类型</span>
-          <select
-            aria-label="内容类型"
-            value={filters.kind ?? ''}
-            onChange={event => {
-              const next = { ...filters };
-              if (event.target.value) next.kind = event.target.value as Capture['kind'];
-              else delete next.kind;
-              onFiltersChange(next);
-            }}
-          >
-            <option value="">全部类型</option>
-            {Object.entries(captureKindLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">来源入口</span>
-          <select
-            aria-label="来源入口"
-            value={filters.source ?? ''}
-            onChange={event => {
-              const next = { ...filters };
-              if (event.target.value) next.source = event.target.value as Capture['source'];
-              else delete next.source;
-              onFiltersChange(next);
-            }}
-          >
-            <option value="">全部来源</option>
-            {Object.entries(captureSourceLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="capture-primary" onClick={collect}>
-          收集
-        </button>
-      </div>
-      <div className="capture-list-heading">
-        <span>{filters.trashed ? '收集回收站' : '最近收集'}</span>
-        <button
-          type="button"
-          aria-pressed={Boolean(filters.trashed)}
-          onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
-        >
-          {filters.trashed ? '返回全部收集' : '回收站'}
-        </button>
-        <div className="capture-new-content" role="status" aria-label="收集更新">
-          {noticeKey === filterKey ? (
-            <button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
-              {membershipChangeKey === filterKey ? '内容有更新，点击刷新' : '有新内容，点击刷新'}
-            </button>
+        <div className="capture-filter-control" ref={filterControl}>
+          <Button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}>
+            <FunnelSimpleIcon size={18} aria-hidden="true" />
+            筛选{hasFilters ? '（已启用）' : ''}
+          </Button>
+          {filtersOpen ? (
+            <div className="capture-filter-popover" role="group" aria-label="收集筛选">
+              <label>
+                <span>内容类型</span>
+                <select
+                  aria-label="内容类型"
+                  value={filters.kind ?? ''}
+                  onChange={event => {
+                    const next = { ...filters };
+                    if (event.target.value) next.kind = event.target.value as Capture['kind'];
+                    else delete next.kind;
+                    onFiltersChange(next);
+                  }}
+                >
+                  <option value="">全部类型</option>
+                  {Object.entries(captureKindLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>来源入口</span>
+                <select
+                  aria-label="来源入口"
+                  value={filters.source ?? ''}
+                  onChange={event => {
+                    const next = { ...filters };
+                    if (event.target.value) next.source = event.target.value as Capture['source'];
+                    else delete next.source;
+                    onFiltersChange(next);
+                  }}
+                >
+                  <option value="">全部来源</option>
+                  {Object.entries(captureSourceLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                type="button"
+                aria-pressed={Boolean(filters.trashed)}
+                onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
+              >
+                {filters.trashed ? '查看正常收集' : '查看收集回收站'}
+              </Button>
+            </div>
           ) : null}
         </div>
       </div>
+      {hasFilters ? (
+        <div className="capture-filter-chips" aria-label="当前筛选">
+          {filters.query?.trim() ? (
+            <Button type="button" onClick={() => clearFilter('query')}>
+              关键词：{filters.query.trim()}
+              <XIcon size={14} aria-hidden="true" />
+            </Button>
+          ) : null}
+          {filters.kind ? (
+            <Button type="button" onClick={() => clearFilter('kind')}>
+              类型：{captureKindLabels[filters.kind]}
+              <XIcon size={14} aria-hidden="true" />
+            </Button>
+          ) : null}
+          {filters.source ? (
+            <Button type="button" onClick={() => clearFilter('source')}>
+              来源：{captureSourceLabels[filters.source]}
+              <XIcon size={14} aria-hidden="true" />
+            </Button>
+          ) : null}
+          {filters.trashed ? (
+            <Button type="button" onClick={() => clearFilter('trashed')}>
+              收集回收站
+              <XIcon size={14} aria-hidden="true" />
+            </Button>
+          ) : null}
+          <Button type="button" onClick={() => onFiltersChange({})}>
+            <XIcon size={14} aria-hidden="true" />
+            清除筛选
+          </Button>
+        </div>
+      ) : null}
       {listing.isPending ? (
         <div role="status" className="capture-list-loading">
           正在加载收集箱…
@@ -268,9 +335,9 @@ export function CaptureInbox({
         <div className="capture-list-error" role="alert">
           <p>{listing.error.message}</p>
           {!listing.isFetchNextPageError ? (
-            <button type="button" onClick={() => void listing.refetch()}>
+            <Button type="button" onClick={() => void listing.refetch()}>
               重试
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -297,16 +364,16 @@ export function CaptureInbox({
         <div className="capture-empty">
           <p>{hasFilters ? '没有找到匹配的卡片' : '把值得留下的内容放在这里'}</p>
           <span>{hasFilters ? '试试其他关键词，或放宽筛选条件。' : '链接、摘录，或一个还没想完整的念头。'}</span>
-          <button type="button" onClick={hasFilters ? () => onFiltersChange({}) : collect}>
+          <Button type="button" onClick={hasFilters ? () => onFiltersChange({}) : collect}>
             {hasFilters ? '清除筛选' : '收集一张卡片'}
-          </button>
+          </Button>
         </div>
       ) : null}
       {listing.hasNextPage ? (
         <div className="capture-pagination">
-          <button type="button" disabled={listing.isFetching} onClick={() => void listing.fetchNextPage()}>
+          <Button type="button" disabled={listing.isFetching} onClick={() => void listing.fetchNextPage()}>
             {listing.isFetchingNextPage ? '正在加载…' : listing.isFetchNextPageError ? '重试加载更多' : '加载更多'}
-          </button>
+          </Button>
         </div>
       ) : null}
     </section>

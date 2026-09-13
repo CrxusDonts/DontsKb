@@ -1,49 +1,49 @@
 import { confirmAction } from '../../../../src/ui/confirm-action';
+
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
+
 import { createApiClient } from '@dontskb/api-client';
+import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { extractPlainText, type EditorDocument } from '@dontskb/editor';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import { documentTreeQueryKey } from '../../../../src/features/workspace/use-document-tree';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
-import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
-import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
 import {
+  type AgentApplication,
   AgentProvider,
   useAgentSessionStore,
-  type AgentApplication,
 } from '../../../../src/features/agent/agent-provider';
+import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
 import { DocumentPage } from '../../../../src/features/documents/document-page';
-import type { Backlink } from '../../../../src/features/documents/use-backlinks';
 import {
-  DraftStore,
-  UnsupportedDraftContentVersionError,
   type DocumentDraft,
   type DraftRepository,
+  DraftStore,
+  UnsupportedDraftContentVersionError,
 } from '../../../../src/features/documents/draft-store';
-import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
-import { placeCursorAtEnd } from '../../../support/selection';
 import { DocumentConflictError, type DocumentUpdate } from '../../../../src/features/documents/save-controller';
+import type { Backlink } from '../../../../src/features/documents/use-backlinks';
 import {
-  DocumentMoveConflictError,
-  DocumentNotFoundError,
   type CreateDocumentInput,
   type DocumentApi,
+  DocumentMoveConflictError,
+  DocumentNotFoundError,
   type DocumentSnapshot,
   type MoveDocumentInput,
   type MoveDocumentResult,
 } from '../../../../src/features/documents/use-document';
+import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
 } from '../../../../src/features/documents/use-document-versions';
-import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
-import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
+import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
 import type { TrashApi } from '../../../../src/features/trash/trash-api';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
+import { documentTreeQueryKey } from '../../../../src/features/workspace/use-document-tree';
+import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
+import { placeCursorAtEnd } from '../../../support/selection';
 
 // The document behavior is supplied through DocumentApi below; navigation metadata
 // uses its real generated client with a dedicated, successful HTTP fixture.
@@ -422,7 +422,6 @@ function renderPage({
   searchApi,
   assetApi,
   versionApi,
-  exportApi,
   trashApi,
   onTrashed,
   initialViewMode,
@@ -442,7 +441,6 @@ function renderPage({
   searchApi?: DocumentSearchApi;
   assetApi?: AssetApi;
   versionApi?: DocumentVersionApi;
-  exportApi?: WorkspaceExportApi;
   trashApi?: TrashApi;
   onTrashed?: () => void;
 }) {
@@ -462,7 +460,6 @@ function renderPage({
         searchApi={searchApi}
         assetApi={assetApi}
         versionApi={versionApi}
-        exportApi={exportApi}
         trashApi={trashApi}
         onTrashed={onTrashed}
         initialViewMode={initialViewMode}
@@ -505,92 +502,6 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
-  it('does not export while the requested document is still loading or after it fails to load', async () => {
-    const api = new TestDocumentApi();
-    const pendingDocument = deferred<DocumentSnapshot>();
-    api.getDocument = () => pendingDocument.promise;
-    const download = vi.fn();
-    const rendered = renderPage({ api, drafts: new MemoryDraftRepository(), exportApi: { download } });
-
-    expect((await screen.findByText('正在加载文档…')).closest('[role="status"]')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    expect(screen.getByText('文档仍在加载，暂时无法导出。')).toBeVisible();
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(download).not.toHaveBeenCalled();
-
-    rendered.unmount();
-    const failedApi = new TestDocumentApi();
-    failedApi.getError = new Error('failed');
-    renderPage({ api: failedApi, drafts: new MemoryDraftRepository(), exportApi: { download } });
-    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载此文档');
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    expect(screen.getByText('无法确认当前文档内容，请先重新加载文档。')).toBeVisible();
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(download).not.toHaveBeenCalled();
-  });
-
-  it('flushes the newest editor modification before requesting a selected export', async () => {
-    const api = new RevisionCheckingDocumentApi();
-    const download = vi.fn(async () => {
-      expect(extractPlainText(api.document.content)).toBe('Server content newest export sentence');
-      return { filename: 'workspace.zip', blob: new Blob(['zip']) };
-    });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    renderPage({
-      api,
-      drafts: new MemoryDraftRepository(),
-      saveDelayMs: 60_000,
-      exportApi: { download },
-    });
-    await waitForEditorText('Server content');
-    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
-    await userEvent.click(editor);
-    placeCursorAtEnd(editor);
-    await userEvent.keyboard(' newest export sentence');
-
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Today' }));
-    await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
-
-    await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
-    expect(api.events).toEqual(['save:3']);
-  }, 10_000);
-
-  it('blocks export while the local draft check is unresolved', async () => {
-    const pendingDraft = deferred<DocumentDraft | undefined>();
-    const drafts = new MemoryDraftRepository();
-    vi.spyOn(drafts, 'get').mockReturnValue(pendingDraft.promise);
-    const download = vi.fn();
-    renderPage({ api: new TestDocumentApi(), drafts, exportApi: { download } });
-    await waitForEditorText('Server content');
-
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(screen.getByText('正在检查本地草稿，暂时无法导出。')).toBeVisible();
-    expect(download).not.toHaveBeenCalled();
-    await act(async () => pendingDraft.resolve(undefined));
-  });
-
-  it('blocks export after a save failure instead of downloading stale server content', async () => {
-    const api = new TestDocumentApi();
-    api.updateError = new Error('network unavailable');
-    const download = vi.fn();
-    renderPage({ api, drafts: new MemoryDraftRepository(), exportApi: { download } });
-    await waitForEditorText('Server content');
-    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
-    await userEvent.click(editor);
-    placeCursorAtEnd(editor);
-    await userEvent.keyboard(' unsaved');
-    await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步'));
-
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(screen.getByText('当前修改尚未保存到服务器，请重试保存后再导出。')).toBeVisible();
-    expect(download).not.toHaveBeenCalled();
-  });
   it.each(['offline', 'storage-error', 'conflict'] as const)(
     'blocks both server-backed actions with %s while preserving the local edit',
     async status => {
@@ -599,9 +510,8 @@ describe('DocumentPage', () => {
       api.conflictOnUpdate = status === 'conflict';
       const drafts = createFailingDraftStore();
       drafts.failPut = status === 'storage-error';
-      const download = vi.fn();
       const trash = vi.fn();
-      renderPage({ api, drafts, exportApi: { download }, trashApi: { list: async () => [], restore: vi.fn(), trash } });
+      renderPage({ api, drafts, trashApi: { list: async () => [], restore: vi.fn(), trash } });
       await waitForEditorText('Server content');
       const title = screen.getByRole('textbox', { name: '页面标题' });
       await waitFor(() => expect(title).toBeEnabled());
@@ -612,10 +522,6 @@ describe('DocumentPage', () => {
         ),
       );
       if (status === 'conflict') await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
-      await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-      expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-      expect(download).not.toHaveBeenCalled();
-      await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
       await requestTrash();
       expect(trash).not.toHaveBeenCalled();
       expect(title).toHaveValue('Protected local edit');
@@ -706,12 +612,10 @@ describe('DocumentPage', () => {
     versionApi.restoreWait = new Promise<void>(resolve => {
       finishRestore = resolve;
     });
-    const exportDownload = vi.fn();
     const { queryClient } = renderPage({
       api,
       versionApi,
       drafts: new MemoryDraftRepository(),
-      exportApi: { download: exportDownload },
     });
     await waitForEditorText('Server content');
     await openPageDetails();
@@ -723,11 +627,6 @@ describe('DocumentPage', () => {
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
     expect(screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)).toHaveAttribute('contenteditable', 'false');
     expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(screen.getByText('历史版本正在恢复，请完成后再导出。')).toBeVisible();
-    expect(exportDownload).not.toHaveBeenCalled();
-
     await act(async () => finishRestore());
     await waitFor(() =>
       expect(
@@ -772,24 +671,17 @@ describe('DocumentPage', () => {
           finishUpload = resolve;
         }),
     };
-    const exportDownload = vi.fn();
     const trash = vi.fn();
     renderPage({
       api: new TestDocumentApi(),
       versionApi,
       drafts: new MemoryDraftRepository(),
       assetApi,
-      exportApi: { download: exportDownload },
       trashApi: { list: async () => [], restore: vi.fn(), trash },
     });
     await waitForEditorText('Server content');
     const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
     await userEvent.upload(picker!, new File(['png'], 'pending.png', { type: 'image/png' }));
-
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(screen.getByText('请先完成或移除正在上传的文件。')).toBeVisible();
-    expect(exportDownload).not.toHaveBeenCalled();
 
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
@@ -1519,16 +1411,10 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     const drafts = createDraftStore();
     await seedDraft(drafts);
-    const exportDownload = vi.fn();
-    renderPage({ api, drafts, exportApi: { download: exportDownload } });
+    renderPage({ api, drafts });
 
     expect(await screen.findByRole('dialog', { name: '发现本地草稿' })).toBeVisible();
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(screen.getByText('请先处理待恢复的本地草稿。')).toBeVisible();
-    expect(exportDownload).not.toHaveBeenCalled();
-
     await userEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
 
     await waitForEditorText('Local draft');
@@ -1716,8 +1602,7 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     api.conflictOnUpdate = true;
     const drafts = createDraftStore();
-    const exportDownload = vi.fn();
-    const { queryClient } = renderPage({ api, drafts, exportApi: { download: exportDownload } });
+    const { queryClient } = renderPage({ api, drafts });
     await waitForEditorText('Server content');
 
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
@@ -1726,10 +1611,6 @@ describe('DocumentPage', () => {
     placeCursorAtEnd(editor);
     await userEvent.keyboard(' local conflict');
     expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-    expect(screen.getByRole('button', { name: '导出 Markdown 与附件' })).toBeDisabled();
-    expect(screen.getByText('请先处理保存冲突。')).toBeVisible();
-    expect(exportDownload).not.toHaveBeenCalled();
     api.document = documentSnapshot({
       content: documentWithText('remote-block', 'Remote winner'),
       revision: 7,

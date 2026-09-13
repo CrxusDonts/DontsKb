@@ -1,7 +1,9 @@
+import { ArrowLeftIcon, DotsThreeIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { useLogoutDeparture } from '../auth/logout-button';
 import {
@@ -41,16 +43,16 @@ export function CaptureDetail({
   });
   return (
     <section className="capture-detail" aria-label="卡片详情">
-      <button type="button" className="capture-back" onClick={onBack}>
-        返回收集箱
-      </button>
+      <Button type="button" className="capture-back" aria-label="返回收集箱" title="返回收集箱" onClick={onBack}>
+        <ArrowLeftIcon size={19} aria-hidden="true" />
+      </Button>
       {detail.isPending ? <p role="status">正在加载卡片…</p> : null}
       {detail.error ? (
         <div role="alert">
           <p>{detail.error.message}</p>
-          <button type="button" onClick={() => void detail.refetch()}>
+          <Button type="button" onClick={() => void detail.refetch()}>
             重试
-          </button>
+          </Button>
         </div>
       ) : null}
       {detail.data ? <CaptureDetailForm key={id} initial={detail.data} api={api} /> : null}
@@ -234,16 +236,77 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
       if (alive.current) setBusy(false);
     }
   }
+  const sourcePreview = (
+    <div className="capture-source-preview">
+      {capture.sourceUrl ? (
+        <a
+          className="capture-source-link"
+          href={capture.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+        >
+          访问原始链接 <span>{capture.sourceUrl}</span>
+        </a>
+      ) : null}
+      {capture.assetIds.length ? (
+        <section aria-label="收集的图片">
+          <h2>内容预览</h2>
+          <div className="capture-detail-images">
+            {capture.assetIds.map((assetId, index) => (
+              <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {capture.sourceUrl ? (
+        <section aria-label="链接预览" className="capture-detail-preview">
+          <h2>链接预览</h2>
+          {capture.previewStatus === 'pending' ? (
+            <p>正在补齐预览</p>
+          ) : capture.previewStatus === 'unavailable' ? (
+            <p>暂时没有预览，原始内容已保留。</p>
+          ) : (
+            <>
+              {capture.previewImageAssetId ? (
+                <CaptureImage assetId={capture.previewImageAssetId} alt="链接预览图片" />
+              ) : null}
+              <h3>{capture.previewTitle || '未提供标题'}</h3>
+              <p>{capture.previewDescription || '未提供摘要'}</p>
+              <small>{capture.previewSiteName}</small>
+            </>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
   return (
-    <>
-      <h1 ref={heading} tabIndex={-1}>
-        {capture.displayTitle}
-      </h1>
-      <p className="capture-detail-meta">
-        {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]} ·{' '}
-        <time dateTime={capture.createdAt}>{new Date(capture.createdAt).toLocaleString('zh-CN')}</time>
-      </p>
+    <div className="capture-detail-body">
+      <header className="capture-detail-header">
+        <div>
+          <h1 ref={heading} tabIndex={-1}>
+            {capture.displayTitle}
+          </h1>
+          <p className="capture-detail-meta">
+            {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]} ·{' '}
+            <time dateTime={capture.createdAt}>{new Date(capture.createdAt).toLocaleString('zh-CN')}</time>
+          </p>
+        </div>
+        {!capture.trashedAt ? (
+          <details className="capture-detail-more">
+            <summary aria-label="更多操作" title="更多操作">
+              <DotsThreeIcon size={20} aria-hidden="true" />
+            </summary>
+            <div>
+              <Button type="button" disabled={busy} onClick={() => void lifecycle(false)}>
+                移入回收站
+              </Button>
+            </div>
+          </details>
+        ) : null}
+      </header>
       {capture.trashedAt ? <p className="capture-trash-state">这张卡片在回收站中</p> : null}
+      {sourcePreview}
       <div className="capture-detail-fields">
         <label>
           我的标题
@@ -258,20 +321,36 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             onChange={e => setNote(e.target.value)}
           />
         </label>
+        {!capture.trashedAt && dirty ? (
+          <div className="capture-detail-actions">
+            <>
+              <Button
+                type="button"
+                className="capture-primary"
+                disabled={busy || !dirty || [...title].length > 300 || [...note].length > 10000}
+                onClick={() => void save()}
+              >
+                {busy ? '正在处理…' : '保存修改'}
+              </Button>
+              <Button
+                type="button"
+                disabled={busy || !dirty}
+                onClick={() => {
+                  setTitle(capture.userTitle ?? '');
+                  setNote(capture.note ?? '');
+                }}
+              >
+                取消修改
+              </Button>
+            </>
+          </div>
+        ) : null}
         <div className="capture-detail-actions">
-          {!capture.trashedAt ? (
-            <button
-              type="button"
-              className="capture-primary"
-              disabled={busy || !dirty || [...title].length > 300 || [...note].length > 10000}
-              onClick={() => void save()}
-            >
-              {busy ? '正在处理…' : '保存修改'}
-            </button>
+          {capture.trashedAt ? (
+            <Button type="button" disabled={busy} onClick={() => void lifecycle(true)}>
+              恢复卡片
+            </Button>
           ) : null}
-          <button type="button" disabled={busy} onClick={() => void lifecycle(Boolean(capture.trashedAt))}>
-            {capture.trashedAt ? '恢复卡片' : '移入回收站'}
-          </button>
         </div>
         {[...title].length > 300 || [...note].length > 10000 ? (
           <p role="alert">标题最多 300 字，备注最多 10,000 字。</p>
@@ -281,10 +360,10 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             <p>{error}</p>
             {conflict ? (
               <div className="capture-detail-actions">
-                <button type="button" disabled={busy} onClick={() => void reload()}>
+                <Button type="button" disabled={busy} onClick={() => void reload()}>
                   重新载入服务器版本
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={() =>
                     void navigator.clipboard
@@ -294,7 +373,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
                   }
                 >
                   复制本地内容
-                </button>
+                </Button>
               </div>
             ) : null}
           </div>
@@ -322,7 +401,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
               <span>{link.title}（回收站）</span>
             )}
             {!capture.trashedAt ? (
-              <button
+              <Button
                 type="button"
                 disabled={busy || dirty}
                 onClick={() => {
@@ -335,18 +414,23 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
                 }}
               >
                 取消关联
-              </button>
+              </Button>
             ) : null}
           </div>
         ))}
         {!capture.trashedAt ? (
           <div className="capture-detail-actions">
-            <button type="button" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
-              关联已有页面
-            </button>
-            <button type="button" disabled={busy || dirty} onClick={() => setDocumentMode('create')}>
+            <Button
+              className="capture-primary"
+              type="button"
+              disabled={busy || dirty}
+              onClick={() => setDocumentMode('create')}
+            >
               整理成页面
-            </button>
+            </Button>
+            <Button type="button" variant="ghost" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
+              关联已有页面
+            </Button>
           </div>
         ) : null}
         {dirty ? <p>先保存修改，再关联或整理成页面。</p> : null}
@@ -371,50 +455,10 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           }}
         />
       ) : null}
-      <section aria-label="原始输入">
-        <h2>原始输入</h2>
+      <details className="capture-original-section" aria-label="原始输入">
+        <summary>原始信息</summary>
         <p className="capture-original">{capture.rawText || '无文字输入'}</p>
-      </section>
-      {capture.assetIds.length ? (
-        <section aria-label="收集的图片">
-          <h2>收集的图片</h2>
-          <div className="capture-detail-images">
-            {capture.assetIds.map((assetId, index) => (
-              <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {capture.sourceUrl ? (
-        <a
-          className="capture-source-link"
-          href={capture.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-        >
-          访问原始链接 <span>{capture.sourceUrl}</span>
-        </a>
-      ) : null}
-      {capture.sourceUrl ? (
-        <section aria-label="链接预览" className="capture-detail-preview">
-          <h2>链接预览</h2>
-          {capture.previewStatus === 'pending' ? (
-            <p>正在补齐预览</p>
-          ) : capture.previewStatus === 'unavailable' ? (
-            <p>暂时没有预览，原始内容已保留。</p>
-          ) : (
-            <>
-              {capture.previewImageAssetId ? (
-                <CaptureImage assetId={capture.previewImageAssetId} alt="链接预览图片" />
-              ) : null}
-              <h3>{capture.previewTitle || '未提供标题'}</h3>
-              <p>{capture.previewDescription || '未提供摘要'}</p>
-              <small>{capture.previewSiteName}</small>
-            </>
-          )}
-        </section>
-      ) : null}
-    </>
+      </details>
+    </div>
   );
 }

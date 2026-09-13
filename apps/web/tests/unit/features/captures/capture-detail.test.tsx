@@ -58,8 +58,16 @@ it('shows immutable source and preview separately, focuses h1 and submits only u
   expect(await screen.findByRole('heading', { level: 1, name: '站点标题' })).toHaveFocus();
   expect(screen.getByLabelText('原始输入')).toHaveTextContent('https://example.com/article');
   expect(screen.getByLabelText('链接预览')).toHaveTextContent('文章摘要');
+  expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '取消修改' })).not.toBeInTheDocument();
+  expect(
+    screen.getByLabelText('链接预览').compareDocumentPosition(screen.getByLabelText('我的标题')) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   fireEvent.change(screen.getByLabelText('我的标题'), { target: { value: '我的理解' } });
   fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '保留想法' } });
+  expect(screen.getByRole('button', { name: '整理成页面' })).toHaveClass('capture-primary');
+  expect(screen.getByRole('button', { name: '关联已有页面' })).not.toHaveClass('capture-primary');
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith('capture-1', { baseRevision: 1, userTitle: '我的理解', note: '保留想法' }),

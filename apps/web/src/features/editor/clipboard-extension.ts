@@ -2,10 +2,11 @@ import { fromMarkdown, normalizeSafeLink, validateColumns } from '@dontskb/edito
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Extension } from '@tiptap/react';
+import { INTERNAL_CLIPBOARD_MIME, payloadForSlice, plainTextForSlice, readInternalSlice } from './clipboard-codec';
 import { markedClipboardHtml, markerPayload, structuredHtml } from './clipboard-html';
 
-import { INTERNAL_CLIPBOARD_MIME, payloadForSlice, plainTextForSlice, readInternalSlice } from './clipboard-codec';
 export { INTERNAL_CLIPBOARD_MIME } from './clipboard-codec';
+
 interface ClipboardExtensionOptions {
   workspaceId: string | undefined;
 }

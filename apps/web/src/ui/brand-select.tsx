@@ -19,7 +19,7 @@ export function BrandSelect({
   'aria-label': label,
   'aria-describedby': describedBy,
   'aria-invalid': invalid,
-}: {
+}: Readonly<{
   value: string;
   onValueChange: (value: string) => void;
   children: ReactNode;
@@ -31,10 +31,10 @@ export function BrandSelect({
   'aria-label': string;
   'aria-describedby'?: string | undefined;
   'aria-invalid'?: boolean | undefined;
-}) {
+}>) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const options = Children.toArray(children).filter(isValidElement<OptionProps>);
+  const options = Children.toArray(children).filter(element => isValidElement<OptionProps>(element));
   return (
     <Select.Root
       open={open}

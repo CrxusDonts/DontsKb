@@ -1,4 +1,4 @@
-import { createApiClient, type components } from '@dontskb/api-client';
+import { type components, createApiClient } from '@dontskb/api-client';
 
 type ApiClient = ReturnType<typeof createApiClient>;
 

@@ -1,5 +1,5 @@
-import { CellSelection } from '@tiptap/pm/tables';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
+import { CellSelection } from '@tiptap/pm/tables';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { useEffect, useRef, useState } from 'react';

@@ -1,13 +1,12 @@
-import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { ClockCounterClockwiseIcon, PlusIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { DocumentEditor } from '../editor/document-editor';
+import type { DocumentVersionSnapshot } from './use-document-versions';
+import { type DocumentVersionApi, documentVersionsQueryKey, useDocumentVersions } from './use-document-versions';
 import { VersionComparison } from './version-comparison';
 import type { VersionComparisonSnapshot } from './version-diff';
-import type { DocumentVersionSnapshot } from './use-document-versions';
-
-import { documentVersionsQueryKey, type DocumentVersionApi, useDocumentVersions } from './use-document-versions';
-import { DocumentEditor } from '../editor/document-editor';
 
 interface VersionHistoryProps {
   documentId: string;

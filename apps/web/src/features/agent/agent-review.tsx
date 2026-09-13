@@ -1,9 +1,9 @@
-import { Button } from '../../ui/button';
-import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftIcon, ChatCircleIcon, CheckCircleIcon } from '@phosphor-icons/react';
-import { AgentPreview, readAgentPreview, type PreviewPosition } from './agent-preview';
-import type { AgentProposal } from './agent-types';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Button } from '../../ui/button';
+import { AgentPreview, type PreviewPosition, readAgentPreview } from './agent-preview';
 import { agentStatusLabels } from './agent-turns';
+import type { AgentProposal } from './agent-types';
 
 interface Props {
   proposal: AgentProposal;

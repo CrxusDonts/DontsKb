@@ -1,10 +1,10 @@
 import {
   calloutKindSchema,
+  type EditorDocument,
   isEditorColor,
   normalizeSafeLink,
   parseEditorDocument,
   repairMissingBlockIds,
-  type EditorDocument,
 } from '@dontskb/editor';
 import { DOMParser as ProseMirrorDOMParser, type Schema } from '@tiptap/pm/model';
 

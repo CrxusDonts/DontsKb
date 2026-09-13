@@ -1,20 +1,19 @@
-import { DotsSixVerticalIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import {
+  type BlockConversion,
+  type BlockDirection,
+  blockLink,
+  isNodeRangeSelection,
+  NodeRangeSelection,
+  supportsBlockConversion,
+} from '@dontskb/editor';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
+import { DotsSixVerticalIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-
-import {
-  blockLink,
-  supportsBlockConversion,
-  type BlockConversion,
-  isNodeRangeSelection,
-  NodeRangeSelection,
-  type BlockDirection,
-} from '@dontskb/editor';
-import { blockMenuIndex } from './block-menu-keyboard';
 import { useBlockDrag } from './block-drag';
+import { blockMenuIndex } from './block-menu-keyboard';
 
 type ProseMirrorNode = Editor['state']['doc'];
 
@@ -27,6 +26,23 @@ interface BlockControlsProps {
   editor: Editor;
   documentId?: string | undefined;
   isComposing: () => boolean;
+}
+
+const minimumControlGutter = 12;
+const maximumControlGutter = 72;
+
+export function blockControlGutter(targetLeft: number, listLeft?: number): number {
+  if (listLeft === undefined || !Number.isFinite(listLeft)) return minimumControlGutter;
+  return Math.min(maximumControlGutter, Math.max(minimumControlGutter, targetLeft - listLeft + minimumControlGutter));
+}
+
+function targetControlGutter(editor: Editor, pos: number): number {
+  const nodeDom = editor.view.nodeDOM(pos);
+  const element = nodeDom instanceof HTMLElement ? nodeDom : nodeDom?.parentElement;
+  if (!element) return minimumControlGutter;
+  const targetLeft = element.getBoundingClientRect().left;
+  const list = element.closest('li')?.parentElement;
+  return blockControlGutter(targetLeft, list?.matches('ol, ul') ? list.getBoundingClientRect().left : undefined);
 }
 
 interface BlockActionsMenuProps {
@@ -243,6 +259,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
   const startDrag = useBlockDrag(editor, targetRef, isComposing);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTarget, setMenuTarget] = useState<BlockTarget | null>(null);
+  const [controlGutter, setControlGutter] = useState(minimumControlGutter);
 
   const closeMenu = useCallback(() => {
     if (menuOpen) editor.view.dispatch(editor.state.tr.setMeta('lockDragHandle', false));
@@ -325,12 +342,13 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       onElementDragStart={startDrag}
       onNodeChange={({ node, pos }) => {
         targetRef.current = node === null ? null : { node, pos };
+        setControlGutter(node === null ? minimumControlGutter : targetControlGutter(editor, pos));
         if (node === null) {
           closeMenu();
         }
       }}
     >
-      <div className="block-controls">
+      <div className="block-controls" style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}>
         <button
           className="block-control-button block-add"
           type="button"

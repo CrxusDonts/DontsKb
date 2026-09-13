@@ -2,6 +2,7 @@ import {
   BLOCK_ID_NODE_TYPES,
   CURRENT_CONTENT_SCHEMA_VERSION,
   duplicateBlockWithFreshIds,
+  type EditorBlock,
   normalizeSafeLink,
   parseAssetBlockAttributes,
   parseCalloutAttributes,
@@ -12,9 +13,8 @@ import {
   validateContentAttributes,
   validateTableAttributes,
   validateTableGeometry,
-  type EditorBlock,
 } from '@dontskb/editor';
-import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseMirrorNode, type Schema, Slice } from '@tiptap/pm/model';
 
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const internalClipboardFormat = 'dontskb-prosemirror-slice';

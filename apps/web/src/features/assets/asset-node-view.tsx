@@ -1,12 +1,12 @@
-import { AssetImage, buildImageReplacement, Attachment, parseAssetBlockAttributes } from '@dontskb/editor';
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { AssetImage, Attachment, buildImageReplacement, parseAssetBlockAttributes } from '@dontskb/editor';
 import { closeHistory } from '@tiptap/pm/history';
-import type { AssetApi } from './asset-api';
-import { ImagePresentationFrame } from './image-controls';
-import { ZoomableImage } from '../media/image-viewer';
-import { useAssetContent, useProtectedImage } from './asset-content';
+import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useEditorEditable } from '../editor/editability-context';
+import { ZoomableImage } from '../media/image-viewer';
+import type { AssetApi } from './asset-api';
+import { useAssetContent, useProtectedImage } from './asset-content';
+import { ImagePresentationFrame } from './image-controls';
 
 export function formatAssetSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

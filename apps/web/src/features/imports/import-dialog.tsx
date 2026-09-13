@@ -2,19 +2,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useApiClient } from '../../app/providers';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import { queryKeys } from '../../app/query-keys';
 import { containModalFocus } from '../workspace/modal-focus';
+import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import {
   createWorkspaceImportApi,
+  type ImportedDocument,
   ImportOutcomeUnknownError,
   type ImportPreview,
-  type ImportedDocument,
   type WorkspaceImportApi,
 } from './import-api';
 
-export { ImportOutcomeUnknownError } from './import-api';
 export type { WorkspaceImportApi } from './import-api';
+export { ImportOutcomeUnknownError } from './import-api';
 
 const maxInputBytes = 20 * 1024 * 1024;
 

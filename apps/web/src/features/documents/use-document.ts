@@ -1,17 +1,17 @@
 import { createApiClient } from '@dontskb/api-client';
 import {
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  parseVersionedDocument,
   type ContentSchemaVersion,
+  CURRENT_CONTENT_SCHEMA_VERSION,
   type EditorDocument,
+  parseVersionedDocument,
 } from '@dontskb/editor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { documentMutations, useDocumentMutationPending } from './document-mutations';
 import type { DocumentTreeItem } from '../workspace/document-tree';
+import { documentMutations, useDocumentMutationPending } from './document-mutations';
 import {
   DocumentConflictError,
   type DocumentSaveApi,

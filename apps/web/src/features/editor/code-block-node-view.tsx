@@ -1,17 +1,17 @@
-import { BrandSelect } from '../../ui/brand-select';
-import { CheckIcon, CopyIcon, ArrowElbowDownLeftIcon } from '@phosphor-icons/react';
+import { ArrowElbowDownLeftIcon, CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BrandSelect } from '../../ui/brand-select';
 
 import { useEditorEditable } from './editability-context';
+import { MermaidPreview } from './mermaid-preview';
 import {
   editorCodeHighlighter,
   normalizeSyntaxLanguage,
   syntaxLanguageLabel,
   syntaxLanguages,
 } from './syntax-languages';
-import { MermaidPreview } from './mermaid-preview';
 
 type CopyStatus = 'copied' | 'failed' | null;
 

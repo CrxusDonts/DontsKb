@@ -1,9 +1,9 @@
+import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
 import { ColumnsIcon, RowsIcon } from '@phosphor-icons/react';
-import { BrandSelect } from '../../ui/brand-select';
-import { Columns, COLUMN_RATIO_PRESETS, validColumnRatios } from '@dontskb/editor';
-import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useRef, useState } from 'react';
+import { BrandSelect } from '../../ui/brand-select';
 import { useEditorEditable } from './editability-context';
 import './columns-node-view.css';
 

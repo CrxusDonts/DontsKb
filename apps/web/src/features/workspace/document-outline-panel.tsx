@@ -1,6 +1,6 @@
-import { ListBulletsIcon } from '@phosphor-icons/react';
 import type { EditorDocument } from '@dontskb/editor';
-import { useMemo, type RefObject } from 'react';
+import { ListBulletsIcon } from '@phosphor-icons/react';
+import { type RefObject, useMemo } from 'react';
 import { deriveDocumentOutline } from '../documents/document-outline';
 import { useActiveHeading } from './use-active-heading';
 import { useWorkspaceLiveContent } from './workspace-live-content';

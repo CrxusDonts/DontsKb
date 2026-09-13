@@ -1,12 +1,11 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
-import type { WorkspaceImportApi } from '../../../../src/features/imports/import-api';
+import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
 
@@ -21,40 +20,6 @@ function mockViewport(width: number) {
           : false,
     ),
   });
-}
-
-function documentApi(): DocumentApi {
-  const snapshot = {
-    id: 'doc-1',
-    workspaceId: 'workspace-1',
-    title: 'Home page',
-    content: createEmptyDocument('block-1'),
-    contentSchemaVersion: 2 as const,
-    revision: 1,
-    updatedAt: '2026-09-08T00:00:00.000Z',
-  };
-  return {
-    getDocument: async () => snapshot,
-    updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
-    createDocument: async () => snapshot,
-    listDocumentTree: async () => [
-      {
-        id: snapshot.id,
-        workspaceId: snapshot.workspaceId,
-        title: snapshot.title,
-        parentId: null,
-        sortOrder: 'a',
-        revision: snapshot.revision,
-      },
-    ],
-    listBacklinks: async () => [],
-    moveDocument: async input => ({
-      ...snapshot,
-      parentId: input.targetParentId,
-      sortOrder: 'a',
-      revision: input.baseRevision + 1,
-    }),
-  };
 }
 
 beforeEach(() => {
@@ -127,7 +92,7 @@ it('persists the reading width without replacing the editor', async () => {
   const originalEditor = screen.getByTestId('stable-editor');
   expect(screen.getByRole('article')).toHaveAttribute('data-reading-width', 'standard');
 
-  await userEvent.click(screen.getByRole('button', { name: '宽版' }));
+  act(() => setReadingWidthPreference('wide'));
   expect(screen.getByRole('article')).toHaveAttribute('data-reading-width', 'wide');
   expect(screen.getByTestId('stable-editor')).toBe(originalEditor);
   expect(localStorage.getItem('dontskb:reading-width')).toBe('wide');
@@ -210,171 +175,30 @@ it('shows the current document and save status without adding dashboard chrome',
   expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
 });
 
-it('opens export outside the account menu and restores focus with a quiet success status', async () => {
-  const download = vi.fn(async () => ({ filename: 'home.zip', blob: new Blob(['home']) }));
-  const exportApi: WorkspaceExportApi = { download };
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+it('opens the unified trash from navigation and keeps account utilities in settings', async () => {
+  const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
+  const guardDeparture = vi.fn(async () => true);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell
-          editor={<div aria-label="current editor">Home</div>}
-          api={documentApi()}
-          exportApi={exportApi}
-        />
+        <WorkspaceShell editor={<div />} trashApi={trashApi} beforeWorkspaceNavigation={guardDeparture} />
       </SessionBoundary>
     </QueryClientProvider>,
   );
 
-  const trigger = screen.getByRole('button', { name: '账号菜单' });
-  expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
-  await userEvent.click(trigger);
-  await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
-  const dialog = screen.getByRole('dialog', { name: '导出 Markdown 与附件' });
-  expect(dialog).toBeVisible();
-  expect(screen.queryByRole('dialog', { name: '账号' })).not.toBeInTheDocument();
-  await userEvent.click(await screen.findByRole('checkbox', { name: 'Home page' }));
-  await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
-
-  await waitFor(() =>
-    expect(download).toHaveBeenCalledWith(
-      {
-        documentIds: ['doc-1'],
-        includeDescendants: false,
-      },
-      expect.any(AbortSignal),
-    ),
-  );
-  expect(await screen.findByText('已导出 1 个页面')).toHaveAttribute('role', 'status');
-  expect(screen.getByLabelText('current editor')).toHaveTextContent('Home');
-  await waitFor(() => expect(trigger).toHaveFocus());
-});
-
-it('resets the export selection every time the modal opens', async () => {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell editor={<div />} api={documentApi()} exportApi={{ download: vi.fn() }} />
-      </SessionBoundary>
-    </QueryClientProvider>,
-  );
-  const trigger = screen.getByRole('button', { name: '账号菜单' });
-  await userEvent.click(trigger);
-  await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
-  await userEvent.click(await screen.findByRole('checkbox', { name: 'Home page' }));
-  expect(screen.getByText('已选择 1 个页面，将导出 1 个页面')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '取消' }));
-  await waitFor(() => expect(trigger).toHaveFocus());
-
-  await userEvent.click(trigger);
-  await userEvent.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
-  expect(await screen.findByRole('checkbox', { name: 'Home page' })).not.toBeChecked();
-  expect(screen.getByRole('button', { name: '下载 ZIP' })).toBeDisabled();
-});
-
-it('keeps Cmd/Ctrl+K inside a selected export after search has mounted, including while exporting', async () => {
-  let exportSignal: AbortSignal | undefined;
-  const download = vi.fn((_selection, signal?: AbortSignal) => {
-    exportSignal = signal;
-    return new Promise<{ filename: string; blob: Blob }>(() => {});
-  });
-  const user = userEvent.setup();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell editor={<div />} api={documentApi()} exportApi={{ download }} />
-      </SessionBoundary>
-    </QueryClientProvider>,
-  );
-
-  const accountTrigger = screen.getByRole('button', { name: '账号菜单' });
-  await user.click(screen.getByRole('button', { name: '搜索页面' }));
-  await user.keyboard('{Escape}');
-  await user.click(accountTrigger);
-  await user.click(screen.getByRole('button', { name: '导出 Markdown 与附件' }));
-  const exportDialog = screen.getByRole('dialog', { name: '导出 Markdown 与附件' });
-  const pageOption = await screen.findByRole('checkbox', { name: 'Home page' });
-  await user.click(pageOption);
-
-  fireEvent.keyDown(screen.getByRole('searchbox', { name: '搜索页面' }), { key: 'k', metaKey: true });
-  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
-  expect(screen.getAllByRole('dialog')).toEqual([exportDialog]);
-  expect(pageOption).toBeChecked();
-
-  await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
-  await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
-  fireEvent.keyDown(exportDialog, { key: 'k', ctrlKey: true });
-  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
-  expect(screen.getAllByRole('dialog')).toEqual([exportDialog]);
-  expect(exportSignal?.aborted).toBe(false);
-
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('dialog', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
-  expect(exportSignal?.aborted).toBe(true);
-  await waitFor(() => expect(accountTrigger).toHaveFocus());
-});
-
-it.each([false, true])(
-  'opens import and trash and restores the visible account trigger (collapsed=%s)',
-  async collapsed => {
-    const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <SessionBoundary session={{ hasSession: async () => true }}>
-          <WorkspaceShell editor={<div />} trashApi={trashApi} />
-        </SessionBoundary>
-      </QueryClientProvider>,
-    );
-    if (collapsed) await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
-    const trigger = screen.getByRole('button', { name: '账号菜单' });
-    await userEvent.click(trigger);
-    await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));
-    expect(screen.getByRole('dialog', { name: '导入 Markdown' })).toBeVisible();
-    expect(screen.getByLabelText('选择 Markdown 或 ZIP 文件')).toHaveFocus();
-    await userEvent.click(screen.getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(trigger).toHaveFocus());
-
-    await userEvent.click(trigger);
-    await userEvent.click(screen.getByRole('button', { name: '回收站' }));
-    expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
-    await waitFor(() => expect(trigger).toHaveFocus());
-  },
-);
-
-it('shows a quiet success status after import without replacing the current editor', async () => {
-  const importApi: WorkspaceImportApi = {
-    preview: async () => ({
-      documents: [{ path: 'one.md', title: 'One', parentPath: null, tags: [] }],
-      assetCount: 0,
-      warnings: [],
-    }),
-    importWorkspace: async () => ({
-      documents: [
-        { id: 'one', title: 'One', path: 'one.md' },
-        { id: 'two', title: 'Two', path: 'two.md' },
-      ],
-      warnings: [],
-    }),
-  };
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <SessionBoundary session={{ hasSession: async () => true }}>
-        <WorkspaceShell editor={<div aria-label="current editor">Current document</div>} importApi={importApi} />
-      </SessionBoundary>
-    </QueryClientProvider>,
-  );
+  const trashTrigger = screen.getByRole('button', { name: '回收站' });
+  await userEvent.click(trashTrigger);
+  expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '关闭回收站' }));
+  await waitFor(() => expect(trashTrigger).toHaveFocus());
 
   await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-  await userEvent.click(screen.getByRole('button', { name: '导入 Markdown' }));
-  fireEvent.change(screen.getByLabelText('选择 Markdown 或 ZIP 文件'), {
-    target: { files: [new File(['# One'], 'one.md', { type: 'text/markdown' })] },
-  });
-  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
-  await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
-
-  expect(await screen.findByRole('status')).toHaveTextContent('已导入 2 个页面');
-  expect(screen.getByLabelText('current editor')).toHaveTextContent('Current document');
+  const settings = screen.getByRole('button', { name: '设置' });
+  expect(settings).toBeVisible();
+  expect(screen.queryByRole('button', { name: '导入 Markdown' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
+  await userEvent.click(settings);
+  await waitFor(() => expect(guardDeparture).toHaveBeenCalledOnce());
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {

@@ -1,5 +1,5 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrandSelect } from '../../ui/brand-select';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './image-controls.css';
 
 export function clampImageWidth(value: number) {

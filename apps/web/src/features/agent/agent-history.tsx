@@ -1,8 +1,9 @@
-import { Input } from '../../ui/input';
-import { Button } from '../../ui/button';
 import { Fragment, useEffect, useState } from 'react';
-import type { useAgentConversation } from './use-agent-conversation';
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import type { AgentConversation } from './agent-types';
+import type { useAgentConversation } from './use-agent-conversation';
+
 function dateGroup(date: string) {
   const now = new Date();
   const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();

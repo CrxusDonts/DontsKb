@@ -1,46 +1,45 @@
 import {
-  slashTextInRange,
-  slashQuery,
-  internalLinkTextInRange,
-  internalLinkQuery,
-  canStartInternalLink,
-  runSlashCommand,
-  insertInternalLink,
-  menuPosition,
-  type SlashSession,
-  type InternalLinkSession,
-} from './editor-menu-commands';
-import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
-import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
-import { createColumnsNodeViewExtension } from './columns-node-view';
-import { PagePreview } from './page-preview';
-import {
   createEditorExtensions,
+  type EditorDocument,
   parseEditorDocument,
   repairMissingBlockIds,
-  type EditorDocument,
 } from '@dontskb/editor';
-import { EditorContent, type Editor, useEditor } from '@tiptap/react';
+import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-
 import { useApiClient } from '../../app/providers';
-import { createAssetApi, type AssetApi } from '../assets/asset-api';
-import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
+import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
-import { revealDetails } from './reveal-details';
-import { FormatToolbar } from './format-toolbar';
-import { BlockControls } from './block-controls';
-import { EditorEditabilityProvider } from './editability-context';
-import { ClipboardExtension } from './clipboard-extension';
-import { createCalloutNodeViewExtension } from './callout-node-view';
-import { createCodeBlockNodeViewExtension } from './code-block-node-view';
+import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
+import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
+import { BlockControls } from './block-controls';
+import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
+import { createCalloutNodeViewExtension } from './callout-node-view';
+import { ClipboardExtension } from './clipboard-extension';
+import { createCodeBlockNodeViewExtension } from './code-block-node-view';
+import { createColumnsNodeViewExtension } from './columns-node-view';
+import { EditorEditabilityProvider } from './editability-context';
+import {
+  canStartInternalLink,
+  type InternalLinkSession,
+  insertInternalLink,
+  internalLinkQuery,
+  internalLinkTextInRange,
+  menuPosition,
+  runSlashCommand,
+  type SlashSession,
+  slashQuery,
+  slashTextInRange,
+} from './editor-menu-commands';
+import { FormatToolbar } from './format-toolbar';
 import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
 import { InternalLinkMenu } from './internal-link-menu';
-import { TableToolbar } from './table-toolbar';
+import { PagePreview } from './page-preview';
+import { revealDetails } from './reveal-details';
 import { SelectionToolbar } from './selection-toolbar';
 import { filterSlashItems, type SlashItem } from './slash-items';
 import { SlashMenu } from './slash-menu';
+import { TableToolbar } from './table-toolbar';
 
 interface DocumentEditorProps {
   documentId?: string | undefined;
@@ -701,7 +700,9 @@ export function DocumentEditor({
         </DiagramServicesProvider>
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
         {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
-        {editable ? <SelectionToolbar editor={editor} isComposing={isComposing} /> : null}
+        {editable || documentId ? (
+          <SelectionToolbar editor={editor} documentId={documentId} isComposing={isComposing} />
+        ) : null}
         {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
         {!slashMenuOpen || slashSession === null ? null : (
           <SlashMenu

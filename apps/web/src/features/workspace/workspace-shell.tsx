@@ -5,7 +5,9 @@ import {
   DotsThreeIcon,
   ListBulletsIcon,
   SidebarSimpleIcon,
+  SparkleIcon,
   SpinnerGapIcon,
+  TrashIcon,
   TrayIcon,
   WarningIcon,
 } from '@phosphor-icons/react';
@@ -30,9 +32,7 @@ import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding } from '../editor/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
-import { ExportDialog } from '../exports/export-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
-import { ImportDialog } from '../imports/import-dialog';
 import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
@@ -42,7 +42,7 @@ import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
 import { DocumentOutlinePanel, DocumentOutlineToggle } from './document-outline-panel';
 import { PageTree } from './page-tree';
-import { ThemeToggle } from './theme-toggle';
+import { readingWidthWillChangeEvent, useReadingWidthPreference } from './reading-preference';
 import { usePageTreeResize } from './use-page-tree-resize';
 import {
   WorkspaceAgentPanel as AgentPanel,
@@ -97,17 +97,13 @@ export interface WorkspaceShellProps {
 
 const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
 const contextPanelPreferenceKey = 'dontskb:context-panel-collapsed';
-const readingWidthPreferenceKey = 'dontskb:reading-width';
+const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 const narrowViewportQuery = '(max-width: 719px)';
 const mediumViewportQuery = '(min-width: 720px) and (max-width: 1439px)';
 
 function readCollapsePreference(key: string, fallback = false) {
   const stored = globalThis.localStorage?.getItem(key);
   return stored === null ? fallback : stored === 'true';
-}
-
-function readReadingWidthPreference(): 'standard' | 'wide' {
-  return globalThis.localStorage?.getItem(readingWidthPreferenceKey) === 'wide' ? 'wide' : 'standard';
 }
 
 function useMediaQuery(query: string) {
@@ -172,10 +168,6 @@ export function WorkspaceShell({
   viewModeChangeDisabledReason,
   activeContextTab,
   onActiveContextTabChange,
-  exportApi,
-  beforeExport,
-  exportDisabledReason,
-  importApi,
   trashApi,
   currentPageAction,
   beforeAgentApply,
@@ -235,7 +227,7 @@ export function WorkspaceShell({
   const [contextCollapsed, setContextCollapsed] = useState(() =>
     readCollapsePreference(contextPanelPreferenceKey, true),
   );
-  const [readingWidth, setReadingWidth] = useState(readReadingWidthPreference);
+  const [readingWidth] = useReadingWidthPreference();
   useEffect(() => {
     // Navigation (including creating a page) dismisses the mobile overlay,
     // while keeping the tree itself mounted with its expansion/scroll state.
@@ -243,37 +235,72 @@ export function WorkspaceShell({
   }, [currentDocumentId]);
   const navigationOrigin = useRef<number | null>(null);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportedPageCount, setExportedPageCount] = useState<number | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const [importedPageCount, setImportedPageCount] = useState<number | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const isNarrowViewport = useMediaQuery(narrowViewportQuery);
   const isMediumViewport = useMediaQuery(mediumViewportQuery);
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
+  const pendingWidthAnchor = useRef<{ blockId?: string; offset: number; scrollY: number } | null>(null);
   const restorePanelFocus = useRef<'pages' | 'context' | null>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
-  const restoreAccountMenuFocus = useCallback(() => {
-    requestAnimationFrame(() => {
-      const trigger = [
-        ...(shellRef.current?.querySelectorAll<HTMLButtonElement>('[aria-label="账号菜单"]') ?? []),
-      ].find(button => !button.closest('[hidden], [inert]'));
-      trigger?.focus({ preventScroll: true });
-    });
-  }, []);
-  const closeImport = useCallback(() => {
-    setImportOpen(false);
-    restoreAccountMenuFocus();
-  }, [restoreAccountMenuFocus]);
-  const closeExport = useCallback(() => {
-    setExportOpen(false);
-    restoreAccountMenuFocus();
-  }, [restoreAccountMenuFocus]);
+  const trashTrigger = useRef<HTMLButtonElement>(null);
   const closeTrash = useCallback(() => {
     setTrashOpen(false);
-    restoreAccountMenuFocus();
-  }, [restoreAccountMenuFocus]);
+    requestAnimationFrame(() => trashTrigger.current?.focus({ preventScroll: true }));
+  }, []);
+
+  const captureReadingAnchor = useCallback(() => {
+    const main = shellRef.current?.querySelector<HTMLElement>('.workspace-main');
+    const top = shellRef.current?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
+    const anchor = main
+      ? [...main.querySelectorAll<HTMLElement>('.document-editor-content [data-blockid]')].find(
+          block => block.getBoundingClientRect().bottom > top,
+        )
+      : undefined;
+    return {
+      ...(anchor?.dataset.blockid ? { blockId: anchor.dataset.blockid } : {}),
+      offset: anchor?.getBoundingClientRect().top ?? top,
+      scrollY: window.scrollY,
+    };
+  }, []);
+
+  const restoreReadingAnchor = useCallback((anchor: { blockId?: string; offset: number; scrollY: number }) => {
+    const main = shellRef.current?.querySelector<HTMLElement>('.workspace-main');
+    const restored = anchor.blockId
+      ? main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchor.blockId)}"]`)
+      : undefined;
+    if (restored) window.scrollBy(0, restored.getBoundingClientRect().top - anchor.offset);
+    else window.scrollTo({ top: anchor.scrollY, behavior: 'instant' });
+  }, []);
+
+  useEffect(() => {
+    const remember = () => {
+      pendingWidthAnchor.current = captureReadingAnchor();
+    };
+    window.addEventListener(readingWidthWillChangeEvent, remember);
+    return () => window.removeEventListener(readingWidthWillChangeEvent, remember);
+  }, [captureReadingAnchor]);
+
+  useLayoutEffect(() => {
+    const anchor = pendingWidthAnchor.current;
+    if (!anchor) return;
+    pendingWidthAnchor.current = null;
+    restoreReadingAnchor(anchor);
+  }, [readingWidth, restoreReadingAnchor]);
+
+  useLayoutEffect(() => {
+    if (!currentDocumentId) return;
+    const raw = globalThis.sessionStorage?.getItem(readingReturnAnchorKey);
+    if (!raw) return;
+    try {
+      const saved = JSON.parse(raw) as { documentId: string; blockId?: string; offset: number; scrollY: number };
+      if (saved.documentId !== currentDocumentId) return;
+      globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
+      requestAnimationFrame(() => restoreReadingAnchor(saved));
+    } catch {
+      globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
+    }
+  }, [currentDocumentId, restoreReadingAnchor]);
 
   useLayoutEffect(() => {
     if (overlayPanel) {
@@ -330,10 +357,6 @@ export function WorkspaceShell({
   useEffect(() => {
     globalThis.localStorage?.setItem(contextPanelPreferenceKey, String(contextCollapsed));
   }, [contextCollapsed]);
-
-  useEffect(() => {
-    globalThis.localStorage?.setItem(readingWidthPreferenceKey, readingWidth);
-  }, [readingWidth]);
 
   useEffect(() => {
     dispatchPanels({
@@ -456,11 +479,6 @@ export function WorkspaceShell({
       if (restored) window.scrollBy(0, restored.getBoundingClientRect().top - anchorOffset);
     });
   };
-  const changeReadingWidth = (next: 'standard' | 'wide') => {
-    if (next === readingWidth) return;
-    preserveReadingAnchor(() => setReadingWidth(next));
-  };
-
   const openFromPanel =
     onOpenDocument === undefined
       ? undefined
@@ -469,59 +487,30 @@ export function WorkspaceShell({
           dispatchPanels({ type: 'overlay/dismiss' });
         };
   const accountActions = (
-    <>
-      <button
-        className="save-status-trigger account-tool-button"
-        type="button"
-        onClick={() => {
-          if (router) void router.navigate({ to: '/settings' });
-        }}
-      >
-        设置
-      </button>
-      <div className="workspace-export-action">
-        <button
-          className="save-status-trigger workspace-export-button"
-          type="button"
-          disabled={api === undefined || exportDisabledReason !== undefined}
-          onClick={() => {
-            setExportedPageCount(null);
-            setExportOpen(true);
-          }}
-        >
-          导出 Markdown 与附件
-        </button>
-        {exportDisabledReason === undefined ? null : (
-          <span className="workspace-export-message" role="status">
-            {exportDisabledReason}
-          </span>
-        )}
-      </div>
-      <button
-        className="save-status-trigger account-tool-button"
-        type="button"
-        onClick={() => {
-          setImportedPageCount(null);
-          setImportOpen(true);
-        }}
-      >
-        导入 Markdown
-      </button>
-      <button className="save-status-trigger account-tool-button" type="button" onClick={() => setTrashOpen(true)}>
-        回收站
-      </button>
-      {currentDocumentId ? (
-        <button
-          className="save-status-trigger account-tool-button"
-          type="button"
-          onPointerDown={event => event.preventDefault()}
-          onClick={() => changeReadingWidth(readingWidth === 'standard' ? 'wide' : 'standard')}
-        >
-          正文宽度：{readingWidth === 'standard' ? '标准' : '宽版'}
-        </button>
-      ) : null}
-      <ThemeToggle menu />
-    </>
+    <button
+      className="save-status-trigger account-tool-button"
+      type="button"
+      onClick={() => {
+        if (workspaceNavigationPending.current) return;
+        workspaceNavigationPending.current = true;
+        void (async () => {
+          try {
+            if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+            if (currentDocumentId) {
+              globalThis.sessionStorage?.setItem(
+                readingReturnAnchorKey,
+                JSON.stringify({ documentId: currentDocumentId, ...captureReadingAnchor() }),
+              );
+            }
+            if (router) await router.navigate({ to: '/settings' });
+          } finally {
+            workspaceNavigationPending.current = false;
+          }
+        })();
+      }}
+    >
+      设置
+    </button>
   );
 
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
@@ -570,6 +559,15 @@ export function WorkspaceShell({
                   <TrayIcon size={18} aria-hidden="true" />
                   收集箱
                 </a>
+                <button
+                  ref={trashTrigger}
+                  type="button"
+                  className="my-2 flex min-h-11 w-full items-center gap-2 rounded-md border-0 bg-transparent px-3 text-sm text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
+                  onClick={() => setTrashOpen(true)}
+                >
+                  <TrashIcon size={18} aria-hidden="true" />
+                  回收站
+                </button>
                 <div className="state-switch my-2 flex gap-1" role="group" aria-label="导航视图">
                   {(['pages', 'outline'] as const).map(tab => (
                     <button
@@ -643,22 +641,8 @@ export function WorkspaceShell({
                 workspaceId={workspaceId}
                 onOpen={openFromPanel}
               />
-              {workspaceId &&
-              currentDocumentId &&
-              (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) ? (
-                <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} disabled={documentLoading} />
-              ) : null}
-              <div className="flex shrink-0">
-                {documentLoading ? (
-                  <button className="icon-button" type="button" aria-label="页面操作" disabled>
-                    <DotsThreeIcon size={20} aria-hidden="true" />
-                  </button>
-                ) : (
-                  <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-                )}
-              </div>
               {viewMode === undefined || onViewModeChange === undefined || documentLoading ? null : (
-                <div className="view-mode-switch state-switch" role="group" aria-label="页面模式">
+                <div className="view-mode-switch state-switch" data-mode={viewMode} role="group" aria-label="页面模式">
                   {(['browse', 'edit'] as const).map(candidate => {
                     const active = viewMode === candidate;
                     const blocked = active || viewModeSwitchLockedReason !== undefined;
@@ -692,30 +676,6 @@ export function WorkspaceShell({
                   })}
                 </div>
               )}
-              {currentDocumentId && !documentLoading ? (
-                <div className="view-mode-switch reading-width-switch state-switch" role="group" aria-label="正文宽度">
-                  {(['standard', 'wide'] as const).map(width => {
-                    const active = readingWidth === width;
-                    return (
-                      <button
-                        key={width}
-                        type="button"
-                        className={
-                          active
-                            ? 'view-mode-option state-switch-option is-active'
-                            : 'view-mode-option state-switch-option'
-                        }
-                        aria-pressed={active}
-                        title={width === 'standard' ? '适合连续阅读' : '适合宽表格与图表'}
-                        onPointerDown={event => event.preventDefault()}
-                        onClick={() => changeReadingWidth(width)}
-                      >
-                        {width === 'standard' ? '标准' : '宽版'}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
               <div
                 aria-hidden={documentLoading || contentLayout === 'collection'}
                 style={{ visibility: documentLoading || contentLayout === 'collection' ? 'hidden' : 'visible' }}
@@ -741,16 +701,22 @@ export function WorkspaceShell({
                   </button>
                 )}
               </div>
+              {workspaceId &&
+              currentDocumentId &&
+              (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) ? (
+                <FavoriteButton workspaceId={workspaceId} documentId={currentDocumentId} disabled={documentLoading} />
+              ) : null}
               <button
                 ref={agentTrigger}
-                className="save-status-trigger agent-reveal"
+                className="icon-button agent-reveal"
                 type="button"
+                aria-label="助手"
+                title={agentOpen ? '关闭助手' : '打开助手'}
                 aria-expanded={agentOpen}
                 onClick={agentOpen ? closeAgent : openAgent}
               >
-                助手
+                <SparkleIcon size={19} weight={agentOpen ? 'fill' : 'regular'} aria-hidden="true" />
               </button>
-              {!pagesOpen ? <AccountMenu compact actions={accountActions} /> : null}
               {contentLayout === 'document' ? (
                 <button
                   className="icon-button context-reveal"
@@ -763,6 +729,16 @@ export function WorkspaceShell({
                   <ListBulletsIcon size={19} aria-hidden="true" />
                 </button>
               ) : null}
+              <div className="flex shrink-0">
+                {documentLoading ? (
+                  <button className="icon-button" type="button" aria-label="页面操作" disabled>
+                    <DotsThreeIcon size={20} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+                )}
+              </div>
+              {!pagesOpen ? <AccountMenu compact actions={accountActions} /> : null}
             </div>
             <div className="editor-toolbar-host">
               {currentDocumentId || toolbarBinding ? (
@@ -779,16 +755,6 @@ export function WorkspaceShell({
             </div>
           </header>
 
-          {importedPageCount === null ? null : (
-            <p className="workspace-import-status" role="status">
-              已导入 {importedPageCount} 个页面
-            </p>
-          )}
-          {exportedPageCount === null ? null : (
-            <p className="workspace-import-status" role="status">
-              已导出 {exportedPageCount} 个页面
-            </p>
-          )}
           {saveStatusDescription &&
             (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') && (
               <div className={`save-notice save-notice-${saveStatus}`} role="status">
@@ -945,25 +911,6 @@ export function WorkspaceShell({
             onOpenDocument={async (documentId, blockId) => {
               await onOpenDocument?.(documentId, blockId);
             }}
-          />
-        )}
-        {!exportOpen || api === undefined ? null : (
-          <ExportDialog
-            treeApi={api}
-            workspaceId={workspaceId}
-            beforeExport={beforeExport}
-            disabledReason={exportDisabledReason}
-            onClose={closeExport}
-            onExported={setExportedPageCount}
-            {...(exportApi === undefined ? {} : { api: exportApi })}
-          />
-        )}
-        {!importOpen ? null : (
-          <ImportDialog
-            open
-            onClose={closeImport}
-            onImported={documents => setImportedPageCount(documents.length)}
-            {...(importApi === undefined ? {} : { api: importApi })}
           />
         )}
         {!trashOpen ? null : (

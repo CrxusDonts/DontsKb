@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
 import type { EditorBlock } from '@dontskb/editor';
+import { useMemo, useState } from 'react';
 import { compareDocumentVersions, type VersionComparisonSnapshot } from './version-diff';
 import './version-comparison.css';
 import { DocumentEditor } from '../editor/document-editor';

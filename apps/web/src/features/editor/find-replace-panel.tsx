@@ -1,5 +1,5 @@
-import { type Editor, useEditorState } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
+import { type Editor, useEditorState } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 import { revealDetailsAt } from './reveal-details';
 export function FindReplacePanel({

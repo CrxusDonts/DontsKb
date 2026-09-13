@@ -1,14 +1,16 @@
+import { type EditorBlock, parseEditorDocument } from '@dontskb/editor';
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { parseEditorDocument, type EditorBlock } from '@dontskb/editor';
 import { DocumentEditor } from '../editor/document-editor';
 import { AgentTextChanges } from './agent-change-list';
+
 export { AgentTextChanges } from './agent-change-list';
 export interface PreviewPosition {
   scrollTop: number;
   view: 'changes' | 'result';
   originalOpen?: boolean;
 }
+
 import type { AgentProposal } from './agent-types';
 
 function object(value: unknown): Record<string, unknown> | null {

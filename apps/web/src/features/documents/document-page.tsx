@@ -1,32 +1,27 @@
-import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useQuery } from '@tanstack/react-query';
-import type { DocumentTreeItem } from '../workspace/document-tree';
-import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-
-import { DocumentEditor } from '../editor/document-editor';
+import { useApiClient } from '../../app/providers';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { affectedDocumentIds } from '../agent/agent-application-policy';
+import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
 import type { AssetApi } from '../assets/asset-api';
-import type { DocumentDepartureGuard } from './document-departure';
+import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
-import type { DocumentSearchApi } from '../search/use-document-search';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
+import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
+import type { DocumentSearchApi } from '../search/use-document-search';
 import { CurrentDocumentTrashAction } from '../trash/current-document-trash-action';
 import { createTrashApi, type TrashApi } from '../trash/trash-api';
-import { useApiClient } from '../../app/providers';
-import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
 import type { ContextTab } from '../workspace/context-panel';
+import type { DocumentTreeItem } from '../workspace/document-tree';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
+import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
 import { ConflictDialog } from './conflict-dialog';
+import type { DocumentDepartureGuard } from './document-departure';
 import { useDocumentMutationPending } from './document-mutations';
-import { DraftStore, type DraftRepository } from './draft-store';
-import { useDocumentEditingSession } from './use-document-editing-session';
-import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
-import { affectedDocumentIds } from '../agent/agent-application-policy';
-import { VersionHistory } from './version-history';
-import { type DocumentVersionApi, useDocumentVersionApi } from './use-document-versions';
+import { type DraftRepository, DraftStore } from './draft-store';
 import { useBacklinks } from './use-backlinks';
-import type { DocumentTagsApi } from './use-document-tags';
 import {
   type DocumentApi,
   DocumentNotFoundError,
@@ -34,6 +29,10 @@ import {
   useDocument,
   useDocumentApi,
 } from './use-document';
+import { useDocumentEditingSession } from './use-document-editing-session';
+import type { DocumentTagsApi } from './use-document-tags';
+import { type DocumentVersionApi, useDocumentVersionApi } from './use-document-versions';
+import { VersionHistory } from './version-history';
 
 const defaultDraftStore = new DraftStore();
 

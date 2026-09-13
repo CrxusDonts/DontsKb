@@ -1,16 +1,16 @@
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { createEditorExtensions, createEmptyDocument, parseEditorDocument } from '@dontskb/editor';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Editor } from '@tiptap/react';
-import { createEditorExtensions, parseEditorDocument } from '@dontskb/editor';
-import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
-import { createEmptyDocument } from '@dontskb/editor';
 import {
   EditorToolbarHost,
+  FormatToolbar,
   FormatToolbarView,
   type ToolbarBinding,
-  FormatToolbar,
 } from '../../../../src/features/editor/format-toolbar';
+
 let editor: Editor;
 afterEach(() => editor?.destroy());
 it('formats the retained selection, clears marks and inserts a table from the header', async () => {
@@ -121,12 +121,10 @@ it('only applies commands to the newly bound editor', () => {
   expect(editor.getHTML()).toContain('<strong>second</strong>');
 });
 
-it('keeps attach-to-agent available in browse mode without presenting inert format menus', () => {
+it('keeps the fixed toolbar empty in browse mode because selection actions live beside the selection', () => {
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   editor.setEditable(false, false);
   editor.commands.setTextSelection({ from: 1, to: 12 });
-  const listener = vi.fn();
-  window.addEventListener('dontskb:agent-context', listener);
   render(
     <FormatToolbarView
       binding={{
@@ -139,18 +137,10 @@ it('keeps attach-to-agent available in browse mode without presenting inert form
     />,
   );
   expect(screen.queryByRole('group', { name: '编辑工具栏' })).not.toBeInTheDocument();
-  expect(screen.getByRole('group', { name: '阅读工具' })).toBeVisible();
+  expect(screen.queryByRole('group', { name: '阅读工具' })).not.toBeInTheDocument();
   expect(screen.queryByText('更多')).not.toBeInTheDocument();
   expect(screen.queryByText('插入')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '交给助手' }));
-  expect(listener).toHaveBeenCalledTimes(1);
-  expect((listener.mock.calls[0]![0] as CustomEvent).detail).toEqual({
-    kind: 'selection',
-    documentId: 'doc-1',
-    text: 'hello world',
-    blockIds: [],
-  });
-  window.removeEventListener('dontskb:agent-context', listener);
+  expect(screen.queryByRole('button', { name: '交给助手' })).not.toBeInTheDocument();
 });
 
 it('closes editing popovers after entering browse mode', () => {

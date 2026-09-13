@@ -58,11 +58,8 @@ export const FormatToolbar = memo(function FormatToolbar(props: ToolbarBinding) 
 });
 
 export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null }) {
-  // Keep the editor bound in browse mode: format buttons stay disabled through
-  // their own isEditable gates, and 交给助手 must remain available.
   const editor = binding?.editor ?? null;
   const commandEditor = binding?.enabled === false ? null : editor;
-  const documentId = binding?.documentId;
   const isComposing = binding?.isComposing;
   const requestAsset = binding?.requestAsset;
   const [collapsed, setCollapsed] = useState(false);
@@ -152,35 +149,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
     : editor?.isActive('blockquote')
       ? '引用'
       : '正文';
-  const selectionAction =
-    documentId && editor && !editor.state.selection.empty ? (
-      <button
-        type="button"
-        onPointerDown={event => event.preventDefault()}
-        onClick={() => {
-          if (!editor || isComposing?.()) return;
-          const { from, to } = editor.state.selection;
-          const text = editor.state.doc.textBetween(from, to, '\n');
-          const blockIds: string[] = [];
-          editor.state.doc.nodesBetween(from, to, node => {
-            if (typeof node.attrs.blockId === 'string') blockIds.push(node.attrs.blockId);
-          });
-          window.dispatchEvent(
-            new CustomEvent('dontskb:agent-context', {
-              detail: { kind: 'selection', documentId, text, blockIds },
-            }),
-          );
-        }}
-      >
-        交给助手
-      </button>
-    ) : null;
-  if (!commandEditor)
-    return selectionAction ? (
-      <div className="format-toolbar format-toolbar-browse" role="group" aria-label="阅读工具">
-        {selectionAction}
-      </div>
-    ) : null;
+  if (!commandEditor) return null;
   const toolbar = (
     <div className={`format-toolbar${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label="编辑工具栏">
       {collapsed ? (
@@ -196,7 +165,6 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         </button>
       ) : (
         <>
-          {selectionAction}
           <div className="format-group">
             {button(
               '撤销',

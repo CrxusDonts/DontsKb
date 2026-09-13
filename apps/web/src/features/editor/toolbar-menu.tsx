@@ -1,6 +1,6 @@
-import { type Editor, useEditorState } from '@tiptap/react';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { type Editor, useEditorState } from '@tiptap/react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export function ToolbarMenu({
   editor,

@@ -1,25 +1,25 @@
 import {
   CaretRightIcon,
-  ColumnsIcon,
-  FlowArrowIcon,
-  TableIcon,
-  FileIcon,
-  ImageIcon,
   CodeBlockIcon,
+  ColumnsIcon,
+  FileIcon,
+  FlowArrowIcon,
+  ImageIcon,
   LightbulbIcon,
   ListBulletsIcon,
   ListChecksIcon,
   ListNumbersIcon,
   MinusIcon,
   QuotesIcon,
+  TableIcon,
   TextHOneIcon,
   TextHThreeIcon,
   TextHTwoIcon,
   TextTIcon,
 } from '@phosphor-icons/react';
-import { Fragment, type ComponentType } from 'react';
+import { type ComponentType, Fragment } from 'react';
 
-import { slashItemCategoryLabels, type SlashItem, type SlashItemId } from './slash-items';
+import { type SlashItem, type SlashItemId, slashItemCategoryLabels } from './slash-items';
 
 interface SlashMenuProps {
   items: SlashItem[];
