@@ -42,6 +42,9 @@ describe('capture document preview', () => {
     ['blank lines', '\n中文\n\n\n第二段\n\n'],
     ['chinese', '你好，世界。\n第二行：原样保留！'],
     ['literal HTML', '<br> <br/> &lt;br&gt; <script>alert(1)</script>'],
+    ['GFM www autolink', 'www.example.com/path?q=value'],
+    ['break with trailing spaces', '\n   '],
+    ['break with trailing tab and spaces', '\n\t  '],
     ['whitespace only', '\n'],
     ['trailing whitespace', 'abc  \n末行\t  '],
   ])('roundtrips %s as literal paragraphs through the shared codec', (_label, rawText) => {

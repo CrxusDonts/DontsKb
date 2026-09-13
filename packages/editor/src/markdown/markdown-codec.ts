@@ -201,8 +201,15 @@ export function toMarkdown(
         : {}),
     };
   };
-  const visit = (node: EditorBlock, path: string): EditorBlock => {
-    if (node.type === 'text' && !node.marks?.length && /[:@]/.test(node.text ?? '')) {
+  const visit = (node: EditorBlock, path: string, parentType?: string): EditorBlock => {
+    if (
+      node.type === 'text' &&
+      ['paragraph', 'heading', 'detailsSummary'].includes(parentType ?? '') &&
+      !node.marks?.length &&
+      /[:@]|www\./i.test(node.text ?? '')
+    ) {
+      // Only ordinary inline containers use escaped Markdown text rendering.
+      // Raw containers such as codeBlock read child.text directly.
       return { type: 'exportLiteralText', attrs: { text: node.text } };
     }
     if (node.type === 'text' && node.marks?.some(mark => mark.type === 'code')) {
@@ -249,7 +256,7 @@ export function toMarkdown(
       return { type: 'paragraph', content: [mapped] };
     }
     const children = node.content?.reduce<EditorBlock[]>((result, child, index) => {
-      const converted = visit(child, `${path}.content[${index}]`);
+      const converted = visit(child, `${path}.content[${index}]`, node.type);
       if (converted.type === 'exportGroup') {
         result.push(...(converted.content ?? []));
         return result;

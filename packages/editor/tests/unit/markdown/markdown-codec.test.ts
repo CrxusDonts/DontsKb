@@ -356,13 +356,93 @@ it('roundtrips leading, repeated and trailing hard breaks without losing literal
   expect(nodes(fromMarkdown('<br onclick="bad()">').content).some(node => node.type === 'hardBreak')).toBe(false);
 });
 
-it('preserves unmarked URLs and email text without GFM link promotion', () => {
+it.each([
+  'https://example.test/a hello@example.test',
+  'www.example.com',
+  'before www.example.com/path?q=value after',
+  'www.example.com https://example.test hello@example.test &amp; \\:',
+])('preserves unmarked URLs and email text without GFM link promotion: %j', value => {
   const content = parseEditorDocument(
     repairMissingBlockIds({
       type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'https://example.test/a hello@example.test' }] }],
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }],
     }),
   );
   const parsed = fromMarkdown(toMarkdown(content, context).markdown).content;
-  expect(parsed.content?.[0]?.content).toEqual([{ type: 'text', text: 'https://example.test/a hello@example.test' }]);
+  expect(parsed.content?.[0]?.content).toEqual([{ type: 'text', text: value }]);
+});
+
+it.each([
+  ['typescript', 'const value: string = "hello";\nconst url = "https://example.test";'],
+  ['json', '{\n  "email": "hello@example.test",\n  "url": "www.example.com"\n}'],
+  [null, 'hello@example.test'],
+  ['text', 'www.example.com\n\\:@ &amp;\n```nested fence```'],
+])('roundtrips raw code block text and its language: %j', (language, value) => {
+  const content = parseEditorDocument(
+    repairMissingBlockIds({
+      type: 'doc',
+      content: [{ type: 'codeBlock', attrs: { language }, content: [{ type: 'text', text: value! }] }],
+    }),
+  );
+  const exported = toMarkdown(content, context);
+  const parsed = fromMarkdown(exported.markdown);
+  expect(parsed.content.content).toHaveLength(1);
+  expect(parsed.content.content?.[0]).toMatchObject({
+    type: 'codeBlock',
+    attrs: { language },
+    content: [{ type: 'text', text: value }],
+  });
+  expect(exported.warnings).toEqual([]);
+  expect(parsed.warnings).toEqual([]);
+});
+
+it.each(['\n   ', '\n\t  ', '\n \n\t  ', '\n\n   \n', 'before\n\t  ', '\t\n  \n\t\n'])(
+  'roundtrips whitespace alongside leading, repeated and trailing hard breaks: %j',
+  value => {
+    const inline = value
+      .split('\n')
+      .flatMap((line, index) => [
+        ...(index ? [{ type: 'hardBreak' }] : []),
+        ...(line ? [{ type: 'text', text: line }] : []),
+      ]);
+    const content = parseEditorDocument(
+      repairMissingBlockIds({ type: 'doc', content: [{ type: 'paragraph', content: inline }] }),
+    );
+    const parsed = fromMarkdown(toMarkdown(content, context).markdown).content;
+    expect(parsed.content).toHaveLength(1);
+    expect(parsed.content?.[0]?.content).toEqual(inline);
+  },
+);
+
+it('preserves explicit links, marked URLs and inline code while guarding plain autolinks', () => {
+  const value = 'www.example.com https://example.test hello@example.test';
+  const content = parseEditorDocument(
+    repairMissingBlockIds({
+      type: 'doc',
+      content: ['bold', 'italic', 'strike', 'code', 'link'].map(type => ({
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: value,
+            marks: [
+              { type, ...(type === 'link' ? { attrs: { href: 'https://example.test', title: 'explicit' } } : {}) },
+            ],
+          },
+        ],
+      })),
+    }),
+  );
+  const parsed = fromMarkdown(toMarkdown(content, context).markdown).content;
+  for (const [index, type] of ['bold', 'italic', 'strike', 'code', 'link'].entries()) {
+    const texts = nodes(parsed.content![index]!).filter(node => node.type === 'text');
+    expect(texts.map(node => node.text).join('')).toBe(value);
+    expect(texts.every(node => node.marks?.some(mark => mark.type === type))).toBe(true);
+  }
+  expect(parsed.content?.[4]?.content?.[0]?.marks).toEqual([
+    expect.objectContaining({
+      type: 'link',
+      attrs: expect.objectContaining({ href: 'https://example.test', title: 'explicit' }),
+    }),
+  ]);
 });

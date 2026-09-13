@@ -68,7 +68,10 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
       renderMarkdown: (node, helpers) =>
         // GFM otherwise promotes an unmarked URL/email into a link on re-import.
         // Keep shared inline escaping, then guard only the autolink punctuation.
-        helpers.renderChildren([{ type: 'text', text: String(node.attrs?.text ?? '') }]).replace(/[:@]/g, '\\$&'),
+        helpers
+          .renderChildren([{ type: 'text', text: String(node.attrs?.text ?? '') }])
+          .replace(/[:@]/g, '\\$&')
+          .replace(/www\./gi, prefix => `${prefix.slice(0, -1)}\\.`),
     }),
     Extension.create({
       name: 'exportImage',
@@ -118,7 +121,12 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
         // Literal user text is entity-escaped by the exporter and never reaches
         // this token handler. All other HTML remains inert, literal text.
         if (/^(?:<br\s*\/?>\s*)+$/i.test(raw)) {
-          const breaks = [...raw.matchAll(/<br\s*\/?>/gi)].map(() => ({ type: 'hardBreak' }));
+          // Block HTML tokens may absorb spaces/tabs following the break. Keep
+          // that user text, while leaving structural block newlines to the lexer.
+          const breaks = [...raw.matchAll(/<br\s*\/?>([ \t]*)/gi)].flatMap(match => [
+            { type: 'hardBreak' },
+            ...text(match[1] ?? ''),
+          ]);
           return token.block ? { type: 'paragraph', content: breaks } : breaks;
         }
         warn('LOSSY_FORMAT', 'Raw HTML is preserved as literal text.');

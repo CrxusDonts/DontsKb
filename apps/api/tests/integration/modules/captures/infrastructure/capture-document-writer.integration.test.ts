@@ -343,7 +343,8 @@ describe('capture document transaction', () => {
   });
 
   it('persists the literal preview text and line breaks unchanged in the final document snapshot', async () => {
-    const rawText = '&amp; &lt; <br>\nabc\n===\n\n\n    四个空格\n\t缩进\n> 引用\n1. 条目\n```js\nhello\n```\n\n';
+    const rawText =
+      '&amp; &lt; <br>\nabc\n===\n\n\n    四个空格\n\t缩进\n> 引用\n1. 条目\n```js\nhello\n```\nwww.example.com\n\n\t  ';
     const id = (
       await capturesService.create(actor, { clientOperationId: randomUUID(), rawText, note: rawText, source: 'web' })
     ).captureId;
