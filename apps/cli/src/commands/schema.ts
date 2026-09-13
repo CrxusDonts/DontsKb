@@ -71,6 +71,24 @@ export function schemaCommand(
   const usage =
     spec.usage ??
     `dontskb ${group} ${command}${spec.positionals ? ` ${spec.positionals}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`;
+  const stderr = spec.diagnostic
+    ? {
+        format: 'diagnostic-json-lines-then-error-json',
+        description:
+          'In JSON mode, consume each compact diagnostic JSON line first (recognized by its event). On failure, parse the remaining bytes as one final error JSON object, which may span lines. Input/config failures before the diagnostic have no operationId. Success has diagnostics only on stderr and one receipt on stdout. Retry unknown outcome with the diagnostic operationId or finalError.error.operationId and exactly the same input.',
+        diagnostic: spec.diagnostic,
+        finalError: {
+          ...OUTPUT_CONTRACT.stderr,
+          properties: {
+            ...OUTPUT_CONTRACT.stderr.properties,
+            error: {
+              ...OUTPUT_CONTRACT.stderr.properties.error,
+              properties: { ...OUTPUT_CONTRACT.stderr.properties.error.properties, ...spec.errorProperties },
+            },
+          },
+        },
+      }
+    : OUTPUT_CONTRACT.stderr;
   const data: Record<string, unknown> = {
     schemaVersion: 1,
     command: name,
@@ -86,12 +104,13 @@ export function schemaCommand(
     output: spec.result
       ? {
           ...OUTPUT_CONTRACT,
+          stderr,
           stdout: {
             ...OUTPUT_CONTRACT.stdout,
             properties: { ...OUTPUT_CONTRACT.stdout.properties, data: spec.result },
           },
         }
-      : OUTPUT_CONTRACT,
+      : { ...OUTPUT_CONTRACT, stderr },
   };
   if (group === 'changes' && command === 'prepare') {
     data.components = components;

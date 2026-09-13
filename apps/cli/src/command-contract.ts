@@ -32,6 +32,8 @@ export type CommandContract = {
   sideEffect?: 'none' | 'local' | 'prepare' | 'remote';
   retry?: 'safe' | 'idempotent' | 'verify-first';
   result?: Record<string, unknown>;
+  diagnostic?: Record<string, unknown>;
+  errorProperties?: Record<string, unknown>;
 };
 
 export type PositionalArgument = { name: string; required: boolean };

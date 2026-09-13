@@ -40,7 +40,7 @@ export async function capturesCreate(ctx: CommandContext, args: Record<string, u
       throw new CliError('usage', '--url requires an HTTP(S) URL of at most 4096 Unicode characters.');
     }
   }
-  const rawText = url ?? (await readTextInput(file, 'text-file'));
+  const rawText = url ?? (await readTextInput(file, 'text-file', ctx.signal));
   if ([...rawText].length > 20_000)
     throw new CliError('usage', 'Capture text accepts at most 20000 Unicode characters.');
   const userTitle = text(args, 'title', 300);

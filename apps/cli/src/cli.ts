@@ -406,6 +406,19 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
       constraints: [{ kind: 'exactlyOne', options: ['url', 'text-file'] }],
       sideEffect: 'remote',
       retry: 'idempotent',
+      diagnostic: {
+        type: 'object',
+        required: ['event', 'operationId'],
+        properties: { event: { const: 'capture_create' }, operationId: { type: 'string', format: 'uuid' } },
+      },
+      errorProperties: {
+        operationId: {
+          type: 'string',
+          format: 'uuid',
+          description:
+            'Present on errors after the creation diagnostic, including unknown_outcome. Retry with this ID and exactly the same input.',
+        },
+      },
       result: {
         type: 'object',
         required: ['captureId', 'revision', 'previewStatus', 'duplicateUrl', 'webPath', 'webUrl'],

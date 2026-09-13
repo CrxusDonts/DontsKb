@@ -9,10 +9,16 @@ const CLI = new URL('../../dist/cli.js', import.meta.url).pathname;
 
 type RunResult = { exitCode: number | null; stdout: string; stderr: string };
 
-function run(args: string[], signal?: NodeJS.Signals, stdin?: string): Promise<RunResult> {
+function run(
+  args: string[],
+  signal?: NodeJS.Signals,
+  stdin?: string,
+  options: { keepStdinOpen?: boolean; signalDelayMs?: number } = {},
+): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stdin.end(stdin);
+    if (options.keepStdinOpen) child.stdin.write(stdin ?? '');
+    else child.stdin.end(stdin);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', chunk => {
@@ -21,17 +27,23 @@ function run(args: string[], signal?: NodeJS.Signals, stdin?: string): Promise<R
     child.stderr.on('data', chunk => {
       stderr += String(chunk);
     });
-    if (signal !== undefined) setTimeout(() => child.kill(signal), 800);
-    const guard = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new Error('child did not exit within 10s'));
-    }, 10_000);
+    const signalTimer =
+      signal === undefined ? undefined : setTimeout(() => child.kill(signal), options.signalDelayMs ?? 800);
+    const guard = setTimeout(
+      () => {
+        child.kill('SIGKILL');
+        reject(new Error('child did not exit within bounded deadline'));
+      },
+      options.keepStdinOpen ? 2_000 : 10_000,
+    );
     child.on('error', error => {
       clearTimeout(guard);
+      clearTimeout(signalTimer);
       reject(error);
     });
     child.on('close', exitCode => {
       clearTimeout(guard);
+      clearTimeout(signalTimer);
       resolve({ exitCode, stdout, stderr });
     });
   });
@@ -155,6 +167,18 @@ describe('built CLI process behavior', () => {
     expect(JSON.parse(retry.stdout).data.captureId).toBe(CAPTURE_ID);
     expect(first.stderr + retry.stderr + retry.stdout).not.toContain('fixture-access');
     expect(first.stderr + retry.stderr + retry.stdout).not.toContain('fixture-refresh');
+  });
+
+  it('interrupts capture stdin without waiting for EOF or exposing buffered text', async () => {
+    const secret = 'private incomplete capture payload';
+    const result = await run(args(['captures', 'create', '--text-file', '-']), 'SIGINT', secret, {
+      keepStdinOpen: true,
+      signalDelayMs: 300,
+    });
+    expect(result.exitCode).toBe(130);
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr).error.code).toBe('canceled');
+    expect(result.stderr).not.toContain(secret);
   });
 
   it('interrupts an in-flight request with SIGINT: exit 130 and a canceled error', async () => {

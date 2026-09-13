@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,4 +49,38 @@ test('compiled CLI executes commands without Node.js', async () => {
   } finally {
     await rm(configDir, { recursive: true, force: true });
   }
+});
+
+test('compiled CLI cancels capture stdin without EOF', async () => {
+  const result = await new Promise((resolve, reject) => {
+    const child = spawn(binary, ['captures', 'create', '--text-file', '-'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => {
+      stdout += String(chunk);
+    });
+    child.stderr.on('data', chunk => {
+      stderr += String(chunk);
+    });
+    child.stdin.write('private incomplete native capture');
+    const interrupt = setTimeout(() => child.kill('SIGINT'), 300);
+    const guard = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('native CLI did not cancel stdin within 2s'));
+    }, 2000);
+    child.on('error', error => {
+      clearTimeout(interrupt);
+      clearTimeout(guard);
+      reject(error);
+    });
+    child.on('close', exitCode => {
+      clearTimeout(interrupt);
+      clearTimeout(guard);
+      resolve({ stdout, stderr, exitCode });
+    });
+  });
+  assert.equal(result.exitCode, 130);
+  assert.equal(result.stdout, '');
+  assert.equal(JSON.parse(result.stderr).error.code, 'canceled');
+  assert.ok(!result.stderr.includes('private incomplete native capture'));
 });

@@ -150,6 +150,29 @@ describe('schema command', () => {
     expect(data.exitCodes.unknown_outcome).toBe(7);
   });
 
+  it('explains capture stderr framing and both sources of the retry operation ID', async () => {
+    expect(await main(args(['schema', 'captures.create']))).toBe(0);
+    const data = lastJson().data as {
+      output: {
+        stderr: {
+          format: string;
+          description: string;
+          diagnostic: { required: string[]; properties: Record<string, unknown> };
+          finalError: { properties: { error: { properties: Record<string, unknown> } } };
+        };
+      };
+    };
+    expect(data.output.stderr.format).toBe('diagnostic-json-lines-then-error-json');
+    expect(data.output.stderr.description).toContain('remaining bytes');
+    expect(data.output.stderr.diagnostic.required).toEqual(['event', 'operationId']);
+    expect(data.output.stderr.diagnostic.properties.event).toEqual({ const: 'capture_create' });
+    expect(data.output.stderr.diagnostic.properties.operationId).toMatchObject({ type: 'string', format: 'uuid' });
+    expect(data.output.stderr.finalError.properties.error.properties.operationId).toMatchObject({
+      type: 'string',
+      format: 'uuid',
+    });
+  });
+
   it.each(['list', 'get', 'update', 'trash', 'restore'])('publishes the captures.%s contract', async command => {
     expect(await main(args(['schema', `captures.${command}`]))).toBe(0);
     const data = lastJson().data as { command: string; options: Record<string, unknown>; constraints: unknown[] };
