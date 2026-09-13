@@ -4,6 +4,7 @@ import { ExtensionAuth } from '../../src/auth';
 import { normalizeServer, serverPermission, verificationUrl } from '../../src/server';
 import { ExtensionSessionStore } from '../../src/session-store';
 import { area, locks } from '../support/storage';
+
 const grant = {
   deviceCode: 'x'.repeat(43),
   userCode: 'ABCD-EFGH',
@@ -171,4 +172,43 @@ it('exposes missing precise host permission even with a valid active session', a
   expect(await x.auth.sender()).toBeNull();
   x.contains.mockResolvedValue(true);
   expect((await x.auth.status()).state).toBe('active');
+});
+it('rejects an old popup binding after server/account changes and serializes intake with logout', async () => {
+  const x = setup();
+  await x.auth.start('https://kb.example');
+  await x.store.write({
+    version: 1,
+    state: 'active',
+    origin: 'https://kb.example',
+    refreshToken: 'fixture',
+    refreshExpiresAt: new Date(999999).toISOString(),
+    identity: { userId: 'b', workspaceId: 'w' },
+  });
+  const write = vi.fn(async () => {});
+  await expect(
+    x.auth.withCaptureBinding({ server: 'https://kb.example', identity: { userId: 'a', workspaceId: 'w' } }, write),
+  ).rejects.toThrow('CAPTURE_BINDING_MISMATCH');
+  await expect(
+    x.auth.withCaptureBinding({ server: 'https://old.example', identity: { userId: 'b', workspaceId: 'w' } }, write),
+  ).rejects.toThrow('CAPTURE_BINDING_MISMATCH');
+  expect(write).not.toHaveBeenCalled();
+  let entered!: () => void, finish!: () => void;
+  const began = new Promise<void>(resolve => {
+    entered = resolve;
+  });
+  const intake = x.auth.withCaptureBinding(
+    { server: 'https://kb.example', identity: { userId: 'b', workspaceId: 'w' } },
+    async () => {
+      entered();
+      await new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      expect((await x.store.read())?.state).toBe('active');
+    },
+  );
+  await began;
+  const exit = x.auth.logout();
+  finish();
+  await Promise.all([intake, exit]);
+  expect(await x.store.read()).toBeNull();
 });

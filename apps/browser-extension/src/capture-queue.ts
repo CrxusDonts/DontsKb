@@ -89,7 +89,7 @@ export class CaptureQueue {
       .slice(-200)
       .reverse();
   }
-  async retry(id: string, sender: QueueSender | null) {
+  async prepareRetry(id: string, sender: QueueSender | null) {
     if (!sender || sender.isCurrent?.() === false) throw new Error('LOGIN_REQUIRED');
     await this.mutate(state => {
       const job = state.jobs.find(candidate => candidate.id === id);
@@ -100,6 +100,7 @@ export class CaptureQueue {
           (job.owner.userId !== sender.identity.userId || job.owner.workspaceId !== sender.identity.workspaceId))
       )
         throw new Error('JOB_ACCOUNT_MISMATCH');
+      job.owner ??= structuredClone(sender.identity);
       if (job.state === 'failed' || job.state === 'unknown' || job.state === 'queued') {
         job.state = 'queued';
         job.nextAttemptAt = 0;
@@ -107,6 +108,9 @@ export class CaptureQueue {
         delete job.errorCode;
       }
     });
+  }
+  async retry(id: string, sender: QueueSender | null) {
+    await this.prepareRetry(id, sender);
     await this.run(sender, true, id);
     return this.get(id);
   }

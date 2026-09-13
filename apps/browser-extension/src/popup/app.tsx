@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
 import type { CreateCaptureInput } from '@dontskb/sdk/browser';
+import { useEffect, useRef, useState } from 'react';
 import type { ExtensionAuth } from '../auth';
 import type { CaptureJob } from '../capture-queue';
-import type { ExtensionMessage, Reply } from '../messages';
-import { readTabMetadata, toCaptureInput, type PageMetadata } from '../page-metadata';
+import type { CaptureBinding, ExtensionMessage, Reply } from '../messages';
+import { type PageMetadata, readTabMetadata, toCaptureInput } from '../page-metadata';
 import { normalizeServer, serverPermission } from '../server';
+
 type Status = Awaited<ReturnType<ExtensionAuth['status']>> & { pendingCount?: number };
 export async function request<T>(message: ExtensionMessage): Promise<T> {
   const reply = (await chrome.runtime.sendMessage(message)) as Reply<T>;
@@ -36,7 +37,7 @@ export function App() {
   const [job, setJob] = useState<CaptureJob | null>(null);
   const [jobs, setJobs] = useState<CaptureJob[]>([]);
   const frozen = useRef<CreateCaptureInput | null>(null);
-  const frozenOwner = useRef<string | null>(null);
+  const frozenOwner = useRef<CaptureBinding | null>(null);
   const jobId = useRef<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
@@ -138,15 +139,25 @@ export function App() {
     setSaving(true);
     setError('');
     try {
-      const owner = `${status?.server}|${status?.identity?.userId}|${status?.identity?.workspaceId}`;
-      if (frozenOwner.current && frozenOwner.current !== owner) throw new Error('JOB_ACCOUNT_MISMATCH');
-      frozenOwner.current = owner;
+      if (!status?.server || !status.identity) throw new Error('CAPTURE_BINDING_MISMATCH');
+      const owner = { server: status.server, identity: status.identity };
+      if (frozenOwner.current && JSON.stringify(frozenOwner.current) !== JSON.stringify(owner))
+        throw new Error('CAPTURE_BINDING_MISMATCH');
+      frozenOwner.current ??= structuredClone(owner);
       frozen.current ??= toCaptureInput(page, note, crypto.randomUUID());
-      const next = await request<CaptureJob>({ type: 'CAPTURE_CURRENT_PAGE', input: frozen.current });
+      const next = await request<CaptureJob>({
+        type: 'CAPTURE_CURRENT_PAGE',
+        input: frozen.current,
+        expected: frozenOwner.current,
+      });
       jobId.current = next.id;
       setJob(next);
-    } catch {
-      setError('保存结果尚未确认，请重试。重试会使用同一条内容。');
+    } catch (error) {
+      setError(
+        error instanceof Error && error.message === 'CAPTURE_BINDING_MISMATCH'
+          ? '连接已更改，请切回原服务器和账号后重试。'
+          : '保存结果尚未确认，请重试。重试会使用同一条内容。',
+      );
     } finally {
       setSaving(false);
     }
@@ -155,7 +166,12 @@ export function App() {
     setBusy(true);
     setError('');
     try {
-      const next = await request<CaptureJob>({ type: 'RETRY_JOB', id: target.id });
+      if (!status?.server || !status.identity) throw new Error('CAPTURE_BINDING_MISMATCH');
+      const next = await request<CaptureJob>({
+        type: 'RETRY_JOB',
+        id: target.id,
+        expected: { server: status.server, identity: status.identity },
+      });
       if (target.id === jobId.current) setJob(next);
       setJobs(items => items.map(item => (item.id === next.id ? next : item)));
     } catch {

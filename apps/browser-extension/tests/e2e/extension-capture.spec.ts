@@ -1,9 +1,10 @@
-import type { CaptureJob } from '../../src/capture-queue';
-import { createServer, type ServerResponse } from 'node:http';
 import { mkdtemp } from 'node:fs/promises';
+import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
-import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { join, resolve } from 'node:path';
+import { type BrowserContext, chromium, expect, type Page, test, type Worker } from '@playwright/test';
+import type { CaptureJob } from '../../src/capture-queue';
+
 let context: BrowserContext, worker: Worker, popup: Page, origin: string, pageOrigin: string, extensionId: string;
 const captures: Record<string, unknown>[] = [];
 const paths: string[] = [];
@@ -83,6 +84,10 @@ const server = createServer(async (req, res) => {
   );
 });
 async function message<T = unknown>(type: string, extra: Record<string, unknown> = {}): Promise<T> {
+  if (['CAPTURE_CURRENT_PAGE', 'RETRY_JOB'].includes(type) && !extra.expected) {
+    const status = await message<{ server: string; identity: { userId: string; workspaceId: string } }>('GET_STATUS');
+    extra = { ...extra, expected: { server: status.server, identity: status.identity } };
+  }
   return popup.evaluate(
     async value => {
       const reply = await chrome.runtime.sendMessage(value);
@@ -292,6 +297,43 @@ test('real selected DOM text goes through trusted popup transport, queue and bad
     .toBe('succeeded');
   expect(captures.at(-1)).toMatchObject({ rawText: selected, sourceUrl: article.url(), source: 'extension' });
   expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('✓');
+});
+test('old popup binding is rejected after a background account switch without creating a job', async () => {
+  const old = await message<{ server: string; identity: { userId: string; workspaceId: string } }>('GET_STATUS');
+  const expected = { server: old.server, identity: old.identity };
+  const before = await worker.evaluate(
+    async () => ((await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] }).jobs.length,
+  );
+  await worker.evaluate(async () => {
+    const { session } = (await chrome.storage.local.get('session')) as { session: Record<string, unknown> };
+    await chrome.storage.local.set({
+      session: { ...session, identity: { userId: 'other-user', workspaceId: 'other-workspace' } },
+    });
+  });
+  try {
+    await expect(
+      message('CAPTURE_CURRENT_PAGE', {
+        expected,
+        input: {
+          clientOperationId: crypto.randomUUID(),
+          source: 'extension',
+          rawText: 'private frozen content',
+          sourceUrl: `${pageOrigin}/stale`,
+        },
+      }),
+    ).rejects.toThrow('CAPTURE_BINDING_MISMATCH');
+    expect(
+      await worker.evaluate(
+        async () =>
+          ((await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] }).jobs.length,
+      ),
+    ).toBe(before);
+  } finally {
+    await worker.evaluate(async identity => {
+      const { session } = (await chrome.storage.local.get('session')) as { session: Record<string, unknown> };
+      await chrome.storage.local.set({ session: { ...session, identity } });
+    }, old.identity);
+  }
 });
 test('revoking host access shows permission recovery and leaves session and original queue intact', async () => {
   const before = await message<{ id: string }[]>('LIST_JOBS');

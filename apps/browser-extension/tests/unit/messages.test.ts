@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { parseMessage, stableError, trustedSender } from '../../src/messages';
+
 it('accepts only exact discriminated messages and bounded capture metadata', () => {
   expect(parseMessage({ type: 'GET_STATUS' })).toEqual({ type: 'GET_STATUS' });
   expect(parseMessage({ type: 'LOGOUT' })).toEqual({ type: 'LOGOUT' });
@@ -13,7 +14,19 @@ it('accepts only exact discriminated messages and bounded capture metadata', () 
   ])
     expect(parseMessage(value)).toBeNull();
   const input = { clientOperationId: '11111111-1111-4111-8111-111111111111', rawText: 'hello', source: 'extension' };
-  expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input })).not.toBeNull();
+  const expected = { server: 'https://kb.example', identity: { userId: 'u', workspaceId: 'w' } };
+  expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input, expected })).not.toBeNull();
+  expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input })).toBeNull();
+  expect(parseMessage({ type: 'RETRY_JOB', id: input.clientOperationId, expected })).not.toBeNull();
+  for (const binding of [
+    null,
+    { ...expected, identity: null },
+    { ...expected, server: 'https://other.example/path' },
+    { ...expected, token: 'secret' },
+  ]) {
+    expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input, expected: binding })).toBeNull();
+    expect(parseMessage({ type: 'RETRY_JOB', id: input.clientOperationId, expected: binding })).toBeNull();
+  }
   for (const extra of [
     { rawText: 'x'.repeat(20001) },
     { sourceUrl: 'file:///tmp/private' },
@@ -21,7 +34,7 @@ it('accepts only exact discriminated messages and bounded capture metadata', () 
     { source: 'web' },
     { browserPreview: { script: 'evil' } },
   ])
-    expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input: { ...input, ...extra } })).toBeNull();
+    expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input: { ...input, ...extra }, expected })).toBeNull();
 });
 it('rejects foreign extensions, content scripts, and unknown UI documents', () => {
   const popup = 'chrome-extension://our-id/src/popup/index.html';

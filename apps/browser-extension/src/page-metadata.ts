@@ -46,8 +46,11 @@ export function toCaptureInput(page: PageMetadata, note: string, clientOperation
   };
 }
 /** Call only from popup activation or an explicit selection-menu event. */
-export async function readTabMetadata(tabId: number) {
-  const results = await chrome.scripting.executeScript({ target: { tabId }, func: readPageMetadata });
+export async function readTabMetadata(tabId: number, frameId?: number) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId, ...(frameId !== undefined ? { frameIds: [frameId] } : {}) },
+    func: readPageMetadata,
+  });
   const page = results[0]?.result;
   if (!page) throw new Error('PAGE_UNAVAILABLE');
   return page;

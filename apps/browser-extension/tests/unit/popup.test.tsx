@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from '../../src/popup/app';
+
 const page = {
   url: 'https://example.com/a',
   title: '可收藏的文章',
@@ -52,7 +53,10 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
   fireEvent.click(screen.getByRole('button', { name: '收藏' }));
   expect(screen.getByRole('button', { name: '正在保存…' })).toBeDisabled();
   const sent = x.sendMessage.mock.calls.find(([message]) => message.type === 'CAPTURE_CURRENT_PAGE')?.[0];
-  expect(sent).toMatchObject({ input: { rawText: '', sourceUrl: page.url, note: '以后阅读' } });
+  expect(sent).toMatchObject({
+    expected: { server: status.server, identity: status.identity },
+    input: { rawText: '', sourceUrl: page.url, note: '以后阅读' },
+  });
   await act(async () =>
     finish({
       ok: true,
@@ -75,4 +79,22 @@ it('clearly requests just the original origin after permission revocation, prese
   fireEvent.click(await screen.findByRole('button', { name: '重新允许访问' }));
   await waitFor(() => expect(x.permissions.request).toHaveBeenCalledWith({ origins: ['https://kb.example/*'] }));
   expect(x.sendMessage.mock.calls.some(([m]) => m.type === 'START_LOGIN')).toBe(false);
+});
+it('explains a stale connection rejection and retains the same frozen target and operation on retry', async () => {
+  const x = setup();
+  render(<App />);
+  await screen.findByText('可收藏的文章');
+  x.sendMessage.mockImplementation(message =>
+    Promise.resolve(
+      message.type === 'CAPTURE_CURRENT_PAGE'
+        ? { ok: false, errorCode: 'CAPTURE_BINDING_MISMATCH', data: null }
+        : { ok: true, data: message.type === 'GET_STATUS' ? status : [] },
+    ),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  await screen.findByText('连接已更改，请切回原服务器和账号后重试。');
+  fireEvent.click(screen.getByRole('button', { name: '重试收藏' }));
+  const calls = x.sendMessage.mock.calls.filter(([message]) => message.type === 'CAPTURE_CURRENT_PAGE');
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.[0]).toEqual(calls[0]?.[0]);
 });

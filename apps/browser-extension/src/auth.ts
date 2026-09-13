@@ -1,4 +1,5 @@
-import { type DeviceAuthorizationGrant, type CaptureClient, SdkError } from '@dontskb/sdk/browser';
+import { type CaptureClient, type DeviceAuthorizationGrant, SdkError } from '@dontskb/sdk/browser';
+import type { CaptureBinding } from './messages';
 import { normalizeServer, serverPermission, verificationUrl } from './server';
 import type { ExtensionSessionStore } from './session-store';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
@@ -68,6 +69,22 @@ export class ExtensionAuth {
       login: state?.login ? { userCode: state.login.grant.userCode, expiresAt: state.login.expiresAt } : null,
       errorCode: state?.errorCode ?? null,
     };
+  }
+  /** The target check and durable intake share the auth lifecycle lock with
+   * login/adoption/logout. No network send belongs inside this callback. */
+  async withCaptureBinding<T>(expected: CaptureBinding, action: () => Promise<T>, allowSignedOut = false) {
+    return this.deps.lock('auth-lifecycle', async () => {
+      const current = await this.status();
+      if (
+        !current.server ||
+        (!allowSignedOut && current.state !== 'active') ||
+        current.server !== expected.server ||
+        current.identity?.userId !== expected.identity?.userId ||
+        current.identity?.workspaceId !== expected.identity?.workspaceId
+      )
+        throw new Error('CAPTURE_BINDING_MISMATCH');
+      return action();
+    });
   }
   async start(value: string) {
     const server = normalizeServer(value);

@@ -1,10 +1,11 @@
 import { createCaptureClient } from '@dontskb/sdk/browser';
 import { ExtensionAuth } from './auth';
-import { readTabMetadata, toCaptureInput } from './page-metadata';
 import { CaptureQueue } from './capture-queue';
-import { parseMessage, stableError, trustedSender, type Reply } from './messages';
+import { parseMessage, type Reply, stableError, trustedSender } from './messages';
+import { readTabMetadata, toCaptureInput } from './page-metadata';
 import { ExtensionSessionStore } from './session-store';
 import { webLock } from './storage';
+
 const LOGIN_ALARM = 'dontskb-login';
 const QUEUE_ALARM = 'dontskb-queue';
 const store = new ExtensionSessionStore(chrome.storage.local, chrome.storage.session, webLock);
@@ -89,18 +90,25 @@ chrome.runtime.onMessage.addListener((value: unknown, sender, respond: (reply: R
       }
       case 'RETRY_JOB': {
         const generation = authGeneration;
-        const sender = await auth.sender();
-        const job = await queue.retry(
-          message.id,
-          sender ? { ...sender, isCurrent: () => generation === authGeneration && changingAuth === 0 } : null,
-        );
+        const sender = await auth.withCaptureBinding(message.expected, async () => {
+          if (changingAuth || generation !== authGeneration) throw new Error('CAPTURE_BINDING_MISMATCH');
+          const current = await auth.sender();
+          if (!current || changingAuth || generation !== authGeneration) throw new Error('CAPTURE_BINDING_MISMATCH');
+          const bound = { ...current, isCurrent: () => generation === authGeneration && changingAuth === 0 };
+          await queue.prepareRetry(message.id, bound);
+          return bound;
+        });
+        await queue.run(sender, true, message.id);
+        const job = await queue.get(message.id);
         await updateBadge();
         return job;
       }
       case 'CAPTURE_CURRENT_PAGE': {
-        const status = await auth.status();
-        if (!status.server || status.state !== 'active') throw new Error('SERVER_PERMISSION_REQUIRED');
-        const job = await queue.enqueue(message.input, status.server, status.identity);
+        const generation = authGeneration;
+        const job = await auth.withCaptureBinding(message.expected, async () => {
+          if (changingAuth || generation !== authGeneration) throw new Error('CAPTURE_BINDING_MISMATCH');
+          return queue.enqueue(message.input, message.expected.server, message.expected.identity);
+        });
         await updateBadge();
         wake();
         return job;
@@ -133,21 +141,32 @@ export async function handleSelectionMenu(info: chrome.contextMenus.OnClickData,
   try {
     const status = await auth.status();
     if (!status.server) throw new Error('LOGIN_REQUIRED');
-    const sourceUrl = info.pageUrl || tab.url || '';
+    const inFrame = !!info.frameUrl || (info.frameId !== undefined && info.frameId !== 0);
+    const sourceUrl = info.frameUrl || (inFrame ? '' : info.pageUrl || tab.url || '');
     let page = {
       url: sourceUrl,
-      title: tab.title ? [...tab.title].slice(0, 300).join('') : null,
+      title: !inFrame && tab.title ? [...tab.title].slice(0, 300).join('') : null,
       description: null as string | null,
       siteName: null as string | null,
       selection: info.selectionText,
     };
     try {
-      const metadata = await readTabMetadata(tab.id);
+      if (inFrame && info.frameId === undefined) throw new Error('FRAME_UNAVAILABLE');
+      const metadata = await readTabMetadata(tab.id, info.frameId);
       if (metadata.url === sourceUrl) page = { ...metadata, selection: info.selectionText };
     } catch {
       /* The gesture's explicit selection and source survive missing metadata. */
     }
-    await queue.enqueue(toCaptureInput(page, '', crypto.randomUUID()), status.server, status.identity);
+    const expected = { server: status.server, identity: status.identity };
+    const generation = authGeneration;
+    await auth.withCaptureBinding(
+      expected,
+      async () => {
+        if (changingAuth || generation !== authGeneration) throw new Error('CAPTURE_BINDING_MISMATCH');
+        return queue.enqueue(toCaptureInput(page, '', crypto.randomUUID()), expected.server, expected.identity);
+      },
+      true,
+    );
     await updateBadge();
     wake();
   } catch (error) {
