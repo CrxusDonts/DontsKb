@@ -1,10 +1,10 @@
 import { Extension, type Extensions, type JSONContent } from '@tiptap/core';
+import Link from '@tiptap/extension-link';
+import { TableKit } from '@tiptap/extension-table';
+import TaskItem from '@tiptap/extension-task-item';
+import TaskList from '@tiptap/extension-task-list';
 import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
-import { TableKit } from '@tiptap/extension-table';
-import Link from '@tiptap/extension-link';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
 
 import type { ConversionWarning, MarkdownImportContext } from './markdown-codec';
 
@@ -40,7 +40,13 @@ const ExchangeStarterKit = StarterKit.extend({
               return escapeParagraphLines(helpers.renderChildren(node.content));
             },
           })
-        : extension,
+        : extension.name === 'hardBreak'
+          ? extension.extend({
+              // An explicit break survives leading/trailing and consecutive breaks;
+              // CommonMark's two-space syntax loses these at paragraph boundaries.
+              renderMarkdown: () => '<br>',
+            })
+          : extension,
     );
   },
 });
@@ -56,6 +62,13 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
       name: 'paragraphIndent',
       markdownTokenName: 'paragraphIndent',
       parseMarkdown: token => text(token.text ?? ''),
+    }),
+    Extension.create({
+      name: 'exportLiteralText',
+      renderMarkdown: (node, helpers) =>
+        // GFM otherwise promotes an unmarked URL/email into a link on re-import.
+        // Keep shared inline escaping, then guard only the autolink punctuation.
+        helpers.renderChildren([{ type: 'text', text: String(node.attrs?.text ?? '') }]).replace(/[:@]/g, '\\$&'),
     }),
     Extension.create({
       name: 'exportImage',
@@ -100,6 +113,14 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
       name: 'literalHtml',
       markdownTokenName: 'literalHtml',
       parseMarkdown: token => {
+        const raw = token.text ?? token.raw ?? '';
+        // This exact, attribute-free HTML subset is a safe Markdown line break.
+        // Literal user text is entity-escaped by the exporter and never reaches
+        // this token handler. All other HTML remains inert, literal text.
+        if (/^(?:<br\s*\/?>\s*)+$/i.test(raw)) {
+          const breaks = [...raw.matchAll(/<br\s*\/?>/gi)].map(() => ({ type: 'hardBreak' }));
+          return token.block ? { type: 'paragraph', content: breaks } : breaks;
+        }
         warn('LOSSY_FORMAT', 'Raw HTML is preserved as literal text.');
         return token.block
           ? { type: 'paragraph', content: text((token.text ?? '').trimEnd()) }

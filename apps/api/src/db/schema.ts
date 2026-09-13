@@ -902,5 +902,8 @@ export const captureDocumentPreviews = pgTable(
       name: 'capture_document_previews_capture_workspace_fk',
     }).onDelete('cascade'),
     index('capture_document_previews_capture_idx').on(table.workspaceId, table.captureId),
+    index('capture_document_previews_unsubmitted_expiry_idx')
+      .on(table.workspaceId, table.actorId, table.createdAt, table.clientOperationId)
+      .where(sql`${table.receipt} IS NULL`),
   ],
 );

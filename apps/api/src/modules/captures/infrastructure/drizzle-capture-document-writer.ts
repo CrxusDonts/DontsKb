@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { fromMarkdown } from '@dontskb/editor/markdown';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { generateKeyBetween } from 'fractional-indexing';
 import type { DatabaseClient } from '../../../db/client';
 import {
@@ -34,11 +34,52 @@ import {
 } from '../application/capture-service';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
+export const captureDocumentPreviewLifetimeMs = 30 * 24 * 60 * 60 * 1000;
+const previewCleanupBatchSize = 50;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
   private readonly writer: DrizzleDocumentWriteAdapter;
-  constructor(private readonly db: DatabaseClient) {
+  constructor(
+    private readonly db: DatabaseClient,
+    private readonly now: () => Date = () => new Date(),
+  ) {
     this.writer = new DrizzleDocumentWriteAdapter(db);
+  }
+  /** Expiry is also enforced at commit; storage cleanup is bounded and opportunistic. */
+  private async cleanupExpiredPreviews(tx: Transaction, actor: ActorContext, now: Date) {
+    const expired = and(
+      eq(captureDocumentPreviews.workspaceId, actor.workspaceId),
+      eq(captureDocumentPreviews.actorId, actor.userId),
+      isNull(captureDocumentPreviews.receipt),
+      lte(captureDocumentPreviews.createdAt, new Date(now.getTime() - captureDocumentPreviewLifetimeMs)),
+    );
+    // Commit locks this same row before reading or storing its immutable receipt.
+    // Skipping locks keeps cleanup from delaying in-flight commits, and all locks
+    // are acquired before the new preview's capture row (the commit lock order).
+    // Bound candidate discovery before locking: LIMIT after SKIP LOCKED could
+    // otherwise scan arbitrarily many locked rows trying to fill its batch.
+    const oldest = tx
+      .select({ id: captureDocumentPreviews.clientOperationId })
+      .from(captureDocumentPreviews)
+      .where(expired)
+      .orderBy(captureDocumentPreviews.createdAt, captureDocumentPreviews.clientOperationId)
+      .limit(previewCleanupBatchSize);
+    const candidates = await tx
+      .select({ id: captureDocumentPreviews.clientOperationId })
+      .from(captureDocumentPreviews)
+      .where(and(expired, inArray(captureDocumentPreviews.clientOperationId, oldest)))
+      .orderBy(captureDocumentPreviews.createdAt, captureDocumentPreviews.clientOperationId)
+      .for('update', { skipLocked: true });
+    if (candidates.length)
+      await tx.delete(captureDocumentPreviews).where(
+        and(
+          expired,
+          inArray(
+            captureDocumentPreviews.clientOperationId,
+            candidates.map(row => row.id),
+          ),
+        ),
+      );
   }
   private async authorized(tx: Transaction, actor: ActorContext) {
     const [member] = await tx
@@ -134,6 +175,8 @@ export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
   ): Promise<CaptureDocumentPreview> {
     return this.db.transaction(async tx => {
       await this.authorized(tx, actor);
+      const now = this.now();
+      await this.cleanupExpiredPreviews(tx, actor, now);
       const capture = await this.capture(tx, actor, id);
       if (capture.revision !== input.baseRevision) throw new CaptureRevisionConflictError();
       await this.requireDocuments(tx, actor, input.parentId ? [input.parentId] : []);
@@ -178,7 +221,7 @@ export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
         digest: preview.digest,
         payload: preview,
         assetIds,
-        createdAt: new Date(),
+        createdAt: now,
       });
       return preview;
     });
@@ -216,6 +259,8 @@ export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
         if (record.requestHash !== requestHash) throw new CaptureOperationConflictError();
         return record.receipt as CaptureDocumentReceipt;
       }
+      if (record.createdAt.getTime() <= this.now().getTime() - captureDocumentPreviewLifetimeMs)
+        throw new CaptureOperationConflictError();
       const preview = record.payload as CaptureDocumentPreview;
       if (
         record.digest !== input.digest ||

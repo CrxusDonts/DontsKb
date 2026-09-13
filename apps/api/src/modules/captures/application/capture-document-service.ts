@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import type { EditorBlock } from '@dontskb/editor';
+import { toMarkdown } from '@dontskb/editor/markdown';
 import type { ActorContext } from '@dontskb/shared';
 import { z } from 'zod';
 import type { CaptureDocumentPort } from './capture-document-port';
@@ -11,29 +14,60 @@ export const captureDocumentCommitSchema = captureRevisionSchema
   .extend({
     title,
     parentId: z.uuid().nullable(),
-    markdown: captureText(100000),
+    markdown: captureText(250000),
     digest: z.string().regex(/^[a-f0-9]{64}$/),
     clientOperationId: z.uuid(),
   })
   .strict();
 export const captureDocumentLinkSchema = z.object({ documentIds: z.array(z.uuid()).min(1).max(50) }).strict();
-const literal = (text: string) => text.replace(/([\\`*_{}\[\]()#+.!<>|~-])/g, '\\$1');
 export function buildCaptureDocumentMarkdown(
   capture: { rawText: string; note: string | null; sourceUrl: string | null },
   assetIds: string[],
 ): string {
-  const sections: string[] = [];
-  if (capture.note) sections.push(`## 我的备注\n\n${literal(capture.note)}`);
-  if (capture.rawText) sections.push(`## 原始输入\n\n${literal(capture.rawText)}`);
+  const blocks: EditorBlock[] = [];
+  const block = (type: string, content: EditorBlock[], attrs: Record<string, unknown> = {}): EditorBlock => ({
+    type,
+    attrs: { blockId: randomUUID(), ...attrs },
+    content,
+  });
+  const plain = (value: string): EditorBlock[] =>
+    value
+      .split(/\r\n|\r|\n/)
+      .flatMap((line, index) => [
+        ...(index ? [{ type: 'hardBreak' }] : []),
+        ...(line ? [{ type: 'text', text: line }] : []),
+      ]);
+  const section = (title: string, content: EditorBlock[]) => {
+    blocks.push(block('heading', [{ type: 'text', text: title }], { level: 2 }), ...content);
+  };
+  if (capture.note) section('我的备注', [block('paragraph', plain(capture.note))]);
+  if (capture.rawText) section('原始输入', [block('paragraph', plain(capture.rawText))]);
   if (assetIds.length)
-    sections.push(
-      `## 附件\n\n${assetIds.map((id, index) => `[收集附件 ${index + 1}](https://capture-assets.invalid/${id})`).join('\n\n')}`,
+    section(
+      '附件',
+      assetIds.map((id, index) =>
+        block('paragraph', [
+          {
+            type: 'text',
+            text: `收集附件 ${index + 1}`,
+            marks: [{ type: 'link', attrs: { href: `https://capture-assets.invalid/${id}` } }],
+          },
+        ]),
+      ),
     );
   if (capture.sourceUrl)
-    sections.push(
-      `## 来源\n\n[原始链接](<${capture.sourceUrl.replace(/[<>\s()]/g, char => encodeURIComponent(char).replace('(', '%28').replace(')', '%29'))}>)`,
-    );
-  return sections.join('\n\n');
+    section('来源', [
+      block('paragraph', [
+        { type: 'text', text: '原始链接', marks: [{ type: 'link', attrs: { href: capture.sourceUrl } }] },
+      ]),
+    ]);
+  return toMarkdown(
+    { type: 'doc', content: blocks },
+    {
+      assetHref: id => `https://capture-assets.invalid/${id}`,
+      documentHref: id => `https://capture-documents.invalid/${id}`,
+    },
+  ).markdown;
 }
 export class CaptureDocumentService {
   constructor(private readonly port: CaptureDocumentPort) {}

@@ -92,6 +92,13 @@
       "when": 1789265480198,
       "tag": "0012_capture_document_previews",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1789266956208,
+      "tag": "0013_capture_document_preview_expiry",
+      "breakpoints": true
     }
   ]
 }

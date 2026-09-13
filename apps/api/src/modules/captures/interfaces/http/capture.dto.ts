@@ -67,7 +67,7 @@ export class CaptureDocumentPreviewDto {
 @ApiSchema(closedSchema)
 export class CreateCaptureDocumentDto extends CaptureRevisionDto {
   @ApiProperty({ type: String, minLength: 1, maxLength: 500 }) title!: string;
-  @ApiProperty({ type: String, maxLength: 100000 }) markdown!: string;
+  @ApiProperty({ type: String, maxLength: 250000 }) markdown!: string;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) parentId!: string | null;
   @ApiProperty({ type: String, pattern: '^[a-f0-9]{64}$' }) digest!: string;
   @ApiProperty({ type: String, format: 'uuid' }) clientOperationId!: string;

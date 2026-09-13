@@ -100,4 +100,15 @@ describe('capture document dialog', () => {
     await waitFor(() => expect(api.link).toHaveBeenCalledWith(capture.id, ['page1', 'page2']));
     expect(props.onClose).toHaveBeenCalledOnce();
   });
+  it('renders literal entity text and repeated codec hard breaks in the read-only preview', async () => {
+    setup({
+      preview: vi.fn(async () => ({ ...preview, markdown: '## 原始输入\n\n&lt;br&gt; &amp;amp;<br><br>中文<br>' })),
+    });
+    await screen.findByRole('option', { name: '第一页面' });
+    fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
+    const text = await screen.findByText('<br> &amp;中文');
+    expect(text.tagName).toBe('P');
+    expect(text.querySelectorAll('br')).toHaveLength(3);
+    expect(screen.getAllByRole('heading', { name: '原始输入' })).toHaveLength(1);
+  });
 });

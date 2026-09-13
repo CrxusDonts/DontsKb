@@ -38,7 +38,8 @@ export function createCaptureDocumentApi(client: ReturnType<typeof createApiClie
             clientOperationId: preview.clientOperationId,
           },
         });
-        if (result.response.status === 409) throw new DocumentPreviewConflict('卡片或目标页面已变化，请重新生成预览。');
+        if (result.response.status === 409)
+          throw new DocumentPreviewConflict('预览已失效或过期，请重新生成后再创建页面。');
         if (
           !result.data &&
           result.response.status >= 400 &&

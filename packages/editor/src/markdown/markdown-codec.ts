@@ -1,5 +1,5 @@
-import { CURRENT_CONTENT_SCHEMA_VERSION } from '../content-schema-version';
 import { type EditorBlock, type EditorDocument, parseEditorDocument } from '../content-schema';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '../content-schema-version';
 import { normalizeSafeLink } from '../safe-link';
 import { repairMissingBlockIds } from '../tiptap/block-id';
 import { createMarkdownManager } from './markdown-node-handlers';
@@ -202,6 +202,9 @@ export function toMarkdown(
     };
   };
   const visit = (node: EditorBlock, path: string): EditorBlock => {
+    if (node.type === 'text' && !node.marks?.length && /[:@]/.test(node.text ?? '')) {
+      return { type: 'exportLiteralText', attrs: { text: node.text } };
+    }
     if (node.type === 'text' && node.marks?.some(mark => mark.type === 'code')) {
       // The manager computes mark delimiters using a synthetic placeholder, so
       // code needs an inline exchange node whose renderer sees the actual text.

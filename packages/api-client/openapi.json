@@ -8746,7 +8746,7 @@
           },
           "markdown": {
             "type": "string",
-            "maxLength": 100000
+            "maxLength": 250000
           },
           "parentId": {
             "type": "string",

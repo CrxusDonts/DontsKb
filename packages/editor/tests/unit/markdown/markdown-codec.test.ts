@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  extractPlainText,
-  parseEditorDocument,
   type EditorBlock,
   type EditorDocument,
+  extractPlainText,
+  parseEditorDocument,
 } from '../../../src/content-schema';
-import { repairMissingBlockIds } from '../../../src/tiptap/block-id';
-import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from '../../../src/content-version';
+import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
+import { repairMissingBlockIds } from '../../../src/tiptap/block-id';
 import {
+  codeSpanRoundtripCases,
+  paragraphRoundtripCases,
   supportedMarkdown,
   unsupportedMarkdown,
-  paragraphRoundtripCases,
-  codeSpanRoundtripCases,
 } from '../../fixtures/markdown/samples';
 
 const context = {
@@ -324,4 +324,45 @@ describe('standalone markdown codec', () => {
         .join(''),
     ).toBe('a``b');
   });
+});
+
+it('roundtrips leading, repeated and trailing hard breaks without losing literal HTML text', () => {
+  const content = parseEditorDocument(
+    repairMissingBlockIds({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'hardBreak' },
+            { type: 'text', text: '<br> &amp;' },
+            { type: 'hardBreak' },
+            { type: 'hardBreak' },
+            { type: 'text', text: '中文' },
+            { type: 'hardBreak' },
+          ],
+        },
+      ],
+    }),
+  );
+  const exported = toMarkdown(content, context);
+  const parsed = fromMarkdown(exported.markdown).content;
+  const withoutIds = (node: EditorBlock): unknown => ({
+    type: node.type,
+    ...(node.text === undefined ? {} : { text: node.text }),
+    ...(node.content ? { content: node.content.map(withoutIds) } : {}),
+  });
+  expect(withoutIds(parsed)).toEqual(withoutIds(content));
+  expect(nodes(fromMarkdown('<br onclick="bad()">').content).some(node => node.type === 'hardBreak')).toBe(false);
+});
+
+it('preserves unmarked URLs and email text without GFM link promotion', () => {
+  const content = parseEditorDocument(
+    repairMissingBlockIds({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'https://example.test/a hello@example.test' }] }],
+    }),
+  );
+  const parsed = fromMarkdown(toMarkdown(content, context).markdown).content;
+  expect(parsed.content?.[0]?.content).toEqual([{ type: 'text', text: 'https://example.test/a hello@example.test' }]);
 });

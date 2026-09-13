@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { EditorBlock } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
 import {
   assets,
+  captureDocumentPreviews,
   captures,
   documentAssetReferences,
   documentLinks,
@@ -23,7 +25,10 @@ import {
   CaptureRevisionConflictError,
   CaptureService,
 } from '../../../../../src/modules/captures/application/capture-service';
-import { DrizzleCaptureDocumentWriter } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-document-writer';
+import {
+  captureDocumentPreviewLifetimeMs,
+  DrizzleCaptureDocumentWriter,
+} from '../../../../../src/modules/captures/infrastructure/drizzle-capture-document-writer';
 import { DrizzleCaptureRepository } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-repository';
 import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
@@ -237,5 +242,120 @@ describe('capture document transaction', () => {
         captureRevision: 2,
       });
     }
+  });
+  it('expires only unsubmitted previews after 30 days, cleans at most 50 per request and keeps original receipts', async () => {
+    const id = await capture();
+    const now = new Date('2026-09-13T00:00:00Z');
+    const timed = new DrizzleCaptureDocumentWriter(client.db, () => now);
+    const submitted = await timed.preview(actor, id, { baseRevision: 1, parentId: null });
+    const receipt = await timed.createDocumentFromCapture(actor, id, commit(submitted));
+    const pending: CaptureDocumentPreview[] = [];
+    for (let i = 0; i < 55; i++) pending.push(await timed.preview(actor, id, { baseRevision: 2, parentId: null }));
+    const fresh = await timed.preview(actor, id, { baseRevision: 2, parentId: null });
+    const old = new Date(now.getTime() - captureDocumentPreviewLifetimeMs);
+    await client.db
+      .update(captureDocumentPreviews)
+      .set({ createdAt: old })
+      .where(
+        inArray(captureDocumentPreviews.clientOperationId, [
+          submitted.clientOperationId,
+          ...pending.map(p => p.clientOperationId),
+        ]),
+      );
+    await expect(timed.createDocumentFromCapture(actor, id, commit(pending[0]!))).rejects.toThrow(
+      CaptureOperationConflictError,
+    );
+    const selected = () =>
+      client.db.select().from(captureDocumentPreviews).where(eq(captureDocumentPreviews.captureId, id));
+    expect(await selected()).toHaveLength(57);
+    await timed.preview(actor, id, { baseRevision: 2, parentId: null });
+    const remaining = await selected();
+    expect(remaining).toHaveLength(8); // 57 - a bounded 50 + one new preview.
+    expect(remaining.some(row => row.clientOperationId === fresh.clientOperationId)).toBe(true);
+    expect(remaining.find(row => row.clientOperationId === submitted.clientOperationId)?.receipt).toEqual(receipt);
+    expect(await timed.createDocumentFromCapture(actor, id, commit(submitted))).toEqual(receipt);
+    await timed.preview(actor, id, { baseRevision: 2, parentId: null });
+    expect(
+      (await selected()).filter(row => row.receipt === null && row.createdAt.getTime() <= old.getTime()),
+    ).toHaveLength(0);
+    expect(await timed.createDocumentFromCapture(actor, id, commit(submitted))).toEqual(receipt);
+  });
+  it('skips a preview row locked by an in-flight transaction and rechecks expiry when committing', async () => {
+    const id = await capture();
+    const now = new Date('2026-09-13T00:00:00Z');
+    const timed = new DrizzleCaptureDocumentWriter(client.db, () => now);
+    const p = await timed.preview(actor, id, { baseRevision: 1, parentId: null });
+    await client.db
+      .update(captureDocumentPreviews)
+      .set({ createdAt: new Date(now.getTime() - captureDocumentPreviewLifetimeMs) })
+      .where(eq(captureDocumentPreviews.clientOperationId, p.clientOperationId));
+    let unlock!: () => void;
+    let ready!: () => void;
+    const gate = new Promise<void>(resolve => {
+      unlock = resolve;
+    });
+    const acquired = new Promise<void>(resolve => {
+      ready = resolve;
+    });
+    const holding = client.db.transaction(async tx => {
+      await tx
+        .select()
+        .from(captureDocumentPreviews)
+        .where(eq(captureDocumentPreviews.clientOperationId, p.clientOperationId))
+        .for('update');
+      ready();
+      await gate;
+    });
+    await acquired;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        timed.preview(actor, id, { baseRevision: 1, parentId: null }),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('cleanup blocked behind row lock')), 2000);
+        }),
+      ]);
+      expect(
+        await client.db
+          .select()
+          .from(captureDocumentPreviews)
+          .where(eq(captureDocumentPreviews.clientOperationId, p.clientOperationId)),
+      ).toHaveLength(1);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      unlock();
+      await holding;
+    }
+    await expect(timed.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow(CaptureOperationConflictError);
+    await timed.preview(actor, id, { baseRevision: 1, parentId: null });
+    expect(
+      await client.db
+        .select()
+        .from(captureDocumentPreviews)
+        .where(
+          and(
+            eq(captureDocumentPreviews.clientOperationId, p.clientOperationId),
+            isNull(captureDocumentPreviews.receipt),
+          ),
+        ),
+    ).toHaveLength(0);
+    expect((await capturesService.get(actor, id)).revision).toBe(1);
+  });
+
+  it('persists the literal preview text and line breaks unchanged in the final document snapshot', async () => {
+    const rawText = '&amp; &lt; <br>\nabc\n===\n\n\n    四个空格\n\t缩进\n> 引用\n1. 条目\n```js\nhello\n```\n\n';
+    const id = (
+      await capturesService.create(actor, { clientOperationId: randomUUID(), rawText, note: rawText, source: 'web' })
+    ).captureId;
+    const p = await writer.preview(actor, id, { baseRevision: 1, parentId: null });
+    const receipt = await writer.createDocumentFromCapture(actor, id, commit(p));
+    const [doc] = await client.db.select().from(documents).where(eq(documents.id, receipt.documentId));
+    const literal = (node: EditorBlock): string =>
+      node.type === 'hardBreak' ? '\n' : (node.text ?? node.content?.map(literal).join('') ?? '');
+    expect(doc!.content.content?.map(node => node.type)).toEqual(['heading', 'paragraph', 'heading', 'paragraph']);
+    expect(doc!.content.content?.filter(node => node.type === 'paragraph').map(literal)).toEqual([
+      rawText.trim(),
+      rawText,
+    ]);
   });
 });
