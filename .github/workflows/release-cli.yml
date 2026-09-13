@@ -35,11 +35,14 @@ jobs:
         run: |
           corepack pnpm --filter @dontskb/sdk build
           corepack pnpm --filter @dontskb/cli check
+          corepack pnpm --filter @dontskb/cli exec vitest run tests/unit/capture-skill.test.ts
+          node --test tests/tooling/cli-installer.test.mjs tests/tooling/cli-release.test.mjs
           corepack pnpm --filter @dontskb/cli test:process
       - name: Compile standalone release assets
         run: bun apps/cli/scripts/build-release.mjs --out-dir "$RUNNER_TEMP/dontskb-cli-release"
-      - name: Test the standalone Linux executable
+      - name: Test Linux executable and all four Skill archives
         env:
+          DONTKSB_CLI_RELEASE_DIR: ${{ runner.temp }}/dontskb-cli-release
           DONTKSB_CLI_BINARY: ${{ runner.temp }}/dontskb-cli-release/binaries/linux-x64/dontskb
           DONTKSB_EXPECTED_VERSION: ${{ github.ref_name }}
         run: |

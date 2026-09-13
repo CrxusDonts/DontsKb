@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -83,4 +83,33 @@ test('compiled CLI cancels capture stdin without EOF', async () => {
   assert.equal(result.stdout, '');
   assert.equal(JSON.parse(result.stderr).error.code, 'canceled');
   assert.ok(!result.stderr.includes('private incomplete native capture'));
+});
+
+const releaseDirectory = process.env.DONTKSB_CLI_RELEASE_DIR;
+test('every release archive includes the portable Skill with safe file modes', {
+  skip: !releaseDirectory && 'Set DONTKSB_CLI_RELEASE_DIR to check release archives',
+}, async () => {
+  const { releaseTargets } = await import('../../scripts/release-targets.mjs');
+  for (const { platform } of releaseTargets) {
+    const archive = join(releaseDirectory, 'assets', `dontskb-${platform}.tar.gz`);
+    const { stdout } = await execFileAsync('tar', ['-tzf', archive]);
+    const entries = stdout.trim().split('\n');
+    assert.ok(entries.includes('dontskb'), platform);
+    assert.ok(entries.includes('skills/dontskb-capture/SKILL.md'), platform);
+    assert.ok(
+      entries.every(entry => !entry.startsWith('/') && !entry.split('/').includes('..')),
+      platform,
+    );
+    const extracted = await mkdtemp(join(tmpdir(), 'dontskb-release-skill-'));
+    try {
+      await execFileAsync('tar', ['-xzf', archive, '-C', extracted]);
+      const skill = join(extracted, 'skills/dontskb-capture/SKILL.md');
+      const sourceSkill = await readFile(new URL('../../skills/dontskb-capture/SKILL.md', import.meta.url), 'utf8');
+      assert.equal(await readFile(skill, 'utf8'), sourceSkill, platform);
+      assert.equal((await stat(skill)).mode & 0o777, 0o644, platform);
+      assert.equal((await stat(join(extracted, 'dontskb'))).mode & 0o777, 0o755, platform);
+    } finally {
+      await rm(extracted, { recursive: true, force: true });
+    }
+  }
 });

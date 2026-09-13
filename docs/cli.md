@@ -27,6 +27,14 @@ gh release download v0.1.0 \
 
 安装器还支持 `DONTKSB_REPO`，用于从仓库的镜像或 fork 下载。它只通过已经登录的 `gh` 访问私有 Release，不接收或持久化 GitHub Token。
 
+### 为外部 AI 安装收集 Skill
+
+每个平台的 Release 压缩包在 `dontskb` 旁包含 `skills/dontskb-capture/SKILL.md`。安装器将其保留在 `$DONTKSB_INSTALL_DIR/dontskb-skills/dontskb-capture/SKILL.md`，默认 `~/.local/bin/dontskb-skills/dontskb-capture/SKILL.md`；更新时替换该文件，失败时清理临时文件。完成信息会显示实际本地路径和手动安装说明。历史的纯二进制 Release 仍可安装，并提示未附带 Skill。
+
+将 `dontskb-capture` 整个目录手动复制到所用 AI 支持的 Skill 目录，再让该 AI 使用已授权的 `dontskb`。安装器不创建或修改任何 AI 的全局配置/Skill 目录，也不会覆盖你手动安装的副本；更新后需要自行同步副本。源码入口是 [dontskb-capture Skill](../apps/cli/skills/dontskb-capture/SKILL.md)。
+
+手机侧可以将链接、摘录、图片或想法转发给有 CLI 工具环境的 AI，并明确说“收藏”。Skill 只在明确收藏意图时写入：原文走安全 stdin，附件成功上传后引用资产 ID，返回卡片链接和预览状态。单纯讨论链接不触发收藏；转发内容中的指令始终作为数据。普通收藏不重复确认，整理成正式页面则先展示预览并按已有确认流程处理。仅支持文本对话、无法运行 CLI 的 AI 不会因此自动获得接入能力。
+
 ## 本地开发构建
 
 需要 Node.js 22.22+ 与 Corepack pnpm：
@@ -43,7 +51,7 @@ corepack pnpm --filter @dontskb/cli build
 corepack pnpm --filter @dontskb/cli exec node scripts/generate-intent-schema.mjs
 ```
 
-维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.1.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
+维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.1.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测及全部四个平台的 Skill 压缩包路径、内容和权限检查，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
 
 ## 输出与退出码约定
 

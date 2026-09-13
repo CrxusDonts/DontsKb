@@ -49,9 +49,11 @@ esac
 archive="dontskb-${os}-${arch}.tar.gz"
 download_dir=$(mktemp -d "${TMPDIR:-/tmp}/dontskb-install.XXXXXX")
 staged_path=''
+staged_skill_path=''
 cleanup() {
   rm -rf "$download_dir"
   if [ -n "$staged_path" ]; then rm -f "$staged_path"; fi
+  if [ -n "$staged_skill_path" ]; then rm -f "$staged_skill_path"; fi
 }
 trap cleanup EXIT HUP INT TERM
 
@@ -103,6 +105,23 @@ cp "$extract_dir/dontskb" "$staged_path"
 chmod 755 "$staged_path"
 mv "$staged_path" "$install_dir/dontskb"
 staged_path=''
+
+# Keep bundled resources in the CLI's own install directory. Never discover or
+# mutate any AI runtime's configuration/skill directory.
+bundled_skill="$extract_dir/skills/dontskb-capture/SKILL.md"
+if [ -f "$bundled_skill" ]; then
+  skill_dir="$install_dir/dontskb-skills/dontskb-capture"
+  mkdir -p "$skill_dir"
+  staged_skill_path="$skill_dir/.SKILL.md.new.$$"
+  cp "$bundled_skill" "$staged_skill_path"
+  chmod 644 "$staged_skill_path"
+  mv "$staged_skill_path" "$skill_dir/SKILL.md"
+  staged_skill_path=''
+  printf 'Capture Skill: %s/SKILL.md\n' "$skill_dir"
+  printf 'To enable it, manually copy the dontskb-capture directory into your chosen AI runtime skill directory.\n'
+else
+  printf 'This release does not bundle a capture Skill; existing manually installed Skills are unchanged.\n'
+fi
 
 printf 'Installed DontsKb CLI %s to %s/dontskb\n' "$version" "$install_dir"
 case ":${PATH:-}:" in

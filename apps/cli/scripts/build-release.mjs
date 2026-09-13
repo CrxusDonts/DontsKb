@@ -59,7 +59,22 @@ for (const { platform, bunTarget } of targets) {
     throw new Error(`Failed to compile ${platform}:\n${messages}`);
   }
   await chmod(executable, 0o755);
-  await run(['tar', '-czf', join(assetDirectory, `dontskb-${platform}.tar.gz`), '-C', platformDirectory, 'dontskb']);
+  const skillDirectory = join(platformDirectory, 'skills', 'dontskb-capture');
+  await mkdir(skillDirectory, { recursive: true });
+  await chmod(join(platformDirectory, 'skills'), 0o755);
+  await chmod(skillDirectory, 0o755);
+  const skillPath = join(skillDirectory, 'SKILL.md');
+  await copyFile(join(cliRoot, 'skills', 'dontskb-capture', 'SKILL.md'), skillPath);
+  await chmod(skillPath, 0o644);
+  await run([
+    'tar',
+    '-czf',
+    join(assetDirectory, `dontskb-${platform}.tar.gz`),
+    '-C',
+    platformDirectory,
+    'dontskb',
+    'skills',
+  ]);
 }
 
 await copyFile(resolve(repositoryRoot, 'scripts/install-cli.sh'), join(assetDirectory, 'install.sh'));

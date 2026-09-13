@@ -34,3 +34,10 @@ test('CLI package and executable report the same release version', async () => {
   assert.ok(match, 'CLI_VERSION must be declared in cli.ts');
   assert.equal(match[1], packageJson.version);
 });
+
+test('release validation checks the Skill contract and every target archive before publishing', async () => {
+  const workflow = await readFile(resolve(repositoryRoot, '.github/workflows/release-cli.yml'), 'utf8');
+  assert.match(workflow, /vitest run tests\/unit\/capture-skill\.test\.ts/);
+  assert.match(workflow, /DONTKSB_CLI_RELEASE_DIR:.*dontskb-cli-release/);
+  assert.ok(workflow.indexOf('cli-binary-smoke.test.mjs') < workflow.indexOf('gh release create'));
+});

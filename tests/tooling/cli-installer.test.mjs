@@ -1,25 +1,38 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '../..');
 const installer = join(repositoryRoot, 'scripts/install-cli.sh');
 
-async function makeRelease(root, { corruptChecksum = false } = {}) {
+async function makeRelease(
+  root,
+  { corruptChecksum = false, skillText = 'test capture skill\n', includeSkill = true } = {},
+) {
   const release = join(root, 'release');
   const staging = join(root, 'staging');
   await mkdir(release, { recursive: true });
   await mkdir(staging, { recursive: true });
   const binary = join(staging, 'dontskb');
   await writeFile(binary, '#!/bin/sh\n[ "$1" = "--version" ] && printf "0.1.0\\n"\n', { mode: 0o755 });
+  const skillDir = join(staging, 'skills/dontskb-capture');
+  await mkdir(skillDir, { recursive: true });
+  await writeFile(join(skillDir, 'SKILL.md'), skillText, { mode: 0o644 });
   const archiveName = 'dontskb-linux-x64.tar.gz';
-  await execFileAsync('tar', ['-czf', join(release, archiveName), '-C', staging, 'dontskb']);
+  await execFileAsync('tar', [
+    '-czf',
+    join(release, archiveName),
+    '-C',
+    staging,
+    'dontskb',
+    ...(includeSkill ? ['skills'] : []),
+  ]);
   const digest = createHash('sha256')
     .update(await readFile(join(release, archiveName)))
     .digest('hex');
@@ -82,6 +95,7 @@ test('installer resolves one release tag, verifies the archive, and installs the
     const result = await runInstaller({
       ...process.env,
       PATH: `${fakeBin}:${process.env.PATH}`,
+      HOME: join(root, 'home'),
       DONTKSB_INSTALL_DIR: installDir,
       FAKE_GH_LOG: log,
     });
@@ -94,6 +108,25 @@ test('installer resolves one release tag, verifies the archive, and installs the
     assert.match(calls, /release download v0\.1\.0 --repo CrxusDonts\/DontsKb/);
     assert.match(calls, /-p dontskb-linux-x64\.tar\.gz/);
     assert.match(result.stdout, /Installed DontsKb CLI 0\.1\.0/);
+    const installedSkill = join(installDir, 'dontskb-skills/dontskb-capture/SKILL.md');
+    assert.equal(await readFile(installedSkill, 'utf8'), 'test capture skill\n');
+    assert.equal((await stat(installedSkill)).mode & 0o777, 0o644);
+    assert.ok(result.stdout.includes(installedSkill));
+    assert.match(result.stdout, /manually/i);
+    assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
+    await makeRelease(root, { skillText: 'updated capture skill\n' });
+    const updated = await runInstaller({
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      HOME: join(root, 'home'),
+      DONTKSB_INSTALL_DIR: installDir,
+      FAKE_GH_LOG: log,
+    });
+    assert.equal(updated.code, 0, updated.stderr);
+    assert.equal(await readFile(installedSkill, 'utf8'), 'updated capture skill\n');
+    assert.deepEqual((await readdir(installDir)).sort(), ['dontskb', 'dontskb-skills']);
+    assert.deepEqual(await readdir(join(installDir, 'dontskb-skills/dontskb-capture')), ['SKILL.md']);
+    assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -112,6 +145,7 @@ test('installer keeps the existing CLI when checksum verification fails', async 
     const result = await runInstaller({
       ...process.env,
       PATH: `${fakeBin}:${process.env.PATH}`,
+      HOME: join(root, 'home'),
       DONTKSB_INSTALL_DIR: installDir,
       FAKE_GH_LOG: log,
     });
@@ -119,6 +153,27 @@ test('installer keeps the existing CLI when checksum verification fails', async 
     assert.match(result.stderr, /Checksum verification failed/);
     const { stdout } = await execFileAsync(installed);
     assert.equal(stdout.trim(), 'old');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('installer can install historical binary-only releases and reports no bundled Skill', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-old-'));
+  try {
+    const release = await makeRelease(root, { includeSkill: false });
+    const fakeBin = await makeFakeTools(root, release);
+    const installDir = join(root, 'installed');
+    const result = await runInstaller({
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      HOME: join(root, 'home'),
+      DONTKSB_INSTALL_DIR: installDir,
+      FAKE_GH_LOG: join(root, 'gh.log'),
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /does not bundle a capture Skill/);
+    assert.deepEqual(await readdir(installDir), ['dontskb']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
