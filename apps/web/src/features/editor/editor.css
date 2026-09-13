@@ -568,6 +568,7 @@
 
   .selection-toolbar {
     /* Stay above the neighboring block drag handle (25), below block menus (30). */
+    /* BubbleMenu sets width: max-content; inline-size containment would collapse that intrinsic width. */
     z-index: 26;
     display: flex;
     max-inline-size: min(var(--selection-toolbar-available-width, calc(100vw - 1rem)), calc(100vw - 1rem));
@@ -575,7 +576,6 @@
     justify-content: center;
     gap: 2px;
     padding: var(--space-1);
-    container-type: inline-size;
   }
 
   .selection-agent-action {
@@ -614,10 +614,8 @@
     }
   }
 
-  @container (max-width: 26rem) {
-    .selection-agent-shortcut {
-      display: none;
-    }
+  .selection-toolbar[data-compact] .selection-agent-shortcut {
+    display: none;
   }
 
   .selection-agent-action:hover {

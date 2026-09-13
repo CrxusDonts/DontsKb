@@ -29,6 +29,7 @@ interface ToolbarButtonProps {
 }
 
 const selectionToolbarPluginKey = 'selectionToolbar';
+const compactToolbarWidth = 26 * 16;
 type BubbleMenuOptions = NonNullable<BubbleMenuProps['options']>;
 
 export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePointer: boolean): BubbleMenuOptions {
@@ -47,12 +48,12 @@ export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePoin
       apply: ({ availableWidth, elements }) => {
         if (availableWidth <= 0) {
           elements.floating.style.removeProperty('--selection-toolbar-available-width');
+          elements.floating.removeAttribute('data-compact');
           return;
         }
-        elements.floating.style.setProperty(
-          '--selection-toolbar-available-width',
-          `${Math.max(0, Math.floor(availableWidth))}px`,
-        );
+        const constrainedWidth = Math.max(0, Math.floor(availableWidth));
+        elements.floating.style.setProperty('--selection-toolbar-available-width', `${constrainedWidth}px`);
+        elements.floating.toggleAttribute('data-compact', constrainedWidth <= compactToolbarWidth);
       },
     },
     scrollTarget: window,

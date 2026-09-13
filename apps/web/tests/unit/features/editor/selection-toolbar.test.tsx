@@ -46,6 +46,11 @@ describe('SelectionToolbar', () => {
     const floating = document.createElement('div');
     size.apply({ availableWidth: 312, elements: { floating } } as unknown as Parameters<typeof size.apply>[0]);
     expect(floating.style.getPropertyValue('--selection-toolbar-available-width')).toBe('312px');
+    expect(floating).toHaveAttribute('data-compact');
+
+    size.apply({ availableWidth: 720, elements: { floating } } as unknown as Parameters<typeof size.apply>[0]);
+    expect(floating.style.getPropertyValue('--selection-toolbar-available-width')).toBe('720px');
+    expect(floating).not.toHaveAttribute('data-compact');
   });
 
   it('quotes selected text to the assistant without changing the selection', async () => {
