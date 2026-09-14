@@ -41,6 +41,8 @@ RUN mkdir -p /data/assets/files && chown -R node:node /data/assets
 COPY --from=build /prod/api/node_modules node_modules
 COPY --from=build /app/apps/api/dist/server.mjs dist/server.mjs
 COPY --from=build /app/apps/api/dist/modules/agent/resources dist/modules/agent/resources
+# Deployment checkouts use umask 077; versioned skills must be readable by node.
+RUN chmod -R a+rX dist/modules/agent/resources
 
 USER node
 EXPOSE 3000
