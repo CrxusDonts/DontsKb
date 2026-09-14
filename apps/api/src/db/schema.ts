@@ -1,6 +1,7 @@
 import type { EditorDocument, SearchBlock } from '@dontskb/editor';
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   customType,
@@ -655,6 +656,7 @@ export const agentRuns = pgTable(
   'agent_runs',
   {
     id: uuid('id').primaryKey(),
+    taskId: uuid('task_id').notNull(),
     conversationId: uuid('conversation_id')
       .notNull()
       .references(() => agentConversations.id, { onDelete: 'cascade' }),
@@ -673,6 +675,8 @@ export const agentRuns = pgTable(
     fencingToken: integer('fencing_token').notNull(),
     resumedFrom: uuid('resumed_from'),
     usage: jsonb('usage').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentRun['usage']>>(),
+    modelRequests: integer('model_requests').notNull(),
+    toolCalls: integer('tool_calls').notNull(),
   },
   table => [
     unique('agent_runs_conversation_id_unique').on(table.conversationId, table.id),
@@ -724,6 +728,61 @@ export const agentMessageContexts = pgTable(
       foreignColumns: [agentMessages.conversationId, agentMessages.id],
     }).onDelete('cascade'),
     index('agent_message_contexts_conversation_idx').on(table.conversationId),
+  ],
+);
+export const agentTasks = pgTable(
+  'agent_tasks',
+  {
+    id: uuid('id').primaryKey(),
+    conversationId: uuid('conversation_id').notNull(),
+    runId: uuid('run_id').notNull(),
+    requestMessageId: uuid('request_message_id').notNull(),
+    goal: text('goal').notNull(),
+    goalRevision: integer('goal_revision').notNull(),
+    delivery: text('delivery').$type<import('../modules/agent/domain/agent-state').AgentTask['delivery']>().notNull(),
+    structured: boolean('structured').notNull(),
+    criteria: jsonb('criteria').$type<string[]>().notNull(),
+    progress: jsonb('progress').$type<import('../modules/agent/domain/agent-state').AgentTask['progress']>().notNull(),
+    status: text('status').$type<import('../modules/agent/domain/agent-state').AgentTaskStatus>().notNull(),
+    result: jsonb('result').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentTask['result']>>(),
+    check: jsonb('check').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentTask['check']>>(),
+    modelRequests: integer('model_requests').notNull(),
+    toolCalls: integer('tool_calls').notNull(),
+    repairCount: integer('repair_count').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    unique('agent_tasks_conversation_run_unique').on(table.conversationId, table.runId),
+    foreignKey({
+      columns: [table.conversationId, table.runId],
+      foreignColumns: [agentRuns.conversationId, agentRuns.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.conversationId, table.requestMessageId],
+      foreignColumns: [agentMessages.conversationId, agentMessages.id],
+    }).onDelete('cascade'),
+    index('agent_tasks_status_idx').on(table.conversationId, table.status),
+  ],
+);
+export const agentTaskArtifacts = pgTable(
+  'agent_task_artifacts',
+  {
+    id: uuid('id').notNull(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => agentTasks.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    kind: text('kind').$type<import('../modules/agent/domain/agent-state').AgentTaskArtifact['kind']>().notNull(),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    source:
+      jsonb('source').$type<NonNullable<import('../modules/agent/domain/agent-state').AgentTaskArtifact['source']>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.taskId, table.id, table.revision] }),
+    index('agent_task_artifacts_task_idx').on(table.taskId, table.createdAt),
   ],
 );
 export const agentRunSteps = pgTable(
@@ -876,6 +935,95 @@ export const agentOperations = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   table => [primaryKey({ columns: [table.workspaceId, table.actorId, table.operationKey] })],
+);
+
+// Pi owns the meaning of committed writes. DontsKb stores each atomic Session
+// commit verbatim so a released Pi version can rebuild its own indexed state.
+export const agentPiSessions = pgTable('agent_pi_sessions', {
+  conversationId: uuid('conversation_id')
+    .primaryKey()
+    .references(() => agentConversations.id, { onDelete: 'cascade' }),
+  piVersion: text('pi_version').notNull(),
+  storageVersion: integer('storage_version').notNull(),
+  nextSeq: integer('next_seq').notNull().default(1),
+  stats: jsonb('stats').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+});
+
+export const agentPiEntries = pgTable(
+  'agent_pi_entries',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    parentId: text('parent_id'),
+    seq: integer('seq').notNull(),
+    timestamp: bigint('timestamp', { mode: 'number' }).notNull(),
+    type: text('type').notNull(),
+    customType: text('custom_type'),
+    payload: jsonb('payload').notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.conversationId, table.id] }),
+    unique('agent_pi_entries_sequence_unique').on(table.conversationId, table.seq),
+    index('agent_pi_entries_parent_idx').on(table.conversationId, table.parentId),
+    index('agent_pi_entries_type_sequence_idx').on(table.conversationId, table.type, table.customType, table.seq),
+  ],
+);
+
+export const agentPiValues = pgTable(
+  'agent_pi_values',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
+    namespace: text('namespace').notNull(),
+    key: text('key').notNull(),
+    seq: integer('seq').notNull(),
+    value: jsonb('value'),
+  },
+  table => [
+    primaryKey({ columns: [table.conversationId, table.namespace, table.key] }),
+    index('agent_pi_values_prefix_idx').on(table.conversationId, table.namespace, table.key),
+  ],
+);
+
+export const agentPiListElements = pgTable(
+  'agent_pi_list_elements',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
+    namespace: text('namespace').notNull(),
+    key: text('key').notNull(),
+    seq: integer('seq').notNull(),
+    value: jsonb('value'),
+  },
+  table => [
+    primaryKey({ columns: [table.conversationId, table.namespace, table.key, table.seq] }),
+    index('agent_pi_list_elements_read_idx').on(table.conversationId, table.namespace, table.key, table.seq),
+  ],
+);
+
+export const agentPiUsage = pgTable(
+  'agent_pi_usage',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    seq: integer('seq').notNull(),
+    usage: jsonb('usage').notNull(),
+    entryId: text('entry_id'),
+    adjustment: boolean('adjustment').notNull(),
+    details: jsonb('details'),
+  },
+  table => [
+    primaryKey({ columns: [table.conversationId, table.id] }),
+    unique('agent_pi_usage_sequence_unique').on(table.conversationId, table.seq),
+  ],
 );
 
 // A reviewed payload and its original commit receipt survive later capture/page edits.

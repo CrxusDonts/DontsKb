@@ -1,5 +1,5 @@
-import type { AgentImage } from './agent-attachments';
 import type { AgentContext } from '../domain/agent-state';
+import type { AgentImage } from './agent-attachments';
 import type { AgentObserver } from './agent-observer';
 export type EngineModel = {
   id: string;
@@ -28,26 +28,29 @@ export type KnowledgeTool = {
   description: string;
   properties: Record<string, ToolJsonSchema>;
   required: string[];
-  execute(args: Record<string, unknown>): Promise<unknown>;
+  replay: 'safe' | 'never';
+  execute(args: Record<string, unknown>, execution?: { invocationId: string }): Promise<unknown>;
 };
 export abstract class AgentEngine {
   abstract execute(input: {
     model: EngineModel;
     getApiKey(): Promise<string>;
     check(): Promise<void>;
+    reserveBudget(kind: 'model' | 'tool'): Promise<void>;
+    taskContext(): Promise<Record<string, unknown>>;
     prompt: string;
     images?: AgentImage[];
-    imageReferences?: AgentImage[];
-    history: unknown[];
     tools: KnowledgeTool[];
     observer: AgentObserver;
     conversationId: string;
     runId: string;
+    leaseOwner: string;
+    fencingToken: number;
     traceId: string;
     parentSpanId: string;
     signal: AbortSignal;
     emit(type: string, payload: Record<string, unknown>): Promise<void>;
-    checkpoint(messages: unknown[]): Promise<void>;
+    checkResult?(messages: unknown[]): Promise<string | undefined>;
   }): Promise<void>;
 }
 export type SendAgentMessage = {

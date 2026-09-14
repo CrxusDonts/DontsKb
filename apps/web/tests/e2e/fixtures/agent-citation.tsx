@@ -32,6 +32,8 @@ const snapshot = {
       preview: { before: { title: '原标题', content }, document: { title: '建议标题', content } },
     },
   ],
+  tasks: [],
+  artifacts: [],
 };
 const sendDelay = new URLSearchParams(location.search).has('send-delay');
 let delayedMessageAccepted = false;
@@ -56,6 +58,8 @@ const delayedSnapshot = () => ({
     ? [{ id: 'delayed-run', status: 'running', modelId: 'fixture', networkEnabled: false }]
     : [],
   proposals: [],
+  tasks: [],
+  artifacts: [],
 });
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {

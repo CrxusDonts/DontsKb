@@ -1,435 +1,469 @@
-import { z } from 'zod';
-import { summarizeToolInput, summarizeToolResult } from '../application/agent-step-summary';
 import { randomBytes } from 'node:crypto';
-import { Agent, type AgentMessage, type AgentTool } from '@earendil-works/pi-agent-core';
-import { createAssistantMessageEventStream, Type, type AssistantMessage, type Model } from '@earendil-works/pi-ai';
-import { streamSimple } from '@earendil-works/pi-ai/api/openai-responses';
-import { agentSystemPrompt, agentPolicyVersion } from '../application/agent-policy';
 import {
-  AgentToolFailure,
-  boundedToolResult,
-  createRepeatedFailureGuard,
-  describeToolFailure,
-  failureFacts,
-  parseToolArguments,
-} from '../application/agent-tool-failure';
-import { compactAgentContext } from '../application/agent-context-compaction';
-import { AgentExecutionError } from '../application/agent-execution-error';
-import type { AgentObservation, AgentObservationEnd } from '../application/agent-observer';
-import { AgentEngine } from '../application/agent-engine';
+  AgentHarness,
+  type AgentHarnessTool,
+  type AgentMessage,
+  MemorySessionRepo,
+  reduceLaneSnapshot,
+  type Session,
+  TODO_CONTEXT,
+  withAbortSignal,
+} from '@earendil-works/pi-agent-core';
+import {
+  type ApiStreamOptions,
+  createModels,
+  createProvider,
+  type Model,
+  type ProviderStreams,
+  type SimpleStreamOptions,
+  Type,
+} from '@earendil-works/pi-ai';
+import { streamSimple } from '@earendil-works/pi-ai/api/openai-responses';
 import { safeProviderFetch } from '../../settings/infrastructure/safe-provider-fetch';
+import { AgentEngine } from '../application/agent-engine';
+import { AgentExecutionError } from '../application/agent-execution-error';
+import type { AgentObservation } from '../application/agent-observer';
+import { agentPolicyVersion, agentSystemPrompt } from '../application/agent-policy';
+import { summarizeToolInput, summarizeToolResult } from '../application/agent-step-summary';
+import { boundedToolResult, createRepeatedFailureGuard, describeToolFailure } from '../application/agent-tool-failure';
 import { modelUsage } from './pi-agent-usage';
+import { createWorkMethodTool, workMethodSkills } from './pi-work-methods';
 
-type Step = {
-  observation: AgentObservation;
-  startedAt: number;
-  turnIndex: number;
-  parentSpanId: string;
-  modelCallIndex: number;
-  firstTokenAt?: number;
-};
-/** Tracing records what the model was asked, not the private payloads it was asked with. */
-function latestMessage(message: AgentMessage | undefined) {
-  if (!message) return undefined;
-  if (message.role === 'toolResult')
-    return { role: message.role, toolName: message.toolName, isError: message.isError };
-  if (message.role === 'assistant')
-    return {
-      role: message.role,
-      toolCalls: message.content.filter(part => part.type === 'toolCall').map(part => part.name),
-    };
-  return { role: message.role };
+export interface PiSessionProvider {
+  open(
+    conversationId: string,
+    owner: { runId: string; leaseOwner: string; fencingToken: number },
+    checkOwner: () => Promise<void>,
+  ): Promise<Session>;
 }
+
+class MemoryPiSessionProvider implements PiSessionProvider {
+  private readonly repo = new MemorySessionRepo();
+  private readonly metadata = new Map<string, Session['metadata']>();
+
+  async open(conversationId: string) {
+    const existing = this.metadata.get(conversationId);
+    if (existing) return this.repo.open(existing, TODO_CONTEXT);
+    const session = await this.repo.create({ id: conversationId }, TODO_CONTEXT);
+    this.metadata.set(conversationId, session.metadata);
+    return session;
+  }
+}
+
+function createHarnessModel(input: Parameters<AgentEngine['execute']>[0]): Model<'openai-responses'> {
+  return {
+    id: input.model.id,
+    name: input.model.name,
+    api: 'openai-responses',
+    provider: 'dontskb',
+    baseUrl: input.model.baseUrl,
+    reasoning: input.model.supportsReasoning,
+    input: input.model.supportsImages ? ['text', 'image'] : ['text'],
+    contextWindow: input.model.contextWindow,
+    maxTokens: input.model.maxOutputTokens,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  };
+}
+
+function createHarnessModels(
+  input: Parameters<AgentEngine['execute']>[0],
+  model: Model<'openai-responses'>,
+  beforeRequest: () => Promise<void>,
+) {
+  const safeStream = (
+    selected: Model<'openai-responses'>,
+    context: Parameters<typeof streamSimple>[1],
+    options?: ApiStreamOptions<'openai-responses'> | SimpleStreamOptions,
+  ) =>
+    streamSimple(selected, context, {
+      ...options,
+      maxTokens: selected.maxTokens,
+      maxRetryDelayMs: 0,
+      fetch: async (url, init) => {
+        const signal = init?.signal ? AbortSignal.any([input.signal, init.signal]) : input.signal;
+        return safeProviderFetch(url instanceof Request ? url.url : url, { ...init, signal });
+      },
+    } as SimpleStreamOptions);
+  const api: ProviderStreams = {
+    stream: (selected, context, options) =>
+      safeStream(selected as Model<'openai-responses'>, context, options as ApiStreamOptions<'openai-responses'>),
+    streamSimple: (selected, context, options) => safeStream(selected as Model<'openai-responses'>, context, options),
+  };
+  const models = createModels();
+  models.setProvider(
+    createProvider({
+      id: 'dontskb',
+      name: 'DontsKb',
+      baseUrl: model.baseUrl,
+      auth: {
+        apiKey: {
+          name: 'DontsKb model credential',
+          resolve: async () => {
+            await beforeRequest();
+            return { auth: { apiKey: await input.getApiKey() } };
+          },
+        },
+      },
+      models: [model],
+      api,
+    }),
+  );
+  return models;
+}
+
+function createHarnessTools(
+  input: Parameters<AgentEngine['execute']>[0],
+  beforeTool: () => Promise<void>,
+): AgentHarnessTool<undefined>[] {
+  const failures = createRepeatedFailureGuard();
+  const tools: AgentHarnessTool<undefined>[] = input.tools.map(tool => ({
+    name: tool.name,
+    label: tool.name,
+    description: tool.description,
+    parameters: Type.Unsafe({
+      type: 'object',
+      properties: tool.properties,
+      required: tool.required,
+      additionalProperties: false,
+    }),
+    replay: tool.replay,
+    executionMode: 'sequential',
+    execute: async (_toolCallId, args, _update, _toolContext, invocation) => {
+      try {
+        await beforeTool();
+        const result = await tool.execute(args as Record<string, unknown>, { invocationId: invocation.invocationId });
+        return {
+          content: [{ type: 'text', text: boundedToolResult(result) }],
+          details: { invocationId: invocation.invocationId },
+        };
+      } catch (error) {
+        const failure = failures.record(tool.name, args, describeToolFailure(error));
+        throw new Error(JSON.stringify({ error: failure }));
+      }
+    },
+  }));
+  const workMethod = createWorkMethodTool();
+  tools.push({
+    ...workMethod,
+    execute: async (...args) => {
+      await beforeTool();
+      return workMethod.execute(...args);
+    },
+  });
+  return tools;
+}
+
+function assistantText(message: AgentMessage) {
+  return message.role === 'assistant'
+    ? message.content
+        .filter(part => part.type === 'text')
+        .map(part => part.text)
+        .join('')
+    : '';
+}
+
 export class PiAgentEngine extends AgentEngine {
+  constructor(private readonly sessions: PiSessionProvider = new MemoryPiSessionProvider()) {
+    super();
+  }
+
   async execute(input: Parameters<AgentEngine['execute']>[0]) {
-    const model: Model<'openai-responses'> = {
-      id: input.model.id,
-      name: input.model.name,
-      api: 'openai-responses',
-      provider: 'openai',
-      baseUrl: input.model.baseUrl,
-      reasoning: input.model.supportsReasoning,
-      input: input.model.supportsImages ? ['text', 'image'] : ['text'],
-      contextWindow: input.model.contextWindow,
-      maxTokens: input.model.maxOutputTokens,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    };
-    const trace = {
-      sessionId: input.conversationId,
-      runId: input.runId,
-      traceId: input.traceId,
-      traceName: 'agent_run',
-      policyVersion: agentPolicyVersion,
-    };
-    let turnIndex = 0;
-    let modelCalls = 0;
-    let toolCalls = 0;
-    let turn: AgentObservation | undefined;
-    let modelStep: Step | undefined;
-    let terminal: AgentObservationEnd = { status: 'success' };
-    let streamFailure: AgentExecutionError | undefined;
-    const activeTools = new Map<string, Step>();
-    const toolResults = new Map<string, { text?: string; failure?: ReturnType<typeof describeToolFailure> }>();
-    // Scoped to this run: a failure recorded earlier must not pre-emptively block the same call now.
-    const failures = createRepeatedFailureGuard();
-    const rejectedCalls = new Map<string, ReturnType<typeof describeToolFailure>>();
-    const callArguments = new Map<string, unknown>();
-    const normalizeResults = (messages: AgentMessage[]): AgentMessage[] =>
-      messages.map(message => {
-        const failure = message.role === 'toolResult' ? rejectedCalls.get(message.toolCallId) : undefined;
-        return failure && message.role === 'toolResult'
-          ? { ...message, content: [{ type: 'text' as const, text: JSON.stringify({ error: failure }) }] }
-          : message;
-      });
+    const context = withAbortSignal(input.signal, TODO_CONTEXT);
+    const session = await this.sessions.open(
+      input.conversationId,
+      { runId: input.runId, leaseOwner: input.leaseOwner, fencingToken: input.fencingToken },
+      input.check,
+    );
+    const model = createHarnessModel(input);
+    const models = createHarnessModels(input, model, async () => {
+      await input.check();
+      await input.reserveBudget('model');
+    });
+    const tools = createHarnessTools(input, async () => {
+      await input.check();
+      await input.reserveBudget('tool');
+    });
+    const { harness } = await AgentHarness.create(
+      {
+        session,
+        models,
+        model,
+        tools,
+        toolExecution: 'sequential',
+        systemPrompt: agentSystemPrompt,
+        resources: { skills: workMethodSkills },
+        streamOptions: { maxRetries: 0, maxRetryDelayMs: 0 },
+        compaction: {
+          enabled: true,
+          reserveTokens: Math.max(2048, model.maxTokens),
+          keepRecentTokens: Math.max(4096, model.maxTokens * 2),
+        },
+      },
+      context,
+    );
+    const lane = await harness.lane('main', context);
+    let modelCallIndex = 0;
+    let persistenceFailure: AgentExecutionError | undefined;
+    const modelSteps = new Map<string, { observation: AgentObservation; startedAt: number }>();
+    const toolSteps = new Map<string, { observation: AgentObservation; startedAt: number; args: unknown }>();
     const emit = async (type: string, payload: Record<string, unknown>) => {
       try {
         await input.emit(type, payload);
       } catch {
-        streamFailure = new AgentExecutionError('persistence_failed');
-        throw streamFailure;
+        persistenceFailure = new AgentExecutionError('persistence_failed');
+        throw persistenceFailure;
       }
     };
-    const identity = (step: Step) => ({
-      spanId: step.observation.spanId,
-      parentSpanId: step.parentSpanId,
-      turnIndex: step.turnIndex,
-      modelCallIndex: step.modelCallIndex,
-    });
-    const newStep = (observation: AgentObservation): Step => ({
-      observation,
-      startedAt: Date.now(),
-      turnIndex,
-      parentSpanId: turn?.spanId ?? input.parentSpanId,
-      modelCallIndex: modelCalls,
-    });
-    // Pi lifecycle events own tool observations, including schema failures that never call execute.
-    const tools: AgentTool[] = input.tools.map(tool => ({
-      name: tool.name,
-      label: tool.name,
-      description: tool.description,
-      parameters: Type.Unsafe({
-        type: 'object',
-        properties: tool.properties,
-        required: tool.required,
-        additionalProperties: false,
-      }),
-      execute: async (toolCallId, args: unknown) => {
-        try {
-          await input.check();
-          if (++toolCalls > 32) throw new Error('Tool budget exhausted');
-          const text = boundedToolResult(await tool.execute(args as Record<string, unknown>));
-          toolResults.set(toolCallId, { text });
-          return { content: [{ type: 'text', text }], details: {} };
-        } catch (error) {
-          const failure = failures.record(tool.name, args, describeToolFailure(error));
-          toolResults.set(toolCallId, { failure });
-          throw new Error(JSON.stringify({ error: failure }));
-        }
-      },
-    }));
-    const agent = new Agent({
-      initialState: { model, messages: input.history as AgentMessage[], tools, systemPrompt: agentSystemPrompt },
-      toolExecution: 'sequential',
-      // Applied to the outgoing request only, so the transcript and its checkpoint keep every payload.
-      transformContext: async messages => compactAgentContext(normalizeResults(messages)),
-      streamFn: async (_model, context, options) => {
-        try {
-          await input.check();
-          if (++modelCalls > 12) throw new AgentExecutionError('model_budget_exceeded');
-          const contextCharacters = JSON.stringify(context, (key, value: unknown) =>
-            key === 'data' && typeof value === 'string' && value.length > 1000 ? '[image]' : value,
-          ).length;
-          if (contextCharacters > Math.max(4096, (model.contextWindow - model.maxTokens - 2048) * 2))
-            throw new AgentExecutionError('context_budget_exceeded');
-          const latest = latestMessage(context.messages[context.messages.length - 1]);
-          modelStep = newStep(
-            input.observer.begin({
-              ...trace,
-              kind: 'model',
-              spanId: randomBytes(8).toString('hex'),
-              name: 'model_request',
-              parentSpanId: turn?.spanId ?? input.parentSpanId,
-              model: model.id,
-              turnIndex,
-              modelCallIndex: modelCalls,
-              input: {
-                messageCount: context.messages.length,
-                toolCount: context.tools?.length ?? 0,
-                systemPromptCharacters: context.systemPrompt?.length ?? 0,
-                contextCharacters,
-                maxOutputTokens: model.maxTokens,
-                ...(latest === undefined ? {} : { latestMessage: latest }),
-              },
-            }),
-          );
-          await emit('model_status', {
-            modelId: model.id,
-            status: 'running',
-            ...identity(modelStep),
-            inputSummary: {
-              messageCount: context.messages.length,
-              toolCount: context.tools?.length ?? 0,
-              maxOutputTokens: model.maxTokens,
-            },
-          });
-          return streamSimple(model, context, {
-            ...options,
-            apiKey: await input.getApiKey(),
-            maxTokens: model.maxTokens,
-            fetch: async (url, init) =>
-              safeProviderFetch(url instanceof Request ? url.url : url, { ...init, signal: input.signal }),
-            maxRetryDelayMs: 0,
-          });
-        } catch (error) {
-          streamFailure = error instanceof AgentExecutionError ? error : new AgentExecutionError('model_failed');
-          const stream = createAssistantMessageEventStream();
-          const message: AssistantMessage = {
-            role: 'assistant',
-            content: [],
-            api: model.api,
-            provider: model.provider,
-            model: model.id,
-            timestamp: Date.now(),
-            stopReason: input.signal.aborted ? 'aborted' : 'error',
-            errorMessage: 'Agent request could not proceed',
-            usage: {
-              input: 0,
-              output: 0,
-              cacheRead: 0,
-              cacheWrite: 0,
-              totalTokens: 0,
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-            },
-          };
-          stream.push({ type: 'error', reason: input.signal.aborted ? 'aborted' : 'error', error: message });
-          stream.end(message);
-          return stream;
-        }
-      },
-    });
-    const abort = () => agent.abort();
-    input.signal.addEventListener('abort', abort, { once: true });
-    const checkpoint = async () => {
-      const messages = structuredClone(normalizeResults(agent.state.messages));
-      for (const message of messages)
-        if ('content' in message && Array.isArray(message.content))
-          for (const part of message.content)
-            if (part.type === 'image') {
-              const image = input.imageReferences?.find(image => image.data === part.data);
-              if (!image) throw new Error('Untracked image in checkpoint');
-              part.data = `agent-asset:${image.assetId}`;
+    const laneWatch = await lane.watch(context);
+    let laneSnapshot = laneWatch.snapshot;
+    const publishLaneSnapshot = () =>
+      emit('lane_snapshot', {
+        lane: laneSnapshot.lane,
+        tipId: laneSnapshot.tipId,
+        operation: laneSnapshot.operation
+          ? {
+              id: laneSnapshot.operation.id,
+              kind: laneSnapshot.operation.kind,
+              status: laneSnapshot.operation.status,
+              ...(laneSnapshot.operation.retry ? { retry: laneSnapshot.operation.retry } : {}),
             }
-      try {
-        await input.checkpoint(messages);
-      } catch {
-        streamFailure = new AgentExecutionError('persistence_failed');
-        throw streamFailure;
-      }
-    };
-    let delta = '';
-    let lastFlush = Date.now();
-    const flush = async () => {
-      if (delta) {
-        const text = delta;
-        delta = '';
-        await emit('text_delta', { text });
-        lastFlush = Date.now();
-      }
-    };
-    const unsubscribe = agent.subscribe(async event => {
-      if (event.type === 'turn_start') {
-        turnIndex++;
-        turn = input.observer.begin({
-          ...trace,
-          kind: 'turn',
-          name: 'agent_turn',
-          spanId: randomBytes(8).toString('hex'),
-          parentSpanId: input.parentSpanId,
-          turnIndex,
-        });
-      }
-      if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
-        if (modelStep && event.assistantMessageEvent.delta && modelStep.firstTokenAt === undefined)
-          modelStep.firstTokenAt = Date.now();
-        delta += event.assistantMessageEvent.delta;
-        if (delta.length >= 256 || Date.now() - lastFlush > 300) await flush();
-      }
-      if (event.type === 'message_end' && event.message.role === 'assistant') {
-        const message = event.message;
-        const step = modelStep;
-        const failed = message.stopReason === 'error' || message.stopReason === 'aborted';
-        const result: AgentObservationEnd = {
-          status:
-            message.stopReason === 'error' ? 'failed' : message.stopReason === 'aborted' ? 'cancelled' : 'success',
-          ...(failed
-            ? { errorCode: streamFailure?.code ?? (message.stopReason === 'aborted' ? 'cancelled' : 'model_failed') }
-            : {}),
-          usage: modelUsage(message.usage),
-          ...(step?.firstTokenAt ? { firstTokenAt: step.firstTokenAt } : {}),
-          output: { content: message.content.filter(part => part.type !== 'thinking'), stopReason: message.stopReason },
+          : null,
+        queued: laneSnapshot.queues.length,
+        faulted: laneSnapshot.faulted,
+        usage: laneSnapshot.stats.usage,
+      });
+    await publishLaneSnapshot();
+    laneWatch.start(async event => {
+      if (reduceLaneSnapshot(laneSnapshot, event) === 'rebase') laneSnapshot = await laneWatch.resnapshot(context);
+      await publishLaneSnapshot();
+    });
+    const unsubscribe = [
+      () => laneWatch.unsubscribe(),
+      harness.hooks.on('transform_context', async event => {
+        const taskContext = await input.taskContext();
+        const messages = structuredClone(event.messages);
+        if (input.images?.length) {
+          let userIndex = -1;
+          for (let index = messages.length - 1; index >= 0; index--) {
+            if (messages[index]?.role === 'user') {
+              userIndex = index;
+              break;
+            }
+          }
+          const userMessage = messages[userIndex];
+          if (userMessage?.role === 'user') {
+            const content =
+              typeof userMessage.content === 'string'
+                ? [{ type: 'text' as const, text: userMessage.content }]
+                : [...userMessage.content];
+            messages[userIndex] = {
+              ...userMessage,
+              content: [
+                ...content,
+                ...input.images.map(({ data, mimeType }) => ({ type: 'image' as const, data, mimeType })),
+              ],
+            };
+          }
+        }
+        return {
+          messages,
+          systemPrompt: `${event.systemPrompt}\n\nCurrent trusted task state and artifact index:\n${JSON.stringify(taskContext)}`,
         };
-        step?.observation.end(result);
-        modelStep = undefined;
-        if (failed) terminal = result;
-        await flush();
+      }),
+      harness.hooks.on('before_request', async () => {
+        await input.check();
+        return undefined;
+      }),
+      harness.hooks.on('before_tool', async () => {
+        await input.check();
+        return undefined;
+      }),
+      harness.hooks.on('before_run_end', async event => {
+        if (!input.checkResult) return undefined;
+        const feedback = await input.checkResult(event.messages);
+        if (!feedback) return undefined;
+        return { followUp: feedback };
+      }),
+      harness.events.on('message_start', async event => {
+        if (event.message.role !== 'assistant') return;
+        const spanId = randomBytes(8).toString('hex');
+        const observation = input.observer.begin({
+          kind: 'model',
+          name: 'model_request',
+          traceName: 'agent_run',
+          policyVersion: agentPolicyVersion,
+          sessionId: input.conversationId,
+          runId: input.runId,
+          traceId: input.traceId,
+          spanId,
+          parentSpanId: input.parentSpanId,
+          model: model.id,
+          modelCallIndex: ++modelCallIndex,
+        });
+        modelSteps.set(event.runId ?? input.runId, { observation, startedAt: Date.now() });
+        await emit('model_status', {
+          modelId: model.id,
+          status: 'running',
+          spanId,
+          modelCallIndex,
+          inputSummary: { maxOutputTokens: model.maxTokens, toolCount: tools.length },
+        });
+      }),
+      harness.events.on('message_update', async event => {
+        if (event.event.type === 'text_delta' && event.event.delta)
+          await emit('text_delta', { text: event.event.delta });
+      }),
+      harness.events.on('message_end', async event => {
+        if (event.message.role !== 'assistant') return;
+        const step = modelSteps.get(event.runId ?? input.runId);
+        const text = assistantText(event.message);
+        const failed = event.message.stopReason === 'error' || event.message.stopReason === 'aborted';
+        step?.observation.end({
+          status: failed ? (event.message.stopReason === 'aborted' ? 'cancelled' : 'failed') : 'success',
+          usage: modelUsage(event.message.usage),
+          output: { stopReason: event.message.stopReason },
+        });
         if (step)
           await emit('model_status', {
             modelId: model.id,
-            ...identity(step),
-            status: failed ? result.status : 'completed',
+            status: failed ? 'failed' : 'completed',
+            spanId: step.observation.spanId,
+            modelCallIndex,
             durationMs: Date.now() - step.startedAt,
-            resultSummary: summarizeToolResult({
-              text: message.content
-                .filter(part => part.type === 'text')
-                .map(part => part.text)
-                .join(''),
-              toolCallCount: message.content.filter(part => part.type === 'toolCall').length,
-              stopReason: message.stopReason,
-            }),
-            usage: result.usage,
-            ...(result.errorCode ? { errorCode: result.errorCode } : {}),
-            ...(step.firstTokenAt ? { timeToFirstTokenMs: step.firstTokenAt - step.startedAt } : {}),
+            usage: modelUsage(event.message.usage),
+            resultSummary: summarizeToolResult({ text, toolCallCount: 0, stopReason: event.message.stopReason }),
           });
-        if (!failed) {
-          const text = message.content
-            .filter(part => part.type === 'text')
-            .map(part => part.text)
-            .join('');
-          if (text) await emit('assistant_message', { text });
-        }
-      }
-      if (event.type === 'tool_execution_start') {
-        callArguments.set(event.toolCallId, event.args);
-        const step = newStep(
-          input.observer.begin({
-            ...trace,
-            kind: 'tool',
-            name: event.toolName,
-            spanId: randomBytes(8).toString('hex'),
-            parentSpanId: turn?.spanId ?? input.parentSpanId,
-            turnIndex,
-            modelCallIndex: modelCalls,
-            toolCallId: event.toolCallId,
-            input: event.args,
-            ...(typeof event.args?.view === 'string' && ['markdown', 'outline', 'blocks'].includes(event.args.view)
-              ? { view: event.args.view }
-              : {}),
-            ...(typeof (event.args?.documentId ?? event.args?.contextId) === 'string' &&
-            /^(?:[a-f0-9-]{36}|context-[a-f0-9]{24})$/.test(event.args.documentId ?? event.args.contextId)
-              ? { targetId: event.args.documentId ?? event.args.contextId }
-              : {}),
-          }),
-        );
-        activeTools.set(event.toolCallId, step);
+        modelSteps.delete(event.runId ?? input.runId);
+        if (text && !failed) await emit('assistant_message', { text });
+      }),
+      harness.events.on('tool_start', async event => {
+        const observation = input.observer.begin({
+          kind: 'tool',
+          name: event.toolName,
+          traceName: 'agent_run',
+          policyVersion: agentPolicyVersion,
+          sessionId: input.conversationId,
+          runId: input.runId,
+          traceId: input.traceId,
+          spanId: randomBytes(8).toString('hex'),
+          parentSpanId: input.parentSpanId,
+          toolCallId: event.toolCallId,
+          input: event.args,
+        });
+        toolSteps.set(event.toolCallId, { observation, startedAt: Date.now(), args: event.args });
         await emit('tool_status', {
           name: event.toolName,
-          inputSummary: summarizeToolInput(event.args),
+          toolCallId: event.toolCallId,
+          spanId: observation.spanId,
           status: 'running',
-          toolCallId: event.toolCallId,
-          ...identity(step),
+          inputSummary: summarizeToolInput(event.args),
         });
-      }
-      if (event.type === 'tool_execution_end') {
-        const step = activeTools.get(event.toolCallId);
-        if (!step) return;
-        const captured = toolResults.get(event.toolCallId);
-        let failure = event.isError ? captured?.failure : undefined;
-        if (event.isError && !failure) {
-          const tool = tools.find(tool => tool.name === event.toolName);
-          let error: unknown = new AgentToolFailure(
-            input.signal.aborted ? 'cancelled' : tool ? 'tool_failed' : 'not_found',
-          );
-          if (tool) {
-            try {
-              parseToolArguments(
-                z.fromJSONSchema(tool.parameters as Parameters<typeof z.fromJSONSchema>[0]),
-                callArguments.get(event.toolCallId),
-              );
-            } catch (validationError) {
-              error = validationError;
-            }
+      }),
+      harness.events.on('tool_end', async event => {
+        const step = toolSteps.get(event.toolCallId);
+        const text = event.result.content
+          .filter(part => part.type === 'text')
+          .map(part => part.text)
+          .join('');
+        const value = (() => {
+          try {
+            return JSON.parse(text);
+          } catch {
+            return text;
           }
-          failure = failures.record(event.toolName, callArguments.get(event.toolCallId), describeToolFailure(error));
-          rejectedCalls.set(event.toolCallId, failure);
-        }
-        callArguments.delete(event.toolCallId);
-        const value: unknown = captured?.text ? JSON.parse(captured.text) : undefined;
-        const proposalId =
-          value && typeof value === 'object' && 'proposalId' in value && typeof value.proposalId === 'string'
-            ? value.proposalId
+        })();
+        const failureCode =
+          value &&
+          typeof value === 'object' &&
+          'error' in value &&
+          value.error &&
+          typeof value.error === 'object' &&
+          'code' in value.error
+            ? String(value.error.code)
             : undefined;
-        step.observation.end({
-          status: failure ? 'failed' : 'success',
-          ...(failure
-            ? { errorCode: failure.code, errorFacts: failureFacts(failure), output: { error: failure } }
-            : { output: value }),
-          ...(captured?.text ? { resultCharacters: captured.text.length } : {}),
-          ...(proposalId ? { proposalId } : {}),
-          ...(value && typeof value === 'object' && 'nextCursor' in value
-            ? { hasMore: Boolean(value.nextCursor) }
-            : {}),
+        const sources =
+          value && typeof value === 'object' && 'sources' in value && Array.isArray(value.sources)
+            ? value.sources.slice(0, 20)
+            : undefined;
+        step?.observation.end({
+          status: event.isError ? 'failed' : 'success',
+          ...(event.isError ? { errorCode: 'tool_failed' } : { output: value }),
         });
-        activeTools.delete(event.toolCallId);
-        toolResults.delete(event.toolCallId);
-        await emit('tool_status', {
-          name: event.toolName,
-          ...(!failure ? { resultSummary: summarizeToolResult(value) } : {}),
-          status: failure ? 'failed' : 'completed',
-          toolCallId: event.toolCallId,
-          ...identity(step),
-          ...(captured?.text ? { resultCharacters: captured.text.length } : {}),
-          durationMs: Date.now() - step.startedAt,
-          ...(failure
-            ? {
-                errorCode: failure.code,
-                retryable: failure.retryable,
-                ...(failure.detail ? { failureDetail: failure.detail } : {}),
-              }
-            : {}),
-          ...(proposalId ? { proposalId } : {}),
-          ...(typeof value === 'object' && value !== null && 'sources' in value ? { sources: value.sources } : {}),
-          ...(event.toolName === 'search_knowledge' && typeof value === 'object' && value !== null && 'items' in value
-            ? { sources: value.items }
-            : {}),
-        });
-      }
-      if (event.type === 'turn_end') {
-        if (
-          event.message.role === 'assistant' &&
-          event.message.stopReason !== 'error' &&
-          event.message.stopReason !== 'aborted'
-        )
-          await checkpoint();
-        turn?.end({ status: terminal.status, ...(terminal.errorCode ? { errorCode: terminal.errorCode } : {}) });
-        turn = undefined;
-      }
-    });
+        if (step)
+          await emit('tool_status', {
+            name: event.toolName,
+            toolCallId: event.toolCallId,
+            spanId: step.observation.spanId,
+            status: event.isError ? 'failed' : 'completed',
+            durationMs: Date.now() - step.startedAt,
+            turnIndex: modelCallIndex,
+            ...(event.isError
+              ? { errorCode: failureCode ?? 'tool_failed', ...(failureCode ? { failureCode } : {}) }
+              : { resultSummary: summarizeToolResult(value), ...(sources ? { sources } : {}) }),
+          });
+        toolSteps.delete(event.toolCallId);
+      }),
+    ];
+    let abortSettlement: Promise<unknown> | undefined;
+    const requestAbort = () => {
+      if (input.signal.reason === 'user')
+        abortSettlement = lane.requestAbort(input.runId, TODO_CONTEXT).catch(() => undefined);
+    };
+    input.signal.addEventListener('abort', requestAbort, { once: true });
     try {
-      if (input.signal.aborted) throw new Error('Cancelled');
-      await agent.prompt(
-        input.prompt,
-        input.images?.map(({ data, mimeType }) => ({ type: 'image' as const, data, mimeType })),
-      );
-      await flush();
-      if (streamFailure) throw streamFailure;
-      if (agent.state.errorMessage) throw new AgentExecutionError('model_failed');
-      await checkpoint();
-    } catch (error) {
-      terminal = {
-        status: input.signal.aborted ? 'cancelled' : 'failed',
-        errorCode: input.signal.aborted
-          ? 'cancelled'
-          : error instanceof AgentExecutionError
-            ? error.code
-            : 'model_failed',
-      };
-      throw error;
+      const existing = await lane.getResult(input.runId, context);
+      if (existing) {
+        if (existing.status === 'failed') throw new AgentExecutionError('model_failed');
+        if (existing.status === 'completed' && existing.tipId) {
+          const entry = await lane.findEntry(
+            { start: existing.tipId, type: 'message', order: 'newestFirst', limit: 1 },
+            context,
+          );
+          if (entry?.type === 'message') {
+            const text = assistantText(entry.message);
+            if (text) await emit('assistant_message', { text, recovered: true });
+          }
+        }
+        return;
+      }
+      let execution = await lane.inspectExecution(context);
+      if (execution.current && execution.current.id !== input.runId) {
+        // A previous host may have persisted the application cancellation after losing the
+        // process that owned Pi's operation. The newly fenced writer settles that orphan
+        // before admitting a new operation on the same lane.
+        await lane.requestAbort(execution.current.id, TODO_CONTEXT);
+        await lane.drive({ operationId: execution.current.id, waitForRetry: true }, TODO_CONTEXT);
+        execution = await lane.inspectExecution(TODO_CONTEXT);
+        if (execution.current) throw new AgentExecutionError('model_failed');
+      }
+      if (!execution.current) {
+        await lane.setModel({ provider: model.provider, modelId: model.id }, context);
+        await lane.setActiveTools(
+          tools.map(tool => tool.name),
+          context,
+        );
+        const admission = await lane.accept(
+          {
+            kind: 'prompt',
+            operationId: input.runId,
+            prompt: input.prompt,
+          },
+          context,
+        );
+        if (!admission.ok) throw new AgentExecutionError('model_failed');
+      }
+      const driven = await lane.drive({ operationId: input.runId, waitForRetry: true }, context);
+      if (!driven.ok || driven.value.kind !== 'settled') throw new AgentExecutionError('model_failed');
+      if (driven.value.outcome.status === 'failed') throw new AgentExecutionError('model_failed');
+      if (driven.value.outcome.status === 'aborted') throw new AgentExecutionError('model_failed');
+      if (persistenceFailure) throw persistenceFailure;
     } finally {
-      modelStep?.observation.end(terminal);
-      for (const step of activeTools.values()) step.observation.end(terminal);
-      turn?.end(terminal);
-      unsubscribe();
-      input.signal.removeEventListener('abort', abort);
+      await abortSettlement;
+      for (const stop of unsubscribe) stop();
+      input.signal.removeEventListener('abort', requestAbort);
+      for (const step of modelSteps.values()) step.observation.end({ status: 'failed', errorCode: 'model_failed' });
+      for (const step of toolSteps.values()) step.observation.end({ status: 'failed', errorCode: 'tool_failed' });
+      await harness.close(TODO_CONTEXT).catch(() => {});
     }
   }
 }

@@ -18,6 +18,7 @@ import { AgentConflictError, AgentUnauthorizedError } from './agent-errors';
 import { agentPageRequestSchema, AgentPageOperations, PageTreeChangedError } from './agent-page-operations';
 import { noopAgentObserver, type AgentObserver } from './agent-observer';
 import { AgentStore } from './agent-store';
+import { projectAgentTaskProposalStatus } from './agent-task-completion';
 
 function publicProposal({
   request: _request,
@@ -84,6 +85,7 @@ export class AgentProposalService {
         run.status = 'completed';
         emit('run_status', run.id, { status: run.status });
       }
+      projectAgentTaskProposalStatus(state, run.id);
       return { proposal, run, execute: proposal.status === 'executing', replaying: false };
     });
     const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
@@ -168,6 +170,7 @@ export class AgentProposalService {
           run.status = 'completed';
           emit('run_status', run.id, { status: run.status });
         }
+        projectAgentTaskProposalStatus(state, run.id);
       });
       observation.end({
         status: conflict ? 'conflict' : 'unknown',
@@ -201,6 +204,7 @@ export class AgentProposalService {
           run.status = 'completed';
           emit('run_status', run.id, { status: run.status });
         }
+        projectAgentTaskProposalStatus(state, run.id);
         return proposal;
       });
       observation.end({ status: 'success', output: { proposalId, status: result.status, receipt } });

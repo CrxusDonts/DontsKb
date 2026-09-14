@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
   agentConversations,
@@ -8,6 +8,8 @@ import {
   agentRuns,
   agentRunSteps,
   agentProposals,
+  agentTasks,
+  agentTaskArtifacts,
 } from '../../../db/schema';
 import type { AgentRun, AgentState } from '../domain/agent-state';
 export type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
@@ -20,6 +22,7 @@ export function changed<T extends object>(before: T, after: T): Partial<T> {
 export function runValues(run: AgentRun) {
   return {
     id: run.id,
+    taskId: run.taskId,
     conversationId: run.conversationId,
     clientOperationId: run.clientOperationId,
     sessionId: run.sessionId,
@@ -35,6 +38,8 @@ export function runValues(run: AgentRun) {
     fencingToken: run.fencingToken,
     resumedFrom: run.resumedFrom ?? null,
     usage: run.usage ?? null,
+    modelRequests: run.modelRequests ?? 0,
+    toolCalls: run.toolCalls ?? 0,
   };
 }
 export async function projectState(
@@ -64,6 +69,28 @@ export async function projectState(
     .from(agentProposals)
     .where(eq(agentProposals.conversationId, id))
     .orderBy(agentProposals.sequence);
+  const tasks = await db
+    .select()
+    .from(agentTasks)
+    .where(eq(agentTasks.conversationId, id))
+    .orderBy(agentTasks.createdAt);
+  const taskIds = tasks.map(task => task.id);
+  const artifacts = taskIds.length
+    ? await db
+        .select({
+          id: agentTaskArtifacts.id,
+          taskId: agentTaskArtifacts.taskId,
+          revision: agentTaskArtifacts.revision,
+          kind: agentTaskArtifacts.kind,
+          title: agentTaskArtifacts.title,
+          source: agentTaskArtifacts.source,
+          createdAt: agentTaskArtifacts.createdAt,
+          size: sql<number>`length(${agentTaskArtifacts.content})`,
+        })
+        .from(agentTaskArtifacts)
+        .where(inArray(agentTaskArtifacts.taskId, taskIds))
+        .orderBy(agentTaskArtifacts.createdAt)
+    : [];
   return {
     schemaVersion: 1,
     conversation: {
@@ -85,6 +112,7 @@ export async function projectState(
     })),
     runs: runs.map(r => ({
       id: r.id,
+      taskId: r.taskId,
       conversationId: id,
       clientOperationId: r.clientOperationId,
       sessionId: r.sessionId,
@@ -100,6 +128,8 @@ export async function projectState(
       fencingToken: r.fencingToken,
       ...(r.resumedFrom ? { resumedFrom: r.resumedFrom } : {}),
       ...(r.usage ? { usage: r.usage } : {}),
+      modelRequests: r.modelRequests,
+      toolCalls: r.toolCalls,
       ...(steps.some(s => s.runId === r.id)
         ? { timeline: steps.filter(s => s.runId === r.id).map(s => s.payload) }
         : {}),
@@ -120,6 +150,35 @@ export async function projectState(
       ...(p.decisionOperationId !== null ? { decisionOperationId: p.decisionOperationId } : {}),
       ...(p.decisionHash !== null ? { decisionHash: p.decisionHash } : {}),
     })),
+    tasks: tasks.map(task => ({
+      id: task.id,
+      runId: task.runId,
+      requestMessageId: task.requestMessageId,
+      goal: task.goal,
+      goalRevision: task.goalRevision,
+      delivery: task.delivery,
+      structured: task.structured,
+      criteria: task.criteria,
+      progress: task.progress,
+      status: task.status,
+      ...(task.result ? { result: task.result } : {}),
+      ...(task.check ? { check: task.check } : {}),
+      modelRequests: task.modelRequests,
+      toolCalls: task.toolCalls,
+      repairCount: task.repairCount,
+      createdAt: task.createdAt.toISOString(),
+      updatedAt: task.updatedAt.toISOString(),
+    })),
+    artifacts: artifacts.map(artifact => ({
+      id: artifact.id,
+      taskId: artifact.taskId,
+      revision: artifact.revision,
+      kind: artifact.kind,
+      title: artifact.title,
+      size: Number(artifact.size),
+      ...(artifact.source ? { source: artifact.source } : {}),
+      createdAt: artifact.createdAt.toISOString(),
+    })),
   };
 }
 /** Low-frequency control transitions only write changed rows/columns. */
@@ -130,7 +189,7 @@ export async function persistState(
   counters: { messageSequence: number; runSequence: number },
 ) {
   const conversationId = after.conversation.id;
-  for (const key of ['runs', 'messages', 'proposals'] as const) {
+  for (const key of ['runs', 'messages', 'proposals', 'tasks', 'artifacts'] as const) {
     if (before[key].some(row => !after[key].some(current => current.id === row.id)))
       throw new Error('Agent history rows cannot be removed by a control mutation');
   }
@@ -226,4 +285,49 @@ export async function persistState(
           .where(and(eq(agentProposals.conversationId, conversationId), eq(agentProposals.id, proposal.id)));
     }
   }
+  for (const task of after.tasks) {
+    const previous = before.tasks.find(item => item.id === task.id);
+    const values = {
+      id: task.id,
+      conversationId,
+      runId: task.runId,
+      requestMessageId: task.requestMessageId,
+      goal: task.goal,
+      goalRevision: task.goalRevision,
+      delivery: task.delivery,
+      structured: task.structured,
+      criteria: task.criteria,
+      progress: task.progress,
+      status: task.status,
+      result: task.result ?? null,
+      check: task.check ?? null,
+      modelRequests: task.modelRequests,
+      toolCalls: task.toolCalls,
+      repairCount: task.repairCount,
+      createdAt: new Date(task.createdAt),
+      updatedAt: new Date(task.updatedAt),
+    };
+    if (!previous) await tx.insert(agentTasks).values(values);
+    else {
+      const previousValues = {
+        ...values,
+        goal: previous.goal,
+        goalRevision: previous.goalRevision,
+        delivery: previous.delivery,
+        structured: previous.structured,
+        criteria: previous.criteria,
+        progress: previous.progress,
+        status: previous.status,
+        result: previous.result ?? null,
+        check: previous.check ?? null,
+        modelRequests: previous.modelRequests,
+        toolCalls: previous.toolCalls,
+        repairCount: previous.repairCount,
+        updatedAt: new Date(previous.updatedAt),
+      };
+      const delta = changed(previousValues, values);
+      if (Object.keys(delta).length) await tx.update(agentTasks).set(delta).where(eq(agentTasks.id, task.id));
+    }
+  }
+  if (!same(before.artifacts, after.artifacts)) throw new Error('Use appendTaskArtifact to persist task artifacts');
 }

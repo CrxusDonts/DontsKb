@@ -43,6 +43,7 @@ async function fixture() {
 function makeRun(id: string): AgentRun {
   return {
     id: randomUUID(),
+    taskId: randomUUID(),
     conversationId: id,
     clientOperationId: randomUUID(),
     sessionId: randomUUID(),
@@ -288,6 +289,55 @@ it('serializes lease renewal with control projections so a stale snapshot cannot
   }
   expect((await store.read(actor, id)).runs[0]?.status).toBe('running');
   expect(renewed).toBe(true);
+});
+
+it('stores artifact revisions separately while control snapshots only carry bounded metadata', async () => {
+  const { actor, id, run } = await fixture();
+  const state = await store.read(actor, id);
+  const request = state.messages[0]!;
+  await store.mutateControl(actor, id, current => {
+    current.tasks.push({
+      id: run.taskId,
+      runId: run.id,
+      requestMessageId: request.id,
+      goal: '研究材料',
+      goalRevision: 1,
+      delivery: 'answer',
+      structured: true,
+      criteria: ['完成'],
+      progress: [],
+      status: 'active',
+      modelRequests: 0,
+      toolCalls: 0,
+      repairCount: 0,
+      createdAt: run.createdAt,
+      updatedAt: run.createdAt,
+    });
+  });
+  const artifactId = randomUUID();
+  const first = await store.appendTaskArtifact(actor, id, run, {
+    id: artifactId,
+    taskId: run.taskId,
+    kind: 'note',
+    title: '笔记',
+    content: '第一版',
+  });
+  const second = await store.appendTaskArtifact(actor, id, run, {
+    id: artifactId,
+    taskId: run.taskId,
+    kind: 'note',
+    title: '笔记',
+    content: '第二版',
+  });
+  expect([first.revision, second.revision]).toEqual([1, 2]);
+  expect((await store.readControl(actor, id)).artifacts).toEqual([
+    expect.objectContaining({ id: artifactId, revision: 1, size: 3 }),
+    expect.objectContaining({ id: artifactId, revision: 2, size: 3 }),
+  ]);
+  expect((await store.readControl(actor, id)).artifacts.every(item => item.content === undefined)).toBe(true);
+  expect(await store.readTaskArtifact(actor, id, run.taskId, artifactId, 2)).toEqual(
+    expect.objectContaining({ content: '第二版', revision: 2 }),
+  );
 });
 
 it('seeks message pages without overlap during append and isolates cursors and owners', async () => {

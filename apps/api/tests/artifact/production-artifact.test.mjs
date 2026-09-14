@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { access } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +79,63 @@ for (const driver of ['local', 's3'])
       }
     }
   });
+
+test('the production artifact starts without the source tree when versioned Agent skills are staged', async () => {
+  const staging = await realpath(await mkdtemp(resolve(tmpdir(), 'dontskb-api-artifact-')));
+  const stagedArtifact = resolve(staging, 'dist/server.mjs');
+  await mkdir(resolve(staging, 'dist'), { recursive: true });
+  await cp(artifact, stagedArtifact);
+  await cp(resolve(apiDirectory, 'dist/modules/agent/resources'), resolve(staging, 'dist/modules/agent/resources'), {
+    recursive: true,
+  });
+  await symlink(resolve(apiDirectory, 'node_modules'), resolve(staging, 'node_modules'), 'dir');
+  const port = await availablePort();
+  const child = spawn(process.execPath, [stagedArtifact], {
+    cwd: staging,
+    env: {
+      ...process.env,
+      APP_ORIGIN: `http://127.0.0.1:${port}`,
+      BETTER_AUTH_SECRET: 'dontskb-isolated-artifact-contract-secret',
+      JWT_SECRET: 'dontskb-isolated-artifact-jwt-contract-secret',
+      DATABASE_URL: 'postgres://dontskb:dontskb@127.0.0.1:1/dontskb',
+      NODE_ENV: 'production',
+      ASSET_STORAGE_DRIVER: 'local',
+      PORT: String(port),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const closed = once(child, 'close');
+  let output = '';
+  child.stdout.on('data', chunk => {
+    output += chunk.toString();
+  });
+  child.stderr.on('data', chunk => {
+    output += chunk.toString();
+  });
+  try {
+    let response;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      if (child.exitCode !== null) {
+        await closed;
+        assert.fail(
+          `isolated production artifact exited before liveness (code ${child.exitCode}, signal ${child.signalCode}):\n${output}`,
+        );
+      }
+      try {
+        response = await fetch(`http://127.0.0.1:${port}/health/live`);
+        break;
+      } catch {
+        await new Promise(resolveDelay => setTimeout(resolveDelay, 100));
+      }
+    }
+    assert.notEqual(response, undefined, `isolated production artifact never served liveness:\n${output}`);
+    assert.equal(response.status, 200);
+  } finally {
+    child.kill('SIGTERM');
+    if (child.exitCode === null) await closed;
+    await rm(staging, { recursive: true, force: true });
+  }
+});
 
 test('the built server fails closed without an explicit JWT secret in every runtime environment', async () => {
   for (const nodeEnv of ['development', 'production']) {

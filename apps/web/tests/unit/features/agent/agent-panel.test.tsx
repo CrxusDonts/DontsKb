@@ -148,6 +148,8 @@ describe('AgentPanel safe composition', () => {
           },
         },
       ],
+      tasks: [],
+      artifacts: [],
     };
     api.GET.mockImplementation((path: string) =>
       Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
@@ -190,6 +192,8 @@ describe('AgentPanel safe composition', () => {
       messages: [],
       runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'model', networkEnabled: false }],
       proposals: [item],
+      tasks: [],
+      artifacts: [],
     };
     api.GET.mockImplementation((path: string) =>
       Promise.resolve({ data: path === '/api/v1/settings' ? settings : { ...snapshot, proposals: [{ ...item }] } }),
@@ -262,6 +266,8 @@ it('keeps the same send operation across panel unmount after an unknown response
             messages: [],
             runs: [],
             proposals: [],
+            tasks: [],
+            artifacts: [],
           },
   }));
   const view = render(
@@ -303,6 +309,8 @@ it('offers keyboard-accessible history paging without automatically draining his
     nextMessageCursor: 'recent',
     runs: [],
     proposals: [],
+    tasks: [],
+    artifacts: [],
   };
   api.GET.mockImplementation(async (path: string) => ({
     data:
@@ -381,6 +389,8 @@ it('keeps context, sources and proposals with their own conversational turn', as
       },
     ],
     proposals: [{ id: 'proposal-one', runId: 'one', status: 'applied', summary: '第一轮修改', preview: {} }],
+    tasks: [],
+    artifacts: [],
   };
   api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : state }));
   function View() {
@@ -424,6 +434,8 @@ it('returns focus to the composer when continuing from the review, without apply
         preview: { document: { title: '建议标题', content }, before: { title: '原标题', content } },
       },
     ],
+    tasks: [],
+    artifacts: [],
   };
   api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : snapshot }));
   function View() {
@@ -444,6 +456,66 @@ it('returns focus to the composer when continuing from the review, without apply
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '给助手的问题' })));
   expect(screen.getByText('继续调整：修改标题')).toBeTruthy();
   expect(api.POST).not.toHaveBeenCalled();
+});
+
+it('continues a blocked task from its latest run', async () => {
+  const snapshot = {
+    schemaVersion: 1,
+    sequence: 1,
+    conversation: { id: 'conversation', title: '任务' },
+    messages: [],
+    runs: [
+      { id: 'older', taskId: 'task', status: 'failed' },
+      { id: 'latest', taskId: 'task', status: 'completed' },
+    ],
+    proposals: [],
+    artifacts: [],
+    tasks: [
+      {
+        id: 'task',
+        runId: 'older',
+        requestMessageId: 'message',
+        goal: '完成研究',
+        goalRevision: 1,
+        delivery: 'answer',
+        structured: true,
+        criteria: ['完成'],
+        progress: [],
+        status: 'blocked',
+        modelRequests: 2,
+        toolCalls: 3,
+        repairCount: 2,
+        createdAt: '2026-09-15T00:00:00Z',
+        updatedAt: '2026-09-15T00:00:00Z',
+        check: {
+          goalRevision: 1,
+          boundaryKey: 'key',
+          status: 'incomplete',
+          feedback: '还需补充',
+          checkedAt: '2026-09-15T00:00:00Z',
+        },
+      },
+    ],
+  };
+  api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/settings' ? settings : snapshot }));
+  api.POST.mockResolvedValue({ data: { id: 'new-run' } });
+  function View() {
+    const agent = useAgentSessionStore();
+    useEffect(() => agent.setConversationId('conversation'), []);
+    return <AgentPanel open onClose={() => {}} />;
+  }
+  render(
+    <AgentProvider>
+      <View />
+    </AgentProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '继续处理' }));
+  await waitFor(() =>
+    expect(api.POST).toHaveBeenCalledWith(
+      '/api/v1/agent/runs/{id}/resume',
+      expect.objectContaining({ params: { path: { id: 'latest' } } }),
+    ),
+  );
 });
 
 it('keeps desktop reading interactive and reserves modal behavior for mobile and expanded review', async () => {

@@ -72,6 +72,7 @@ export class AgentRunDto {
     cacheWriteTokens?: number;
   };
   @ApiProperty({ type: String }) declare id: string;
+  @ApiProperty({ type: String }) declare taskId: string;
   @ApiProperty({ type: String }) declare conversationId: string;
   @ApiProperty({ type: String }) declare clientOperationId: string;
   @ApiProperty({
@@ -85,6 +86,45 @@ export class AgentRunDto {
   @ApiProperty({ type: String }) declare createdAt: string;
   @ApiPropertyOptional({ type: String }) declare errorCode?: string;
   @ApiPropertyOptional({ type: String }) declare resumedFrom?: string;
+}
+export class AgentTaskProgressDto {
+  @ApiProperty({ type: String }) declare id: string;
+  @ApiProperty({ type: String }) declare label: string;
+  @ApiProperty({ type: String, enum: ['pending', 'in_progress', 'completed', 'blocked'] }) declare status: string;
+  @ApiPropertyOptional({ type: String }) declare detail?: string;
+}
+export class AgentTaskDto {
+  @ApiProperty({ type: String }) declare id: string;
+  @ApiProperty({ type: String }) declare goal: string;
+  @ApiProperty({ type: Number }) declare goalRevision: number;
+  @ApiProperty({ type: String, enum: ['answer', 'proposal', 'applied_change'] }) declare delivery: string;
+  @ApiProperty({ type: Boolean }) declare structured: boolean;
+  @ApiProperty({ type: [String] }) declare criteria: string[];
+  @ApiProperty({ type: [AgentTaskProgressDto] }) declare progress: AgentTaskProgressDto[];
+  @ApiProperty({
+    type: String,
+    enum: ['active', 'waiting_input', 'waiting_confirmation', 'completed', 'blocked', 'cancelled'],
+  })
+  declare status: string;
+  @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare result?: unknown;
+  @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare check?: unknown;
+  @ApiProperty({ type: Number }) declare modelRequests: number;
+  @ApiProperty({ type: Number }) declare toolCalls: number;
+  @ApiProperty({ type: Number }) declare repairCount: number;
+  @ApiProperty({ type: String }) declare updatedAt: string;
+}
+export class AgentTaskArtifactDto {
+  @ApiProperty({ type: String }) declare id: string;
+  @ApiProperty({ type: String }) declare taskId: string;
+  @ApiProperty({ type: Number }) declare revision: number;
+  @ApiProperty({ type: String, enum: ['evidence', 'note', 'draft'] }) declare kind: string;
+  @ApiProperty({ type: String }) declare title: string;
+  @ApiProperty({ type: Number }) declare size: number;
+  @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare source?: unknown;
+  @ApiProperty({ type: String }) declare createdAt: string;
+}
+export class AgentTaskArtifactContentDto extends AgentTaskArtifactDto {
+  @ApiProperty({ type: String }) declare content: string;
 }
 export class AgentProposalDto {
   @ApiPropertyOptional({ type: String, enum: ['content', 'create', 'move', 'trash', 'restore'] })
@@ -108,6 +148,8 @@ export class AgentSnapshotDto {
   @ApiProperty({ type: [AgentMessageDto] }) declare messages: AgentMessageDto[];
   @ApiProperty({ type: [AgentRunDto] }) declare runs: AgentRunDto[];
   @ApiProperty({ type: [AgentProposalDto] }) declare proposals: AgentProposalDto[];
+  @ApiProperty({ type: [AgentTaskDto] }) declare tasks: AgentTaskDto[];
+  @ApiProperty({ type: [AgentTaskArtifactDto] }) declare artifacts: AgentTaskArtifactDto[];
   @ApiProperty({ type: Number }) declare sequence: number;
 }
 export class AgentDecisionDto {

@@ -2,6 +2,20 @@
 
 正文仍以带版本的编辑器 JSON 为权威数据；Markdown 只是供模型阅读的投影。模型不直接保存 Markdown，也不绕过修订检查和提案审批。
 
+## AgentHarness 会话
+
+内置助手的新请求由 Pi 0.85.1 的 `AgentHarness` 执行。一个 DontsKb 对话对应一个 Pi Session，当前只使用 `main` lane；应用 Run ID 同时作为 Pi operationId，因此 HTTP 响应丢失或进程中断后可以查询同一 operation 并继续驱动。用户停止会请求取消当前 Pi operation，页面断开只停止观察。
+
+Pi Session 通过官方 typed Write 原子写入 `agent_pi_entries`、`agent_pi_values`、`agent_pi_list_elements` 与 `agent_pi_usage`，`agent_pi_sessions` 只保存版本、序号和统计。提交事务同时锁定权威 Run ownership/fencing；分支查询在 PostgreSQL 父链上有界执行，摘要后的常用 newest-first 查询会在最近 compaction 处停止。记录固定 `piVersion` 和 `storageVersion`，版本不匹配时拒绝写入。旧的 Agent checkpoint 不导入、不读取、不双写；旧消息继续用于界面历史，已有提案和确认回执仍由业务表负责。
+
+普通模型请求、重试和原生摘要统一通过 Pi Models 连接，并继续使用 DontsKb 的安全 provider fetch 与动态密钥读取。知识工具通过 Harness 的 invocationId 获得稳定恢复身份；读取类工具允许安全重放，建议稿和材料写入使用该身份生成稳定业务键。正常结束前由 `before_run_end` 按 Task 的当前目标版本、全部验收项、建议稿归属和正式回执检查结果，缺少结果时最多追加两次具体反馈；同一持久边界重入返回同一决定且不重复计数。
+
+每个请求创建 Task；明确继续从该 Task 最新已结束 Run 创建新 Run，保留原目标、材料与累计用量，并获得新的单 Run 预算。`lane.watch` 的官方快照经过公共 DTO 投影为运行进度，复杂任务在助手面板显示清单、材料数量、验收反馈和继续入口。简单回答不显示空任务卡。
+
+`define_task` 只能扩展既有验收范围和提高交付等级；`update_task_progress` 记录可见进展；`submit_task_result` 绑定当前 goalRevision 和属于该 Task 的建议稿。确认、拒绝、冲突与过期会重算 Task 状态，正式修改只有在结果列出的每一份必要建议稿都有权威 applied receipt 时完成。
+
+可信工作方法以版本化 `resources/skills/*/SKILL.md` 为单一来源，通过 Harness `resources.skills` 发布，并由 `load_work_method` 按注册名读取。任务材料为 evidence/note/draft 追加版本：每任务最多 100 个版本、每份 64 KiB、总计 1 MiB；公共和控制快照只返回索引与大小，正文通过带会话授权的 task/artifact/revision 接口或 `read_task_artifact` 每页 12,000 字符读取。evidence 必须携带真实读取工具签发的 token。
+
 ## 阅读协议
 
 附加上下文先转换为 Markdown，单条消息的正文提示预算为 18,000 字符。每个上下文带稳定的 `contextId`，明确标记截断；块标识提示最多保留 32 个，完整列表通过大纲读取。图片继续走原有图片输入通道。
@@ -28,13 +42,13 @@
 
 相同参数再次得到相同错误码时，第二次即标记为不可重试，并要求模型停止重试、如实说明未完成的部分。守卫按运行独立计数，上一次运行的失败不会预先阻止本次相同调用。
 
-较旧的工具调用参数与结果会在下一次模型请求前压缩为白名单事实，最近约 12,000 个 JavaScript 字符 以及所有未解决的失败保持原文；未解决的失败是模型唯一的修复输入，压缩它只会导致盲目重试。会话记录与检查点保留完整载荷，压缩只作用于发给模型的上下文，调用与结果的配对顺序不变。
+历史窗口由 Pi 原生 compaction 管理，完整 entry 仍保存在 Session。`transform_context` 在每次模型请求前重新投影当前 Task 目标、验收、进展和材料索引；模型按需分页读回材料正文，因此摘要不会把业务目标或材料入口变成唯一副本。
 
 当前运行预算仍为 12 次模型调用、32 次工具调用。策略用于引导模型，不能保证每个模型完全遵循；修订、资源归属和事务一致性由应用写入边界强制保证。
 
 ## 追踪
 
-执行与审批分别建立 trace，通过相同 session 和 `dontskb.source.trace.id` 关联，避免把人工等待算作模型执行时间。每个请求下按 Pi 轮次建立 `agent_turn`，模型与工具是轮次下的兄弟节点；所有观测传播 trace name、session、runId、环境和版本，工具保留 toolCallId。根成功在业务事务提交后记录，待确认、拒绝和主动停止不是故障，超时和持久化失败分别标识。
+执行与审批分别建立 trace，通过相同 session 和 `dontskb.source.trace.id` 关联，避免把人工等待算作模型执行时间。Harness 的模型与工具事件映射为当前 Run 下的步骤，传播 trace name、session、runId、环境和版本，工具保留 toolCallId 与 Pi 轮次序号。根成功在业务事务提交后记录，待确认、拒绝和主动停止不是故障，超时和持久化失败分别标识。
 
 运行结果由本次运行自身的步骤推导，写入 `dontskb.run.outcome`：`answered`、`answered_with_failed_steps`（执行已结束但有步骤失败）或 `waiting_confirmation`。“执行结束”不等于“用户请求已完成”，该属性用于区分二者；已确认写入属于审批 trace，不由运行 trace 断言。失败步骤同时写入 `dontskb.error.*` 事实（问题数量与错误码、期望与实际修订号、重复失败次数），即使关闭内容记录也存在。
 
@@ -45,7 +59,6 @@
 - `AGENT_ENVIRONMENT`：本地默认 `NODE_ENV` 或 `development`，Compose 默认 `production`；诊断环境应显式设为 `development` 或 `test`。
 - `APP_RELEASE`：可填写构建版本或提交 SHA，未提供时为 `unknown`。发布脚本自动注入本次部署的提交 SHA。
 - 新运行的 `inputTokens` 包含全部输入，`cacheReadTokens`、`cacheWriteTokens` 是其中的缓存部分，不可再次相加。Langfuse 将未缓存输入、缓存读取、缓存创建分列，输出包含供应商报告的推理 Token。
-- TTFT 从实际文本流开始记录；只有工具调用而没有文本的生成可能没有该值。
 - 未配置供应商模型价格时，不能把空费用或界面显示的零视为免费。
 
 旧运行的历史用量不会重写。验证改动应使用隔离数据库和测试内容，比较运行结果、工具失败、读取体积和缓存用量，不能只依赖单条生产 trace。
@@ -57,4 +70,4 @@
 
 `cite_document_block` 使用保存的正文投影核对摘录；引用对象包含稳定的引用标识、文章与区块、修订号、标题、原文片段和站内定位 URL。`read_document_relations` 提供只读关系上下文。两者均通过现有知识应用服务检查工作区访问，不引入额外索引或权限路径。
 
-工具的 Pi 前置 schema 校验失败与应用校验失败共用错误投影和重复失败统计；模型下一轮输入与持久化检查点均保留统一错误，而非 Pi 原始校验异常。执行详情依据本次步骤显示失败数量，并提示后续可能已修复；该提示不取代提案确认状态或写入回执。
+进入应用工具执行后的参数与业务校验失败会投影为统一错误并参与重复失败统计；Pi 在工具执行前拒绝的 schema 错误由 Harness 自身返回。执行详情依据本次步骤显示失败数量，并提示后续可能已修复；该提示不取代提案确认状态或写入回执。

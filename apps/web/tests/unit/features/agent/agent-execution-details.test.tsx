@@ -5,6 +5,7 @@ import { AgentExecutionDetails } from '../../../../src/features/agent/agent-exec
 import type { AgentEvent } from '../../../../src/features/agent/agent-types';
 const run: components['schemas']['AgentRunDto'] = {
   id: 'run',
+  taskId: 'task',
   conversationId: 'conversation',
   clientOperationId: 'operation',
   status: 'completed',

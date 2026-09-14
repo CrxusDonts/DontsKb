@@ -129,6 +129,26 @@ export class AgentController {
   snapshot(@Param('id') id: string) {
     return this.service.snapshot(this.actor, uuid(id));
   }
+  @Get('conversations/:id/tasks/:taskId/artifacts/:artifactId')
+  @ApiParam({ name: 'id', type: String })
+  @ApiParam({ name: 'taskId', type: String })
+  @ApiParam({ name: 'artifactId', type: String })
+  @ApiQuery({ name: 'revision', required: true, type: Number, minimum: 1 })
+  @ApiOkResponse({ type: dto.AgentTaskArtifactContentDto })
+  taskArtifact(
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+    @Param('artifactId') artifactId: string,
+    @Query('revision') revision: string,
+  ) {
+    return this.service.taskArtifact(
+      this.actor,
+      uuid(id),
+      uuid(taskId),
+      uuid(artifactId),
+      parse(z.coerce.number().int().positive(), revision),
+    );
+  }
   @Get('conversations/:id/messages')
   @ApiParam({ name: 'id', type: String })
   @ApiQuery({ name: 'before', required: false, type: String })

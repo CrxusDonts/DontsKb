@@ -28,6 +28,7 @@ describe('AgentProposalService', () => {
       runs: [
         {
           id: runId,
+          taskId: runId,
           conversationId,
           clientOperationId: randomUUID(),
           sessionId: 'session',
@@ -55,6 +56,33 @@ describe('AgentProposalService', () => {
           expiresAt: new Date(Date.now() + 60_000).toISOString(),
         },
       ],
+      tasks: [
+        {
+          id: runId,
+          runId,
+          requestMessageId: randomUUID(),
+          goal: '修改',
+          goalRevision: 1,
+          delivery: 'proposal',
+          structured: true,
+          criteria: ['完成'],
+          progress: [],
+          status: 'waiting_confirmation',
+          result: {
+            goalRevision: 1,
+            summary: '完成',
+            satisfiedCriteria: ['完成'],
+            unmetCriteria: [],
+            proposalIds: [proposalId],
+          },
+          modelRequests: 1,
+          toolCalls: 1,
+          repairCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      artifacts: [],
       sequence: 0,
       checkpoints: {},
     };
@@ -74,6 +102,7 @@ describe('AgentProposalService', () => {
       status: 'rejected',
     });
     expect(state.proposals[0]?.decisionHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(state.tasks[0]?.status).toBe('completed');
     expect(continueConversation).toHaveBeenCalledWith(conversationId);
   });
 });

@@ -1,26 +1,27 @@
-import {
-  DocumentNotFoundError,
-  RevisionConflictError,
-} from '../../../../../src/modules/knowledge/application/knowledge-errors';
-import { IdempotencyConflictError } from '../../../../../src/modules/knowledge/application/document-changes-errors';
-import {
-  PageTreeChangedError,
-  type AgentPageOperations,
-} from '../../../../../src/modules/agent/application/agent-page-operations';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { contextId } from '../../../../../src/modules/agent/application/agent-content-view';
-import { noopAgentObserver, type AgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
-import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
-import { AgentProposalService } from '../../../../../src/modules/agent/application/agent-proposal-service';
-import { AgentMemoryStore } from '../../../../support/agent-memory-store';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
+import { type AgentObserver, noopAgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
+import {
+  type AgentPageOperations,
+  PageTreeChangedError,
+} from '../../../../../src/modules/agent/application/agent-page-operations';
+import { AgentProposalService } from '../../../../../src/modules/agent/application/agent-proposal-service';
+import { AgentService } from '../../../../../src/modules/agent/application/agent-service';
 import type { AgentState } from '../../../../../src/modules/agent/domain/agent-state';
-import type { SettingsService } from '../../../../../src/modules/settings/application/settings-service';
-import type { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
+import { IdempotencyConflictError } from '../../../../../src/modules/knowledge/application/document-changes-errors';
 import type { DocumentChangesService } from '../../../../../src/modules/knowledge/application/document-changes-service';
+import type { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
+import {
+  DocumentNotFoundError,
+  RevisionConflictError,
+} from '../../../../../src/modules/knowledge/application/knowledge-errors';
 import type { SearchService } from '../../../../../src/modules/search/application/search-service';
+import type { SettingsService } from '../../../../../src/modules/settings/application/settings-service';
+import { AgentMemoryStore } from '../../../../support/agent-memory-store';
+
 const actor = { workspaceId: randomUUID(), userId: randomUUID() } as ActorContext;
 class MemoryStore extends AgentMemoryStore {
   state: AgentState = {
@@ -35,6 +36,8 @@ class MemoryStore extends AgentMemoryStore {
     messages: [],
     runs: [],
     proposals: [],
+    tasks: [],
+    artifacts: [],
     sequence: 0,
     checkpoints: {},
   };
@@ -130,6 +133,7 @@ function fixture(observer: AgentObserver = noopAgentObserver, pageOperations?: A
   const runId = randomUUID();
   store.state.runs.push({
     id: runId,
+    taskId: runId,
     conversationId: store.state.conversation.id,
     clientOperationId: randomUUID(),
     sessionId: randomUUID(),
@@ -284,20 +288,40 @@ describe('Agent lifecycle recovery and public responses', () => {
     };
     f.store.revokedSessions.add('revoked');
     f.store.state.runs.push(revoked, queued);
+    const requestMessageId = randomUUID();
     f.store.state.messages.push({
-      id: randomUUID(),
+      id: requestMessageId,
       runId: queued.id,
       role: 'user',
       text: 'Queued question',
       contexts: [],
       createdAt: new Date().toISOString(),
     });
+    queued.taskId = queued.id;
+    f.store.state.tasks.push({
+      id: queued.id,
+      runId: queued.id,
+      requestMessageId,
+      goal: 'Queued question',
+      goalRevision: 1,
+      delivery: 'answer',
+      structured: false,
+      criteria: ['回答'],
+      progress: [],
+      status: 'active',
+      modelRequests: 0,
+      toolCalls: 0,
+      repairCount: 0,
+      createdAt: queued.createdAt,
+      updatedAt: queued.createdAt,
+    });
     await f.service.snapshot(actor, f.store.state.conversation.id);
     expect(original.status).toBe('interrupted');
     expect(f.proposal.status).toBe('expired');
     expect(revoked.status).toBe('cancelled');
     await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
-    expect(f.execute.mock.calls[0]?.[0]).toMatchObject({ runId: queued.id, prompt: 'Queued question' });
+    expect(f.execute.mock.calls[0]?.[0]).toMatchObject({ runId: queued.id });
+    expect(f.execute.mock.calls[0]?.[0].prompt).toContain('Queued question');
     await vi.waitFor(() => expect(queued.status).toBe('completed'));
   });
   it('cancels confirmation waits after authorization is revoked, without a write', async () => {
@@ -377,6 +401,60 @@ describe('Agent lifecycle recovery and public responses', () => {
       'Question',
       'Question',
     ]);
+  });
+
+  it('continues only the latest blocked Task run while preserving its goal and aggregate budget', async () => {
+    const f = fixture();
+    const original = f.store.state.runs[0]!;
+    f.proposal.status = 'expired';
+    original.status = 'completed';
+    f.store.state.messages.push({
+      id: randomUUID(),
+      runId: original.id,
+      role: 'user',
+      text: '原始请求',
+      contexts: [],
+      createdAt: original.createdAt,
+    });
+    f.store.state.tasks.push({
+      id: original.taskId,
+      runId: original.id,
+      requestMessageId: f.store.state.messages[0]!.id,
+      goal: '原始完整目标',
+      goalRevision: 3,
+      delivery: 'answer',
+      structured: true,
+      criteria: ['完成'],
+      progress: [],
+      status: 'blocked',
+      modelRequests: 19,
+      toolCalls: 27,
+      repairCount: 2,
+      createdAt: original.createdAt,
+      updatedAt: original.createdAt,
+    });
+
+    const resumed = await f.service.resume(actor, 'session', original.id, randomUUID());
+    expect(resumed).toMatchObject({
+      taskId: original.taskId,
+      resumedFrom: original.id,
+      modelRequests: 0,
+      toolCalls: 0,
+    });
+    expect(f.store.state.tasks[0]).toMatchObject({
+      goal: '原始完整目标',
+      goalRevision: 3,
+      modelRequests: 19,
+      toolCalls: 27,
+      repairCount: 0,
+    });
+    original.status = 'failed';
+    await expect(f.service.resume(actor, 'session', original.id, randomUUID())).rejects.toThrow('Only ended runs');
+    f.store.state.tasks[0]!.status = 'completed';
+    f.store.state.runs.at(-1)!.status = 'failed';
+    await expect(f.service.resume(actor, 'session', f.store.state.runs.at(-1)!.id, randomUUID())).rejects.toThrow(
+      'Only ended runs',
+    );
   });
 });
 
@@ -478,7 +556,7 @@ it('provides confirmed application receipts to a later model turn without exposi
   expect(JSON.stringify(outcome)).not.toContain('idempotencyKey');
 });
 
-it('preserves the last completed history when the preceding request failed before a checkpoint', async () => {
+it('does not pass legacy checkpoints into the Harness engine', async () => {
   const f = fixture();
   const completed = f.store.state.runs[0]!;
   completed.status = 'completed';
@@ -492,10 +570,10 @@ it('preserves the last completed history when the preceding request failed befor
     contexts: [],
   });
   await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
-  expect(f.execute.mock.calls[0]?.[0].history).toEqual(history);
+  expect(f.execute.mock.calls[0]?.[0]).not.toHaveProperty('history');
 });
 
-it('retains only the current and nearest ancestral checkpoint while keeping visible messages', async () => {
+it('leaves legacy checkpoints untouched while the Harness stores new transcript state', async () => {
   const f = fixture();
   const original = f.store.state.runs[0]!;
   original.status = 'completed';
@@ -505,18 +583,22 @@ it('retains only the current and nearest ancestral checkpoint while keeping visi
     f.store.state.runs.push(run);
     f.store.state.checkpoints[run.id] = [{ role: 'user', content: `history ${index}` }];
   }
-  const ancestor = f.store.state.runs.at(-1)!.id;
   f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
-    await input.checkpoint([...input.history, { role: 'user', content: input.prompt }]);
+    await input.emit('assistant_message', { text: 'Answer' });
   });
-  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+  await f.service.send(actor, 'session', f.store.state.conversation.id, {
     clientOperationId: randomUUID(),
     text: 'Continue',
     contexts: [],
   });
   await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
-  expect(Object.keys(f.store.state.checkpoints).sort()).toEqual([ancestor, run.id].sort());
-  expect(f.store.state.messages.at(-1)?.text).toBe('Continue');
+  expect(Object.keys(f.store.state.checkpoints).sort()).toEqual(
+    f.store.state.runs
+      .slice(1, 4)
+      .map(item => item.id)
+      .sort(),
+  );
+  expect(f.store.state.messages.slice(-2).map(message => message.text)).toEqual(['Continue', 'Answer']);
 });
 
 it('rejects changed model endpoints for queued requests without sending their frozen context', async () => {
@@ -603,14 +685,13 @@ it('accepts a persisted binding after JSONB changes object key order', async () 
   expect(f.execute).toHaveBeenCalledTimes(1);
 });
 
-it('runs streaming callbacks through dedicated store commands and loads history outside the snapshot', async () => {
+it('runs Harness streaming callbacks through dedicated store commands without legacy checkpoint I/O', async () => {
   const f = fixture();
   f.store.state.runs[0]!.status = 'completed';
   f.proposal.status = 'expired';
-  const history = [{ role: 'user', content: 'History stored separately' }];
   const commands = {
     renewLease: vi.fn(async () => {}),
-    loadCheckpoint: vi.fn(async () => history),
+    loadCheckpoint: vi.fn(async () => []),
     emitRunEvent: vi.fn(async () => {}),
     saveCheckpoint: vi.fn(async () => {}),
   };
@@ -619,7 +700,6 @@ it('runs streaming callbacks through dedicated store commands and loads history 
     const before = f.store.mutationCount;
     await input.check();
     await input.emit('assistant_message', { text: 'Answer' });
-    await input.checkpoint([...input.history, { role: 'assistant', content: 'Answer' }]);
     expect(f.store.mutationCount).toBe(before);
   });
   const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
@@ -628,8 +708,8 @@ it('runs streaming callbacks through dedicated store commands and loads history 
     contexts: [],
   });
   await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
-  expect(f.execute.mock.calls[0]?.[0].history).toEqual(history);
-  expect(commands.loadCheckpoint).toHaveBeenCalledWith(actor, f.store.state.conversation.id, run.id);
+  expect(f.execute.mock.calls[0]?.[0]).not.toHaveProperty('history');
+  expect(commands.loadCheckpoint).not.toHaveBeenCalled();
   expect(commands.renewLease).toHaveBeenCalledTimes(2);
   expect(commands.emitRunEvent).toHaveBeenCalledWith(
     actor,
@@ -638,12 +718,7 @@ it('runs streaming callbacks through dedicated store commands and loads history 
     'assistant_message',
     { text: 'Answer' },
   );
-  expect(commands.saveCheckpoint).toHaveBeenCalledWith(
-    actor,
-    f.store.state.conversation.id,
-    expect.objectContaining({ id: run.id }),
-    [...history, { role: 'assistant', content: 'Answer' }],
-  );
+  expect(commands.saveCheckpoint).not.toHaveBeenCalled();
 });
 
 it('persists assistant messages and merges model steps without double-counting usage', async () => {
@@ -995,4 +1070,56 @@ it('derives the run outcome from its own steps instead of assuming completion', 
   await ask(waiting, 'Refine');
   await vi.waitFor(() => expect(outcomes.at(-1)).toEqual({ status: 'waiting', outcome: 'waiting_confirmation' }));
   expect(outcomes).toHaveLength(3);
+});
+
+it('replays the same boundary feedback without consuming another durable repair attempt', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.proposal.status = 'expired';
+  const feedback: Array<string | undefined> = [];
+  f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    const task = f.store.state.tasks.find(item => item.id === input.runId)!;
+    task.structured = true;
+    task.progress = [{ id: 'work', label: 'Work', status: 'in_progress' }];
+    task.repairCount = 1;
+    task.result = {
+      goalRevision: task.goalRevision,
+      summary: 'Incomplete',
+      satisfiedCriteria: [],
+      unmetCriteria: [...task.criteria],
+      proposalIds: [],
+    };
+    const boundary = [{ role: 'assistant', content: [{ type: 'text', text: 'Draft' }] }];
+    feedback.push(await input.checkResult!(boundary));
+    feedback.push(await input.checkResult!(boundary));
+  });
+  await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: 'Complete this',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(feedback).toHaveLength(2));
+  expect(feedback[1]).toBe(feedback[0]);
+  expect(f.store.state.tasks.at(-1)?.repairCount).toBe(2);
+});
+
+it('lets the active worker settle a user cancellation before starting another run', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.proposal.status = 'expired';
+  f.execute.mockImplementation(
+    input =>
+      new Promise((_resolve, reject) => {
+        input.signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+      }),
+  );
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: 'Long task',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  const snapshot = await f.service.cancel(actor, run.id);
+  expect(snapshot.runs.find(item => item.id === run.id)?.status).toBe('cancelled');
+  expect(snapshot.tasks.find(item => item.id === run.taskId)?.status).toBe('cancelled');
 });

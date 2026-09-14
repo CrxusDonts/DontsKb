@@ -35,6 +35,7 @@ import { type PreviewPosition, readAgentPreview } from './agent-preview';
 import { AgentReview } from './agent-review';
 import { agentDocumentTarget, safeAgentUrl } from './agent-stream';
 import { AgentTurnResult } from './agent-turn-result';
+import { AgentTaskProgress } from './agent-task-progress';
 import { runMessageAnchor, agentStatusLabels as statusLabels } from './agent-turns';
 import type { AgentContext, AgentProposal } from './agent-types';
 import { useAgentConversation } from './use-agent-conversation';
@@ -153,6 +154,14 @@ export function AgentPanel(props: AgentPanelProps) {
     }
   }, [agent.application]);
   const active = snapshot?.runs.find(run => run.status === 'running' || run.status === 'waiting_confirmation');
+  const currentTask = active
+    ? snapshot?.tasks.find(task => task.id === active.taskId)
+    : [...(snapshot?.tasks ?? [])]
+        .reverse()
+        .find(task => ['active', 'waiting_input', 'waiting_confirmation', 'blocked'].includes(task.status));
+  const currentTaskRun = currentTask
+    ? [...(snapshot?.runs ?? [])].reverse().find(run => run.taskId === currentTask.id)
+    : undefined;
   const pending = snapshot?.proposals.filter(proposal => proposal.status === 'pending') ?? [];
   const sendFeedback = agent.sendFeedback?.owner === (agent.conversationId ?? 'new') ? agent.sendFeedback : undefined;
   const proposal = snapshot?.proposals.find(item => item.id === previewId);
@@ -670,6 +679,18 @@ export function AgentPanel(props: AgentPanelProps) {
           <div
             className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}
           >
+            {currentTask ? (
+              <AgentTaskProgress
+                task={currentTask}
+                artifacts={snapshot?.artifacts.filter(artifact => artifact.taskId === currentTask.id) ?? []}
+                busy={agent.busy || Boolean(active)}
+                onResume={
+                  currentTask.status === 'blocked' && currentTaskRun
+                    ? () => void agent.resume(currentTaskRun.id)
+                    : undefined
+                }
+              />
+            ) : null}
             {proposal ? (
               <AgentReview
                 key={proposal.id}

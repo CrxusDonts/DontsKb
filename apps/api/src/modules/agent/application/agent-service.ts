@@ -1,31 +1,32 @@
-import { AgentExecutionError } from './agent-execution-error';
-import { agentPolicyVersion } from './agent-policy';
-import { refinementSnapshot } from './agent-refinement';
-import type { AgentRelations } from './agent-relations';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parseEditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DocumentChangesService } from '../../knowledge/application/document-changes-service';
 import { DocumentService } from '../../knowledge/application/document-service';
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
 import type { SettingsInput } from '../../settings/domain/settings';
 import {
-  isActive,
   type AgentMessage,
   type AgentModelBinding,
   type AgentProposal,
   type AgentRun,
   type AgentState,
+  isActive,
 } from '../domain/agent-state';
 import type { AgentAttachments } from './agent-attachments';
-import { AgentConflictError, AgentUnauthorizedError, InvalidAgentRequestError } from './agent-errors';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
-import { noopAgentObserver, type AgentObserver, type AgentRunOutcome } from './agent-observer';
+import { AgentConflictError, AgentUnauthorizedError, InvalidAgentRequestError } from './agent-errors';
+import { AgentExecutionError } from './agent-execution-error';
+import { type AgentObserver, type AgentRunOutcome, noopAgentObserver } from './agent-observer';
 import { AgentPageOperations } from './agent-page-operations';
-import { AgentStore } from './agent-store';
+import { agentPolicyVersion } from './agent-policy';
 import { AgentProposalService } from './agent-proposal-service';
+import { refinementSnapshot } from './agent-refinement';
+import type { AgentRelations } from './agent-relations';
+import { AgentStore } from './agent-store';
+import { checkAgentTaskBoundary, projectAgentTaskProposalStatus } from './agent-task-completion';
 import { createAgentTools } from './agent-tools';
 import type { AgentNetwork } from './network-tools';
 
@@ -88,9 +89,31 @@ function turnPrompt(message: AgentMessage, contexts: ReturnType<typeof projectAg
 }
 class ModelConfigurationChangedError extends Error {}
 
+function initialTaskContract(refinement: boolean) {
+  return refinement
+    ? {
+        delivery: 'proposal' as const,
+        structured: true,
+        criteria: [
+          '交付物直接满足用户当前修改范围',
+          '至少生成一份属于当前任务的待确认建议稿',
+          '未取得正式写入回执前不声称内容已保存',
+        ],
+      }
+    : {
+        delivery: 'answer' as const,
+        structured: false,
+        criteria: [
+          '回答或交付物直接满足用户当前请求',
+          '事实与引用来自本次实际读取的材料',
+          '任何正文修改都以待确认建议稿交付',
+        ],
+      };
+}
+
 export class AgentService {
   private readonly owner = randomUUID();
-  private readonly running = new Map<string, AbortController>();
+  private readonly running = new Map<string, { controller: AbortController; done: Promise<void> }>();
   constructor(
     private readonly store: AgentStore,
     private readonly engine: AgentEngine,
@@ -156,12 +179,18 @@ export class AgentService {
           run.status = 'completed';
           emit('run_status', run.id, { status: 'completed' });
         }
+      for (const run of state.runs) projectAgentTaskProposalStatus(state, run.id);
       return stopped;
     });
-    for (const runId of stopped) this.running.get(runId)?.abort();
+    for (const runId of stopped) this.running.get(runId)?.controller.abort('host');
     await this.startNext(actor, id);
     const { checkpoints: _checkpoints, ...state } = await this.store.readSnapshot(actor, id);
-    return { ...state, runs: state.runs.map(publicRun), proposals: state.proposals.map(publicProposal) };
+    return {
+      ...state,
+      runs: state.runs.map(publicRun),
+      proposals: state.proposals.map(publicProposal),
+      artifacts: state.artifacts,
+    };
   }
   async send(actor: ActorContext, sessionId: string, id: string, input: SendAgentMessage) {
     if (!(await this.store.authorize(actor, sessionId))) throw new AgentUnauthorizedError();
@@ -251,8 +280,14 @@ export class AgentService {
       } else if (state.runs.some(run => run.status === 'waiting_confirmation'))
         throw new AgentConflictError('Confirm or reject the pending proposal before sending');
       const now = new Date().toISOString();
+      const taskContract = initialTaskContract(Boolean(input.refineProposalId));
+      const requestMessageId = randomUUID();
+      const resumedTask = input.resumedFrom
+        ? state.tasks.find(task => task.id === state.runs.find(item => item.id === input.resumedFrom)?.taskId)
+        : undefined;
       const run: AgentRun = {
         id: randomUUID(),
+        taskId: resumedTask?.id ?? '',
         conversationId: id,
         clientOperationId: input.clientOperationId,
         sessionId,
@@ -265,17 +300,44 @@ export class AgentService {
         leaseOwner: this.owner,
         leaseExpiresAt: new Date(Date.now() + 30000).toISOString(),
         fencingToken: 1,
+        modelRequests: 0,
+        toolCalls: 0,
         ...(input.resumedFrom ? { resumedFrom: input.resumedFrom } : {}),
       };
+      if (!run.taskId) run.taskId = run.id;
       state.runs.push(run);
       state.messages.push({
-        id: randomUUID(),
+        id: requestMessageId,
         runId: run.id,
         role: 'user',
         text: input.text,
         contexts,
         createdAt: now,
       });
+      if (resumedTask) {
+        resumedTask.status = 'active';
+        delete resumedTask.result;
+        delete resumedTask.check;
+        resumedTask.repairCount = 0;
+        resumedTask.updatedAt = now;
+      } else
+        state.tasks.push({
+          id: run.id,
+          runId: run.id,
+          requestMessageId,
+          goal: input.text,
+          goalRevision: 1,
+          delivery: taskContract.delivery,
+          structured: taskContract.structured,
+          criteria: taskContract.criteria,
+          progress: [],
+          status: 'active',
+          modelRequests: 0,
+          toolCalls: 0,
+          repairCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
       if (state.messages.length === 1 && state.conversation.title === '新对话')
         state.conversation.title = input.text.slice(0, 60);
       emit('run_status', run.id, { status: run.status });
@@ -287,16 +349,18 @@ export class AgentService {
   }
   private launch(actor: ActorContext, id: string, run: AgentRun) {
     const controller = new AbortController();
-    this.running.set(run.id, controller);
-    void this.execute(actor, id, run, controller)
+    const done = this.execute(actor, id, run, controller)
       .catch(() => {})
-      .finally(() => this.running.delete(run.id));
+      .finally(() => {
+        if (this.running.get(run.id)?.controller === controller) this.running.delete(run.id);
+      });
+    this.running.set(run.id, { controller, done });
   }
   private async execute(actor: ActorContext, id: string, run: AgentRun, controller: AbortController) {
     let timedOut = false;
     const timeout = setTimeout(() => {
       timedOut = true;
-      controller.abort();
+      controller.abort('timeout');
     }, 300_000);
     timeout.unref();
     let renewing = false;
@@ -304,7 +368,7 @@ export class AgentService {
       if (renewing) return;
       renewing = true;
       void this.check(actor, id, run, controller.signal)
-        .catch(() => controller.abort())
+        .catch(() => controller.abort('host'))
         .finally(() => {
           renewing = false;
         });
@@ -340,6 +404,7 @@ export class AgentService {
         throw new ModelConfigurationChangedError();
       const state = await this.store.read(actor, id);
       const message = state.messages.find(m => m.runId === run.id && m.role === 'user')!;
+      const task = state.tasks.find(item => item.id === run.taskId)!;
       question = message.text;
       sourceTraceId = state.runs.find(r => r.id === run.resumedFrom)?.traceId;
       contextObservation = observer.begin({
@@ -363,11 +428,6 @@ export class AgentService {
         },
       });
       let contextOutput: ReturnType<typeof projectAgentContexts>;
-      const storedHistory = await this.store.loadCheckpoint(actor, id, run.id);
-      const hydrated = this.attachments
-        ? await this.attachments.hydrateHistory(actor, storedHistory)
-        : { messages: storedHistory, images: [] };
-      const history = hydrated.messages;
       const images = this.attachments
         ? await Promise.all(
             message.contexts.filter(c => c.parseStatus === 'image').map(c => this.attachments!.image(actor, c)),
@@ -388,10 +448,18 @@ export class AgentService {
       contextObservation = undefined;
       await this.engine.execute({
         model: { ...model, baseUrl: connection.baseUrl },
-        history,
         images,
-        imageReferences: [...hydrated.images, ...images],
-        prompt: turnPrompt(message, contextOutput, run.resumedFrom !== undefined),
+        prompt: `${turnPrompt(message, contextOutput, run.resumedFrom !== undefined)}\n\nCurrent task contract (trusted application state):\n${JSON.stringify(
+          {
+            taskId: task.id,
+            goal: task.goal,
+            goalRevision: task.goalRevision,
+            delivery: task.delivery,
+            criteria: task.criteria,
+            progress: task.progress,
+            structured: task.structured,
+          },
+        )}`,
         getApiKey: async () => {
           const current = await this.settings.getRuntime(actor.workspaceId);
           const c = current.connections.find(c => c.id === connection.id);
@@ -401,6 +469,30 @@ export class AgentService {
           return c.apiKey;
         },
         check: () => this.check(actor, id, run, controller.signal),
+        reserveBudget: kind =>
+          this.store.mutateControl(actor, id, state => {
+            const currentRun = this.assertLease(state, run);
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (!task) throw new AgentExecutionError('model_failed');
+            if (kind === 'model') {
+              if ((currentRun.modelRequests ?? 0) >= 12) throw new AgentExecutionError('model_budget_exceeded');
+              currentRun.modelRequests = (currentRun.modelRequests ?? 0) + 1;
+              task.modelRequests++;
+            } else {
+              if ((currentRun.toolCalls ?? 0) >= 32) throw new AgentExecutionError('model_budget_exceeded');
+              currentRun.toolCalls = (currentRun.toolCalls ?? 0) + 1;
+              task.toolCalls++;
+            }
+            task.updatedAt = new Date().toISOString();
+          }),
+        taskContext: async () => {
+          const current = await this.store.readControl(actor, id);
+          const currentTask = current.tasks.find(item => item.id === run.taskId);
+          return {
+            task: currentTask,
+            artifacts: current.artifacts.filter(item => item.taskId === run.taskId),
+          };
+        },
         tools: createAgentTools(
           {
             relations: this.relations,
@@ -427,6 +519,8 @@ export class AgentService {
         observer,
         conversationId: id,
         runId: run.id,
+        leaseOwner: run.leaseOwner,
+        fencingToken: run.fencingToken,
         traceId: run.traceId,
         parentSpanId: observation.spanId,
         signal: controller.signal,
@@ -435,7 +529,54 @@ export class AgentService {
           if (type === 'assistant_message') finalAnswer = String(payload.text);
           if (type === 'tool_status' && payload.status === 'failed') failedSteps++;
         },
-        checkpoint: messages => this.store.saveCheckpoint(actor, id, run, messages),
+        checkResult: async messages => {
+          return this.store.mutateControl(actor, id, state => {
+            this.assertLease(state, run);
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (!task) throw new AgentExecutionError('model_failed');
+            const taskRunIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
+            const decision = checkAgentTaskBoundary({
+              task,
+              messages,
+              proposalFacts: state.proposals
+                .filter(proposal => taskRunIds.has(proposal.runId))
+                .map(proposal => ({
+                  id: proposal.id,
+                  status: proposal.status,
+                  hasReceipt: proposal.receipt !== undefined,
+                })),
+            });
+            const boundaryKey = createHash('sha256')
+              .update(
+                JSON.stringify({
+                  goalRevision: task.goalRevision,
+                  messages: messages.at(-1) ?? null,
+                  result: task.result ?? null,
+                }),
+              )
+              .digest('hex');
+            const repeatedBoundary = task.check?.boundaryKey === boundaryKey;
+            task.check = {
+              goalRevision: task.goalRevision,
+              boundaryKey,
+              status: decision.kind === 'complete' ? 'satisfied' : 'incomplete',
+              ...(decision.kind === 'repair' ? { feedback: decision.feedback } : {}),
+              checkedAt: new Date().toISOString(),
+            };
+            task.updatedAt = task.check.checkedAt;
+            if (decision.kind === 'complete') {
+              task.status = decision.status;
+              return undefined;
+            }
+            if (repeatedBoundary) return task.status === 'blocked' ? undefined : decision.feedback;
+            if (task.repairCount >= 2) {
+              task.status = 'blocked';
+              return undefined;
+            }
+            task.repairCount++;
+            return decision.feedback;
+          });
+        },
       });
       const outcome = await this.store
         .mutateControl(actor, id, (state, emit) => {
@@ -443,6 +584,9 @@ export class AgentService {
           current.status = state.proposals.some(p => p.runId === run.id && p.status === 'pending')
             ? 'waiting_confirmation'
             : 'completed';
+          const task = state.tasks.find(item => item.id === run.taskId);
+          if (task && task.status === 'active')
+            task.status = current.status === 'waiting_confirmation' ? 'waiting_confirmation' : 'blocked';
           emit('run_status', run.id, { status: current.status });
           return {
             status: current.status,
@@ -469,35 +613,50 @@ export class AgentService {
         output: { answer: finalAnswer, ...outcome },
       });
     } catch (error) {
+      const userCancelled = controller.signal.aborted && controller.signal.reason === 'user';
+      const hostInterrupted = controller.signal.aborted && !timedOut && !userCancelled;
       await this.store
         .mutateControl(actor, id, (state, emit) => {
           const current = state.runs.find(r => r.id === run.id);
           if (!current || current.status !== 'running' || current.leaseOwner !== this.owner) return;
-          current.status = timedOut ? 'failed' : controller.signal.aborted ? 'cancelled' : 'failed';
+          current.status = timedOut
+            ? 'failed'
+            : userCancelled
+              ? 'cancelled'
+              : hostInterrupted
+                ? 'interrupted'
+                : 'failed';
           current.errorCode = timedOut
             ? 'timeout'
-            : controller.signal.aborted
+            : userCancelled
               ? 'cancelled'
-              : error instanceof AgentExecutionError
-                ? error.code
-                : error instanceof ModelConfigurationChangedError
-                  ? 'model_configuration_changed'
-                  : 'agent_run_failed';
+              : hostInterrupted
+                ? 'worker_interrupted'
+                : error instanceof AgentExecutionError
+                  ? error.code
+                  : error instanceof ModelConfigurationChangedError
+                    ? 'model_configuration_changed'
+                    : 'agent_run_failed';
           state.proposals
             .filter(p => p.runId === run.id && p.status === 'pending')
             .forEach(p => {
               p.status = 'expired';
             });
           emit('run_status', run.id, { status: current.status, errorCode: current.errorCode });
+          const task = state.tasks.find(item => item.id === current.taskId);
+          if (task) {
+            task.status = userCancelled ? 'cancelled' : 'blocked';
+            task.updatedAt = new Date().toISOString();
+          }
         })
         .catch(() => {});
       contextObservation?.end({ status: 'failed', errorCode: 'context_failed' });
       observation.end({
         input: question ? { question } : undefined,
-        status: timedOut ? 'failed' : controller.signal.aborted ? 'cancelled' : 'failed',
+        status: timedOut ? 'failed' : userCancelled ? 'cancelled' : 'failed',
         errorCode: timedOut
           ? 'timeout'
-          : controller.signal.aborted
+          : userCancelled
             ? 'cancelled'
             : error instanceof AgentExecutionError
               ? error.code
@@ -558,29 +717,60 @@ export class AgentService {
   }
   async cancel(actor: ActorContext, runId: string) {
     const id = await this.store.findRun(actor, runId);
-    await this.store.mutateControl(actor, id, (state, emit) => {
-      const run = state.runs.find(r => r.id === runId)!;
-      if (state.proposals.some(proposal => proposal.runId === runId && proposal.status === 'executing'))
-        throw new AgentConflictError('A document operation is executing; verify its result before stopping');
-      if (!isActive(run.status) && run.status !== 'queued') return;
-      run.status = 'cancelled';
-      state.proposals
-        .filter(p => p.runId === runId && p.status === 'pending')
-        .forEach(p => {
-          p.status = 'expired';
-        });
-      emit('run_status', runId, { status: 'cancelled' });
-    });
-    this.running.get(runId)?.abort();
+    const before = await this.store.readControl(actor, id);
+    const run = before.runs.find(item => item.id === runId)!;
+    if (before.proposals.some(proposal => proposal.runId === runId && proposal.status === 'executing'))
+      throw new AgentConflictError('A document operation is executing; verify its result before stopping');
+    const active = this.running.get(runId);
+    if (run.status === 'running' && active) {
+      active.controller.abort('user');
+      await active.done;
+    } else {
+      await this.store.mutateControl(actor, id, (state, emit) => {
+        const current = state.runs.find(item => item.id === runId)!;
+        if (!isActive(current.status) && current.status !== 'queued') return;
+        current.status = 'cancelled';
+        state.proposals
+          .filter(p => p.runId === runId && p.status === 'pending')
+          .forEach(p => {
+            p.status = 'expired';
+          });
+        const task = state.tasks.find(item => item.id === current.taskId);
+        if (task) {
+          task.status = 'cancelled';
+          task.updatedAt = new Date().toISOString();
+        }
+        emit('run_status', runId, { status: 'cancelled' });
+      });
+    }
     await this.startNext(actor, id);
     return this.snapshot(actor, id);
+  }
+  async taskArtifact(
+    actor: ActorContext,
+    conversationId: string,
+    taskId: string,
+    artifactId: string,
+    revision: number,
+  ) {
+    const artifact = await this.store.readTaskArtifact(actor, conversationId, taskId, artifactId, revision);
+    if (!artifact) throw new AgentConflictError('Task artifact is unavailable');
+    return artifact;
   }
   async resume(actor: ActorContext, sessionId: string, runId: string, operationId: string) {
     const id = await this.store.findRun(actor, runId);
     await this.snapshot(actor, id);
     const state = await this.store.read(actor, id);
     const previous = state.runs.find(r => r.id === runId)!;
-    if (!['failed', 'cancelled', 'interrupted'].includes(previous.status))
+    const task = state.tasks.find(item => item.id === previous.taskId);
+    const latestTaskRun = [...state.runs].reverse().find(item => item.taskId === previous.taskId);
+    const blockedContinuation =
+      task?.status === 'blocked' && latestTaskRun?.id === previous.id && previous.status === 'completed';
+    if (
+      latestTaskRun?.id !== previous.id ||
+      task?.status === 'completed' ||
+      (!['failed', 'cancelled', 'interrupted'].includes(previous.status) && !blockedContinuation)
+    )
       throw new AgentConflictError('Only ended runs may be resumed');
     const original = state.messages.find(message => message.runId === runId && message.role === 'user');
     // Resend the user's own words verbatim. Resume guidance is prompt scaffolding that turnPrompt
@@ -606,6 +796,6 @@ export class AgentService {
     );
   }
   onApplicationShutdown() {
-    for (const controller of this.running.values()) controller.abort();
+    for (const { controller } of this.running.values()) controller.abort('shutdown');
   }
 }

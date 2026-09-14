@@ -272,6 +272,19 @@ corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/settings
 TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests/integration/modules/agent/infrastructure/
 ```
 
+该目录同时验证 Pi Session commit 的原子写入、恢复序号与宿主 fencing。新引擎不再读取旧 checkpoint；checkpoint 用例只覆盖遗留数据仍可安全保留和展示，不代表 Harness 的恢复来源。
+
+`corepack pnpm --filter @dontskb/api test:agent-eval` 运行 12 场景合成契约集，覆盖简单问答、核验引用、草稿总结、长文分页、局部润色、三文综合、联网冲突、提案调整、版本冲突、参数修复、提前结束和重启恢复的任务边界。无凭据时真实模型用例明确 skip，只执行确定性协议检查，不代表模型质量。设置隔离的 `AGENT_EVAL_BASE_URL`、`AGENT_EVAL_API_KEY`、`AGENT_EVAL_MODEL_ID` 后，同一命令运行有 12/32 请求预算和 300 秒超时的 provider/Harness smoke，默认每个提示三次，输出提交状态、累计 usage、调用数和耗时；可用 `AGENT_EVAL_REPETITIONS` 调整次数。它不模拟真实多文分页、写入冲突或进程重启，不能用于声称复杂任务质量提高。完整 12 类模型质量评估仍需隔离服务与相应合成材料。旧引擎已按授权破坏性移除，因此不为旧/新比较恢复兼容执行路径。
+
+任务进度浏览器夹具复用生产 `AgentTaskProgress` 和公开 `AgentSnapshot` 协议：
+
+```bash
+E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=chromium \
+  corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/agent-review.spec.ts
+```
+
+夹具覆盖桌面和窄屏的进展、材料、失败反馈与样式；它不访问数据库。材料正文和 Pi Session 的恢复需由上述专用 PostgreSQL 集成测试证明。
+
 真实模型、Tavily 和 Langfuse 验证仅使用隔离账号和无业务数据的少量请求，不将输出逐字匹配作为主要测试。浏览器重点验证预览就绪后才能确认、编辑草稿保护、跨路由输入保留、断线回执核实和窄屏布局。云端凭据不进入测试报告，认证测试不启用 trace/HAR。
 
 ### 嵌套 pnpm 版本

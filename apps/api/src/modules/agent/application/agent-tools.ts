@@ -106,6 +106,12 @@ const preparePageOperationArguments = z.discriminatedUnion('action', [
     .strict(),
 ]);
 
+function invocationUuid(invocationId: string | undefined, purpose: string) {
+  if (!invocationId) return randomUUID();
+  const hex = createHash('sha256').update(`${invocationId}:${purpose}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export function createAgentTools(
   deps: AgentToolDependencies,
   actor: ActorContext,
@@ -116,8 +122,26 @@ export function createAgentTools(
   contexts: import('../domain/agent-state').AgentContext[] = [],
   refinementProposalId?: string,
 ): KnowledgeTool[] {
+  const replaySafeTools = new Set([
+    'search_knowledge',
+    'read_document',
+    'read_attached_context',
+    'cite_document_block',
+    'read_proposal',
+    'read_tree',
+    'read_change_receipts',
+    'read_document_relations',
+    'read_trash',
+    'web_search',
+    'read_web_page',
+    'read_task_artifact',
+  ]);
   const string = { type: 'string' } as const;
   const integer = { type: 'integer' } as const;
+  const verifiedEvidence = new Map<
+    string,
+    { documentId?: string; revision?: number; url?: string; contextId?: string }
+  >();
   const wrap = (
     name: string,
     description: string,
@@ -129,9 +153,10 @@ export function createAgentTools(
     description,
     properties,
     required,
-    execute: async args => {
+    replay: replaySafeTools.has(name) ? 'safe' : 'never',
+    execute: async (args, execution) => {
       await deps.check();
-      return execute(args);
+      return execute(args, execution);
     },
   });
   const readProposal = async (proposalId: string, options: ContentReadOptions) => {
@@ -170,16 +195,21 @@ export function createAgentTools(
       'Read CURRENT saved document. Default view=markdown is compact reading; view=outline lists stable block IDs and previews; view=blocks returns complete structured subtrees for editing. Pass blockId to target one block, or continue with nextCursor using the same view/blockId. Cursors expire when the revision changes. For attached drafts or frozen content use read_attached_context instead. Read current revision before preparing a write.',
       { documentId: string, view: string, blockId: string, cursor: string },
       ['documentId'],
-      async args => {
+      async (args, execution) => {
         const options = parseToolArguments(
           z.object({ documentId: z.uuid(), ...contentReadOptions.shape }).strict(),
           args,
         );
         const document = await deps.documents.get(actor, options.documentId as DocumentId);
-        return readAgentContent(
-          { documentId: document.id, revision: document.revision, title: document.title, content: document.content },
-          options,
-        );
+        const evidenceToken = execution?.invocationId ?? randomUUID();
+        verifiedEvidence.set(evidenceToken, { documentId: document.id, revision: document.revision });
+        return {
+          evidenceToken,
+          ...readAgentContent(
+            { documentId: document.id, revision: document.revision, title: document.title, content: document.content },
+            options,
+          ),
+        };
       },
     ),
     wrap(
@@ -187,7 +217,7 @@ export function createAgentTools(
       'Read an immutable user-attached snapshot by contextId from the prompt, including an unsaved draft, selection or text attachment. Same markdown/outline/blocks views and nextCursor pagination as read_document. Never replaces the frozen content with a live document. Reuse contextId/view/blockId with nextCursor until null.',
       { contextId: string, view: string, blockId: string, cursor: string },
       ['contextId'],
-      async args => {
+      async (args, execution) => {
         const options = parseToolArguments(
           z.object({ contextId: z.string().min(1).max(80), ...contentReadOptions.shape }).strict(),
           args,
@@ -202,7 +232,7 @@ export function createAgentTools(
       'Create a verified citation to an exact quote in a saved document block. First read the block. Pass its current revision and a verbatim quote (max 600 characters); fabricated quotes are rejected. Use the returned URL directly in the answer and distinguish inference from evidence.',
       { documentId: string, blockId: string, quote: string, revision: { type: 'number' } },
       ['documentId', 'blockId', 'quote', 'revision'],
-      async args => {
+      async (args, execution) => {
         const input = parseToolArguments(
           z
             .object({
@@ -233,7 +263,7 @@ export function createAgentTools(
       'Read an immutable content proposal snapshot from this conversation. Use the proposed document, not the saved article, when continuing an explicitly selected proposal. Supports markdown/outline/blocks pagination.',
       { proposalId: string, view: string, blockId: string, cursor: string },
       ['proposalId'],
-      async args => {
+      async (args, execution) => {
         const options = parseToolArguments(
           z.object({ proposalId: z.uuid(), ...contentReadOptions.shape }).strict(),
           args,
@@ -291,7 +321,7 @@ export function createAgentTools(
         title: { ...string, description: 'New article title, at most 500 characters. Omit to keep the current title.' },
       },
       ['documentId', 'baseRevision', 'summary'],
-      async args => {
+      async (args, execution) => {
         const input = parseToolArguments(prepareChangeArguments, args);
         const documentId = input.documentId as DocumentId;
         // Proposal flow state belongs to the application: the binding arrives from the user's selection, never from the model.
@@ -327,7 +357,7 @@ export function createAgentTools(
           });
         let request = parseToolArguments(documentChangeRequestSchema, {
           baseRevision: input.baseRevision,
-          idempotencyKey: randomUUID(),
+          idempotencyKey: invocationUuid(execution?.invocationId, 'document-change'),
           operations: converted.operations,
           ...(input.title === undefined ? {} : { title: input.title }),
         });
@@ -338,9 +368,11 @@ export function createAgentTools(
           ...(refinement === null ? {} : { previousProposalId: refinement.proposal.id, previous: refinement.baseline }),
           before: { title: document.title, content: document.content },
         };
-        const digest = createHash('sha256').update(JSON.stringify({ documentId, request })).digest('hex');
+        const digest = createHash('sha256')
+          .update(JSON.stringify({ documentId, input, refinement: refinement?.proposal.digest ?? null }))
+          .digest('hex');
         const proposal = {
-          id: randomUUID(),
+          id: invocationUuid(execution?.invocationId, 'proposal'),
           runId: run.id,
           documentId,
           baseRevision: request.baseRevision,
@@ -353,8 +385,19 @@ export function createAgentTools(
         };
         await deps.store.mutateControl(actor, id, (state, emit) => {
           deps.assertLease(state);
-          state.proposals.push(proposal);
-          emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+          const existing = state.proposals.find(item => item.id === proposal.id);
+          if (existing && existing.digest !== proposal.digest)
+            throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+          if (!existing) {
+            state.proposals.push(proposal);
+            emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+          }
+          const task = state.tasks.find(item => item.id === run.taskId);
+          if (task) {
+            task.structured = true;
+            if (task.delivery === 'answer') task.delivery = 'proposal';
+            task.updatedAt = new Date().toISOString();
+          }
         });
         return {
           proposalId: proposal.id,
@@ -376,7 +419,7 @@ export function createAgentTools(
         'Read tags, parent, children, backlinks and outgoing links for an active document. Follow nextOffset for the remaining relationships. This tool does not edit tags or links.',
         { documentId: string, offset: { type: 'number' } },
         ['documentId'],
-        async args => {
+        async (args, execution) => {
           const input = parseToolArguments(
             z.object({ documentId: z.uuid(), offset: z.number().int().min(0).max(100000).default(0) }).strict(),
             args,
@@ -415,13 +458,13 @@ export function createAgentTools(
           },
         },
         ['action', 'summary'],
-        async args => {
+        async (args, execution) => {
           const input = parseToolArguments(preparePageOperationArguments, args);
           const request =
             input.action === 'create'
               ? agentPageRequestSchema.parse({
                   action: 'create',
-                  documentId: randomUUID(),
+                  documentId: invocationUuid(execution?.invocationId, 'page-document'),
                   title: input.title,
                   parentId: input.parentId ?? null,
                   content: parseEditorDocument({ type: 'doc', content: convertContentFragment(input).blocks }),
@@ -442,11 +485,11 @@ export function createAgentTools(
           const preview = await deps.pageOperations!.preview(actor, request);
           const payload = {
             pageRequest: request,
-            operationKey: randomUUID(),
+            operationKey: invocationUuid(execution?.invocationId, 'page-operation'),
             treeFingerprint: (preview as { treeFingerprint: string }).treeFingerprint,
           };
           const proposal = {
-            id: randomUUID(),
+            id: invocationUuid(execution?.invocationId, 'proposal'),
             action: request.action,
             runId: run.id,
             documentId: request.documentId,
@@ -460,8 +503,19 @@ export function createAgentTools(
           };
           await deps.store.mutateControl(actor, id, (state, emit) => {
             deps.assertLease(state);
-            state.proposals.push(proposal);
-            emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+            const existing = state.proposals.find(item => item.id === proposal.id);
+            if (existing && existing.digest !== proposal.digest)
+              throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+            if (!existing) {
+              state.proposals.push(proposal);
+              emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+            }
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (task) {
+              task.structured = true;
+              if (task.delivery === 'answer') task.delivery = 'proposal';
+              task.updatedAt = new Date().toISOString();
+            }
           });
           return {
             proposalId: proposal.id,
@@ -513,5 +567,240 @@ export function createAgentTools(
       ),
     );
   }
+  tools.push(
+    wrap(
+      'define_task',
+      'Define the current request delivery, concrete completion criteria, and initial progress before multi-step work. Keep the goal inside the user request.',
+      {
+        delivery: string,
+        criteria: { type: 'array', items: string },
+        progress: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      },
+      ['delivery', 'criteria', 'progress'],
+      async args => {
+        const input = parseToolArguments(
+          z
+            .object({
+              delivery: z.enum(['answer', 'proposal', 'applied_change']),
+              criteria: z.array(z.string().min(1).max(300)).min(1).max(12),
+              progress: z
+                .array(
+                  z
+                    .object({
+                      id: z.string().min(1).max(80),
+                      label: z.string().min(1).max(240),
+                      status: z.enum(['pending', 'in_progress', 'completed', 'blocked']).default('pending'),
+                    })
+                    .strict(),
+                )
+                .max(20),
+            })
+            .strict(),
+          args,
+        );
+        await deps.store.mutateControl(actor, id, (state, emit) => {
+          deps.assertLease(state);
+          const task = state.tasks.find(item => item.id === run.taskId);
+          if (!task) throw new AgentToolFailure('not_found');
+          const rank = { answer: 0, proposal: 1, applied_change: 2 } as const;
+          const delivery = rank[input.delivery] < rank[task.delivery] ? task.delivery : input.delivery;
+          const criteria = [...new Set([...task.criteria, ...input.criteria])];
+          const changed =
+            delivery !== task.delivery ||
+            JSON.stringify(criteria) !== JSON.stringify(task.criteria) ||
+            JSON.stringify(input.progress) !== JSON.stringify(task.progress);
+          task.delivery = delivery;
+          task.criteria = criteria;
+          task.progress = input.progress;
+          task.structured = true;
+          if (changed) task.goalRevision++;
+          delete task.result;
+          delete task.check;
+          task.updatedAt = new Date().toISOString();
+          emit('task_defined', run.id, {
+            taskId: task.id,
+            goalRevision: task.goalRevision,
+            delivery: task.delivery,
+            criteria: task.criteria,
+            progress: task.progress,
+          });
+        });
+        const task = (await deps.store.readControl(actor, id)).tasks.find(item => item.id === run.taskId)!;
+        return { taskId: task.id, goalRevision: task.goalRevision, delivery: task.delivery, criteria: task.criteria };
+      },
+    ),
+    wrap(
+      'update_task_progress',
+      'Replace the current task progress checklist. Use short observable steps and truthful states.',
+      { items: { type: 'array', items: { type: 'object', additionalProperties: true } } },
+      ['items'],
+      async args => {
+        const input = parseToolArguments(
+          z
+            .object({
+              items: z
+                .array(
+                  z
+                    .object({
+                      id: z.string().min(1).max(80),
+                      label: z.string().min(1).max(240),
+                      status: z.enum(['pending', 'in_progress', 'completed', 'blocked']),
+                      detail: z.string().max(1000).optional(),
+                    })
+                    .strict(),
+                )
+                .max(20),
+            })
+            .strict(),
+          args,
+        );
+        await deps.store.mutateControl(actor, id, (state, emit) => {
+          deps.assertLease(state);
+          const task = state.tasks.find(item => item.id === run.taskId);
+          if (!task) throw new AgentToolFailure('not_found');
+          task.progress = input.items.map(item => ({
+            id: item.id,
+            label: item.label,
+            status: item.status,
+            ...(item.detail === undefined ? {} : { detail: item.detail }),
+          }));
+          task.updatedAt = new Date().toISOString();
+          emit('task_progress', run.id, { taskId: task.id, progress: task.progress });
+        });
+        return { status: 'recorded' };
+      },
+    ),
+    wrap(
+      'read_task_artifact',
+      'Read one version of a current-task evidence, note, or draft artifact. Use offset to continue long content.',
+      { artifactId: string, revision: integer, offset: integer },
+      ['artifactId', 'revision'],
+      async args => {
+        const input = parseToolArguments(
+          z
+            .object({
+              artifactId: z.uuid(),
+              revision: z.number().int().positive(),
+              offset: z.number().int().min(0).default(0),
+            })
+            .strict(),
+          args,
+        );
+        const artifact = await deps.store.readTaskArtifact(actor, id, run.taskId, input.artifactId, input.revision);
+        if (!artifact) throw new AgentToolFailure('not_found');
+        const content = artifact.content.slice(input.offset, input.offset + 12_000);
+        return {
+          artifactId: artifact.id,
+          revision: artifact.revision,
+          kind: artifact.kind,
+          title: artifact.title,
+          content,
+          nextOffset: input.offset + content.length < artifact.content.length ? input.offset + content.length : null,
+          ...(artifact.source ? { source: artifact.source } : {}),
+        };
+      },
+    ),
+    wrap(
+      'save_task_artifact',
+      'Append a versioned evidence, note, or draft artifact. Evidence requires an evidenceToken returned by an actual read tool.',
+      { artifactId: string, kind: string, title: string, content: string, evidenceToken: string },
+      ['kind', 'title', 'content'],
+      async (args, execution) => {
+        const input = parseToolArguments(
+          z
+            .object({
+              artifactId: z.uuid().optional(),
+              kind: z.enum(['evidence', 'note', 'draft']),
+              title: z.string().min(1).max(240),
+              content: z.string().min(1).max(65536),
+              evidenceToken: z.string().optional(),
+            })
+            .strict(),
+          args,
+        );
+        const source = input.evidenceToken ? verifiedEvidence.get(input.evidenceToken) : undefined;
+        if (input.kind === 'evidence' && !source)
+          throw new AgentToolFailure('invalid_arguments', { reason: 'unverified_evidence' });
+        const artifactId = input.artifactId ?? invocationUuid(execution?.invocationId, 'task-artifact');
+        if (input.artifactId === undefined) {
+          const existing = (await deps.store.readControl(actor, id)).artifacts
+            .filter(item => item.taskId === run.taskId && item.id === artifactId)
+            .sort((left, right) => right.revision - left.revision)[0];
+          if (existing) {
+            const content = await deps.store.readTaskArtifact(actor, id, run.taskId, artifactId, existing.revision);
+            if (content?.kind !== input.kind || content.title !== input.title || content.content !== input.content)
+              throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+            return { artifactId, revision: existing.revision, kind: input.kind };
+          }
+        }
+        const artifact = await deps.store.appendTaskArtifact(actor, id, run, {
+          id: artifactId,
+          taskId: run.taskId,
+          kind: input.kind,
+          title: input.title,
+          content: input.content,
+          ...(source ? { source } : {}),
+        });
+        await deps.store.emitRunEvent(actor, id, run, 'task_artifact', {
+          taskId: run.taskId,
+          artifactId,
+          revision: artifact.revision,
+          kind: input.kind,
+          title: input.title,
+        });
+        return { artifactId, revision: artifact.revision, kind: input.kind };
+      },
+    ),
+    wrap(
+      'submit_task_result',
+      'Submit the candidate result against every current completion criterion before ending a structured task.',
+      {
+        goalRevision: integer,
+        summary: string,
+        satisfiedCriteria: { type: 'array', items: string },
+        unmetCriteria: { type: 'array', items: string },
+        proposalIds: { type: 'array', items: string },
+      },
+      ['goalRevision', 'summary', 'satisfiedCriteria', 'unmetCriteria'],
+      async args => {
+        const input = parseToolArguments(
+          z
+            .object({
+              goalRevision: z.number().int().positive(),
+              summary: z.string().min(1).max(4000),
+              satisfiedCriteria: z.array(z.string()).max(20),
+              unmetCriteria: z.array(z.string()).max(20),
+              proposalIds: z.array(z.uuid()).max(20).default([]),
+            })
+            .strict(),
+          args,
+        );
+        await deps.store.mutateControl(actor, id, (state, emit) => {
+          deps.assertLease(state);
+          const task = state.tasks.find(item => item.id === run.taskId);
+          if (!task || task.goalRevision !== input.goalRevision) throw new AgentToolFailure('revision_conflict');
+          const taskRunIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
+          if (
+            input.proposalIds.some(
+              proposalId =>
+                !state.proposals.some(proposal => proposal.id === proposalId && taskRunIds.has(proposal.runId)),
+            )
+          )
+            throw new AgentToolFailure('invalid_arguments', { reason: 'proposal_outside_task' });
+          const classified = new Set([...input.satisfiedCriteria, ...input.unmetCriteria]);
+          if (task.criteria.some(criterion => !classified.has(criterion)))
+            throw new AgentToolFailure('invalid_arguments', { reason: 'criteria_incomplete' });
+          task.result = input;
+          task.updatedAt = new Date().toISOString();
+          emit('task_result', run.id, {
+            taskId: task.id,
+            goalRevision: task.goalRevision,
+            unmetCriteria: input.unmetCriteria,
+          });
+        });
+        return { status: 'submitted', goalRevision: input.goalRevision };
+      },
+    ),
+  );
   return tools;
 }

@@ -391,6 +391,101 @@
         ]
       }
     },
+    "/api/v1/agent/conversations/{id}/tasks/{taskId}/artifacts/{artifactId}": {
+      "get": {
+        "operationId": "AgentController_taskArtifact",
+        "parameters": [
+          {
+            "name": "revision",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "artifactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskArtifactContentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/api/v1/agent/conversations/{id}/messages": {
       "get": {
         "operationId": "AgentController_messages",
@@ -5349,6 +5444,9 @@
           "id": {
             "type": "string"
           },
+          "taskId": {
+            "type": "string"
+          },
           "conversationId": {
             "type": "string"
           },
@@ -5388,6 +5486,7 @@
         },
         "required": [
           "id",
+          "taskId",
           "conversationId",
           "clientOperationId",
           "status",
@@ -5463,6 +5562,160 @@
           "expiresAt"
         ]
       },
+      "AgentTaskProgressDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed",
+              "blocked"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status"
+        ]
+      },
+      "AgentTaskDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "goalRevision": {
+            "type": "number"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "proposal",
+              "applied_change"
+            ]
+          },
+          "structured": {
+            "type": "boolean"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "progress": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskProgressDto"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "waiting_input",
+              "waiting_confirmation",
+              "completed",
+              "blocked",
+              "cancelled"
+            ]
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "check": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "modelRequests": {
+            "type": "number"
+          },
+          "toolCalls": {
+            "type": "number"
+          },
+          "repairCount": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal",
+          "goalRevision",
+          "delivery",
+          "structured",
+          "criteria",
+          "progress",
+          "status",
+          "modelRequests",
+          "toolCalls",
+          "repairCount",
+          "updatedAt"
+        ]
+      },
+      "AgentTaskArtifactDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "note",
+              "draft"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "taskId",
+          "revision",
+          "kind",
+          "title",
+          "size",
+          "createdAt"
+        ]
+      },
       "AgentSnapshotDto": {
         "type": "object",
         "properties": {
@@ -5494,6 +5747,18 @@
               "$ref": "#/components/schemas/AgentProposalDto"
             }
           },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskDto"
+            }
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskArtifactDto"
+            }
+          },
           "sequence": {
             "type": "number"
           }
@@ -5505,7 +5770,57 @@
           "messages",
           "runs",
           "proposals",
+          "tasks",
+          "artifacts",
           "sequence"
+        ]
+      },
+      "AgentTaskArtifactContentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "note",
+              "draft"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "taskId",
+          "revision",
+          "kind",
+          "title",
+          "size",
+          "createdAt",
+          "content"
         ]
       },
       "AgentMessageListDto": {

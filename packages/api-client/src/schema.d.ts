@@ -68,6 +68,22 @@ export interface paths {
         patch: operations["AgentController_update"];
         trace?: never;
     };
+    "/api/v1/agent/conversations/{id}/tasks/{taskId}/artifacts/{artifactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_taskArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/messages": {
         parameters: {
             query?: never;
@@ -1103,6 +1119,7 @@ export interface components {
                 [key: string]: number;
             };
             id: string;
+            taskId: string;
             conversationId: string;
             clientOperationId: string;
             /** @enum {string} */
@@ -1133,6 +1150,48 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        AgentTaskProgressDto: {
+            id: string;
+            label: string;
+            /** @enum {string} */
+            status: "pending" | "in_progress" | "completed" | "blocked";
+            detail?: string;
+        };
+        AgentTaskDto: {
+            id: string;
+            goal: string;
+            goalRevision: number;
+            /** @enum {string} */
+            delivery: "answer" | "proposal" | "applied_change";
+            structured: boolean;
+            criteria: string[];
+            progress: components["schemas"]["AgentTaskProgressDto"][];
+            /** @enum {string} */
+            status: "active" | "waiting_input" | "waiting_confirmation" | "completed" | "blocked" | "cancelled";
+            result?: {
+                [key: string]: unknown;
+            };
+            check?: {
+                [key: string]: unknown;
+            };
+            modelRequests: number;
+            toolCalls: number;
+            repairCount: number;
+            updatedAt: string;
+        };
+        AgentTaskArtifactDto: {
+            id: string;
+            taskId: string;
+            revision: number;
+            /** @enum {string} */
+            kind: "evidence" | "note" | "draft";
+            title: string;
+            size: number;
+            source?: {
+                [key: string]: unknown;
+            };
+            createdAt: string;
+        };
         AgentSnapshotDto: {
             nextMessageCursor: string | null;
             schemaVersion: number;
@@ -1140,7 +1199,23 @@ export interface components {
             messages: components["schemas"]["AgentMessageDto"][];
             runs: components["schemas"]["AgentRunDto"][];
             proposals: components["schemas"]["AgentProposalDto"][];
+            tasks: components["schemas"]["AgentTaskDto"][];
+            artifacts: components["schemas"]["AgentTaskArtifactDto"][];
             sequence: number;
+        };
+        AgentTaskArtifactContentDto: {
+            id: string;
+            taskId: string;
+            revision: number;
+            /** @enum {string} */
+            kind: "evidence" | "note" | "draft";
+            title: string;
+            size: number;
+            source?: {
+                [key: string]: unknown;
+            };
+            createdAt: string;
+            content: string;
         };
         AgentMessageListDto: {
             items: components["schemas"]["AgentMessageDto"][];
@@ -2303,6 +2378,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentConversationDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AgentProblemDetailsDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AgentProblemDetailsDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AgentProblemDetailsDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AgentProblemDetailsDto"];
+                };
+            };
+        };
+    };
+    AgentController_taskArtifact: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                artifactId: string;
+                taskId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskArtifactContentDto"];
                 };
             };
             400: {

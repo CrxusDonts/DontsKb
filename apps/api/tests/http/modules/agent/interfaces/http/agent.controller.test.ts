@@ -15,12 +15,22 @@ const before = randomUUID();
 let app: INestApplication;
 const page = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
 const send = vi.fn().mockResolvedValue({ id: randomUUID(), networkEnabled: true });
+const taskArtifact = vi.fn().mockResolvedValue({
+  id: randomUUID(),
+  taskId: randomUUID(),
+  revision: 2,
+  kind: 'note',
+  title: '材料',
+  content: '正文',
+  size: 2,
+  createdAt: new Date().toISOString(),
+});
 beforeEach(async () => {
   vi.clearAllMocks();
   const module = await Test.createTestingModule({
     controllers: [AgentController],
     providers: [
-      { provide: AgentService, useValue: { send } },
+      { provide: AgentService, useValue: { send, taskArtifact } },
       { provide: AgentConversationService, useValue: { messagePage: page } },
       { provide: ACTOR_CONTEXT, useValue: actor },
     ],
@@ -93,4 +103,16 @@ it('accepts an explicit refinement ID but rejects forged internal context bindin
     .send({ ...body, contexts: [{ kind: 'draft', documentId: randomUUID(), proposalId: body.refineProposalId }] })
     .expect(400);
   expect(send).not.toHaveBeenCalled();
+});
+
+it('reads one authorized artifact revision through the scoped task route', async () => {
+  const taskId = randomUUID();
+  const artifactId = randomUUID();
+  await request(app.getHttpServer())
+    .get(`/agent/conversations/${id}/tasks/${taskId}/artifacts/${artifactId}?revision=2`)
+    .expect(200);
+  expect(taskArtifact).toHaveBeenCalledWith(actor, id, taskId, artifactId, 2);
+  await request(app.getHttpServer())
+    .get(`/agent/conversations/${id}/tasks/${taskId}/artifacts/${artifactId}?revision=0`)
+    .expect(400);
 });

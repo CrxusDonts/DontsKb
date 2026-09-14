@@ -1,42 +1,57 @@
 import { randomBytes } from 'node:crypto';
+import { MemorySessionRepo, type Session, TODO_CONTEXT } from '@earendil-works/pi-agent-core';
+import { type AssistantMessage, createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
 import type {
   AgentObservationEnd,
   AgentObservationStart,
 } from '../../../../../src/modules/agent/application/agent-observer';
+import { PiAgentEngine, type PiSessionProvider } from '../../../../../src/modules/agent/infrastructure/pi-agent-engine';
+
 const provider = vi.hoisted(() => ({ stream: vi.fn() }));
 vi.mock('@earendil-works/pi-ai/api/openai-responses', () => ({ streamSimple: provider.stream }));
-import { AgentToolFailure } from '../../../../../src/modules/agent/application/agent-tool-failure';
-import { PiAgentEngine } from '../../../../../src/modules/agent/infrastructure/pi-agent-engine';
-function response(content: AssistantMessage['content'], reason: AssistantMessage['stopReason'] = 'stop') {
+
+function response(text: string) {
   const message: AssistantMessage = {
     role: 'assistant',
-    content,
+    content: [{ type: 'text', text }],
     api: 'openai-responses',
-    provider: 'openai',
+    provider: 'dontskb',
     model: 'test',
     timestamp: Date.now(),
-    stopReason: reason,
+    stopReason: 'stop',
     usage: {
       input: 10,
       output: 2,
-      cacheRead: 5,
+      cacheRead: 0,
       cacheWrite: 0,
-      totalTokens: 17,
+      totalTokens: 12,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
   };
   const stream = createAssistantMessageEventStream();
-  stream.push({ type: 'done', reason: reason as 'stop', message });
+  stream.push({ type: 'start', partial: { ...message, content: [], stopReason: 'pending' } });
+  stream.push({ type: 'done', reason: 'stop', message });
   stream.end(message);
   return stream;
 }
-function fixture() {
-  const spans: Array<{ start: AgentObservationStart; end?: AgentObservationEnd | undefined }> = [];
+
+class MemorySessions implements PiSessionProvider {
+  private readonly repo = new MemorySessionRepo();
+  private readonly sessions = new Map<string, Session['metadata']>();
+  async open(conversationId: string) {
+    const metadata = this.sessions.get(conversationId);
+    if (metadata) return this.repo.open(metadata, TODO_CONTEXT);
+    const session = await this.repo.create({ id: conversationId }, TODO_CONTEXT);
+    this.sessions.set(conversationId, session.metadata);
+    return session;
+  }
+}
+
+function fixture(sessionProvider = new MemorySessions()) {
+  const spans: Array<{ start: AgentObservationStart; end: AgentObservationEnd | undefined }> = [];
   const emit = vi.fn(async (_type: string, _payload: Record<string, unknown>) => {});
-  const execute = vi.fn(async () => ({ text: 'Result' }));
   const input: Parameters<AgentEngine['execute']>[0] = {
     model: {
       id: 'test',
@@ -49,16 +64,18 @@ function fixture() {
     },
     getApiKey: async () => 'fake-test',
     check: async () => {},
+    reserveBudget: async () => {},
+    taskContext: async () => ({ taskId: 'task', goalRevision: 1, artifacts: [] }),
     prompt: 'Read',
-    history: [],
-    tools: [{ name: 'read', description: 'Read', properties: { id: { type: 'string' } }, required: ['id'], execute }],
+    tools: [],
     conversationId: 'conversation',
-    runId: 'run',
+    runId: '00000000-0000-7000-8000-000000000001',
+    leaseOwner: 'test-owner',
+    fencingToken: 1,
     traceId: 'a'.repeat(32),
     parentSpanId: 'b'.repeat(16),
     signal: new AbortController().signal,
     emit,
-    checkpoint: vi.fn(async () => {}),
     observer: {
       begin(start) {
         const entry = { start, end: undefined as AgentObservationEnd | undefined };
@@ -74,222 +91,76 @@ function fixture() {
       shutdown: async () => {},
     },
   };
-  return { input, spans, emit, execute };
+  return { engine: new PiAgentEngine(sessionProvider), input, emit, spans };
 }
+
 beforeEach(() => provider.stream.mockReset());
-it('groups real Pi turns and tool IDs, including input/output and cached usage', async () => {
+
+it('runs through AgentHarness and persists the lane transcript for the next run', async () => {
   const f = fixture();
-  provider.stream
-    .mockImplementationOnce(() =>
-      response([{ type: 'toolCall', id: 'call-1', name: 'read', arguments: { id: 'doc' } }], 'toolUse'),
-    )
-    .mockImplementationOnce(() => response([{ type: 'text', text: 'Answer' }]));
-  await new PiAgentEngine().execute(f.input);
-  const turns = f.spans.filter(s => s.start.kind === 'turn');
-  const models = f.spans.filter(s => s.start.kind === 'model');
-  const tool = f.spans.find(s => s.start.kind === 'tool')!;
-  expect(turns).toHaveLength(2);
-  expect(models).toHaveLength(2);
-  expect(tool.start).toMatchObject({ turnIndex: 1, toolCallId: 'call-1', parentSpanId: turns[0]!.start.spanId });
-  expect(models[0]!.start.parentSpanId).toBe(tool.start.parentSpanId);
-  expect(tool.end).toMatchObject({ status: 'success', output: { text: 'Result' } });
-  expect(models[0]!.end?.usage).toMatchObject({ inputTokens: 15, cacheReadTokens: 5, totalTokens: 17 });
-  expect(f.spans.every(s => s.end)).toBe(true);
-  expect(f.emit).toHaveBeenCalledWith(
-    'model_status',
-    expect.objectContaining({ resultSummary: expect.objectContaining({ excerpt: 'Answer', toolCallCount: 0 }) }),
+  provider.stream.mockImplementationOnce(() => response('First')).mockImplementationOnce(() => response('Second'));
+
+  await f.engine.execute(f.input);
+  await f.engine.execute({ ...f.input, runId: '00000000-0000-7000-8000-000000000002', prompt: 'Continue' });
+
+  expect(provider.stream).toHaveBeenCalledTimes(2);
+  expect(provider.stream.mock.calls[0]![1].tools.map((tool: { name: string }) => tool.name)).toContain(
+    'load_work_method',
   );
-  expect(f.emit.mock.calls.filter(([type]) => type === 'tool_status')).toHaveLength(2);
-  expect(f.emit).toHaveBeenCalledWith(
-    'tool_status',
-    expect.objectContaining({ status: 'completed', resultSummary: { excerpt: 'Result', truncated: false } }),
-  );
-  expect(f.emit).toHaveBeenCalledWith(
-    'model_status',
-    expect.objectContaining({
-      status: 'running',
-      inputSummary: expect.objectContaining({ toolCount: 1, maxOutputTokens: 1000 }),
-    }),
-  );
+  expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).toContain('First');
+  expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Second' });
 });
-it('records tool validation failure without invoking its handler', async () => {
+
+it('uses before_run_end follow-up to repair an incomplete result in the same durable operation', async () => {
   const f = fixture();
-  provider.stream
-    .mockImplementationOnce(() => response([{ type: 'toolCall', id: 'bad', name: 'read', arguments: {} }], 'toolUse'))
-    .mockImplementationOnce(() => response([{ type: 'text', text: 'Cannot read' }]));
-  await new PiAgentEngine().execute(f.input);
-  expect(f.execute).not.toHaveBeenCalled();
-  expect(f.spans.find(s => s.start.kind === 'tool')?.end).toMatchObject({
-    status: 'failed',
-    errorCode: 'invalid_arguments',
-  });
+  f.input.checkResult = vi.fn().mockResolvedValueOnce('请补齐引用。').mockResolvedValueOnce(undefined);
+  provider.stream.mockImplementationOnce(() => response('Draft')).mockImplementationOnce(() => response('Final'));
+
+  await f.engine.execute(f.input);
+
+  expect(provider.stream).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).toContain('请补齐引用。');
+  expect(f.input.checkResult).toHaveBeenCalledTimes(2);
 });
-it('does not reclassify a successful tool when storing its event fails', async () => {
+
+it('refreshes trusted task and artifact metadata for the repair turn after context reduction', async () => {
   const f = fixture();
-  provider.stream.mockImplementationOnce(() =>
-    response([{ type: 'toolCall', id: 'call-1', name: 'read', arguments: { id: 'doc' } }], 'toolUse'),
-  );
-  f.emit.mockImplementation(async (type, payload) => {
-    if (type === 'tool_status' && payload.status === 'completed') throw new Error('private database error');
-  });
-  await expect(new PiAgentEngine().execute(f.input)).rejects.toThrow('persistence_failed');
-  expect(f.execute).toHaveBeenCalledTimes(1);
-  expect(f.spans.find(s => s.start.kind === 'tool')?.end?.status).toBe('success');
-  expect(f.spans.find(s => s.start.kind === 'turn')?.end).toMatchObject({
-    status: 'failed',
-    errorCode: 'persistence_failed',
-  });
+  f.input.taskContext = vi
+    .fn()
+    .mockResolvedValueOnce({ task: { goal: '研究目标', goalRevision: 2 }, artifacts: [] })
+    .mockResolvedValue({
+      task: { goal: '研究目标', goalRevision: 2 },
+      artifacts: [{ id: 'artifact', revision: 2, title: '压缩后材料', size: 120 }],
+    });
+  f.input.checkResult = vi.fn().mockResolvedValueOnce('继续读取材料。').mockResolvedValueOnce(undefined);
+  provider.stream.mockImplementationOnce(() => response('Draft')).mockImplementationOnce(() => response('Final'));
+
+  await f.engine.execute(f.input);
+
+  expect(JSON.stringify(provider.stream.mock.calls[0]![1])).toContain('研究目标');
+  expect(JSON.stringify(provider.stream.mock.calls[1]![1])).toContain('压缩后材料');
 });
-it('closes a tool observation if its starting event cannot be persisted', async () => {
+
+it('continues an operation that Pi already admitted before the caller lost its response', async () => {
+  const sessions = new MemorySessions();
+  const f = fixture(sessions);
+  provider.stream.mockImplementationOnce(() => response('Recovered'));
+
+  await f.engine.execute(f.input);
+  await f.engine.execute(f.input);
+
+  expect(provider.stream).toHaveBeenCalledTimes(1);
+  expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Recovered' });
+});
+
+it('injects image bytes for the current run without persisting them in later transcript context', async () => {
   const f = fixture();
-  provider.stream.mockImplementationOnce(() =>
-    response([{ type: 'toolCall', id: 'call-1', name: 'read', arguments: { id: 'doc' } }], 'toolUse'),
-  );
-  f.emit.mockImplementation(async type => {
-    if (type === 'tool_status') throw new Error('database');
-  });
-  await expect(new PiAgentEngine().execute(f.input)).rejects.toThrow('persistence_failed');
-  expect(f.execute).not.toHaveBeenCalled();
-  expect(f.spans.every(s => s.end)).toBe(true);
+  f.input.images = [{ assetId: 'asset-1', data: 'private-image-bytes', mimeType: 'image/png' }];
+  provider.stream.mockImplementationOnce(() => response('Seen')).mockImplementationOnce(() => response('Later'));
+
+  await f.engine.execute(f.input);
+  await f.engine.execute({ ...f.input, images: [], runId: '00000000-0000-7000-8000-000000000004', prompt: 'Later' });
+
+  expect(JSON.stringify(provider.stream.mock.calls[0]![1].messages)).toContain('private-image-bytes');
+  expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).not.toContain('private-image-bytes');
 });
-it('reports context shape instead of the full message history on every model request', async () => {
-  const f = fixture();
-  f.input.history = [{ role: 'user', content: 'Earlier question about a private document body', timestamp: 1 }];
-  provider.stream.mockImplementationOnce(() => response([{ type: 'text', text: 'Answer' }]));
-  await new PiAgentEngine().execute(f.input);
-  const input = f.spans.find(s => s.start.kind === 'model')!.start.input as Record<string, unknown>;
-  expect(JSON.stringify(input)).not.toContain('private document body');
-  expect(input).toMatchObject({ messageCount: 2, toolCount: 1, latestMessage: { role: 'user' } });
-  expect(input.systemPromptCharacters).toBeGreaterThan(0);
-  expect(input.contextCharacters).toBeGreaterThan(0);
-});
-it('compacts older tool payloads before the request but never an unresolved failure', async () => {
-  const f = fixture();
-  const usage = {
-    input: 0,
-    output: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    totalTokens: 0,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-  };
-  const call = (id: string, args: Record<string, unknown>) => ({
-    role: 'assistant' as const,
-    content: [{ type: 'toolCall' as const, id, name: 'read', arguments: args }],
-    api: 'openai-responses' as const,
-    provider: 'openai' as const,
-    model: 'test',
-    timestamp: 1,
-    stopReason: 'toolUse' as const,
-    usage,
-  });
-  const read = (toolCallId: string, value: unknown, isError = false) => ({
-    role: 'toolResult' as const,
-    toolCallId,
-    toolName: 'read',
-    content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-    isError,
-    timestamp: 1,
-  });
-  f.input.history = [
-    { role: 'user', content: 'Write it', timestamp: 1 },
-    call('old', { id: 'doc', documentId: 'doc-1', body: 'x'.repeat(30000) }),
-    read('old', { documentId: 'doc-1', revision: 16, text: 'y'.repeat(20000) }),
-    call('mid', { id: 'doc' }),
-    read('mid', { documentId: 'doc-1', revision: 16, text: 'z'.repeat(20000) }),
-    call('bad', { id: 'doc' }),
-    read(
-      'bad',
-      { error: { code: 'content_invalid', retryable: true, detail: { issues: [{ code: 'invalid_structure' }] } } },
-      true,
-    ),
-  ];
-  provider.stream.mockImplementationOnce(() => response([{ type: 'text', text: 'Answer' }]));
-  await new PiAgentEngine().execute(f.input);
-  const messages = provider.stream.mock.calls[0]![1].messages as Array<{
-    role: string;
-    toolCallId?: string;
-    content: Array<{ type: string; id?: string; text?: string; arguments?: Record<string, unknown> }>;
-  }>;
-  const text = (index: number) => messages[index]!.content[0]!.text ?? '';
-  expect(text(2)).not.toContain('yyyy');
-  expect(JSON.parse(text(2))).toMatchObject({
-    compacted: expect.any(String),
-    tool: 'read',
-    documentId: 'doc-1',
-    revision: 16,
-  });
-  expect(messages[1]!.content[0]!.arguments).toMatchObject({
-    compacted: expect.any(String),
-    tool: 'read',
-    documentId: 'doc-1',
-  });
-  expect(JSON.stringify(messages[1]!.content[0]!.arguments)).not.toContain('xxxx');
-  // The recent window and every unresolved failure stay verbatim.
-  expect(text(4)).toContain('zzzz');
-  expect(text(6)).toContain('invalid_structure');
-  expect(messages.filter(message => message.role === 'toolResult').map(message => message.toolCallId)).toEqual(
-    messages.flatMap(message =>
-      message.role === 'assistant' ? message.content.filter(part => part.type === 'toolCall').map(part => part.id) : [],
-    ),
-  );
-});
-it('stops a repeated identical tool failure and keeps the evidence on the span', async () => {
-  const f = fixture();
-  f.execute.mockImplementation(async () => {
-    throw new AgentToolFailure('revision_conflict', { expected: 17, provided: 16 });
-  });
-  provider.stream
-    .mockImplementationOnce(() =>
-      response([{ type: 'toolCall', id: 'c1', name: 'read', arguments: { id: 'doc' } }], 'toolUse'),
-    )
-    .mockImplementationOnce(() =>
-      response([{ type: 'toolCall', id: 'c2', name: 'read', arguments: { id: 'doc' } }], 'toolUse'),
-    )
-    .mockImplementationOnce(() => response([{ type: 'text', text: 'Stopped' }]));
-  await new PiAgentEngine().execute(f.input);
-  const failures = f.emit.mock.calls.filter(
-    ([type, payload]) => type === 'tool_status' && (payload as { status: string }).status === 'failed',
-  );
-  expect(failures.map(([, payload]) => (payload as { retryable: boolean }).retryable)).toEqual([true, false]);
-  expect(failures[1]![1]).toMatchObject({
-    errorCode: 'revision_conflict',
-    failureDetail: { expected: 17, provided: 16, repeatedFailures: 2 },
-  });
-  const sent = provider.stream.mock.calls[2]![1].messages as Array<{
-    toolCallId?: string;
-    content: Array<{ text?: string }>;
-  }>;
-  expect(sent.find(message => message.toolCallId === 'c2')!.content[0]!.text).toMatch(/Stop retrying/);
-  expect(
-    f.spans
-      .filter(s => s.start.kind === 'tool')
-      .every(s => s.end?.errorFacts?.expected === 17 && s.end.errorFacts.provided === 16),
-  ).toBe(true);
-  expect(f.spans.filter(s => s.start.kind === 'tool')[1]!.end?.errorFacts).toMatchObject({ repeatedFailures: 2 });
-});
-it.each([{}, { id: 'ok', extra: 'private-value' }])(
-  'normalizes Pi schema rejection for model, checkpoint and repeated guard: %j',
-  async args => {
-    const f = fixture();
-    provider.stream
-      .mockImplementationOnce(() =>
-        response([{ type: 'toolCall', id: 'bad1', name: 'read', arguments: args }], 'toolUse'),
-      )
-      .mockImplementationOnce(() =>
-        response([{ type: 'toolCall', id: 'bad2', name: 'read', arguments: args }], 'toolUse'),
-      )
-      .mockImplementationOnce(() => response([{ type: 'text', text: 'Stopped' }]));
-    await new PiAgentEngine().execute(f.input);
-    expect(f.execute).not.toHaveBeenCalled();
-    const context = provider.stream.mock.calls[2]?.[1];
-    const errors = context.messages
-      .filter((m: any) => m.role === 'toolResult')
-      .map((m: any) => JSON.parse(m.content[0].text).error);
-    expect(errors[0]).toMatchObject({ code: 'invalid_arguments', detail: { issues: expect.any(Array) } });
-    expect(errors[1]).toMatchObject({ retryable: false, detail: { repeatedFailures: 2 } });
-    expect(JSON.stringify(errors)).not.toContain('private-value');
-    const saved = vi.mocked(f.input.checkpoint).mock.calls.at(-1)?.[0] as any[];
-    expect(JSON.parse(saved.filter(m => m.role === 'toolResult').at(-1).content[0].text).error.retryable).toBe(false);
-  },
-);

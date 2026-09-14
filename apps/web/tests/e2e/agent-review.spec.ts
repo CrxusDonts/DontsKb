@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
+for (const width of [1280, 390])
+  test(`shows task progress from the public AgentSnapshot protocol at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/tests/e2e/fixtures/agent-task.html');
+    await expect(page.getByText('正在处理', { exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: '任务进度' })).toContainText('比较结论与冲突');
+    await expect(page.getByText('已保存 1 份任务材料', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
 for (const viewport of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },

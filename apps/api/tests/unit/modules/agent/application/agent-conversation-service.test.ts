@@ -20,6 +20,8 @@ function state(): AgentState {
     messages: [],
     runs: [],
     proposals: [],
+    tasks: [],
+    artifacts: [],
     sequence: 0,
     checkpoints: {},
   };

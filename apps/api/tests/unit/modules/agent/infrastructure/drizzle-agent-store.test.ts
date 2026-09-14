@@ -23,6 +23,8 @@ function fixture() {
     messages: [],
     runs: [],
     proposals: [],
+    tasks: [],
+    artifacts: [],
     sequence: 0,
     checkpoints: {},
   };
@@ -78,6 +80,7 @@ it('persists stream events and lease-only state changes without the document wor
   await f.store.mutate(f.actor, f.id, (_state, emit) => emit('text_delta', null, { text: 'Hello' }));
   f.state.runs.push({
     id: 'run',
+    taskId: randomUUID(),
     conversationId: f.id,
     clientOperationId: 'operation',
     sessionId: 'session',

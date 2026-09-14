@@ -12,6 +12,8 @@ import {
   agentProposals,
   agentCheckpointEntries,
   agentCheckpoints,
+  agentTasks,
+  agentTaskArtifacts,
   authSessions,
   workspaceMembers,
 } from '../../../db/schema';
@@ -79,6 +81,86 @@ export class DrizzleAgentStore extends AgentStore {
       .for('update');
     if (!row) throw new AgentConflictError('Run lease is no longer valid');
     return row;
+  }
+  async readTaskArtifact(actor: ActorContext, id: string, taskId: string, artifactId: string, revision: number) {
+    return this.db.transaction(
+      async tx => {
+        const [conversation] = await tx
+          .select({ id: conversations.id })
+          .from(conversations)
+          .where(and(this.scope(actor), eq(conversations.id, id)));
+        if (!conversation) throw new AgentNotFoundError();
+        const [artifact] = await tx
+          .select()
+          .from(agentTaskArtifacts)
+          .innerJoin(agentTasks, eq(agentTasks.id, agentTaskArtifacts.taskId))
+          .where(
+            and(
+              eq(agentTasks.conversationId, id),
+              eq(agentTaskArtifacts.taskId, taskId),
+              eq(agentTaskArtifacts.id, artifactId),
+              eq(agentTaskArtifacts.revision, revision),
+            ),
+          );
+        if (!artifact) return undefined;
+        const value = artifact.agent_task_artifacts;
+        return {
+          id: value.id,
+          taskId: value.taskId,
+          revision: value.revision,
+          kind: value.kind,
+          title: value.title,
+          content: value.content,
+          size: value.content.length,
+          ...(value.source ? { source: value.source } : {}),
+          createdAt: value.createdAt.toISOString(),
+        };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+  async appendTaskArtifact(
+    actor: ActorContext,
+    id: string,
+    run: AgentRun,
+    artifact: Parameters<AgentStore['appendTaskArtifact']>[3],
+  ) {
+    return this.db.transaction(async tx => {
+      await this.lock(tx, actor, id);
+      await this.lease(tx, id, run);
+      const [task] = await tx
+        .select({ id: agentTasks.id })
+        .from(agentTasks)
+        .where(and(eq(agentTasks.conversationId, id), eq(agentTasks.id, run.taskId)))
+        .for('update');
+      if (!task || artifact.taskId !== task.id) throw new AgentConflictError('Task is unavailable');
+      const [totals] = await tx
+        .select({
+          count: sql<number>`count(*)`,
+          size: sql<number>`coalesce(sum(length(${agentTaskArtifacts.content})), 0)`,
+        })
+        .from(agentTaskArtifacts)
+        .where(eq(agentTaskArtifacts.taskId, task.id));
+      if (Number(totals?.count ?? 0) >= 100 || Number(totals?.size ?? 0) + artifact.content.length > 1_048_576)
+        throw new InvalidAgentRequestError('Task artifact limit exceeded');
+      const [latest] = await tx
+        .select({ revision: sql<number>`coalesce(max(${agentTaskArtifacts.revision}), 0)` })
+        .from(agentTaskArtifacts)
+        .where(and(eq(agentTaskArtifacts.taskId, task.id), eq(agentTaskArtifacts.id, artifact.id)));
+      const revision = Number(latest?.revision ?? 0) + 1;
+      const createdAt = new Date();
+      await tx.insert(agentTaskArtifacts).values({
+        id: artifact.id,
+        taskId: task.id,
+        revision,
+        kind: artifact.kind,
+        title: artifact.title,
+        content: artifact.content,
+        source: artifact.source ?? null,
+        createdAt,
+      });
+      return { ...artifact, revision, size: artifact.content.length, createdAt: createdAt.toISOString() };
+    });
   }
   async create(actor: ActorContext, id: string, title: string) {
     const now = new Date();

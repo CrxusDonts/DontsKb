@@ -30,6 +30,30 @@ function ancestorCheckpoint(state: AgentState, beforeRunId: string) {
 /** Test-only state-backed port implementation. Production stores must implement
  * targeted persistence commands instead of inheriting aggregate fallbacks. */
 export abstract class AgentMemoryStore extends AgentStore {
+  async readTaskArtifact(actor: ActorContext, id: string, taskId: string, artifactId: string, revision: number) {
+    const artifact = (await this.read(actor, id)).artifacts.find(
+      item => item.taskId === taskId && item.id === artifactId && item.revision === revision,
+    );
+    return artifact?.content === undefined ? undefined : { ...artifact, content: artifact.content };
+  }
+
+  async appendTaskArtifact(
+    actor: ActorContext,
+    id: string,
+    run: AgentRun,
+    artifact: Parameters<AgentStore['appendTaskArtifact']>[3],
+  ) {
+    return this.mutate(actor, id, state => {
+      assertLease(state, run);
+      const items = state.artifacts.filter(item => item.taskId === run.taskId);
+      if (items.length >= 100 || items.reduce((sum, item) => sum + item.size, 0) + artifact.content.length > 1_048_576)
+        throw new InvalidAgentRequestError('Task artifact limit exceeded');
+      const revision = Math.max(0, ...items.filter(item => item.id === artifact.id).map(item => item.revision)) + 1;
+      const value = { ...artifact, revision, size: artifact.content.length, createdAt: new Date().toISOString() };
+      state.artifacts.push(value);
+      return value;
+    });
+  }
   async renewLease(actor: ActorContext, id: string, run: AgentRun): Promise<void> {
     await this.mutate(actor, id, state => {
       assertLease(state, run).leaseExpiresAt = new Date(Date.now() + 30000).toISOString();

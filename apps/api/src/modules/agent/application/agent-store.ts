@@ -1,6 +1,26 @@
 import type { ActorContext } from '@dontskb/shared';
-import type { AgentEvent, AgentRun, AgentState, Conversation } from '../domain/agent-state';
+import type {
+  AgentEvent,
+  AgentRun,
+  AgentState,
+  AgentTaskArtifact,
+  AgentTaskArtifactContent,
+  Conversation,
+} from '../domain/agent-state';
 export abstract class AgentStore {
+  abstract readTaskArtifact(
+    actor: ActorContext,
+    id: string,
+    taskId: string,
+    artifactId: string,
+    revision: number,
+  ): Promise<AgentTaskArtifactContent | undefined>;
+  abstract appendTaskArtifact(
+    actor: ActorContext,
+    id: string,
+    run: AgentRun,
+    artifact: Omit<AgentTaskArtifact, 'revision' | 'size' | 'createdAt'> & { content: string },
+  ): Promise<AgentTaskArtifactContent>;
   abstract renewLease(actor: ActorContext, id: string, run: AgentRun): Promise<void>;
   abstract emitRunEvent(
     actor: ActorContext,

@@ -31,6 +31,7 @@ export type RunStatus =
 export type AgentModelBinding = { connectionId: string; baseUrl: string; configurationHash: string };
 export type AgentRun = {
   id: string;
+  taskId: string;
   conversationId: string;
   clientOperationId: string;
   sessionId: string;
@@ -47,6 +48,8 @@ export type AgentRun = {
   resumedFrom?: string;
   timeline?: Record<string, unknown>[];
   usage?: AgentUsage;
+  modelRequests?: number;
+  toolCalls?: number;
 };
 export type AgentMessage = {
   id: string;
@@ -73,6 +76,61 @@ export type AgentProposal = {
   decisionOperationId?: string;
   decisionHash?: string;
 };
+export type AgentTaskStatus =
+  | 'active'
+  | 'waiting_input'
+  | 'waiting_confirmation'
+  | 'completed'
+  | 'blocked'
+  | 'cancelled';
+export type AgentTask = {
+  id: string;
+  runId: string;
+  requestMessageId: string;
+  goal: string;
+  goalRevision: number;
+  delivery: 'answer' | 'proposal' | 'applied_change';
+  structured: boolean;
+  criteria: string[];
+  progress: {
+    id: string;
+    label: string;
+    status: 'pending' | 'in_progress' | 'completed' | 'blocked';
+    detail?: string;
+  }[];
+  status: AgentTaskStatus;
+  result?: {
+    goalRevision: number;
+    summary: string;
+    satisfiedCriteria: string[];
+    unmetCriteria: string[];
+    proposalIds: string[];
+  };
+  check?: {
+    goalRevision: number;
+    boundaryKey: string;
+    status: 'satisfied' | 'incomplete' | 'unknown';
+    feedback?: string;
+    checkedAt: string;
+  };
+  modelRequests: number;
+  toolCalls: number;
+  repairCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type AgentTaskArtifact = {
+  id: string;
+  taskId: string;
+  revision: number;
+  kind: 'evidence' | 'note' | 'draft';
+  title: string;
+  content?: string;
+  size: number;
+  source?: { documentId?: string; revision?: number; url?: string; contextId?: string };
+  createdAt: string;
+};
+export type AgentTaskArtifactContent = AgentTaskArtifact & { content: string };
 export type Conversation = { id: string; title: string; archived: boolean; createdAt: string; updatedAt: string };
 export type AgentState = {
   schemaVersion: 1;
@@ -80,6 +138,8 @@ export type AgentState = {
   messages: AgentMessage[];
   runs: AgentRun[];
   proposals: AgentProposal[];
+  tasks: AgentTask[];
+  artifacts: AgentTaskArtifact[];
   sequence: number;
   checkpoints: Record<string, unknown[]>;
 };

@@ -29,7 +29,37 @@ const harness = (
 ) => {
   const revision = options.revision ?? 1;
   const content = options.content ?? createEmptyDocument('intro');
-  const state = { proposals: options.proposals ?? [] } as AgentState;
+  const run = { id: randomUUID(), taskId: randomUUID(), networkEnabled: false } as AgentRun;
+  const now = new Date().toISOString();
+  const state: AgentState = {
+    schemaVersion: 1,
+    conversation: { id: 'conversation', title: 'test', archived: false, createdAt: now, updatedAt: now },
+    messages: [],
+    sequence: 0,
+    checkpoints: {},
+    proposals: options.proposals ?? [],
+    runs: [run],
+    artifacts: [],
+    tasks: [
+      {
+        id: run.taskId,
+        runId: run.id,
+        requestMessageId: randomUUID(),
+        goal: '测试目标',
+        goalRevision: 1,
+        delivery: 'answer',
+        structured: false,
+        criteria: ['保留用户范围'],
+        progress: [],
+        status: 'active',
+        modelRequests: 0,
+        toolCalls: 0,
+        repairCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+  };
   const change = vi.fn(async (..._args: unknown[]) => ({ document: { title: '标题', content }, preview: true }));
   const deps = {
     store: {
@@ -39,6 +69,34 @@ const harness = (
         _id: unknown,
         fn: (current: AgentState, emit: (...args: unknown[]) => void) => unknown,
       ) => fn(state, () => {}),
+      readTaskArtifact: async (
+        _actor: unknown,
+        _id: unknown,
+        taskId: string,
+        artifactId: string,
+        artifactRevision: number,
+      ) =>
+        state.artifacts.find(
+          item => item.taskId === taskId && item.id === artifactId && item.revision === artifactRevision,
+        ),
+      appendTaskArtifact: async (
+        _actor: unknown,
+        _id: unknown,
+        _run: AgentRun,
+        artifact: { id: string; taskId: string; kind: 'evidence' | 'note' | 'draft'; title: string; content: string },
+      ) => {
+        const artifactRevision =
+          Math.max(0, ...state.artifacts.filter(item => item.id === artifact.id).map(item => item.revision)) + 1;
+        const value = {
+          ...artifact,
+          revision: artifactRevision,
+          size: artifact.content.length,
+          createdAt: new Date().toISOString(),
+        };
+        state.artifacts.push(value);
+        return value;
+      },
+      emitRunEvent: async () => {},
     },
     documents: { get: async () => ({ id: documentId, title: '标题', revision, content }) },
     changes: { change },
@@ -52,16 +110,20 @@ const harness = (
     deps,
     {} as ActorContext,
     'conversation',
-    { id: randomUUID(), networkEnabled: false } as AgentRun,
+    run,
     new AbortController().signal,
     false,
     [],
     options.refinementProposalId,
   );
   const request = () => change.mock.calls[0]?.[2] as { baseRevision: number; operations: ContentOperation[] };
-  const attempt = async (name: string, args: Record<string, unknown>) => {
+  const attempt = async (name: string, args: Record<string, unknown>, invocationId?: string) => {
     try {
-      return { result: (await tools.find(tool => tool.name === name)!.execute(args)) as Record<string, unknown> };
+      return {
+        result: (await tools
+          .find(tool => tool.name === name)!
+          .execute(args, invocationId ? { invocationId } : undefined)) as Record<string, unknown>,
+      };
     } catch (error) {
       return { failure: describeToolFailure(error) };
     }
@@ -233,5 +295,49 @@ it('still serves proposal snapshots only from this conversation', async () => {
   expect((await attempt('read_proposal', { proposalId: proposal.id })).result).toMatchObject({
     proposalId: proposal.id,
     source: 'unapplied-proposal',
+  });
+});
+
+it('keeps task scope monotonic and makes proposal creation idempotent by Harness invocation', async () => {
+  const { attempt, state } = harness();
+  await attempt('define_task', { delivery: 'applied_change', criteria: ['写入后核验'], progress: [] });
+  await attempt('define_task', { delivery: 'answer', criteria: ['给出说明'], progress: [] });
+  expect(state.tasks[0]).toMatchObject({
+    delivery: 'applied_change',
+    criteria: ['保留用户范围', '写入后核验', '给出说明'],
+  });
+  const args = {
+    documentId,
+    baseRevision: 1,
+    summary: '修改',
+    edits: [{ type: 'insert', at: 'end', markdown: '新增' }],
+  };
+  const first = await attempt('prepare_change', args, 'stable-invocation');
+  const replay = await attempt('prepare_change', args, 'stable-invocation');
+  expect(replay.result?.proposalId).toBe(first.result?.proposalId);
+  expect(state.proposals).toHaveLength(1);
+});
+
+it('appends and reads exact artifact revisions on demand', async () => {
+  const { attempt, state } = harness();
+  const first = await attempt(
+    'save_task_artifact',
+    { kind: 'note', title: '笔记', content: '第一版' },
+    'artifact-invocation',
+  );
+  const replay = await attempt(
+    'save_task_artifact',
+    { kind: 'note', title: '笔记', content: '第一版' },
+    'artifact-invocation',
+  );
+  const artifactId = String(first.result?.artifactId);
+  expect(replay.result).toMatchObject({ artifactId, revision: 1 });
+  expect(state.artifacts).toHaveLength(1);
+  await attempt('save_task_artifact', { artifactId, kind: 'note', title: '笔记', content: '第二版' });
+  expect((await attempt('read_task_artifact', { artifactId, revision: 1 })).result).toMatchObject({
+    content: '第一版',
+  });
+  expect((await attempt('read_task_artifact', { artifactId, revision: 2 })).result).toMatchObject({
+    content: '第二版',
   });
 });

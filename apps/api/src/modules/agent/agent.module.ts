@@ -1,31 +1,32 @@
-import { AgentRelations } from './application/agent-relations';
-import { TagService } from '../knowledge/application/tag-service';
-import { BacklinkService } from '../knowledge/application/backlink-service';
-import { DrizzleAgentPageOperations } from './infrastructure/drizzle-agent-page-operations';
-import { AssetsModule } from '../assets/assets.module';
-import { AssetService } from '../assets/application/asset-service';
-import { AgentAttachments } from './application/agent-attachments';
-import { TavilyAgentNetwork } from './infrastructure/tavily-agent-network';
-import { AgentObserverRegistry } from './infrastructure/agent-observer-registry';
 import { Module } from '@nestjs/common';
-import { KnowledgeModule } from '../knowledge/knowledge.module';
-import { IdentityModule } from '../identity/identity.module';
-import { SearchModule } from '../search/search.module';
-import { SettingsModule } from '../settings/settings.module';
-import { SettingsService } from '../settings/application/settings-service';
-import { DatabaseConnection } from '../../db/database-connection';
 import { DatabaseModule } from '../../db/database.module';
-import { DocumentService } from '../knowledge/application/document-service';
+import { DatabaseConnection } from '../../db/database-connection';
+import { AssetService } from '../assets/application/asset-service';
+import { AssetsModule } from '../assets/assets.module';
+import { IdentityModule } from '../identity/identity.module';
+import { BacklinkService } from '../knowledge/application/backlink-service';
 import { DocumentChangesService } from '../knowledge/application/document-changes-service';
+import { DocumentService } from '../knowledge/application/document-service';
+import { TagService } from '../knowledge/application/tag-service';
+import { KnowledgeModule } from '../knowledge/knowledge.module';
 import { SearchService } from '../search/application/search-service';
-import { AgentService } from './application/agent-service';
+import { SearchModule } from '../search/search.module';
+import { SettingsService } from '../settings/application/settings-service';
+import { SettingsModule } from '../settings/settings.module';
+import { AgentAttachments } from './application/agent-attachments';
 import { AgentConversationService } from './application/agent-conversation-service';
-import { AgentStore } from './application/agent-store';
 import { AgentEngine } from './application/agent-engine';
 import { AgentPageOperations } from './application/agent-page-operations';
 import { AgentProposalService } from './application/agent-proposal-service';
+import { AgentRelations } from './application/agent-relations';
+import { AgentService } from './application/agent-service';
+import { AgentStore } from './application/agent-store';
+import { AgentObserverRegistry } from './infrastructure/agent-observer-registry';
+import { DrizzleAgentPageOperations } from './infrastructure/drizzle-agent-page-operations';
 import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from './infrastructure/pi-agent-engine';
+import { PiPostgresSessionProvider } from './infrastructure/pi-session-repository';
+import { TavilyAgentNetwork } from './infrastructure/tavily-agent-network';
 import { AgentController } from './interfaces/http/agent.controller';
 @Module({
   imports: [DatabaseModule, AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
@@ -41,7 +42,11 @@ import { AgentController } from './interfaces/http/agent.controller';
       inject: [DatabaseConnection],
       useFactory: (db: DatabaseConnection) => new DrizzleAgentStore(db.db),
     },
-    { provide: AgentEngine, useFactory: () => new PiAgentEngine() },
+    {
+      provide: AgentEngine,
+      inject: [DatabaseConnection],
+      useFactory: (db: DatabaseConnection) => new PiAgentEngine(new PiPostgresSessionProvider(db.db)),
+    },
     {
       provide: AgentPageOperations,
       inject: [DatabaseConnection],
