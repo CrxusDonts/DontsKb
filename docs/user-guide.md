@@ -100,7 +100,7 @@ ZIP 包含可读的 `README.md` 索引、`documents/<页面 ID>.md`、去重的�
 
 ### 浏览器收集扩展
 
-在 Chromium 浏览器的扩展管理页开启开发者模式，加载构建后的 `apps/browser-extension/dist`。首次打开扩展，填写自己的 DontsKb 服务器首页地址，允许访问该服务器，并在打开的页面确认设备授权。正常使用填写 HTTPS 地址；本机开发支持 localhost/loopback HTTP。
+从 GitHub Actions 最新的 **Distribute browser extension** 运行或扩展版本 Release 下载 ZIP，解压后在 Chromium 扩展管理页开启开发者模式，加载直接包含 `manifest.json` 的目录，无需本地编译。首次打开扩展，填写 `https://kb.ddonts.com` 或自己的 DontsKb HTTPS 首页地址，允许访问该服务器，并在打开的页面确认设备授权；不要填写 `/api` 路径。本机开发支持 localhost/loopback HTTP。完整安装、校验和手动更新步骤见[浏览器扩展说明](../apps/browser-extension/README.md)。
 
 浏览普通网页时，点击工具栏的 DontsKb 图标，确认站点、标题和链接，可填写备注，再点击 **收藏**。保存成功显示 **已收藏**，可 **打开卡片**；链接预览仍在生成时也属于收藏成功。没有网页简介时保留标题和来源。浏览器内部页、文件页和表单选区不支持收集。
 

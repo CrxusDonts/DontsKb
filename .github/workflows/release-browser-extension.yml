@@ -1,0 +1,88 @@
+name: Distribute browser extension
+
+on:
+  push:
+    branches: [main]
+    tags: ['browser-extension-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact_name: ${{ steps.metadata.outputs.artifact_name }}
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - name: Prepare the pinned package manager
+        run: corepack enable
+      - name: Install the locked workspace dependencies
+        run: corepack pnpm install --frozen-lockfile
+      - name: Read and verify the extension version
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          extension_version=$(node -p "require('./apps/browser-extension/public/manifest.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "browser-extension-v$extension_version"
+          fi
+          echo "version=$extension_version" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=dontskb-browser-extension-v$extension_version-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - name: Build the SDK and browser extension
+        run: |
+          corepack pnpm --filter @dontskb/sdk build
+          corepack pnpm --filter @dontskb/browser-extension build
+      - name: Test the build and release archive contract
+        run: >-
+          corepack pnpm --filter @dontskb/browser-extension exec node --test
+          tests/artifact/build.test.mjs tests/artifact/release.test.mjs
+      - name: Create the versioned ZIP and checksum
+        run: node apps/browser-extension/scripts/build-release.mjs --out-dir "$RUNNER_TEMP/browser-extension-release"
+      - name: Upload the installable extension artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.metadata.outputs.artifact_name }}
+          path: |
+            ${{ runner.temp }}/browser-extension-release/*.zip
+            ${{ runner.temp }}/browser-extension-release/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/browser-extension-v')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified extension artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.package.outputs.artifact_name }}
+          path: ${{ runner.temp }}/browser-extension-release
+      - name: Verify and publish the immutable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/browser-extension-release"
+          sha256sum --check *.sha256
+          gh release create "$GITHUB_REF_NAME" \
+            ./*.zip ./*.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --generate-notes \
+            --title "DontsKb 浏览器扩展 v${{ needs.package.outputs.version }}"

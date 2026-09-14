@@ -2,6 +2,35 @@
 
 Chromium Manifest V3 扩展；最低 Chrome 120。提供设备授权、当前页收藏、选区收集和持久队列。从干净检出执行包级命令时，先构建 SDK，再按需运行扩展命令：
 
+## 从 GitHub 安装
+
+无需在本机编译。在 GitHub 的 **Actions → Distribute browser extension** 中打开最新的 `main` 运行，从 **Artifacts** 下载 `dontskb-browser-extension-v<版本>-<提交>`；正式版本也会附在 `browser-extension-v<版本>` 对应的 GitHub Release 中。Actions 产物保留 30 天，Release 产物长期保留。Actions 下载项本身是一个容器压缩包，先解开它，再取得其中的版本化扩展 ZIP 和同名 `.sha256`。
+
+可以在扩展 ZIP 所在目录核对下载内容：
+
+```bash
+# macOS
+shasum -a 256 -c dontskb-browser-extension-v0.1.0.zip.sha256
+# Linux
+sha256sum -c dontskb-browser-extension-v0.1.0.zip.sha256
+```
+
+校验通过后再解压扩展 ZIP；其中的 `manifest.json` 位于根目录。
+
+1. 将 ZIP 解压到一个不会被系统自动清理的固定目录。
+2. 打开 `chrome://extensions`，开启右上角的 **开发者模式**。
+3. 点击 **加载已解压的扩展程序**，选择直接包含 `manifest.json` 的目录，不要选择它的上级目录。
+4. 打开 **DontsKb 收集箱**，服务器填写 `https://kb.ddonts.com`，或自己的 DontsKb HTTPS 首页 origin；不要附加 `/api` 路径。
+5. 允许扩展访问该服务器，在随后打开的 DontsKb 页面完成设备授权。
+
+自托管实例必须让 API 与授权页面使用同一个 HTTPS origin。本机开发可使用 localhost/loopback HTTP 地址，其他 HTTP 地址会被拒绝。
+
+### 手动更新
+
+从 Actions 或 Release 下载新版本并核对校验和，将新 ZIP 的内容覆盖解压到原来的固定目录，保持 `manifest.json` 仍在该目录根部。然后进入 `chrome://extensions`，在 **DontsKb 收集箱** 卡片上点击 **重新加载**。不要删除后再重新添加扩展，也不要换安装目录；保持原目录可以保留扩展身份、本地会话和尚未发送的收集队列。更新后若服务器权限被浏览器撤销，打开扩展并点击 **重新允许访问**。
+
+## 本地开发
+
 ```bash
 corepack pnpm --filter @dontskb/sdk build
 corepack pnpm --filter @dontskb/browser-extension build
@@ -10,7 +39,7 @@ corepack pnpm --filter @dontskb/browser-extension test:artifact
 corepack pnpm --filter @dontskb/browser-extension test:e2e
 ```
 
-开发者模式加载 `apps/browser-extension/dist`。服务器填写 HTTPS 首页 origin，例如 `https://kb.example.com`，不填 API 路径；HTTP 仅允许 localhost/loopback 开发地址。API 与授权页面需位于同一 origin。点击连接时仅申请该服务器 `origin/*` 的访问权限，再由设备授权页面确认。服务访问不会申请所有网站的永久权限。
+本地开发者模式加载 `apps/browser-extension/dist`。服务器填写 HTTPS 首页 origin，例如 `https://kb.example.com`，不填 API 路径；HTTP 仅允许 localhost/loopback 开发地址。API 与授权页面需位于同一 origin。点击连接时仅申请该服务器 `origin/*` 的访问权限，再由设备授权页面确认。服务访问不会申请所有网站的永久权限。
 
 Manifest 包含 `activeTab/contextMenus/scripting/storage/alarms` 五项权限。`alarms` 用于后台休眠后恢复授权与队列；可选 host 声明允许用户选择自托管地址，但实际只在用户点击连接时申请精确服务器 origin。无静态 host 权限、`<all_urls>` 或持久 content script。
 

@@ -60,4 +60,4 @@ Web 编辑先写 IndexedDB 草稿，包括所选图片字节与上传状态。�
 
 卡片与预览任务存于当前 PostgreSQL，worker 属于同一个 NestJS 应用，无额外队列服务；权限、附件和备份复用现有系统。安全抓取/重试和数据库迁移说明见[架构](architecture.md)与[运维](operations.md)。
 
-本地验收范围和未验证项见[首轮验收报告](superpowers/reports/2026-09-13-capture-cards-acceptance.md)。本地扩展构建不等于商店发布；手机 AI 转发、系统分享、完整网页归档和浏览器原生按钮的人工验收分别记录，不以协议测试替代。
+本地验收范围和未验证项见[首轮验收报告](superpowers/reports/2026-09-13-capture-cards-acceptance.md)。GitHub ZIP 仍是开发者模式分发，不等于浏览器商店发布；手机 AI 转发、系统分享、完整网页归档和浏览器原生按钮的人工验收分别记录，不以协议测试替代。
