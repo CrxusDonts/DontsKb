@@ -85,9 +85,15 @@ CREATE TABLE "agent_tasks" (
 	CONSTRAINT "agent_tasks_conversation_run_unique" UNIQUE("conversation_id","run_id")
 );
 --> statement-breakpoint
-ALTER TABLE "agent_runs" ADD COLUMN "task_id" uuid NOT NULL;--> statement-breakpoint
-ALTER TABLE "agent_runs" ADD COLUMN "model_requests" integer NOT NULL;--> statement-breakpoint
-ALTER TABLE "agent_runs" ADD COLUMN "tool_calls" integer NOT NULL;--> statement-breakpoint
+-- Existing runs remain readable history, without importing their checkpoints into Pi.
+-- Populate the new metadata before enforcing constraints on a non-empty database.
+ALTER TABLE "agent_runs" ADD COLUMN "task_id" uuid;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD COLUMN "model_requests" integer;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD COLUMN "tool_calls" integer;--> statement-breakpoint
+UPDATE "agent_runs" SET "task_id" = "id", "model_requests" = 0, "tool_calls" = 0;--> statement-breakpoint
+ALTER TABLE "agent_runs" ALTER COLUMN "task_id" SET NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_runs" ALTER COLUMN "model_requests" SET NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_runs" ALTER COLUMN "tool_calls" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "agent_pi_entries" ADD CONSTRAINT "agent_pi_entries_conversation_id_agent_pi_sessions_conversation_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."agent_pi_sessions"("conversation_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_pi_list_elements" ADD CONSTRAINT "agent_pi_list_elements_conversation_id_agent_pi_sessions_conversation_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."agent_pi_sessions"("conversation_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_pi_sessions" ADD CONSTRAINT "agent_pi_sessions_conversation_id_agent_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."agent_conversations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
