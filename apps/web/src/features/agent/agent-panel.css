@@ -324,6 +324,9 @@
     font-size: 12px;
   }
   .agent-change-navigation h3 {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
     font-weight: 550;
   }
   .agent-panel .agent-diff-legend {
@@ -339,7 +342,6 @@
     border: 1px solid var(--border-subtle);
     border-radius: 10px;
     background: var(--surface-base);
-    scroll-margin-top: 78px;
   }
   .agent-change-card h4 {
     margin: 0 0 12px;
@@ -395,6 +397,7 @@
   }
   .agent-text-diff > .agent-change-navigation {
     border: 0;
+    margin: 0;
     padding: 0;
   }
   .agent-text-diff.is-compact .agent-change-card {
@@ -464,7 +467,7 @@
   }
   .agent-review .agent-change-navigation {
     position: sticky;
-    top: 69px;
+    top: 56px;
     z-index: 1;
     background: var(--surface-raised);
   }

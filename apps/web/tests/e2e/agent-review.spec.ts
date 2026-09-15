@@ -54,8 +54,19 @@ for (const viewport of [
     const box = await apply.boundingBox();
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
     await page.screenshot({ path: testInfo.outputPath('review.png') });
-    await page.getByRole('button', { name: '下一处修改' }).click();
-    await expect(page.locator('[data-change]').nth(1)).toBeFocused();
+    const nextChange = page.getByRole('button', { name: '下一处修改' });
+    for (let index = 0; index < 5; index++) await nextChange.click();
+    const activeChange = page.locator('[data-change]').nth(5);
+    await expect(activeChange).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [navigationBox, changeBox] = await Promise.all([
+          page.locator('.agent-change-navigation').boundingBox(),
+          activeChange.boundingBox(),
+        ]);
+        return changeBox!.y - navigationBox!.y - navigationBox!.height;
+      })
+      .toBeGreaterThanOrEqual(8);
     await page.getByRole('button', { name: '最终效果', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '修改后预览' })).toBeVisible();
     await expect(apply).toBeEnabled();

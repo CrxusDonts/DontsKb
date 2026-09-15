@@ -116,6 +116,12 @@ export function AgentTextChanges({
     setActive(index);
     const target = root.current?.querySelectorAll<HTMLElement>('[data-change]')[index];
     target?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    const navigation = root.current?.querySelector<HTMLElement>('.agent-change-navigation');
+    const viewport = root.current?.closest<HTMLElement>('.agent-preview-scroll');
+    if (target && navigation && viewport) {
+      const overlap = navigation.getBoundingClientRect().bottom + 12 - target.getBoundingClientRect().top;
+      if (overlap > 0) viewport.scrollTop = Math.max(0, viewport.scrollTop - overlap);
+    }
     target?.focus({ preventScroll: true });
   }
   return (
@@ -126,6 +132,7 @@ export function AgentTextChanges({
           <div>
             <Button
               variant="ghost"
+              size="sm"
               disabled={active === 0}
               onClick={() => navigate(active - 1)}
               aria-label="上一处修改"
@@ -137,6 +144,7 @@ export function AgentTextChanges({
             </span>
             <Button
               variant="ghost"
+              size="sm"
               disabled={active >= count - 1}
               onClick={() => navigate(active + 1)}
               aria-label="下一处修改"
