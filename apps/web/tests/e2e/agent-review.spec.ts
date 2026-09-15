@@ -7,10 +7,36 @@ for (const width of [1280, 390])
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/tests/e2e/fixtures/agent-task.html');
     await expect(page.getByText('正在处理', { exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: '任务进度' })).toBeHidden();
+    await page.getByText('正在处理', { exact: true }).click();
     await expect(page.getByRole('list', { name: '任务进度' })).toContainText('比较结论与冲突');
     await expect(page.getByText('已保存 1 份任务材料', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
+
+test('keeps the task card and composer readable in a narrow expanded panel', async ({ page }) => {
+  await page.setViewportSize({ width: 912, height: 1200 });
+  await page.goto('/tests/e2e/fixtures/agent-citation.html?panel&task');
+  await page.getByRole('button', { name: '展开宽阅读模式' }).click();
+
+  const panel = page.locator('.agent-panel:not(.agent-panel-closing)');
+  const thread = panel.locator('.agent-thread');
+  const taskCard = page.locator('.agent-task-progress');
+  const composer = panel.locator('.agent-composer');
+  await expect(taskCard).toBeVisible();
+  await expect(page.getByRole('list', { name: '任务进度' })).toBeHidden();
+
+  const [panelBox, threadBox, taskBox, composerBox] = await Promise.all([
+    panel.boundingBox(),
+    thread.boundingBox(),
+    taskCard.boundingBox(),
+    composer.boundingBox(),
+  ]);
+  expect(threadBox!.width).toBeGreaterThan(700);
+  expect(taskBox!.width).toBeGreaterThan(700);
+  expect(composerBox!.x + composerBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 
 for (const viewport of [
   { width: 1280, height: 800 },

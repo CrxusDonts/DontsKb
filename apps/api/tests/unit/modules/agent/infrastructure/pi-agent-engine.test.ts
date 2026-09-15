@@ -37,6 +37,36 @@ function response(text: string) {
   return stream;
 }
 
+function streamedResponse(text: string) {
+  const message: AssistantMessage = {
+    role: 'assistant',
+    content: [{ type: 'text', text }],
+    api: 'openai-responses',
+    provider: 'dontskb',
+    model: 'test',
+    timestamp: Date.now(),
+    stopReason: 'stop',
+    usage: {
+      input: 10,
+      output: 2,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 12,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  };
+  const partial = { ...message, content: [{ type: 'text' as const, text: '' }], stopReason: 'pending' as const };
+  const stream = createAssistantMessageEventStream();
+  stream.push({ type: 'start', partial });
+  stream.push({ type: 'text_start', contentIndex: 0, partial });
+  partial.content[0]!.text = text;
+  stream.push({ type: 'text_delta', contentIndex: 0, delta: text, partial });
+  stream.push({ type: 'text_end', contentIndex: 0, content: text, partial });
+  stream.push({ type: 'done', reason: 'stop', message });
+  stream.end(message);
+  return stream;
+}
+
 class MemorySessions implements PiSessionProvider {
   private readonly repo = new MemorySessionRepo();
   private readonly sessions = new Map<string, Session['metadata']>();
@@ -121,6 +151,23 @@ it('uses before_run_end follow-up to repair an incomplete result in the same dur
   expect(provider.stream).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).toContain('请补齐引用。');
   expect(f.input.checkResult).toHaveBeenCalledTimes(2);
+});
+
+it('publishes only the final answer after an in-run repair turn', async () => {
+  const f = fixture();
+  f.input.checkResult = vi.fn().mockResolvedValueOnce('请补齐引用。').mockResolvedValueOnce(undefined);
+  provider.stream
+    .mockImplementationOnce(() => streamedResponse('I will inspect the draft first.'))
+    .mockImplementationOnce(() => streamedResponse('这是核对后的最终回答。'));
+
+  await f.engine.execute(f.input);
+
+  expect(f.emit.mock.calls.filter(([type]) => type === 'text_delta')).toEqual([
+    ['text_delta', { text: '这是核对后的最终回答。' }],
+  ]);
+  expect(f.emit.mock.calls.filter(([type]) => type === 'assistant_message')).toEqual([
+    ['assistant_message', { text: '这是核对后的最终回答。' }],
+  ]);
 });
 
 it('refreshes trusted task and artifact metadata for the repair turn after context reduction', async () => {

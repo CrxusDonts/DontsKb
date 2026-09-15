@@ -309,10 +309,6 @@ export class PiAgentEngine extends AgentEngine {
           inputSummary: { maxOutputTokens: model.maxTokens, toolCount: tools.length },
         });
       }),
-      harness.events.on('message_update', async event => {
-        if (event.event.type === 'text_delta' && event.event.delta)
-          await emit('text_delta', { text: event.event.delta });
-      }),
       harness.events.on('message_end', async event => {
         if (event.message.role !== 'assistant') return;
         const step = modelSteps.get(event.runId ?? input.runId);
@@ -334,7 +330,6 @@ export class PiAgentEngine extends AgentEngine {
             resultSummary: summarizeToolResult({ text, toolCallCount: 0, stopReason: event.message.stopReason }),
           });
         modelSteps.delete(event.runId ?? input.runId);
-        if (text && !failed) await emit('assistant_message', { text });
       }),
       harness.events.on('tool_start', async event => {
         const observation = input.observer.begin({
@@ -456,6 +451,19 @@ export class PiAgentEngine extends AgentEngine {
       if (!driven.ok || driven.value.kind !== 'settled') throw new AgentExecutionError('model_failed');
       if (driven.value.outcome.status === 'failed') throw new AgentExecutionError('model_failed');
       if (driven.value.outcome.status === 'aborted') throw new AgentExecutionError('model_failed');
+      if (driven.value.outcome.tipId) {
+        const entry = await lane.findEntry(
+          { start: driven.value.outcome.tipId, type: 'message', order: 'newestFirst', limit: 1 },
+          context,
+        );
+        if (entry?.type === 'message') {
+          const text = assistantText(entry.message);
+          if (text) {
+            await emit('text_delta', { text });
+            await emit('assistant_message', { text });
+          }
+        }
+      }
       if (persistenceFailure) throw persistenceFailure;
     } finally {
       await abortSettlement;

@@ -14,28 +14,57 @@ const content = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { blockId: 'one' }, content: [{ type: 'text', text: '待调整的文章' }] }],
 };
+const query = new URLSearchParams(location.search);
+const task = {
+  id: 'task',
+  goal: '从行文思维考虑，再优化和扩写一下',
+  goalRevision: 1,
+  delivery: 'proposal',
+  structured: true,
+  criteria: ['读完附件草稿全貌', '定位正文结构与可扩写节点', '准备扩写建议稿'],
+  progress: [
+    { id: 'read', label: '读完附件草稿全貌', status: 'pending' },
+    { id: 'locate', label: '定位正文结构与可扩写节点', status: 'pending' },
+    { id: 'prepare', label: '准备扩写建议稿', status: 'pending' },
+  ],
+  status: 'active',
+  modelRequests: 1,
+  toolCalls: 0,
+  repairCount: 0,
+  updatedAt: '2026-09-15T00:00:00Z',
+};
 const snapshot = {
   sequence: 1,
   conversation: { id: 'conversation', title: '提案迭代' },
   messages: [],
-  runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'fixture', networkEnabled: false }],
-  proposals: [
+  runs: [
     {
-      id: 'proposal',
-      runId: 'run',
-      documentId: 'document',
-      baseRevision: 1,
-      digest: 'fixture',
-      summary: '精简标题',
-      status: 'pending',
-      expiresAt: '2099-01-01T00:00:00Z',
-      preview: { before: { title: '原标题', content }, document: { title: '建议标题', content } },
+      id: 'run',
+      status: query.has('task') ? 'running' : 'waiting_confirmation',
+      modelId: 'fixture',
+      networkEnabled: false,
+      ...(query.has('task') ? { taskId: task.id } : {}),
     },
   ],
-  tasks: [],
+  proposals: query.has('task')
+    ? []
+    : [
+        {
+          id: 'proposal',
+          runId: 'run',
+          documentId: 'document',
+          baseRevision: 1,
+          digest: 'fixture',
+          summary: '精简标题',
+          status: 'pending',
+          expiresAt: '2099-01-01T00:00:00Z',
+          preview: { before: { title: '原标题', content }, document: { title: '建议标题', content } },
+        },
+      ],
+  tasks: query.has('task') ? [task] : [],
   artifacts: [],
 };
-const sendDelay = new URLSearchParams(location.search).has('send-delay');
+const sendDelay = query.has('send-delay');
 let delayedMessageAccepted = false;
 let delayedMessageText = '';
 const delayedSnapshot = () => ({
@@ -109,7 +138,7 @@ globalThis.fetch = async (input, init) => {
 };
 function SelectedPanel() {
   const session = useAgentSessionStore();
-  const [open, setOpen] = useState(!new URLSearchParams(location.search).has('motion'));
+  const [open, setOpen] = useState(!query.has('motion'));
   useEffect(() => session.setConversationId('conversation'), []);
   return (
     <>
@@ -125,7 +154,7 @@ const fixture = createRoute({
   getParentRoute: () => root,
   path: '/tests/e2e/fixtures/agent-citation.html',
   component: () =>
-    new URLSearchParams(location.search).has('panel') ? (
+    query.has('panel') ? (
       <AgentProvider>
         <SelectedPanel />
       </AgentProvider>

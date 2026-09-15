@@ -679,18 +679,6 @@ export function AgentPanel(props: AgentPanelProps) {
           <div
             className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}
           >
-            {currentTask ? (
-              <AgentTaskProgress
-                task={currentTask}
-                artifacts={snapshot?.artifacts.filter(artifact => artifact.taskId === currentTask.id) ?? []}
-                busy={agent.busy || Boolean(active)}
-                onResume={
-                  currentTask.status === 'blocked' && currentTaskRun
-                    ? () => void agent.resume(currentTaskRun.id)
-                    : undefined
-                }
-              />
-            ) : null}
             {proposal ? (
               <AgentReview
                 key={proposal.id}
@@ -727,6 +715,18 @@ export function AgentPanel(props: AgentPanelProps) {
               />
             ) : null}
             <ThreadPrimitive.Root className="agent-thread min-h-0 min-w-0 flex-col">
+              {currentTask ? (
+                <AgentTaskProgress
+                  task={currentTask}
+                  artifacts={snapshot?.artifacts.filter(artifact => artifact.taskId === currentTask.id) ?? []}
+                  busy={agent.busy || Boolean(active)}
+                  onResume={
+                    currentTask.status === 'blocked' && currentTaskRun
+                      ? () => void agent.resume(currentTaskRun.id)
+                      : undefined
+                  }
+                />
+              ) : null}
               <ThreadPrimitive.Viewport
                 ref={viewport}
                 className="agent-messages relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pt-6 pb-5 max-md:px-4"

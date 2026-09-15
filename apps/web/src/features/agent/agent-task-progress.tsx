@@ -36,8 +36,8 @@ export function AgentTaskProgress({
   const check = task.check as { status?: string; feedback?: string } | undefined;
   return (
     <details
-      className="agent-task-progress mx-4 mt-3 shrink-0 rounded-xl border border-subtle bg-panel/70 px-3 py-2"
-      open={task.status === 'active' || task.status === 'blocked'}
+      className="agent-task-progress mx-4 mt-3 min-w-0 shrink-0 rounded-xl border border-subtle bg-panel/70 px-3 py-2"
+      open={task.status === 'blocked' || undefined}
     >
       <summary className="cursor-pointer list-none text-xs font-medium text-muted">
         <span className="flex items-center justify-between gap-3">
