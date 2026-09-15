@@ -12,7 +12,7 @@ Pi Session 通过官方 typed Write 原子写入 `agent_pi_entries`、`agent_pi_
 
 每个请求创建 Task；明确继续从该 Task 最新已结束 Run 创建新 Run，保留原目标、材料与累计用量，并获得新的单 Run 预算。`lane.watch` 的官方快照经过公共 DTO 投影为运行进度，复杂任务在助手面板显示清单、材料数量、验收反馈和继续入口。简单回答不显示空任务卡。
 
-`define_task` 只能扩展既有验收范围和提高交付等级；`update_task_progress` 记录可见进展；`submit_task_result` 绑定当前 goalRevision 和属于该 Task 的建议稿。确认、拒绝、冲突与过期会重算 Task 状态，正式修改只有在结果列出的每一份必要建议稿都有权威 applied receipt 时完成。
+`define_task` 只能扩展既有验收范围和提高交付等级；它向模型发布固定的 delivery 枚举以及进展项 `id`、`label`、`status` 结构，`update_task_progress` 复用同一组状态。`submit_task_result` 绑定当前 goalRevision 和属于该 Task 的建议稿，验收项必须逐字归入 satisfied 或 unmet；修订冲突会返回期望值和提交值，漏项会返回当前验收项及缺失项。确认、拒绝、冲突与过期会重算 Task 状态，正式修改只有在结果列出的每一份必要建议稿都有权威 applied receipt 时完成。
 
 可信工作方法以版本化 `resources/skills/*/SKILL.md` 为单一来源，通过 Harness `resources.skills` 发布，并由 `load_work_method` 按注册名读取。任务材料为 evidence/note/draft 追加版本：每任务最多 100 个版本、每份 64 KiB、总计 1 MiB；公共和控制快照只返回索引与大小，正文通过带会话授权的 task/artifact/revision 接口或 `read_task_artifact` 每页 12,000 字符读取。evidence 必须携带真实读取工具签发的 token。
 
@@ -36,7 +36,7 @@ Pi Session 通过官方 typed Write 原子写入 `agent_pi_entries`、`agent_pi_
 
 应用层统一维护版本化行为策略，Pi 负责执行。准备提案不要求用户额外说一次“改吧”；写入仍只发生在用户批准不可变预览之后。提案范围以用户请求为限，摘要默认回复在会话中，不能自动插入正文。
 
-写入工具只接受意图和稳定目标，不接受序列化的写入请求信封。`prepare_change` 提交 `documentId`、`baseRevision`、`summary` 和一组 `edits`；`prepare_page_operation` 按 `action` 提交页面创建、移动、回收和恢复所需字段。`edits` 覆盖插入、替换内容块、替换文字、删除、移动、修改属性、替换图片和替换图表八种意图，定位使用既有 blockId、锚点或可核对的原文片段。正文和表格等普通内容优先使用 Markdown 片段，结构化块只用于 Markdown 表达不了的编辑器专有节点；新内容的节点 ID 由应用分配，模型不手写 blockId。Markdown 片段经既有校验、投影和写入边界转换，不构成第二套内容格式。
+写入工具只接受意图和稳定目标，不接受序列化的写入请求信封。`prepare_change` 提交 `documentId`、`baseRevision`、`summary` 和一组 `edits`；`prepare_page_operation` 按 `action` 提交页面创建、移动、回收和恢复所需字段。`edits` 覆盖插入、替换内容块、替换文字、删除、移动、修改属性、替换图片和替换图表八种意图，定位使用既有 blockId、锚点或可核对的原文片段。单块操作统一使用 `blockId`，只有一次删除或移动多个块时使用 `blockIds`；Agent 边界会把单块删除、移动归一化为底层批量操作。正文和表格等普通内容优先使用 Markdown 片段，结构化块只用于 Markdown 表达不了的编辑器专有节点；新内容的节点 ID 由应用分配，模型不手写 blockId。Markdown 片段经既有校验、投影和写入边界转换，不构成第二套内容格式。
 
 参数错误统一返回 `invalid_arguments` 及具体字段路径；内容校验失败返回 `content_invalid` 和有界的问题列表；文字替换匹配到多个位置时返回 `ambiguous_target` 与候选目标。模型据此自行修正，不把内部参数错误转交给用户排查。
 

@@ -1,9 +1,9 @@
 import type { EditorBlock } from '@dontskb/editor';
+import { z } from 'zod';
 import {
   CONTENT_EDIT_TYPES,
   contentEditSchema,
   contentEditShape,
-  contentEditsSchema,
   convertContentEdits as convertContentEditsShared,
   convertContentFragment as convertContentFragmentShared,
   type ContentCompileResult,
@@ -23,8 +23,18 @@ function toToolFailure(error: unknown): never {
 /** Model-facing content protocol re-exported over the shared knowledge compilation capability. */
 export const AGENT_CONTENT_EDIT_TYPES = CONTENT_EDIT_TYPES;
 export const agentContentEditShape = contentEditShape;
-export const agentContentEditSchema = contentEditSchema;
-export const agentContentEditsSchema = contentEditsSchema;
+export const agentContentEditSchema = z.preprocess(value => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  const edit = value as Record<string, unknown>;
+  if (
+    (edit.type === 'delete' || edit.type === 'move') &&
+    typeof edit.blockId === 'string' &&
+    edit.blockIds === undefined
+  )
+    return { ...edit, blockIds: [edit.blockId] };
+  return value;
+}, contentEditSchema);
+export const agentContentEditsSchema = z.array(agentContentEditSchema).max(20);
 export type AgentContentEdit = ContentEdit;
 export type AgentContentEditWarning = ContentEditWarning;
 export type AgentContentEditResult = ContentCompileResult;
@@ -39,12 +49,12 @@ export const agentContentEditJsonSchema = {
       type: 'string',
       enum: AGENT_CONTENT_EDIT_TYPES,
       description:
-        'insert=new blocks at an anchor; replace=rewrite one block; replace_text=exact string swap inside one block; delete; move; set_attributes; set_image; set_diagram.',
+        'Required fields by type: insert=(markdown or blocks)+one anchor; replace=blockId+(markdown or blocks); replace_text=blockId+find+replace; delete=blockId, or blockIds for multiple; move=blockId or blockIds+one anchor; set_attributes=blockId+attributes; set_image=blockId+assetId; set_diagram=blockId+sourceAssetId+previewAssetId.',
     },
     markdown: {
       type: 'string',
       description:
-        'Fragment for insert/replace. Covers headings, paragraphs, lists, task lists, quotes, fenced code (including mermaid), GFM tables, links and emphasis. Never write blockId. Mutually exclusive with blocks.',
+        'Non-empty fragment for insert/replace. Covers headings, paragraphs, lists, task lists, quotes, fenced code (including mermaid), GFM tables, links and emphasis. Never write blockId. Mutually exclusive with blocks; use delete instead of an empty replacement.',
     },
     blocks: {
       type: 'array',
@@ -52,8 +62,16 @@ export const agentContentEditJsonSchema = {
         'Escape hatch for structures Markdown cannot express (callout, columns, details, table attributes). Node objects with type/attrs/content; omit every blockId. Mutually exclusive with markdown.',
       items: { type: 'object', additionalProperties: true },
     },
-    blockId: { type: 'string', description: 'Stable target block ID from read_document outline/blocks.' },
-    blockIds: { type: 'array', description: 'Target block IDs for delete and move.', items: { type: 'string' } },
+    blockId: {
+      type: 'string',
+      description:
+        'Stable target block ID from read_document outline/blocks. Required for every one-block replace, replace_text, delete, move, set_attributes, set_image or set_diagram edit.',
+    },
+    blockIds: {
+      type: 'array',
+      description: 'Use only for a multi-block delete or move. For one target use blockId.',
+      items: { type: 'string' },
+    },
     find: { type: 'string', description: 'Exact literal text to locate for replace_text.' },
     replace: { type: 'string', description: 'Replacement text for replace_text; an empty string deletes the match.' },
     replaceAll: {

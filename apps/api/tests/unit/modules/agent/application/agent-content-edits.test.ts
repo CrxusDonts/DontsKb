@@ -203,6 +203,24 @@ describe('agent content edit protocol', () => {
     expect(moved.content!.map(block => block.attrs!.blockId)).toEqual(['h1', 'p1', 'dg', 'img']);
   });
 
+  it('accepts the natural singular target form for one-block delete and move edits', () => {
+    const document = parseEditorDocument({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { blockId: 'p1' }, content: [{ type: 'text', text: '一' }] },
+        { type: 'paragraph', attrs: { blockId: 'p2' }, content: [{ type: 'text', text: '二' }] },
+        { type: 'paragraph', attrs: { blockId: 'p3' }, content: [{ type: 'text', text: '三' }] },
+      ],
+    });
+
+    expect(attempt(document, { type: 'delete', blockId: 'p2' }).result?.operations).toEqual([
+      { type: 'deleteBlocks', blockIds: ['p2'] },
+    ]);
+    expect(attempt(document, { type: 'move', blockId: 'p1', afterBlockId: 'p3' }).result?.operations).toEqual([
+      { type: 'moveBlocks', blockIds: ['p1'], parentBlockId: null, beforeBlockId: null },
+    ]);
+  });
+
   it('resolves anchors against the current snapshot and reports missing ones', () => {
     const document = parseEditorDocument({
       type: 'doc',

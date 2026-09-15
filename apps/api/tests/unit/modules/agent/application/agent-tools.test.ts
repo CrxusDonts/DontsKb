@@ -128,7 +128,7 @@ const harness = (
       return { failure: describeToolFailure(error) };
     }
   };
-  return { state, change, request, attempt };
+  return { state, change, request, attempt, tools };
 };
 const contentProposal = (overrides: Partial<AgentProposal> = {}): AgentProposal => ({
   id: randomUUID(),
@@ -168,6 +168,28 @@ it('prepares prose, a GFM table and Mermaid from one markdown batch', async () =
   expect(change.mock.calls[0]?.[3]).toBe(true);
   const { content } = applyContentOperations(createEmptyDocument('intro'), request().operations);
   expect(content.content!.map(block => block.type)).toEqual(['heading', 'paragraph', 'table', 'codeBlock']);
+});
+
+it('prepares a single-block delete when the model uses blockId', async () => {
+  const content = parseEditorDocument({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', attrs: { blockId: 'intro' }, content: [{ type: 'text', text: '保留' }] },
+      { type: 'paragraph', attrs: { blockId: 'obsolete' }, content: [{ type: 'text', text: '删除' }] },
+    ],
+  });
+  const { attempt, request } = harness({ content });
+
+  const { result, failure } = await attempt('prepare_change', {
+    documentId,
+    baseRevision: 1,
+    summary: '删除多余段落',
+    edits: [{ type: 'delete', blockId: 'obsolete' }],
+  });
+
+  expect(failure).toBeUndefined();
+  expect(result).toMatchObject({ status: 'pending' });
+  expect(request().operations).toEqual([{ type: 'deleteBlocks', blockIds: ['obsolete'] }]);
 });
 
 it('reports the authoritative revision pair and writes nothing on a stale declaration', async () => {
@@ -286,6 +308,20 @@ it('prepares page lifecycle proposals from markdown instead of a raw document tr
   expect(
     (await attempt('prepare_page_operation', { action: 'create', title: '缺正文', summary: '创建页面' })).failure,
   ).toMatchObject({ code: 'invalid_arguments' });
+  expect(
+    (
+      await attempt('prepare_page_operation', {
+        action: 'create',
+        title: '重复正文',
+        markdown: 'Markdown',
+        blocks: [{ type: 'paragraph' }],
+        summary: '创建页面',
+      })
+    ).failure,
+  ).toMatchObject({
+    code: 'invalid_arguments',
+    detail: { issues: [{ path: ['markdown'], message: expect.stringContaining('exactly one') }] },
+  });
 });
 
 it('still serves proposal snapshots only from this conversation', async () => {
@@ -316,6 +352,75 @@ it('keeps task scope monotonic and makes proposal creation idempotent by Harness
   const replay = await attempt('prepare_change', args, 'stable-invocation');
   expect(replay.result?.proposalId).toBe(first.result?.proposalId);
   expect(state.proposals).toHaveLength(1);
+});
+
+it('publishes the real task enums and progress item fields to the model', () => {
+  const { tools } = harness();
+  expect(tools.find(tool => tool.name === 'define_task')).toMatchObject({
+    properties: {
+      delivery: { enum: ['answer', 'proposal', 'applied_change'] },
+      progress: {
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'label'],
+          properties: {
+            id: { type: 'string' },
+            label: { type: 'string' },
+            status: { enum: ['pending', 'in_progress', 'completed', 'blocked'] },
+          },
+        },
+      },
+    },
+  });
+  expect(tools.find(tool => tool.name === 'update_task_progress')).toMatchObject({
+    properties: {
+      items: {
+        items: {
+          additionalProperties: false,
+          required: ['id', 'label', 'status'],
+          properties: { detail: { type: 'string' } },
+        },
+      },
+    },
+  });
+  expect(tools.find(tool => tool.name === 'save_task_artifact')).toMatchObject({
+    properties: { kind: { enum: ['evidence', 'note', 'draft'] } },
+  });
+});
+
+it('returns exact task criteria and revisions when result submission needs repair', async () => {
+  const { attempt } = harness();
+  expect(
+    (
+      await attempt('submit_task_result', {
+        goalRevision: 9,
+        summary: '完成',
+        satisfiedCriteria: [],
+        unmetCriteria: [],
+      })
+    ).failure,
+  ).toMatchObject({
+    code: 'revision_conflict',
+    detail: { expected: 1, provided: 9 },
+  });
+  expect(
+    (
+      await attempt('submit_task_result', {
+        goalRevision: 1,
+        summary: '完成',
+        satisfiedCriteria: [],
+        unmetCriteria: [],
+      })
+    ).failure,
+  ).toMatchObject({
+    code: 'invalid_arguments',
+    detail: {
+      reason: 'criteria_incomplete',
+      missingCriteria: ['保留用户范围'],
+      currentCriteria: ['保留用户范围'],
+    },
+  });
 });
 
 it('appends and reads exact artifact revisions on demand', async () => {

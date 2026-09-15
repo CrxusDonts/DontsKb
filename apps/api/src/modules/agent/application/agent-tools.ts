@@ -74,8 +74,8 @@ const preparePageOperationArguments = z.discriminatedUnion('action', [
       ...pageSummary,
     })
     .strict()
-    .refine(input => input.markdown !== undefined || input.blocks !== undefined, {
-      message: 'create requires markdown or blocks.',
+    .refine(input => (input.markdown !== undefined ? 1 : 0) + (input.blocks !== undefined ? 1 : 0) === 1, {
+      message: 'create requires exactly one of markdown or blocks.',
       path: ['markdown'],
     }),
   z
@@ -138,6 +138,11 @@ export function createAgentTools(
   ]);
   const string = { type: 'string' } as const;
   const integer = { type: 'integer' } as const;
+  const contentView = {
+    type: 'string',
+    enum: ['markdown', 'outline', 'blocks'],
+    description: 'Content projection. Omit for markdown.',
+  } as const;
   const verifiedEvidence = new Map<
     string,
     { documentId?: string; revision?: number; url?: string; contextId?: string }
@@ -193,7 +198,7 @@ export function createAgentTools(
     wrap(
       'read_document',
       'Read CURRENT saved document. Default view=markdown is compact reading; view=outline lists stable block IDs and previews; view=blocks returns complete structured subtrees for editing. Pass blockId to target one block, or continue with nextCursor using the same view/blockId. Cursors expire when the revision changes. For attached drafts or frozen content use read_attached_context instead. Read current revision before preparing a write.',
-      { documentId: string, view: string, blockId: string, cursor: string },
+      { documentId: string, view: contentView, blockId: string, cursor: string },
       ['documentId'],
       async (args, execution) => {
         const options = parseToolArguments(
@@ -215,7 +220,7 @@ export function createAgentTools(
     wrap(
       'read_attached_context',
       'Read an immutable user-attached snapshot by contextId from the prompt, including an unsaved draft, selection or text attachment. Same markdown/outline/blocks views and nextCursor pagination as read_document. Never replaces the frozen content with a live document. Reuse contextId/view/blockId with nextCursor until null.',
-      { contextId: string, view: string, blockId: string, cursor: string },
+      { contextId: string, view: contentView, blockId: string, cursor: string },
       ['contextId'],
       async (args, execution) => {
         const options = parseToolArguments(
@@ -230,7 +235,7 @@ export function createAgentTools(
     wrap(
       'cite_document_block',
       'Create a verified citation to an exact quote in a saved document block. First read the block. Pass its current revision and a verbatim quote (max 600 characters); fabricated quotes are rejected. Use the returned URL directly in the answer and distinguish inference from evidence.',
-      { documentId: string, blockId: string, quote: string, revision: { type: 'number' } },
+      { documentId: string, blockId: string, quote: string, revision: integer },
       ['documentId', 'blockId', 'quote', 'revision'],
       async (args, execution) => {
         const input = parseToolArguments(
@@ -261,7 +266,7 @@ export function createAgentTools(
     wrap(
       'read_proposal',
       'Read an immutable content proposal snapshot from this conversation. Use the proposed document, not the saved article, when continuing an explicitly selected proposal. Supports markdown/outline/blocks pagination.',
-      { proposalId: string, view: string, blockId: string, cursor: string },
+      { proposalId: string, view: contentView, blockId: string, cursor: string },
       ['proposalId'],
       async (args, execution) => {
         const options = parseToolArguments(
@@ -304,7 +309,7 @@ export function createAgentTools(
     ),
     wrap(
       'prepare_change',
-      'Prepare a content and/or title change ONLY; nothing is written until the user confirms the immutable preview. Declare the baseRevision you actually read and an ordered edits list; block IDs come from read_document outline/blocks and node identities are assigned for you, so never write blockId into new content. Each edit states one intent: insert (markdown or blocks at exactly one anchor: afterBlockId, beforeBlockId, or parentBlockId plus optional at), replace (rewrite one block), replace_text (exact literal swap inside one block, add replaceAll when it matches more than once), delete, move, set_attributes, set_image, set_diagram. Prefer markdown for prose, lists, quotes, tables and fenced code including mermaid; use blocks only for structures markdown cannot express. Errors name the offending edit, path and block, so repair the arguments instead of asking the user. When this turn refines a proposal the application already binds it: send edits relative to that proposal snapshot and keep its baseRevision; never pass proposal state yourself.',
+      'Prepare a content and/or title change ONLY; nothing is written until the user confirms the immutable preview. Declare the baseRevision you actually read and an ordered edits list; block IDs come from read_document outline/blocks and node identities are assigned for you, so never write blockId into new content. Each edit states one intent: insert (markdown or blocks at exactly one anchor: afterBlockId, beforeBlockId, or parentBlockId plus optional at), replace (rewrite one block), replace_text (exact literal swap inside one block, add replaceAll when it matches more than once), delete, move, set_attributes, set_image, set_diagram. Every one-block operation uses blockId; blockIds is only for deleting or moving multiple blocks together. Prefer markdown for prose, lists, quotes, tables and fenced code including mermaid; use blocks only for structures markdown cannot express. Errors name the offending edit, path and block, so repair the arguments instead of asking the user. When this turn refines a proposal the application already binds it: send edits relative to that proposal snapshot and keep its baseRevision; never pass proposal state yourself.',
       {
         documentId: string,
         baseRevision: {
@@ -417,7 +422,7 @@ export function createAgentTools(
       wrap(
         'read_document_relations',
         'Read tags, parent, children, backlinks and outgoing links for an active document. Follow nextOffset for the remaining relationships. This tool does not edit tags or links.',
-        { documentId: string, offset: { type: 'number' } },
+        { documentId: string, offset: integer },
         ['documentId'],
         async (args, execution) => {
           const input = parseToolArguments(
@@ -441,7 +446,7 @@ export function createAgentTools(
           },
           summary: { ...string, description: 'One short user-facing line describing the operation.' },
           title: { ...string, description: 'create: new page title, at most 300 characters.' },
-          parentId: { ...string, description: 'create: parent page UUID, or null for a root page.' },
+          parentId: { ...string, description: 'create: parent page UUID. Omit for a root page.' },
           markdown: { ...string, description: 'create: initial body as Markdown. Mutually exclusive with blocks.' },
           blocks: {
             type: 'array',
@@ -451,10 +456,10 @@ export function createAgentTools(
           },
           documentId: { ...string, description: 'move/trash/restore: target page UUID from read_tree.' },
           baseRevision: { ...integer, description: 'move/trash/restore: the current page revision you read.' },
-          targetParentId: { ...string, description: 'move: new parent page UUID, or null for a root page.' },
+          targetParentId: { ...string, description: 'move: new parent page UUID. Omit for a root page.' },
           beforeDocumentId: {
             ...string,
-            description: 'move: sibling page UUID to place the page before, or null to append.',
+            description: 'move: sibling page UUID to place the page before. Omit to append.',
           },
         },
         ['action', 'summary'],
@@ -572,9 +577,30 @@ export function createAgentTools(
       'define_task',
       'Define the current request delivery, concrete completion criteria, and initial progress before multi-step work. Keep the goal inside the user request.',
       {
-        delivery: string,
+        delivery: {
+          type: 'string',
+          enum: ['answer', 'proposal', 'applied_change'],
+          description:
+            'answer=chat response; proposal=await user confirmation; applied_change=confirmed write required.',
+        },
         criteria: { type: 'array', items: string },
-        progress: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        progress: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'label'],
+            properties: {
+              id: { ...string, description: 'Stable short step key.' },
+              label: { ...string, description: 'Short observable step label.' },
+              status: {
+                type: 'string',
+                enum: ['pending', 'in_progress', 'completed', 'blocked'],
+                description: 'Omit to start as pending.',
+              },
+            },
+          },
+        },
       },
       ['delivery', 'criteria', 'progress'],
       async args => {
@@ -632,7 +658,22 @@ export function createAgentTools(
     wrap(
       'update_task_progress',
       'Replace the current task progress checklist. Use short observable steps and truthful states.',
-      { items: { type: 'array', items: { type: 'object', additionalProperties: true } } },
+      {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'label', 'status'],
+            properties: {
+              id: { ...string, description: 'Reuse the stable step key from define_task.' },
+              label: { ...string, description: 'Short observable step label.' },
+              status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked'] },
+              detail: { ...string, description: 'Optional short evidence or blocker.' },
+            },
+          },
+        },
+      },
       ['items'],
       async args => {
         const input = parseToolArguments(
@@ -703,7 +744,16 @@ export function createAgentTools(
     wrap(
       'save_task_artifact',
       'Append a versioned evidence, note, or draft artifact. Evidence requires an evidenceToken returned by an actual read tool.',
-      { artifactId: string, kind: string, title: string, content: string, evidenceToken: string },
+      {
+        artifactId: { ...string, description: 'Existing artifact UUID when appending a new version; omit to create.' },
+        kind: { type: 'string', enum: ['evidence', 'note', 'draft'] },
+        title: string,
+        content: string,
+        evidenceToken: {
+          ...string,
+          description: 'Required only for evidence; copy it from the read tool that supplied this content.',
+        },
+      },
       ['kind', 'title', 'content'],
       async (args, execution) => {
         const input = parseToolArguments(
@@ -753,13 +803,25 @@ export function createAgentTools(
     ),
     wrap(
       'submit_task_result',
-      'Submit the candidate result against every current completion criterion before ending a structured task.',
+      'Submit the candidate result against every current completion criterion before ending a structured task. Copy each criterion exactly once into either satisfiedCriteria or unmetCriteria; never paraphrase it. Use the current goalRevision returned by define_task.',
       {
-        goalRevision: integer,
+        goalRevision: { ...integer, description: 'Current goalRevision returned by define_task.' },
         summary: string,
-        satisfiedCriteria: { type: 'array', items: string },
-        unmetCriteria: { type: 'array', items: string },
-        proposalIds: { type: 'array', items: string },
+        satisfiedCriteria: {
+          type: 'array',
+          description: 'Exact criterion strings currently satisfied.',
+          items: string,
+        },
+        unmetCriteria: {
+          type: 'array',
+          description: 'Exact criterion strings not currently satisfied.',
+          items: string,
+        },
+        proposalIds: {
+          type: 'array',
+          description: 'Proposal UUIDs created for this task. Omit when there are none.',
+          items: string,
+        },
       },
       ['goalRevision', 'summary', 'satisfiedCriteria', 'unmetCriteria'],
       async args => {
@@ -778,7 +840,12 @@ export function createAgentTools(
         await deps.store.mutateControl(actor, id, (state, emit) => {
           deps.assertLease(state);
           const task = state.tasks.find(item => item.id === run.taskId);
-          if (!task || task.goalRevision !== input.goalRevision) throw new AgentToolFailure('revision_conflict');
+          if (!task) throw new AgentToolFailure('not_found', { reason: 'task_not_found' });
+          if (task.goalRevision !== input.goalRevision)
+            throw new AgentToolFailure('revision_conflict', {
+              expected: task.goalRevision,
+              provided: input.goalRevision,
+            });
           const taskRunIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
           if (
             input.proposalIds.some(
@@ -788,8 +855,13 @@ export function createAgentTools(
           )
             throw new AgentToolFailure('invalid_arguments', { reason: 'proposal_outside_task' });
           const classified = new Set([...input.satisfiedCriteria, ...input.unmetCriteria]);
-          if (task.criteria.some(criterion => !classified.has(criterion)))
-            throw new AgentToolFailure('invalid_arguments', { reason: 'criteria_incomplete' });
+          const missingCriteria = task.criteria.filter(criterion => !classified.has(criterion));
+          if (missingCriteria.length > 0)
+            throw new AgentToolFailure('invalid_arguments', {
+              reason: 'criteria_incomplete',
+              missingCriteria,
+              currentCriteria: task.criteria,
+            });
           task.result = input;
           task.updatedAt = new Date().toISOString();
           emit('task_result', run.id, {
