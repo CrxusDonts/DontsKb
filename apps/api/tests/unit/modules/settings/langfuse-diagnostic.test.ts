@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLangfuseAgentObserver } from '../../../../src/modules/agent/infrastructure/langfuse-agent-observer';
+import { createLangfuseAgentObserver } from '../../../../src/platform/observability/langfuse-agent-observer';
 import { diagnoseLangfuse } from '../../../../src/modules/settings/infrastructure/langfuse-diagnostic';
-vi.mock('../../../../src/modules/agent/infrastructure/langfuse-agent-observer', () => ({
+vi.mock('../../../../src/platform/observability/langfuse-agent-observer', () => ({
   createLangfuseAgentObserver: vi.fn(),
 }));
 afterEach(() => vi.unstubAllEnvs());

@@ -24,6 +24,10 @@ class StubDocumentRepository implements DocumentRepository {
     return workspaceId === actor.workspaceId && id === targetDocumentId ? this.target : null;
   }
 
+  async listTree() {
+    return [];
+  }
+
   async listActive(): Promise<readonly Document[]> {
     return [];
   }

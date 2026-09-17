@@ -16,8 +16,8 @@ import {
 import { Document } from '../../knowledge/domain/document';
 import { normalizeDocumentTitle } from '../../knowledge/domain/document-title';
 import { hasManualSiblingOrder, normalizeSiblingOrder } from '../../knowledge/domain/document-tree';
-import { toDocument } from '../../knowledge/infrastructure/document-mapper';
-import { DrizzleDocumentWriteAdapter } from '../../knowledge/infrastructure/drizzle-document-write-adapter';
+import { changeDocumentTree } from '../../knowledge/domain/document-tree-state';
+import { knowledgeTransaction } from '../../knowledge/public/transactions';
 import type {
   CaptureDocumentCommit,
   CaptureDocumentPort,
@@ -38,13 +38,10 @@ export const captureDocumentPreviewLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const previewCleanupBatchSize = 50;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
-  private readonly writer: DrizzleDocumentWriteAdapter;
   constructor(
     private readonly db: DatabaseClient,
     private readonly now: () => Date = () => new Date(),
-  ) {
-    this.writer = new DrizzleDocumentWriteAdapter(db);
-  }
+  ) {}
   /** Expiry is also enforced at commit; storage cleanup is bounded and opportunistic. */
   private async cleanupExpiredPreviews(tx: Transaction, actor: ActorContext, now: Date) {
     const expired = and(
@@ -297,25 +294,24 @@ export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
         },
       }).content;
       const now = new Date();
-      const rows = await tx
-        .select()
-        .from(documents)
-        .where(and(eq(documents.workspaceId, actor.workspaceId), eq(documents.status, 'active')));
-      const siblings = rows.map(row => toDocument(row).snapshot()).filter(row => row.parentId === input.parentId);
+      const knowledge = knowledgeTransaction(tx);
+      const siblings = await knowledge.siblings(actor.workspaceId, input.parentId);
       const manual = hasManualSiblingOrder(siblings);
       const normalized = manual ? normalizeSiblingOrder(siblings) : siblings;
       for (const next of normalized) {
         const previous = siblings.find(row => row.id === next.id)!;
         if (previous.sortOrder !== next.sortOrder || previous.manualSortOrder !== next.manualSortOrder) {
-          const sibling = Document.hydrate(previous);
-          sibling.move({
-            parentId: next.parentId,
-            sortOrder: next.sortOrder,
-            manualSortOrder: next.manualSortOrder,
-            baseRevision: previous.revision,
+          const tree = changeDocumentTree(
+            previous,
+            {
+              parentId: next.parentId,
+              sortOrder: next.sortOrder,
+              manualSortOrder: next.manualSortOrder,
+            },
+            previous.revision,
             now,
-          });
-          await this.writer.persistInTransaction(tx, { document: sibling, expectedRevision: previous.revision });
+          );
+          await knowledge.persistTree({ tree, expectedRevision: previous.revision });
         }
       }
       const document = Document.create({
@@ -328,7 +324,7 @@ export class DrizzleCaptureDocumentWriter implements CaptureDocumentPort {
         content,
         now,
       });
-      await this.writer.persistInTransaction(tx, {
+      await knowledge.persist({
         document,
         expectedRevision: null,
         history: { actorId: actor.userId, source: 'api', reason: 'initial', now },

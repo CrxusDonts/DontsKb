@@ -7,6 +7,7 @@ import {
   agentMessages,
   agentMessageContexts,
   agentRuns,
+  agentRunSteps,
   assets,
 } from '../../../../../src/db/schema';
 import type { AgentState } from '../../../../../src/modules/agent/domain/agent-state';
@@ -144,4 +145,24 @@ it('reads and mutates control state without querying messages or frozen contexts
   });
   expect(f.tables).not.toContain(agentMessages);
   expect(f.tables).not.toContain(agentMessageContexts);
+});
+
+it('never loads historical timelines while projecting or mutating runtime control', async () => {
+  const f = fixture();
+  await f.store.readControl(f.actor, f.id);
+  await f.store.mutateControl(f.actor, f.id, () => undefined);
+  expect(f.tables).not.toContain(agentRunSteps);
+});
+
+it('reads receipt summaries without loading historical proposal previews or runtime history', async () => {
+  const f = fixture();
+  expect(await f.store.readProposalReceipts(f.actor, f.id)).toEqual([]);
+  expect(f.select.mock.calls.at(-1)?.[0]).toEqual(
+    expect.objectContaining({ receipt: expect.anything(), status: expect.anything() }),
+  );
+  expect(f.select.mock.calls.at(-1)?.[0]).not.toHaveProperty('preview');
+  expect(f.select.mock.calls.at(-1)?.[0]).not.toHaveProperty('request');
+  expect(f.tables).not.toContain(agentRuns);
+  expect(f.tables).not.toContain(agentRunSteps);
+  expect(f.tables).not.toContain(agentMessages);
 });

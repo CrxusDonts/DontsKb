@@ -6,7 +6,7 @@ import {
 } from '../../../../src/modules/settings/application/settings-probe-service';
 import { SettingsService, type SettingsStore } from '../../../../src/modules/settings/application/settings-service';
 import { CredentialCipher } from '../../../../src/modules/settings/infrastructure/credential-cipher';
-import type { safeProviderFetch } from '../../../../src/modules/settings/infrastructure/safe-provider-fetch';
+import type { safeProviderFetch } from '../../../../src/platform/http/safe-provider-fetch';
 const actor = { workspaceId: 'workspace', userId: 'owner' } as ActorContext;
 const store: SettingsStore = { read: async () => null, write: async () => new Date() };
 function setup(

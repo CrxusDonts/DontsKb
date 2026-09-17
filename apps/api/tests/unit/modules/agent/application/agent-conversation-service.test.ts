@@ -41,3 +41,38 @@ describe('AgentConversationService', () => {
     expect(emit).toHaveBeenCalledWith('snapshot_changed', null);
   });
 });
+
+it('returns history page metadata without worker credentials or proposal write intent', async () => {
+  const current = state();
+  const readMessagePage = vi.fn(async () => ({
+    items: [],
+    nextCursor: null,
+    tasks: [],
+    artifacts: [],
+    runs: [
+      {
+        id: 'run',
+        sessionId: 'private-session',
+        leaseOwner: 'worker',
+        leaseExpiresAt: 'lease',
+        fencingToken: 7,
+        modelBinding: { baseUrl: 'private-provider' },
+        status: 'completed',
+      },
+    ],
+    proposals: [
+      {
+        id: 'proposal',
+        request: { private: true },
+        decisionOperationId: 'private-operation',
+        decisionHash: 'private-hash',
+        status: 'applied',
+        receipt: { revision: 2 },
+      },
+    ],
+  }));
+  const service = new AgentConversationService({ readMessagePage } as unknown as AgentStore);
+  const result = await service.messagePage(actor, current.conversation.id);
+  expect(result.runs).toEqual([{ id: 'run', status: 'completed' }]);
+  expect(result.proposals).toEqual([{ id: 'proposal', status: 'applied', receipt: { revision: 2 } }]);
+});

@@ -3,9 +3,11 @@ import type { AssetApi } from '../../../../src/features/assets/asset-api';
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createAuthSession } from '../../../../src/features/auth/auth-session';
 import {
   CaptureRejectedError,
   type CaptureWriterApi,
+  captureCreatedEvent,
   createCaptureWriterApi,
   UnknownOutcomeError,
 } from '../../../../src/features/captures/capture-api';
@@ -21,6 +23,7 @@ const receipt = {
   duplicateUrl: false,
   webPath: '/captures/capture',
 };
+const owner = { userId: 'fixture-user', workspaceId: 'fixture-workspace' };
 const stores: CaptureStore[] = [];
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -37,7 +40,7 @@ afterEach(() => {
 function setup(
   options: { create?: CaptureWriterApi['create']; upload?: AssetApi['upload']; store?: CaptureStore } = {},
 ) {
-  const store = options.store ?? new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const store = options.store ?? new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
   const create = vi.fn(options.create ?? (async () => receipt));
   const onClose = vi.fn();
@@ -120,12 +123,12 @@ it('waits for complete and retains the draft when closing is declined', async ()
   expect(view.create.mock.calls[0]?.[0]?.assetIds).toEqual(['asset']);
 });
 it('restores draft content and refuses to edit an unsupported future draft', async () => {
-  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
-  await store.save({ ...newCaptureDraft(), rawText: '恢复我' });
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
+  await store.save({ ...newCaptureDraft(owner), rawText: '恢复我' });
   const view = setup({ store });
   expect(await screen.findByRole('textbox', { name: '收集内容' })).toHaveValue('恢复我');
   view.unmount();
-  const futureStore = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const futureStore = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   vi.spyOn(futureStore, 'latest').mockRejectedValue(new Error('草稿版本 999 暂不支持，原始草稿已保留。'));
   setup({ store: futureStore });
   await screen.findByText(/999/);
@@ -151,7 +154,7 @@ it('persists input after debounce and does not announce intermediate saving stat
 });
 
 it('keeps a pending request frozen through close and reopen, ignoring an older response', async () => {
-  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
   let resolveReceipt: ((value: typeof receipt) => void) | undefined;
   const create = vi.fn<CaptureWriterApi['create']>(
@@ -184,7 +187,7 @@ it('keeps a pending request frozen through close and reopen, ignoring an older r
 });
 
 it('keeps locally newer content when an acknowledged older submission is cleaned up', async () => {
-  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   let resolveReceipt: ((value: typeof receipt) => void) | undefined;
   const view = setup({
     store,
@@ -204,7 +207,7 @@ it('keeps locally newer content when an acknowledged older submission is cleaned
 });
 
 it('retries while the closed session POST remains pending and ignores its later result', async () => {
-  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
   const releases: ((value: typeof receipt) => void)[] = [];
   const create = vi.fn<CaptureWriterApi['create']>(() => new Promise(resolve => releases.push(resolve)));
@@ -238,9 +241,9 @@ it('retries while the closed session POST remains pending and ignores its later 
 
 it('forks two composers sharing one draft without changing either operation body', async () => {
   const name = `composer-shared-${crypto.randomUUID()}`;
-  const storeA = new CaptureStore(name);
-  const storeB = new CaptureStore(name);
-  const base = await storeA.save({ ...newCaptureDraft(), rawText: '共同起点' });
+  const storeA = new CaptureStore(name, owner);
+  const storeB = new CaptureStore(name, owner);
+  const base = await storeA.save({ ...newCaptureDraft(owner), rawText: '共同起点' });
   const first = setup({
     store: storeA,
     create: async () => {
@@ -299,9 +302,9 @@ it('rebases its own debounce checkpoints without forking or changing operation i
 });
 
 it('does not expose the previous session input while reopening recovery is pending', async () => {
-  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
-  await store.save({ ...newCaptureDraft(), rawText: '之前草稿' });
+  await store.save({ ...newCaptureDraft(owner), rawText: '之前草稿' });
   const props = { store, onClose: vi.fn(), api: { create: vi.fn(), get: vi.fn() }, assetApi: { upload: vi.fn() } };
   const view = render(<CaptureComposer open {...props} />);
   await screen.findByDisplayValue('之前草稿');
@@ -332,7 +335,7 @@ it('retires a rejected frozen request so successful correction never restores th
 });
 
 it('retains the retry draft when a previous session cleanup resumes after reopening', async () => {
-  const store = new CaptureStore(`composer-${crypto.randomUUID()}`);
+  const store = new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
   let releaseCleanup: (() => void) | undefined;
   const nativeClear = store.clearIfUnchanged.bind(store);
@@ -414,8 +417,8 @@ it.each(['reupload', 'text-only'])(
 );
 
 it('requires explicit text-only recovery for a legacy expired upload whose File was not retained', async () => {
-  const store = new CaptureStore(`legacy-${crypto.randomUUID()}`);
-  await store.save({ ...newCaptureDraft(), rawText: '旧草稿文字', assetIds: ['expired'] });
+  const store = new CaptureStore(`legacy-${crypto.randomUUID()}`, owner);
+  await store.save({ ...newCaptureDraft(owner), rawText: '旧草稿文字', assetIds: ['expired'] });
   const writer = createCaptureWriterApi(
     createApiClient(
       'https://kb.test',
@@ -446,11 +449,11 @@ it.each([
 ])(
   'keeps $count unresolved legacy assets after new File retry and reopen until explicit $recovery',
   async ({ count, recovery }) => {
-    const store = new CaptureStore(`mixed-legacy-${crypto.randomUUID()}`);
+    const store = new CaptureStore(`mixed-legacy-${crypto.randomUUID()}`, owner);
     const legacy = Array.from({ length: count }, (_, index) => `legacy-${index}`);
     const file = new File(['new image'], 'new.png', { type: 'image/png' });
     await store.save({
-      ...newCaptureDraft(),
+      ...newCaptureDraft(owner),
       rawText: '混合旧附件和新图片',
       assetIds: [...legacy, 'uploaded-new'],
       completedUploads: [{ id: 'new-file', assetId: 'uploaded-new', file }],
@@ -515,8 +518,8 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
   async algorithm => {
     const name = `historical-composers-${crypto.randomUUID()}`;
     const legacy = await seedLegacyFrozenDraft(name, algorithm);
-    const storeA = new CaptureStore(name),
-      storeB = new CaptureStore(name);
+    const storeA = new CaptureStore(name, owner),
+      storeB = new CaptureStore(name, owner);
     const first = setup({ store: storeA });
     const second = setup({ store: storeB });
     await within(first.container).findByRole('button', { name: '重试保存' });
@@ -532,3 +535,210 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
     expect(first.create.mock.calls[0]?.[0].clientOperationId).toBe(legacy.clientOperationId);
   },
 );
+
+function replacementSession() {
+  const storage = new Map<string, string>();
+  const dependencies = {
+    storage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+    },
+    now: Date.now,
+    apiOrigin: 'https://kb.test',
+    lock: async <T,>(run: () => Promise<T>) => run(),
+    fetch: async () =>
+      Response.json({
+        tokenType: 'Bearer',
+        accessToken: 'fixture-access',
+        expiresIn: 900,
+        refreshToken: 'fixture-refresh',
+        refreshExpiresAt: '2099-01-01T00:00:00Z',
+      }),
+  };
+  const session = createAuthSession(dependencies);
+  return { session, replace: () => createAuthSession(dependencies).signIn('b@example.test', 'fixture') };
+}
+it('fences submission immediately on account replacement before React cleanup runs', async () => {
+  const { session, replace } = replacementSession();
+  await session.signIn('a@example.test', 'fixture');
+  const store = new CaptureStore(`identity-submit-${crypto.randomUUID()}`, owner);
+  stores.push(store);
+  const create = vi.fn(async () => receipt);
+  render(<CaptureComposer open onClose={() => {}} store={store} session={session} api={{ create, get: vi.fn() }} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private A' } });
+  await act(async () => {
+    await replace();
+    session.handleStorageChange();
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  expect(create).not.toHaveBeenCalled();
+  expect((await store.latest())?.rawText).toBe('private A');
+});
+it('ignores a late detail fetch after account replacement instead of repopulating private caches', async () => {
+  const { session, replace } = replacementSession();
+  await session.signIn('a@example.test', 'fixture');
+  const store = new CaptureStore(`identity-detail-${crypto.randomUUID()}`, owner);
+  stores.push(store);
+  let release: (() => void) | undefined;
+  const get = vi.fn(
+    () =>
+      new Promise<never>((_, reject) => {
+        release = () => reject(new Error('late'));
+      }),
+  );
+  const notified = vi.fn();
+  window.addEventListener(captureCreatedEvent, notified);
+  try {
+    render(
+      <CaptureComposer
+        open
+        onClose={() => {}}
+        store={store}
+        session={session}
+        api={{ create: async () => receipt, get }}
+      />,
+    );
+    fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private A' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await screen.findByRole('button', { name: '已保存' });
+    await act(async () => {
+      await replace();
+      session.handleStorageChange();
+      release?.();
+    });
+    expect(notified).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener(captureCreatedEvent, notified);
+  }
+});
+
+it('keeps upload bytes with the original owner and ignores upload completion after replacement', async () => {
+  const { session, replace } = replacementSession();
+  await session.signIn('a@example.test', 'fixture');
+  const name = `identity-upload-${crypto.randomUUID()}`;
+  const store = new CaptureStore(name, owner);
+  const other = new CaptureStore(name, { userId: 'other', workspaceId: owner.workspaceId });
+  stores.push(store, other);
+  let finish: ((asset: Awaited<ReturnType<AssetApi['upload']>>) => void) | undefined;
+  let signal: AbortSignal | undefined;
+  render(
+    <CaptureComposer
+      open
+      onClose={() => {}}
+      store={store}
+      session={session}
+      assetApi={{
+        upload: async (_file, abortSignal) => {
+          signal = abortSignal;
+          return new Promise(resolve => {
+            finish = resolve;
+          });
+        },
+      }}
+    />,
+  );
+  fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private upload' } });
+  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  fireEvent.change(screen.getByLabelText('添加图片'), {
+    target: { files: [new File(['private'], 'private.png', { type: 'image/png' })] },
+  });
+  await waitFor(() => expect(finish).toBeDefined());
+  await act(async () => {
+    await replace();
+    session.handleStorageChange();
+    finish?.({ id: 'late-asset' } as Awaited<ReturnType<AssetApi['upload']>>);
+  });
+  expect(signal?.aborted).toBe(true);
+  await waitFor(async () => expect((await store.latest())?.uploads).toHaveLength(1));
+  expect((await store.latest())?.assetIds).toEqual([]);
+  expect(await other.latest()).toBeUndefined();
+});
+
+it.each([true, false])(
+  'ignores an old close confirmation (%s) after reopening without unlocking the new close',
+  async approved => {
+    const store = new CaptureStore(`close-generation-${crypto.randomUUID()}`, owner);
+    stores.push(store);
+    await store.save({ ...newCaptureDraft(owner), rawText: '保留到下一次打开' });
+    vi.spyOn(store, 'save').mockImplementation(async draft => draft);
+    let finishOld!: (value: boolean) => void;
+    let finishNew!: (value: boolean) => void;
+    const confirmLeave = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>(resolve => {
+            finishOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>(resolve => {
+            finishNew = resolve;
+          }),
+      )
+      .mockResolvedValue(false);
+    const onClose = vi.fn();
+    const props = { store, confirmLeave, onClose };
+    const view = render(<CaptureComposer open {...props} />);
+    await screen.findByRole('textbox', { name: '收集内容' });
+    fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
+    expect(confirmLeave).toHaveBeenCalledTimes(1);
+    view.rerender(<CaptureComposer open={false} {...props} />);
+    view.rerender(<CaptureComposer open {...props} />);
+    expect(await screen.findByRole('textbox', { name: '收集内容' })).toHaveValue('保留到下一次打开');
+    fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
+    expect(confirmLeave).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      finishOld(approved);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '收集' })).toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
+    expect(confirmLeave).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      finishNew(true);
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  },
+);
+
+it('does not close a new owner dialog when the old owner draft checkpoint settles late', async () => {
+  const storeA = new CaptureStore(`close-owner-a-${crypto.randomUUID()}`, owner);
+  const storeB = new CaptureStore(`close-owner-b-${crypto.randomUUID()}`, {
+    userId: 'other',
+    workspaceId: owner.workspaceId,
+  });
+  stores.push(storeA, storeB);
+  await storeA.save({ ...newCaptureDraft(storeA.owner), rawText: '原账号内容' });
+  await storeB.save({ ...newCaptureDraft(storeB.owner), rawText: '新账号内容' });
+  let finishSave!: () => void;
+  const saving = new Promise<void>(resolve => {
+    finishSave = resolve;
+  });
+  const save = vi.spyOn(storeA, 'save').mockImplementation(async draft => {
+    await saving;
+    return draft;
+  });
+  const onClose = vi.fn();
+  const props = { onClose, confirmLeave: async () => true };
+  const view = render(<CaptureComposer open store={storeA} {...props} />);
+  await screen.findByRole('textbox', { name: '收集内容' });
+  fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  // Replacing the owner session unmounts A; its late onClose must not dismiss B.
+  view.rerender(<CaptureComposer key="other-owner" open store={storeB} {...props} />);
+  expect(await screen.findByRole('textbox', { name: '收集内容' })).toHaveValue('新账号内容');
+  await act(async () => {
+    finishSave();
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: '收集' })).toHaveAttribute('open');
+  expect(screen.getByRole('textbox', { name: '收集内容' })).toHaveValue('新账号内容');
+});

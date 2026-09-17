@@ -51,8 +51,12 @@ class InMemoryKnowledgeRepository
       .catch(() => undefined)
       .then(async () => {
         const change = mutation((await this.listActive(workspaceId)).map(document => document.snapshot()));
+        for (const { tree, expectedRevision } of change.treeWrites ?? []) {
+          const original = this.documents.get(tree.id)!.snapshot();
+          await this.persist({ document: Document.hydrate({ ...original, ...tree }), expectedRevision });
+        }
         for (const write of change.writes) await this.persist(write);
-        return change.document;
+        return this.documents.get(change.document.id)!.snapshot();
       });
     this.treeWrite = result;
     return result;

@@ -51,43 +51,48 @@ export class AgentProposalService {
     // Persist intent before entering the document transaction. Retrying the same
     // operation can then reconcile a response lost after the write committed.
     const decisionTraceId = randomBytes(16).toString('hex');
-    const intent = await this.store.mutateControl(actor, id, (state, emit) => {
-      const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
-      if (proposal.digest !== digest) throw new AgentConflictError('Proposal digest does not match');
-      const run = state.runs.find(run => run.id === proposal.runId)!;
-      if (proposal.status === 'executing' && !accept)
-        throw new AgentConflictError('An executing operation must be reconciled before rejection');
-      const operationId = clientOperationId ?? proposal.decisionOperationId ?? randomUUID();
-      const decisionHash = createHash('sha256').update(JSON.stringify({ proposalId, digest, accept })).digest('hex');
-      if (proposal.decisionOperationId !== undefined) {
-        if (proposal.decisionOperationId !== operationId || proposal.decisionHash !== decisionHash)
-          throw new AgentConflictError('Decision operation does not match the original request');
-        if (proposal.status !== 'executing') return { proposal, run, execute: false, replaying: true };
-      }
-      if (proposal.status === 'applied') return { proposal, run, execute: false, replaying: false };
-      if (proposal.status === 'executing') return { proposal, run, execute: true, replaying: true };
-      if (proposal.status !== 'pending' || run.status !== 'waiting_confirmation')
-        throw new AgentConflictError('Proposal is no longer pending');
-      proposal.decisionOperationId = operationId;
-      proposal.decisionHash = decisionHash;
-      if (Date.parse(proposal.expiresAt) <= Date.now()) proposal.status = 'expired';
-      else if (!accept) proposal.status = 'rejected';
-      else proposal.status = 'executing';
-      emit('proposal', run.id, {
-        proposalId,
-        status: proposal.status,
-        documentId: proposal.documentId,
-        traceId: decisionTraceId,
-        sourceTraceId: run.traceId,
-        action: accept ? 'confirm' : 'reject',
-      });
-      if (!state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status))) {
-        run.status = 'completed';
-        emit('run_status', run.id, { status: run.status });
-      }
-      projectAgentTaskProposalStatus(state, run.id);
-      return { proposal, run, execute: proposal.status === 'executing', replaying: false };
-    });
+    const intent = await this.store.mutateControl(
+      actor,
+      id,
+      (state, emit) => {
+        const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
+        if (proposal.digest !== digest) throw new AgentConflictError('Proposal digest does not match');
+        const run = state.runs.find(run => run.id === proposal.runId)!;
+        if (proposal.status === 'executing' && !accept)
+          throw new AgentConflictError('An executing operation must be reconciled before rejection');
+        const operationId = clientOperationId ?? proposal.decisionOperationId ?? randomUUID();
+        const decisionHash = createHash('sha256').update(JSON.stringify({ proposalId, digest, accept })).digest('hex');
+        if (proposal.decisionOperationId !== undefined) {
+          if (proposal.decisionOperationId !== operationId || proposal.decisionHash !== decisionHash)
+            throw new AgentConflictError('Decision operation does not match the original request');
+          if (proposal.status !== 'executing') return { proposal, run, execute: false, replaying: true };
+        }
+        if (proposal.status === 'applied') return { proposal, run, execute: false, replaying: false };
+        if (proposal.status === 'executing') return { proposal, run, execute: true, replaying: true };
+        if (proposal.status !== 'pending' || run.status !== 'waiting_confirmation')
+          throw new AgentConflictError('Proposal is no longer pending');
+        proposal.decisionOperationId = operationId;
+        proposal.decisionHash = decisionHash;
+        if (Date.parse(proposal.expiresAt) <= Date.now()) proposal.status = 'expired';
+        else if (!accept) proposal.status = 'rejected';
+        else proposal.status = 'executing';
+        emit('proposal', run.id, {
+          proposalId,
+          status: proposal.status,
+          documentId: proposal.documentId,
+          traceId: decisionTraceId,
+          sourceTraceId: run.traceId,
+          action: accept ? 'confirm' : 'reject',
+        });
+        if (!state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status))) {
+          run.status = 'completed';
+          emit('run_status', run.id, { status: run.status });
+        }
+        projectAgentTaskProposalStatus(state, run.id);
+        return { proposal, run, execute: proposal.status === 'executing', replaying: false };
+      },
+      { proposalId, includeActive: false },
+    );
     const observer = await this.observerFor(actor.workspaceId).catch(() => noopAgentObserver);
     const observation = observer.begin({
       kind: 'application',
@@ -151,27 +156,32 @@ export class AgentProposalService {
         error instanceof BlockNotFoundError ||
         error instanceof IdempotencyConflictError ||
         (error instanceof DocumentNotFoundError && (!intent.replaying || pageOperation));
-      await this.store.mutateControl(actor, id, (state, emit) => {
-        const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
-        if (proposal.status === 'applied') return;
-        if (conflict) proposal.status = 'conflict';
-        const run = state.runs.find(run => run.id === proposal.runId)!;
-        run.errorCode = conflict ? 'revision_conflict' : 'write_outcome_unknown';
-        emit('proposal', run.id, {
-          proposalId,
-          status: proposal.status,
-          outcome: conflict ? 'conflict' : 'unknown',
-          documentId: proposal.documentId,
-          traceId: decisionTraceId,
-          sourceTraceId: intent.run.traceId,
-          action: accept ? 'confirm' : 'reject',
-        });
-        if (!state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status))) {
-          run.status = 'completed';
-          emit('run_status', run.id, { status: run.status });
-        }
-        projectAgentTaskProposalStatus(state, run.id);
-      });
+      await this.store.mutateControl(
+        actor,
+        id,
+        (state, emit) => {
+          const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
+          if (proposal.status === 'applied') return;
+          if (conflict) proposal.status = 'conflict';
+          const run = state.runs.find(run => run.id === proposal.runId)!;
+          run.errorCode = conflict ? 'revision_conflict' : 'write_outcome_unknown';
+          emit('proposal', run.id, {
+            proposalId,
+            status: proposal.status,
+            outcome: conflict ? 'conflict' : 'unknown',
+            documentId: proposal.documentId,
+            traceId: decisionTraceId,
+            sourceTraceId: intent.run.traceId,
+            action: accept ? 'confirm' : 'reject',
+          });
+          if (!state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status))) {
+            run.status = 'completed';
+            emit('run_status', run.id, { status: run.status });
+          }
+          projectAgentTaskProposalStatus(state, run.id);
+        },
+        { proposalId, includeActive: false },
+      );
       observation.end({
         status: conflict ? 'conflict' : 'unknown',
         errorCode: conflict ? 'revision_conflict' : 'unknown',
@@ -179,34 +189,41 @@ export class AgentProposalService {
       await continueConversation(id);
       if (conflict)
         return publicProposal(
-          (await this.store.readControl(actor, id)).proposals.find(proposal => proposal.id === proposalId)!,
+          (await this.store.readControl(actor, id, { proposalId, includeActive: false })).proposals.find(
+            proposal => proposal.id === proposalId,
+          )!,
         );
       throw error;
     }
     try {
-      const result = await this.store.mutateControl(actor, id, (state, emit) => {
-        const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
-        if (proposal.status === 'applied') return proposal;
-        proposal.receipt = receipt;
-        proposal.status = 'applied';
-        const run = state.runs.find(run => run.id === proposal.runId)!;
-        delete run.errorCode;
-        emit('proposal', run.id, {
-          proposalId,
-          status: 'applied',
-          documentId: proposal.documentId,
-          traceId: decisionTraceId,
-          sourceTraceId: intent.run.traceId,
-          action: 'confirm',
-          outcome: 'applied',
-        });
-        if (!state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status))) {
-          run.status = 'completed';
-          emit('run_status', run.id, { status: run.status });
-        }
-        projectAgentTaskProposalStatus(state, run.id);
-        return proposal;
-      });
+      const result = await this.store.mutateControl(
+        actor,
+        id,
+        (state, emit) => {
+          const proposal = state.proposals.find(proposal => proposal.id === proposalId)!;
+          if (proposal.status === 'applied') return proposal;
+          proposal.receipt = receipt;
+          proposal.status = 'applied';
+          const run = state.runs.find(run => run.id === proposal.runId)!;
+          delete run.errorCode;
+          emit('proposal', run.id, {
+            proposalId,
+            status: 'applied',
+            documentId: proposal.documentId,
+            traceId: decisionTraceId,
+            sourceTraceId: intent.run.traceId,
+            action: 'confirm',
+            outcome: 'applied',
+          });
+          if (!state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status))) {
+            run.status = 'completed';
+            emit('run_status', run.id, { status: run.status });
+          }
+          projectAgentTaskProposalStatus(state, run.id);
+          return proposal;
+        },
+        { proposalId, includeActive: false },
+      );
       observation.end({ status: 'success', output: { proposalId, status: result.status, receipt } });
       await continueConversation(id);
       return publicProposal(result);

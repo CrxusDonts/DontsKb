@@ -19,7 +19,7 @@ import {
   Type,
 } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-responses';
-import { safeProviderFetch } from '../../settings/infrastructure/safe-provider-fetch';
+import { safeProviderFetch } from '../../../platform/http/safe-provider-fetch';
 import { AgentEngine } from '../application/agent-engine';
 import { AgentExecutionError } from '../application/agent-execution-error';
 import type { AgentObservation } from '../application/agent-observer';

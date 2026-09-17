@@ -5,12 +5,13 @@ import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures
 
 import { seedLegacyFrozenDraft } from './legacy-capture-draft';
 
+const owner = { userId: 'fixture-user', workspaceId: 'fixture-workspace' };
 const stores: CaptureStore[] = [];
 const names: string[] = [];
 function setup() {
   const name = `capture-test-${crypto.randomUUID()}`;
   names.push(name);
-  const store = new CaptureStore(name);
+  const store = new CaptureStore(name, owner);
   stores.push(store);
   return { store, name };
 }
@@ -20,14 +21,14 @@ afterEach(async () => {
 });
 it('clears only the submitted draft after an authoritative receipt', async () => {
   const { store } = setup();
-  const submitted = await store.save({ ...newCaptureDraft(), rawText: 'first' });
+  const submitted = await store.save({ ...newCaptureDraft(owner), rawText: 'first' });
   await store.save({ ...submitted, rawText: 'newer edit' });
   expect(await store.clearIfUnchanged(submitted.id, submitted.updatedAt)).toBe(false);
   expect((await store.get(submitted.id))?.rawText).toBe('newer edit');
 });
 it('restores the operation id, immutable pending request and upload bytes', async () => {
   const { store } = setup();
-  const draft = newCaptureDraft();
+  const draft = newCaptureDraft(owner);
   const submission = { clientOperationId: draft.clientOperationId, rawText: 'hello', source: 'web' as const };
   await store.save({
     ...draft,
@@ -44,11 +45,11 @@ it('preserves future-version drafts on read, overwrite and cleanup', async () =>
   const { store, name } = setup();
   const db = new Dexie(name);
   db.version(1).stores({ drafts: 'id, updatedAt' });
-  const future = { ...newCaptureDraft(), schemaVersion: 999, extra: 'untouched' };
+  const future = { ...newCaptureDraft(owner), schemaVersion: 999, extra: 'untouched' };
   await db.table('drafts').put(future);
   await expect(store.latest()).rejects.toThrow(/999/);
   await expect(store.get(future.id)).rejects.toThrow(/999/);
-  await expect(store.save({ ...newCaptureDraft(), id: future.id })).rejects.toThrow(/999/);
+  await expect(store.save({ ...newCaptureDraft(owner), id: future.id })).rejects.toThrow(/999/);
   await expect(store.clearIfUnchanged(future.id, future.updatedAt)).rejects.toThrow(/999/);
   expect(await db.table('drafts').get(future.id)).toEqual(future);
   db.close();
@@ -56,9 +57,9 @@ it('preserves future-version drafts on read, overwrite and cleanup', async () =>
 
 it('forks a stale writer and preserves the other tab frozen request', async () => {
   const { store, name } = setup();
-  const other = new CaptureStore(name);
+  const other = new CaptureStore(name, owner);
   stores.push(other);
-  const base = await store.save({ ...newCaptureDraft(), rawText: '共同起点' });
+  const base = await store.save({ ...newCaptureDraft(owner), rawText: '共同起点' });
   const stale = (await other.get(base.id))!;
   const frozen = await store.save({
     ...base,
@@ -82,9 +83,9 @@ it('forks a stale writer and preserves the other tab frozen request', async () =
 
 it('does not revive acknowledged input or reuse its operation id for stale edits', async () => {
   const { store, name } = setup();
-  const other = new CaptureStore(name);
+  const other = new CaptureStore(name, owner);
   stores.push(other);
-  const base = await store.save({ ...newCaptureDraft(), rawText: '原内容' });
+  const base = await store.save({ ...newCaptureDraft(owner), rawText: '原内容' });
   const stale = (await other.get(base.id))!;
   const submitted = await store.save({
     ...base,
@@ -101,10 +102,10 @@ it('does not revive acknowledged input or reuse its operation id for stale edits
 
 it('keeps no per-receipt storage while stale snapshots still receive fresh identities', async () => {
   const { store, name } = setup();
-  const stale = await store.save({ ...newCaptureDraft(), rawText: '旧标签' });
+  const stale = await store.save({ ...newCaptureDraft(owner), rawText: '旧标签' });
   await store.clearIfUnchanged(stale.id, stale.updatedAt);
   for (let index = 0; index < 30; index++) {
-    const saved = await store.save({ ...newCaptureDraft(), rawText: `内容 ${index}` });
+    const saved = await store.save({ ...newCaptureDraft(owner), rawText: `内容 ${index}` });
     await store.clearIfUnchanged(saved.id, saved.updatedAt);
   }
   const db = new Dexie(name);
@@ -119,7 +120,7 @@ it('keeps no per-receipt storage while stale snapshots still receive fresh ident
 
 it('retires only the matching rejected version and preserves a concurrent divergent row', async () => {
   const { store } = setup();
-  const base = await store.save({ ...newCaptureDraft(), rawText: '原输入' });
+  const base = await store.save({ ...newCaptureDraft(owner), rawText: '原输入' });
   const frozen = await store.save({
     ...base,
     submission: { clientOperationId: base.clientOperationId, rawText: base.rawText, source: 'web' },
@@ -138,7 +139,7 @@ it('retires only the matching rejected version and preserves a concurrent diverg
 
 it('rolls back deletion and rejection retirement when the request identity changes inside the transaction', async () => {
   const { store } = setup();
-  const saved = await store.save({ ...newCaptureDraft(), rawText: '保留事务内容' });
+  const saved = await store.save({ ...newCaptureDraft(owner), rawText: '保留事务内容' });
   let checks = 0;
   expect(await store.clearIfUnchanged(saved.id, saved.updatedAt, () => ++checks === 1)).toBe(false);
   expect(await store.get(saved.id)).toEqual(saved);
@@ -152,7 +153,7 @@ it('upgrades old local drafts with snapshot provenance and removes the receipt t
   const legacy = new Dexie(name);
   legacy.version(1).stores({ drafts: 'id, updatedAt' });
   legacy.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
-  const draft = newCaptureDraft();
+  const draft = newCaptureDraft(owner);
   await legacy.table('drafts').put(draft);
   await legacy.table('receipts').put({ id: 'retired', fingerprint: 'old-digest' });
   legacy.close();
@@ -172,14 +173,17 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
   async algorithm => {
     const { store, name } = setup();
     const legacy = await seedLegacyFrozenDraft(name, algorithm);
-    const other = new CaptureStore(name);
+    const other = new CaptureStore(name, owner);
     stores.push(other);
     const first = (await store.get(legacy.id))!;
     const stale = (await other.latest())!;
     const raw = new Dexie(name);
     await raw.open();
     expect(await raw.table('drafts').get(legacy.id)).toEqual(legacy);
-    expect(raw.verno).toBe(3);
+    expect(raw.verno).toBe(4);
+    expect(raw.table('drafts').schema.indexes.map(index => index.name)).toContain(
+      '[owner.userId+owner.workspaceId+updatedAt]',
+    );
     raw.close();
     expect(await store.clearIfUnchanged(first.id, first.updatedAt)).toBe(true);
     const checkpoint = await other.save(stale);
@@ -202,3 +206,44 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
     expect(resolved.clientOperationId).not.toBe(unresolved.clientOperationId);
   },
 );
+
+it('isolates content, frozen submissions and upload bytes by user and workspace', async () => {
+  const { name } = setup();
+  const owner = { userId: 'a', workspaceId: 'one' };
+  const a = new CaptureStore(name, owner);
+  const b = new CaptureStore(name, { userId: 'b', workspaceId: 'one' });
+  const otherWorkspace = new CaptureStore(name, { userId: 'a', workspaceId: 'two' });
+  stores.push(a, b, otherWorkspace);
+  const draft = {
+    ...newCaptureDraft(owner),
+    owner,
+    rawText: 'private A',
+    uploads: [{ id: 'file-a', file: new File(['private'], 'a.png'), status: 'failed' as const }],
+  };
+  const saved = await a.save({
+    ...draft,
+    submission: { clientOperationId: draft.clientOperationId, rawText: draft.rawText, source: 'web' },
+  });
+  expect(await b.latest()).toBeUndefined();
+  expect(await otherWorkspace.latest()).toBeUndefined();
+  expect(await b.get(saved.id)).toBeUndefined();
+  await expect(b.save(saved)).rejects.toThrow(/归属/);
+  await expect(b.releaseRejected(saved)).rejects.toThrow(/归属/);
+  expect(await b.clearIfUnchanged(saved.id, saved.updatedAt)).toBe(false);
+  expect((await a.latest())?.rawText).toBe('private A');
+});
+it('leaves unowned historical rows untouched and never automatically restores them', async () => {
+  const { name } = setup();
+  const db = new Dexie(name);
+  db.version(3).stores({ drafts: 'id, updatedAt' });
+  const { owner: _owner, ...unowned } = newCaptureDraft(owner);
+  const legacy = { ...unowned, rawText: 'unowned legacy' };
+  await db.table('drafts').put(legacy);
+  const owned = new CaptureStore(name, { userId: 'a', workspaceId: 'one' });
+  stores.push(owned);
+  expect(await owned.latest()).toBeUndefined();
+  expect(await owned.get(legacy.id)).toBeUndefined();
+  expect(await owned.clearIfUnchanged(legacy.id, legacy.updatedAt)).toBe(false);
+  expect(await db.table('drafts').get(legacy.id)).toEqual(legacy);
+  db.close();
+});

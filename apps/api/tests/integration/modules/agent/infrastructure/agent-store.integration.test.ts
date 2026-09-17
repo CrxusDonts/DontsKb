@@ -330,11 +330,17 @@ it('stores artifact revisions separately while control snapshots only carry boun
     content: '第二版',
   });
   expect([first.revision, second.revision]).toEqual([1, 2]);
-  expect((await store.readControl(actor, id)).artifacts).toEqual([
+  expect(
+    (await store.readControl(actor, id, { runId: run.id, includeActive: false, includeArtifacts: true })).artifacts,
+  ).toEqual([
     expect.objectContaining({ id: artifactId, revision: 1, size: 3 }),
     expect.objectContaining({ id: artifactId, revision: 2, size: 3 }),
   ]);
-  expect((await store.readControl(actor, id)).artifacts.every(item => item.content === undefined)).toBe(true);
+  expect(
+    (
+      await store.readControl(actor, id, { runId: run.id, includeActive: false, includeArtifacts: true })
+    ).artifacts.every(item => item.content === undefined),
+  ).toBe(true);
   expect(await store.readTaskArtifact(actor, id, run.taskId, artifactId, 2)).toEqual(
     expect.objectContaining({ content: '第二版', revision: 2 }),
   );
@@ -435,4 +441,202 @@ it('retains historical attachment references when a control mutation expires a p
       .where(eq(agentAssetReferences.conversationId, id)),
   ).toEqual([{ assetId }]);
   expect((await store.read(actor, id)).messages.at(-1)?.contexts).toEqual([{ kind: 'asset', assetId }]);
+});
+
+it('bounds runtime and history projections while retaining old unresolved work and targeted replay', async () => {
+  const { actor, id, run } = await fixture();
+  const history = Array.from({ length: 40 }, () => ({ ...makeRun(id), status: 'completed' as const }));
+  const proposals = history.map((item, index) => ({
+    id: randomUUID(),
+    runId: item.id,
+    documentId: randomUUID(),
+    baseRevision: 1,
+    digest: `digest-${index}`,
+    summary: `proposal-${index}`,
+    request: { original: index },
+    preview: {},
+    status:
+      index === 0
+        ? ('pending' as const)
+        : index === 1
+          ? ('executing' as const)
+          : index === 2
+            ? ('applied' as const)
+            : ('expired' as const),
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+    ...(index === 2
+      ? { receipt: { revision: 2 }, decisionOperationId: randomUUID(), decisionHash: 'decision-hash' }
+      : {}),
+  }));
+  await store.mutate(actor, id, state => {
+    for (const [index, item] of history.entries()) {
+      state.runs.push({ ...item, timeline: [{ spanId: randomUUID(), type: 'tool_status', status: 'completed' }] });
+      const messageId = randomUUID();
+      state.messages.push({
+        id: messageId,
+        runId: item.id,
+        role: 'user',
+        text: `history-${index}`,
+        contexts: [],
+        createdAt: item.createdAt,
+      });
+      state.tasks.push({
+        id: item.taskId,
+        runId: item.id,
+        requestMessageId: messageId,
+        goal: `history-${index}`,
+        goalRevision: 1,
+        delivery: 'answer',
+        structured: false,
+        criteria: [],
+        progress: [],
+        status: 'completed',
+        modelRequests: 0,
+        toolCalls: 0,
+        repairCount: 0,
+        createdAt: item.createdAt,
+        updatedAt: item.createdAt,
+      });
+    }
+    state.proposals.push(...proposals);
+  });
+  const control = await store.readControl(actor, id);
+  expect(control.runs.map(item => item.id)).toEqual([run.id, history[0]!.id, history[1]!.id]);
+  expect(control.runs.every(item => item.timeline === undefined)).toBe(true);
+  expect(control.tasks).toHaveLength(2);
+  expect(control.proposals.map(item => item.id)).toEqual(proposals.slice(0, 2).map(item => item.id));
+  const replay = await store.readControl(actor, id, {
+    clientOperationId: history[2]!.clientOperationId,
+    includeActive: false,
+  });
+  expect(replay.runs.map(item => item.id)).toEqual([history[2]!.id]);
+  expect(replay.proposals[0]).toMatchObject(proposals[2]!);
+  await store.mutateControl(
+    actor,
+    id,
+    state => {
+      expect(state.runs).toHaveLength(1);
+      expect(state.proposals[0]).toMatchObject(proposals[2]!);
+      state.runs[0]!.errorCode = 'targeted';
+    },
+    { proposalId: proposals[2]!.id, includeActive: false },
+  );
+  const receipts = await store.readProposalReceipts(actor, id);
+  expect(receipts).toHaveLength(40);
+  expect(receipts[2]).toMatchObject({ id: proposals[2]!.id, receipt: { revision: 2 } });
+  expect(receipts[2]).not.toHaveProperty('preview');
+  expect(receipts[2]).not.toHaveProperty('request');
+  const snapshot = await store.readSnapshot(actor, id);
+  expect(snapshot.messages).toHaveLength(30);
+  expect(snapshot.runs).toHaveLength(33);
+  expect(snapshot.runs.some(item => item.id === history[2]!.id)).toBe(false);
+  expect(snapshot.proposals).toHaveLength(32);
+  const older = await store.readMessagePage(actor, id, snapshot.nextMessageCursor!);
+  expect(older.runs).toHaveLength(11);
+  expect(older.runs.find(item => item.id === history[2]!.id)).toMatchObject({
+    errorCode: 'targeted',
+    timeline: expect.any(Array),
+  });
+  expect(older.proposals).toHaveLength(10);
+  expect(older.tasks).toHaveLength(10);
+  expect(older.nextCursor).toBeNull();
+  expect((await store.read(actor, id)).runs).toHaveLength(41);
+  const newProposal = { ...proposals[0]!, id: randomUUID(), runId: run.id };
+  await store.mutateControl(
+    actor,
+    id,
+    state => {
+      state.proposals.push(newProposal);
+    },
+    { runId: run.id, includeActive: false },
+  );
+  const ordered = await client.db
+    .select()
+    .from(agentProposals)
+    .where(eq(agentProposals.conversationId, id))
+    .orderBy(agentProposals.sequence);
+  expect(ordered.at(-1)?.id).toBe(newProposal.id);
+  expect(ordered.at(-1)?.sequence).toBe(40);
+});
+
+it('does not lock unrelated completed runs when mutating active control', async () => {
+  const { actor, id, run } = await fixture();
+  const historical = { ...makeRun(id), status: 'completed' as const };
+  await appendRun(actor, id, historical);
+  let enter!: () => void;
+  const entered = new Promise<void>(resolve => {
+    enter = resolve;
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const control = store.mutateControl(actor, id, async state => {
+    expect(state.runs.map(item => item.id)).toEqual([run.id]);
+    enter();
+    await gate;
+    state.conversation.title = 'Scoped control';
+  });
+  await entered;
+  try {
+    await client.db.transaction(async tx => {
+      await tx.execute(sql`select id from agent_runs where id = ${historical.id} for update nowait`);
+    });
+  } finally {
+    release();
+    await control;
+  }
+});
+
+it('keeps explicitly required receipts from earlier task runs in control state without their timeline', async () => {
+  const { actor, id, run } = await fixture();
+  const previous = { ...makeRun(id), taskId: run.taskId, status: 'completed' as const };
+  const proposalId = randomUUID();
+  await store.mutate(actor, id, state => {
+    state.runs.push({ ...previous, timeline: [{ spanId: randomUUID(), status: 'completed' }] });
+    state.proposals.push({
+      id: proposalId,
+      runId: previous.id,
+      documentId: randomUUID(),
+      baseRevision: 1,
+      digest: 'digest',
+      summary: 'Earlier task receipt',
+      request: {},
+      preview: {},
+      status: 'applied',
+      receipt: { revision: 2 },
+      expiresAt: new Date().toISOString(),
+    });
+    state.tasks.push({
+      id: run.taskId,
+      runId: run.id,
+      requestMessageId: state.messages[0]!.id,
+      goal: 'Continue',
+      goalRevision: 1,
+      delivery: 'applied_change',
+      structured: true,
+      criteria: [],
+      progress: [],
+      status: 'active',
+      result: {
+        goalRevision: 1,
+        summary: 'Delivered',
+        satisfiedCriteria: [],
+        unmetCriteria: [],
+        proposalIds: [proposalId],
+      },
+      modelRequests: 0,
+      toolCalls: 0,
+      repairCount: 0,
+      createdAt: run.createdAt,
+      updatedAt: run.createdAt,
+    });
+  });
+  const projected = await store.readControl(actor, id);
+  expect(projected.proposals).toHaveLength(1);
+  expect(projected.proposals[0]).toMatchObject({ id: proposalId, receipt: { revision: 2 } });
+  expect(projected.runs.find(item => item.id === previous.id)).not.toHaveProperty('timeline');
+  const budget = await store.readControl(actor, id, { runId: run.id, includeActive: false, includeProposals: false });
+  expect(budget.runs.map(item => item.id)).toEqual([run.id]);
+  expect(budget.proposals).toEqual([]);
 });

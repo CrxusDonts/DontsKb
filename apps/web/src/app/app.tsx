@@ -276,19 +276,21 @@ function CaptureDetailRoute() {
       createPageError={error}
       onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
       editor={
-        <div className="capture-workspace has-detail">
-          <CaptureInbox
-            api={captureApi}
-            filters={filters}
-            restorePosition={false}
-            onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-            onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
-          />
-          <CaptureDetail
-            key={captureId}
-            id={captureId}
-            onBack={() => void navigate({ to: '/captures', search: filters, resetScroll: false })}
-          />
+        <div className="capture-workspace-container">
+          <div className="capture-workspace has-detail">
+            <CaptureInbox
+              api={captureApi}
+              filters={filters}
+              restorePosition={false}
+              onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
+              onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
+            />
+            <CaptureDetail
+              key={captureId}
+              id={captureId}
+              onBack={() => void navigate({ to: '/captures', search: filters, resetScroll: false })}
+            />
+          </div>
         </div>
       }
     />

@@ -37,7 +37,6 @@
     position: relative;
   }
   .capture-filter-control > button,
-  .capture-primary,
   .capture-filter-chips button {
     display: inline-flex;
     align-items: center;
@@ -97,14 +96,6 @@
   .capture-inbox button:disabled {
     cursor: default;
     opacity: 0.6;
-  }
-  .capture-inbox .capture-primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-contrast);
-  }
-  .capture-inbox .capture-primary:hover {
-    background: var(--accent-hover);
   }
   .capture-grid {
     display: grid;

@@ -42,10 +42,14 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
           );
         });
         const change = mutation(current.map(document => document.snapshot()));
+        for (const { tree, expectedRevision } of change.treeWrites ?? []) {
+          const original = this.documents.get(tree.id)!.snapshot();
+          await this.persist({ document: Document.hydrate({ ...original, ...tree }), expectedRevision });
+        }
         for (const write of change.writes) {
           await this.persist(write);
         }
-        return change.document;
+        return this.documents.get(change.document.id)!.snapshot();
       } catch (error) {
         for (const [id, document] of this.documents) {
           if (document.snapshot().workspaceId === workspaceId) this.documents.delete(id);
@@ -76,6 +80,12 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
     const document = this.documents.get(id);
     const snapshot = document?.snapshot();
     return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? (document ?? null) : null;
+  }
+
+  async listTree(workspaceId: WorkspaceId, includeTrashed = false) {
+    return [...this.documents.values()]
+      .map(document => document.snapshot())
+      .filter(snapshot => snapshot.workspaceId === workspaceId && (includeTrashed || snapshot.status === 'active'));
   }
 
   async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {

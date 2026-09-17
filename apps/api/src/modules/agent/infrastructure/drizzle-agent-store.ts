@@ -17,10 +17,17 @@ import {
   authSessions,
   workspaceMembers,
 } from '../../../db/schema';
-import { AgentStore } from '../application/agent-store';
+import { AgentStore, type AgentControlScope } from '../application/agent-store';
 import { AgentConflictError, AgentNotFoundError, InvalidAgentRequestError } from '../application/agent-errors';
 import type { AgentEvent, AgentRun, AgentState } from '../domain/agent-state';
-import { changed, persistState, projectState, same, type Transaction } from './agent-relational-state';
+import {
+  changed,
+  controlRunFilter,
+  persistState,
+  projectState,
+  same,
+  type Transaction,
+} from './agent-relational-state';
 import { syncAgentAssetReferences } from './sync-agent-asset-references';
 function checkpointHash(message: unknown): string {
   const canonical = (value: unknown): unknown =>
@@ -262,11 +269,29 @@ export class DrizzleAgentStore extends AgentStore {
     return this.db.transaction(
       async tx => {
         const [row] = await tx
-          .select({ id: conversations.id })
+          .select()
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
         if (!row) throw new AgentNotFoundError();
-        return this.messagePage(tx, id, before, limit);
+        const page = await this.messagePage(tx, id, before, limit);
+        const history = await projectState(
+          tx,
+          row,
+          false,
+          {
+            runIds: [...new Set(page.items.map(message => message.runId))],
+            includeActive: false,
+            includeArtifacts: true,
+          },
+          true,
+        );
+        return {
+          ...page,
+          runs: history.runs,
+          proposals: history.proposals,
+          tasks: history.tasks,
+          artifacts: history.artifacts,
+        };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
@@ -279,17 +304,54 @@ export class DrizzleAgentStore extends AgentStore {
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
         if (!row) throw new AgentNotFoundError();
-        const state = await projectState(tx, row, false);
         const page = await this.messagePage(tx, id, undefined, 30);
+        const state = await projectState(
+          tx,
+          row,
+          false,
+          {
+            runIds: [...new Set(page.items.map(message => message.runId))],
+            includeArtifacts: true,
+          },
+          true,
+        );
         return { ...state, messages: page.items, nextMessageCursor: page.nextCursor };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
   }
-  async readControl(actor: ActorContext, id: string) {
-    return this.read(actor, id, false);
+  async readProposalReceipts(actor: ActorContext, id: string) {
+    return this.db.transaction(
+      async tx => {
+        const [conversation] = await tx
+          .select({ id: conversations.id })
+          .from(conversations)
+          .where(and(this.scope(actor), eq(conversations.id, id)));
+        if (!conversation) throw new AgentNotFoundError();
+        const rows = await tx
+          .select({
+            id: agentProposals.id,
+            documentId: agentProposals.documentId,
+            summary: agentProposals.summary,
+            status: agentProposals.status,
+            receipt: agentProposals.receipt,
+          })
+          .from(agentProposals)
+          .where(eq(agentProposals.conversationId, id))
+          .orderBy(desc(agentProposals.sequence))
+          .limit(50);
+        return rows.reverse().map(({ receipt, ...row }) => ({ ...row, ...(receipt === null ? {} : { receipt }) }));
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
   }
-  async read(actor: ActorContext, id: string, includeMessages = true) {
+  async readControl(actor: ActorContext, id: string, scope: AgentControlScope = {}) {
+    return this.project(actor, id, false, scope);
+  }
+  async read(actor: ActorContext, id: string, scope?: AgentControlScope) {
+    return this.project(actor, id, true, scope);
+  }
+  private async project(actor: ActorContext, id: string, includeMessages: boolean, scope?: AgentControlScope) {
     return this.db.transaction(
       async tx => {
         const [row] = await tx
@@ -297,7 +359,7 @@ export class DrizzleAgentStore extends AgentStore {
           .from(conversations)
           .where(and(this.scope(actor), eq(conversations.id, id)));
         if (!row) throw new AgentNotFoundError();
-        return projectState(tx, row, includeMessages);
+        return projectState(tx, row, includeMessages, scope);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
@@ -309,8 +371,9 @@ export class DrizzleAgentStore extends AgentStore {
       state: AgentState,
       emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void,
     ) => T | Promise<T>,
+    scope: AgentControlScope = {},
   ) {
-    return this.mutate(actor, id, operation, false);
+    return this.change(actor, id, operation, false, scope);
   }
   async mutate<T>(
     actor: ActorContext,
@@ -319,7 +382,19 @@ export class DrizzleAgentStore extends AgentStore {
       state: AgentState,
       emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void,
     ) => T | Promise<T>,
-    includeMessages = true,
+    scope?: AgentControlScope,
+  ) {
+    return this.change(actor, id, operation, true, scope);
+  }
+  private async change<T>(
+    actor: ActorContext,
+    id: string,
+    operation: (
+      state: AgentState,
+      emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void,
+    ) => T | Promise<T>,
+    includeMessages: boolean,
+    scope?: AgentControlScope,
   ) {
     return this.db.transaction(async tx => {
       const row = await this.lock(tx, actor, id);
@@ -327,10 +402,10 @@ export class DrizzleAgentStore extends AgentStore {
       await tx
         .select({ id: agentRuns.id })
         .from(agentRuns)
-        .where(eq(agentRuns.conversationId, id))
+        .where(scope ? controlRunFilter(tx, id, scope) : eq(agentRuns.conversationId, id))
         .orderBy(agentRuns.sequence)
         .for('update');
-      const state = await projectState(tx, row, includeMessages);
+      const state = await projectState(tx, row, includeMessages, scope);
       const before = structuredClone(state);
       const events: AgentEvent[] = [];
       const result = await operation(state, (type, runId, payload = {}) =>
@@ -340,12 +415,18 @@ export class DrizzleAgentStore extends AgentStore {
       if (!events.length && same(state, before)) return result;
       if (!same(referenceInputs(state), referenceInputs(before))) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${actor.workspaceId}, 0))`);
-        await syncAgentAssetReferences(
-          tx,
-          actor.workspaceId,
-          id,
-          includeMessages ? state : { ...state, messages: (await projectState(tx, row)).messages },
-        );
+        // References require all immutable message attachments and all unresolved previews,
+        // but never unrelated completed run history. Overlay this transaction's pending changes.
+        const references = await projectState(tx, row, true, {});
+        const proposals = new Map(references.proposals.map(proposal => [proposal.id, proposal]));
+        for (const proposal of state.proposals) proposals.set(proposal.id, proposal);
+        const messages = new Map(references.messages.map(message => [message.id, message]));
+        for (const message of state.messages) messages.set(message.id, message);
+        await syncAgentAssetReferences(tx, actor.workspaceId, id, {
+          ...references,
+          proposals: [...proposals.values()],
+          messages: [...messages.values()],
+        });
       }
       const counters = { messageSequence: row.messageSequence, runSequence: row.runSequence };
       await persistState(tx, before, state, counters);

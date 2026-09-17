@@ -6,9 +6,9 @@ import type { DocumentId } from '@dontskb/shared';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 
 import type { AssetMetadata } from '../../assets/domain/asset';
-import type { DocumentWrite } from '../../knowledge/application/document-write-port';
+import type { DocumentTreeWrite } from '../../knowledge/application/document-write-port';
 import { maxDocumentTags, normalizeTagName } from '../../knowledge/application/tag-service';
-import { Document, type DocumentSnapshot } from '../../knowledge/domain/document';
+import { changeDocumentTree, type DocumentTreeSnapshot } from '../../knowledge/domain/document-tree-state';
 import { compareDocumentTreeOrder, normalizeSiblingOrder } from '../../knowledge/domain/document-tree';
 import {
   ImportArchiveInvalidError,
@@ -19,11 +19,11 @@ import {
 
 type CompiledDocument = ParsedImportDocument & { id: DocumentId; content: EditorDocument };
 
-export function currentTreePaths(current: readonly DocumentSnapshot[]): Set<string> {
+export function currentTreePaths(current: readonly DocumentTreeSnapshot[]): Set<string> {
   const byId = new Map(current.map(document => [document.id, document]));
   const cache = new Map<DocumentId, string>();
   const visiting = new Set<DocumentId>();
-  const pathFor = (document: DocumentSnapshot): string => {
+  const pathFor = (document: DocumentTreeSnapshot): string => {
     const cached = cache.get(document.id);
     if (cached) return cached;
     if (visiting.has(document.id)) return document.title;
@@ -39,7 +39,7 @@ export function currentTreePaths(current: readonly DocumentSnapshot[]): Set<stri
 
 export function duplicateWarnings(
   parsed: ParsedWorkspaceImport,
-  current: readonly DocumentSnapshot[],
+  current: readonly DocumentTreeSnapshot[],
 ): ImportWarning[] {
   const warnings: ImportWarning[] = [];
   const existing = currentTreePaths(current);
@@ -135,17 +135,10 @@ export function orderDocuments(documents: readonly ParsedImportDocument[]): Pars
   return ordered;
 }
 
-export function prepareExistingRepair(document: Document, expectedRevision: number): DocumentWrite {
-  return {
-    document,
-    expectedRevision,
-  };
-}
-
 export function normalizedRoots(
-  current: readonly DocumentSnapshot[],
+  current: readonly DocumentTreeSnapshot[],
   now: Date,
-): { roots: DocumentSnapshot[]; writes: DocumentWrite[] } {
+): { roots: DocumentTreeSnapshot[]; writes: DocumentTreeWrite[] } {
   const originals = current.filter(document => document.parentId === null).sort(compareDocumentTreeOrder);
   let roots = normalizeSiblingOrder(originals);
   try {
@@ -157,9 +150,13 @@ export function normalizedRoots(
   const originalKeys = new Map(originals.map(document => [document.id, document.sortOrder]));
   const writes = roots.flatMap(snapshot => {
     if (originalKeys.get(snapshot.id) === snapshot.sortOrder) return [];
-    const document = Document.hydrate(snapshot);
-    document.move({ parentId: null, sortOrder: snapshot.sortOrder, baseRevision: snapshot.revision, now });
-    return [prepareExistingRepair(document, snapshot.revision)];
+    const tree = changeDocumentTree(
+      snapshot,
+      { parentId: null, sortOrder: snapshot.sortOrder },
+      snapshot.revision,
+      now,
+    );
+    return [{ tree, expectedRevision: snapshot.revision }];
   });
   return { roots, writes };
 }

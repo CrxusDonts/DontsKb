@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { createLangfuseAgentObserver } from '../../agent/infrastructure/langfuse-agent-observer';
+import { createLangfuseAgentObserver } from '../../../platform/observability/langfuse-agent-observer';
 import type { LangfuseDiagnostic } from '../application/settings-probe-service';
 
 /** Uses the runtime exporter with synthetic data. Completion is local, best effort. */

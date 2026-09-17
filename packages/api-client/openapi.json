@@ -5835,11 +5835,39 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRunDto"
+            }
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentProposalDto"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskDto"
+            }
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskArtifactDto"
+            }
           }
         },
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "runs",
+          "proposals",
+          "tasks",
+          "artifacts"
         ]
       },
       "UpdateAgentConversationDto": {

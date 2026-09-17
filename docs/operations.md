@@ -237,7 +237,9 @@ bash /home/ubuntu/dontskb/app/scripts/deploy-production.sh <full-commit-sha>
 
 ## Authentication lifecycle
 
-Web and future clients authenticate business requests with `Authorization: Bearer <access JWT>`; authentication cookies do not authorize API access. Access JWTs live for 15 minutes and are kept only in browser memory. The browser persists only the rotating refresh credential and its fixed 30-day expiry, then obtains a new access JWT when the page or browser starts. Logout revokes the current database-backed session, so its still-unexpired access JWTs stop authorizing requests immediately. A network failure during logout can only prove local sign-out; the UI reports that the server-side session may still need revocation.
+Web and future clients authenticate business requests with `Authorization: Bearer <access JWT>`; authentication cookies do not authorize API access. Access JWTs live for 15 minutes and are kept only in browser memory. The browser persists the rotating refresh credential, its fixed 30-day expiry, and a local session identity marker (not an access token), then obtains a new access JWT when the page or browser starts. Logout revokes the current database-backed session, so its still-unexpired access JWTs stop authorizing requests immediately. A network failure during logout can only prove local sign-out; the UI reports that the server-side session may still need revocation.
+
+Explicit login replaces the local session marker; refresh rotation keeps it stable. Other tabs treat a replaced marker as an identity boundary: cancel old requests, clear private caches and return to sign-in. Ordinary credential rotation does not clear the current workspace. Legacy credentials without a marker migrate under the storage lock to a SHA-256-derived marker; tabs observing the same original credential recognize that migration, while an explicit new login always receives a fresh marker.
 
 Keep `BETTER_AUTH_SECRET` and `JWT_SECRET` separate and at least 32 bytes. `BETTER_AUTH_SECRET` remains part of owner credential/bootstrap compatibility; `JWT_SECRET` signs access tokens. Changing `JWT_SECRET` invalidates existing access JWTs, but a still-valid refresh session can issue a token under the new key. Refresh sessions and token digests are database data and are included in normal database backups; plaintext refresh credentials and deployment secrets are not in the backup, logs, URLs, or manifest. Preserve deployment secrets separately from backups.
 
@@ -431,6 +433,10 @@ For an operations-image run, mount this test file read-only under `/app/tests/op
 
 Local MinIO/PostgreSQL and browser evidence does not establish R2 deployment acceptance. For first-time R2 integration, verify the following with a private R2 bucket. For later storage protocol or recovery changes, rerun the affected boundaries; unrelated deployments do not require repeating this full suite: exact-origin CORS preflight; real signed raw PUT/GET; signed Content-Type and If-None-Match with altered/missing header rejection; second PUT refusal and original byte preservation; expired grants; completion byte/hash/content validation; no application credentials in object requests; historical download/restore; cleanup grace and locks; and a complete backup into an independently empty recovery prefix/database. Keep diagnostic artifacts signature-safe. Record the tested revision and environment in a dated acceptance report; this guide does not establish current credentials or deployment status.
 
+### 附件引用投影升级
+
+增量迁移 `0015_snapshot_asset_references.sql` 为历史版本与变更回执建立附件引用表，并为当前/历史/回执记录增加投影完成标记。迁移回填可识别的 1–7 版正文，不改写权威内容；未知形状、未来版本或缺失附件保留未完成标记，阻止该工作区清理。不要手工将标记置为完成来绕过保护。升级仍走既有联合备份、迁移与健康验证流程。
+
 ### 已激活孤立附件清理
 
 `cleanup-uploads` 仍负责过期 pending 上传。已激活附件使用独立命令，默认只预览：
@@ -444,7 +450,7 @@ node dist/cleanup-assets.mjs --dry-run
 node scripts/cleanup-assets.mjs --dry-run
 ```
 
-运行前显式提供目标 `DATABASE_URL` 与附件存储配置；local 路径相对命令工作目录，必须与 API 实际目录一致。命令不会自动加载根 `.env`。仅清理创建超过 24 小时的 active 孤立附件，每次最多处理 100 个；deleting 失败记录会重试。当前正文（包含回收站）、所有历史快照与成功变更回执中的正文引用、Agent 会话引用，以及正常/回收站卡片的 content/preview 附件引用均受保护；未知格式版本或损坏内容阻止对应工作区的新删除。
+运行前显式提供目标 `DATABASE_URL` 与附件存储配置；local 路径相对命令工作目录，必须与 API 实际目录一致。命令不会自动加载根 `.env`。仅清理创建超过 24 小时的 active 孤立附件，每次最多处理 100 个；deleting 失败记录会重试。当前正文（包含回收站）、所有历史快照与成功变更回执中的正文引用、Agent 会话引用，以及正常/回收站卡片的 content/preview 附件引用均受保护；未知格式版本、损坏内容或未完成引用投影阻止对应工作区的新删除。当前、历史与成功回执引用在写入时维护，清理以引用索引的 `NOT EXISTS` 查询筛选候选，不再在工作区锁内全量解析正文。
 
 执行时在文档、Agent 和卡片创建共用的工作区事务锁内重新检查引用，所有新增引用路径先获取该锁、再锁成员/实体/资源行；提交 deleting 标记后才删除存储字节，新引用必须验证 active 状态，不能重新引用 deleting 资源；删除成功才清理数据库资源及对应 completed 上传记录。存储失败保留 deleting 状态，重试安全。命令只输出计数，不输出对象 key、签名或凭据；出现失败或阻止时退出码为 1。它不清理历史版本，也不自动定时执行。首次运行先检查 dry-run，本文档不代表生产执行授权。
 

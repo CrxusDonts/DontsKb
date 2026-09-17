@@ -77,6 +77,14 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 
 共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 的门禁集合以根 package.json 为准：先运行 lint、只读格式与 Web 弃用检查，再运行测试、类型、构建和 `test:artifact:built`，避免产物检查再次构建；独立 `test:artifact` 仍会先构建。发布 CI 使用同样的 lint/格式门禁，并继续执行完整的包级测试、类型、构建、产物与运维检查。
 
+### 架构边界回归
+
+- `tests/tooling/api-boundaries.test.mjs` 检查 domain/application 依赖以及跨模块私有基础设施引用。
+- API 的 `document-tree-metadata.test.ts` 验证树查询不加载无关正文，树写入不重建正文投影。
+- Agent 的 store/service 测试覆盖定向控制、旧提案重放、历史分页及停止接单/收尾；真实数据库用例验证无关历史运行未被锁定。
+- 附件 integration 覆盖 `0015` 老数据回填、未知格式阻止清理、历史/回执引用保留和并发清理。需要显式专用 `TEST_DATABASE_URL`；S3 生命周期用例另需隔离对象存储。
+- `auth-identity-fixture.spec.ts` 使用 Chromium 与隔离 HTTP 夹具验证跨标签登录替换、正常轮换以及收集草稿账号隔离。夹具证明浏览器状态隔离，不替代生产认证或物理中文输入法验收。
+
 ## 常用命令
 
 要求 Node.js >=22.22、Corepack、仓库固定的 pnpm 11.25.0。

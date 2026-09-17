@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
   agentConversations,
@@ -11,6 +11,7 @@ import {
   agentTasks,
   agentTaskArtifacts,
 } from '../../../db/schema';
+import type { AgentControlScope } from '../application/agent-store';
 import type { AgentRun, AgentState } from '../domain/agent-state';
 export type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 export const same = isDeepStrictEqual;
@@ -42,10 +43,41 @@ export function runValues(run: AgentRun) {
     toolCalls: run.toolCalls ?? 0,
   };
 }
+/** SQL selection is shared by projection and lease locking, including old unresolved proposals. */
+export function controlRunFilter(db: DatabaseClient | Transaction, id: string, scope: AgentControlScope) {
+  const proposalRuns = db
+    .select({ runId: agentProposals.runId })
+    .from(agentProposals)
+    .where(
+      and(
+        eq(agentProposals.conversationId, id),
+        or(
+          scope.includeActive !== false ? inArray(agentProposals.status, ['pending', 'executing']) : undefined,
+          scope.proposalId ? eq(agentProposals.id, scope.proposalId) : undefined,
+        ),
+      ),
+    );
+  return and(
+    eq(agentRuns.conversationId, id),
+    or(
+      scope.includeActive !== false
+        ? inArray(agentRuns.status, ['running', 'waiting_confirmation', 'queued'])
+        : undefined,
+      scope.runId ? eq(agentRuns.id, scope.runId) : undefined,
+      scope.runIds?.length ? inArray(agentRuns.id, scope.runIds) : undefined,
+      scope.taskId ? eq(agentRuns.taskId, scope.taskId) : undefined,
+      scope.clientOperationId ? eq(agentRuns.clientOperationId, scope.clientOperationId) : undefined,
+      scope.includeActive !== false || scope.proposalId ? inArray(agentRuns.id, proposalRuns) : undefined,
+      sql`false`,
+    ),
+  );
+}
 export async function projectState(
   db: DatabaseClient | Transaction,
   row: typeof agentConversations.$inferSelect,
   includeMessages = true,
+  scope?: AgentControlScope,
+  includeTimeline = scope === undefined,
 ): Promise<AgentState> {
   const id = row.id;
   const messages = includeMessages
@@ -58,39 +90,86 @@ export async function projectState(
         .where(eq(agentMessageContexts.conversationId, id))
         .orderBy(agentMessageContexts.sequence)
     : [];
-  const runs = await db.select().from(agentRuns).where(eq(agentRuns.conversationId, id)).orderBy(agentRuns.sequence);
-  const steps = await db
+  const runs = await db
     .select()
-    .from(agentRunSteps)
-    .where(eq(agentRunSteps.conversationId, id))
-    .orderBy(agentRunSteps.sequence);
-  const proposals = await db
-    .select()
-    .from(agentProposals)
-    .where(eq(agentProposals.conversationId, id))
-    .orderBy(agentProposals.sequence);
-  const tasks = await db
-    .select()
-    .from(agentTasks)
-    .where(eq(agentTasks.conversationId, id))
-    .orderBy(agentTasks.createdAt);
+    .from(agentRuns)
+    .where(scope ? controlRunFilter(db, id, scope) : eq(agentRuns.conversationId, id))
+    .orderBy(agentRuns.sequence);
+  const runIds = runs.map(run => run.id);
+  const steps =
+    includeTimeline && (!scope || runIds.length)
+      ? await db
+          .select()
+          .from(agentRunSteps)
+          .where(and(eq(agentRunSteps.conversationId, id), scope ? inArray(agentRunSteps.runId, runIds) : undefined))
+          .orderBy(agentRunSteps.sequence)
+      : [];
+  const proposals =
+    scope?.includeProposals === false
+      ? []
+      : await db
+          .select()
+          .from(agentProposals)
+          .where(
+            and(
+              eq(agentProposals.conversationId, id),
+              scope ? or(runIds.length ? inArray(agentProposals.runId, runIds) : undefined, sql`false`) : undefined,
+            ),
+          )
+          .orderBy(agentProposals.sequence);
+  const selectedTaskIds = [...new Set(runs.map(run => run.taskId))];
+  const tasks =
+    !scope || selectedTaskIds.length
+      ? await db
+          .select()
+          .from(agentTasks)
+          .where(and(eq(agentTasks.conversationId, id), scope ? inArray(agentTasks.id, selectedTaskIds) : undefined))
+          .orderBy(agentTasks.createdAt)
+      : [];
+  // A resumed task may still require receipts from an earlier run. Load those
+  // explicit proposal IDs without dragging in the rest of the conversation.
+  if (scope && !includeTimeline && scope.includeProposals !== false) {
+    const requiredIds = tasks
+      .flatMap(task => task.result?.proposalIds ?? [])
+      .filter(proposalId => !proposals.some(proposal => proposal.id === proposalId));
+    if (requiredIds.length) {
+      const required = await db
+        .select()
+        .from(agentProposals)
+        .where(and(eq(agentProposals.conversationId, id), inArray(agentProposals.id, requiredIds)));
+      proposals.push(...required);
+      const missingRuns = [...new Set(required.map(proposal => proposal.runId))].filter(
+        runId => !runs.some(run => run.id === runId),
+      );
+      if (missingRuns.length)
+        runs.push(
+          ...(await db
+            .select()
+            .from(agentRuns)
+            .where(and(eq(agentRuns.conversationId, id), inArray(agentRuns.id, missingRuns)))),
+        );
+      runs.sort((left, right) => left.sequence - right.sequence);
+      proposals.sort((left, right) => left.sequence - right.sequence);
+    }
+  }
   const taskIds = tasks.map(task => task.id);
-  const artifacts = taskIds.length
-    ? await db
-        .select({
-          id: agentTaskArtifacts.id,
-          taskId: agentTaskArtifacts.taskId,
-          revision: agentTaskArtifacts.revision,
-          kind: agentTaskArtifacts.kind,
-          title: agentTaskArtifacts.title,
-          source: agentTaskArtifacts.source,
-          createdAt: agentTaskArtifacts.createdAt,
-          size: sql<number>`length(${agentTaskArtifacts.content})`,
-        })
-        .from(agentTaskArtifacts)
-        .where(inArray(agentTaskArtifacts.taskId, taskIds))
-        .orderBy(agentTaskArtifacts.createdAt)
-    : [];
+  const artifacts =
+    taskIds.length && (!scope || scope.includeArtifacts)
+      ? await db
+          .select({
+            id: agentTaskArtifacts.id,
+            taskId: agentTaskArtifacts.taskId,
+            revision: agentTaskArtifacts.revision,
+            kind: agentTaskArtifacts.kind,
+            title: agentTaskArtifacts.title,
+            source: agentTaskArtifacts.source,
+            createdAt: agentTaskArtifacts.createdAt,
+            size: sql<number>`length(${agentTaskArtifacts.content})`,
+          })
+          .from(agentTaskArtifacts)
+          .where(inArray(agentTaskArtifacts.taskId, taskIds))
+          .orderBy(agentTaskArtifacts.createdAt)
+      : [];
   return {
     schemaVersion: 1,
     conversation: {
@@ -235,20 +314,30 @@ export async function persistState(
           message.contexts.map((payload, sequence) => ({ conversationId, messageId: message.id, sequence, payload })),
         );
   }
-  for (const [sequence, proposal] of after.proposals.entries()) {
+  let proposalSequence: number | undefined;
+  for (const proposal of after.proposals) {
     const previous = before.proposals.find(p => p.id === proposal.id);
-    if (!previous)
+    if (!previous) {
+      if (proposalSequence === undefined) {
+        const [latest] = await tx
+          .select({ sequence: agentProposals.sequence })
+          .from(agentProposals)
+          .where(eq(agentProposals.conversationId, conversationId))
+          .orderBy(desc(agentProposals.sequence))
+          .limit(1);
+        proposalSequence = latest?.sequence ?? -1;
+      }
       await tx.insert(agentProposals).values({
         ...proposal,
         conversationId,
-        sequence,
+        sequence: ++proposalSequence,
         expiresAt: new Date(proposal.expiresAt),
         action: proposal.action ?? null,
         receipt: proposal.receipt ?? null,
         decisionOperationId: proposal.decisionOperationId ?? null,
         decisionHash: proposal.decisionHash ?? null,
       });
-    else {
+    } else {
       const {
         status: _oldStatus,
         receipt: _oldReceipt,

@@ -31,7 +31,7 @@ vi.mock('@langfuse/otel', () => ({
     }
   },
 }));
-import { createLangfuseAgentObserver } from '../../../../../src/modules/agent/infrastructure/langfuse-agent-observer.js';
+import { createLangfuseAgentObserver } from '../../../../../src/platform/observability/langfuse-agent-observer.js';
 
 const config = { enabled: true, publicKey: 'public-test', secretKey: 'secret-test', region: 'eu' as const };
 const root = {

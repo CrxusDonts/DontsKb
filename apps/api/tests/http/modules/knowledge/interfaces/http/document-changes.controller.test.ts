@@ -50,7 +50,10 @@ describe('authenticated document changes HTTP boundary', () => {
       replayed: false,
       preview: input.preview,
     }));
-    const service = new DocumentChangesService({ findById, listActive: vi.fn(), listTrashed: vi.fn() }, { change });
+    const service = new DocumentChangesService(
+      { findById, listActive: vi.fn(), listTree: vi.fn(), listTrashed: vi.fn() },
+      { change },
+    );
     const module = await Test.createTestingModule({
       controllers: [DocumentChangesController],
       providers: [
@@ -215,7 +218,10 @@ describe('authenticated document changes HTTP boundary', () => {
       .expect(404);
   });
   it('enforces schemas for direct application callers', () => {
-    const service = new DocumentChangesService({ findById, listActive: vi.fn(), listTrashed: vi.fn() }, { change });
+    const service = new DocumentChangesService(
+      { findById, listActive: vi.fn(), listTree: vi.fn(), listTrashed: vi.fn() },
+      { change },
+    );
     expect(() => service.change(actor, documentId, { ...body, baseRevision: 0 } as never, false, new Date())).toThrow();
     expect(change).not.toHaveBeenCalled();
   });

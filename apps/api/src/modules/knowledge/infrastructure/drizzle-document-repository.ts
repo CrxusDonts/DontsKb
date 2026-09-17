@@ -5,10 +5,19 @@ import type { DatabaseClient } from '../../../db/client';
 import { documents } from '../../../db/schema';
 import type { Document } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
+import { documentTreeColumns, toDocumentTree } from './document-tree-mapper';
 import { toDocument } from './document-mapper';
 
 export class DrizzleDocumentRepository implements DocumentRepository {
   constructor(private readonly db: Pick<DatabaseClient, 'select'>) {}
+
+  async listTree(workspaceId: WorkspaceId, includeTrashed = false) {
+    const rows = await this.db
+      .select(documentTreeColumns)
+      .from(documents)
+      .where(and(eq(documents.workspaceId, workspaceId), includeTrashed ? undefined : eq(documents.status, 'active')));
+    return rows.map(toDocumentTree);
+  }
 
   async findById(workspaceId: WorkspaceId, id: DocumentId): Promise<Document | null> {
     const [documentRow] = await this.db

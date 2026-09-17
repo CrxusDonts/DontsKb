@@ -199,10 +199,16 @@ describe('capture document transaction', () => {
         'CREATE TRIGGER capture_task13_fail BEFORE INSERT ON capture_document_links FOR EACH ROW EXECUTE FUNCTION capture_task13_fail()',
       ),
     );
-    const before = await client.db.select({ id: documents.id }).from(documents);
+    const workspaceDocuments = () =>
+      client.db
+        .select({ id: documents.id })
+        .from(documents)
+        .where(eq(documents.workspaceId, actor.workspaceId))
+        .orderBy(documents.id);
+    const before = await workspaceDocuments();
     try {
       await expect(writer.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow();
-      expect(await client.db.select({ id: documents.id }).from(documents)).toEqual(before);
+      expect(await workspaceDocuments()).toEqual(before);
       expect((await capturesService.get(actor, id)).revision).toBe(1);
     } finally {
       await client.db.execute(sql.raw('DROP TRIGGER capture_task13_fail ON capture_document_links'));

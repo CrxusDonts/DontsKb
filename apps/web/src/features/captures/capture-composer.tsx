@@ -1,8 +1,10 @@
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
+import { authSession } from '../auth/auth-client';
+import type { AuthSession } from '../auth/auth-session';
 import {
   CaptureAssetRejectedError,
   CaptureRejectedError,
@@ -17,11 +19,12 @@ export interface CaptureComposerProps {
   open: boolean;
   onClose: () => void;
   store?: CaptureStore;
+  session?: AuthSession;
   api?: CaptureWriterApi;
   assetApi?: AssetApi;
   confirmLeave?: (message: string) => Promise<boolean>;
 }
-const defaultStore = new CaptureStore();
+
 function hasContent(draft: CaptureDraft | null) {
   return Boolean(
     draft &&
@@ -44,19 +47,144 @@ function pureUrl(value: string) {
     return null;
   }
 }
-export function CaptureComposer({
+type ComposerSurface = {
+  dialog: RefObject<HTMLDialogElement | null>;
+  requestClose: RefObject<(() => Promise<void>) | null>;
+};
+function animateComposer(dialog: HTMLDialogElement | null, close: boolean) {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !dialog?.animate) return undefined;
+  return dialog.animate(
+    close
+      ? [
+          { opacity: 1, transform: 'translateY(0)' },
+          { opacity: 0, transform: 'translateY(12px)' },
+        ]
+      : [
+          { opacity: 0, transform: 'translateY(12px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+    { duration: close ? 140 : 180, easing: close ? 'ease-in' : 'ease-out' },
+  );
+}
+export function CaptureComposer(props: CaptureComposerProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const requestClose = useRef<(() => Promise<void>) | null>(null);
+  const titleId = useId();
+  useLayoutEffect(() => {
+    if (!props.open || !dialog.current) return;
+    const element = dialog.current;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    element.showModal?.();
+    const animation = animateComposer(element, false);
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const reduce = () => {
+      if (preference?.matches) animation?.cancel();
+    };
+    preference?.addEventListener('change', reduce);
+    return () => {
+      animation?.cancel();
+      preference?.removeEventListener('change', reduce);
+      element.close?.();
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [props.open]);
+  function close() {
+    if (requestClose.current) void requestClose.current();
+    else {
+      dialog.current?.close?.();
+      props.onClose();
+    }
+  }
+  // The modal and trigger focus belong to the whole interaction, including identity
+  // loading/errors. Owned content may mount/unmount without replacing the dialog.
+  return (
+    <dialog
+      ref={dialog}
+      className="capture-composer"
+      aria-labelledby={titleId}
+      onCancel={event => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <header>
+        <h2 id={titleId}>收集</h2>
+        <button type="button" aria-label="关闭收集" onClick={close}>
+          关闭
+        </button>
+      </header>
+      {props.store ? (
+        <OwnedCaptureComposer {...props} store={props.store} dialog={dialog} requestClose={requestClose} />
+      ) : props.open ? (
+        <AuthenticatedCaptureComposer {...props} dialog={dialog} requestClose={requestClose} />
+      ) : null}
+    </dialog>
+  );
+}
+
+function AuthenticatedCaptureComposer(props: CaptureComposerProps & ComposerSurface) {
+  const client = useApiClient();
+  const session = props.session ?? authSession;
+  const [store, setStore] = useState<CaptureStore | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!props.open) return;
+    const controller = new AbortController();
+    const isCurrent = session.createSessionGuard();
+    setStore(null);
+    setError('');
+    const unsubscribe = session.subscribe(event => {
+      if (event === 'signed-out') {
+        controller.abort();
+        setStore(null);
+        setError('登录账号已变更，请重新登录后继续。');
+      }
+    });
+    void client
+      .GET('/api/v1/auth/me', { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted || !isCurrent()) return;
+        if (!data?.userId || !data.workspaceId) throw new Error('无法确认草稿所属账号，请重试。');
+        const ownedStore = new CaptureStore('dontskb-capture-drafts', {
+          userId: data.userId,
+          workspaceId: data.workspaceId,
+        });
+        setStore(ownedStore);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('无法确认草稿所属账号，请关闭后重试。');
+      });
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
+  }, [client, props.open, session]);
+  useEffect(() => {
+    const dialog = props.dialog.current;
+    if (!store && dialog && !dialog.contains(document.activeElement))
+      dialog.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  }, [store, error, props.dialog]);
+  if (!props.open) return null;
+  if (store) return <OwnedCaptureComposer {...props} store={store} disposeStore />;
+  return <p role="status">{error || '正在确认登录账号…'}</p>;
+}
+
+function OwnedCaptureComposer({
   open,
   onClose,
-  store = defaultStore,
+  store,
+  session = authSession,
+  disposeStore = false,
+  dialog,
+  requestClose,
   api: override,
   assetApi: assetOverride,
   confirmLeave = message => confirmAction(message, { confirmLabel: '保留草稿并关闭', cancelLabel: '继续收集' }),
-}: CaptureComposerProps) {
+}: CaptureComposerProps & ComposerSurface & { store: CaptureStore; disposeStore?: boolean }) {
   const router = useRouter({ warn: false });
   const client = useApiClient();
   const api = useMemo(() => override ?? createCaptureWriterApi(client), [client, override]);
   const assets = useMemo(() => assetOverride ?? createAssetApi(client), [client, assetOverride]);
-  const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const active = useRef<CaptureDraft | null>(null);
   const [draft, setDraft] = useState<CaptureDraft | null>(null);
@@ -70,9 +198,9 @@ export function CaptureComposer({
   const busy = useRef<{ generation: number; token: string } | null>(null);
   const lineage = useRef(new Map<string, { fromOperationId: string; saved: CaptureDraft }>());
   const generation = useRef(0);
+  const sessionGuard = useRef<() => boolean>(() => true);
   const closing = useRef(false);
   const animation = useRef<Animation | null>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
   function display(next: CaptureDraft | null) {
     active.current = next;
     setDraft(next);
@@ -123,7 +251,7 @@ export function CaptureComposer({
     return promise;
   }
   function edit(patch: Partial<CaptureDraft>) {
-    if (!active.current) return;
+    if (!active.current || !sessionGuard.current()) return;
     const next = { ...active.current, ...patch };
     display(next);
     clearTimeout(timer.current);
@@ -133,43 +261,47 @@ export function CaptureComposer({
   }
   function motion(close: boolean) {
     animation.current?.cancel();
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !dialog.current?.animate) return undefined;
-    const result = dialog.current.animate(
-      close
-        ? [
-            { opacity: 1, transform: 'translateY(0)' },
-            { opacity: 0, transform: 'translateY(12px)' },
-          ]
-        : [
-            { opacity: 0, transform: 'translateY(12px)' },
-            { opacity: 1, transform: 'translateY(0)' },
-          ],
-      { duration: close ? 140 : 180, easing: close ? 'ease-in' : 'ease-out' },
-    );
-    animation.current = result;
+    const result = animateComposer(dialog.current, close);
+    animation.current = result ?? null;
     return result;
   }
+  useLayoutEffect(() => {
+    requestClose.current = open ? close : null;
+    return () => {
+      requestClose.current = null;
+    };
+  });
   useEffect(() => {
     if (!open) return;
     const current = ++generation.current;
+    const currentSession = session.createSessionGuard();
+    sessionGuard.current = currentSession;
+    const unsubscribe = session.subscribe(event => {
+      if (event !== 'signed-out') return;
+      ++generation.current;
+      clearTimeout(timer.current);
+      for (const controller of uploads.current.values()) controller.abort();
+      uploads.current.clear();
+      if (active.current && hasContent(active.current)) void persist(active.current).catch(() => undefined);
+      display(null);
+      setStatus('idle');
+      setError('登录账号已变更，草稿已保留在原账号下。请重新登录后继续。');
+    });
     lineage.current = new Map();
     closing.current = false;
     display(null);
     setError('');
     setFinalMessage('');
     setStatus('idle');
-    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.current?.showModal?.();
-    motion(false);
     void saves.current
       .catch(() => undefined)
       .then(() => store.latest())
       .then(
         value => {
-          if (generation.current !== current) return;
+          if (generation.current !== current || !currentSession()) return;
           const restored = value
             ? { ...value, uploads: value.uploads.map(upload => ({ ...upload, status: 'failed' as const })) }
-            : newCaptureDraft();
+            : newCaptureDraft(store.owner);
           display(restored);
           setMore(Boolean(restored.userTitle || restored.note || restored.uploads.length || restored.assetIds.length));
           setStatus(restored.submission ? 'unknown' : 'idle');
@@ -189,6 +321,7 @@ export function CaptureComposer({
     preference?.addEventListener('change', reduce);
     return () => {
       ++generation.current;
+      unsubscribe();
       clearTimeout(timer.current);
       animation.current?.cancel();
       preference?.removeEventListener('change', reduce);
@@ -197,10 +330,16 @@ export function CaptureComposer({
       if (active.current && hasContent(active.current)) void persist(active.current).catch(() => undefined);
       active.current = null;
       setDraft(null);
-      dialog.current?.close?.();
-      previousFocus.current?.focus({ preventScroll: true });
+      if (disposeStore) {
+        const disposedGeneration = generation.current;
+        void saves.current
+          .catch(() => undefined)
+          .then(() => {
+            if (generation.current === disposedGeneration) store.close();
+          });
+      }
     };
-  }, [open, store]);
+  }, [open, store, session, disposeStore]);
   useEffect(() => {
     if (draft && open) input.current?.focus({ preventScroll: true });
   }, [Boolean(draft), open]);
@@ -233,38 +372,42 @@ export function CaptureComposer({
   }, [open, router]);
   async function close() {
     if (closing.current) return;
-    closing.current = true;
-    if (
-      hasContent(active.current) &&
-      !(await confirmLeave('内容尚未提交。关闭后保留本机草稿，未完成的图片需要重新上传。'))
-    ) {
-      closing.current = false;
-      return;
-    }
-    clearTimeout(timer.current);
-    try {
-      if (active.current && hasContent(active.current)) await persist(active.current);
-    } catch {
-      setError('本机草稿保存失败，请保持窗口打开并重试。');
-      closing.current = false;
-      return;
-    }
     const closeGeneration = generation.current;
+    const ownsClose = () => generation.current === closeGeneration;
+    closing.current = true;
     try {
-      await motion(true)?.finished;
-    } catch {
-      if (closeGeneration !== generation.current || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        closing.current = false;
+      if (hasContent(active.current)) {
+        const confirmed = await confirmLeave('内容尚未提交。关闭后保留本机草稿，未完成的图片需要重新上传。');
+        if (!ownsClose() || !confirmed) return;
+      }
+      if (!ownsClose()) return;
+      clearTimeout(timer.current);
+      try {
+        if (active.current && hasContent(active.current)) await persist(active.current);
+      } catch {
+        if (ownsClose()) setError('本机草稿保存失败，请保持窗口打开并重试。');
         return;
       }
+      if (!ownsClose()) return;
+      try {
+        await motion(true)?.finished;
+      } catch {
+        if (!ownsClose() || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      }
+      if (!ownsClose()) return;
+      dialog.current?.close?.();
+      onClose();
+    } finally {
+      // A late callback must never unlock or close a newer interaction.
+      if (ownsClose()) closing.current = false;
     }
-    dialog.current?.close?.();
-    onClose();
-    closing.current = false;
   }
   async function upload(id: string) {
     const item = active.current?.uploads.find(item => item.id === id);
-    if (!item || uploads.current.has(id)) return;
+    if (!item || uploads.current.has(id) || !sessionGuard.current()) return;
+    const uploadGeneration = generation.current;
+    const currentSession = sessionGuard.current;
+    const isCurrentUpload = () => generation.current === uploadGeneration && currentSession();
     const controller = new AbortController();
     uploads.current.set(id, controller);
     setError('');
@@ -273,7 +416,8 @@ export function CaptureComposer({
     try {
       // createAssetApi resolves only after the server completes and validates the upload.
       const asset = await assets.upload(item.file, controller.signal);
-      if (controller.signal.aborted || !active.current?.uploads.some(item => item.id === id)) return;
+      if (!isCurrentUpload() || controller.signal.aborted || !active.current?.uploads.some(item => item.id === id))
+        return;
       edit({
         uploads: active.current.uploads.filter(item => item.id !== id),
         assetIds: [...active.current.assetIds, asset.id],
@@ -285,12 +429,12 @@ export function CaptureComposer({
           Boolean(active.current.unresolvedAssetIds?.length) || active.current.uploads.some(upload => upload.id !== id),
       });
     } catch {
-      if (controller.signal.aborted || !active.current) return;
+      if (!isCurrentUpload() || controller.signal.aborted || !active.current) return;
       edit({ uploads: active.current.uploads.map(item => (item.id === id ? { ...item, status: 'failed' } : item)) });
       setError('图片上传失败，文字已保留。可以重试上传或仅保存文字和链接。');
       setFinalMessage('图片上传失败。');
     } finally {
-      uploads.current.delete(id);
+      if (uploads.current.get(id) === controller) uploads.current.delete(id);
     }
   }
   function resolveLegacyAsset(assetId: string, replacement?: File) {
@@ -311,7 +455,7 @@ export function CaptureComposer({
     if (added) void upload(added.id);
   }
   async function submit(textOnly = false) {
-    if (busy.current?.generation === generation.current || !active.current) return;
+    if (!sessionGuard.current() || busy.current?.generation === generation.current || !active.current) return;
     if (textOnly) {
       for (const controller of uploads.current.values()) controller.abort();
       uploads.current.clear();
@@ -332,7 +476,9 @@ export function CaptureComposer({
     const operationGeneration = generation.current;
     const request = { generation: operationGeneration, token: crypto.randomUUID() };
     busy.current = request;
-    const ownsRequest = () => busy.current === request && generation.current === operationGeneration;
+    const currentSession = sessionGuard.current;
+    const isCurrentOperation = () => generation.current === operationGeneration && currentSession();
+    const ownsRequest = () => busy.current === request && isCurrentOperation();
     setStatus('saving');
     setError('');
     setFinalMessage('');
@@ -379,8 +525,12 @@ export function CaptureComposer({
         setFinalMessage(cleared ? '已保存到收集箱。' : '已保存到收集箱，本机草稿暂未清理。');
       }
       void api.get(receipt.captureId).then(
-        capture => notifyCaptureCreated(capture),
-        () => notifyCaptureCreated(),
+        capture => {
+          if (isCurrentOperation()) notifyCaptureCreated(capture);
+        },
+        () => {
+          if (isCurrentOperation()) notifyCaptureCreated();
+        },
       );
     } catch (reason) {
       if (ownsRequest()) {
@@ -412,21 +562,7 @@ export function CaptureComposer({
   if (!open) return null;
   const locked = status === 'saving' || status === 'unknown';
   return (
-    <dialog
-      ref={dialog}
-      className="capture-composer"
-      aria-labelledby="capture-composer-title"
-      onCancel={event => {
-        event.preventDefault();
-        void close();
-      }}
-    >
-      <header>
-        <h2 id="capture-composer-title">收集</h2>
-        <button type="button" aria-label="关闭收集" onClick={() => void close()}>
-          关闭
-        </button>
-      </header>
+    <>
       {draft ? (
         <form
           onSubmit={event => {
@@ -587,7 +723,7 @@ export function CaptureComposer({
           <button
             type="button"
             onClick={() => {
-              display(newCaptureDraft());
+              display(newCaptureDraft(store.owner));
               setStatus('idle');
               setFinalMessage('');
               setMore(false);
@@ -607,6 +743,6 @@ export function CaptureComposer({
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {finalMessage}
       </p>
-    </dialog>
+    </>
   );
 }

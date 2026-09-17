@@ -5,7 +5,7 @@ import { DatabaseConnection } from '../../db/database-connection';
 import { DatabaseModule } from '../../db/database.module';
 import { SettingsProbeService } from './application/settings-probe-service';
 import { SettingsService } from './application/settings-service';
-import { safeProviderFetch } from './infrastructure/safe-provider-fetch';
+import { safeProviderFetch } from '../../platform/http/safe-provider-fetch';
 import { CredentialCipher } from './infrastructure/credential-cipher';
 import { PostgresSettingsStore } from './infrastructure/postgres-settings-store';
 import { SettingsController } from './interfaces/http/settings.controller';

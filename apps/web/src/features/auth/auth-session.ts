@@ -42,6 +42,24 @@ function tokenPair(value: unknown): TokenPair {
 
 export function createAuthSession(deps: AuthDependencies) {
   let access: { token: string; expiresAt: number } | null = null;
+  const boundary = (credential: RefreshCredential | null) => credential?.sessionId ?? credential?.refreshToken ?? null;
+  const initialCredential = readRefresh(deps.storage);
+  const legacyToken = initialCredential?.sessionId === undefined ? initialCredential?.refreshToken : undefined;
+  let observedBoundary = boundary(initialCredential);
+  let legacyBoundary: string | undefined;
+  let preparingLegacy: Promise<void> | undefined;
+  const prepareLegacyBoundary = () => {
+    if (legacyToken === undefined || observedBoundary !== legacyToken) return Promise.resolve();
+    // Two new tabs observing the same legacy credential can recognize its
+    // migration even if the first storage notification arrives after rotation.
+    // Store only its one-way digest, never the old credential itself.
+    preparingLegacy ??= crypto.subtle.digest('SHA-256', new TextEncoder().encode(legacyToken)).then(bytes => {
+      legacyBoundary = `legacy:${Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')}`;
+    });
+    return preparingLegacy;
+  };
+  const sameCredential = (left: RefreshCredential | null, right: RefreshCredential | null) =>
+    left?.refreshToken === right?.refreshToken && boundary(left) === boundary(right);
   let generation = 0;
   let blocked = false;
   let refreshing: Promise<string | null> | undefined;
@@ -67,13 +85,32 @@ export function createAuthSession(deps: AuthDependencies) {
   const clearMemory = () => {
     generation++;
     access = null;
+    refreshing = undefined;
     emit('signed-out');
   };
-  const accept = (pair: TokenPair) => {
+  const synchronizeBoundary = () => {
+    const next = boundary(readRefresh(deps.storage));
+    if (next === observedBoundary) return;
+    if (legacyToken !== undefined && observedBoundary === legacyToken && next !== null) {
+      // No private access has been issued while this proof is pending.
+      if (legacyBoundary === undefined) return;
+      if (next === legacyBoundary) {
+        observedBoundary = next;
+        return;
+      }
+    }
+    observedBoundary = next;
+    // An old page must never silently adopt another login. A reload or explicit
+    // login starts a fresh boundary; rotation within this login remains seamless.
+    blocked = next !== null;
+    clearMemory();
+  };
+  const accept = (pair: TokenPair, sessionId: string) => {
     deps.storage.setItem(
       refreshStorageKey,
-      JSON.stringify({ refreshToken: pair.refreshToken, refreshExpiresAt: pair.refreshExpiresAt }),
+      JSON.stringify({ refreshToken: pair.refreshToken, refreshExpiresAt: pair.refreshExpiresAt, sessionId }),
     );
+    observedBoundary = sessionId;
     access = { token: pair.accessToken, expiresAt: deps.now() + pair.expiresIn * 1000 };
     blocked = false;
     emit('signed-in');
@@ -90,6 +127,10 @@ export function createAuthSession(deps: AuthDependencies) {
     }
   };
   const getAccessToken = async (rejectedToken?: string): Promise<string | null> => {
+    const requestedGeneration = generation;
+    await prepareLegacyBoundary();
+    if (requestedGeneration !== generation) return null;
+    synchronizeBoundary();
     if (blocked) return null;
     if (readRefresh(deps.storage) === null) {
       if (access !== null) clearMemory();
@@ -102,24 +143,31 @@ export function createAuthSession(deps: AuthDependencies) {
     const pending = locked(async () => {
       if (blocked || epoch !== generation) return null;
       const credential = await commit(() => {
+        synchronizeBoundary();
         const stored = readRefresh(deps.storage);
         if (stored !== null && Date.parse(stored.refreshExpiresAt) <= deps.now()) {
           deps.storage.removeItem(refreshStorageKey);
           clearMemory();
           return null;
         }
+        if (stored !== null && stored.sessionId === undefined && !blocked && epoch === generation) {
+          if (stored.refreshToken !== legacyToken || legacyBoundary === undefined) return null;
+          const migrated = { ...stored, sessionId: legacyBoundary };
+          deps.storage.setItem(refreshStorageKey, JSON.stringify(migrated));
+          observedBoundary = legacyBoundary;
+          return migrated;
+        }
         return stored;
       });
-      if (credential === null || blocked || epoch !== generation) return null;
+      if (credential?.sessionId === undefined || blocked || epoch !== generation) return null;
       const response = await endpoint('refresh', {
         method: 'POST',
         headers: { Authorization: `Bearer ${credential.refreshToken}` },
       });
-      if (blocked || epoch !== generation || readRefresh(deps.storage)?.refreshToken !== credential.refreshToken)
-        return null;
+      if (blocked || epoch !== generation || !sameCredential(readRefresh(deps.storage), credential)) return null;
       if (response.status === 401)
         return commit(() => {
-          if (epoch === generation && readRefresh(deps.storage)?.refreshToken === credential.refreshToken) {
+          if (epoch === generation && sameCredential(readRefresh(deps.storage), credential)) {
             deps.storage.removeItem(refreshStorageKey);
             clearMemory();
           }
@@ -128,9 +176,8 @@ export function createAuthSession(deps: AuthDependencies) {
       if (!response.ok) throw new Error('无法恢复登录状态，请检查网络连接后重试。');
       const pair = tokenPair(await response.json());
       return commit(() => {
-        if (blocked || epoch !== generation || readRefresh(deps.storage)?.refreshToken !== credential.refreshToken)
-          return null;
-        return accept(pair);
+        if (blocked || epoch !== generation || !sameCredential(readRefresh(deps.storage), credential)) return null;
+        return accept(pair, credential.sessionId!);
       });
     });
     refreshing = pending;
@@ -142,6 +189,14 @@ export function createAuthSession(deps: AuthDependencies) {
   };
   return {
     getAccessToken,
+    createSessionGuard() {
+      synchronizeBoundary();
+      const epoch = generation;
+      return () => {
+        synchronizeBoundary();
+        return (observedBoundary !== legacyToken || legacyBoundary !== undefined) && !blocked && epoch === generation;
+      };
+    },
     async hasSession() {
       return (await getAccessToken()) !== null;
     },
@@ -150,7 +205,7 @@ export function createAuthSession(deps: AuthDependencies) {
       const epoch = ++generation;
       return locked(async () => {
         if (epoch !== generation) return { error: '登录已取消，请重试。' };
-        const previousCredential = await commit(() => readRefresh(deps.storage)?.refreshToken);
+        const previousCredential = await commit(() => readRefresh(deps.storage));
         if (epoch !== generation) return { error: '登录已取消，请重试。' };
         const response = await endpoint('login', {
           method: 'POST',
@@ -168,8 +223,9 @@ export function createAuthSession(deps: AuthDependencies) {
           };
         const pair = tokenPair(await response.json());
         const accepted = await commit(() => {
-          if (epoch !== generation || readRefresh(deps.storage)?.refreshToken !== previousCredential) return false;
-          accept(pair);
+          if (epoch !== generation || !sameCredential(readRefresh(deps.storage), previousCredential)) return false;
+          clearMemory();
+          accept(pair, crypto.randomUUID());
           return true;
         });
         if (!accepted) {
@@ -192,9 +248,13 @@ export function createAuthSession(deps: AuthDependencies) {
       return { remoteRevoked: credential === null || (await revoke(credential.refreshToken)) };
     },
     handleStorageChange() {
-      if (readRefresh(deps.storage) === null) {
-        blocked = false;
-        clearMemory();
+      synchronizeBoundary();
+      if (legacyToken !== undefined && legacyBoundary === undefined) {
+        void prepareLegacyBoundary().then(synchronizeBoundary, () => {
+          if (observedBoundary !== legacyToken) return;
+          blocked = true;
+          clearMemory();
+        });
       }
     },
     subscribe(listener: (event: AuthEvent) => void) {

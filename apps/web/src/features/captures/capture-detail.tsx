@@ -43,14 +43,20 @@ export function CaptureDetail({
   });
   return (
     <section className="capture-detail" aria-label="卡片详情">
-      <Button type="button" className="capture-back" aria-label="返回收集箱" title="返回收集箱" onClick={onBack}>
+      <Button
+        className="min-h-11 leading-normal capture-back"
+        type="button"
+        aria-label="返回收集箱"
+        title="返回收集箱"
+        onClick={onBack}
+      >
         <ArrowLeftIcon size={19} aria-hidden="true" />
       </Button>
       {detail.isPending ? <p role="status">正在加载卡片…</p> : null}
       {detail.error ? (
         <div role="alert">
           <p>{detail.error.message}</p>
-          <Button type="button" onClick={() => void detail.refetch()}>
+          <Button className="min-h-11 leading-normal" type="button" onClick={() => void detail.refetch()}>
             重试
           </Button>
         </div>
@@ -298,7 +304,12 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
               <DotsThreeIcon size={20} aria-hidden="true" />
             </summary>
             <div>
-              <Button type="button" disabled={busy} onClick={() => void lifecycle(false)}>
+              <Button
+                className="min-h-11 leading-normal"
+                type="button"
+                disabled={busy}
+                onClick={() => void lifecycle(false)}
+              >
                 移入回收站
               </Button>
             </div>
@@ -325,14 +336,16 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           <div className="capture-detail-actions">
             <>
               <Button
+                className="min-h-11 leading-normal"
                 type="button"
-                className="capture-primary"
+                variant="primary"
                 disabled={busy || !dirty || [...title].length > 300 || [...note].length > 10000}
                 onClick={() => void save()}
               >
                 {busy ? '正在处理…' : '保存修改'}
               </Button>
               <Button
+                className="min-h-11 leading-normal"
                 type="button"
                 disabled={busy || !dirty}
                 onClick={() => {
@@ -347,7 +360,12 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
         ) : null}
         <div className="capture-detail-actions">
           {capture.trashedAt ? (
-            <Button type="button" disabled={busy} onClick={() => void lifecycle(true)}>
+            <Button
+              className="min-h-11 leading-normal"
+              type="button"
+              disabled={busy}
+              onClick={() => void lifecycle(true)}
+            >
               恢复卡片
             </Button>
           ) : null}
@@ -360,10 +378,11 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             <p>{error}</p>
             {conflict ? (
               <div className="capture-detail-actions">
-                <Button type="button" disabled={busy} onClick={() => void reload()}>
+                <Button className="min-h-11 leading-normal" type="button" disabled={busy} onClick={() => void reload()}>
                   重新载入服务器版本
                 </Button>
                 <Button
+                  className="min-h-11 leading-normal"
                   type="button"
                   onClick={() =>
                     void navigator.clipboard
@@ -402,6 +421,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             )}
             {!capture.trashedAt ? (
               <Button
+                className="min-h-11 leading-normal"
                 type="button"
                 disabled={busy || dirty}
                 onClick={() => {
@@ -421,14 +441,21 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
         {!capture.trashedAt ? (
           <div className="capture-detail-actions">
             <Button
-              className="capture-primary"
+              className="min-h-11 leading-normal"
+              variant="primary"
               type="button"
               disabled={busy || dirty}
               onClick={() => setDocumentMode('create')}
             >
               整理成页面
             </Button>
-            <Button type="button" variant="ghost" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
+            <Button
+              className="min-h-11 leading-normal"
+              type="button"
+              variant="ghost"
+              disabled={busy || dirty}
+              onClick={() => setDocumentMode('link')}
+            >
               关联已有页面
             </Button>
           </div>

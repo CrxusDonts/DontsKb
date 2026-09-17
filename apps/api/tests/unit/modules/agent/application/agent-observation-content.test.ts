@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createObservationContent } from '../../../../../src/modules/agent/application/agent-observation-content.js';
+import { createObservationContent } from '../../../../../src/platform/observability/observation-content.js';
 
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 

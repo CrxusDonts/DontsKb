@@ -1,4 +1,4 @@
-import { createObservationContent } from '../application/agent-observation-content';
+import { createObservationContent } from './observation-content';
 import { randomBytes } from 'node:crypto';
 import { configureGlobalLogger, LogLevel } from '@langfuse/core';
 import { LangfuseSpanProcessor } from '@langfuse/otel';
@@ -10,7 +10,7 @@ import {
   type AgentObservationStart,
   type AgentObserver,
   noopAgentObserver,
-} from '../application/agent-observer.js';
+} from './observer.js';
 
 export interface LangfuseAgentObserverConfig {
   enabled: boolean;

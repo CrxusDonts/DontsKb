@@ -73,7 +73,7 @@ export class WorkspaceImportService {
   private readonly now: () => Date;
 
   constructor(
-    private readonly documents: Pick<DocumentRepository, 'listActive'>,
+    private readonly documents: Pick<DocumentRepository, 'listTree'>,
     private readonly writer: DocumentWritePort,
     private readonly assets: Pick<AssetService, 'upload'>,
     options: ImportOptions = {},
@@ -100,7 +100,7 @@ export class WorkspaceImportService {
       ]),
     );
     const compiled = compileImport(parsed, ids, placeholderAssets);
-    const current = (await this.documents.listActive(actor.workspaceId)).map(document => document.snapshot());
+    const current = await this.documents.listTree(actor.workspaceId);
     return {
       documents: parsed.documents.map(({ path, title, parentPath, tags }) => ({ path, title, parentPath, tags })),
       assetCount: compiled.referencedAssetPaths.size,
@@ -168,7 +168,7 @@ export class WorkspaceImportService {
         const lastSortByParent = new Map<DocumentId | null, string>([
           [null, repairedRoots.roots.at(-1)?.sortOrder ?? ''],
         ]);
-        const writes: DocumentWrite[] = [...repairedRoots.writes];
+        const writes: DocumentWrite[] = [];
         for (const source of ordered) {
           const compiledDocument = byKey.get(source.sourceKey)!;
           const parentId =
@@ -197,7 +197,11 @@ export class WorkspaceImportService {
             history: { actorId: actor.userId, source: 'web', reason: 'initial', now: this.now() },
           });
         }
-        return { document: createdByKey.get(ordered[0]!.sourceKey)!.snapshot(), writes };
+        return {
+          document: createdByKey.get(ordered[0]!.sourceKey)!.snapshot(),
+          writes,
+          treeWrites: repairedRoots.writes,
+        };
       });
     } catch (error) {
       throw new ImportCommitFailedError(

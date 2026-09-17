@@ -7,6 +7,7 @@ export async function seedLegacyFrozenDraft(
   algorithm: 'initial' | 'asset-recovery' | 'unresolved-empty' = 'asset-recovery',
 ) {
   const draft: CaptureDraft = {
+    owner: { userId: 'fixture-user', workspaceId: 'fixture-workspace' },
     schemaVersion: 1,
     id: crypto.randomUUID(),
     clientOperationId: crypto.randomUUID(),

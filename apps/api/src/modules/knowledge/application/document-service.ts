@@ -3,6 +3,7 @@ import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { randomUUID } from 'node:crypto';
 
+import { changeDocumentTree, type DocumentTreeSnapshot } from '../domain/document-tree-state';
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
 import {
@@ -13,7 +14,7 @@ import {
   type DocumentTreeItem,
 } from '../domain/document-tree';
 import { DocumentNotFoundError, InvalidDocumentMoveError } from './knowledge-errors';
-import type { DocumentWrite, DocumentWritePort } from './document-write-port';
+import type { DocumentWrite, DocumentWritePort, DocumentTreeWrite } from './document-write-port';
 
 export type CreateDocumentInput = {
   id: DocumentId;
@@ -59,29 +60,27 @@ function prepareWrite(
 }
 
 function prepareSiblingRepairs(
-  originals: readonly DocumentSnapshot[],
-  ordered: readonly DocumentSnapshot[],
+  originals: readonly DocumentTreeSnapshot[],
+  ordered: readonly DocumentTreeSnapshot[],
   now: Date,
-): DocumentWrite[] {
+): DocumentTreeWrite[] {
   const previous = new Map(originals.map(({ id, sortOrder, manualSortOrder }) => [id, { sortOrder, manualSortOrder }]));
   return ordered.flatMap(snapshot => {
     const before = previous.get(snapshot.id);
     if (before?.sortOrder === snapshot.sortOrder && before.manualSortOrder === snapshot.manualSortOrder) {
       return [];
     }
-    const document = Document.hydrate(snapshot);
-    document.move({
-      parentId: snapshot.parentId,
-      sortOrder: snapshot.sortOrder,
-      manualSortOrder: snapshot.manualSortOrder,
-      baseRevision: snapshot.revision,
+    const tree = changeDocumentTree(
+      snapshot,
+      { parentId: snapshot.parentId, sortOrder: snapshot.sortOrder, manualSortOrder: snapshot.manualSortOrder },
+      snapshot.revision,
       now,
-    });
-    return [prepareWrite(document, snapshot.revision)];
+    );
+    return [{ tree, expectedRevision: snapshot.revision }];
   });
 }
 
-function toTreeItem(snapshot: DocumentSnapshot): DocumentTreeItem {
+function toTreeItem(snapshot: DocumentTreeSnapshot): DocumentTreeItem {
   const { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt } = snapshot;
   return { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt };
 }
@@ -112,8 +111,8 @@ export class DocumentService {
       });
       return {
         document: document.snapshot(),
+        treeWrites: prepareSiblingRepairs(documents, siblings, input.now),
         writes: [
-          ...prepareSiblingRepairs(documents, siblings, input.now),
           prepareWrite(document, null, {
             actorId: actor.userId,
             source: 'web',
@@ -130,9 +129,7 @@ export class DocumentService {
   }
 
   async listTree(actor: ActorContext): Promise<readonly DocumentTreeItem[]> {
-    const documents = (await this.documents.listActive(actor.workspaceId)).map(document =>
-      toTreeItem(document.snapshot()),
-    );
+    const documents = (await this.documents.listTree(actor.workspaceId)).map(toTreeItem);
     const ids = new Set(documents.map(document => document.id));
     const childrenByParent = new Map<DocumentId | null, DocumentTreeItem[]>();
 
@@ -170,13 +167,19 @@ export class DocumentService {
   }
 
   async listTrash(actor: ActorContext): Promise<readonly TrashedDocumentTreeItem[]> {
-    return (await this.documents.listTrashed(actor.workspaceId)).map(document => {
-      const snapshot = document.snapshot();
-      if (snapshot.trashedAt === null) {
-        throw new Error(`Trashed document ${snapshot.id} is missing its deletion time.`);
-      }
-      return { ...toTreeItem(snapshot), trashedAt: snapshot.trashedAt };
-    });
+    return (await this.documents.listTree(actor.workspaceId, true))
+      .filter(item => item.status === 'trashed')
+      .sort(
+        (a, b) =>
+          (b.trashedAt?.getTime() ?? 0) - (a.trashedAt?.getTime() ?? 0) ||
+          (a.sortOrder < b.sortOrder ? -1 : a.sortOrder > b.sortOrder ? 1 : a.id < b.id ? -1 : 1),
+      )
+      .map(snapshot => {
+        if (snapshot.trashedAt === null) {
+          throw new Error(`Trashed document ${snapshot.id} is missing its deletion time.`);
+        }
+        return { ...toTreeItem(snapshot), trashedAt: snapshot.trashedAt };
+      });
   }
 
   async trash(actor: ActorContext, id: DocumentId, input: DocumentLifecycleInput): Promise<DocumentSnapshot> {
@@ -195,13 +198,17 @@ export class DocumentService {
         const batchId = randomUUID();
         const writes = documents.flatMap(snapshot => {
           if (!selectedIds.has(snapshot.id)) return [];
-          const document = Document.hydrate(snapshot);
-          document.moveToTrash({ batchId, baseRevision: snapshot.revision, now: input.now });
-          return [prepareWrite(document, snapshot.revision)];
+          const tree = changeDocumentTree(
+            snapshot,
+            { status: 'trashed', trashedAt: input.now, trashBatchId: batchId },
+            snapshot.revision,
+            input.now,
+          );
+          return [{ tree, expectedRevision: snapshot.revision }];
         });
-        const selected = writes.find(write => write.document.snapshot().id === id);
+        const selected = writes.find(write => write.tree.id === id);
         if (selected === undefined) throw new DocumentNotFoundError(id);
-        return { document: selected.document.snapshot(), writes };
+        return { document: selected.tree, writes: [], treeWrites: writes };
       },
       { includeTrashed: true },
     );
@@ -245,19 +252,24 @@ export class DocumentService {
           : [];
         const lifecycleWrites = documents.flatMap(snapshot => {
           if (!selectedIds.has(snapshot.id)) return [];
-          const document = Document.hydrate(snapshot);
-          document.restoreFromTrash({
-            parentId: snapshot.id === id ? restoredRootParentId : snapshot.parentId,
-            sortOrder: snapshot.id === id ? restoredRootSortOrder : snapshot.sortOrder,
-            manualSortOrder: snapshot.id === id ? targetUsesManualOrder : snapshot.manualSortOrder,
-            baseRevision: snapshot.revision,
-            now: input.now,
-          });
-          return [prepareWrite(document, snapshot.revision)];
+          const tree = changeDocumentTree(
+            snapshot,
+            {
+              status: 'active',
+              trashedAt: null,
+              trashBatchId: null,
+              parentId: snapshot.id === id ? restoredRootParentId : snapshot.parentId,
+              sortOrder: snapshot.id === id ? restoredRootSortOrder : snapshot.sortOrder,
+              manualSortOrder: snapshot.id === id ? targetUsesManualOrder : snapshot.manualSortOrder,
+            },
+            snapshot.revision,
+            input.now,
+          );
+          return [{ tree, expectedRevision: snapshot.revision }];
         });
-        const selected = lifecycleWrites.find(write => write.document.snapshot().id === id);
+        const selected = lifecycleWrites.find(write => write.tree.id === id);
         if (selected === undefined) throw new DocumentNotFoundError(id);
-        return { document: selected.document.snapshot(), writes: [...siblingRepairs, ...lifecycleWrites] };
+        return { document: selected.tree, writes: [], treeWrites: [...siblingRepairs, ...lifecycleWrites] };
       },
       { includeTrashed: true },
     );
@@ -316,20 +328,22 @@ export class DocumentService {
       }
       const previousKey = beforeIndex === 0 ? null : (targetSiblings[beforeIndex - 1]?.sortOrder ?? null);
       const nextKey = targetSiblings[beforeIndex]?.sortOrder ?? null;
-      const document = Document.hydrate(current);
-      document.move({
-        parentId: input.targetParentId,
-        sortOrder: generateKeyBetween(previousKey, nextKey),
-        manualSortOrder: true,
-        baseRevision: input.baseRevision,
-        now: input.now,
-      });
-
+      const tree = changeDocumentTree(
+        current,
+        {
+          parentId: input.targetParentId,
+          sortOrder: generateKeyBetween(previousKey, nextKey),
+          manualSortOrder: true,
+        },
+        input.baseRevision,
+        input.now,
+      );
       return {
-        document: document.snapshot(),
-        writes: [
+        document: tree,
+        writes: [],
+        treeWrites: [
           ...prepareSiblingRepairs(documents, targetSiblings, input.now),
-          prepareWrite(document, input.baseRevision),
+          { tree, expectedRevision: input.baseRevision },
         ],
       };
     });
@@ -354,7 +368,7 @@ export class DocumentService {
   }
 }
 
-function collectDescendantIds(rootId: DocumentId, documents: readonly DocumentSnapshot[]): Set<DocumentId> {
+function collectDescendantIds(rootId: DocumentId, documents: readonly DocumentTreeSnapshot[]): Set<DocumentId> {
   const childrenByParent = new Map<DocumentId, DocumentId[]>();
   for (const document of documents) {
     if (document.parentId === null) continue;

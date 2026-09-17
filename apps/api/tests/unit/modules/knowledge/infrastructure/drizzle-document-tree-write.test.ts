@@ -4,7 +4,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { describe, expect, it } from 'vitest';
 
 import * as schema from '../../../../../src/db/schema';
-import { Document, RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
+import { RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
+import { changeDocumentTree } from '../../../../../src/modules/knowledge/domain/document-tree-state';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
 
 const workspaceId = '00000000-0000-4000-8000-000000000001' as WorkspaceId;
@@ -24,27 +25,25 @@ function databaseProbe(rejectCas = false) {
         locked = true;
         events.push('lock');
       } else if (text.startsWith('select "id"')) {
-        events.push('read');
+        events.push(text.includes('"content"') ? 'read-result' : 'read');
         expect(locked).toBe(true);
-        expect(params).toEqual([workspaceId, 'active']);
-        return {
-          rows: [
-            [
-              id,
-              workspaceId,
-              'Fresh after lock',
-              null,
-              'a0',
-              false,
-              createEmptyDocument('block'),
-              1,
-              1,
-              'active',
-              now.toISOString(),
-              now.toISOString(),
-            ],
-          ],
+        const row: Record<string, unknown> = {
+          id,
+          workspace_id: workspaceId,
+          title: 'Fresh after lock',
+          parent_id: null,
+          sort_order: 'a0',
+          manual_sort_order: false,
+          content: createEmptyDocument('block'),
+          content_schema_version: 1,
+          revision: events.includes('cas') ? 2 : 1,
+          status: 'active',
+          trashed_at: null,
+          trash_batch_id: null,
+          created_at: now.toISOString(),
+          updated_at: now.toISOString(),
         };
+        return { rows: [[...text.split(' from ')[0]!.matchAll(/"(\w+)"/g)].map(match => row[match[1]!])] };
       } else if (text.startsWith('update "documents"')) {
         events.push('cas');
         expect(params.slice(-3)).toEqual([id, workspaceId, 1]);
@@ -52,6 +51,8 @@ function databaseProbe(rejectCas = false) {
       } else if (text.startsWith('select "revision"')) {
         events.push('read-revision');
         return { rows: [[3]] };
+      } else if (text.startsWith('update "document_search"')) {
+        events.push('search-metadata');
       } else if (text.startsWith('delete from "document_links"')) {
         events.push('delete-links');
       } else if (text.startsWith('delete from "document_asset_references"')) {
@@ -68,31 +69,21 @@ function databaseProbe(rejectCas = false) {
 }
 
 describe('Drizzle document tree write boundary', () => {
-  it('locks the workspace before reading and commits its fresh-tree plan, CAS and projections together', async () => {
+  it('locks the workspace before reading and commits its fresh-tree plan and CAS without rebuilding content projections', async () => {
     const { events, db } = databaseProbe();
     const writer = new DrizzleDocumentWriteAdapter(db);
     const result = await writer.mutateTree(workspaceId, current => {
       events.push('plan');
       expect(current[0]?.title).toBe('Fresh after lock');
-      const document = Document.hydrate(current[0]!);
-      document.move({ parentId: null, sortOrder: 'a1', baseRevision: 1, now });
+      const tree = changeDocumentTree(current[0]!, { parentId: null, sortOrder: 'a1' }, 1, now);
       return {
-        document: document.snapshot(),
-        writes: [{ document, expectedRevision: 1 }],
+        document: tree,
+        writes: [],
+        treeWrites: [{ tree, expectedRevision: 1 }],
       };
     });
-    expect(result).toMatchObject({ id, revision: 2, sortOrder: 'a1' });
-    expect(events).toEqual([
-      'begin',
-      'lock',
-      'read',
-      'plan',
-      'cas',
-      'delete-asset-references',
-      'delete-links',
-      'search',
-      'commit',
-    ]);
+    expect(result).toMatchObject({ id, revision: 2 });
+    expect(events).toEqual(['begin', 'lock', 'read', 'plan', 'cas', 'search-metadata', 'read-result', 'commit']);
   });
 
   it('rolls back the tree transaction on CAS conflict before touching projections', async () => {
@@ -100,11 +91,11 @@ describe('Drizzle document tree write boundary', () => {
     const writer = new DrizzleDocumentWriteAdapter(db);
     await expect(
       writer.mutateTree(workspaceId, current => {
-        const document = Document.hydrate(current[0]!);
-        document.move({ parentId: null, sortOrder: 'a1', baseRevision: 1, now });
+        const tree = changeDocumentTree(current[0]!, { parentId: null, sortOrder: 'a1' }, 1, now);
         return {
-          document: document.snapshot(),
-          writes: [{ document, expectedRevision: 1 }],
+          document: tree,
+          writes: [],
+          treeWrites: [{ tree, expectedRevision: 1 }],
         };
       }),
     ).rejects.toBeInstanceOf(RevisionConflictError);

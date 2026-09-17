@@ -3,7 +3,7 @@ import { Module } from '@nestjs/common';
 import { AssetsModule } from '../assets/assets.module';
 import { AssetService } from '../assets/application/asset-service';
 import { IdentityModule } from '../identity/identity.module';
-import { resolveAuthOrigin } from '../identity/infrastructure/auth';
+import { resolveAuthOrigin } from '../../platform/configuration/app-origin';
 import { DatabaseConnection } from '../../db/database-connection';
 import { DatabaseModule } from '../../db/database.module';
 import type { WorkspaceExportReader } from './application/workspace-export-port';

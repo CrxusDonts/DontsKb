@@ -5,9 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import { agentOperations } from '../../../db/schema';
 import { IdempotencyConflictError } from '../../knowledge/application/document-changes-errors';
-import { DocumentService } from '../../knowledge/application/document-service';
-import { DrizzleDocumentRepository } from '../../knowledge/infrastructure/drizzle-document-repository';
-import { DrizzleDocumentWriteAdapter } from '../../knowledge/infrastructure/drizzle-document-write-adapter';
+import { knowledgeTransaction } from '../../knowledge/public/transactions';
 import {
   AgentPageOperations,
   PageTreeChangedError,
@@ -34,7 +32,7 @@ export class DrizzleAgentPageOperations extends AgentPageOperations {
     super();
   }
   private async perform(tx: Transaction, actor: ActorContext, request: AgentPageRequest) {
-    const service = new DocumentService(new DrizzleDocumentRepository(tx), new DrizzleDocumentWriteAdapter(tx));
+    const service = knowledgeTransaction(tx).documents;
     const id = request.documentId as DocumentId;
     const now = new Date();
     const beforeTree = [...(await service.listTree(actor)), ...(await service.listTrash(actor))];
@@ -136,7 +134,7 @@ export class DrizzleAgentPageOperations extends AgentPageOperations {
         return { ...(existing.response as object), replayed: true };
       }
       if (expectedTreeFingerprint) {
-        const current = new DocumentService(new DrizzleDocumentRepository(tx), new DrizzleDocumentWriteAdapter(tx));
+        const current = knowledgeTransaction(tx).documents;
         if (
           fingerprint([...(await current.listTree(actor)), ...(await current.listTrash(actor))]) !==
           expectedTreeFingerprint

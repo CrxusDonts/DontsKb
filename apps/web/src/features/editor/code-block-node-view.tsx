@@ -190,7 +190,14 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         </p>
       ) : null}
       {isMermaid ? (
-        <div className="state-switch-panel" contentEditable={false} hidden={!showDiagram}>
+        <div
+          className="state-switch-panel"
+          contentEditable={false}
+          hidden={!showDiagram}
+          // Image descendants are not treated as buttons by the node view's default
+          // stopEvent. Keep their mousedown out of ProseMirror's selection handling.
+          onMouseDownCapture={event => event.stopPropagation()}
+        >
           <MermaidPreview source={node.textContent} active={showDiagram} />
         </div>
       ) : null}

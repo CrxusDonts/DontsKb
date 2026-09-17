@@ -208,13 +208,13 @@ export function SettingsPage() {
           返回工作区
         </Link>
         <h1 className="mx-2 mt-4 mb-4 text-xl font-semibold tracking-tight md:mt-8 md:mb-6">设置</h1>
-        <nav className="flex gap-1 overflow-x-auto pb-1 md:grid md:overflow-visible" aria-label="设置分类">
+        <nav className="grid grid-cols-2 gap-1 pb-1 md:grid-cols-1" aria-label="设置分类">
           {sections.map(name => {
             const Icon = sectionIcons[name];
             return (
               <Button
                 variant="ghost"
-                className="min-h-11 shrink-0 justify-start gap-3 whitespace-nowrap px-3 text-muted aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                className="min-h-11 min-w-0 justify-start gap-2 whitespace-normal px-3 text-left text-muted aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
                 type="button"
                 key={name}
                 aria-current={section === name ? 'page' : undefined}
@@ -246,7 +246,7 @@ export function SettingsPage() {
           ) : null}
         </header>
         {section === 'AI 与助手' ? (
-          <nav className="mt-5 flex gap-1 overflow-x-auto border-b border-subtle pb-2" aria-label="AI 与助手分类">
+          <nav className="mt-5 flex flex-wrap gap-1 border-b border-subtle pb-2" aria-label="AI 与助手分类">
             {aiTabs.map(tab => (
               <Button
                 key={tab}
@@ -354,7 +354,7 @@ export function SettingsPage() {
                         readingWidth === 'standard' ? 'max-w-md' : 'max-w-none'
                       }`}
                     >
-                      <div className="mb-2 h-2 w-1/3 rounded-full bg-[var(--text-subtle)] opacity-45" />
+                      <div className="mb-2 h-2 w-1/3 rounded-full bg-[var(--text-muted)] opacity-45" />
                       <div className="grid gap-1.5" aria-hidden="true">
                         <span className="h-1.5 w-full rounded-full bg-[var(--border-subtle)]" />
                         <span className="h-1.5 w-5/6 rounded-full bg-[var(--border-subtle)]" />

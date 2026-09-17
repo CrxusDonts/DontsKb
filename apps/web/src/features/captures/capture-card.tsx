@@ -108,7 +108,11 @@ export function CaptureCard({
   const imageId = capture.previewImageAssetId ?? (capture.kind === 'image' ? capture.assetIds[0] : undefined);
   const copy = captureCardCopy(capture);
   return (
-    <article className="capture-card" data-capture-id={capture.id}>
+    <article
+      className="capture-card"
+      data-capture-id={capture.id}
+      data-has-preview={Boolean(imageId) || capture.previewStatus === 'pending'}
+    >
       <a
         className="capture-card-detail"
         href={href}
@@ -136,12 +140,12 @@ export function CaptureCard({
           </div>
           <p className="capture-card-summary">{copy.summary}</p>
         </div>
-        <span className="capture-card-meta">
-          {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]}
-        </span>
         {capture.previewStatus === 'pending' ? <span className="sr-only">正在补齐预览</span> : null}
       </a>
       <footer className="capture-card-footer">
+        <span className="capture-card-meta">
+          {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]}
+        </span>
         {capture.sourceUrl ? (
           <a
             href={capture.sourceUrl}
@@ -153,9 +157,7 @@ export function CaptureCard({
             <span>{hostname ?? '原始链接'}</span>
             <ArrowUpRightIcon size={14} aria-hidden="true" />
           </a>
-        ) : (
-          <span>随手记录</span>
-        )}
+        ) : null}
         <time dateTime={capture.createdAt}>
           {new Date(capture.createdAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
         </time>

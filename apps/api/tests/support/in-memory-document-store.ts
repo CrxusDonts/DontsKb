@@ -15,6 +15,12 @@ export class InMemoryDocumentStore {
     return snapshot?.workspaceId === workspaceId && snapshot.status === 'active' ? (document ?? null) : null;
   }
 
+  async listTree(workspaceId: WorkspaceId, includeTrashed = false) {
+    return [...this.documents.values()]
+      .map(document => document.snapshot())
+      .filter(snapshot => snapshot.workspaceId === workspaceId && (includeTrashed || snapshot.status === 'active'));
+  }
+
   async listActive(workspaceId: WorkspaceId): Promise<readonly Document[]> {
     return [...this.documents.values()].filter(document => {
       const snapshot = document.snapshot();

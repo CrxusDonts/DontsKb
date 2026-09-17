@@ -1,6 +1,8 @@
 export const refreshStorageKey = 'dontskb:auth:refresh:v1';
 
 export interface RefreshCredential {
+  /** Stable across refresh rotation; replaced by every explicit login. */
+  sessionId?: string;
   refreshToken: string;
   refreshExpiresAt: string;
 }
@@ -22,7 +24,13 @@ export function readRefresh(storage: AuthStorage): RefreshCredential | null {
       typeof value.refreshExpiresAt === 'string' &&
       Number.isFinite(Date.parse(value.refreshExpiresAt))
     ) {
-      return { refreshToken: value.refreshToken, refreshExpiresAt: value.refreshExpiresAt };
+      return {
+        refreshToken: value.refreshToken,
+        refreshExpiresAt: value.refreshExpiresAt,
+        ...('sessionId' in value && typeof value.sessionId === 'string' && value.sessionId
+          ? { sessionId: value.sessionId }
+          : {}),
+      };
     }
   } catch {
     /* An invalid stored credential cannot restore a session. */

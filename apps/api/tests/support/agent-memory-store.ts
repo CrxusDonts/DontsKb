@@ -30,6 +30,9 @@ function ancestorCheckpoint(state: AgentState, beforeRunId: string) {
 /** Test-only state-backed port implementation. Production stores must implement
  * targeted persistence commands instead of inheriting aggregate fallbacks. */
 export abstract class AgentMemoryStore extends AgentStore {
+  async readProposalReceipts(actor: ActorContext, id: string) {
+    return (await this.read(actor, id)).proposals.slice(-50);
+  }
   async readTaskArtifact(actor: ActorContext, id: string, taskId: string, artifactId: string, revision: number) {
     const artifact = (await this.read(actor, id)).artifacts.find(
       item => item.taskId === taskId && item.id === artifactId && item.revision === revision,
@@ -143,7 +146,14 @@ export abstract class AgentMemoryStore extends AgentStore {
     if (end < 0) throw new InvalidAgentRequestError('Invalid message cursor');
     const start = Math.max(0, end - limit);
     const items = state.messages.slice(start, end);
-    return { items, nextCursor: start > 0 ? items[0]!.id : null };
+    return {
+      items,
+      nextCursor: start > 0 ? items[0]!.id : null,
+      runs: state.runs,
+      proposals: state.proposals,
+      tasks: state.tasks,
+      artifacts: state.artifacts,
+    };
   }
 
   async readSnapshot(actor: ActorContext, id: string) {

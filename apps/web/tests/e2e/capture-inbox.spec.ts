@@ -44,6 +44,10 @@ async function fixture(page: Page) {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
+    if (path === '/api/v1/auth/me') {
+      await route.fulfill({ json: { userId: 'fixture-actor', workspaceId: 'fixture-workspace' } });
+      return;
+    }
     if (path === '/api/v1/auth/logout') {
       logoutCalls++;
       await route.fulfill({ status: 204 });
@@ -177,7 +181,7 @@ async function fixture(page: Page) {
     },
   };
 }
-for (const width of [375, 1024])
+for (const width of [375, 1024, 1440])
   test(`${width}px detail deep link preserves query, loaded pages, scroll and focus on return`, async ({
     page,
   }, testInfo) => {
@@ -193,7 +197,7 @@ for (const width of [375, 1024])
     await expect(page.getByRole('heading', { level: 1, name: '设计参考 25' })).toBeFocused();
     await expect(page).toHaveURL(/\/captures\/capture-25/);
     expect(new URL(page.url()).searchParams.get('kind')).toBe('link');
-    await expect(page.locator('.capture-workspace > .capture-inbox'))[width === 375 ? 'toBeHidden' : 'toBeVisible']();
+    await expect(page.locator('.capture-workspace > .capture-inbox'))[width < 1440 ? 'toBeHidden' : 'toBeVisible']();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.locator('.capture-detail').evaluate(async node => {
       await Promise.all(node.getAnimations().map(animation => animation.finished));
@@ -235,26 +239,36 @@ test('trash failure rolls back, undo survives returning to list, and recycle res
   page,
 }) => {
   const state = await fixture(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const trash = async () => {
+    const action = page.getByRole('button', { name: '移入回收站', exact: true });
+    if (!(await action.isVisible())) await page.getByLabel('更多操作', { exact: true }).click();
+    await action.click();
+  };
   await page.goto('/captures');
   const link = page.getByRole('link', { name: '打开卡片：设计参考 0', exact: true });
   await link.click();
   state.setFailTrash(true);
-  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await trash();
   await expect(page.getByText('操作尚未完成，请重试。')).toBeVisible();
   await expect(link).toBeVisible();
   state.setFailTrash(false);
-  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await trash();
   await expect(page.getByRole('button', { name: '撤销移入回收站' })).toBeVisible();
   await expect(link).toHaveCount(0);
   await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
   await page.getByRole('button', { name: '撤销移入回收站' }).click();
   await expect(link).toBeVisible();
   await link.click();
-  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await trash();
   await expect(page.getByRole('button', { name: '撤销移入回收站' })).toBeVisible();
   await expect(page.getByRole('button', { name: '撤销移入回收站' })).toBeHidden({ timeout: 7000 });
   await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
-  await page.getByRole('button', { name: '回收站', exact: true }).click();
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
+  await page
+    .getByRole('group', { name: '收集筛选' })
+    .getByRole('button', { name: '查看收集回收站', exact: true })
+    .click();
   expect(new URL(page.url()).searchParams.get('trashed')).toBe('true');
   await link.click();
   await expect(page.getByRole('button', { name: /永久删除/ })).toHaveCount(0);
@@ -289,8 +303,10 @@ test('legacy q/type deep links and reduced motion remain accessible without scro
 
 test('undoing A while editing B retains B input and writes only B', async ({ page }) => {
   const state = await fixture(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/captures');
   await page.getByRole('link', { name: '打开卡片：设计参考 0', exact: true }).click();
+  await page.getByLabel('更多操作', { exact: true }).click();
   await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   await page.getByRole('button', { name: '撤销移入回收站' }).waitFor();
   await page.getByRole('link', { name: '打开卡片：设计参考 1', exact: true }).click();
@@ -579,7 +595,9 @@ for (const width of [375, 1440])
       await page.screenshot({ path: testInfo.outputPath(`remote-removal-${width}-${scroll ? 'scroll' : 'top'}.png`) });
       await page.getByRole('button', { name: '内容有更新，点击刷新' }).click();
       await expect(page.locator('.capture-card')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: '清除筛选' })).toBeVisible();
+      const emptyState = page.locator('.capture-empty');
+      await expect(emptyState.getByText('没有找到匹配的卡片', { exact: true })).toBeVisible();
+      await expect(emptyState.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
     });
 
 for (const recovery of ['reupload', 'text-only'])
@@ -630,7 +648,7 @@ for (const recovery of ['reupload', 'text-only'])
       });
     });
     await page.goto('/captures');
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await page.getByLabel('收集内容').fill('附件恢复记录');
     await page.getByRole('button', { name: '更多', exact: true }).click();
     await page
@@ -641,7 +659,7 @@ for (const recovery of ['reupload', 'text-only'])
     await expect(page.getByText(/附件已失效，可重新上传/)).toBeVisible();
     await page.getByRole('button', { name: '关闭收集' }).click();
     await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await expect(page.getByLabel('收集内容')).toHaveValue('附件恢复记录');
     if (recovery === 'reupload') {
       await page.getByRole('button', { name: '重试上传' }).click();
@@ -654,7 +672,7 @@ for (const recovery of ['reupload', 'text-only'])
     expect(submissions[1]!.assetIds).toEqual(recovery === 'reupload' ? [uploads[1]] : []);
     expect(uploads).toHaveLength(recovery === 'reupload' ? 2 : 1);
     await page.getByRole('button', { name: '关闭收集' }).click();
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await expect(page.getByLabel('收集内容')).toHaveValue('');
     await expect(page.getByRole('button', { name: '重试保存' })).toHaveCount(0);
   });
@@ -703,11 +721,11 @@ for (const recovery of ['replace', 'text-only'])
       });
     });
     await page.goto('/captures');
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await expect(page.getByLabel('收集内容')).toBeVisible();
     await page.getByRole('button', { name: '关闭收集' }).click();
-    // Seed only the historical draft shape in the real browser database. No File
-    // was retained by that version; subsequent uploads use the actual composer.
+    // Seed an owned draft with the historical attachment shape in the real database.
+    // Unowned historical rows are separately verified to remain inaccessible.
     await page.evaluate(async ids => {
       await new Promise<void>((resolve, reject) => {
         const request = indexedDB.open('dontskb-capture-drafts');
@@ -717,6 +735,7 @@ for (const recovery of ['replace', 'text-only'])
           const tx = db.transaction('drafts', 'readwrite');
           tx.objectStore('drafts').put({
             schemaVersion: 1,
+            owner: { userId: 'fixture-actor', workspaceId: 'fixture-workspace' },
             id: crypto.randomUUID(),
             clientOperationId: crypto.randomUUID(),
             rawText: '混合旧附件',
@@ -737,7 +756,7 @@ for (const recovery of ['replace', 'text-only'])
         };
       });
     }, legacy);
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await page
       .getByLabel('添加图片')
       .setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('new image') });
@@ -751,7 +770,7 @@ for (const recovery of ['replace', 'text-only'])
     await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '收集', exact: true })).not.toBeVisible();
     await page.reload();
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await expect(page.getByText('已上传 1 张图片')).toBeVisible();
     await expect(page.getByRole('button', { name: /移除失效附件/ })).toHaveCount(2);
     await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
@@ -779,7 +798,70 @@ for (const recovery of ['replace', 'text-only'])
     expect(submissions[1]!.assetIds).toEqual(recovery === 'replace' ? ['fresh-2', 'fresh-3', 'fresh-4'] : []);
     expect(submissions[1]!.clientOperationId).not.toBe(submissions[0]!.clientOperationId);
     await page.getByRole('button', { name: '关闭收集' }).click();
-    await page.getByRole('button', { name: '收集', exact: true }).click();
+    await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await expect(page.getByLabel('收集内容')).toHaveValue('');
     await expect(page.getByRole('button', { name: /移除失效附件/ })).toHaveCount(0);
   });
+
+test('desktop capture detail opens beside the list and mobile detail replaces it', async ({ page }) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/captures');
+  await page.getByRole('link', { name: '打开卡片：设计参考 0', exact: true }).click();
+  const detail = page.locator('.capture-detail');
+  const inbox = page.locator('.capture-workspace > .capture-inbox');
+  await expect(detail).toBeInViewport();
+  await expect(inbox).toBeVisible();
+  await expect
+    .poll(async () => {
+      const listBox = await inbox.boundingBox();
+      const detailBox = await detail.boundingBox();
+      return Boolean(
+        listBox && detailBox && detailBox.x >= listBox.x + listBox.width && Math.abs(detailBox.y - listBox.y) < 12,
+      );
+    })
+    .toBe(true);
+  await inbox.getByRole('button', { name: '筛选', exact: true }).click();
+  const filters = await inbox.getByRole('group', { name: '收集筛选' }).boundingBox();
+  const list = await inbox.boundingBox();
+  expect(filters!.x).toBeGreaterThanOrEqual(list!.x);
+  expect(filters!.x + filters!.width).toBeLessThanOrEqual(list!.x + list!.width);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(inbox).toBeHidden();
+  await expect(detail).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Escape from capture filters restores the trigger without stealing outside-click focus', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/captures');
+  const trigger = page.getByRole('button', { name: '筛选', exact: true });
+  await trigger.click();
+  await page.getByRole('combobox', { name: '内容类型' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('group', { name: '收集筛选' })).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  const search = page.getByRole('searchbox', { name: '搜索收集' });
+  await search.click();
+  await expect(search).toBeFocused();
+  await expect(page.getByRole('group', { name: '收集筛选' })).toHaveCount(0);
+});
+
+test('preview completion without an image keeps the card and following row stable', async ({ page }) => {
+  const state = await fixture(page);
+  state.captures[0]!.previewStatus = 'pending';
+  await page.goto('/captures');
+  const card = page.locator('[data-capture-id="capture-0"]');
+  const next = page.locator('[data-capture-id="capture-1"]');
+  await expect(card.getByTestId('capture-media')).toHaveAttribute('aria-busy', 'true');
+  const before = await card.boundingBox();
+  const nextBefore = await next.boundingBox();
+  state.captures[0]!.previewStatus = 'ready';
+  state.captures[0]!.revision++;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(card.getByTestId('capture-media')).toHaveAttribute('aria-busy', 'false');
+  expect(await card.boundingBox()).toEqual(before);
+  expect(await next.boundingBox()).toEqual(nextBefore);
+});

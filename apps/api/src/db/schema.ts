@@ -181,6 +181,7 @@ export const documents = pgTable(
   {
     id: uuid('id').primaryKey(),
     workspaceId: uuid('workspace_id').notNull(),
+    assetReferencesProjected: boolean('asset_references_projected').notNull().default(false),
     title: text('title').notNull(),
     parentId: uuid('parent_id'),
     sortOrder: text('sort_order').notNull().default('a0'),
@@ -197,6 +198,9 @@ export const documents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
   },
   table => [
+    index('documents_unprojected_assets_idx')
+      .on(table.workspaceId)
+      .where(sql`${table.assetReferencesProjected} = false`),
     unique('documents_workspace_id_id_unique').on(table.workspaceId, table.id),
     foreignKey({
       columns: [table.workspaceId, table.parentId],
@@ -523,6 +527,7 @@ export const documentVersions = pgTable(
   {
     id: uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
     workspaceId: uuid('workspace_id').notNull(),
+    assetReferencesProjected: boolean('asset_references_projected').notNull().default(false),
     documentId: uuid('document_id').notNull(),
     revision: integer('revision').notNull(),
     contentSchemaVersion: integer('content_schema_version').notNull(),
@@ -537,6 +542,10 @@ export const documentVersions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   table => [
+    unique('document_versions_workspace_id_id_unique').on(table.workspaceId, table.id),
+    index('document_versions_unprojected_assets_idx')
+      .on(table.workspaceId)
+      .where(sql`${table.assetReferencesProjected} = false`),
     foreignKey({
       columns: [table.workspaceId, table.documentId],
       foreignColumns: [documents.workspaceId, documents.id],
@@ -561,6 +570,7 @@ export const documentChanges = pgTable(
   'document_changes',
   {
     workspaceId: uuid('workspace_id').notNull(),
+    assetReferencesProjected: boolean('asset_references_projected').notNull().default(false),
     documentId: uuid('document_id').notNull(),
     actorId: uuid('actor_id')
       .notNull()
@@ -574,6 +584,9 @@ export const documentChanges = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   table => [
+    index('document_changes_unprojected_assets_idx')
+      .on(table.workspaceId)
+      .where(sql`${table.assetReferencesProjected} = false`),
     primaryKey({ columns: [table.workspaceId, table.documentId, table.actorId, table.idempotencyKey] }),
     foreignKey({
       columns: [table.workspaceId, table.documentId],
@@ -585,6 +598,59 @@ export const documentChanges = pgTable(
       'document_changes_revision_check',
       sql`${table.baseRevision} > 0 AND ${table.resultingRevision} = ${table.baseRevision} + 1`,
     ),
+  ],
+);
+
+export const documentVersionAssetReferences = pgTable(
+  'document_version_asset_references',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    assetId: uuid('asset_id').notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.versionId, table.assetId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.versionId],
+      foreignColumns: [documentVersions.workspaceId, documentVersions.id],
+      name: 'version_asset_refs_version_workspace_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: 'version_asset_refs_asset_workspace_fk',
+    }).onDelete('restrict'),
+    index('version_asset_refs_workspace_asset_idx').on(table.workspaceId, table.assetId),
+  ],
+);
+
+export const documentChangeAssetReferences = pgTable(
+  'document_change_asset_references',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    actorId: uuid('actor_id').notNull(),
+    idempotencyKey: uuid('idempotency_key').notNull(),
+    assetId: uuid('asset_id').notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.workspaceId, table.documentId, table.actorId, table.idempotencyKey, table.assetId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.documentId, table.actorId, table.idempotencyKey],
+      foreignColumns: [
+        documentChanges.workspaceId,
+        documentChanges.documentId,
+        documentChanges.actorId,
+        documentChanges.idempotencyKey,
+      ],
+      name: 'change_asset_refs_receipt_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: 'change_asset_refs_asset_workspace_fk',
+    }).onDelete('restrict'),
+    index('change_asset_refs_workspace_asset_idx').on(table.workspaceId, table.assetId),
   ],
 );
 

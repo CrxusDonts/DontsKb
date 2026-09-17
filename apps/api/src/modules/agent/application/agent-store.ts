@@ -2,12 +2,29 @@ import type { ActorContext } from '@dontskb/shared';
 import type {
   AgentEvent,
   AgentRun,
+  AgentProposal,
   AgentState,
   AgentTaskArtifact,
   AgentTaskArtifactContent,
   Conversation,
 } from '../domain/agent-state';
+/** Control projections contain only live work and explicitly addressed history. They never contain timelines. */
+export type AgentControlScope = {
+  runId?: string;
+  runIds?: string[];
+  taskId?: string;
+  proposalId?: string;
+  clientOperationId?: string;
+  includeActive?: boolean;
+  includeProposals?: boolean;
+  includeArtifacts?: boolean;
+};
+export type AgentHistory = Pick<AgentState, 'runs' | 'proposals' | 'tasks' | 'artifacts'>;
 export abstract class AgentStore {
+  abstract readProposalReceipts(
+    actor: ActorContext,
+    id: string,
+  ): Promise<Pick<AgentProposal, 'id' | 'documentId' | 'summary' | 'status' | 'receipt'>[]>;
   abstract readTaskArtifact(
     actor: ActorContext,
     id: string,
@@ -31,7 +48,7 @@ export abstract class AgentStore {
   ): Promise<void>;
   abstract saveCheckpoint(actor: ActorContext, id: string, run: AgentRun, messages: unknown[]): Promise<void>;
   abstract loadCheckpoint(actor: ActorContext, id: string, beforeRunId: string): Promise<unknown[]>;
-  abstract readControl(actor: ActorContext, id: string): Promise<AgentState>;
+  abstract readControl(actor: ActorContext, id: string, scope?: AgentControlScope): Promise<AgentState>;
   abstract mutateControl<T>(
     actor: ActorContext,
     id: string,
@@ -39,16 +56,19 @@ export abstract class AgentStore {
       state: AgentState,
       emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void,
     ) => T | Promise<T>,
+    scope?: AgentControlScope,
   ): Promise<T>;
   abstract readMessagePage(
     actor: ActorContext,
     id: string,
     before?: string,
     limit?: number,
-  ): Promise<{
-    items: AgentState['messages'];
-    nextCursor: string | null;
-  }>;
+  ): Promise<
+    AgentHistory & {
+      items: AgentState['messages'];
+      nextCursor: string | null;
+    }
+  >;
   abstract readSnapshot(actor: ActorContext, id: string): Promise<AgentState & { nextMessageCursor: string | null }>;
   abstract create(actor: ActorContext, id: string, title: string): Promise<Conversation>;
   abstract list(
@@ -57,7 +77,7 @@ export abstract class AgentStore {
     archived: boolean,
     cursor?: string,
   ): Promise<{ items: Conversation[]; nextCursor: string | null }>;
-  abstract read(actor: ActorContext, id: string): Promise<AgentState>;
+  abstract read(actor: ActorContext, id: string, scope?: AgentControlScope): Promise<AgentState>;
   abstract mutate<T>(
     actor: ActorContext,
     id: string,
@@ -65,6 +85,7 @@ export abstract class AgentStore {
       state: AgentState,
       emit: (type: string, runId: string | null, payload?: Record<string, unknown>) => void,
     ) => T | Promise<T>,
+    scope?: AgentControlScope,
   ): Promise<T>;
   abstract events(actor: ActorContext, id: string, after: number): Promise<AgentEvent[]>;
   abstract remove(actor: ActorContext, id: string): Promise<void>;

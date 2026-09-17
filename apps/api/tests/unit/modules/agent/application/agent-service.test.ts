@@ -1123,3 +1123,187 @@ it('lets the active worker settle a user cancellation before starting another ru
   expect(snapshot.runs.find(item => item.id === run.id)?.status).toBe('cancelled');
   expect(snapshot.tasks.find(item => item.id === run.taskId)?.status).toBe('cancelled');
 });
+
+it('awaits interrupted persistence during shutdown and never launches queued work', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.proposal.status = 'expired';
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    await new Promise<void>(resolve => input.signal.addEventListener('abort', () => resolve(), { once: true }));
+    await gate;
+    throw new Error('interrupted');
+  });
+  const id = f.store.state.conversation.id;
+  const run = await f.service.send(actor, 'session', id, {
+    clientOperationId: randomUUID(),
+    text: 'Long task',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  const queued = await f.service.send(actor, 'session', id, {
+    clientOperationId: randomUUID(),
+    text: 'Queued task',
+    contexts: [],
+  });
+  let settled = false;
+  const stopping = Promise.resolve(f.service.onApplicationShutdown()).then(() => {
+    settled = true;
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(settled).toBe(false);
+  release();
+  await stopping;
+  expect(f.store.state.runs.find(item => item.id === run.id)).toMatchObject({
+    status: 'interrupted',
+    errorCode: 'worker_interrupted',
+  });
+  expect(f.store.state.runs.find(item => item.id === queued.id)?.status).toBe('queued');
+  expect(f.execute).toHaveBeenCalledTimes(1);
+  await expect(
+    f.service.send(actor, 'session', id, {
+      clientOperationId: randomUUID(),
+      text: 'After shutdown',
+      contexts: [],
+    }),
+  ).rejects.toThrow('stopping');
+});
+
+it('interrupts a run admitted before shutdown if its transaction commits after the stopping fence', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.proposal.status = 'expired';
+  const original = f.store.mutate.bind(f.store);
+  let admitted!: () => void;
+  const entered = new Promise<void>(resolve => {
+    admitted = resolve;
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  vi.spyOn(f.store, 'mutate').mockImplementation(async (actor, id, operation) => {
+    const before = f.store.state.runs.length;
+    const result = await original(actor, id, operation);
+    if (f.store.state.runs.length > before) {
+      admitted();
+      await gate;
+    }
+    return result;
+  });
+  const sending = f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: 'Racing admission',
+    contexts: [],
+  });
+  await entered;
+  let settled = false;
+  const stopping = f.service.onModuleDestroy().then(() => {
+    settled = true;
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(settled).toBe(false);
+  release();
+  await Promise.all([sending, stopping]);
+  expect(f.execute).not.toHaveBeenCalled();
+  expect(f.store.state.runs.at(-1)).toMatchObject({ status: 'interrupted', errorCode: 'worker_interrupted' });
+  expect(f.store.state.tasks.at(-1)?.status).toBe('blocked');
+});
+
+it('bounds shutdown waiting when a provider ignores cancellation', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.proposal.status = 'expired';
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  f.execute.mockImplementation(() => gate);
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: 'Uncooperative provider',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  vi.useFakeTimers();
+  try {
+    let settled = false;
+    const stopping = f.service.onModuleDestroy().then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await stopping;
+    release();
+    await vi.waitFor(() => expect(f.store.state.runs.find(item => item.id === run.id)?.status).toBe('interrupted'));
+    expect(f.execute).toHaveBeenCalledTimes(1);
+  } finally {
+    release();
+    vi.useRealTimers();
+  }
+});
+
+it('drains an admitted proposal decision through the document write and applied receipt before shutdown completes', async () => {
+  const f = fixture();
+  let releaseWrite!: () => void;
+  const writeGate = new Promise<void>(resolve => {
+    releaseWrite = resolve;
+  });
+  let releaseReceipt!: () => void;
+  const receiptGate = new Promise<void>(resolve => {
+    releaseReceipt = resolve;
+  });
+  let receiptEntered = false;
+  f.change.mockImplementation(async () => {
+    await writeGate;
+    return { document: { revision: 2 }, preview: false };
+  });
+  const original = f.store.mutate.bind(f.store);
+  vi.spyOn(f.store, 'mutate').mockImplementation(async (actor, id, operation) => {
+    const result = await original(actor, id, operation);
+    if (f.proposal.status === 'applied') {
+      receiptEntered = true;
+      await receiptGate;
+    }
+    return result;
+  });
+  const deciding = f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true, randomUUID());
+  await vi.waitFor(() => expect(f.change).toHaveBeenCalledOnce());
+  expect(f.proposal.status).toBe('executing');
+  let settled = false;
+  const stopping = f.service.onModuleDestroy().then(() => {
+    settled = true;
+  });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    expect(settled).toBe(false);
+    releaseWrite();
+    await vi.waitFor(() => expect(receiptEntered).toBe(true));
+    expect(settled).toBe(false);
+    releaseReceipt();
+    const [result] = await Promise.all([deciding, stopping]);
+    expect(result).toMatchObject({ status: 'applied', receipt: { document: { revision: 2 } } });
+    expect(f.store.state.runs[0]?.status).toBe('completed');
+    expect(f.execute).not.toHaveBeenCalled();
+  } finally {
+    releaseWrite();
+    releaseReceipt();
+    await Promise.allSettled([deciding, stopping]);
+  }
+});
+
+it('rejects proposal decisions after the shutdown fence without persisting intent or writing content', async () => {
+  const f = fixture();
+  await f.service.onModuleDestroy();
+  const mutationCount = f.store.mutationCount;
+  await expect(
+    f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, true, randomUUID()),
+  ).rejects.toThrow('stopping');
+  expect(f.proposal.status).toBe('pending');
+  expect(f.store.mutationCount).toBe(mutationCount);
+  expect(f.change).not.toHaveBeenCalled();
+});

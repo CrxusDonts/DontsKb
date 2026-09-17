@@ -1,5 +1,7 @@
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 
+import type { DocumentTreeSnapshot } from '../domain/document-tree-state';
+
 import type { Document, DocumentSnapshot } from '../domain/document';
 import type { DocumentVersionId, DocumentVersionMetadata, DocumentVersionSource } from '../domain/document-version';
 
@@ -15,9 +17,12 @@ export type DocumentWrite = {
   };
 };
 
-export type DocumentTreeMutation = (current: readonly DocumentSnapshot[]) => {
-  document: DocumentSnapshot;
+export type DocumentTreeWrite = { tree: DocumentTreeSnapshot; expectedRevision: number };
+
+export type DocumentTreeMutation = (current: readonly DocumentTreeSnapshot[]) => {
+  document: DocumentTreeSnapshot | DocumentSnapshot;
   writes: readonly DocumentWrite[];
+  treeWrites?: readonly DocumentTreeWrite[];
 };
 
 export type DocumentTreeMutationOptions = {

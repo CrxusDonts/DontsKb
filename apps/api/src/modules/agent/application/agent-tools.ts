@@ -165,7 +165,9 @@ export function createAgentTools(
     },
   });
   const readProposal = async (proposalId: string, options: ContentReadOptions) => {
-    const proposal = (await deps.store.readControl(actor, id)).proposals.find(item => item.id === proposalId);
+    const proposal = (await deps.store.readControl(actor, id, { proposalId, includeActive: false })).proposals.find(
+      item => item.id === proposalId,
+    );
     if (!proposal) throw new AgentToolFailure('not_found');
     const preview = proposal.preview as { document?: { title?: string; content?: unknown } };
     if (!preview?.document?.content) throw new AgentToolFailure('not_found');
@@ -283,9 +285,9 @@ export function createAgentTools(
       {},
       [],
       async () => {
-        const state = await deps.store.readControl(actor, id);
+        const receipts = await deps.store.readProposalReceipts(actor, id);
         return {
-          items: state.proposals.slice(-50).map(proposal => {
+          items: receipts.map(proposal => {
             const receipt = proposal.receipt as
               | { resultingRevision?: number; document?: { revision?: number } }
               | undefined;
@@ -333,9 +335,9 @@ export function createAgentTools(
         const bound: AgentProposal | undefined =
           refinementProposalId === undefined
             ? undefined
-            : (await deps.store.readControl(actor, id)).proposals.find(
-                proposal => proposal.id === refinementProposalId,
-              );
+            : (
+                await deps.store.readControl(actor, id, { proposalId: refinementProposalId, includeActive: false })
+              ).proposals.find(proposal => proposal.id === refinementProposalId);
         if (refinementProposalId !== undefined && bound === undefined)
           throw new AgentToolFailure('not_found', { proposalId: refinementProposalId, reason: 'proposal_not_found' });
         const proposalState = bound === undefined ? undefined : refinementState(bound, documentId);
@@ -388,22 +390,27 @@ export function createAgentTools(
           status: 'pending' as const,
           expiresAt: new Date(Date.now() + 86400000).toISOString(),
         };
-        await deps.store.mutateControl(actor, id, (state, emit) => {
-          deps.assertLease(state);
-          const existing = state.proposals.find(item => item.id === proposal.id);
-          if (existing && existing.digest !== proposal.digest)
-            throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
-          if (!existing) {
-            state.proposals.push(proposal);
-            emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
-          }
-          const task = state.tasks.find(item => item.id === run.taskId);
-          if (task) {
-            task.structured = true;
-            if (task.delivery === 'answer') task.delivery = 'proposal';
-            task.updatedAt = new Date().toISOString();
-          }
-        });
+        await deps.store.mutateControl(
+          actor,
+          id,
+          (state, emit) => {
+            deps.assertLease(state);
+            const existing = state.proposals.find(item => item.id === proposal.id);
+            if (existing && existing.digest !== proposal.digest)
+              throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+            if (!existing) {
+              state.proposals.push(proposal);
+              emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+            }
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (task) {
+              task.structured = true;
+              if (task.delivery === 'answer') task.delivery = 'proposal';
+              task.updatedAt = new Date().toISOString();
+            }
+          },
+          { runId: run.id, taskId: run.taskId, includeActive: false },
+        );
         return {
           proposalId: proposal.id,
           status: 'pending' as const,
@@ -506,22 +513,27 @@ export function createAgentTools(
             status: 'pending' as const,
             expiresAt: new Date(Date.now() + 86400000).toISOString(),
           };
-          await deps.store.mutateControl(actor, id, (state, emit) => {
-            deps.assertLease(state);
-            const existing = state.proposals.find(item => item.id === proposal.id);
-            if (existing && existing.digest !== proposal.digest)
-              throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
-            if (!existing) {
-              state.proposals.push(proposal);
-              emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
-            }
-            const task = state.tasks.find(item => item.id === run.taskId);
-            if (task) {
-              task.structured = true;
-              if (task.delivery === 'answer') task.delivery = 'proposal';
-              task.updatedAt = new Date().toISOString();
-            }
-          });
+          await deps.store.mutateControl(
+            actor,
+            id,
+            (state, emit) => {
+              deps.assertLease(state);
+              const existing = state.proposals.find(item => item.id === proposal.id);
+              if (existing && existing.digest !== proposal.digest)
+                throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+              if (!existing) {
+                state.proposals.push(proposal);
+                emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+              }
+              const task = state.tasks.find(item => item.id === run.taskId);
+              if (task) {
+                task.structured = true;
+                if (task.delivery === 'answer') task.delivery = 'proposal';
+                task.updatedAt = new Date().toISOString();
+              }
+            },
+            { runId: run.id, taskId: run.taskId, includeActive: false },
+          );
           return {
             proposalId: proposal.id,
             action: request.action,
@@ -624,34 +636,41 @@ export function createAgentTools(
             .strict(),
           args,
         );
-        await deps.store.mutateControl(actor, id, (state, emit) => {
-          deps.assertLease(state);
-          const task = state.tasks.find(item => item.id === run.taskId);
-          if (!task) throw new AgentToolFailure('not_found');
-          const rank = { answer: 0, proposal: 1, applied_change: 2 } as const;
-          const delivery = rank[input.delivery] < rank[task.delivery] ? task.delivery : input.delivery;
-          const criteria = [...new Set([...task.criteria, ...input.criteria])];
-          const changed =
-            delivery !== task.delivery ||
-            JSON.stringify(criteria) !== JSON.stringify(task.criteria) ||
-            JSON.stringify(input.progress) !== JSON.stringify(task.progress);
-          task.delivery = delivery;
-          task.criteria = criteria;
-          task.progress = input.progress;
-          task.structured = true;
-          if (changed) task.goalRevision++;
-          delete task.result;
-          delete task.check;
-          task.updatedAt = new Date().toISOString();
-          emit('task_defined', run.id, {
-            taskId: task.id,
-            goalRevision: task.goalRevision,
-            delivery: task.delivery,
-            criteria: task.criteria,
-            progress: task.progress,
-          });
-        });
-        const task = (await deps.store.readControl(actor, id)).tasks.find(item => item.id === run.taskId)!;
+        await deps.store.mutateControl(
+          actor,
+          id,
+          (state, emit) => {
+            deps.assertLease(state);
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (!task) throw new AgentToolFailure('not_found');
+            const rank = { answer: 0, proposal: 1, applied_change: 2 } as const;
+            const delivery = rank[input.delivery] < rank[task.delivery] ? task.delivery : input.delivery;
+            const criteria = [...new Set([...task.criteria, ...input.criteria])];
+            const changed =
+              delivery !== task.delivery ||
+              JSON.stringify(criteria) !== JSON.stringify(task.criteria) ||
+              JSON.stringify(input.progress) !== JSON.stringify(task.progress);
+            task.delivery = delivery;
+            task.criteria = criteria;
+            task.progress = input.progress;
+            task.structured = true;
+            if (changed) task.goalRevision++;
+            delete task.result;
+            delete task.check;
+            task.updatedAt = new Date().toISOString();
+            emit('task_defined', run.id, {
+              taskId: task.id,
+              goalRevision: task.goalRevision,
+              delivery: task.delivery,
+              criteria: task.criteria,
+              progress: task.progress,
+            });
+          },
+          { runId: run.id, taskId: run.taskId, includeActive: false },
+        );
+        const task = (
+          await deps.store.readControl(actor, id, { runId: run.id, includeActive: false, includeProposals: false })
+        ).tasks.find(item => item.id === run.taskId)!;
         return { taskId: task.id, goalRevision: task.goalRevision, delivery: task.delivery, criteria: task.criteria };
       },
     ),
@@ -695,19 +714,24 @@ export function createAgentTools(
             .strict(),
           args,
         );
-        await deps.store.mutateControl(actor, id, (state, emit) => {
-          deps.assertLease(state);
-          const task = state.tasks.find(item => item.id === run.taskId);
-          if (!task) throw new AgentToolFailure('not_found');
-          task.progress = input.items.map(item => ({
-            id: item.id,
-            label: item.label,
-            status: item.status,
-            ...(item.detail === undefined ? {} : { detail: item.detail }),
-          }));
-          task.updatedAt = new Date().toISOString();
-          emit('task_progress', run.id, { taskId: task.id, progress: task.progress });
-        });
+        await deps.store.mutateControl(
+          actor,
+          id,
+          (state, emit) => {
+            deps.assertLease(state);
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (!task) throw new AgentToolFailure('not_found');
+            task.progress = input.items.map(item => ({
+              id: item.id,
+              label: item.label,
+              status: item.status,
+              ...(item.detail === undefined ? {} : { detail: item.detail }),
+            }));
+            task.updatedAt = new Date().toISOString();
+            emit('task_progress', run.id, { taskId: task.id, progress: task.progress });
+          },
+          { runId: run.id, taskId: run.taskId, includeActive: false },
+        );
         return { status: 'recorded' };
       },
     ),
@@ -773,7 +797,14 @@ export function createAgentTools(
           throw new AgentToolFailure('invalid_arguments', { reason: 'unverified_evidence' });
         const artifactId = input.artifactId ?? invocationUuid(execution?.invocationId, 'task-artifact');
         if (input.artifactId === undefined) {
-          const existing = (await deps.store.readControl(actor, id)).artifacts
+          const existing = (
+            await deps.store.readControl(actor, id, {
+              runId: run.id,
+              includeActive: false,
+              includeProposals: false,
+              includeArtifacts: true,
+            })
+          ).artifacts
             .filter(item => item.taskId === run.taskId && item.id === artifactId)
             .sort((left, right) => right.revision - left.revision)[0];
           if (existing) {
@@ -837,39 +868,44 @@ export function createAgentTools(
             .strict(),
           args,
         );
-        await deps.store.mutateControl(actor, id, (state, emit) => {
-          deps.assertLease(state);
-          const task = state.tasks.find(item => item.id === run.taskId);
-          if (!task) throw new AgentToolFailure('not_found', { reason: 'task_not_found' });
-          if (task.goalRevision !== input.goalRevision)
-            throw new AgentToolFailure('revision_conflict', {
-              expected: task.goalRevision,
-              provided: input.goalRevision,
-            });
-          const taskRunIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
-          if (
-            input.proposalIds.some(
-              proposalId =>
-                !state.proposals.some(proposal => proposal.id === proposalId && taskRunIds.has(proposal.runId)),
+        await deps.store.mutateControl(
+          actor,
+          id,
+          (state, emit) => {
+            deps.assertLease(state);
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (!task) throw new AgentToolFailure('not_found', { reason: 'task_not_found' });
+            if (task.goalRevision !== input.goalRevision)
+              throw new AgentToolFailure('revision_conflict', {
+                expected: task.goalRevision,
+                provided: input.goalRevision,
+              });
+            const taskRunIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
+            if (
+              input.proposalIds.some(
+                proposalId =>
+                  !state.proposals.some(proposal => proposal.id === proposalId && taskRunIds.has(proposal.runId)),
+              )
             )
-          )
-            throw new AgentToolFailure('invalid_arguments', { reason: 'proposal_outside_task' });
-          const classified = new Set([...input.satisfiedCriteria, ...input.unmetCriteria]);
-          const missingCriteria = task.criteria.filter(criterion => !classified.has(criterion));
-          if (missingCriteria.length > 0)
-            throw new AgentToolFailure('invalid_arguments', {
-              reason: 'criteria_incomplete',
-              missingCriteria,
-              currentCriteria: task.criteria,
+              throw new AgentToolFailure('invalid_arguments', { reason: 'proposal_outside_task' });
+            const classified = new Set([...input.satisfiedCriteria, ...input.unmetCriteria]);
+            const missingCriteria = task.criteria.filter(criterion => !classified.has(criterion));
+            if (missingCriteria.length > 0)
+              throw new AgentToolFailure('invalid_arguments', {
+                reason: 'criteria_incomplete',
+                missingCriteria,
+                currentCriteria: task.criteria,
+              });
+            task.result = input;
+            task.updatedAt = new Date().toISOString();
+            emit('task_result', run.id, {
+              taskId: task.id,
+              goalRevision: task.goalRevision,
+              unmetCriteria: input.unmetCriteria,
             });
-          task.result = input;
-          task.updatedAt = new Date().toISOString();
-          emit('task_result', run.id, {
-            taskId: task.id,
-            goalRevision: task.goalRevision,
-            unmetCriteria: input.unmetCriteria,
-          });
-        });
+          },
+          { runId: run.id, taskId: run.taskId, includeActive: false },
+        );
         return { status: 'submitted', goalRevision: input.goalRevision };
       },
     ),

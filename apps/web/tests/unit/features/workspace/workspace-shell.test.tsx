@@ -108,19 +108,20 @@ it('keeps narrow overlays mutually exclusive and preserves the editor after clos
 
   render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: '展开页面列表' }));
-  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
-  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: '页面列表' })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
 
+  await user.click(screen.getByRole('button', { name: '收起页面列表' }));
   await user.click(screen.getByRole('button', { name: '展开页面详情' }));
-  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: '页面详情' })).toBeVisible();
 
-  await user.click(screen.getByRole('button', { name: '收起页面详情' }));
-  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '关闭页面详情面板' }));
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('正文编辑器')).toBeVisible();
 });
 
@@ -130,31 +131,31 @@ it('keeps the medium context overlay closed until explicitly opened', async () =
 
   render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '展开页面详情' })).toBeVisible();
   expect(screen.getByLabelText('保存状态')).toBeVisible();
   expect(screen.getByLabelText('正文编辑器')).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: '展开页面详情' }));
-  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  expect(screen.getByRole('dialog', { name: '页面详情' })).toBeVisible();
 
-  await user.click(screen.getByRole('button', { name: '收起页面详情' }));
-  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '关闭页面详情面板' }));
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
 });
 
-it('dismisses a narrow panel with Escape and restores its reveal button, or by clicking the writing area', async () => {
+it('dismisses a narrow panel with Escape and restores its reveal button, or by clicking the backdrop', async () => {
   mockViewport(375);
   const user = userEvent.setup();
   render(<WorkspaceShell editor={<button>Writing area</button>} />);
   await user.click(screen.getByRole('button', { name: '展开页面列表' }));
-  expect(screen.getByRole('button', { name: '收起页面列表' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('button', { name: '收起页面列表' })).toHaveFocus());
   await user.keyboard('{Escape}');
-  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '页面列表' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '展开页面列表' })).toHaveFocus();
   await user.click(screen.getByRole('button', { name: '展开页面详情' }));
-  await user.click(screen.getByRole('button', { name: 'Writing area' }));
-  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Writing area' })).toHaveFocus();
+  fireEvent.click(document.querySelector('.workspace-drawer-backdrop')!);
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '展开页面详情' })).toHaveFocus();
 });
 
 it('does not dismiss the panel for a composing Escape', async () => {
@@ -163,7 +164,7 @@ it('does not dismiss the panel for a composing Escape', async () => {
   render(<WorkspaceShell editor={<div />} />);
   await user.click(screen.getByRole('button', { name: '展开页面列表' }));
   fireEvent.keyDown(window, { key: 'Escape', isComposing: true });
-  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
+  expect(screen.getByRole('dialog', { name: '页面列表' })).toBeVisible();
 });
 
 it('shows the current document and save status without adding dashboard chrome', () => {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import type { SettingsService } from '../../settings/application/settings-service';
 import { noopAgentObserver, type AgentObserver } from '../application/agent-observer';
-import { createLangfuseAgentObserver } from './langfuse-agent-observer';
+import { createLangfuseAgentObserver } from '../../../platform/observability/langfuse-agent-observer';
 
 /** Configuration owns a single exporter; credentials never appear in cache keys or logs. */
 export class AgentObserverRegistry implements OnApplicationShutdown {

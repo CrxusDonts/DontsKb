@@ -1,12 +1,18 @@
 import Dexie, { type Table } from 'dexie';
 import type { CaptureCreateInput } from './capture-api';
 
+export interface CaptureOwner {
+  userId: string;
+  workspaceId: string;
+}
+
 export interface CaptureUploadDraft {
   id: string;
   file: File;
   status: 'uploading' | 'failed';
 }
 export interface CaptureDraft {
+  owner: CaptureOwner;
   schemaVersion: 1;
   id: string;
   clientOperationId: string;
@@ -26,8 +32,9 @@ export interface CaptureDraft {
   /** Persist the exact attempted body before the request; retries must not change it. */
   submission?: CaptureCreateInput;
 }
-export function newCaptureDraft(): CaptureDraft {
+export function newCaptureDraft(owner: CaptureOwner): CaptureDraft {
   return {
+    owner: { ...owner },
     schemaVersion: 1,
     id: crypto.randomUUID(),
     clientOperationId: crypto.randomUUID(),
@@ -41,7 +48,7 @@ export function newCaptureDraft(): CaptureDraft {
     updatedAt: Date.now(),
   };
 }
-type StoredDraft = Omit<CaptureDraft, 'schemaVersion'> & { schemaVersion: number };
+type StoredDraft = Omit<CaptureDraft, 'schemaVersion' | 'owner'> & { schemaVersion: number; owner?: CaptureOwner };
 function supported(draft: StoredDraft | undefined): asserts draft is CaptureDraft | undefined {
   if (draft && draft.schemaVersion !== 1)
     throw new Error(`草稿版本 ${draft.schemaVersion} 暂不支持，原始草稿已保留。请更新应用后重试。`);
@@ -53,6 +60,7 @@ class CaptureDatabase extends Dexie {
     this.version(1).stores({ drafts: 'id, updatedAt' });
     this.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
     this.version(3).stores({ drafts: 'id, updatedAt', receipts: null });
+    this.version(4).stores({ drafts: 'id, updatedAt, [owner.userId+owner.workspaceId+updatedAt]' });
   }
 }
 function comparable(draft: CaptureDraft): string {
@@ -99,8 +107,17 @@ function requireCurrent(isCurrent: () => boolean) {
 }
 export class CaptureStore {
   private readonly database: CaptureDatabase;
-  constructor(name = 'dontskb-capture-drafts') {
+  readonly owner: Readonly<CaptureOwner>;
+  constructor(name: string, owner: CaptureOwner) {
+    if (!owner?.userId || !owner.workspaceId) throw new Error('草稿缺少账号归属。');
+    this.owner = Object.freeze({ ...owner });
     this.database = new CaptureDatabase(name);
+  }
+  private owns(draft: StoredDraft | undefined): boolean {
+    return draft?.owner?.userId === this.owner.userId && draft?.owner?.workspaceId === this.owner.workspaceId;
+  }
+  private requireOwner(draft: StoredDraft) {
+    if (!this.owns(draft)) throw new Error('草稿账号归属不匹配，原始草稿已保留。');
   }
   close() {
     this.database.close();
@@ -110,20 +127,29 @@ export class CaptureStore {
   // turn an unchanged stale tab into a new operation after another tab deletes it.
   async get(id: string): Promise<CaptureDraft | undefined> {
     const draft = await this.database.drafts.get(id);
+    if (!this.owns(draft)) return undefined;
     supported(draft);
     return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
   }
   async latest(): Promise<CaptureDraft | undefined> {
-    const draft = await this.database.drafts.orderBy('updatedAt').last();
+    const draft = await this.database.drafts
+      .where('[owner.userId+owner.workspaceId+updatedAt]')
+      .between(
+        [this.owner.userId, this.owner.workspaceId, Dexie.minKey],
+        [this.owner.userId, this.owner.workspaceId, Dexie.maxKey],
+      )
+      .last();
     supported(draft);
     return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
   }
   async save(draft: CaptureDraft): Promise<CaptureDraft> {
+    this.requireOwner(draft);
     supported(draft);
     const forked = forkDraft(draft);
     const [digest, forkDigest] = await Promise.all([fingerprint(draft), fingerprint(forked)]);
     return this.database.transaction('rw', this.database.drafts, async () => {
       const current = await this.database.drafts.get(draft.id);
+      if (current) this.requireOwner(current);
       supported(current);
       if (current && comparable(current) === comparable(draft)) return { ...current, savedFingerprint: digest };
       // Missing persisted rows were acknowledged elsewhere. An unchanged checkpoint is a no-op;
@@ -149,6 +175,7 @@ export class CaptureStore {
     isCurrent: () => boolean = () => true,
     invalidateAssets = false,
   ): Promise<CaptureDraft | undefined> {
+    this.requireOwner(submitted);
     supported(submitted);
     const { submission: _submission, ...content } = submitted;
     const editable: CaptureDraft = {
@@ -183,6 +210,7 @@ export class CaptureStore {
     try {
       return await this.database.transaction('rw', this.database.drafts, async () => {
         const current = await this.database.drafts.get(submitted.id);
+        if (current) this.requireOwner(current);
         supported(current);
         requireCurrent(isCurrent);
         const matches = current?.updatedAt === submitted.updatedAt && comparable(current) === comparable(submitted);
@@ -204,6 +232,7 @@ export class CaptureStore {
     try {
       return await this.database.transaction('rw', this.database.drafts, async () => {
         const current = await this.database.drafts.get(id);
+        if (!this.owns(current)) return false;
         supported(current);
         if (!current || current.updatedAt !== updatedAt) return false;
         requireCurrent(isCurrent);

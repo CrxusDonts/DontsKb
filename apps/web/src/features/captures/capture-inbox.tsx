@@ -1,6 +1,6 @@
 import { FunnelSimpleIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import {
   type Capture,
@@ -36,7 +36,9 @@ export function CaptureInbox({
     window.addEventListener('dontskb:capture-compose', open);
     return () => window.removeEventListener('dontskb:capture-compose', open);
   }, []);
-  const collect = () => {
+  const collect = (event: MouseEvent<HTMLButtonElement>) => {
+    // Safari does not focus buttons on pointer clicks; preserve the actual opener.
+    event.currentTarget.focus({ preventScroll: true });
     setComposing(true);
     onCollect();
   };
@@ -48,13 +50,18 @@ export function CaptureInbox({
   const [membershipChangeKey, setMembershipChangeKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterControl = useRef<HTMLDivElement>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!filtersOpen) return;
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !filterControl.current?.contains(event.target)) setFiltersOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.isComposing) setFiltersOpen(false);
+      if (event.key === 'Escape' && !event.isComposing) {
+        const focusWasInside = filterControl.current?.contains(document.activeElement);
+        setFiltersOpen(false);
+        if (focusWasInside) filterTrigger.current?.focus({ preventScroll: true });
+      }
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', escape);
@@ -216,12 +223,18 @@ export function CaptureInbox({
         <span>{filters.trashed ? '收集回收站' : '最近收集'}</span>
         <div className="capture-new-content" role="status" aria-label="收集更新">
           {noticeKey === filterKey ? (
-            <Button type="button" onClick={() => void refresh()} disabled={listing.isFetching}>
-              {membershipChangeKey === filterKey ? '内容有更新，点击刷新' : '有新内容，点击刷新'}
+            <Button
+              className="min-h-11 leading-normal"
+              type="button"
+              onClick={() => void refresh()}
+              disabled={listing.isFetching}
+              aria-label={membershipChangeKey === filterKey ? '内容有更新，点击刷新' : '有新内容，点击刷新'}
+            >
+              {membershipChangeKey === filterKey ? '内容有更新' : '有新内容'}
             </Button>
           ) : null}
         </div>
-        <Button type="button" className="capture-primary" onClick={collect}>
+        <Button className="min-h-11 leading-normal" type="button" variant="primary" onClick={collect}>
           <PlusIcon size={18} aria-hidden="true" />
           新建收集
         </Button>
@@ -237,7 +250,13 @@ export function CaptureInbox({
           />
         </label>
         <div className="capture-filter-control" ref={filterControl}>
-          <Button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}>
+          <Button
+            className="min-h-11 leading-normal"
+            ref={filterTrigger}
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(value => !value)}
+          >
             <FunnelSimpleIcon size={18} aria-hidden="true" />
             筛选{hasFilters ? '（已启用）' : ''}
           </Button>
@@ -284,6 +303,7 @@ export function CaptureInbox({
                 </select>
               </label>
               <Button
+                className="min-h-11 leading-normal"
                 type="button"
                 aria-pressed={Boolean(filters.trashed)}
                 onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
@@ -297,30 +317,30 @@ export function CaptureInbox({
       {hasFilters ? (
         <div className="capture-filter-chips" aria-label="当前筛选">
           {filters.query?.trim() ? (
-            <Button type="button" onClick={() => clearFilter('query')}>
+            <Button className="min-h-11 leading-normal" type="button" onClick={() => clearFilter('query')}>
               关键词：{filters.query.trim()}
               <XIcon size={14} aria-hidden="true" />
             </Button>
           ) : null}
           {filters.kind ? (
-            <Button type="button" onClick={() => clearFilter('kind')}>
+            <Button className="min-h-11 leading-normal" type="button" onClick={() => clearFilter('kind')}>
               类型：{captureKindLabels[filters.kind]}
               <XIcon size={14} aria-hidden="true" />
             </Button>
           ) : null}
           {filters.source ? (
-            <Button type="button" onClick={() => clearFilter('source')}>
+            <Button className="min-h-11 leading-normal" type="button" onClick={() => clearFilter('source')}>
               来源：{captureSourceLabels[filters.source]}
               <XIcon size={14} aria-hidden="true" />
             </Button>
           ) : null}
           {filters.trashed ? (
-            <Button type="button" onClick={() => clearFilter('trashed')}>
+            <Button className="min-h-11 leading-normal" type="button" onClick={() => clearFilter('trashed')}>
               收集回收站
               <XIcon size={14} aria-hidden="true" />
             </Button>
           ) : null}
-          <Button type="button" onClick={() => onFiltersChange({})}>
+          <Button className="min-h-11 leading-normal" type="button" onClick={() => onFiltersChange({})}>
             <XIcon size={14} aria-hidden="true" />
             清除筛选
           </Button>
@@ -335,7 +355,7 @@ export function CaptureInbox({
         <div className="capture-list-error" role="alert">
           <p>{listing.error.message}</p>
           {!listing.isFetchNextPageError ? (
-            <Button type="button" onClick={() => void listing.refetch()}>
+            <Button className="min-h-11 leading-normal" type="button" onClick={() => void listing.refetch()}>
               重试
             </Button>
           ) : null}
@@ -364,14 +384,23 @@ export function CaptureInbox({
         <div className="capture-empty">
           <p>{hasFilters ? '没有找到匹配的卡片' : '把值得留下的内容放在这里'}</p>
           <span>{hasFilters ? '试试其他关键词，或放宽筛选条件。' : '链接、摘录，或一个还没想完整的念头。'}</span>
-          <Button type="button" onClick={hasFilters ? () => onFiltersChange({}) : collect}>
+          <Button
+            className="min-h-11 leading-normal"
+            type="button"
+            onClick={hasFilters ? () => onFiltersChange({}) : collect}
+          >
             {hasFilters ? '清除筛选' : '收集一张卡片'}
           </Button>
         </div>
       ) : null}
       {listing.hasNextPage ? (
         <div className="capture-pagination">
-          <Button type="button" disabled={listing.isFetching} onClick={() => void listing.fetchNextPage()}>
+          <Button
+            className="min-h-11 leading-normal"
+            type="button"
+            disabled={listing.isFetching}
+            onClick={() => void listing.fetchNextPage()}
+          >
             {listing.isFetchingNextPage ? '正在加载…' : listing.isFetchNextPageError ? '重试加载更多' : '加载更多'}
           </Button>
         </div>

@@ -84,6 +84,7 @@ describe('persistent authentication', () => {
     expect(JSON.parse(f.storage.getItem(key)!)).toEqual({
       refreshToken: 'refresh-1',
       refreshExpiresAt: '2026-10-06T00:00:00Z',
+      sessionId: expect.any(String),
     });
     expect(f.requests.every(request => request.credentials === 'omit')).toBe(true);
   });
@@ -219,7 +220,110 @@ describe('persistent authentication', () => {
     const saved = f.storage.getItem(key);
     b.handleStorageChange();
     expect(f.storage.getItem(key)).toBe(saved);
+    expect(await b.hasSession()).toBe(false);
+    expect(await createAuthSession(f.dependencies).hasSession()).toBe(true);
+  });
+  it('fences private requests and old access when another tab directly replaces the login', async () => {
+    const f = fixture();
+    const a = createAuthSession(f.dependencies);
+    await a.signIn('a@example.test', 'password');
+    const events: string[] = [];
+    a.subscribe(event => events.push(event));
+    const send = createAuthenticatedFetch({
+      session: a,
+      apiOrigin: 'https://kb.test',
+      fetch: async () => new Response(new ReadableStream()),
+    });
+    const response = await send('/api/v1/documents');
+    const b = createAuthSession(f.dependencies);
+    await b.signIn('b@example.test', 'password');
+    a.handleStorageChange();
+    expect(events).toContain('signed-out');
+    await expect(response.text()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(await a.getAccessToken()).toBeNull();
+    expect(await b.getAccessToken()).not.toBeNull();
+  });
+  it('detects replacement before serving cached access even when the storage event is delayed', async () => {
+    const f = fixture();
+    const a = createAuthSession(f.dependencies);
+    await a.signIn('a@example.test', 'password');
+    await createAuthSession(f.dependencies).signIn('b@example.test', 'password');
+    expect(await a.getAccessToken()).toBeNull();
+  });
+  it('preserves the stable login boundary during ordinary refresh rotation', async () => {
+    const f = fixture();
+    const a = createAuthSession(f.dependencies);
+    await a.signIn('a@example.test', 'password');
+    const original = JSON.parse(f.storage.getItem(key)!);
+    const events: string[] = [];
+    a.subscribe(event => events.push(event));
+    const b = createAuthSession(f.dependencies);
+    await b.hasSession();
+    a.handleStorageChange();
+    expect(events).not.toContain('signed-out');
+    expect(JSON.parse(f.storage.getItem(key)!).sessionId).toBe(original.sessionId);
+    expect(original.sessionId).toEqual(expect.any(String));
+    expect(await a.getAccessToken()).toBe('access-0');
+  });
+  it.each(['concurrent', 'delayed-event'] as const)(
+    'migrates a legacy credential without signing out either new tab (%s)',
+    async timing => {
+      const f = fixture();
+      await createAuthSession(f.dependencies).signIn('a@example.test', 'password');
+      const { sessionId: _sessionId, ...legacy } = JSON.parse(f.storage.getItem(key)!);
+      f.storage.setItem(key, JSON.stringify(legacy));
+      const a = createAuthSession(f.dependencies);
+      const b = createAuthSession(f.dependencies);
+      const events: string[] = [];
+      a.subscribe(event => events.push(event));
+      b.subscribe(event => events.push(event));
+      if (timing === 'concurrent') {
+        expect(await Promise.all([a.hasSession(), b.hasSession()])).toEqual([true, true]);
+      } else {
+        expect(await a.hasSession()).toBe(true);
+        const migrated = JSON.parse(f.storage.getItem(key)!);
+        expect(migrated.refreshToken).not.toBe(legacy.refreshToken);
+        b.handleStorageChange();
+        expect(await b.hasSession()).toBe(true);
+      }
+      a.handleStorageChange();
+      b.handleStorageChange();
+      expect(await a.hasSession()).toBe(true);
+      expect(await b.hasSession()).toBe(true);
+      expect(events).not.toContain('signed-out');
+      expect(f.refreshes()).toBe(2);
+      expect(JSON.parse(f.storage.getItem(key)!).sessionId).toEqual(expect.any(String));
+    },
+  );
+  it('never treats an explicit replacement login as migration of an observed legacy session', async () => {
+    const f = fixture();
+    await createAuthSession(f.dependencies).signIn('a@example.test', 'password');
+    const { sessionId: _sessionId, ...legacy } = JSON.parse(f.storage.getItem(key)!);
+    f.storage.setItem(key, JSON.stringify(legacy));
+    const a = createAuthSession(f.dependencies);
+    const events: string[] = [];
+    a.subscribe(event => events.push(event));
+    const b = createAuthSession(f.dependencies);
+    await b.signIn('b@example.test', 'password');
+    // The fixture deliberately returns the same opaque token for both logins;
+    // only a verified migration boundary may bypass the account-switch fence.
+    expect(JSON.parse(f.storage.getItem(key)!).refreshToken).toBe(legacy.refreshToken);
+    a.handleStorageChange();
+    expect(await a.getAccessToken()).toBeNull();
+    expect(events).toContain('signed-out');
     expect(await b.hasSession()).toBe(true);
+  });
+  it('does not return a replacement account to a token request waiting for legacy migration', async () => {
+    const f = fixture();
+    await createAuthSession(f.dependencies).signIn('a@example.test', 'password');
+    const { sessionId: _sessionId, ...legacy } = JSON.parse(f.storage.getItem(key)!);
+    f.storage.setItem(key, JSON.stringify(legacy));
+    const session = createAuthSession(f.dependencies);
+    const pending = session.getAccessToken();
+    expect((await session.signIn('b@example.test', 'password')).error).toBeNull();
+    expect(await pending).toBeNull();
+    expect(await session.hasSession()).toBe(true);
+    expect(session.createSessionGuard()()).toBe(true);
   });
   it('serializes logout storage removal before a newer login commit without waiting on network locks', async () => {
     const f = fixture();

@@ -39,3 +39,23 @@ test('database connection ownership stays in the top-level database module', asy
   assert.deepEqual(creators, ['apps/api/src/db/database.module.ts']);
   assert.deepEqual(legacyImports, []);
 });
+
+test('business modules use explicit public boundaries instead of another module private infrastructure', async () => {
+  const violations = [];
+  for (const file of await typescriptFiles(modules)) {
+    const owner = path.relative(modules, file).split(path.sep)[0];
+    const source = await readFile(file, 'utf8');
+    for (const [, specifier] of source.matchAll(/(?:from\s+|import\s*)['"]([^'"]+)['"]/g)) {
+      if (!specifier.startsWith('.')) continue;
+      const resolved = path.relative(modules, path.resolve(path.dirname(file), specifier)).split(path.sep);
+      if (resolved[0] !== '..' && resolved[0] !== owner && resolved[1] === 'infrastructure') {
+        violations.push(`${path.relative(root, file)} -> ${specifier}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    'Cross-module storage/tracing composition must have an explicit public entry point.',
+  );
+});

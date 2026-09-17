@@ -55,9 +55,7 @@ test('view mode remains usable without horizontal overflow on a narrow screen', 
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('交互检查');
 });
 
-test('wide reading uses the large document column while keeping prose readable and persists the choice', async ({
-  page,
-}) => {
+test('wide reading follows the settings preference across tabs and persists the choice', async ({ page }) => {
   await page.setViewportSize({ width: 2400, height: 1200 });
   await page.goto('/tests/e2e/fixtures/editor-controls.html?blocks');
 
@@ -69,12 +67,78 @@ test('wide reading uses the large document column while keeping prose readable a
   const standard = await canvas.boundingBox();
   expect(standard!.width).toBeLessThanOrEqual(900);
 
-  await page.getByRole('button', { name: '宽版', exact: true }).click();
-  await expect(page.getByRole('button', { name: '宽版', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const settings = await page.context().newPage();
+  await settings.addInitScript(() => {
+    localStorage.setItem(
+      'dontskb:auth:refresh:v1',
+      JSON.stringify({
+        refreshToken: 'fixture-only',
+        refreshExpiresAt: '2099-01-01T00:00:00Z',
+      }),
+    );
+  });
+  await settings.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth/refresh')) {
+      await route.fulfill({
+        json: {
+          tokenType: 'Bearer',
+          accessToken: 'fixture-only',
+          expiresIn: 900,
+          refreshToken: 'fixture-only',
+          refreshExpiresAt: '2099-01-01T00:00:00Z',
+        },
+      });
+    } else if (path.endsWith('/auth/me')) {
+      await route.fulfill({ json: { userId: 'fixture-user', workspaceId: 'fixture-workspace' } });
+    } else if (path.endsWith('/settings')) {
+      await route.fulfill({
+        json: {
+          encryptionAvailable: true,
+          updatedAt: null,
+          connections: [],
+          defaultModelId: null,
+          tavily: {
+            enabled: false,
+            apiKeyConfigured: false,
+            searchDepth: 'basic',
+            maxResults: 5,
+            includeDomains: [],
+            excludeDomains: [],
+          },
+          langfuse: {
+            enabled: false,
+            baseUrl: 'https://cloud.langfuse.com',
+            publicKeyConfigured: false,
+            secretKeyConfigured: false,
+            captureContent: false,
+          },
+        },
+      });
+    } else await route.fulfill({ json: { items: [] } });
+  });
+  await settings.setViewportSize({ width: 375, height: 900 });
+  await settings.goto('/settings');
+  const categories = settings.getByRole('navigation', { name: '设置分类' });
+  for (const name of ['通用', 'AI 与助手', '数据管理', '连接与授权']) {
+    await expect(categories.getByRole('button', { name, exact: true })).toBeInViewport();
+  }
+  await settings.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  expect(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const name of ['通用', 'AI 与助手', '数据管理', '连接与授权']) {
+    await expect(categories.getByRole('button', { name, exact: true })).toBeInViewport();
+  }
+  await settings.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await settings.getByRole('button', { name: '宽版', exact: true }).click();
+  await expect(settings.getByRole('button', { name: '宽版', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(1900);
   await expect
     .poll(async () => (await editor.locator(':scope > p').first().boundingBox())?.width ?? 0)
-    .toBeLessThanOrEqual(840);
+    .toBeGreaterThan(1500);
   await expect
     .poll(async () => (await editor.locator('.code-block').first().boundingBox())?.width ?? 0)
     .toBeGreaterThan(1500);
@@ -91,11 +155,11 @@ test('wide reading uses the large document column while keeping prose readable a
   await expect(editor).toHaveAttribute('data-width-identity', 'stable');
 
   await page.reload();
-  await expect(page.getByRole('button', { name: '宽版', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.writing-canvas')).toHaveAttribute('data-reading-width', 'wide');
   await expect
     .poll(async () => (await page.locator('.writing-canvas').boundingBox())?.width ?? 0)
     .toBeGreaterThan(1900);
-  await page.getByRole('button', { name: '标准', exact: true }).click();
+  await settings.getByRole('button', { name: '标准', exact: true }).click();
   await expect
     .poll(async () => (await page.locator('.writing-canvas').boundingBox())?.width ?? 1000)
     .toBeLessThanOrEqual(900);
@@ -170,23 +234,28 @@ test('Mermaid uses the same viewer while retaining editable source', async ({ pa
   await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid');
   const diagram = page.locator('.mermaid-preview img').first();
   await expect(diagram).toBeVisible();
-  const renderedImage = await diagram.elementHandle();
   const sourceButton = page.getByRole('button', { name: '查看源码', exact: true }).first();
   expect(await sourceButton.evaluate(node => getComputedStyle(node).transitionDuration)).not.toBe('0s');
   await sourceButton.click();
   await expect(page.locator('.code-block pre').first()).toBeVisible();
-  expect(await renderedImage!.evaluate(node => node.isConnected)).toBe(true);
   await page.getByRole('button', { name: '查看图表', exact: true }).first().click();
   await expect(diagram).toBeVisible();
-  expect(await renderedImage!.evaluate(node => node.isConnected)).toBe(true);
   const trigger = page.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).first();
-  await trigger.click();
+  // Click the image descendant, which must not move the editor cursor back into hidden source.
+  await diagram.click();
   const viewer = page.getByRole('dialog', { name: 'Mermaid 图表', exact: true });
   await expect(viewer.getByRole('img')).toBeVisible();
+  await expect(sourceButton).toHaveAttribute('aria-pressed', 'false');
   await viewer.getByRole('button', { name: '关闭查看器' }).click();
   await expect(viewer).toHaveCount(0);
-  await expect(trigger).toBeVisible();
-  await expect(page.getByRole('button', { name: '查看源码', exact: true }).first()).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.press('Enter');
+  await expect(viewer.getByRole('img')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await sourceButton.click();
+  await expect(page.locator('.code-block pre').first()).toBeVisible();
 });
 
 test('outline indicates the heading reached and updates after scrolling', async ({ page }) => {

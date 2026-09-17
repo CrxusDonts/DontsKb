@@ -1,0 +1,35 @@
+/** Explicit composition boundary for workflows sharing the caller's PostgreSQL transaction.
+ * Callers acquire the workspace advisory lock before direct persist operations.
+ * Content validation, projections and history remain owned by knowledge.
+ */
+import { and, eq, isNull } from 'drizzle-orm';
+import type { WorkspaceId } from '@dontskb/shared';
+import type { DatabaseClient } from '../../../db/client';
+import { documents } from '../../../db/schema';
+import { DocumentService } from '../application/document-service';
+import type { DocumentWrite, DocumentTreeWrite } from '../application/document-write-port';
+import { documentTreeColumns, toDocumentTree } from '../infrastructure/document-tree-mapper';
+import { DrizzleDocumentRepository } from '../infrastructure/drizzle-document-repository';
+import { DrizzleDocumentWriteAdapter } from '../infrastructure/drizzle-document-write-adapter';
+type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
+export function knowledgeTransaction(transaction: Transaction) {
+  const writer = new DrizzleDocumentWriteAdapter(transaction);
+  return {
+    documents: new DocumentService(new DrizzleDocumentRepository(transaction), writer),
+    persist: (input: DocumentWrite) => writer.persistInTransaction(transaction, input),
+    persistTree: (input: DocumentTreeWrite) => writer.persistTreeInTransaction(transaction, input),
+    async siblings(workspaceId: WorkspaceId, parentId: string | null) {
+      const rows = await transaction
+        .select(documentTreeColumns)
+        .from(documents)
+        .where(
+          and(
+            eq(documents.workspaceId, workspaceId),
+            eq(documents.status, 'active'),
+            parentId === null ? isNull(documents.parentId) : eq(documents.parentId, parentId),
+          ),
+        );
+      return rows.map(toDocumentTree);
+    },
+  };
+}

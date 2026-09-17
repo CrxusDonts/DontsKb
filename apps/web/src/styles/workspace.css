@@ -2420,4 +2420,16 @@
   .workspace-topbar .account-popover {
     inset: calc(100% + 8px) 0 auto auto;
   }
+  .workspace-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    background: var(--overlay-scrim);
+  }
+  @media (pointer: coarse) {
+    .workspace-topbar .account-trigger {
+      min-block-size: 44px;
+      inline-size: 44px;
+    }
+  }
 }

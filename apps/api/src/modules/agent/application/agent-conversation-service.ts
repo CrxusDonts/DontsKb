@@ -1,5 +1,6 @@
 import type { ActorContext } from '@dontskb/shared';
 import type { AgentEvent, Conversation } from '../domain/agent-state';
+import { publicRun, publicProposal } from './agent-public-state';
 import { AgentStore } from './agent-store';
 
 export type AgentConversationUpdate = { title?: string; archived?: boolean };
@@ -15,8 +16,9 @@ export class AgentConversationService {
     return this.store.create(actor, clientOperationId, title);
   }
 
-  messagePage(actor: ActorContext, id: string, before?: string, limit = 30) {
-    return this.store.readMessagePage(actor, id, before, limit);
+  async messagePage(actor: ActorContext, id: string, before?: string, limit = 30) {
+    const page = await this.store.readMessagePage(actor, id, before, limit);
+    return { ...page, runs: page.runs.map(publicRun), proposals: page.proposals.map(publicProposal) };
   }
 
   update(actor: ActorContext, id: string, input: AgentConversationUpdate): Promise<Conversation> {

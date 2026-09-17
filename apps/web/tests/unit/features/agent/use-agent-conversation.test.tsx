@@ -260,3 +260,30 @@ it('omits modelId rather than sending an empty string when no model is enabled',
   expect(view.result.current.selectedModelId).toBe('');
   expect(sentMessageBody()).not.toHaveProperty('modelId');
 });
+
+it('loads run, proposal and task metadata with older messages and retains it across live refreshes', async () => {
+  const { result } = await setup();
+  api.GET.mockResolvedValueOnce({
+    data: {
+      items: [message('29')],
+      nextCursor: null,
+      runs: [{ id: 'old-run', status: 'completed' }],
+      proposals: [{ id: 'old-proposal', runId: 'old-run', status: 'applied' }],
+      tasks: [{ id: 'old-task', runId: 'old-run' }],
+      artifacts: [
+        { id: 'old-artifact', taskId: 'old-task', revision: 1 },
+        { id: 'old-artifact', taskId: 'old-task', revision: 2 },
+      ],
+    },
+  });
+  await act(() => result.current.loadEarlier());
+  expect(result.current.snapshot?.runs.map(run => run.id)).toContain('old-run');
+  expect(result.current.snapshot?.proposals.map(proposal => proposal.id)).toContain('old-proposal');
+  api.GET.mockResolvedValueOnce({
+    data: { ...snapshot('a', 3), runs: [{ id: 'new-run', status: 'running' }], tasks: [], artifacts: [] },
+  });
+  await act(() => result.current.refresh());
+  expect(result.current.snapshot?.runs.map(run => run.id)).toEqual(['old-run', 'new-run']);
+  expect(result.current.snapshot?.tasks?.map(task => task.id)).toEqual(['old-task']);
+  expect(result.current.snapshot?.artifacts?.map(artifact => artifact.revision)).toEqual([1, 2]);
+});

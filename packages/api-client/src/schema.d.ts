@@ -1220,6 +1220,10 @@ export interface components {
         AgentMessageListDto: {
             items: components["schemas"]["AgentMessageDto"][];
             nextCursor: string | null;
+            runs: components["schemas"]["AgentRunDto"][];
+            proposals: components["schemas"]["AgentProposalDto"][];
+            tasks: components["schemas"]["AgentTaskDto"][];
+            artifacts: components["schemas"]["AgentTaskArtifactDto"][];
         };
         UpdateAgentConversationDto: {
             title?: string;

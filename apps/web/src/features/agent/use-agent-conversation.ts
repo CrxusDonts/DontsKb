@@ -6,6 +6,28 @@ import { agentRequestError } from './agent-request-error';
 import { readAgentStream } from './agent-stream';
 import type { AgentConversation, AgentEvent, AgentProposal, AgentSettings, AgentSnapshot } from './agent-types';
 
+function mergeById<T extends { id: string }>(
+  older: readonly T[] | undefined,
+  newer: readonly T[] | undefined,
+  key: (row: T) => string = row => row.id,
+): T[] {
+  const rows = new Map((older ?? []).map(row => [key(row), row]));
+  for (const row of newer ?? []) rows.set(key(row), row);
+  return [...rows.values()];
+}
+function mergeHistory(older: Partial<AgentSnapshot>, newer: Partial<AgentSnapshot>) {
+  return {
+    runs: mergeById(older.runs, newer.runs),
+    proposals: mergeById(older.proposals, newer.proposals),
+    tasks: mergeById(older.tasks, newer.tasks),
+    artifacts: mergeById(
+      older.artifacts,
+      newer.artifacts,
+      artifact => `${artifact.taskId}:${artifact.id}:${artifact.revision}`,
+    ),
+  };
+}
+
 export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentSnapshot): AgentSnapshot {
   if (!previous || previous.conversation.id !== value.conversation.id) return value;
   if (previous.sequence > value.sequence) return previous;
@@ -18,7 +40,12 @@ export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentS
     return value;
   const messages = new Map(previous.messages.map(message => [message.id, message]));
   for (const message of value.messages) messages.set(message.id, message);
-  return { ...value, messages: [...messages.values()], nextMessageCursor: previous.nextMessageCursor };
+  return {
+    ...value,
+    ...mergeHistory(previous, value),
+    messages: [...messages.values()],
+    nextMessageCursor: previous.nextMessageCursor,
+  };
 }
 
 export function requireAgentData<T>(result: { data?: T; error?: unknown }): T {
@@ -83,7 +110,12 @@ export function useAgentConversation() {
           return previous;
         const messages = new Map(page.items.map(message => [message.id, message]));
         for (const message of previous.messages) messages.set(message.id, message);
-        return { ...previous, messages: [...messages.values()], nextMessageCursor: page.nextCursor };
+        return {
+          ...previous,
+          ...mergeHistory(page, previous),
+          messages: [...messages.values()],
+          nextMessageCursor: page.nextCursor,
+        };
       });
       return page.items.some(message => !current.messages.some(existing => existing.id === message.id));
     } catch {

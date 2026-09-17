@@ -1,5 +1,4 @@
-import { extractAssetReferences, parseVersionedDocument } from '@dontskb/editor';
-import { and, asc, eq, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, lte, notExists, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
   agentAssetReferences,
@@ -8,6 +7,8 @@ import {
   captureAssetReferences,
   documentAssetReferences,
   documentChanges,
+  documentChangeAssetReferences,
+  documentVersionAssetReferences,
   documents,
   documentVersions,
 } from '../../../db/schema';
@@ -15,53 +16,16 @@ import type { AssetCleanupRepository, AssetCleanupResult } from '../application/
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
-async function references(tx: Transaction, workspaceId: string): Promise<Set<string>> {
-  const refs = new Set<string>();
-  const snapshots: { content: unknown; contentSchemaVersion: number }[] = [
-    ...(await tx
-      .select({ content: documents.content, contentSchemaVersion: documents.contentSchemaVersion })
-      .from(documents)
-      .where(eq(documents.workspaceId, workspaceId))),
-    ...(await tx
-      .select({ content: documentVersions.content, contentSchemaVersion: documentVersions.contentSchemaVersion })
-      .from(documentVersions)
-      .where(eq(documentVersions.workspaceId, workspaceId))),
-  ];
-  for (const row of await tx
-    .select({ response: documentChanges.response })
-    .from(documentChanges)
-    .where(eq(documentChanges.workspaceId, workspaceId))) {
-    const response = row.response as { document?: { content?: unknown; contentSchemaVersion?: unknown } } | null;
-    if (!response?.document || typeof response.document.contentSchemaVersion !== 'number')
-      throw new Error('Unrecognized receipt snapshot.');
-    snapshots.push({
-      content: response.document.content,
-      contentSchemaVersion: response.document.contentSchemaVersion,
-    });
+async function requireCompleteProjections(tx: Transaction, workspaceId: string): Promise<void> {
+  // Partial workspace indexes make this constant-memory check independent of body/history size.
+  for (const table of [documents, documentVersions, documentChanges]) {
+    const pending = await tx
+      .select({ workspaceId: table.workspaceId })
+      .from(table)
+      .where(and(eq(table.workspaceId, workspaceId), eq(table.assetReferencesProjected, false)))
+      .limit(1);
+    if (pending.length) throw new Error('Asset references have not been projected for this workspace.');
   }
-  for (const snapshot of snapshots) {
-    for (const ref of extractAssetReferences(parseVersionedDocument(snapshot.content, snapshot.contentSchemaVersion)))
-      refs.add(ref.assetId);
-  }
-  // Retain any persisted projection too, including inconsistent legacy projections.
-  for (const row of await tx
-    .select({ assetId: documentAssetReferences.assetId })
-    .from(documentAssetReferences)
-    .where(eq(documentAssetReferences.workspaceId, workspaceId)))
-    refs.add(row.assetId);
-  for (const row of await tx
-    .select({ assetId: agentAssetReferences.assetId })
-    .from(agentAssetReferences)
-    .where(eq(agentAssetReferences.workspaceId, workspaceId)))
-    refs.add(row.assetId);
-  // Captures retain their references even in Trash, for both user content and
-  // preview roles. Creation takes this same workspace lock before validating assets.
-  for (const row of await tx
-    .select({ assetId: captureAssetReferences.assetId })
-    .from(captureAssetReferences)
-    .where(eq(captureAssetReferences.workspaceId, workspaceId)))
-    refs.add(row.assetId);
-  return refs;
 }
 
 export class DrizzleAssetCleanupRepository implements AssetCleanupRepository {
@@ -83,18 +47,25 @@ export class DrizzleAssetCleanupRepository implements AssetCleanupRepository {
       try {
         candidates = await this.db.transaction(async tx => {
           await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${workspace.workspaceId}, 0))`);
-          // Parse every retained snapshot once under this lock, including deleting retries.
-          const retained = [...(await references(tx, workspace.workspaceId))];
+          await requireCompleteProjections(tx, workspace.workspaceId);
+          const unreferenced = [
+            documentAssetReferences,
+            documentVersionAssetReferences,
+            documentChangeAssetReferences,
+            captureAssetReferences,
+            agentAssetReferences,
+          ].map(table =>
+            notExists(
+              tx
+                .select({ assetId: table.assetId })
+                .from(table)
+                .where(and(eq(table.workspaceId, assets.workspaceId), eq(table.assetId, assets.id))),
+            ),
+          );
           const selected = await tx
             .select()
             .from(assets)
-            .where(
-              and(
-                eq(assets.workspaceId, workspace.workspaceId),
-                eligible,
-                retained.length ? notInArray(assets.id, retained) : undefined,
-              ),
-            )
+            .where(and(eq(assets.workspaceId, workspace.workspaceId), eligible, ...unreferenced))
             .orderBy(asc(assets.createdAt), asc(assets.id))
             .limit(limit - result.candidates)
             .for('update');

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { resolvePublicEndpoint, safeProviderFetch } from '../../settings/infrastructure/safe-provider-fetch';
+import { resolvePublicEndpoint, safeProviderFetch } from '../../../platform/http/safe-provider-fetch';
 import { AgentNetwork } from '../application/network-tools';
 async function result(response: Response) {
   if (!response.ok) throw new Error('Web provider failed');

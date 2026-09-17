@@ -71,12 +71,13 @@ function createService(options: { existing?: Document[]; failWrite?: boolean } =
       const plan = mutation((options.existing ?? []).map(document => document.snapshot()));
       plans.push(plan);
       if (options.failWrite) throw new Error('database unavailable');
+      if (!('content' in plan.document)) throw new Error('Import must return created content');
       return plan.document;
     }),
   } satisfies DocumentWritePort;
   const documents = {
-    listActive: vi.fn(async () => options.existing ?? []),
-  } satisfies Pick<DocumentRepository, 'listActive'>;
+    listTree: vi.fn(async () => (options.existing ?? []).map(document => document.snapshot())),
+  } satisfies Pick<DocumentRepository, 'listTree'>;
   let index = 0;
   return {
     assets,

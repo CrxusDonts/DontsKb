@@ -3,10 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SettingsService, type SettingsStore } from '../../../../src/modules/settings/application/settings-service';
 import { defaultSettings, settingsSchema } from '../../../../src/modules/settings/domain/settings';
 import { CredentialCipher } from '../../../../src/modules/settings/infrastructure/credential-cipher';
-import {
-  isPublicAddress,
-  resolvePublicEndpoint,
-} from '../../../../src/modules/settings/infrastructure/safe-provider-fetch';
+import { isPublicAddress, resolvePublicEndpoint } from '../../../../src/platform/http/safe-provider-fetch';
 
 const actor = { workspaceId: 'workspace-one', userId: 'owner' } as ActorContext;
 const key = Buffer.alloc(32, 7).toString('base64');

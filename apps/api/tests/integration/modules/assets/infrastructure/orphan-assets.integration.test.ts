@@ -10,6 +10,9 @@ import {
   assetUploads,
   captureAssetReferences,
   captures,
+  documentAssetReferences,
+  documentChangeAssetReferences,
+  documentVersionAssetReferences,
   documentChanges,
   documents,
   documentVersions,
@@ -23,6 +26,11 @@ import {
   CaptureService,
 } from '../../../../../src/modules/captures/application/capture-service';
 import { DrizzleCaptureRepository } from '../../../../../src/modules/captures/infrastructure/drizzle-capture-repository';
+import {
+  markDocumentAssetReferencesProjected,
+  persistChangeAssetReferences,
+  persistVersionAssetReferences,
+} from '../../../../../src/modules/knowledge/infrastructure/snapshot-asset-references';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
@@ -78,6 +86,7 @@ async function fixture() {
     id: documentId,
     workspaceId,
     title: 'test',
+    assetReferencesProjected: true,
     content: empty,
     contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     revision: 1,
@@ -86,51 +95,48 @@ async function fixture() {
   });
   return { workspaceId, userId, id, documentId, asset, actor };
 }
-it.each(['current', 'trash', 'history', 'receipt'])(
-  'retains %s snapshot references without relying on projections',
-  async source => {
-    const f = await fixture();
-    if (source === 'current' || source === 'trash')
-      await client.db
-        .update(documents)
-        .set({
-          content: image(f.id),
-          ...(source === 'trash' ? { status: 'trashed', trashedAt: old, trashBatchId: randomUUID() } : {}),
-        })
-        .where(eq(documents.id, f.documentId));
-    if (source === 'history')
-      await client.db.insert(documentVersions).values({
-        workspaceId: f.workspaceId,
-        documentId: f.documentId,
-        revision: 1,
-        contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-        title: 'old',
+it.each(['current', 'trash', 'history', 'receipt'])('blocks cleanup for an unprojected %s snapshot', async source => {
+  const f = await fixture();
+  if (source === 'current' || source === 'trash')
+    await client.db
+      .update(documents)
+      .set({
         content: image(f.id),
-        actorId: f.userId,
-        source: 'api',
-        reason: 'initial',
-        summary: '',
-        createdAt: old,
-      });
-    if (source === 'receipt')
-      await client.db.insert(documentChanges).values({
-        workspaceId: f.workspaceId,
-        documentId: f.documentId,
-        actorId: f.userId,
-        idempotencyKey: randomUUID(),
-        requestHash: 'hash',
-        source: 'api',
-        baseRevision: 1,
-        resultingRevision: 2,
-        response: { document: { content: image(f.id), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION } },
-        createdAt: old,
-      });
-    const remove = vi.fn();
-    await repository.run(cutoff, 100, true, remove);
-    expect(remove).not.toHaveBeenCalledWith(f.asset.storageKey);
-    expect(await client.db.select().from(assets).where(eq(assets.id, f.id))).toHaveLength(1);
-  },
-);
+        ...(source === 'trash' ? { status: 'trashed', trashedAt: old, trashBatchId: randomUUID() } : {}),
+      })
+      .where(eq(documents.id, f.documentId));
+  if (source === 'history')
+    await client.db.insert(documentVersions).values({
+      workspaceId: f.workspaceId,
+      documentId: f.documentId,
+      revision: 1,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+      title: 'old',
+      content: image(f.id),
+      actorId: f.userId,
+      source: 'api',
+      reason: 'initial',
+      summary: '',
+      createdAt: old,
+    });
+  if (source === 'receipt')
+    await client.db.insert(documentChanges).values({
+      workspaceId: f.workspaceId,
+      documentId: f.documentId,
+      actorId: f.userId,
+      idempotencyKey: randomUUID(),
+      requestHash: 'hash',
+      source: 'api',
+      baseRevision: 1,
+      resultingRevision: 2,
+      response: { document: { content: image(f.id), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION } },
+      createdAt: old,
+    });
+  const remove = vi.fn();
+  await repository.run(cutoff, 100, true, remove);
+  expect(remove).not.toHaveBeenCalledWith(f.asset.storageKey);
+  expect(await client.db.select().from(assets).where(eq(assets.id, f.id))).toHaveLength(1);
+});
 it('dry run preserves bytes, failed remove retains deleting, retry clears bytes and completed intent', async () => {
   const f = await fixture();
   await client.db.insert(assetUploads).values({
@@ -221,6 +227,18 @@ it('bounds each batch and reaches orphans after more than 100 protected rows whi
       },
     })
     .where(eq(documents.id, f.documentId));
+  await client.db.transaction(async tx => {
+    await tx.insert(documentAssetReferences).values(
+      protectedIds.map((assetId, index) => ({
+        workspaceId: f.workspaceId,
+        documentId: f.documentId,
+        blockId: `image-${index}`,
+        assetId,
+        createdAt: old,
+      })),
+    );
+    await markDocumentAssetReferencesProjected(tx, { id: f.documentId, workspaceId: f.workspaceId });
+  });
   const remove = vi.fn(async () => {});
   const result = await repository.run(cutoff, 1, true, remove);
   expect(result.candidates).toBe(1);
@@ -371,3 +389,68 @@ it('retains existing Agent conversation references alongside capture references'
   expect(remove).not.toHaveBeenCalled();
   expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('active');
 });
+
+it.each(['history', 'receipt'] as const)(
+  'retains projected %s assets while removing a sibling orphan, and releases only after snapshot deletion',
+  async source => {
+    const f = await fixture();
+    const snapshotId = randomUUID();
+    await client.db.transaction(async tx => {
+      if (source === 'history') {
+        const snapshot = {
+          id: snapshotId,
+          workspaceId: f.workspaceId,
+          documentId: f.documentId,
+          revision: 1,
+          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+          title: 'old',
+          content: image(f.id),
+          actorId: f.userId,
+          source: 'api',
+          reason: 'initial',
+          summary: '',
+          createdAt: old,
+        };
+        await tx.insert(documentVersions).values(snapshot);
+        await persistVersionAssetReferences(tx, snapshot);
+      } else {
+        const document = { content: image(f.id), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION };
+        const key = {
+          workspaceId: f.workspaceId,
+          documentId: f.documentId,
+          actorId: f.userId,
+          idempotencyKey: snapshotId,
+        };
+        await tx.insert(documentChanges).values({
+          ...key,
+          requestHash: 'hash',
+          source: 'api',
+          baseRevision: 1,
+          resultingRevision: 2,
+          response: { document },
+          createdAt: old,
+        });
+        await persistChangeAssetReferences(tx, { ...key, document });
+      }
+    });
+    const orphan = randomUUID();
+    const orphanKey = createAssetStorageKey({
+      workspaceId: f.workspaceId,
+      assetId: orphan,
+      createdAt: old,
+      mimeType: 'image/png',
+    });
+    await client.db.insert(assets).values({ ...f.asset, id: orphan, storageKey: orphanKey });
+    const remove = vi.fn(async () => {});
+    await repository.run(cutoff, 100, true, remove);
+    expect(remove).toHaveBeenCalledWith(orphanKey);
+    expect(remove).not.toHaveBeenCalledWith(f.asset.storageKey);
+    const projection = source === 'history' ? documentVersionAssetReferences : documentChangeAssetReferences;
+    expect(await client.db.select().from(projection).where(eq(projection.assetId, f.id))).toHaveLength(1);
+    if (source === 'history') await client.db.delete(documentVersions).where(eq(documentVersions.id, snapshotId));
+    else await client.db.delete(documentChanges).where(eq(documentChanges.idempotencyKey, snapshotId));
+    expect(await client.db.select().from(projection).where(eq(projection.assetId, f.id))).toHaveLength(0);
+    await repository.run(cutoff, 100, true, remove);
+    expect(remove).toHaveBeenCalledWith(f.asset.storageKey);
+  },
+);

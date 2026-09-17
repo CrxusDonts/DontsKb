@@ -57,10 +57,7 @@ export class AgentMessageDto {
   @ApiProperty({ type: [AgentContextDto] }) declare contexts: AgentContextDto[];
   @ApiProperty({ type: String }) declare createdAt: string;
 }
-export class AgentMessageListDto {
-  @ApiProperty({ type: [AgentMessageDto] }) declare items: AgentMessageDto[];
-  @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
-}
+
 export class AgentRunDto {
   @ApiPropertyOptional({ type: 'array', items: { type: 'object', additionalProperties: true } })
   declare timeline?: Record<string, unknown>[];
@@ -173,4 +170,13 @@ export class AgentEventDto {
   @ApiProperty({ type: Number }) declare sequence: number;
   @ApiProperty({ type: String }) declare type: string;
   @ApiProperty({ type: Object, additionalProperties: true }) declare payload: Record<string, unknown>;
+}
+
+export class AgentMessageListDto {
+  @ApiProperty({ type: [AgentMessageDto] }) declare items: AgentMessageDto[];
+  @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
+  @ApiProperty({ type: [AgentRunDto] }) declare runs: AgentRunDto[];
+  @ApiProperty({ type: [AgentProposalDto] }) declare proposals: AgentProposalDto[];
+  @ApiProperty({ type: [AgentTaskDto] }) declare tasks: AgentTaskDto[];
+  @ApiProperty({ type: [AgentTaskArtifactDto] }) declare artifacts: AgentTaskArtifactDto[];
 }

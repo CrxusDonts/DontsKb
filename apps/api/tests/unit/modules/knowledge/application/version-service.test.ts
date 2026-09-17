@@ -36,6 +36,10 @@ class VersionFixtures implements DocumentRepository, DocumentVersionRepository, 
     return document?.snapshot().workspaceId === workspaceId ? document : null;
   }
 
+  async listTree() {
+    return [];
+  }
+
   async listActive() {
     return [...this.documents.values()];
   }

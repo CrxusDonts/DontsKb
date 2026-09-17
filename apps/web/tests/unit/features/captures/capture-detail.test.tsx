@@ -66,8 +66,8 @@ it('shows immutable source and preview separately, focuses h1 and submits only u
   ).toBeTruthy();
   fireEvent.change(screen.getByLabelText('我的标题'), { target: { value: '我的理解' } });
   fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '保留想法' } });
-  expect(screen.getByRole('button', { name: '整理成页面' })).toHaveClass('capture-primary');
-  expect(screen.getByRole('button', { name: '关联已有页面' })).not.toHaveClass('capture-primary');
+  expect(screen.getByRole('button', { name: '整理成页面' })).toHaveClass('bg-accent');
+  expect(screen.getByRole('button', { name: '关联已有页面' })).not.toHaveClass('bg-accent');
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith('capture-1', { baseRevision: 1, userTitle: '我的理解', note: '保留想法' }),

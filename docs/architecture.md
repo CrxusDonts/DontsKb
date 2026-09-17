@@ -104,6 +104,7 @@ apps/
         assets/         本地上传、S3 直传授权、完成校验与私有读取
         settings/       模型、搜索和追踪配置的加密保存与运行时读取
         agent/          Pi Agent 运行、对话历史、工具、提案与追踪适配
+      platform/         共享安全 HTTP、观测与应用 origin 配置
       scripts/          过期上传清理 CLI 入口
     scripts/            所有者初始化与 OpenAPI 生成
     tests/              unit、http、integration、artifact 和 support
@@ -124,6 +125,8 @@ docs/                   运维手册、设计、计划与验收记录
 ```
 
 知识、搜索、资源和身份模块均按 `interfaces/http`、`application`、`domain`、`infrastructure` 分离 HTTP 接口、应用流程、领域规则与具体存储实现。顶层 `DatabaseModule` 统一拥有连接的创建和关闭，各业务模块显式导入它；domain/application 的依赖方向由 Biome 和工具测试约束。测试与 `src` 平级；API 的模拟 HTTP、真实数据库和构建产物测试分别执行。
+
+跨模块不能引用另一模块的私有 `infrastructure`。需要同事务写正文的 Agent、收集整理通过 `knowledge/public/transactions.ts` 接入，由调用方持有工作区锁，知识模块统一负责内容校验、CAS、投影与历史。共享安全 HTTP、Langfuse 适配和 origin 配置放在 `platform/`，避免 settings 与 agent 相互依赖；工具测试检查这些边界。
 
 ### 应用与共享包的关系
 
@@ -246,7 +249,7 @@ erDiagram
     }
 ```
 
-附件引用通过两组含 `workspace_id` 的复合外键关联页面和资源，历史版本也通过复合外键关联页面。`block_id` 定位 JSON 正文中的内容块，数据库没有独立的内容块表；历史正文中的资源引用随快照保留，`document_asset_references` 记录当前页面的引用。
+附件引用通过两组含 `workspace_id` 的复合外键关联页面和资源，历史版本也通过复合外键关联页面。`block_id` 定位 JSON 正文中的内容块，数据库没有独立的内容块表；历史正文中的资源引用随快照保留，`document_asset_references` 记录当前页面的引用。`document_version_asset_references` 与 `document_change_asset_references` 分别投影不可变历史、成功变更回执的附件引用，与所属快照同事务持久化，并由外键随快照删除。三类正文记录的 `asset_references_projected` 标记表示投影已完成；内容变化的数据库触发器先使标记失效，正文写入器替换引用后再置为完成。清理通过索引判断引用，不在锁内解析全部正文。
 
 `asset_uploads` 与 `assets` 没有数据库外键：直传完成时应用使用同一 ID 创建附件；pending 申请尚无附件，local 上传也不创建直传申请。因此图中两端均为可选关系。
 
@@ -327,6 +330,10 @@ sequenceDiagram
 
 正文格式版本由 `packages/editor/src/content-schema-version.ts` 管理，目前支持版本 1–7。内容校验使用 `createContentExtensions`，浏览器行为由 `createEditorExtensions` 组装；正文投影从最终 snapshot 在持久化边界统一生成。编辑会话由 `useDocumentEditingSession` 协调正文、标题、草稿恢复与保存，页面组件负责布局和导航。
 
+### 页面树元数据与正文写入
+
+页面树列表、回收站与移动/排序/回收/恢复只查询树元数据，不解析无关页面正文。树事务保留工作区锁及 revision CAS，仅更新树字段、revision、updatedAt 和搜索时间戳；不重建正文、链接、附件投影或内容历史。响应需要正文时，只读取本次操作的目标页面。新建、导入与收集整理的排序修复复用此路径，新正文仍走完整投影写入。
+
 ### 工作区与策略模块边界
 
 工作区外壳属性与正文相关区域分开发布：正文、历史和当前页面操作由局部区域订阅，标题、权限及布局仍更新外壳。操作回调保留稳定入口，在提交后的布局阶段切换到最新实现；页面标识校验避免新旧页面内容配错。编辑会话仍是正文和保存策略的唯一负责人。
@@ -352,6 +359,8 @@ flowchart LR
   Capture --> Writer[同事务 DocumentWriteAdapter]
   Writer --> DB
 ```
+
+Web 收集草稿按公开 `/auth/me` 返回的 user/workspace 绑定归属，IndexedDB 通过复合索引只恢复当前账号的草稿；写入与回执清理也校验归属和认证代次。切换账号取消旧会话请求并卸载表单，再打开时重新取得身份。旧版没有归属字段的草稿保留原样，不自动认领或提交给任何账号。
 
 `captures` 是独立聚合，不把临时收集塞入页面树。`captures` 保存原文、用户字段、来源、预览、CAS revision、请求 hash 与不可变创建回执；`capture_asset_references`、`capture_document_links` 通过 workspace 复合外键保留资源/页面关系；`capture_preview_jobs` 保存来源版本、状态和租约；`capture_document_previews` 保存不可变整理预览及提交回执。新增来源 hostname 是可重建投影，混合搜索前按工作区每批 100 条回填。搜索在同一个 PostgreSQL UNION ALL 查询中按相关度、时间、类型和 ID 排序。
 

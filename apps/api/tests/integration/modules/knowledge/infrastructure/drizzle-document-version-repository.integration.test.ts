@@ -149,7 +149,7 @@ describe('document version persistence', () => {
 
     const moved = await writer.mutateTree(workspaceId, current => {
       const snapshot = current.find(document => document.id === documentId)!;
-      const document = Document.hydrate(snapshot);
+      const document = Document.hydrate({ ...created.snapshot(), ...snapshot });
       document.move({ parentId: null, sortOrder: 'moved', baseRevision: 1, now: movedAt });
       return {
         document: document.snapshot(),

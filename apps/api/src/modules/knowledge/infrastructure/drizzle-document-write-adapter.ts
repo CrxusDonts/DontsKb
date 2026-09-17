@@ -1,3 +1,8 @@
+import {
+  markDocumentAssetReferencesProjected,
+  persistVersionAssetReferences,
+  persistChangeAssetReferences,
+} from './snapshot-asset-references';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   applyContentOperations,
@@ -30,6 +35,7 @@ import type { DocumentChangeResult, DocumentChangesPort } from '../application/d
 import type {
   DocumentTreeMutation,
   DocumentTreeMutationOptions,
+  DocumentTreeWrite,
   DocumentVersionWritePort,
   DocumentWrite,
   DocumentWritePort,
@@ -50,6 +56,7 @@ import {
   type DocumentVersionSource,
   hasSameVersionContent,
 } from '../domain/document-version';
+import { documentTreeColumns, toDocumentTree } from './document-tree-mapper';
 import { toDocument, toNewDocumentRow } from './document-mapper';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
@@ -176,6 +183,13 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         response: result,
         createdAt: input.now,
       });
+      await persistChangeAssetReferences(transaction, {
+        workspaceId: input.workspaceId,
+        documentId: input.documentId,
+        actorId: input.actorId,
+        idempotencyKey: input.request.idempotencyKey,
+        document: result.document,
+      });
       return result;
     });
   }
@@ -191,7 +205,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, workspaceId);
       const current = await transaction
-        .select()
+        .select(documentTreeColumns)
         .from(documents)
         .where(
           and(
@@ -199,11 +213,18 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
             options?.includeTrashed === true ? undefined : eq(documents.status, 'active'),
           ),
         );
-      const change = mutation(current.map(row => toDocument(row).snapshot()));
+      const change = mutation(current.map(toDocumentTree));
+      for (const write of change.treeWrites ?? []) await this.persistTreeInTransaction(transaction, write);
       for (const write of change.writes) {
         await this.persistInTransaction(transaction, write);
       }
-      return change.document;
+      if ('content' in change.document) return change.document;
+      const [selected] = await transaction
+        .select()
+        .from(documents)
+        .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, change.document.id)));
+      if (!selected) throw new DocumentNotFoundError(change.document.id);
+      return toDocument(selected).snapshot();
     });
   }
 
@@ -260,6 +281,43 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       await this.insertVersion(transaction, restoredSnapshot, input.actorId, 'web', 'restore', input.now);
       return restoredSnapshot;
     });
+  }
+
+  async persistTreeInTransaction(
+    transaction: Transaction,
+    { tree, expectedRevision }: DocumentTreeWrite,
+  ): Promise<void> {
+    const [updated] = await transaction
+      .update(documents)
+      .set({
+        parentId: tree.parentId,
+        sortOrder: tree.sortOrder,
+        manualSortOrder: tree.manualSortOrder,
+        status: tree.status,
+        trashedAt: tree.trashedAt,
+        trashBatchId: tree.trashBatchId,
+        revision: tree.revision,
+        updatedAt: tree.updatedAt,
+      })
+      .where(
+        and(
+          eq(documents.id, tree.id),
+          eq(documents.workspaceId, tree.workspaceId),
+          eq(documents.revision, expectedRevision),
+        ),
+      )
+      .returning({ revision: documents.revision });
+    if (!updated) {
+      const [current] = await transaction
+        .select({ revision: documents.revision })
+        .from(documents)
+        .where(and(eq(documents.id, tree.id), eq(documents.workspaceId, tree.workspaceId)));
+      throw new RevisionConflictError(expectedRevision, current?.revision ?? expectedRevision);
+    }
+    await transaction
+      .update(documentSearch)
+      .set({ updatedAt: tree.updatedAt })
+      .where(and(eq(documentSearch.documentId, tree.id), eq(documentSearch.workspaceId, tree.workspaceId)));
   }
 
   /** Infrastructure-only: caller owns the same database transaction and workspace tree lock. */
@@ -328,6 +386,8 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
         })),
       );
     }
+
+    await markDocumentAssetReferencesProjected(transaction, snapshot);
 
     await transaction
       .delete(documentLinks)
@@ -497,6 +557,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     });
     const snapshot = version.snapshot();
     await transaction.insert(documentVersions).values(snapshot);
+    await persistVersionAssetReferences(transaction, snapshot);
     // Every insertion path shares retention in the same document-write transaction.
     // Revision breaks timestamp ties so a restore keeps its resulting snapshot.
     const obsolete = transaction

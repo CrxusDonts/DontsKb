@@ -303,52 +303,79 @@ export function WorkspaceShell({
   }, [currentDocumentId, restoreReadingAnchor]);
 
   useLayoutEffect(() => {
-    if (overlayPanel) {
-      shellRef.current
-        ?.querySelector<HTMLButtonElement>(
-          overlayPanel === 'pages' ? '.page-tree .panel-heading button' : '.context-panel .panel-heading button',
-        )
-        ?.focus({ preventScroll: true });
-    } else if (restorePanelFocus.current) {
-      shellRef.current
-        ?.querySelector<HTMLButtonElement>(restorePanelFocus.current === 'pages' ? '.pages-reveal' : '.context-reveal')
-        ?.focus({ preventScroll: true });
-      restorePanelFocus.current = null;
+    if (!overlayPanel) {
+      if (restorePanelFocus.current) {
+        shellRef.current
+          ?.querySelector<HTMLButtonElement>(
+            restorePanelFocus.current === 'pages' ? '.pages-reveal' : '.context-reveal',
+          )
+          ?.focus({ preventScroll: true });
+        restorePanelFocus.current = null;
+      }
+      return;
     }
-  }, [overlayPanel, pagesCollapsed, contextCollapsed]);
-
-  useEffect(() => {
-    if (!overlayPanel) return;
-    const dismiss = () => {
-      dispatchPanels({ type: 'overlay/dismiss' });
+    const root = shellRef.current;
+    const panel = root?.querySelector<HTMLElement>(overlayPanel === 'pages' ? '.page-tree' : '.context-panel');
+    if (!root || !panel) return;
+    const background = [...root.children].filter(
+      (element): element is HTMLElement =>
+        element instanceof HTMLElement &&
+        !element.contains(panel) &&
+        element !== panel &&
+        element.matches('.workspace-main, .navigation-slot, .context-panel, .agent-panel'),
+    );
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const previousInert = background.map(element => element.inert);
+    background.forEach(element => {
+      element.inert = true;
+    });
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    // The navigation visibility transition must start before focus can enter it.
+    let frame = 0;
+    const focusPanel = () => {
+      const trigger = panel.querySelector<HTMLButtonElement>('.panel-heading button');
+      if (!trigger) return;
+      trigger.focus({ preventScroll: true });
+      if (document.activeElement !== trigger) frame = requestAnimationFrame(focusPanel);
     };
+    frame = requestAnimationFrame(focusPanel);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.isComposing ||
-        event.defaultPrevented ||
-        (event.target instanceof Element && event.target.closest('[role="dialog"]'))
-      )
-        return;
-      event.preventDefault();
-      restorePanelFocus.current = overlayPanel;
-      dismiss();
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        event.target instanceof Element &&
-        !event.target.closest('.context-reveal') &&
-        shellRef.current?.querySelector('.workspace-main')?.contains(event.target)
-      )
-        dismiss();
+      if (event.isComposing || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"]') !== panel) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        restorePanelFocus.current = overlayPanel;
+        dispatchPanels({ type: 'overlay/dismiss' });
+      } else if (event.key === 'Tab') {
+        const controls = [
+          ...panel.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex]:not([tabindex="-1"])',
+          ),
+        ].filter(element => element.tabIndex >= 0 && element.checkVisibility() && !element.closest('[inert]'));
+        // Safari may omit buttons from its native Tab order. Advance explicitly so
+        // every drawer control remains reachable and focus cannot escape to chrome.
+        event.preventDefault();
+        const activeIndex = controls.findIndex(element => element === document.activeElement);
+        const nextIndex = event.shiftKey
+          ? (activeIndex <= 0 ? controls.length : activeIndex) - 1
+          : (activeIndex + 1) % controls.length;
+        controls[nextIndex]?.focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
+      cancelAnimationFrame(frame);
+      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown, true);
+      background.forEach((element, index) => {
+        element.inert = previousInert[index]!;
+      });
+      panel.removeAttribute('role');
+      panel.removeAttribute('aria-modal');
     };
-  }, [overlayPanel]);
+  }, [overlayPanel, pagesCollapsed, contextCollapsed]);
 
   useEffect(() => {
     globalThis.localStorage?.setItem(pageTreePreferenceKey, String(pagesCollapsed));
@@ -534,6 +561,16 @@ export function WorkspaceShell({
         className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${(contextCollapsed || contentLayout === 'collection') && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
         style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
       >
+        {overlayPanel ? (
+          <div
+            className="workspace-drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => {
+              restorePanelFocus.current = overlayPanel;
+              dispatchPanels({ type: 'overlay/dismiss' });
+            }}
+          />
+        ) : null}
         <div className="navigation-slot" data-open={pagesOpen}>
           <PageTree
             navigation={
@@ -606,6 +643,10 @@ export function WorkspaceShell({
             }
             onCollapse={collapsePages}
             onSearch={() => {
+              // Pointer clicks do not focus buttons in Safari; preserve the actual opener.
+              shellRef.current
+                ?.querySelector<HTMLButtonElement>('.page-tree button[aria-label="搜索页面"]')
+                ?.focus({ preventScroll: true });
               dispatchPanels({ type: 'search/open' });
             }}
             api={api}
