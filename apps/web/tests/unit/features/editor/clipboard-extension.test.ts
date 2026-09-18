@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
-import { createEditorExtensions, parseEditorDocument, type EditorDocument } from '@dontskb/editor';
+import { createEditorExtensions, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
 import { Editor, type Extension } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AssetUploadController } from '../../../../src/features/assets/asset-upload-controller';
-import { ClipboardExtension, INTERNAL_CLIPBOARD_MIME } from '../../../../src/features/editor/clipboard-extension';
-import { createAssetUploadExtension, startAssetUpload } from '../../../../src/features/editor/asset-upload-extension';
 import { richHtml } from '../../../../../../packages/editor/tests/fixtures/markdown/samples';
+import { AssetUploadController } from '../../../../src/features/assets/asset-upload-controller';
+import { createAssetUploadExtension, startAssetUpload } from '../../../../src/features/editor/asset-upload-extension';
+import { ClipboardExtension, INTERNAL_CLIPBOARD_MIME } from '../../../../src/features/editor/clipboard-extension';
 
+import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
+
+const browserPlatform = getPlatform();
 let editor: Editor;
 afterEach(() => {
+  configurePlatform(browserPlatform);
   editor?.destroy();
   document.body.replaceChildren();
 });
@@ -66,6 +70,27 @@ function paste(plain: string, html = '', files: File[] = [], custom = '') {
   return event;
 }
 describe('structured clipboard', () => {
+  it('copies server URLs and server clipboard identity from a desktop editor', () => {
+    configurePlatform({ ...browserPlatform, kind: 'desktop', apiOrigin: 'https://server.test' });
+    const targetDocumentId = '00000000-0000-4000-8000-000000000002';
+    setup({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'source' },
+          content: [{ type: 'internalLink', attrs: { targetDocumentId, targetBlockId: 'target', label: 'Target' } }],
+        },
+      ],
+    });
+    editor.commands.selectAll();
+    const clipboard = transfer();
+    clipboardEvent('copy', clipboard);
+    expect(clipboard.getData('text/plain')).toContain(
+      'https://server.test/documents/00000000-0000-4000-8000-000000000002?block=target',
+    );
+    expect(JSON.parse(clipboard.getData(INTERNAL_CLIPBOARD_MIME)).origin).toBe('https://server.test');
+  });
   it('pastes multiline Markdown with one undo and keeps pre-existing block IDs', () => {
     setup();
     editor.commands.setTextSelection(6);

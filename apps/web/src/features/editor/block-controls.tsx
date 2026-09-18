@@ -12,6 +12,7 @@ import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getPlatform } from '../../platform/runtime';
 import { useBlockDrag } from './block-drag';
 import { blockMenuIndex } from './block-menu-keyboard';
 
@@ -300,7 +301,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     if (!target || !documentId) return;
     try {
       await navigator.clipboard.writeText(
-        blockLink(documentId, target.node.attrs.blockId as string, window.location.origin),
+        blockLink(documentId, target.node.attrs.blockId as string, getPlatform().apiOrigin),
       );
       closeMenu();
       gripRef.current?.focus();

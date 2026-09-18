@@ -1,4 +1,5 @@
 import { type components, createApiClient } from '@dontskb/api-client';
+import { getPlatform } from '../../platform/runtime';
 import { assetAccess, type createAssetAccess } from './asset-access';
 
 export type AssetMetadata = components['schemas']['AssetResponseDto'];
@@ -26,7 +27,7 @@ export function createAssetApi(
   } = {},
 ): AssetApi {
   const access = options.access ?? assetAccess;
-  const rawFetch: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const rawFetch: typeof fetch = options.fetch ?? ((input, init) => getPlatform().fetch(input, init));
   return {
     async upload(file, callerSignal) {
       const signal = access.scope(callerSignal);

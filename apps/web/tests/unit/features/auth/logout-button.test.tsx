@@ -4,9 +4,84 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createAuthSession } from '../../../../src/features/auth/auth-session';
+import { refreshStorageKey } from '../../../../src/features/auth/auth-storage';
 import { LogoutButton, SessionBoundary, useLogoutDeparture } from '../../../../src/features/auth/logout-button';
 
 describe('logout lifecycle', () => {
+  it('offers a working retry after persistent credential deletion fails without restoring private access', async () => {
+    const data = new Map<string, string>();
+    let durable: string | null = null;
+    let removals = 0;
+    let release = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const session = createAuthSession({
+      storage: {
+        getItem: key => data.get(key) ?? null,
+        setItem: (key, value) => {
+          data.set(key, value);
+        },
+        removeItem: key => {
+          data.delete(key);
+        },
+      },
+      persistRefresh: async value => {
+        if (value === null) {
+          if (++removals === 1) throw new Error('Keychain unavailable');
+          await gate;
+        }
+        durable = value;
+      },
+      now: Date.now,
+      apiOrigin: 'https://kb.test',
+      lock: async run => run(),
+      fetch: async input =>
+        String(input).endsWith('/logout')
+          ? new Response(null, { status: 204 })
+          : Response.json({
+              tokenType: 'Bearer',
+              accessToken: 'access',
+              expiresIn: 900,
+              refreshToken: 'refresh',
+              refreshExpiresAt: '2099-01-01T00:00:00Z',
+            }),
+    });
+    await session.signIn('owner@example.test', 'password');
+    const previous = durable;
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['private'], 'document contents');
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SessionBoundary session={session}>
+          <p>Private document</p>
+          <LogoutButton />
+        </SessionBoundary>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
+    const retry = await screen.findByRole('button', { name: '重试退出' });
+    expect(screen.getByRole('status')).toHaveTextContent('无法完成退出');
+    expect(screen.queryByText('Private document')).not.toBeInTheDocument();
+    expect(queryClient.getQueryData(['private'])).toBeUndefined();
+    expect(await session.getAccessToken()).toBeNull();
+    expect(session.createSessionGuard()()).toBe(false);
+    expect(durable).toBe(previous);
+    expect(data.get(refreshStorageKey)).toBe(previous);
+    await userEvent.click(retry);
+    await waitFor(() => expect(removals).toBe(2));
+    expect(screen.getByRole('button', { name: '正在退出…' })).toBeDisabled();
+    expect(await session.getAccessToken()).toBeNull();
+    await act(async () => {
+      release();
+    });
+    expect(await screen.findByText('已退出登录。')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重试退出' })).not.toBeInTheDocument();
+    expect(durable).toBeNull();
+    expect(data.has(refreshStorageKey)).toBe(false);
+    expect(await session.getAccessToken()).toBeNull();
+  });
+
   it('honors departure cancellation, checkpoints before logout, clears private cache, preserves drafts and reports local-only failure', async () => {
     const data = new Map<string, string>([['draft', 'unsaved text']]);
     const session = createAuthSession({

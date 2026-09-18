@@ -4,6 +4,8 @@ export type AuthEvent = 'signed-in' | 'signed-out';
 export type AuthLock = <T>(run: () => Promise<T>, scope?: 'refresh' | 'storage') => Promise<T>;
 export interface AuthDependencies {
   storage: AuthStorage;
+  /** Persist serialized refresh credentials before publishing them to synchronous storage. */
+  persistRefresh?: (value: string | null) => Promise<void>;
   fetch: typeof fetch;
   now: () => number;
   apiOrigin: string;
@@ -71,9 +73,18 @@ export function createAuthSession(deps: AuthDependencies) {
     if (deps.lock === undefined) return Promise.reject(new Error(unsupportedLocksMessage));
     return deps.lock(run, scope);
   };
-  // Only synchronous storage/memory work belongs in this lock. Acquisition order
-  // is refresh -> storage, or storage alone; network requests never hold it.
-  const commit = <T>(run: () => T) => locked(async () => run(), 'storage');
+  // Persist and publish credentials under one storage lock. Acquisition order
+  // is refresh -> storage, or storage alone; HTTP requests never hold it.
+  const commit = <T>(run: () => T | Promise<T>) => locked(async () => run(), 'storage');
+  const writeRefresh = async <T>(value: string | null, publish: () => T): Promise<T> => {
+    if (deps.persistRefresh !== undefined) await deps.persistRefresh(value);
+    if (value === null) deps.storage.removeItem(refreshStorageKey);
+    else deps.storage.setItem(refreshStorageKey, value);
+    // Storage and session boundaries must become visible in the same JS turn.
+    return publish();
+  };
+  const serializePair = (pair: TokenPair, sessionId: string) =>
+    JSON.stringify({ refreshToken: pair.refreshToken, refreshExpiresAt: pair.refreshExpiresAt, sessionId });
   const endpoint = (name: string, init: RequestInit) =>
     deps.fetch(`${deps.apiOrigin}/api/v1/auth/${name}`, {
       ...init,
@@ -106,10 +117,6 @@ export function createAuthSession(deps: AuthDependencies) {
     clearMemory();
   };
   const accept = (pair: TokenPair, sessionId: string) => {
-    deps.storage.setItem(
-      refreshStorageKey,
-      JSON.stringify({ refreshToken: pair.refreshToken, refreshExpiresAt: pair.refreshExpiresAt, sessionId }),
-    );
     observedBoundary = sessionId;
     access = { token: pair.accessToken, expiresAt: deps.now() + pair.expiresIn * 1000 };
     blocked = false;
@@ -142,20 +149,23 @@ export function createAuthSession(deps: AuthDependencies) {
     const epoch = generation;
     const pending = locked(async () => {
       if (blocked || epoch !== generation) return null;
-      const credential = await commit(() => {
+      const credential = await commit(async () => {
         synchronizeBoundary();
         const stored = readRefresh(deps.storage);
         if (stored !== null && Date.parse(stored.refreshExpiresAt) <= deps.now()) {
-          deps.storage.removeItem(refreshStorageKey);
-          clearMemory();
-          return null;
+          return writeRefresh(null, () => {
+            if (epoch === generation) clearMemory();
+            return null;
+          });
         }
         if (stored !== null && stored.sessionId === undefined && !blocked && epoch === generation) {
           if (stored.refreshToken !== legacyToken || legacyBoundary === undefined) return null;
           const migrated = { ...stored, sessionId: legacyBoundary };
-          deps.storage.setItem(refreshStorageKey, JSON.stringify(migrated));
-          observedBoundary = legacyBoundary;
-          return migrated;
+          return writeRefresh(JSON.stringify(migrated), () => {
+            if (blocked || epoch !== generation) return null;
+            observedBoundary = legacyBoundary!;
+            return migrated;
+          });
         }
         return stored;
       });
@@ -166,18 +176,23 @@ export function createAuthSession(deps: AuthDependencies) {
       });
       if (blocked || epoch !== generation || !sameCredential(readRefresh(deps.storage), credential)) return null;
       if (response.status === 401)
-        return commit(() => {
+        return commit(async () => {
           if (epoch === generation && sameCredential(readRefresh(deps.storage), credential)) {
-            deps.storage.removeItem(refreshStorageKey);
-            clearMemory();
+            return writeRefresh(null, () => {
+              if (epoch === generation) clearMemory();
+              return null;
+            });
           }
           return null;
         });
       if (!response.ok) throw new Error('无法恢复登录状态，请检查网络连接后重试。');
       const pair = tokenPair(await response.json());
-      return commit(() => {
+      return commit(async () => {
         if (blocked || epoch !== generation || !sameCredential(readRefresh(deps.storage), credential)) return null;
-        return accept(pair, credential.sessionId!);
+        return writeRefresh(serializePair(pair, credential.sessionId!), () => {
+          if (blocked || epoch !== generation) return null;
+          return accept(pair, credential.sessionId!);
+        });
       });
     });
     refreshing = pending;
@@ -222,11 +237,17 @@ export function createAuthSession(deps: AuthDependencies) {
                   : '无法登录，请重试。',
           };
         const pair = tokenPair(await response.json());
-        const accepted = await commit(() => {
+        const accepted = await commit(async () => {
           if (epoch !== generation || !sameCredential(readRefresh(deps.storage), previousCredential)) return false;
-          clearMemory();
-          accept(pair, crypto.randomUUID());
-          return true;
+          const sessionId = crypto.randomUUID();
+          return writeRefresh(serializePair(pair, sessionId), () => {
+            // Logout can fence this session while the persistent write is pending.
+            // Its queued removal will revoke the newly stored refresh credential.
+            if (epoch !== generation) return false;
+            clearMemory();
+            accept(pair, sessionId);
+            return true;
+          });
         });
         if (!accepted) {
           void revoke(pair.refreshToken);
@@ -240,10 +261,9 @@ export function createAuthSession(deps: AuthDependencies) {
       clearMemory();
       // Fence private requests immediately, then atomically remove the credential
       // without acquiring the network-held refresh lock.
-      const credential = await commit(() => {
+      const credential = await commit(async () => {
         const stored = readRefresh(deps.storage);
-        deps.storage.removeItem(refreshStorageKey);
-        return stored;
+        return writeRefresh(null, () => stored);
       });
       return { remoteRevoked: credential === null || (await revoke(credential.refreshToken)) };
     },

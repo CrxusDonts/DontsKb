@@ -20,6 +20,7 @@ import { useTree } from '@headless-tree/react';
 import { CaretDownIcon, CaretRightIcon, DotsSixVerticalIcon, DotsThreeIcon, PlusIcon } from '@phosphor-icons/react';
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getPlatform } from '../../platform/runtime';
 import {
   type DocumentTreeItem,
   type DocumentTreeNode,
@@ -191,7 +192,7 @@ function PageTreeMenu({
         role="menuitem"
         onClick={() => {
           void navigator.clipboard
-            .writeText(new URL(`/documents/${state.item.id}`, window.location.origin).href)
+            .writeText(new URL(`/documents/${state.item.id}`, getPlatform().apiOrigin).href)
             .then(() => setCopyStatus('页面链接已复制'))
             .catch(() => setCopyStatus('无法复制链接，请检查浏览器剪贴板权限'));
         }}

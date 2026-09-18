@@ -1,4 +1,5 @@
 import { type components, createApiClient } from '@dontskb/api-client';
+import { getPlatform } from '../../platform/runtime';
 import { authenticatedFetch, authSession } from '../auth/auth-client';
 import type { AuthEvent } from '../auth/auth-session';
 
@@ -222,10 +223,10 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
 
 // One listener for the application lifetime, never one per mounted editor.
 export const assetAccess = createAssetAccess({
-  apiClient: createApiClient(window.location.origin, authenticatedFetch),
+  apiClient: createApiClient(getPlatform().apiOrigin, authenticatedFetch),
   fetch: authenticatedFetch,
-  rawFetch: (input, init) => globalThis.fetch(input, init),
-  origin: window.location.origin,
+  rawFetch: (input, init) => getPlatform().fetch(input, init),
+  origin: getPlatform().apiOrigin,
   now: Date.now,
   subscribe: authSession.subscribe,
 });

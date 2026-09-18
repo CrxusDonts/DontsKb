@@ -375,3 +375,7 @@ runner 每秒尝试领取，最多五个并发任务，`FOR UPDATE SKIP LOCKED` 
 整理预览未提交时有效 30 天；新预览请求按 actor/workspace 机会清理至多 50 条已过期且无回执的记录，使用部分索引及 SKIP LOCKED。提交在锁内再次验证期限，已提交回执永不被该清理删除。空闲系统允许过期记录延后物理清理。
 
 工作区顶栏的页面模式（浏览/编辑）与正文宽度（标准/宽版）共用圆角矩形分段按钮，复用 surface/border/text/focus token。选中状态不平移、不改变文字字重或占位；桌面最小 44×32px，窄屏和 coarse pointer 高度至少 44px。该调整只改变这两组同容器控件的样式，保留 aria-pressed、离开保护、键盘操作及阅读锚点/选区逻辑。
+
+### macOS 客户端
+
+`apps/desktop` 提供 Tauri 2 原生壳，打包 `apps/web` 的 desktop 模式静态产物。`apps/web/src/platform` 是平台边界：启动时注入服务 origin、HTTP transport、内存凭据镜像和异步 Keychain 持久化钩子，认证/路由模块随后才加载。凭据落盘成功后发布会话状态；原生 HTTP 禁用 Cookie jar，非 API origin 不携带应用授权。关闭事务复用 UI 离开保护并冻结新输入。后端与公开 HTTP 契约不变；详见 [桌面端](desktop.md)。

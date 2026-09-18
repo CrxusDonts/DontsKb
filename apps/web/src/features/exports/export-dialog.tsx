@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { getPlatform } from '../../platform/runtime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTreeItem } from '../workspace/document-tree';
@@ -199,6 +200,15 @@ export function ExportDialog({
       const result = await exportApi.download({ documentIds, includeDescendants }, controller.signal);
       controller.signal.throwIfAborted();
       if (!mounted.current) return;
+      if (getPlatform().kind === 'desktop') {
+        const { saveDesktopFile } = await import('../../platform/desktop');
+        const saved = await saveDesktopFile(result.blob, result.filename);
+        if (saved && !controller.signal.aborted && mounted.current) {
+          onExportedRef.current?.(exportedCount);
+          onCloseRef.current();
+        }
+        return;
+      }
       const url = URL.createObjectURL(result.blob);
       objectUrls.current.add(url);
       const anchor = document.createElement('a');

@@ -1,5 +1,6 @@
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 
+import { getPlatform } from '../../platform/runtime';
 import { loginPageAuth } from './auth-client';
 
 export type LoginPageAuth = {
@@ -78,6 +79,7 @@ export function LoginPage({
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-title">
         <p className="login-wordmark">DontsKb</p>
+        {getPlatform().kind === 'desktop' ? <p className="login-server">连接 {getPlatform().apiOrigin}</p> : null}
         <h1 id="login-title">欢迎回来</h1>
         <p className="login-intro">登录以继续使用你的私人知识库。</p>
         <form className="login-form" onSubmit={event => void handleSubmit(event)}>

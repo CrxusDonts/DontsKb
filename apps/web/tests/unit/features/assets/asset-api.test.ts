@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { createApiClient } from '@dontskb/api-client';
 import { describe, expect, it, vi } from 'vitest';
-
 import { createAssetApi } from '../../../../src/features/assets/asset-api';
+import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
 
 describe('AssetApi', () => {
   it('uploads the selected file as authenticated same-origin multipart data', async () => {
@@ -102,6 +102,26 @@ function directFixture() {
 }
 
 describe('direct upload', () => {
+  it('uses the configured desktop transport for direct upload without application credentials', async () => {
+    const previous = getPlatform();
+    const fixture = directFixture();
+    const native = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
+    const browser = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('browser transport must not be used'));
+    configurePlatform({ ...previous, kind: 'desktop', apiOrigin: 'https://server.test', fetch: native });
+    try {
+      const api = createAssetApi(createApiClient('https://server.test', fixture.authenticated));
+      expect(await api.upload(new File(['hello'], 'notes.txt', { type: 'text/plain' }))).toEqual(completed);
+      expect(native).toHaveBeenCalledOnce();
+      const [url, init] = native.mock.calls[0]!;
+      expect(new URL(String(url)).origin).toBe('https://private.storage.test');
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+      expect(init?.credentials).toBe('omit');
+      expect(browser).not.toHaveBeenCalled();
+    } finally {
+      configurePlatform(previous);
+      browser.mockRestore();
+    }
+  });
   it('PUTs the raw file without app auth/cookies then completes before resolving', async () => {
     const fixture = directFixture();
     let finish!: (response: Response) => void;

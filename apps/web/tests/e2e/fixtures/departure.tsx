@@ -1,11 +1,13 @@
-import { createRoot } from 'react-dom/client';
+import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, RouterProvider } from '@tanstack/react-router';
-import { createEmptyDocument } from '@dontskb/editor';
+import { createRoot } from 'react-dom/client';
 import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
+import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
+import { freezeDesktopEditing } from '../../../src/platform/desktop-freeze';
+import { configureDesktopDeparture, createDesktopLifecycle } from '../../../src/platform/desktop-lifecycle';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -14,14 +16,44 @@ let releaseCreate: (() => void) | undefined;
 let releaseCheckpoint: (() => void) | undefined;
 let deferCreation = false;
 let deferCheckpoint = false;
+window.addEventListener('fixture:release-checkpoint', () => {
+  releaseCheckpoint?.();
+  deferCheckpoint = false;
+});
 let failWrites = false;
+let failNetwork = false;
 const nativePut = IDBObjectStore.prototype.put;
 IDBObjectStore.prototype.put = function (...args: Parameters<IDBObjectStore['put']>) {
   if (failWrites && this.name === 'drafts') throw new DOMException('Fixture quota failure', 'QuotaExceededError');
   return nativePut.apply(this, args);
 };
 const controls = document.getElementById('controls')!;
+const desktopClosed = document.createElement('p');
+desktopClosed.setAttribute('role', 'status');
+controls.append(desktopClosed);
+const desktop = createDesktopLifecycle({
+  complete: async () => {
+    desktopClosed.textContent = '桌面已退出';
+  },
+  report: message => {
+    desktopClosed.dataset.closeStatus = message ?? '';
+  },
+  freeze: freezeDesktopEditing,
+});
+configureDesktopDeparture(desktop.register);
 for (const [label, action] of [
+  [
+    '模拟桌面退出',
+    () => {
+      void desktop.close();
+    },
+  ],
+  [
+    '模拟断网',
+    () => {
+      failNetwork = true;
+    },
+  ],
   [
     '启用草稿写入故障',
     () => {
@@ -92,6 +124,7 @@ const api: DocumentApi = {
   listDocumentTree: async () => [...tree],
   listBacklinks: async () => [],
   updateDocument: async input => {
+    if (failNetwork) throw new TypeError('Fixture network unavailable');
     const document = documents.get(input.documentId)!;
     documents.set(document.id, {
       ...document,
@@ -114,6 +147,7 @@ const versions: DocumentVersionApi = {
     throw new Error('Not used by this fixture');
   },
   checkpoint: async (documentId, revision) => {
+    desktopClosed.dataset.checkpoint = String(deferCheckpoint);
     if (deferCheckpoint)
       await new Promise<void>(resolve => {
         releaseCheckpoint = resolve;

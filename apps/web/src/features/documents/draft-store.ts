@@ -5,6 +5,7 @@ import {
   SUPPORTED_CONTENT_SCHEMA_VERSIONS,
 } from '@dontskb/editor';
 import Dexie, { type Table } from 'dexie';
+import { platformStorageName } from '../../platform/storage-scope';
 
 export interface DocumentDraft {
   documentId: string;
@@ -50,7 +51,7 @@ class DraftDatabase extends Dexie {
 export class DraftStore implements DraftRepository {
   private readonly database: DraftDatabase;
 
-  constructor(databaseName = 'dontskb-document-drafts') {
+  constructor(databaseName = platformStorageName('dontskb-document-drafts')) {
     this.database = new DraftDatabase(databaseName);
   }
 
