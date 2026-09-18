@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { DeviceSessionsSection } from '../../../../src/features/settings/device-sessions';
 
@@ -28,9 +28,16 @@ function session(overrides: Partial<{ id: string; clientName: string | null; rev
 }
 
 beforeEach(() => {
+  // Only freeze Date: query notifications and Testing Library waits use real timers.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-12T01:00:00.000Z'));
   api.GET.mockReset();
   api.POST.mockReset();
   confirmAction.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it('lists device sessions with status and timestamps', async () => {
@@ -58,6 +65,17 @@ it('shows the empty state and marks unnamed clients as self-reported', async () 
   renderSection();
   expect(await screen.findByText(/当前没有已授权的 CLI/)).toBeInTheDocument();
 });
+
+it.each(['2026-09-18T01:00:00.000Z', '2030-01-01T00:00:00.000Z'])(
+  'does not offer revocation at or after expiration (%s)',
+  async now => {
+    vi.setSystemTime(new Date(now));
+    api.GET.mockResolvedValue({ data: { items: [session()] } });
+    renderSection();
+    expect(await screen.findByText('已过期')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '撤销授权' })).not.toBeInTheDocument();
+  },
+);
 
 it('revokes after explicit confirmation and refreshes the list', async () => {
   api.GET.mockResolvedValue({ data: { items: [session()] } });

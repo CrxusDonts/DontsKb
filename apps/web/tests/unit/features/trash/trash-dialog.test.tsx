@@ -49,7 +49,7 @@ it('shows trashed hierarchy and restores with the listed revision without perman
   renderDialog({ list, restore });
 
   expect(await screen.findByRole('heading', { name: '回收站' })).toBeVisible();
-  expect(screen.getByText('子页面').closest('li')).toHaveAttribute('data-depth', '1');
+  expect((await screen.findByText('子页面')).closest('li')).toHaveAttribute('data-depth', '1');
   expect(screen.queryByRole('button', { name: /永久删除/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '恢复父页面' }));
 
@@ -117,11 +117,12 @@ it('contains reverse tab navigation after the trash list loads', async () => {
     restore: vi.fn(),
   });
   const close = await screen.findByRole('button', { name: '关闭回收站' });
+  const restore = await screen.findByRole('button', { name: '恢复页面' });
   close.focus();
 
   await userEvent.tab({ shift: true });
 
-  expect(screen.getByRole('button', { name: '恢复页面' })).toHaveFocus();
+  expect(restore).toHaveFocus();
 });
 
 it('switches to the capture trash and restores a capture with its own revision', async () => {
