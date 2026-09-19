@@ -2,6 +2,7 @@ import { fromMarkdown, normalizeSafeLink, validateColumns } from '@dontskb/edito
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Extension } from '@tiptap/react';
+import { getPlatform } from '../../platform/runtime';
 import { INTERNAL_CLIPBOARD_MIME, payloadForSlice, plainTextForSlice, readInternalSlice } from './clipboard-codec';
 import { markedClipboardHtml, markerPayload, structuredHtml } from './clipboard-html';
 
@@ -45,7 +46,7 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
               )
                 return false;
               const serialized = view.serializeForClipboard(view.state.selection.content());
-              const payload = JSON.stringify(payloadForSlice(serialized.slice, workspaceId, window.location.origin));
+              const payload = JSON.stringify(payloadForSlice(serialized.slice, workspaceId, getPlatform().apiOrigin));
               event.clipboardData.clearData();
               event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
               event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text));
@@ -68,7 +69,7 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
               )
                 return false;
               const serialized = view.serializeForClipboard(view.state.selection.content());
-              const payload = JSON.stringify(payloadForSlice(serialized.slice, workspaceId, window.location.origin));
+              const payload = JSON.stringify(payloadForSlice(serialized.slice, workspaceId, getPlatform().apiOrigin));
               event.clipboardData.clearData();
               event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
               event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text));
@@ -108,7 +109,7 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
                 [data.getData(INTERNAL_CLIPBOARD_MIME), markerPayload(html)],
                 view.state.schema,
                 workspaceId,
-                window.location.origin,
+                getPlatform().apiOrigin,
               );
               if (internalSlice !== null) {
                 try {

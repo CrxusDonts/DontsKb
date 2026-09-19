@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
+import { enterEditMode } from './support/edit-mode';
 
 const attachmentBytes = Buffer.from('DontsKb portable attachment bytes\n', 'utf8');
 
@@ -45,6 +46,20 @@ async function createPage(page: Page, title: string, parentId: string | null = n
   return document.id;
 }
 
+async function openExportFromSettings(page: Page) {
+  await expect(page).toHaveURL(/\/settings$/);
+  await page
+    .getByRole('navigation', { name: '设置分类', exact: true })
+    .getByRole('button', { name: '数据管理', exact: true })
+    .click();
+  const trigger = page.getByRole('button', { name: '选择要导出的页面', exact: true });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
+  await expect(dialog).toBeVisible();
+  return { dialog, trigger };
+}
+
 function readZipEntry(archivePath: string, entryPath: string): Buffer {
   return execFileSync('/usr/bin/unzip', ['-p', archivePath, entryPath], {
     encoding: 'buffer',
@@ -54,16 +69,16 @@ function readZipEntry(archivePath: string, entryPath: string): Buffer {
 
 test('keeps Cmd+K and native focus inside selected export, including while pending', async ({ page }) => {
   test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'requires the local layout fixture');
-  await page.goto('/tests/e2e/fixtures/editor-controls.html?deep-tree');
-  const accountTrigger = page.getByRole('button', { name: '账号菜单', exact: true });
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?deep-tree&export-dialog');
+  const exportTrigger = page.getByRole('button', { name: '选择要导出的页面', exact: true });
 
   await page.getByRole('button', { name: '搜索页面', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: '搜索知识库', exact: true })).toBeHidden();
 
-  await accountTrigger.click();
-  await page.getByRole('button', { name: '导出 Markdown 与附件', exact: true }).click();
+  await exportTrigger.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
   const selection = dialog.getByRole('checkbox', { name: '第 1 层页面的完整标题', exact: true });
   const search = dialog.getByRole('searchbox', { name: '搜索页面', exact: true });
@@ -90,7 +105,7 @@ test('keeps Cmd+K and native focus inside selected export, including while pendi
   );
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(accountTrigger).toBeFocused();
+  await expect(exportTrigger).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.exportState)).toBe('aborted');
 });
 
@@ -184,10 +199,15 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
     Object.defineProperty(window, 'activeExportBlobUrls', { value: () => urls.size });
   });
 
+  const settingsNavigation = page.waitForURL(/\/settings$/);
   await page.getByRole('button', { name: '账号菜单', exact: true }).click();
-  await page.getByRole('button', { name: '导出 Markdown 与附件', exact: true }).click();
-  const exportDialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
-  await expect(exportDialog).toBeVisible();
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${sourceId}$`));
+  await expect(page.getByRole('button', { name: '选择要导出的页面', exact: true })).toHaveCount(0);
+  releaseFinalSave();
+  await settingsNavigation;
+
+  const { dialog: exportDialog } = await openExportFromSettings(page);
   await expect(exportDialog.getByRole('searchbox', { name: '搜索页面', exact: true })).toBeFocused();
   await exportDialog.getByRole('checkbox', { name: parentTitle, exact: true }).click();
   await exportDialog.getByRole('checkbox', { name: '包含子页面', exact: true }).click();
@@ -196,7 +216,6 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   await exportDialog.getByRole('button', { name: '下载 ZIP', exact: true }).click();
   await expect(exportDialog.getByRole('button', { name: '正在导出…', exact: true })).toBeDisabled();
   await expect(exportDialog).toBeFocused();
-  releaseFinalSave();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^dontskb-export-\d{4}-\d{2}-\d{2}\.zip$/);
   const archivePath = await download.path();
@@ -238,6 +257,18 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
     )
     .toBe(0);
 
+  await expect(exportDialog).toBeHidden();
+  await page.getByRole('link', { name: '返回工作区', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const parentRow = page.locator(`[data-page-id="${parentId}"]`);
+  await expect(parentRow).toBeVisible();
+  const sourceRow = page.locator(`[data-page-id="${sourceId}"]`);
+  if (!(await sourceRow.isVisible())) {
+    await parentRow.getByRole('button', { name: `展开页面：${parentTitle}`, exact: true }).click();
+  }
+  await sourceRow.getByRole('button', { name: sourceTitle, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${sourceId}$`));
+  await enterEditMode(page);
   await editor.locator('p').last().click();
   await editor.press('End');
   await editor.pressSequentially(' export undo check');
@@ -246,13 +277,12 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   await expect(editor).not.toContainText('export undo check');
 
   await page.setViewportSize({ width: 375, height: 812 });
-  const narrowRail = page.locator('.workspace-rail');
-  await expect(narrowRail.getByRole('button', { name: '展开页面列表', exact: true })).toBeVisible();
-  const narrowAccountTrigger = narrowRail.getByRole('button', { name: '账号菜单', exact: true });
+  await expect(page.getByRole('button', { name: '展开页面列表', exact: true })).toBeVisible();
+  const narrowAccountTrigger = page.getByRole('button', { name: '账号菜单', exact: true });
   await expect(narrowAccountTrigger).toBeVisible();
   await narrowAccountTrigger.click();
-  await page.getByRole('button', { name: '导出 Markdown 与附件', exact: true }).click();
-  const narrowDialog = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const { dialog: narrowDialog, trigger: narrowExportTrigger } = await openExportFromSettings(page);
   await expect(narrowDialog.getByRole('searchbox', { name: '搜索页面', exact: true })).toBeFocused();
   await expect(narrowDialog.getByText('已选择 0 个页面，将导出 0 个页面', { exact: true })).toBeVisible();
   await expect(narrowDialog.getByRole('button', { name: '下载 ZIP', exact: true })).toBeDisabled();
@@ -272,5 +302,5 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   await page.screenshot({ path: testInfo.outputPath('selected-export-375.png') });
   await page.keyboard.press('Escape');
   await expect(narrowDialog).toBeHidden();
-  await expect(narrowAccountTrigger).toBeFocused();
+  await expect(narrowExportTrigger).toBeFocused();
 });

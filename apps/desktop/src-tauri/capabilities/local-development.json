@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local-development",
+  "description": "Explicit local debug configuration only: loopback API and MinIO, never selected by the release configuration.",
+  "windows": ["main"],
+  "permissions": [
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "http://localhost:3000/**" },
+        { "url": "http://localhost:59020/**" },
+        { "url": "http://127.0.0.1:3000/**" },
+        { "url": "http://127.0.0.1:59020/**" }
+      ]
+    }
+  ]
+}

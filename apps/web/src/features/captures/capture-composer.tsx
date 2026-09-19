@@ -1,6 +1,8 @@
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
+import { platformStorageName } from '../../platform/storage-scope';
 import { confirmAction } from '../../ui/confirm-action';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
@@ -145,7 +147,7 @@ function AuthenticatedCaptureComposer(props: CaptureComposerProps & ComposerSurf
       .then(({ data }) => {
         if (controller.signal.aborted || !isCurrent()) return;
         if (!data?.userId || !data.workspaceId) throw new Error('无法确认草稿所属账号，请重试。');
-        const ownedStore = new CaptureStore('dontskb-capture-drafts', {
+        const ownedStore = new CaptureStore(platformStorageName('dontskb-capture-drafts'), {
           userId: data.userId,
           workspaceId: data.workspaceId,
         });
@@ -370,6 +372,10 @@ function OwnedCaptureComposer({
     if (!open || !router) return;
     return router.history.block({ blockerFn: () => navigationGuard.current(), enableBeforeUnload: false });
   }, [open, router]);
+  useEffect(() => {
+    if (!open) return;
+    return registerDesktopDeparture(async () => !(await navigationGuard.current()));
+  }, [open]);
   async function close() {
     if (closing.current) return;
     const closeGeneration = generation.current;

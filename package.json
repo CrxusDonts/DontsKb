@@ -32,7 +32,10 @@
     "verify": "corepack pnpm lint && corepack pnpm format:check && corepack pnpm check:deprecations && corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
     "test:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --filter=...[HEAD] --concurrency=2",
     "check:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check --filter=...[HEAD] --concurrency=2",
-    "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs && corepack pnpm --filter @dontskb/sdk test:artifact"
+    "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs && corepack pnpm --filter @dontskb/sdk test:artifact",
+    "desktop:dev": "corepack pnpm --filter @dontskb/desktop desktop:dev",
+    "desktop:local": "corepack pnpm --filter @dontskb/desktop desktop:local",
+    "desktop:build": "corepack pnpm --filter @dontskb/desktop desktop:build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",

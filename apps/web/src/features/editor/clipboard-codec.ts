@@ -15,6 +15,7 @@ import {
   validateTableGeometry,
 } from '@dontskb/editor';
 import { Fragment, type Node as ProseMirrorNode, type Schema, Slice } from '@tiptap/pm/model';
+import { getPlatform } from '../../platform/runtime';
 
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const internalClipboardFormat = 'dontskb-prosemirror-slice';
@@ -239,7 +240,7 @@ function nodePlainText(node: ProseMirrorNode): string {
   if (node.type.name === 'internalLink') {
     const link = parseInternalLinkAttributes(node.attrs);
     const block = link.targetBlockId === null ? '' : `?block=${encodeURIComponent(link.targetBlockId)}`;
-    return `${link.label} (${new URL(`/documents/${link.targetDocumentId}${block}`, window.location.origin).href})`;
+    return `${link.label} (${new URL(`/documents/${link.targetDocumentId}${block}`, getPlatform().apiOrigin).href})`;
   }
   if (node.type.name === 'assetImage') {
     const asset = parseAssetBlockAttributes(node.attrs);

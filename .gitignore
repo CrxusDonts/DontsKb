@@ -19,3 +19,7 @@ playwright-report/
 *.log
 /.idea/
 /.worktrees/
+# macOS desktop build products
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/web/dist-desktop/

@@ -1,0 +1,113 @@
+name: Build macOS desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: 'Sign, notarize and produce signed update archives (requires configured secrets)'
+        type: boolean
+        default: false
+      updates:
+        description: 'Create signed updater archives without requiring an Apple certificate'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.97.1'
+      DONTSKB_DESKTOP_UPDATE_URL: ${{ vars.DONTSKB_DESKTOP_UPDATE_URL }}
+      DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY }}
+      DONTSKB_DESKTOP_API_ORIGIN: ${{ vars.DONTSKB_DESKTOP_API_ORIGIN || 'https://kb.ddonts.com' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - name: Install the pinned toolchains and dependencies
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          rustup toolchain install 1.97.1 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Verify shared desktop client
+        run: |
+          corepack pnpm --filter @dontskb/web check
+          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth
+          corepack pnpm --filter @dontskb/web exec vite build --mode desktop --outDir dist-desktop
+          corepack pnpm --filter @dontskb/desktop desktop:test
+          node --test apps/desktop/scripts/update-manifest.test.mjs
+      - name: Build a local unsigned universal package
+        if: ${{ !inputs.signed && !inputs.updates }}
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: corepack pnpm --filter @dontskb/desktop desktop:build --ci --target universal-apple-darwin
+      - name: Build ad-hoc universal app with Tauri update signatures
+        if: ${{ !inputs.signed && inputs.updates }}
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+            if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
+          done
+          node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'
+          corepack pnpm --filter @dontskb/desktop desktop:build --ci --target universal-apple-darwin --config "$RUNNER_TEMP/desktop-updater.json"
+      - name: Sign, notarize and build update archives
+        if: ${{ inputs.signed }}
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          DONTSKB_DESKTOP_UPDATE_URL: ${{ vars.DONTSKB_DESKTOP_UPDATE_URL }}
+          DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+            if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
+          done
+          desktop_keychain="$RUNNER_TEMP/dontskb-desktop.keychain-db"
+          desktop_certificate="$RUNNER_TEMP/dontskb-certificate.p12"
+          desktop_keychain_password=$(openssl rand -base64 32)
+          echo "::add-mask::$desktop_keychain_password"
+          trap 'rm -f "$desktop_certificate"; security delete-keychain "$desktop_keychain" >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$desktop_certificate"
+          security create-keychain -p "$desktop_keychain_password" "$desktop_keychain"
+          security set-keychain-settings -lut 21600 "$desktop_keychain"
+          security unlock-keychain -p "$desktop_keychain_password" "$desktop_keychain"
+          security import "$desktop_certificate" -k "$desktop_keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$desktop_keychain_password" "$desktop_keychain"
+          security list-keychains -d user -s "$desktop_keychain"
+          node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'
+          corepack pnpm --filter @dontskb/desktop desktop:build --ci --target universal-apple-darwin --config "$RUNNER_TEMP/desktop-updater.json"
+          xcrun stapler validate apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/DontsKb.app
+          spctl --assess --type execute apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/DontsKb.app
+      - name: Archive the app and calculate checksums
+        working-directory: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent macos/DontsKb.app DontsKb-universal.zip
+          shasum -a 256 DontsKb-universal.zip dmg/*.dmg > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dontskb-macos-${{ inputs.signed && 'signed' || 'unsigned' }}-${{ github.sha }}
+          path: |
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/DontsKb-universal.zip
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/SHA256SUMS
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

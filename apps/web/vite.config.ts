@@ -1,8 +1,10 @@
-import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: { __DESKTOP__: mode === 'desktop' },
+  ...(mode === 'desktop' ? { build: { target: 'safari17.4' } } : {}),
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
@@ -39,4 +41,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));

@@ -1,19 +1,20 @@
-import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/workspace/workspace-content';
+import { type EditorDocument, fromMarkdown } from '@dontskb/editor';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 // Browser layout fixture: real components, in-memory content, no account or database.
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
-import { fromMarkdown, type EditorDocument } from '@dontskb/editor';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DocumentEditor } from '../../../src/features/editor/document-editor';
-import { SessionBoundary } from '../../../src/features/auth/logout-button';
-import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
-import type { DocumentTagsApi } from '../../../src/features/documents/use-document-tags';
-import type { DocumentApi } from '../../../src/features/documents/use-document';
-import type { WorkspaceExportApi } from '../../../src/features/exports/export-api';
 import { AssetContentProvider } from '../../../src/features/assets/asset-content';
+import { SessionBoundary } from '../../../src/features/auth/logout-button';
+import type { DocumentApi } from '../../../src/features/documents/use-document';
+import type { DocumentTagsApi } from '../../../src/features/documents/use-document-tags';
+import { DocumentEditor } from '../../../src/features/editor/document-editor';
+import type { WorkspaceExportApi } from '../../../src/features/exports/export-api';
+import { ExportDialog } from '../../../src/features/exports/export-dialog';
+import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/workspace/workspace-content';
+import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
-import { syntaxContent } from './syntax-content';
 import { mermaidContent } from './mermaid-content';
+import { syntaxContent } from './syntax-content';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
@@ -164,6 +165,8 @@ const exportApi: WorkspaceExportApi = {
 };
 function Fixture() {
   const parameters = new URLSearchParams(location.search);
+  const exposesExportDialog = parameters.has('export-dialog');
+  const [exportOpen, setExportOpen] = useState(false);
   const [targetBlockId, setTargetBlockId] = useState<string>();
   const [navigationToken, setNavigationToken] = useState(0);
   const [content, setContent] = useState(
@@ -191,39 +194,58 @@ function Fixture() {
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const exposesViewMode = parameters.has('view-mode');
-  const [viewMode, setViewMode] = useState<'browse' | 'edit'>('edit');
+  const [viewMode, setViewMode] = useState<'browse' | 'edit'>(parameters.has('readonly') ? 'browse' : 'edit');
   const Surface = parameters.has('host') ? WorkspaceContent : WorkspaceShell;
   return (
-    <Surface
-      documentTitle={title}
-      onDocumentTitleChange={setTitle}
-      viewMode={exposesViewMode ? viewMode : undefined}
-      onViewModeChange={exposesViewMode ? setViewMode : undefined}
-      onOpenDocument={(_documentId, blockId) => {
-        setTargetBlockId(blockId);
-        setNavigationToken(value => value + 1);
-      }}
-      currentDocumentId="fixture"
-      tagsApi={tagsApi}
-      api={treeApi}
-      exportApi={exportApi}
-      onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
-      editor={
-        <AssetContentProvider value={fixtureAssetContent}>
-          {createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}
-          <DocumentEditor
-            targetBlockId={targetBlockId}
-            blockNavigationToken={String(navigationToken)}
-            workspaceId="fixture-workspace"
-            documentId="fixture"
-            content={content}
-            onChange={setContent}
-            editable={exposesViewMode ? viewMode === 'edit' : !parameters.has('readonly')}
-          />
-        </AssetContentProvider>
-      }
-      documentContent={content}
-    />
+    <>
+      <Surface
+        documentTitle={title}
+        onDocumentTitleChange={setTitle}
+        viewMode={exposesViewMode ? viewMode : undefined}
+        onViewModeChange={exposesViewMode ? setViewMode : undefined}
+        onOpenDocument={(_documentId, blockId) => {
+          setTargetBlockId(blockId);
+          setNavigationToken(value => value + 1);
+        }}
+        currentDocumentId="fixture"
+        tagsApi={tagsApi}
+        api={treeApi}
+        onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
+        editor={
+          <AssetContentProvider value={fixtureAssetContent}>
+            {createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}
+            <DocumentEditor
+              targetBlockId={targetBlockId}
+              blockNavigationToken={String(navigationToken)}
+              workspaceId="fixture-workspace"
+              documentId="fixture"
+              content={content}
+              onChange={setContent}
+              editable={exposesViewMode ? viewMode === 'edit' : !parameters.has('readonly')}
+            />
+          </AssetContentProvider>
+        }
+        documentContent={content}
+      />
+      {exposesExportDialog ? (
+        <button
+          type="button"
+          className="primary-button"
+          style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 20 }}
+          onClick={() => setExportOpen(true)}
+        >
+          选择要导出的页面
+        </button>
+      ) : null}
+      {exposesExportDialog && exportOpen ? (
+        <ExportDialog
+          api={exportApi}
+          treeApi={treeApi}
+          workspaceId="fixture-workspace"
+          onClose={() => setExportOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 createRoot(document.getElementById('root')!).render(

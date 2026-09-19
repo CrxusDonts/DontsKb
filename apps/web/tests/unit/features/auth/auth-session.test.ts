@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAuthSession } from '../../../../src/features/auth/auth-session';
 import { createAuthenticatedFetch } from '../../../../src/features/auth/authenticated-fetch';
 
@@ -349,6 +349,159 @@ describe('persistent authentication', () => {
     expect(f.storage.getItem(key)).not.toBeNull();
     expect(await b.hasSession()).toBe(true);
   });
+});
+
+describe('asynchronous refresh persistence', () => {
+  function persistence() {
+    let release = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    let entered = false;
+    let durable: string | null = null;
+    const persistRefresh = async (value: string | null) => {
+      entered = true;
+      await gate;
+      durable = value;
+    };
+    return { persistRefresh, release, entered: () => entered, durable: () => durable };
+  }
+
+  it.each([false, true])(
+    'publishes storage and the login boundary in one turn (async persistence: %s)',
+    async persistent => {
+      const f = fixture();
+      let validBoundary: boolean | undefined;
+      const session = createAuthSession({
+        ...f.dependencies,
+        ...(persistent ? { persistRefresh: async () => {} } : {}),
+        storage: {
+          ...f.storage,
+          setItem: (key, value) => {
+            f.storage.setItem(key, value);
+            queueMicrotask(() => {
+              validBoundary = session.createSessionGuard()();
+            });
+          },
+        },
+      });
+      expect(await session.signIn('owner@example.test', 'password')).toEqual({ error: null });
+      expect(validBoundary).toBe(true);
+      expect(await session.getAccessToken()).toBe('access-0');
+    },
+  );
+
+  it.each(['login', 'refresh'] as const)(
+    'waits for durable %s before publishing credentials or access',
+    async operation => {
+      const f = fixture();
+      if (operation === 'refresh') await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
+      const previous = f.storage.getItem(key);
+      const disk = persistence();
+      const session = createAuthSession({ ...f.dependencies, persistRefresh: disk.persistRefresh });
+      const events: string[] = [];
+      session.subscribe(event => events.push(event));
+      let finished = false;
+      const pending = (
+        operation === 'login' ? session.signIn('owner@example.test', 'password') : session.getAccessToken()
+      ).finally(() => {
+        finished = true;
+      });
+      await vi.waitFor(() => expect(disk.entered()).toBe(true));
+      expect(finished).toBe(false);
+      expect(f.storage.getItem(key)).toBe(previous);
+      expect(events).toEqual([]);
+      disk.release();
+      await pending;
+      expect(events).toContain('signed-in');
+      expect(f.storage.getItem(key)).toBe(disk.durable());
+      expect(await session.getAccessToken()).toBe(operation === 'login' ? 'access-0' : 'access-1');
+    },
+  );
+
+  it.each(['login', 'refresh'] as const)(
+    'keeps old credentials and denies new access when durable %s fails',
+    async operation => {
+      const f = fixture();
+      await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
+      const previous = f.storage.getItem(key);
+      const session = createAuthSession({
+        ...f.dependencies,
+        persistRefresh: async () => {
+          throw new Error('keychain unavailable');
+        },
+      });
+      const events: string[] = [];
+      session.subscribe(event => events.push(event));
+      await expect(
+        operation === 'login' ? session.signIn('next@example.test', 'password') : session.getAccessToken(),
+      ).rejects.toThrow('keychain unavailable');
+      expect(f.storage.getItem(key)).toBe(previous);
+      expect(events).toEqual([]);
+      await expect(session.getAccessToken()).rejects.toThrow();
+    },
+  );
+
+  it('fences access immediately but waits for durable removal before logout succeeds', async () => {
+    const f = fixture();
+    await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
+    const previous = f.storage.getItem(key);
+    const disk = persistence();
+    const session = createAuthSession({ ...f.dependencies, persistRefresh: disk.persistRefresh });
+    let finished = false;
+    const pending = session.logout().finally(() => {
+      finished = true;
+    });
+    expect(await session.getAccessToken()).toBeNull();
+    await vi.waitFor(() => expect(disk.entered()).toBe(true));
+    expect(finished).toBe(false);
+    expect(f.storage.getItem(key)).toBe(previous);
+    disk.release();
+    expect(await pending).toEqual({ remoteRevoked: true });
+    expect(f.storage.getItem(key)).toBeNull();
+    expect(disk.durable()).toBeNull();
+  });
+
+  it('rejects failed logout removal while keeping the request fence and stored credential', async () => {
+    const f = fixture();
+    await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
+    const previous = f.storage.getItem(key);
+    const session = createAuthSession({
+      ...f.dependencies,
+      persistRefresh: async () => {
+        throw new Error('keychain unavailable');
+      },
+    });
+    await expect(session.logout()).rejects.toThrow('keychain unavailable');
+    expect(f.storage.getItem(key)).toBe(previous);
+    expect(await session.getAccessToken()).toBeNull();
+  });
+
+  it.each(['login', 'refresh'] as const)(
+    'does not resurrect access when logout interrupts durable %s',
+    async operation => {
+      const f = fixture();
+      if (operation === 'refresh') await createAuthSession(f.dependencies).signIn('owner@example.test', 'password');
+      const disk = persistence();
+      const session = createAuthSession({ ...f.dependencies, persistRefresh: disk.persistRefresh });
+      const events: string[] = [];
+      session.subscribe(event => events.push(event));
+      const pending =
+        operation === 'login' ? session.signIn('owner@example.test', 'password') : session.getAccessToken();
+      await vi.waitFor(() => expect(disk.entered()).toBe(true));
+      const loggingOut = session.logout();
+      expect(await session.getAccessToken()).toBeNull();
+      disk.release();
+      const result = await pending;
+      if (operation === 'login') expect(result).toMatchObject({ error: expect.any(String) });
+      else expect(result).toBeNull();
+      expect(await loggingOut).toEqual({ remoteRevoked: true });
+      expect(events).not.toContain('signed-in');
+      expect(await session.getAccessToken()).toBeNull();
+      expect(f.storage.getItem(key)).toBeNull();
+      expect(disk.durable()).toBeNull();
+    },
+  );
 });
 
 describe('authenticated request transport', () => {

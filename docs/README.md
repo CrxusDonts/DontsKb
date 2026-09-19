@@ -19,6 +19,7 @@
 | [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
 | [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
 | [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
+| [macOS 桌面端](desktop.md) | 本机开发、Keychain、退出保护、打包与签名更新 |
 | [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |
 | [架构与数据模型](architecture.md) | 模块和包职责、ER 图、保存与附件授权时序 |
 | [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |

@@ -37,7 +37,8 @@ test('recovers an offline draft after closing its tab and preserves both sides o
 
   await context.setOffline(true);
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill('离线保留的标题');
-  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('离线');
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('尚未同步');
+  await expect(page.getByLabel('保存状态', { exact: true })).toHaveAttribute('title', /修改已保存在本机/);
   await page.close();
   await context.setOffline(false);
 

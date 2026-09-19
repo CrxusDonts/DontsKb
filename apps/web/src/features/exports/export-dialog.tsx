@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { getPlatform } from '../../platform/runtime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTreeItem } from '../workspace/document-tree';
@@ -112,6 +113,11 @@ export function ExportDialog({
   const active = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
+  const returnFocus = useRef<HTMLElement | null>(
+    document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null,
+  );
   const objectUrls = useRef(new Set<string>());
   const releaseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const onCloseRef = useRef(onClose);
@@ -166,6 +172,7 @@ export function ExportDialog({
       for (const url of objectUrls.current) URL.revokeObjectURL(url);
       objectUrls.current.clear();
       window.removeEventListener('keydown', onKeyDown);
+      if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
     };
   }, []);
 
@@ -199,6 +206,15 @@ export function ExportDialog({
       const result = await exportApi.download({ documentIds, includeDescendants }, controller.signal);
       controller.signal.throwIfAborted();
       if (!mounted.current) return;
+      if (getPlatform().kind === 'desktop') {
+        const { saveDesktopFile } = await import('../../platform/desktop');
+        const saved = await saveDesktopFile(result.blob, result.filename);
+        if (saved && !controller.signal.aborted && mounted.current) {
+          onExportedRef.current?.(exportedCount);
+          onCloseRef.current();
+        }
+        return;
+      }
       const url = URL.createObjectURL(result.blob);
       objectUrls.current.add(url);
       const anchor = document.createElement('a');

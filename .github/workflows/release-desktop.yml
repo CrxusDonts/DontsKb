@@ -1,0 +1,106 @@
+name: Release macOS desktop
+
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.97.1'
+      DESKTOP_RELEASE_REPOSITORY: ${{ vars.DESKTOP_RELEASE_REPOSITORY || 'CrxusDonts/DontsKb-desktop-releases' }}
+      DONTSKB_DESKTOP_UPDATE_URL: ${{ vars.DONTSKB_DESKTOP_UPDATE_URL || 'https://github.com/CrxusDonts/DontsKb-desktop-releases/releases/latest/download/latest.json' }}
+      DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY }}
+      DONTSKB_DESKTOP_API_ORIGIN: ${{ vars.DONTSKB_DESKTOP_API_ORIGIN || 'https://kb.ddonts.com' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - name: Validate desktop release tag
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+        run: |
+          node -e 'const fs=require("node:fs"); const version=JSON.parse(fs.readFileSync("apps/desktop/src-tauri/tauri.conf.json")).version; if(process.env.RELEASE_REF!==`desktop-v${version}` || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Select the matching stable desktop-v tag");'
+      - name: Install the pinned toolchains and dependencies
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          rustup toolchain install 1.97.1 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Verify shared desktop client
+        run: |
+          corepack pnpm --filter @dontskb/web check
+          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth
+          corepack pnpm --filter @dontskb/web exec vite build --mode desktop --outDir dist-desktop
+          corepack pnpm --filter @dontskb/desktop desktop:test
+          node --test apps/desktop/scripts/update-manifest.test.mjs
+      - name: Build ad-hoc universal app with Tauri update signatures
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+            if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
+          done
+          node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'
+          corepack pnpm --filter @dontskb/desktop desktop:build --ci --target universal-apple-darwin --config "$RUNNER_TEMP/desktop-updater.json"
+      - name: Archive the app and calculate checksums
+        working-directory: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent macos/DontsKb.app DontsKb-universal.zip
+          shasum -a 256 DontsKb-universal.zip dmg/*.dmg > SHA256SUMS
+      - name: Validate version and create update manifest
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          test "$RELEASE_REF" = "desktop-v$version"
+          bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          node apps/desktop/scripts/update-manifest.mjs "$bundle" "https://github.com/$DESKTOP_RELEASE_REPOSITORY/releases/download/$RELEASE_REF/"
+          mkdir -p "$RUNNER_TEMP/desktop-release"
+          cp "$bundle/latest.json" "$bundle/DontsKb-universal.zip" "$bundle"/dmg/*.dmg "$bundle"/macos/*.tar.gz "$bundle"/macos/*.sig "$RUNNER_TEMP/desktop-release/"
+          (cd "$RUNNER_TEMP/desktop-release" && shasum -a 256 ./* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dontskb-macos-update-${{ github.sha }}
+          path: ${{ runner.temp }}/desktop-release/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Publish complete release atomically
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+          RELEASE_REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test "$(gh repo view "$DESKTOP_RELEASE_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
+          bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          # A rerun must never overwrite an already published update.
+          if gh release view "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft --title "DontsKb $RELEASE_REF" --notes 'macOS 自用版：ad-hoc 签名，未经 Apple 公证。'
+          fi
+          gh release upload "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --clobber "$RUNNER_TEMP"/desktop-release/*
+          # API failures are fatal; an empty list means this is the first public release.
+          latest_tag=$(gh release list --repo "$DESKTOP_RELEASE_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$latest_tag" ]; then
+            CANDIDATE_VERSION="${RELEASE_REF#desktop-v}" CURRENT_VERSION="${latest_tag#desktop-v}" node --input-type=module -e 'import {assertNewerVersion} from "./apps/desktop/scripts/update-manifest.mjs"; assertNewerVersion(process.env.CANDIDATE_VERSION,process.env.CURRENT_VERSION);'
+          fi
+          gh release edit "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft=false --latest
