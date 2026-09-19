@@ -194,7 +194,7 @@ function Fixture() {
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const exposesViewMode = parameters.has('view-mode');
-  const [viewMode, setViewMode] = useState<'browse' | 'edit'>('edit');
+  const [viewMode, setViewMode] = useState<'browse' | 'edit'>(parameters.has('readonly') ? 'browse' : 'edit');
   const Surface = parameters.has('host') ? WorkspaceContent : WorkspaceShell;
   return (
     <>
