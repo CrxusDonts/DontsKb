@@ -2,7 +2,7 @@ mod credentials;
 mod policy;
 
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     Emitter, Manager, RunEvent, State, WebviewWindow,
@@ -14,7 +14,8 @@ use tauri_plugin_opener::OpenerExt;
 struct DesktopState {
     origin: String,
     ready: AtomicBool,
-    exiting: AtomicBool,
+    activity: AtomicU8, // 0 idle, 1 installing, 2 exiting
+    update_installed: AtomicBool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,9 +82,34 @@ fn complete_close(
     state: State<DesktopState>,
 ) -> Result<(), &'static str> {
     main_window(&window)?;
-    state.exiting.store(true, Ordering::SeqCst);
+    if state
+        .activity
+        .compare_exchange(0, 2, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("正在安装更新或退出，请稍后再试");
+    }
     app.exit(0);
     Ok(())
+}
+#[tauri::command]
+fn complete_restart(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<DesktopState>,
+) -> Result<(), &'static str> {
+    main_window(&window)?;
+    if !state.update_installed.load(Ordering::SeqCst) {
+        return Err("没有待生效的更新");
+    }
+    if state
+        .activity
+        .compare_exchange(0, 2, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("正在安装更新或退出，请稍后再试");
+    }
+    app.restart();
 }
 #[tauri::command]
 async fn save_file(
@@ -128,12 +154,18 @@ fn update_config() -> Option<(&'static str, &'static str)> {
         option_env!("DONTSKB_DESKTOP_UPDATE_URL"),
         option_env!("DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY"),
     ) {
-        (Some(url), Some(key)) if !url.is_empty() && !key.is_empty() => Some((url, key)),
+        (Some(url), Some(key)) if !url.trim().is_empty() && !key.trim().is_empty() => {
+            Some((url.trim(), key.trim()))
+        }
         _ => None,
     }
 }
 #[tauri::command]
-async fn check_update(window: WebviewWindow, app: tauri::AppHandle) -> Result<String, String> {
+async fn check_update(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    silent: bool,
+) -> Result<String, String> {
     use tauri_plugin_updater::UpdaterExt;
     main_window(&window)?;
     let Some((endpoint, key)) = update_config() else {
@@ -155,22 +187,93 @@ async fn check_update(window: WebviewWindow, app: tauri::AppHandle) -> Result<St
         .await
         .map_err(|_| "无法检查更新，请稍后重试")?;
     if let Some(update) = update {
+        if silent {
+            return Ok(format!(
+                "发现新版本 {}，可从 DontsKb 菜单选择“检查更新”安装。",
+                update.version
+            ));
+        }
         let accepted = app
             .dialog()
-            .message(format!("发现新版本 {}。现在下载并安装？", update.version))
+            .message(format!(
+                "发现新版本 {}。现在下载并安装？\n\n{}",
+                update.version,
+                update.body.as_deref().unwrap_or("")
+            ))
             .title("DontsKb 更新")
-            .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
+            .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                "下载更新".into(),
+                "稍后".into(),
+            ))
             .blocking_show();
         if !accepted {
             return Ok("已取消更新。".into());
         }
+        let state = app.state::<DesktopState>();
+        if state
+            .activity
+            .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err("应用正在更新或退出".into());
+        }
+        struct UpdateLock<'a>(&'a AtomicU8);
+        impl Drop for UpdateLock<'_> {
+            fn drop(&mut self) {
+                self.0.store(0, Ordering::SeqCst);
+            }
+        }
+        let lock = UpdateLock(&state.activity);
+        let mut downloaded = 0_u64;
+        let mut last_percent = None;
+        let _ = window.emit("desktop:update-progress", "正在下载更新…");
         update
-            .download_and_install(|_, _| {}, || {})
+            .download_and_install(
+                |chunk, total| {
+                    downloaded += chunk as u64;
+                    if let Some(total) = total.filter(|total| *total > 0) {
+                        let percent = (downloaded.saturating_mul(100) / total).min(100);
+                        if last_percent != Some(percent) {
+                            last_percent = Some(percent);
+                            let _ = window.emit(
+                                "desktop:update-progress",
+                                format!("正在下载更新：{}%", percent),
+                            );
+                        }
+                    }
+                },
+                || {
+                    let _ = window.emit("desktop:update-progress", "正在验证并安装更新…");
+                },
+            )
             .await
             .map_err(|_| "更新失败，当前版本仍可继续使用")?;
+        app.state::<DesktopState>()
+            .update_installed
+            .store(true, Ordering::SeqCst);
+        drop(lock);
+        let restart = app
+            .dialog()
+            .message("更新已安装。现在保存草稿并重启？也可以稍后手动退出重开。")
+            .title("DontsKb 更新")
+            .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                "重启更新".into(),
+                "稍后".into(),
+            ))
+            .blocking_show();
+        if restart {
+            window
+                .emit("desktop:restart-requested", ())
+                .map_err(|_| "无法请求安全重启")?;
+            return Ok(String::new());
+        }
         Ok("更新已安装，退出并重新打开 DontsKb 后生效。".into())
     } else {
-        Ok("当前已是最新版本。".into())
+        Ok(if silent {
+            String::new()
+        } else {
+            "当前已是最新版本。".into()
+        })
     }
 }
 
@@ -202,7 +305,8 @@ fn main() {
         .manage(DesktopState {
             origin,
             ready: AtomicBool::new(false),
-            exiting: AtomicBool::new(false),
+            activity: AtomicU8::new(0),
+            update_installed: AtomicBool::new(false),
         })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             focus_main(app)
@@ -229,6 +333,7 @@ fn main() {
             write_refresh,
             desktop_ready,
             complete_close,
+            complete_restart,
             save_file,
             open_external,
             check_update
@@ -338,7 +443,8 @@ fn main() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<DesktopState>();
-                if state.ready.load(Ordering::SeqCst) && !state.exiting.load(Ordering::SeqCst) {
+                if state.ready.load(Ordering::SeqCst) && state.activity.load(Ordering::SeqCst) != 2
+                {
                     api.prevent_close();
                     request_close(window.app_handle());
                 }
@@ -349,7 +455,7 @@ fn main() {
     app.run(|app, event| {
         if let RunEvent::ExitRequested { api, .. } = event {
             let state = app.state::<DesktopState>();
-            if state.ready.load(Ordering::SeqCst) && !state.exiting.load(Ordering::SeqCst) {
+            if state.ready.load(Ordering::SeqCst) && state.activity.load(Ordering::SeqCst) != 2 {
                 api.prevent_exit();
                 request_close(app);
             }

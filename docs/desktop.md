@@ -92,3 +92,22 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corep
 浏览器夹具覆盖退出取消、草稿写入故障、断网本地持久化和等待检查点时冻结输入；它不能替代真实 WKWebView、Keychain、中文物理输入法、Intel 真机或签名更新验收。人工验收应覆盖：登录/重启恢复、中文输入与选区、粘贴/拖入附件、断网编辑、退出恢复、冲突提示、下载取消、快捷键以及更新失败保留当前版本。
 
 本轮实际结果和限制见[桌面端后续验收](superpowers/reports/2026-09-19-macos-desktop-acceptance.md)。
+
+搜狗组合输入的根因、修复和验证边界见[macOS 输入法修复记录](superpowers/reports/2026-09-19-macos-ime.md)。
+
+## 无 Apple 证书的自用更新
+
+可以使用 ad-hoc 应用签名和独立的 Tauri 更新签名。前者不是 Developer ID，也不提供 Apple 公证；从互联网下载的安装包仍可能需要用户在 macOS 中手动允许打开。后者必须保留，用于验证更新包来源。不要关闭 Gatekeeper，也不要把更新签名描述成 Apple 公证。
+
+当前发布目标是公开的 [DontsKb-desktop-releases](https://github.com/CrxusDonts/DontsKb-desktop-releases)，只放安装包、签名、校验和与更新清单，源码留在原仓库。
+
+- `.github/workflows/build-desktop.yml` 的 `updates=true, signed=false` 构建 ad-hoc Universal 应用和 Tauri 签名更新包，不要求 Apple 凭据。
+- `.github/workflows/release-desktop.yml` 由匹配版本的 `desktop-vX.Y.Z` 标签触发；手动触发也必须选择同一标签。构建并验证后先上传草稿 Release，全部资源上传成功才公开。已经公开的版本禁止覆盖；失败的草稿可重跑补齐。
+- 原仓库 Variables：`DESKTOP_RELEASE_REPOSITORY`、`DONTSKB_DESKTOP_UPDATE_URL`、`DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY`。默认清单地址为上述公开仓库的 `releases/latest/download/latest.json`；改仓库时必须同步修改地址。
+- 原仓库 Secrets：`TAURI_SIGNING_PRIVATE_KEY`、可选的 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，以及 `DESKTOP_RELEASE_TOKEN`。后者使用仅能访问发布仓库、具有 Contents 读写权限的 fine-grained PAT。原仓库默认 `GITHUB_TOKEN` 不能写入另一个仓库；不要复制本机完整 GitHub 登录令牌进 Actions。
+- 更新密钥用 `corepack pnpm --filter @dontskb/desktop exec tauri signer generate --ci -w /安全目录/desktop-updater.key` 生成。私钥需离线备份，不要提交到任何仓库，也不要覆盖现有密钥。客户端和构建工具均使用配对公钥。
+- Universal 更新包在清单中同时登记 `darwin-aarch64` 和 `darwin-x86_64`，两者指向同一个 Universal 归档。生成命令为 `node apps/desktop/scripts/update-manifest.mjs BUNDLE_DIRECTORY HTTPS_DOWNLOAD_DIRECTORY [NOTES_FILE]`。
+
+启用更新的构建在启动后安静检查一次；有新版本时提示从菜单检查更新，无新版本或后台网络失败不弹窗。手动检查会展示版本和更新说明，确认后下载，显示百分比并校验签名。安装成功后可选择保存草稿并重启，重启复用退出守卫；用户取消保存、保存失败或上传未完成时保持应用打开。下载/安装期间拒绝最终退出，避免中断替换应用。选择稍后时，正常退出并重新打开即可生效。
+
+本地开发配置默认未内嵌更新源和公钥，保持不参与正式更新。要启用更新的第一版仍需手动安装。验收必须使用两个不同版本实际升级，并检查新进程版本、草稿恢复与钥匙串登录；仅生成 `.tar.gz.sig` 或发布标签不代表端到端验收通过。ad-hoc 更新后的钥匙串访问可能再次提示授权，不能承诺与稳定 Developer ID 签名相同的免提示体验。

@@ -2,6 +2,28 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDesktopLifecycle } from '../../../src/platform/desktop-lifecycle';
 
 describe('desktop close lifecycle', () => {
+  it('runs persistence guards before restart and leaves the app open on cancellation', async () => {
+    const events: string[] = [];
+    let accept = false;
+    const lifecycle = createDesktopLifecycle({
+      complete: async () => {
+        events.push('close');
+      },
+      restart: async () => {
+        events.push('restart');
+      },
+      report: () => {},
+    });
+    lifecycle.register(async () => {
+      events.push('persist');
+      return accept;
+    });
+    await lifecycle.restart();
+    expect(events).toEqual(['persist']);
+    accept = true;
+    await lifecycle.restart();
+    expect(events).toEqual(['persist', 'persist', 'restart']);
+  });
   it('waits for durable departure and coalesces repeated close requests', async () => {
     let release!: (accepted: boolean) => void;
     const check = vi.fn(

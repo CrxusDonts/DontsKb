@@ -47,6 +47,7 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
   });
   const lifecycle = createDesktopLifecycle({
     complete: () => invoke('complete_close'),
+    restart: () => invoke('complete_restart'),
     report,
     freeze: freezeDesktopEditing,
   });
@@ -55,16 +56,28 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
     void lifecycle.close();
   });
   let checkingUpdate = false;
-  await listen('desktop:check-update', () => {
+  await listen<string>('desktop:update-progress', event => report(event.payload));
+  await listen('desktop:restart-requested', () => {
+    void lifecycle.restart();
+  });
+  const checkUpdate = (silent = false) => {
     if (checkingUpdate) return;
     checkingUpdate = true;
-    report('正在检查更新…');
-    void invoke<string>('check_update')
-      .then(report, () => report('无法检查更新，请稍后重试。'))
+    if (!silent) report('正在检查更新…');
+    void invoke<string>('check_update', { silent })
+      .then(
+        message => {
+          if (message) report(message);
+        },
+        () => {
+          if (!silent) report('无法检查更新，请稍后重试。');
+        },
+      )
       .finally(() => {
         checkingUpdate = false;
       });
-  });
+  };
+  await listen('desktop:check-update', () => checkUpdate());
   await listen('desktop:quick-capture', () => {
     void import('../app/app')
       .then(async ({ router }) => {
@@ -81,6 +94,7 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
   });
   return async () => {
     await invoke('desktop_ready');
+    if (config.updatesEnabled) checkUpdate(true);
   };
 }
 
