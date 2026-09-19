@@ -17,6 +17,8 @@ corepack pnpm desktop:build
 # Rust 检查与测试（仅 macOS）
 corepack pnpm --filter @dontskb/desktop desktop:check
 corepack pnpm --filter @dontskb/desktop desktop:test
+# 真实浏览器验证发行/开发 CSP 能读取原生下载所需的 Blob（不连接业务数据库）
+E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/desktop-csp.spec.ts
 ```
 
 产物在 `apps/desktop/src-tauri/target/release/bundle/`。默认构建不含 Developer ID 签名或 Apple 公证；不能把它称作可公开分发的正式安装包。本地开发也可以 `corepack pnpm --filter @dontskb/desktop exec tauri build --debug --bundles app`，输出到 `target/debug/bundle/macos/DontsKb.app`。
@@ -88,3 +90,5 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corep
 ```
 
 浏览器夹具覆盖退出取消、草稿写入故障、断网本地持久化和等待检查点时冻结输入；它不能替代真实 WKWebView、Keychain、中文物理输入法、Intel 真机或签名更新验收。人工验收应覆盖：登录/重启恢复、中文输入与选区、粘贴/拖入附件、断网编辑、退出恢复、冲突提示、下载取消、快捷键以及更新失败保留当前版本。
+
+本轮实际结果和限制见[桌面端后续验收](superpowers/reports/2026-09-19-macos-desktop-acceptance.md)。

@@ -2,11 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { ExportDialog } from '../../../../src/features/exports/export-dialog';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
+import { ExportDialog } from '../../../../src/features/exports/export-dialog';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
+import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
 import { deferred } from '../../../support/deferred';
+
+const nativeSave = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/platform/desktop', () => ({ saveDesktopFile: nativeSave }));
+const browserPlatform = getPlatform();
 
 const tree: DocumentTreeItem[] = [
   { id: 'parent', workspaceId: 'workspace-1', title: '项目', parentId: null, sortOrder: 'a', revision: 1 },
@@ -36,6 +40,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  configurePlatform(browserPlatform);
+  nativeSave.mockReset();
   cleanup();
   blobUrls.clear();
   vi.restoreAllMocks();
@@ -87,6 +93,44 @@ function renderDialog({
 }
 
 describe('ExportDialog', () => {
+  it('returns keyboard focus to the opener after closing', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = '选择要导出的页面';
+    document.body.append(opener);
+    opener.focus();
+    const dialog = renderDialog();
+    await screen.findByRole('checkbox', { name: '项目' });
+    expect(screen.getByRole('searchbox', { name: '搜索页面' })).toHaveFocus();
+    dialog.unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
+
+  it('keeps desktop export open after native cancellation and succeeds on retry', async () => {
+    configurePlatform({ ...browserPlatform, kind: 'desktop' });
+    nativeSave.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onExported = vi.fn();
+    const blob = new Blob(['archive']);
+    renderDialog({
+      exportApi: { download: vi.fn().mockResolvedValue({ blob, filename: 'export.zip' }) },
+      onClose,
+      onExported,
+    });
+    await user.click(await screen.findByRole('checkbox', { name: '项目' }));
+    await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '下载 ZIP' })).toBeEnabled());
+    expect(nativeSave).toHaveBeenCalledWith(blob, 'export.zip');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onExported).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: '项目' })).toBeChecked();
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
+    await waitFor(() => expect(onExported).toHaveBeenCalledWith(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('starts empty and keeps hidden selections while filtering titles and paths', async () => {
     const user = userEvent.setup();
     renderDialog();

@@ -113,6 +113,11 @@ export function ExportDialog({
   const active = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
+  const returnFocus = useRef<HTMLElement | null>(
+    document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null,
+  );
   const objectUrls = useRef(new Set<string>());
   const releaseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const onCloseRef = useRef(onClose);
@@ -167,6 +172,7 @@ export function ExportDialog({
       for (const url of objectUrls.current) URL.revokeObjectURL(url);
       objectUrls.current.clear();
       window.removeEventListener('keydown', onKeyDown);
+      if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
     };
   }, []);
 
