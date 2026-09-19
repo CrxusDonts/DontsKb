@@ -4,11 +4,12 @@ import FindAndReplace from '@tiptap/extension-find-and-replace';
 import Placeholder from '@tiptap/extension-placeholder';
 import UniqueID from '@tiptap/extension-unique-id';
 import StarterKit from '@tiptap/starter-kit';
-import { createContentExtensions, type ContentExtensionOptions } from './create-content-extensions';
-import { createBlockId, BLOCK_ID_NODE_TYPES } from './block-id';
 import { BlockCommands, BlockHistoryBoundary } from './block-commands';
-import { ProgressiveSelectAll } from './progressive-select-all';
+import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
 import { BlockRangeSelection } from './block-range-selection';
+import { CompositionCommit } from './composition-commit';
+import { type ContentExtensionOptions, createContentExtensions } from './create-content-extensions';
+import { ProgressiveSelectAll } from './progressive-select-all';
 
 interface EditorExtensionOptions extends ContentExtensionOptions {
   createId?: () => string;
@@ -44,6 +45,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     }),
     CharacterCount,
     FindAndReplace.configure({ searchDebounceMs: 0, injectCSS: false }),
+    CompositionCommit,
     ProgressiveSelectAll,
     BlockCommands,
     BlockHistoryBoundary,
