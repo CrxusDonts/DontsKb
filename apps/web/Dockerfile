@@ -11,7 +11,7 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
-RUN corepack pnpm install --frozen-lockfile --registry=$NPM_REGISTRY --network-concurrency=8 --config.fetch-timeout=180000
+RUN corepack pnpm install --frozen-lockfile --registry=$NPM_REGISTRY --network-concurrency=8
 
 COPY apps/web apps/web
 COPY packages/editor packages/editor

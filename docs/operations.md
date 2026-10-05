@@ -150,11 +150,12 @@ Corepack's pinned pnpm download and application dependencies. It defaults to
 `https://registry.npmmirror.com`, verified reachable from the production host;
 override it with `--build-arg NPM_REGISTRY=https://registry.npmjs.org` when building
 against the official registry. Corepack signature and lockfile integrity checks
-remain enabled. Builds limit pnpm registry request concurrency to 8
-and allow 180 seconds per request. This accommodates slow large-package downloads
-on the production host while retaining the frozen lockfile and supply-chain
-policies. If dependency downloads still fail, inspect the registry/network error
-before retrying; a build failure occurs before stopping API writers or migrating.
+remain enabled. Builds limit pnpm registry request concurrency to 8 and retain
+pnpm's native numeric fetch timeout. Do not pass the timeout through
+`--config.fetch-timeout`: pnpm 11.25.0 treats that value as a string and package
+downloads stall with `ERR_INVALID_ARG_TYPE`. If dependency downloads still fail,
+inspect the registry/network error before retrying; a build failure occurs before
+stopping API writers or migrating.
 
 The currently provisioned Ubuntu host keeps this application under
 `/home/ubuntu/dontskb`:
