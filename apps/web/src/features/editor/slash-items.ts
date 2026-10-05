@@ -16,7 +16,8 @@ export type SlashItemId =
   | 'table'
   | 'divider'
   | 'image'
-  | 'attachment';
+  | 'attachment'
+  | 'html';
 
 export interface SlashItem {
   id: SlashItemId;
@@ -146,6 +147,13 @@ export const slashItems: readonly SlashItem[] = [
     label: 'Draw.io 图表',
     description: '绘制流程图与架构图',
     keywords: ['drawio', 'diagram', '图表', '流程图'],
+    category: 'media',
+  },
+  {
+    id: 'html',
+    label: 'HTML',
+    description: '插入可交互的 HTML 内容',
+    keywords: ['html', '网页', '交互内容'],
     category: 'media',
   },
   {

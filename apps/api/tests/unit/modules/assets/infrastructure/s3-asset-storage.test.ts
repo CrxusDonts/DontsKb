@@ -37,6 +37,29 @@ describe('S3 bounded response handling', () => {
     dispose.push(() => storage.close());
     return storage;
   }
+  it.each([true, false])(
+    'exposes private storage endpoint and only the used virtual bucket origin (path style: %s)',
+    forcePathStyle => {
+      const storage = new S3AssetStorage({
+        driver: 's3',
+        endpoint: 'https://objects.example.test:9443',
+        bucket: 'private',
+        region: 'auto',
+        accessKeyId: 'hidden-access-key',
+        secretAccessKey: 'hidden-secret',
+        prefix: 'hidden-prefix',
+        forcePathStyle,
+        uploadTtlSeconds: 600,
+        readTtlSeconds: 300,
+      });
+      dispose.push(() => storage.close());
+      expect(storage.htmlExcludedOrigins).toEqual(
+        forcePathStyle
+          ? ['https://objects.example.test:9443']
+          : ['https://objects.example.test:9443', 'https://private.objects.example.test:9443'],
+      );
+    },
+  );
   const key =
     'workspaces/00000000-0000-4000-8000-000000000002/assets/2026/09/07/00000000-0000-4000-8000-000000000011/original.txt';
   it('signs the exact nested path for PUT and GET and rejects old or unsafe keys', async () => {
@@ -51,6 +74,28 @@ describe('S3 bounded response handling', () => {
       await expect(storage.signRead(invalid, expires, now)).rejects.toThrow(/storage key/i);
       await expect(storage.put(invalid, Uint8Array.of(1))).rejects.toThrow(/storage key/i);
     }
+  });
+  it('binds HTML upload to safe object MIME and attachment disposition', async () => {
+    let metadata: { mimeType?: string | undefined; disposition?: string | undefined } = {};
+    const storage = await setup((request, response) => {
+      metadata = { mimeType: request.headers['content-type'], disposition: request.headers['content-disposition'] };
+      response.end();
+    });
+    const htmlKey = key.replace(/\.txt$/, '.html');
+    const now = new Date('2026-09-07T00:00:00Z');
+    const expires = new Date(now.getTime() + 300_000);
+    const grant = await storage.signUpload(htmlKey, 'text/html', expires, now);
+    expect(grant.headers).toMatchObject({
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': 'attachment',
+      'If-None-Match': '*',
+    });
+    expect(new URL(grant.url).searchParams.get('X-Amz-SignedHeaders')).toContain('content-disposition');
+    await storage.put(htmlKey, new TextEncoder().encode('<script>1</script>'), 'text/html');
+    expect(metadata).toEqual({ mimeType: 'application/octet-stream', disposition: 'attachment' });
+    const read = new URL(await storage.signRead(htmlKey, expires, now));
+    expect(read.searchParams.get('response-content-type')).toBe('application/octet-stream');
+    expect(read.searchParams.get('response-content-disposition')).toBe('attachment');
   });
   it('counts actual stream bytes despite a small HEAD and keeps conditional GET ETag', async () => {
     let conditional = '';

@@ -14,6 +14,7 @@ import {
   DocumentNotFoundError,
   RevisionConflictError,
 } from '../../../../../src/modules/knowledge/application/knowledge-errors';
+import { IdempotencyConflictError } from '../../../../../src/modules/knowledge/application/document-changes-errors';
 import { DocumentService } from '../../../../../src/modules/knowledge/application/document-service';
 
 const actor = {
@@ -22,6 +23,7 @@ const actor = {
 } satisfies ActorContext;
 
 class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePort {
+  private readonly creations = new Map<string, { documentId: DocumentId; hash: string }>();
   readonly saved: Parameters<DocumentWritePort['persist']>[0][] = [];
   rejectNextSave = false;
   private readonly documents = new Map<DocumentId, Document>();
@@ -30,6 +32,14 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
   async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
     const previous = this.treeWrites.get(workspaceId) ?? Promise.resolve();
     const result = previous.then(async () => {
+      const creation = options?.creation;
+      const creationKey =
+        creation === undefined ? undefined : `${workspaceId}/${creation.actorId}/${creation.operationId}`;
+      const previousCreation = creationKey === undefined ? undefined : this.creations.get(creationKey);
+      if (previousCreation !== undefined) {
+        if (previousCreation.hash !== creation!.requestHash) throw new IdempotencyConflictError();
+        return this.documents.get(previousCreation.documentId)!.snapshot();
+      }
       const before = new Map(
         [...this.documents].filter(([, document]) => document.snapshot().workspaceId === workspaceId),
       );
@@ -49,6 +59,8 @@ class InMemoryDocumentRepository implements DocumentRepository, DocumentWritePor
         for (const write of change.writes) {
           await this.persist(write);
         }
+        if (creationKey !== undefined)
+          this.creations.set(creationKey, { documentId: change.document.id, hash: creation!.requestHash });
         return this.documents.get(change.document.id)!.snapshot();
       } catch (error) {
         for (const [id, document] of this.documents) {
@@ -163,6 +175,64 @@ function createAttachmentContent(assetId: string, blockId: string): EditorDocume
     ],
   };
 }
+
+describe('idempotent document creation', () => {
+  const operationId = '00000000-0000-4000-8000-000000000099';
+  it('returns one created page after an unknown response and replay with a newly generated server id', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const content = createEmptyDocument('stable-block');
+    const first = await service.create(actor, {
+      id: 'first' as DocumentId,
+      operationId,
+      title: 'HTML',
+      content,
+      now: new Date('2026-10-05'),
+    });
+    const replay = await service.create(actor, {
+      id: 'retry' as DocumentId,
+      operationId,
+      title: 'HTML',
+      content,
+      now: new Date('2026-10-06'),
+    });
+    expect(replay).toEqual(first);
+    expect(await repository.listTree(actor.workspaceId)).toHaveLength(1);
+    expect(repository.saved).toHaveLength(1);
+  });
+
+  it('rejects the same operation id with different initial content or title', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const input = {
+      id: 'first' as DocumentId,
+      operationId,
+      title: 'HTML',
+      content: createEmptyDocument('stable-block'),
+      now: new Date(),
+    };
+    await service.create(actor, input);
+    await expect(service.create(actor, { ...input, id: 'retry' as DocumentId, title: 'Other' })).rejects.toBeInstanceOf(
+      IdempotencyConflictError,
+    );
+    expect(repository.saved).toHaveLength(1);
+  });
+
+  it('scopes operation ids by workspace and actor', async () => {
+    const repository = new InMemoryDocumentRepository();
+    const service = createService(repository);
+    const input = {
+      id: 'first' as DocumentId,
+      operationId,
+      title: 'HTML',
+      content: createEmptyDocument('stable-block'),
+      now: new Date(),
+    };
+    await service.create(actor, input);
+    await service.create({ ...actor, userId: 'user-2' as never }, { ...input, id: 'second' as DocumentId });
+    expect(await repository.listTree(actor.workspaceId)).toHaveLength(2);
+  });
+});
 
 describe('DocumentService', () => {
   it('trashes and restores the active subtree in one lifecycle batch', async () => {

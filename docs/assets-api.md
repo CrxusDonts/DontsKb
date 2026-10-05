@@ -4,7 +4,7 @@
 
 | 接口 | 请求 | 成功响应 |
 | --- | --- | --- |
-| `GET /assets/config` | 无 | `200 { directUpload: boolean }` |
+| `GET /assets/config` | 无 | `200 { directUpload: boolean, htmlExcludedOrigins: string[] }` |
 | `POST /assets/uploads` | JSON `{ filename, mimeType, size }` | `201 { assetId, uploadUrl, method: "PUT", headers, expiresAt }` |
 | `POST /assets/uploads/:id/complete` | 无 | `200 AssetResponseDto`；重复完成返回同一元数据 |
 | `POST /assets/access` | JSON `{ assetIds: string[] }`，输入最多 100 个 UUID，响应去重 | `200 { assets: [{ id, url, expiresAt }] }` |
@@ -37,3 +37,11 @@ fetch 读取遇到传输失败或失效签名时，最多重新申请一次；40
 后端 `AssetService.cleanupExpiredUploads(): Promise<number>` 仅处理过期至少 60 秒的 pending 申请，单批最多 100 条，返回实际提交删除的申请数。该调用执行删除，没有 dry-run 语义。已提供 `corepack pnpm --filter @dontskb/api assets:cleanup --dry-run` 与 `--execute`，省略参数也只预览；预览通过独立只读查询计数，执行重新加锁选择目标，不能用空删除回调模拟预览。completed 资产不参与清理；容器入口和维护窗口见[运维手册](operations.md#explicit-expired-upload-cleanup)。
 
 实际 S3 协议测试通过根 `corepack pnpm test:integration` 运行，需专用 `TEST_DATABASE_URL` 及独立 S3 prefix。未配置 s3 时该套件明确跳过。当前本地 SigV4 服务验证不等于真实 R2 的部署验收；真实 R2 的 CORS、签名和条件写兼容性需另行联调。
+
+## HTML 原文件
+
+`text/html` 仅接受 `.html` / `.htm`、有效非空 UTF-8、最多 5 MiB。原始字节（包括 BOM）保留。HTML 直传对象使用 `application/octet-stream` 和 `Content-Disposition: attachment`；浏览器直传需要 bucket CORS 允许 `Content-Disposition`；若 HTML 直传因 CORS/网络错误失败，Web 先核对上传完成状态，确认未完成后使用鉴权服务器上传，不要求立即修改已有 bucket CORS。`/content` 同样返回下载响应、nosniff、no-store 和限制 CSP；`/access` 对 HTML 始终返回 Bearer 保护路径，不签发可执行 HTML 地址。
+
+`htmlExcludedOrigins` 返回公开对象存储 origin（不包含密钥或签名 URL），预览从允许资源集合排除它们和应用/API origin。Web 在配置就绪前不启动 HTML runtime。
+
+HTML 上传草稿保存直传 assetId 检查点，不保存上传 URL；网络未知时先重试 complete，明确缺失/验证失败后才能申请新上传。确认资产后复用同一引用，成功插入或创建页面才清理对应草稿修订。

@@ -1,4 +1,5 @@
 import {
+  CURRENT_CONTENT_SCHEMA_VERSION,
   extractAssetReferences,
   extractInternalDocumentLinks,
   fromMarkdown,
@@ -13,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { IdempotencyConflictError } from '../../../../../../src/modules/knowledge/application/document-changes-errors';
 import { Document, RevisionConflictError } from '../../../../../../src/modules/knowledge/domain/document';
 import type {
   DocumentTreeMutation,
@@ -45,6 +47,7 @@ class InMemoryDocumentRepository
   implements DocumentRepository, DocumentWritePort, DocumentLinkRepository
 {
   private readonly links = new Map<DocumentId, readonly InternalDocumentLink[]>();
+  private readonly creations = new Map<string, { documentId: DocumentId; hash: string }>();
   private treeWrite: Promise<unknown> = Promise.resolve();
   rejectAssetReferences = false;
 
@@ -52,6 +55,13 @@ class InMemoryDocumentRepository
     const result = this.treeWrite
       .catch(() => undefined)
       .then(async () => {
+        const creation = options?.creation;
+        const key = creation === undefined ? undefined : `${workspaceId}/${creation.actorId}/${creation.operationId}`;
+        const receipt = key === undefined ? undefined : this.creations.get(key);
+        if (receipt !== undefined) {
+          if (receipt.hash !== creation!.requestHash) throw new IdempotencyConflictError();
+          return this.documents.get(receipt.documentId)!.snapshot();
+        }
         const current = [...this.documents.values()].filter(document => {
           const snapshot = document.snapshot();
           return (
@@ -64,6 +74,7 @@ class InMemoryDocumentRepository
           await this.persist({ document: Document.hydrate({ ...original, ...tree }), expectedRevision });
         }
         for (const write of change.writes) await this.persist(write);
+        if (key !== undefined) this.creations.set(key, { documentId: change.document.id, hash: creation!.requestHash });
         return this.documents.get(change.document.id)!.snapshot();
       });
     this.treeWrite = result;
@@ -132,6 +143,29 @@ describe('DocumentController', () => {
     await app?.close();
   });
 
+  it('replays an operationId on empty-body creation and rejects changed payloads', async () => {
+    const operationId = randomUUID();
+    const first = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'HTML page', operationId })
+      .expect(201);
+    const retry = await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'HTML page', operationId })
+      .expect(201);
+    expect(retry.body.id).toBe(first.body.id);
+    expect(retry.body.content).toEqual(first.body.content);
+    await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'Changed', operationId })
+      .expect(409)
+      .expect(({ body }) => expect(body.code).toBe('IDEMPOTENCY_CONFLICT'));
+    await request(app.getHttpServer())
+      .post('/api/v1/documents')
+      .send({ title: 'HTML page', operationId: 'invalid' })
+      .expect(400);
+  });
+
   it('trashes and restores a document through strict revision-checked HTTP routes', async () => {
     const parent = await request(app.getHttpServer()).post('/api/v1/documents').send({ title: 'Parent' }).expect(201);
     const child = await request(app.getHttpServer())
@@ -181,7 +215,7 @@ describe('DocumentController', () => {
       .expect(201);
     const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
     expect(loaded.body.content).toEqual(imported.content);
-    expect(loaded.body.contentSchemaVersion).toBe(7);
+    expect(loaded.body.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
     const updated = fromMarkdown('| Name | Value |\n| --- | --- |\n| R2 | S3 |');
     await request(app.getHttpServer())
       .patch(`/api/v1/documents/${created.body.id}`)
@@ -225,7 +259,7 @@ describe('DocumentController', () => {
       .expect(201);
     const loaded = await request(app.getHttpServer()).get(`/api/v1/documents/${created.body.id}`).expect(200);
     expect(loaded.body.content).toEqual(content);
-    expect(loaded.body.contentSchemaVersion).toBe(7);
+    expect(loaded.body.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
     await request(app.getHttpServer())
       .patch(`/api/v1/documents/${created.body.id}`)
       .send({ baseRevision: loaded.body.revision, content, contentSchemaVersion: 4 })

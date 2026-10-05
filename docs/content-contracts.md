@@ -1,6 +1,6 @@
 # 内容定义与分层校验
 
-正文仍是带版本的 ProseMirror JSON。此次改造不改变内容版本、不重写历史，也不增加数据库迁移。
+正文仍是带版本的 ProseMirror JSON。当前写入版本为 8；版本 1–7 按各自 schema 解释，历史不批量重写。
 
 ## 职责
 
@@ -44,3 +44,11 @@
 本轮不实现 XML 内部元素修改、预览渲染或图源与预览视觉一致性校验。未来富媒体业务操作可复用这些定义和校验，再转换为现有原子变更集。
 
 标题块 `heading` 的 `level` 只接受整数 1–6；省略时沿用默认等级。属性补丁、结构化内容与 Markdown 转换均通过共享内容校验，不对历史数据批量改写。
+
+## HTML 内容（版本 8）
+
+`htmlEmbed` 是原子块，包含 `blockId`、`assetId`、`filename`、`mimeType: "text/html"`、`size`、`title`、`caption`、`height` 和 `externalResources`。HTML 为有效非空 UTF-8，最大 5 MiB；标题 1–200 字、说明最多 2000 字、高度 280–960（默认 420），默认加载声明的外部资源。资产原字节不可变，编辑替换会产生新的引用；仅标题、说明、高度与资源开关修改不改变原文件。
+
+资源投影引用 `assetId`，服务器事务校验资产 active、工作区归属及 filename/MIME/size 一致性；历史和成功回执继续保护旧资产。全文/搜索只索引标题、说明、文件名，不执行或索引 HTML 脚本。
+
+Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资源映射路径）、`title`、`caption`、`height`、`externalResources`。普通 `html` fence 保持代码块。源资源无法映射时保留指令代码并返回转换告警，ZIP 导入在缺源或错误 MIME 时拒绝该导入。版本 1–7 不接受 HTML 块。

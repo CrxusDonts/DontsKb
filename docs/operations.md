@@ -409,7 +409,7 @@ Configure bucket CORS for the exact browser-facing `APP_ORIGIN`. A representativ
   {
     "AllowedOrigins": ["https://kb.example.com"],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
-    "AllowedHeaders": ["Content-Type", "If-None-Match"],
+    "AllowedHeaders": ["Content-Type", "Content-Disposition", "If-None-Match"],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 300
   }

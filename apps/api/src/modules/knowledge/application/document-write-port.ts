@@ -27,6 +27,8 @@ export type DocumentTreeMutation = (current: readonly DocumentTreeSnapshot[]) =>
 
 export type DocumentTreeMutationOptions = {
   includeTrashed?: boolean;
+  /** Optional create operation recorded atomically with the initial page and its projections. */
+  creation?: { actorId: UserId; operationId: string; requestHash: string };
 };
 
 export interface DocumentWritePort {

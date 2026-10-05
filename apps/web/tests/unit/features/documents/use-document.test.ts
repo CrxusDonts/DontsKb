@@ -1,3 +1,4 @@
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 // @vitest-environment jsdom
 import { createApiClient } from '@dontskb/api-client';
 import { createEmptyDocument } from '@dontskb/editor';
@@ -153,7 +154,7 @@ describe('createDocumentApi', () => {
     await expect(requests[0]?.clone().json()).resolves.toEqual({
       title: 'Nested page',
       content: createEmptyDocument('block-1'),
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       parentId: 'parent-1',
     });
   });

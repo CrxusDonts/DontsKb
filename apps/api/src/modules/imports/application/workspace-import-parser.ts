@@ -332,6 +332,8 @@ function mimeTypeFor(filename: string, bytes: Uint8Array): string {
       '.webp': 'image/webp',
       '.pdf': 'application/pdf',
       '.txt': 'text/plain',
+      '.html': 'text/html',
+      '.htm': 'text/html',
       '.md': 'text/markdown',
       '.csv': 'text/csv',
       '.json': 'application/json',

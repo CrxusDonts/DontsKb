@@ -24,6 +24,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useApiClient } from '../../app/providers';
+import { useDocumentApi } from '../documents/use-document';
+import { HtmlPageDialog } from '../html/html-page-dialog';
+import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { AccountMenu } from '../auth/logout-button';
@@ -175,6 +179,10 @@ export function WorkspaceShell({
   onAgentApplyingChange,
 }: WorkspaceShellProps) {
   const queryClient = useContext(QueryClientContext);
+  const apiClient = useApiClient();
+  const htmlDocumentApi = useDocumentApi(api);
+  const [htmlWorkspace, setHtmlWorkspace] = useState<string | null>(null);
+  const [htmlOpenError, setHtmlOpenError] = useState<string | null>(null);
   const router = useRouter({ warn: false });
   const workspaceNavigationPending = useRef(false);
   const openCaptures = async (captureId?: string) => {
@@ -666,11 +674,45 @@ export function WorkspaceShell({
             onOpenDocument={openFromPanel}
             onMoveDocument={onMoveDocument}
             onCreatePage={onCreatePage}
+            onCreateHtml={
+              router && queryClient
+                ? () => {
+                    if (document.activeElement instanceof HTMLElement)
+                      rememberHtmlDialogTrigger(document.activeElement);
+                    void (async () => {
+                      try {
+                        if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+                        const { data } = await apiClient.GET('/api/v1/auth/me');
+                        if (!data) throw new Error();
+                        setHtmlOpenError(null);
+                        setHtmlWorkspace(data.workspaceId);
+                      } catch {
+                        setHtmlOpenError('无法打开 HTML，请重试。');
+                      }
+                    })();
+                  }
+                : undefined
+            }
             createPageBusy={createPageBusy}
             createPageError={createPageError}
           />
         </div>
+        {htmlWorkspace && queryClient && router ? (
+          <HtmlPageDialog
+            workspaceId={htmlWorkspace}
+            api={htmlDocumentApi}
+            onClose={() => setHtmlWorkspace(null)}
+            onCreated={id => {
+              void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
+            }}
+          />
+        ) : null}
         <main className="workspace-main isolate min-w-0 [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
+          {htmlOpenError ? (
+            <p role="alert" className="text-sm text-danger">
+              {htmlOpenError}
+            </p>
+          ) : null}
           <header
             className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-3"
             data-view-mode={viewMode}

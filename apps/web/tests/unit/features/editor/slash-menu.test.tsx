@@ -12,6 +12,6 @@ describe('SlashMenu', () => {
     expect(screen.getByText('列表')).toBeVisible();
     expect(screen.getByText('高级块')).toBeVisible();
     expect(screen.getByText('媒体')).toBeVisible();
-    expect(screen.getAllByRole('option')).toHaveLength(18);
+    expect(screen.getAllByRole('option')).toHaveLength(19);
   });
 });

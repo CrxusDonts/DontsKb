@@ -1,3 +1,4 @@
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
@@ -73,7 +74,7 @@ describe('document content HTTP boundary', () => {
         expect(body).toMatchObject({
           documentId,
           revision: 1,
-          contentSchemaVersion: 7,
+          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           view: 'markdown',
           hasMore: false,
           assetReferences: [],
@@ -85,7 +86,7 @@ describe('document content HTTP boundary', () => {
     read.mockResolvedValueOnce({
       documentId,
       revision: 1,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       view: 'outline',
       totalBlocks: 1,
       text: '',

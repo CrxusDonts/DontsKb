@@ -1,11 +1,12 @@
 import { type EditorBlock, type EditorDocument, parseEditorDocument } from '../content-schema';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from '../content-schema-version';
 import { normalizeSafeLink } from '../safe-link';
+import { parseHtmlEmbedAttributes } from '../tiptap/html-embed';
 import { repairMissingBlockIds } from '../tiptap/block-id';
 import { createMarkdownManager } from './markdown-node-handlers';
 
 export type ConversionWarning = {
-  code: 'UNSUPPORTED_BLOCK' | 'EXTERNAL_IMAGE' | 'LOSSY_FORMAT';
+  code: 'UNSUPPORTED_BLOCK' | 'EXTERNAL_IMAGE' | 'LOSSY_FORMAT' | 'MISSING_ASSET';
   path: string;
   message: string;
 };
@@ -29,7 +30,7 @@ export type MarkdownImportContext = {
     targetBlockId: string | null;
     label: string;
   } | null;
-  assetReference?: (href: string, kind: 'image' | 'attachment', label: string) => MarkdownImportAsset | null;
+  assetReference?: (href: string, kind: 'image' | 'attachment' | 'html', label: string) => MarkdownImportAsset | null;
 };
 
 function safeExchangeHref(value: string): string | null {
@@ -224,6 +225,18 @@ export function toMarkdown(
         context.documentHref(String(node.attrs?.targetDocumentId), node.attrs?.targetBlockId as string | null),
         path,
       );
+    }
+    if (node.type === 'htmlEmbed') {
+      const { assetId, title, caption, height, externalResources } = parseHtmlEmbedAttributes(node.attrs);
+      const mapped = context.assetHref(assetId);
+      // JSON keeps asset paths and metadata inert, even in ordinary Markdown readers.
+      const source = safeExchangeHref(mapped) ?? (/^(?![/.])[^:\\\u0000-\u0020\u007f]+$/.test(mapped) ? mapped : '');
+      if (!source) warn(path, 'Unsafe HTML export URL omitted; HTML metadata is preserved.');
+      return {
+        type: 'codeBlock',
+        attrs: { language: 'dontskb-html' },
+        content: [{ type: 'text', text: JSON.stringify({ source, title, caption, height, externalResources }) }],
+      };
     }
     if (node.type === 'diagram') {
       warn(path, 'Diagram editing is represented by its preview image and source attachment link.');

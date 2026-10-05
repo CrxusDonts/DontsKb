@@ -39,6 +39,7 @@ import { InjectActorContext } from '../../../identity/interfaces/http/actor-cont
 import { AssetService } from '../../application/asset-service';
 import {
   AssetFileRequiredError,
+  assetObjectMimeType,
   InvalidAssetContentError,
   InvalidAssetIdError,
   MAX_ASSET_SIZE_BYTES,
@@ -209,8 +210,15 @@ export class AssetController {
   async content(@Param('id') rawId: string, @Res({ passthrough: true }) response: Response): Promise<StreamableFile> {
     const { asset, bytes } = await this.assets.download(this.actor, parseAssetId(rawId));
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (asset.mimeType === 'text/html') {
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; sandbox; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      );
+    }
     return new StreamableFile(Buffer.from(bytes), {
-      type: asset.mimeType,
+      type: assetObjectMimeType(asset.mimeType),
       length: bytes.byteLength,
       ...(asset.mimeType.startsWith('image/') ? {} : { disposition: contentDisposition(asset.filename) }),
     });

@@ -1,6 +1,7 @@
 import type { UserId, WorkspaceId } from '@dontskb/shared';
 
 export const MAX_ASSET_SIZE_BYTES = 20 * 1024 * 1024;
+export const MAX_HTML_ASSET_SIZE_BYTES = 5 * 1024 * 1024;
 
 export const ALLOWED_ASSET_MIME_TYPES = [
   'image/png',
@@ -9,6 +10,7 @@ export const ALLOWED_ASSET_MIME_TYPES = [
   'image/webp',
   'application/pdf',
   'text/plain',
+  'text/html',
   'text/markdown',
   'text/csv',
   'application/json',
@@ -97,6 +99,7 @@ function hasExpectedSignature(mimeType: AllowedAssetMimeType, bytes: Uint8Array)
         startsWith(bytes, [0x50, 0x4b, 0x07, 0x08])
       );
     // Text formats carry no magic number; validateTextContent is their content check.
+    case 'text/html':
     case 'text/plain':
     case 'text/markdown':
     case 'text/csv':
@@ -117,6 +120,11 @@ function validateTextContent(mimeType: AllowedAssetMimeType, bytes: Uint8Array):
   } catch {
     throw new InvalidAssetContentError('Text assets must contain valid UTF-8.');
   }
+  if (mimeType === 'text/html') {
+    if (text.trim().length === 0)
+      throw new InvalidAssetContentError('HTML assets must contain non-empty UTF-8 content.');
+    return;
+  }
   const beginning = text.trimStart().slice(0, 128).toLowerCase();
   if (beginning.startsWith('<!doctype html') || beginning.startsWith('<html') || beginning.startsWith('<svg')) {
     throw new InvalidAssetContentError('Active HTML or SVG content is not allowed.');
@@ -134,18 +142,23 @@ export function validateAssetUploadMetadata(input: { filename: string; mimeType:
   filename: string;
   mimeType: AllowedAssetMimeType;
 } {
-  if (input.size > MAX_ASSET_SIZE_BYTES) throw new AssetTooLargeError();
+  const mimeType = input.mimeType.toLowerCase().trim();
+  const maximumBytes = mimeType === 'text/html' ? MAX_HTML_ASSET_SIZE_BYTES : MAX_ASSET_SIZE_BYTES;
+  if (input.size > maximumBytes) throw new AssetTooLargeError(maximumBytes);
   if (!Number.isSafeInteger(input.size) || input.size <= 0)
     throw new InvalidAssetContentError('Asset size must be a positive integer.');
   const filename = input.filename.replaceAll('\\', '/').split('/').at(-1)?.trim() ?? '';
   if (filename.length === 0 || filename.length > 255 || filename.includes('\0')) {
     throw new InvalidAssetContentError('Asset filename is invalid.');
   }
-  if (forbiddenFilenameExtensions.test(filename)) {
+  const htmlFilename = /\.html?$/i.test(filename);
+  if (
+    (mimeType === 'text/html' && !htmlFilename) ||
+    (forbiddenFilenameExtensions.test(filename) && !(mimeType === 'text/html' && htmlFilename))
+  ) {
     throw new UnsupportedAssetTypeError(input.mimeType);
   }
 
-  const mimeType = input.mimeType.toLowerCase().trim();
   if (!allowedMimeTypes.has(mimeType)) throw new UnsupportedAssetTypeError(mimeType);
   const allowedMimeType = mimeType as AllowedAssetMimeType;
   return { filename, mimeType: allowedMimeType };
@@ -164,6 +177,10 @@ export function validateAssetUpload(input: { filename: string; mimeType: string;
   }
   validateTextContent(allowedMimeType, input.bytes);
   return { filename, mimeType: allowedMimeType };
+}
+
+export function assetObjectMimeType(mimeType: string): string {
+  return mimeType === 'text/html' ? 'application/octet-stream' : mimeType;
 }
 
 export function toAssetMetadata(asset: Asset): AssetMetadata {

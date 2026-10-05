@@ -207,3 +207,64 @@ describe('direct upload', () => {
     expect(inserted).not.toHaveBeenCalled();
   });
 });
+
+// A complete acknowledgment may be lost; the retained asset ID avoids another PUT.
+it('resumes completion from a durable upload checkpoint without another grant or PUT', async () => {
+  const fixture = directFixture();
+  const api = createAssetApi(createApiClient('https://dontskb.local', fixture.authenticated), { fetch: fixture.raw });
+  await api.upload(new File(['hello'], 'notes.txt', { type: 'text/plain' }), undefined, {
+    resumeAssetId: completed.id,
+  });
+  expect(fixture.raw).not.toHaveBeenCalled();
+  expect(fixture.paths).toEqual(['/api/v1/assets/uploads/' + completed.id + '/complete']);
+});
+
+it('recovers an HTML CORS failure through authenticated multipart only after completion confirms no upload', async () => {
+  const fixture = directFixture();
+  const original = fixture.authenticated.getMockImplementation()!;
+  const html = { ...completed, filename: 'report.html', mimeType: 'text/html' };
+  fixture.authenticated.mockImplementation(async (input, init) => {
+    const path = new URL((input as Request).url).pathname;
+    if (path.endsWith('/complete')) return new Response(null, { status: 400 });
+    if (path === '/api/v1/assets') return json(html);
+    return original(input, init);
+  });
+  fixture.raw.mockRejectedValueOnce(new TypeError('Failed to fetch a synthetic signed URL'));
+  expect(await fixture.api.upload(new File(['hello'], 'report.html', { type: 'text/html' }))).toEqual(html);
+  expect(fixture.authenticated.mock.calls.map(([input]) => new URL((input as Request).url).pathname)).toEqual([
+    '/api/v1/assets/config',
+    '/api/v1/assets/uploads',
+    `/api/v1/assets/uploads/${completed.id}/complete`,
+    '/api/v1/assets',
+  ]);
+});
+
+it('reuses a completed HTML PUT after a lost transport result without creating a multipart asset', async () => {
+  const fixture = directFixture();
+  fixture.raw.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  expect(await fixture.api.upload(new File(['hello'], 'report.html', { type: 'text/html' }))).toEqual(completed);
+  expect(fixture.paths.filter(path => path === '/api/v1/assets')).toEqual([]);
+  expect(fixture.paths.at(-1)).toBe(`/api/v1/assets/uploads/${completed.id}/complete`);
+});
+
+it('keeps an unknown HTML completion recoverable and does not fall back after cancellation', async () => {
+  const fixture = directFixture();
+  const original = fixture.authenticated.getMockImplementation()!;
+  fixture.authenticated.mockImplementation(async (input, init) =>
+    (input as Request).url.endsWith('/complete') ? new Response(null, { status: 503 }) : original(input, init),
+  );
+  fixture.raw.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await expect(fixture.api.upload(new File(['hello'], 'report.html', { type: 'text/html' }))).rejects.toThrow(
+    '文件上传失败，请重试。',
+  );
+  expect(fixture.paths.filter(path => path === '/api/v1/assets')).toEqual([]);
+  const controller = new AbortController();
+  fixture.raw.mockImplementationOnce(async () => {
+    controller.abort();
+    throw new TypeError('Failed to fetch');
+  });
+  await expect(
+    fixture.api.upload(new File(['hello'], 'report.html', { type: 'text/html' }), controller.signal),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fixture.paths.filter(path => path === '/api/v1/assets')).toEqual([]);
+});

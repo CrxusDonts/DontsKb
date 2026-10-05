@@ -1,6 +1,7 @@
 import { DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import TextAlign from '@tiptap/extension-text-align';
 import { Diagram } from './diagram';
+import { HtmlEmbed } from './html-embed';
 import { Columns, Column } from './columns';
 import { ImagePresentation } from './image-presentation';
 import { EditorDetails } from './details';
@@ -25,6 +26,7 @@ export interface ContentExtensionOptions {
   codeBlock?: AnyExtension;
   callout?: AnyExtension;
   diagram?: AnyExtension;
+  htmlEmbed?: AnyExtension;
   columns?: AnyExtension;
 }
 
@@ -83,6 +85,7 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
           }),
         ]
       : []),
+    ...(contentSchemaVersion >= 8 ? [options.htmlEmbed ?? HtmlEmbed] : []),
     InternalLink,
     AssetImage,
     Attachment,
@@ -98,6 +101,7 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
         return [
           {
             types: addressableTypes
+              .filter(type => contentSchemaVersion >= 8 || type !== 'htmlEmbed')
               .filter(type => contentSchemaVersion >= 6 || !['diagram', 'columns', 'column'].includes(type))
               .filter(
                 type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type),

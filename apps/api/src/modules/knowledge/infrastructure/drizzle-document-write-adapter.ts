@@ -13,6 +13,8 @@ import {
   parseVersionedDocument,
   requireSupportedContentSchemaVersion,
   summarizeContentChanges,
+  type EditorDocument,
+  type EditorBlock,
 } from '@dontskb/editor';
 import type { UserId, WorkspaceId } from '@dontskb/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -22,6 +24,7 @@ import {
   assets,
   documentAssetReferences,
   documentChanges,
+  documentCreationOperations,
   documentLinks,
   documentSearch,
   documents,
@@ -30,6 +33,7 @@ import {
   tags,
 } from '../../../db/schema';
 import { AssetNotFoundError } from '../../assets/domain/asset';
+import { ContentProtocolError } from '../application/content-protocol-errors';
 import { IdempotencyConflictError } from '../application/document-changes-errors';
 import type { DocumentChangeResult, DocumentChangesPort } from '../application/document-changes-port';
 import type {
@@ -58,6 +62,37 @@ import {
 } from '../domain/document-version';
 import { documentTreeColumns, toDocumentTree } from './document-tree-mapper';
 import { toDocument, toNewDocumentRow } from './document-mapper';
+
+type HtmlAssetMetadata = Pick<typeof assets.$inferSelect, 'id' | 'filename' | 'mimeType' | 'size'>;
+
+/** The map contains only active assets selected within the document workspace. */
+export function validateHtmlAssetMetadata(
+  content: EditorDocument,
+  visibleAssets: ReadonlyMap<string, HtmlAssetMetadata>,
+): void {
+  const visit = (node: EditorBlock): void => {
+    if (node.type === 'htmlEmbed') {
+      const attrs = node.attrs ?? {};
+      const assetId = typeof attrs.assetId === 'string' ? attrs.assetId : '';
+      const asset = visibleAssets.get(assetId);
+      if (asset === undefined) throw new AssetNotFoundError(assetId);
+      if (
+        asset.mimeType !== 'text/html' ||
+        attrs.mimeType !== asset.mimeType ||
+        attrs.filename !== asset.filename ||
+        attrs.size !== asset.size
+      ) {
+        throw new ContentProtocolError('content_invalid', {
+          blockId: attrs.blockId,
+          assetId,
+          message: 'HTML node metadata does not match the active workspace asset.',
+        });
+      }
+    }
+    for (const child of node.content ?? []) visit(child);
+  };
+  visit(content);
+}
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
@@ -204,6 +239,31 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
   async mutateTree(workspaceId: WorkspaceId, mutation: DocumentTreeMutation, options?: DocumentTreeMutationOptions) {
     return this.db.transaction(async transaction => {
       await lockWorkspaceTree(transaction, workspaceId);
+      const creation = options?.creation;
+      if (creation !== undefined) {
+        const [operation] = await transaction
+          .select({
+            documentId: documentCreationOperations.documentId,
+            requestHash: documentCreationOperations.requestHash,
+          })
+          .from(documentCreationOperations)
+          .where(
+            and(
+              eq(documentCreationOperations.workspaceId, workspaceId),
+              eq(documentCreationOperations.actorId, creation.actorId),
+              eq(documentCreationOperations.operationId, creation.operationId),
+            ),
+          );
+        if (operation !== undefined) {
+          if (operation.requestHash !== creation.requestHash) throw new IdempotencyConflictError();
+          const [existing] = await transaction
+            .select()
+            .from(documents)
+            .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, operation.documentId)));
+          if (existing === undefined) throw new DocumentNotFoundError(operation.documentId);
+          return toDocument(existing).snapshot();
+        }
+      }
       const current = await transaction
         .select(documentTreeColumns)
         .from(documents)
@@ -218,6 +278,10 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       for (const write of change.writes) {
         await this.persistInTransaction(transaction, write);
       }
+      if (creation !== undefined)
+        await transaction
+          .insert(documentCreationOperations)
+          .values({ workspaceId, ...creation, documentId: change.document.id, createdAt: new Date() });
       if ('content' in change.document) return change.document;
       const [selected] = await transaction
         .select()
@@ -496,7 +560,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     const referencedAssetIds = [...new Set(assetReferences.map(({ assetId }) => assetId))];
     if (referencedAssetIds.length > 0) {
       const visibleAssets = await transaction
-        .select({ id: assets.id })
+        .select({ id: assets.id, filename: assets.filename, mimeType: assets.mimeType, size: assets.size })
         .from(assets)
         .where(
           and(
@@ -508,6 +572,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
       const visibleAssetIds = new Set(visibleAssets.map(({ id }) => id));
       const missingAssetId = referencedAssetIds.find(assetId => !visibleAssetIds.has(assetId));
       if (missingAssetId !== undefined) throw new AssetNotFoundError(missingAssetId);
+      validateHtmlAssetMetadata(snapshot.content, new Map(visibleAssets.map(asset => [asset.id, asset])));
     }
   }
 

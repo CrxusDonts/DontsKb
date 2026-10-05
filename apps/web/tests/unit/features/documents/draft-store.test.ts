@@ -1,3 +1,4 @@
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import 'fake-indexeddb/auto';
 
 import { createEmptyDocument, fromMarkdown } from '@dontskb/editor';
@@ -47,7 +48,7 @@ describe('DraftStore', () => {
 
     await store.put(draft);
 
-    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 7 });
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION });
   });
 
   it('round-trips a version 4 colored table and preserves its identities when reopening', async () => {
@@ -64,7 +65,10 @@ describe('DraftStore', () => {
       updatedAt: 1,
     };
     await store.put(draft);
-    expect(await store.get('table')).toMatchObject({ content: imported.content, contentSchemaVersion: 7 });
+    expect(await store.get('table')).toMatchObject({
+      content: imported.content,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+    });
     await store.put({ ...draft, draftRevision: 'next' });
     expect(await store.delete('table', 'table-draft')).toBe(false);
     expect((await store.get('table'))?.draftRevision).toBe('next');
@@ -84,7 +88,7 @@ describe('DraftStore', () => {
 
     await expect(new DraftStore(databaseName).get('doc-legacy')).resolves.toEqual({
       ...legacyDraft,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     });
   });
 
@@ -156,7 +160,7 @@ describe('DraftStore', () => {
     await store.put(newerDraft);
 
     expect(await store.delete('doc-1', firstDraft.draftRevision)).toBe(false);
-    expect(await store.get('doc-1')).toEqual({ ...newerDraft, contentSchemaVersion: 7 });
+    expect(await store.get('doc-1')).toEqual({ ...newerDraft, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION });
     expect(await store.delete('doc-1', newerDraft.draftRevision)).toBe(true);
     expect(await store.get('doc-1')).toBeUndefined();
   });
@@ -173,9 +177,13 @@ describe('DraftStore', () => {
     await store.put(draft);
 
     expect(await store.rebase('doc-1', 'draft-a', 4)).toBe(false);
-    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 7 });
+    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION });
     expect(await store.rebase('doc-1', 'draft-b', 4)).toBe(true);
-    expect(await store.get('doc-1')).toEqual({ ...draft, contentSchemaVersion: 7, baseRevision: 4 });
+    expect(await store.get('doc-1')).toEqual({
+      ...draft,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+      baseRevision: 4,
+    });
   });
 });
 
@@ -190,7 +198,10 @@ it('updates a stored v6 draft without rejecting it as a future version', async (
     updatedAt: 1,
   };
   await store.put(draft);
-  await expect(store.get('v6')).resolves.toEqual({ ...draft, contentSchemaVersion: 7 });
+  await expect(store.get('v6')).resolves.toEqual({ ...draft, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION });
   await store.put({ ...draft, draftRevision: 'second' });
-  await expect(store.get('v6')).resolves.toMatchObject({ draftRevision: 'second', contentSchemaVersion: 7 });
+  await expect(store.get('v6')).resolves.toMatchObject({
+    draftRevision: 'second',
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+  });
 });

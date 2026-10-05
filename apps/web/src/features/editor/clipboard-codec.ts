@@ -198,6 +198,7 @@ export function readInternalSlice(
         payload.workspaceId !== workspaceId ||
         (payload.contentSchemaVersion !== 5 &&
           payload.contentSchemaVersion !== 6 &&
+          payload.contentSchemaVersion !== 7 &&
           payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
       ) {
         continue;
@@ -223,6 +224,12 @@ export function readInternalSlice(
             ('widthPercent' in value.attrs || 'alignment' in value.attrs)) ||
             (Array.isArray(value.content) && value.content.some(hasNewLayout)));
         if (hasNewLayout(payload.slice)) continue;
+      }
+      if (payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION) {
+        const containsHtml = (value: unknown): boolean =>
+          isRecord(value) &&
+          (value.type === 'htmlEmbed' || (Array.isArray(value.content) && value.content.some(containsHtml)));
+        if (containsHtml(payload.slice)) continue;
       }
       const slice = validatedSlice(payload.slice, schema);
       const freshContent = slice.content.toJSON().map((node: EditorBlock) => duplicateBlockWithFreshIds(node));

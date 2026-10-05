@@ -25,10 +25,11 @@ interface SlashMenuProps {
   items: SlashItem[];
   selectedIndex: number;
   position: { left: number; top: number };
-  onSelect: (item: SlashItem) => void;
+  onSelect: (item: SlashItem, trigger?: HTMLElement) => void;
 }
 
 const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: number }>> = {
+  html: CodeBlockIcon,
   diagram: FlowArrowIcon,
   'columns-2': ColumnsIcon,
   'columns-3': ColumnsIcon,
@@ -78,7 +79,7 @@ export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMen
                 role="option"
                 aria-selected={index === selectedIndex}
                 onPointerDown={event => event.preventDefault()}
-                onClick={() => onSelect(item)}
+                onClick={event => onSelect(item, event.currentTarget)}
               >
                 <span className="slash-menu-icon">
                   <Icon aria-hidden size={18} />

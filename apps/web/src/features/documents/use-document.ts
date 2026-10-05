@@ -30,7 +30,12 @@ export interface DocumentSnapshot {
   updatedAt: string;
 }
 
+export class DocumentCreationRejectedError extends Error {
+  readonly definitive = true;
+}
+
 export interface CreateDocumentInput {
+  operationId?: string;
   title: string;
   content: EditorDocument;
   parentId?: string | null;
@@ -150,17 +155,20 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
       return { revision: data.revision };
     },
 
-    async createDocument({ title, content, parentId }) {
-      const { data, error } = await apiClient.POST('/api/v1/documents', {
+    async createDocument({ title, content, parentId, operationId }) {
+      const { data, error, response } = await apiClient.POST('/api/v1/documents', {
         body: {
           title,
           content,
+          ...(operationId === undefined ? {} : { operationId }),
           contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           ...(parentId === undefined ? {} : { parentId }),
         },
       });
       if (data === undefined) {
-        throw requestError(error);
+        const problem = requestError(error);
+        if (response.status >= 400 && response.status < 500) throw new DocumentCreationRejectedError(problem.message);
+        throw problem;
       }
       return toDocumentSnapshot(data);
     },

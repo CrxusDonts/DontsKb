@@ -6,7 +6,8 @@ import type { components, operations, paths } from '@dontskb/api-client';
 describe('@dontskb/api-client', () => {
   it('types parent-aware creation and its documented responses', () => {
     expectTypeOf<components['schemas']['CreateDocumentDto']['parentId']>().toEqualTypeOf<string | null | undefined>();
-    expectTypeOf<keyof operations['DocumentController_create']['responses']>().toEqualTypeOf<201 | 400 | 404>();
+    expectTypeOf<components['schemas']['CreateDocumentDto']['operationId']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<keyof operations['DocumentController_create']['responses']>().toEqualTypeOf<201 | 400 | 404 | 409>();
   });
 
   it('exposes typed document tree and move operations', async () => {

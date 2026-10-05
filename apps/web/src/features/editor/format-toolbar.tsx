@@ -42,19 +42,20 @@ export interface ToolbarBinding {
   documentId?: string | undefined;
   isComposing: () => boolean;
   requestAsset: (kind: 'image' | 'attachment') => void;
+  requestHtml?: ((trigger: HTMLElement) => void) | undefined;
 }
 export const EditorToolbarHost = createContext<Dispatch<SetStateAction<ToolbarBinding | null>> | null>(null);
 
 /** Bind document commands to the persistent workspace toolbar; release them before unmount. */
 export const FormatToolbar = memo(function FormatToolbar(props: ToolbarBinding) {
   const publish = useContext(EditorToolbarHost);
-  const { editor, enabled, documentId, isComposing, requestAsset } = props;
+  const { editor, enabled, documentId, isComposing, requestAsset, requestHtml } = props;
   useLayoutEffect(() => {
     if (!publish) return;
-    const binding = { editor, enabled, documentId, isComposing, requestAsset };
+    const binding = { editor, enabled, documentId, isComposing, requestAsset, requestHtml };
     publish(binding);
     return () => publish(current => (current === binding ? null : current));
-  }, [publish, editor, enabled, documentId, isComposing, requestAsset]);
+  }, [publish, editor, enabled, documentId, isComposing, requestAsset, requestHtml]);
   return publish ? null : <FormatToolbarView binding={props} />;
 });
 
@@ -63,6 +64,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   const commandEditor = binding?.enabled === false ? null : editor;
   const isComposing = binding?.isComposing;
   const requestAsset = binding?.requestAsset;
+  const requestHtml = binding?.requestHtml;
   const [collapsed, setCollapsed] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -118,7 +120,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   };
   const button = (
     label: string,
-    action: () => unknown,
+    action: (trigger?: HTMLElement) => unknown,
     icon?: ReactNode,
     active?: boolean,
     disabled = false,
@@ -134,7 +136,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
       disabled={disabled || !editor?.isEditable}
       className={`min-h-9 min-w-9 rounded-md px-2 text-[13px] aria-pressed:bg-selected aria-pressed:text-accent ${className ?? ''}`}
       onPointerDown={event => event.preventDefault()}
-      onClick={() => run(action)}
+      onClick={event => run(() => action(event.currentTarget))}
     >
       {icon ?? label}
     </Button>
@@ -369,6 +371,11 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                   editor?.commands.focus();
                   requestAsset?.('image');
                 })}
+                {requestHtml
+                  ? button('插入 HTML', trigger => {
+                      if (trigger) requestHtml(trigger);
+                    })
+                  : null}
                 {button('插入附件', () => {
                   editor?.commands.focus();
                   requestAsset?.('attachment');

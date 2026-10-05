@@ -2,6 +2,7 @@ import './styles/tailwind.css';
 import './styles/tokens.css';
 import './styles/workspace.css';
 import './styles/desktop.css';
+import './styles/html.css';
 
 declare const __DESKTOP__: boolean;
 

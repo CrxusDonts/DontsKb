@@ -218,7 +218,7 @@ describe('standalone markdown codec', () => {
   });
   it('splits root paragraphs around mapped block assets and keeps nested labels readable', () => {
     const assetId = '00000000-0000-4000-8000-000000000012';
-    const assetReference = (_href: string, kind: 'image' | 'attachment', label: string) => ({
+    const assetReference = (_href: string, kind: 'image' | 'attachment' | 'html', label: string) => ({
       assetId,
       filename: 'report.pdf',
       mimeType: 'application/pdf',

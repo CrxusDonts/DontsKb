@@ -206,6 +206,10 @@ export function compileImport(
           const asset = assets.get(local.path);
           if (asset === undefined)
             throw new ImportArchiveInvalidError(`Markdown 引用了缺失资源：${document.sourcePath} → ${local.path}。`);
+          if (kind === 'html' && asset.mimeType !== 'text/html')
+            throw new ImportArchiveInvalidError(
+              `HTML 内容引用了非 HTML 资源：${document.sourcePath} → ${local.path}。`,
+            );
           return {
             assetId: asset.id,
             filename: asset.filename,

@@ -78,6 +78,25 @@ const fixtures = [
       },
     ],
   },
+  {
+    type: 'doc',
+    content: [
+      {
+        type: 'htmlEmbed',
+        attrs: {
+          blockId: 'html',
+          assetId: '00000000-0000-4000-8000-000000000080',
+          filename: 'report.html',
+          mimeType: 'text/html',
+          size: 128,
+          title: '历史报告',
+          caption: null,
+          height: 420,
+          externalResources: true,
+        },
+      },
+    ],
+  },
 ];
 
 function schemaContract(schema: ReturnType<typeof getSchema>) {

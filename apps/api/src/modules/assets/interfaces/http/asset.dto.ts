@@ -44,6 +44,13 @@ export class AssetProblemDetailsDto {
 }
 
 export class AssetStorageConfigDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Private storage origins that must be excluded from HTML preview resource access. Contains no credentials.',
+  })
+  htmlExcludedOrigins!: string[];
+
   @ApiProperty({ type: Boolean })
   directUpload!: boolean;
 }
