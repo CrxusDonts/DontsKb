@@ -422,6 +422,10 @@
     outline: none;
   }
 
+  .document-title-input:focus-visible {
+    box-shadow: inset 0 -2px 0 var(--focus-ring);
+  }
+
   .document-title-input:disabled {
     cursor: wait;
     opacity: 0.72;
@@ -636,7 +640,10 @@
   .save-notice-storage-error {
     border-color: var(--status-danger);
   }
-  :where(button, a, summary, select, textarea, [tabindex]):not(.document-editor-content):focus-visible {
+  :where(button, a, summary, select, textarea, [tabindex]):not(
+    .document-editor-content,
+    .document-title-input
+  ):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }

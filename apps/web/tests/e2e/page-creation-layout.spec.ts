@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the in-memory Vite fixture.');
 
 for (const width of [1440, 375]) {
@@ -26,6 +27,11 @@ for (const width of [1440, 375]) {
       await expect(create).toBeDisabled();
       await expect(title).toHaveValue('');
       await expect(title).toBeEnabled();
+      await expect(page.getByRole('textbox', { name: '正文编辑器' })).toBeFocused();
+      await title.click();
+      await expect(title).toBeFocused();
+      await expect(title).toHaveCSS('outline-style', 'none');
+      await expect(title).not.toHaveCSS('box-shadow', 'none');
       await expect(page.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
       await expect
         .poll(() =>
