@@ -43,6 +43,15 @@ import {
   docsVersions,
   searchCommand,
 } from './commands/docs.js';
+import {
+  htmlCreate,
+  htmlDownload,
+  htmlInsert,
+  htmlPending,
+  htmlReplace,
+  htmlResume,
+  htmlUpdate,
+} from './commands/html.js';
 import { imagesInsert, imagesReplace, imagesUpdate } from './commands/images.js';
 import { schemaCommand } from './commands/schema.js';
 import { loadConfig } from './config.js';
@@ -50,7 +59,7 @@ import { CliError, toCliError } from './errors.js';
 import { emit, emitError, type OutputFormat } from './output.js';
 import { isValidProfileName, resolveLayout } from './paths.js';
 
-export const CLI_VERSION = '0.2.0';
+export const CLI_VERSION = '0.3.0';
 
 const HELP = `DontsKb CLI — operate your knowledge base from agents and scripts.
 
@@ -121,7 +130,8 @@ Commands:
                  Download an asset's bytes to a local file.
 
 Resource commands upload (or reuse cached assets), then print a PreparedChange.
-Nothing is written until you run changes preview/commit. All require --base-revision.
+Page content is unchanged until changes commit. Insert/replace/update require --base-revision.
+html create is a direct standalone save with its own durable recovery record.
 
   images insert <documentId>
                  usage: ... --file <img> --base-revision <n> --after-block-id <id> (or --before-block-id / --parent-block-id [--at start|end])
@@ -143,6 +153,23 @@ Nothing is written until you run changes preview/commit. All require --base-revi
                  options: --executable <path> (trusted binary) --timeout-ms <ms>
                  Fails with renderer_unavailable when no local renderer is installed. The XML never
                  leaves the machine; visual agreement between source and preview is not verified.
+
+  html create --file <file.html|-> [--title <text>] [--parent-id <id>]
+                 Save a standalone HTML page; returns its webUrl. Use --filename for stdin.
+                 options: --caption <text> --height <280-960> --external-resources <on|off> (default on)
+  html pending [--limit <1-100>]
+                 List local page creations without a confirmed receipt.
+  html resume <operationId>
+                 Resume the frozen creation with the same profile; never uploads or rereads input.
+  html insert <documentId> --file <file.html|-> --base-revision <n> <location>
+                 Prepare embedding HTML directly; no standalone page is required.
+                 options: --filename (stdin) --title --caption --height --external-resources --out
+  html replace <documentId> --block-id <id> --file <file.html|-> --base-revision <n>
+                 Prepare replacing the source; retains block identity, title and display settings.
+  html update <documentId> --block-id <id> --base-revision <n>
+                 options: --title --caption <text|null> --height --external-resources (at least one) --out
+  html download <documentId> --out <file.html> [--block-id <id>]
+                 Download exact source bytes. Standalone HTML pages need no block selector.
 
   attachments insert <documentId> --file <any> --base-revision <n> <location>
   attachments replace <documentId> --block-id <id> --file <any> --base-revision <n>
@@ -237,6 +264,42 @@ type CommandSpec = CommandContract & {
     ctx: CommandContext,
     parsed: { values: ParsedValues; positionals: string[] },
   ) => Promise<{ data: unknown; text?: string }>;
+};
+
+const HTML_DISPLAY_OPTIONS: CommandContract['options'] = {
+  title: {
+    type: 'string',
+    description:
+      'HTML title, at most 200 characters; creation/insertion defaults to the filename (HTML 内容 for unnamed stdin).',
+  },
+  caption: { type: 'string', description: 'Caption, at most 2000 characters. The exact literal null clears it.' },
+  height: {
+    type: 'string',
+    integer: true,
+    minimum: 280,
+    maximum: 960,
+    description: 'Embedded preview height; defaults to 420.',
+  },
+  'external-resources': {
+    type: 'string',
+    enum: ['on', 'off'],
+    description: 'Load declared external resources; defaults to on for new HTML.',
+  },
+};
+const HTML_SOURCE_OPTIONS: CommandContract['options'] = {
+  file: {
+    type: 'string',
+    required: true,
+    description:
+      'UTF-8 .html/.htm file, at most 5 MiB. Use - for binary-safe stdin; bytes are never unwrapped or executed.',
+  },
+  filename: {
+    type: 'string',
+    description: 'Basename ending in .html/.htm, only for --file -. Defaults to content.html.',
+  },
+};
+const HTML_REVISION_OPTIONS: CommandContract['options'] = {
+  'base-revision': { type: 'string', required: true, integer: true, minimum: 1 },
 };
 
 const COMMANDS: Record<string, Record<string, CommandSpec>> = {
@@ -769,6 +832,125 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
       run: (ctx, parsed) => diagramsRender(ctx, parsed.values),
     },
   },
+  html: {
+    create: {
+      description:
+        'Save HTML as a standalone page. Persist the frozen creation before sending; use html resume after an uncertain result.',
+      options: {
+        ...HTML_SOURCE_OPTIONS,
+        ...HTML_DISPLAY_OPTIONS,
+        'parent-id': { type: 'string', description: 'Existing parent page UUID; omit to save at workspace root.' },
+      },
+      sideEffect: 'remote',
+      retry: 'verify-first',
+      diagnostic: {
+        type: 'object',
+        required: ['event', 'operationId'],
+        properties: { event: { const: 'html_create' }, operationId: { type: 'string', format: 'uuid' } },
+      },
+      errorProperties: {
+        operationId: { type: 'string', format: 'uuid' },
+        outcome: { type: 'string', enum: ['not_sent', 'succeeded'] },
+        receipt: { type: 'object' },
+      },
+      result: {
+        type: 'object',
+        required: ['documentId', 'operationId', 'webUrl', 'revision'],
+        properties: {
+          documentId: { type: 'string', format: 'uuid' },
+          operationId: { type: 'string', format: 'uuid' },
+          webUrl: { type: 'string' },
+          revision: { type: 'integer' },
+          title: { type: 'string' },
+          status: { type: 'string' },
+        },
+      },
+      run: (ctx, parsed) => htmlCreate(ctx, parsed.values),
+    },
+    pending: {
+      description:
+        'List local HTML page creations without a saved success receipt; pending does not prove the server write failed.',
+      options: { limit: { type: 'string', integer: true, minimum: 1, maximum: 100 } },
+      sideEffect: 'none',
+      retry: 'safe',
+      run: (ctx, parsed) => htmlPending(ctx, parsed.values),
+    },
+    resume: {
+      description:
+        'Replay the same frozen HTML page creation with its operation ID and asset; requires the original server, account and workspace.',
+      positionals: '<operationId>',
+      options: {},
+      sideEffect: 'remote',
+      retry: 'idempotent',
+      diagnostic: {
+        type: 'object',
+        required: ['event', 'operationId'],
+        properties: { event: { const: 'html_create' }, operationId: { type: 'string', format: 'uuid' } },
+      },
+      errorProperties: { operationId: { type: 'string', format: 'uuid' } },
+      run: (ctx, parsed) => htmlResume(ctx, parsed.values),
+    },
+    insert: {
+      description:
+        'Upload or reuse HTML and prepare an embed at an explicit location; page content is unchanged until changes commit.',
+      positionals: '<documentId>',
+      options: {
+        ...HTML_SOURCE_OPTIONS,
+        ...HTML_DISPLAY_OPTIONS,
+        ...HTML_REVISION_OPTIONS,
+        'after-block-id': { type: 'string' },
+        'before-block-id': { type: 'string' },
+        'parent-block-id': { type: 'string' },
+        at: { type: 'string', enum: ['start', 'end'] },
+        out: { type: 'string' },
+      },
+      constraints: [
+        { kind: 'atLeastOne', options: ['after-block-id', 'before-block-id', 'parent-block-id', 'at'] },
+        { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'parent-block-id'] },
+        { kind: 'atMostOne', options: ['after-block-id', 'before-block-id', 'at'] },
+      ],
+      sideEffect: 'prepare',
+      retry: 'verify-first',
+      run: (ctx, parsed) => htmlInsert(ctx, parsed.values),
+    },
+    replace: {
+      description: 'Prepare a new immutable HTML source, retaining the block identity and all display settings.',
+      positionals: '<documentId>',
+      options: {
+        ...HTML_SOURCE_OPTIONS,
+        ...HTML_REVISION_OPTIONS,
+        'block-id': { type: 'string', required: true },
+        out: { type: 'string' },
+      },
+      sideEffect: 'prepare',
+      retry: 'verify-first',
+      run: (ctx, parsed) => htmlReplace(ctx, parsed.values),
+    },
+    update: {
+      description:
+        'Prepare HTML display settings without changing or uploading source bytes. Changing an embed title does not rename the page.',
+      positionals: '<documentId>',
+      options: {
+        ...HTML_DISPLAY_OPTIONS,
+        ...HTML_REVISION_OPTIONS,
+        'block-id': { type: 'string', required: true },
+        out: { type: 'string' },
+      },
+      constraints: [{ kind: 'atLeastOne', options: ['title', 'caption', 'height', 'external-resources'] }],
+      sideEffect: 'prepare',
+      retry: 'safe',
+      run: (ctx, parsed) => htmlUpdate(ctx, parsed.values),
+    },
+    download: {
+      description:
+        'Download original HTML bytes without executing them; omit block-id only for a page containing exactly one HTML block.',
+      positionals: '<documentId>',
+      options: { out: { type: 'string', required: true }, 'block-id': { type: 'string' } },
+      sideEffect: 'local',
+      retry: 'safe',
+      run: (ctx, parsed) => htmlDownload(ctx, parsed.values),
+    },
+  },
   attachments: {
     insert: {
       description: 'Prepare inserting an attachment block.',
@@ -817,7 +999,7 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
   },
 };
 
-const POSITIONAL_ALIASES = new Set(['search', 'docs', 'blocks', 'assets', 'images', 'diagrams', 'attachments']);
+const POSITIONAL_ALIASES = new Set(['search', 'docs', 'blocks', 'assets', 'images', 'diagrams', 'html', 'attachments']);
 
 async function dispatch(
   globals: Globals,

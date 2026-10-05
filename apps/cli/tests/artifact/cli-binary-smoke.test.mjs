@@ -15,7 +15,7 @@ test('compiled CLI executes commands without Node.js', async () => {
   const configDir = await mkdtemp(join(tmpdir(), 'dontskb-binary-'));
   try {
     const version = await execFileAsync(binary, ['--version']);
-    assert.equal(version.stdout.trim(), process.env.DONTKSB_EXPECTED_VERSION ?? '0.2.0');
+    assert.equal(version.stdout.trim(), process.env.DONTKSB_EXPECTED_VERSION ?? '0.3.0');
 
     const schema = await execFileAsync(binary, ['schema', 'changes.prepare']);
     const schemaEnvelope = JSON.parse(schema.stdout);
@@ -26,6 +26,12 @@ test('compiled CLI executes commands without Node.js', async () => {
     const captureContract = JSON.parse(captureSchema.stdout).data;
     assert.equal(captureContract.retry, 'idempotent');
     assert.ok(captureContract.output.stdout.properties.data.required.includes('webUrl'));
+
+    const htmlSchema = await execFileAsync(binary, ['schema', 'html.insert']);
+    const htmlContract = JSON.parse(htmlSchema.stdout).data;
+    assert.equal(htmlContract.sideEffect, 'prepare');
+    assert.deepEqual(htmlContract.options['external-resources'].enum, ['on', 'off']);
+    assert.match(htmlContract.options.file.description, /stdin/);
 
     const status = await execFileAsync(binary, ['--config-dir', configDir, 'auth', 'status']);
     const statusEnvelope = JSON.parse(status.stdout);

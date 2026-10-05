@@ -4,6 +4,9 @@ import {
   type CaptureReceipt,
   type CreateCaptureInput,
   createDontsKbClient,
+  htmlBlock,
+  type HtmlPresentation,
+  type AssetMetadata,
   type PreparedChange,
   type SessionStore,
   type UpdateCaptureInput,
@@ -30,3 +33,6 @@ void identity;
 void consume;
 void consumeCaptures;
 void captureLimit;
+
+const consumeHtml = (asset: AssetMetadata, presentation: HtmlPresentation) => htmlBlock({ asset, ...presentation });
+void consumeHtml;

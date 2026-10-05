@@ -207,3 +207,19 @@ describe('schema command', () => {
     );
   });
 });
+
+it('documents HTML input limits, opt-in display changes, and frozen recovery', async () => {
+  expect(await main(args(['schema', 'html.insert']))).toBe(0);
+  const data = lastJson().data as { options: Record<string, unknown>; sideEffect: string; constraints: unknown[] };
+  expect(data.options.file).toMatchObject({ description: expect.stringContaining('stdin') });
+  expect(data.options.height).toMatchObject({ minimum: 280, maximum: 960, integer: true });
+  expect(data.options['external-resources']).toMatchObject({ enum: ['on', 'off'] });
+  expect(data.sideEffect).toBe('prepare');
+  expect(data.constraints).toContainEqual({
+    kind: 'atLeastOne',
+    options: ['after-block-id', 'before-block-id', 'parent-block-id', 'at'],
+  });
+  stdout.length = 0;
+  expect(await main(args(['schema', 'html.resume']))).toBe(0);
+  expect(lastJson().data).toMatchObject({ retry: 'idempotent', description: expect.stringContaining('frozen') });
+});

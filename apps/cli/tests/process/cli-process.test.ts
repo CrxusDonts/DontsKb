@@ -12,11 +12,14 @@ type RunResult = { exitCode: number | null; stdout: string; stderr: string };
 function run(
   args: string[],
   signal?: NodeJS.Signals,
-  stdin?: string,
+  stdin?: string | Uint8Array,
   options: { keepStdinOpen?: boolean; signalDelayMs?: number } = {},
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const binary = process.env.DONTKSB_CLI_BINARY;
+    const child = spawn(binary ?? process.execPath, binary ? args : [CLI, ...args], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
     if (options.keepStdinOpen) child.stdin.write(stdin ?? '');
     else child.stdin.end(stdin);
     let stdout = '';
@@ -246,6 +249,139 @@ function captureServer(bodies: string[], drop: () => boolean): Promise<{ url: st
               previewStatus: 'unavailable',
               duplicateUrl: false,
               webPath: `/captures/${CAPTURE_ID}`,
+            }),
+          );
+      } else {
+        res.statusCode = 404;
+        res.end('{}');
+      }
+    });
+    http.listen(0, '127.0.0.1', () => {
+      const { port } = http.address() as { port: number };
+      resolve({
+        url: `http://127.0.0.1:${port}`,
+        close: () =>
+          new Promise(done => {
+            http.closeAllConnections();
+            http.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+describe('built HTML CLI', () => {
+  it('uploads exact stdin bytes and resumes a lost creation with the same frozen body', async () => {
+    const bodies: string[] = [];
+    const uploads: Buffer[] = [];
+    let drop = true;
+    server = await htmlServer(bodies, uploads, () => drop);
+    await captureProfile(server.url);
+    const source = Buffer.from(
+      '\ufeff<!doctype html><title>报告</title>\r\n<script>const literal = `$(id)`;</script>\n',
+    );
+    const first = await run(
+      args(['html', 'create', '--file', '-', '--filename', '报告.html', '--title', 'AI 报告']),
+      undefined,
+      source,
+    );
+    const failureText = first.stderr.startsWith('{"event"')
+      ? first.stderr.slice(first.stderr.indexOf('\n') + 1)
+      : first.stderr;
+    expect(first.exitCode, JSON.parse(failureText).error?.message).toBe(7);
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]?.equals(source)).toBe(true);
+    const diagnostic = JSON.parse(first.stderr.slice(0, first.stderr.indexOf('\n')));
+    const body = JSON.parse(bodies[0]!);
+    expect(body).toMatchObject({ operationId: diagnostic.operationId, title: 'AI 报告', contentSchemaVersion: 8 });
+    expect(body.content.content[0].attrs).toMatchObject({
+      blockId: diagnostic.operationId,
+      filename: '报告.html',
+      height: 420,
+      externalResources: true,
+    });
+    drop = false;
+    const resumed = await run(args(['html', 'resume', diagnostic.operationId]));
+    expect(resumed.exitCode).toBe(0);
+    expect(JSON.parse(resumed.stdout).data.webUrl).toBe(`${server.url}/documents/${CAPTURE_ID}`);
+    expect(new Set(bodies).size).toBe(1);
+    expect(uploads).toHaveLength(1);
+    expect(first.stderr + resumed.stderr + resumed.stdout).not.toContain('fixture-access');
+    expect(first.stderr + resumed.stderr + resumed.stdout).not.toContain('fixture-refresh');
+  });
+
+  it.each([Buffer.from([0xff, 0xfe, 0x3c]), Buffer.from('<div>\0</div>'), Buffer.alloc(5242881, 65)])(
+    'rejects invalid or oversized HTML stdin before authorization',
+    async input => {
+      const result = await run(args(['html', 'create', '--file', '-']), undefined, input);
+      expect(result.exitCode).toBe(2);
+      expect(result.stdout).toBe('');
+      expect(JSON.parse(result.stderr).error.code).toBe('usage');
+    },
+  );
+
+  it('cancels incomplete HTML stdin without exposing it', async () => {
+    const input = '<script>private unfinished input</script>';
+    const result = await run(args(['html', 'create', '--file', '-']), 'SIGINT', input, {
+      keepStdinOpen: true,
+      signalDelayMs: 300,
+    });
+    expect(result.exitCode).toBe(130);
+    expect(result.stderr).not.toContain(input);
+    expect(JSON.parse(result.stderr).error.code).toBe('canceled');
+  });
+});
+
+function htmlServer(
+  bodies: string[],
+  uploads: Buffer[],
+  drop: () => boolean,
+): Promise<{ url: string; close: () => Promise<void> }> {
+  return new Promise(resolve => {
+    const http = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const raw = Buffer.concat(chunks);
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/api/v1/auth/refresh')
+        res.end(
+          JSON.stringify({
+            accessToken: 'fixture-access',
+            refreshToken: 'fixture-refresh',
+            expiresIn: 600,
+            refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+          }),
+        );
+      else if (req.url === '/api/v1/auth/me') res.end(JSON.stringify({ userId: 'u1', workspaceId: 'w1' }));
+      else if (req.url === '/api/v1/assets/config') res.end(JSON.stringify({ directUpload: false }));
+      else if (req.url === '/api/v1/assets' && req.method === 'POST') {
+        const multipart = await new Response(raw, {
+          headers: { 'content-type': req.headers['content-type']! },
+        }).formData();
+        const file = multipart.get('file') as File;
+        uploads.push(Buffer.from(await file.arrayBuffer()));
+        res.end(
+          JSON.stringify({
+            id: '00000000-0000-4000-8000-000000000099',
+            filename: file.name,
+            // The real API's Multer/Busboy returns the MIME essence, excluding charset parameters.
+            mimeType: file.type.split(';')[0]!.trim(),
+            size: file.size,
+            sha256: 'a'.repeat(64),
+            createdAt: '2026-01-01T00:00:00.000Z',
+          }),
+        );
+      } else if (req.url === '/api/v1/documents' && req.method === 'POST') {
+        bodies.push(raw.toString('utf8'));
+        if (drop()) req.socket.destroy();
+        else
+          res.end(
+            JSON.stringify({
+              ...JSON.parse(raw.toString('utf8')),
+              id: CAPTURE_ID,
+              workspaceId: 'w1',
+              revision: 1,
+              status: 'active',
             }),
           );
       } else {

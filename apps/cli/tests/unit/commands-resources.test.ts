@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../src/cli.js';
+import * as fileModule from '../../src/files.js';
 import { writeJsonAtomic } from '../../src/files.js';
 
 let dir: string;
@@ -46,6 +47,7 @@ const BLOCK: { type: string; attrs: Record<string, unknown> } = { type: 'paragra
 
 /** Upload grants are assigned in order; a grant id in failPutFor fails its object PUT with 500. */
 let uploadCount = 0;
+let loseCreateResponse = false;
 const initiated = new Map<number, { filename: string; mimeType: string; size: number }>();
 let failPutFor = new Set<number>();
 const assetId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -54,6 +56,11 @@ let accessKnown = new Set<string>();
 function route(method: string, path: string, body: unknown, url?: URL): Response {
   const query = url && [...url.searchParams].length > 0 ? Object.fromEntries(url.searchParams) : undefined;
   calls.push({ method, path, ...(query ? { query } : {}), ...(method === 'GET' ? {} : { body }) });
+  if (path === '/api/v1/documents' && method === 'POST') {
+    if (loseCreateResponse) throw new TypeError('lost response');
+    return Response.json({ ...DOCUMENT, ...(body as object), revision: 1 });
+  }
+  if (path === '/api/v1/auth/me') return Response.json({ userId: 'u1', workspaceId: 'w1' });
   if (path === '/api/v1/auth/refresh') return Response.json(TOKEN);
   if (path === '/api/v1/assets/config') return Response.json({ directUpload: true });
   if (path === '/api/v1/assets/uploads' && method === 'POST') {
@@ -139,6 +146,7 @@ beforeEach(async () => {
   stdout = [];
   calls.length = 0;
   uploadCount = 0;
+  loseCreateResponse = false;
   initiated.clear();
   failPutFor = new Set();
   accessKnown = new Set();
@@ -658,5 +666,192 @@ describe('assets commands', () => {
     expect(await main(args(['assets', 'download', assetId(1), '--out', out]))).toBe(0);
     expect(await readFile(out, 'utf8')).toBe('<mxfile/>');
     expect(lastJson()).toMatchObject({ ok: true, data: { assetId: assetId(1) } });
+  });
+});
+
+const htmlFile = async () => {
+  const file = join(dir, 'report.html');
+  await writeFile(file, '<title>AI report</title><script>window.test = 1</script>');
+  return file;
+};
+
+describe('HTML commands', () => {
+  it('prepares an HTML insertion with defaults, caches the immutable source and never commits', async () => {
+    const file = await htmlFile();
+    const command = ['html', 'insert', DOCUMENT_ID, '--file', file, '--base-revision', '3', '--at', 'end'];
+    expect(await main(args(command))).toBe(0);
+    expect(compileCalls()[0]?.body).toMatchObject({
+      baseRevision: 3,
+      edits: [
+        {
+          type: 'insert',
+          at: 'end',
+          blocks: [
+            {
+              type: 'htmlEmbed',
+              attrs: { title: 'report', mimeType: 'text/html', caption: null, height: 420, externalResources: true },
+            },
+          ],
+        },
+      ],
+    });
+    stdout.length = 0;
+    expect(await main(args(command))).toBe(0);
+    expect(uploadCalls()).toHaveLength(1);
+    expect(calls.some(call => call.path.endsWith('/changes') || call.path === '/api/v1/documents')).toBe(false);
+  });
+
+  it('uses the filename for an actual content.html file instead of the unnamed-stdin title', async () => {
+    const file = join(dir, 'content.html');
+    await writeFile(file, '<h1>Report</h1>');
+    expect(await main(args(['html', 'create', '--file', file]))).toBe(0);
+    expect(calls.find(call => call.path === '/api/v1/documents')?.body).toMatchObject({ title: 'content' });
+  });
+
+  it('replaces only asset metadata while retaining the original block and display settings', async () => {
+    BLOCK.type = 'htmlEmbed';
+    BLOCK.attrs = {
+      blockId: 'b1',
+      assetId: assetId(99),
+      title: 'User title',
+      caption: 'Keep',
+      height: 700,
+      externalResources: false,
+    };
+    const file = await htmlFile();
+    expect(
+      await main(args(['html', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', file, '--base-revision', '3'])),
+    ).toBe(0);
+    const body = compileCalls()[0]?.body as {
+      edits: { type: string; blockId: string; attributes: Record<string, unknown> }[];
+    };
+    expect(body.edits[0]).toMatchObject({
+      type: 'set_attributes',
+      blockId: 'b1',
+      attributes: { assetId: assetId(1), mimeType: 'text/html' },
+    });
+    expect(body.edits[0]?.attributes).not.toHaveProperty('title');
+    expect(body.edits[0]?.attributes).not.toHaveProperty('height');
+  });
+
+  it('updates display fields without uploading, including clearing a caption', async () => {
+    BLOCK.type = 'htmlEmbed';
+    expect(
+      await main(
+        args([
+          'html',
+          'update',
+          DOCUMENT_ID,
+          '--block-id',
+          'b1',
+          '--base-revision',
+          '3',
+          '--caption',
+          'null',
+          '--height',
+          '600',
+          '--external-resources',
+          'off',
+        ]),
+      ),
+    ).toBe(0);
+    expect(compileCalls()[0]?.body).toMatchObject({
+      edits: [
+        { type: 'set_attributes', blockId: 'b1', attributes: { caption: null, height: 600, externalResources: false } },
+      ],
+    });
+    expect(uploadCalls()).toHaveLength(0);
+  });
+
+  it('rejects a wrong block before uploading or compiling', async () => {
+    const file = await htmlFile();
+    expect(
+      await main(args(['html', 'replace', DOCUMENT_ID, '--block-id', 'b1', '--file', file, '--base-revision', '3'])),
+    ).toBe(2);
+    expect(uploadCalls()).toHaveLength(0);
+    expect(compileCalls()).toHaveLength(0);
+  });
+
+  it('freezes a lost page creation before sending and resumes the same body without needing the source file', async () => {
+    const file = await htmlFile();
+    loseCreateResponse = true;
+    expect(
+      await main(args(['html', 'create', '--file', file, '--parent-id', DOCUMENT_ID, '--external-resources', 'off'])),
+    ).toBe(7);
+    const diagnostic = JSON.parse(stderr[0]!);
+    const failure = JSON.parse(stderr.slice(1).join('')).error;
+    expect(failure).toMatchObject({ code: 'unknown_outcome', operationId: diagnostic.operationId });
+    expect(failure.nextAction).toContain('html resume');
+    const original = calls.find(call => call.path === '/api/v1/documents')?.body;
+    expect(original).toMatchObject({
+      operationId: diagnostic.operationId,
+      parentId: DOCUMENT_ID,
+      title: 'report',
+      contentSchemaVersion: 8,
+    });
+    await rm(file);
+    stdout.length = 0;
+    stderr.length = 0;
+    expect(await main(args(['html', 'pending']))).toBe(0);
+    expect((lastJson().data as { items: unknown[] }).items).toHaveLength(1);
+    stdout.length = 0;
+    loseCreateResponse = false;
+    expect(await main(args(['html', 'resume', diagnostic.operationId]))).toBe(0);
+    expect(calls.filter(call => call.path === '/api/v1/documents').map(call => call.body)).toEqual([
+      original,
+      original,
+    ]);
+    expect(uploadCalls()).toHaveLength(1);
+    expect(lastJson().data).toMatchObject({ documentId: DOCUMENT_ID, operationId: diagnostic.operationId });
+    stdout.length = 0;
+    expect(await main(args(['html', 'pending']))).toBe(0);
+    expect((lastJson().data as { items: unknown[] }).items).toHaveLength(0);
+    stdout.length = 0;
+    expect(await main(args(['html', 'resume', diagnostic.operationId]))).toBe(0);
+    expect(calls.filter(call => call.path === '/api/v1/documents')).toHaveLength(2);
+  });
+
+  it('refuses recovery on a different server or account, and rejects a changed frozen request', async () => {
+    const file = await htmlFile();
+    loseCreateResponse = true;
+    expect(await main(args(['html', 'create', '--file', file]))).toBe(7);
+    const id = JSON.parse(stderr[0]!).operationId;
+    const path = join(dir, 'state', 'profiles', 'p', 'html-creations', `${id}.json`);
+    const record = JSON.parse(await readFile(path, 'utf8'));
+    const writes = () => calls.filter(call => call.path === '/api/v1/documents').length;
+    await writeJsonAtomic(path, { ...record, baseUrl: 'https://other.example.test' });
+    stdout.length = 0;
+    stderr.length = 0;
+    expect(await main(args(['html', 'resume', id]))).toBe(4);
+    await writeJsonAtomic(path, { ...record, identity: { userId: 'u2', workspaceId: 'w1' } });
+    stderr.length = 0;
+    expect(await main(args(['html', 'resume', id]))).toBe(4);
+    await writeJsonAtomic(path, { ...record, request: { ...record.request, title: 'Changed' } });
+    stderr.length = 0;
+    expect(await main(args(['html', 'resume', id]))).toBe(1);
+    expect(writes()).toBe(1);
+  });
+
+  it('reports an acknowledged create separately when saving the local receipt fails', async () => {
+    const file = await htmlFile();
+    const original = fileModule.writeJsonAtomic;
+    vi.spyOn(fileModule, 'writeJsonAtomic').mockImplementation(async (path, value, mode) => {
+      if (path.includes('html-creations') && (value as { receipt?: unknown }).receipt) throw new Error('disk failure');
+      return original(path, value, mode);
+    });
+    expect(await main(args(['html', 'create', '--file', file]))).toBe(1);
+    const failure = JSON.parse(stderr.slice(1).join('')).error;
+    expect(failure).toMatchObject({ code: 'journal', outcome: 'succeeded', receipt: { documentId: DOCUMENT_ID } });
+    expect(calls.filter(call => call.path === '/api/v1/documents')).toHaveLength(1);
+  });
+
+  it('downloads an explicit HTML block as original bytes without running it', async () => {
+    BLOCK.type = 'htmlEmbed';
+    BLOCK.attrs = { assetId: assetId(99) };
+    accessKnown.add(assetId(99));
+    const out = join(dir, 'saved.html');
+    expect(await main(args(['html', 'download', DOCUMENT_ID, '--block-id', 'b1', '--out', out]))).toBe(0);
+    expect(await readFile(out, 'utf8')).toBe('<mxfile/>');
+    expect(uploadCalls()).toHaveLength(0);
   });
 });

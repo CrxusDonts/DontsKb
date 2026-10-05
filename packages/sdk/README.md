@@ -116,3 +116,7 @@ corepack pnpm --filter @dontskb/sdk test:artifact
 事件驱动宿主可调用 `client.auth.device.pollOnce(grant, { signal })`，每次只请求一次；`AUTHORIZATION_PENDING` / `SLOW_DOWN` 错误由宿主持久调度，宿主负责原始授权的到期时间，不能重建相对期限延长授权。CLI 继续使用 `awaitApproval`。
 
 `SessionStore` 可选实现 `readAccess/writeAccess/clearAccess`，仅用于可信易失存储（扩展 `storage.session`）。普通 session record 仍禁止持久化访问令牌。缓存与当前 refresh record 绑定、在相同 exclusive lock 下读写，过期或被 401 拒绝的 access 不会复用；没有这些方法的宿主行为保持不变。
+
+## HTML 块构造
+
+`htmlBlock({ asset, title, caption?, height?, externalResources? })` 从已确认的 `text/html` 资产构造版本 8 的 `htmlEmbed`，默认说明为空、高度 420、外部资源开启；校验 5 MiB 资产和展示字段边界，不执行源码。构造器不分配 blockId，插入意图仍由服务器编译分配身份。独立页面创建可在传入 `documents.create` 的正式正文中分配稳定 blockId，并提供 `operationId`；调用者必须保留相同初始请求以恢复未知结果。CLI 的 `html create / resume` 已包含文件持久化与身份隔离。

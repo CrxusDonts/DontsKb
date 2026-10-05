@@ -53,3 +53,5 @@ HTML 草稿按账号、工作区和目标隔离。另一个窗口更新草稿时
 HTML 运行在两层 sandbox iframe 中。可信静态宿主的 `frame-src 'none'` 阻止内部画布导航；运行副本按声明的 HTTPS origin 限定脚本、样式、图片、字体和媒体。fetch/XHR/WebSocket、iframe、表单提交、宿主 DOM/storage、应用和对象存储源不开放。外部资源关闭时只允许文件内资源；资源错误提示不影响原文件下载。导航被拒绝时浏览器可能显示错误画布，可重新运行。sandbox 并非 CPU 配额，恶意死循环仍可能影响浏览器响应；暂停入口用于销毁可响应的实例。
 
 独立页面创建使用 `POST /documents` 可选 UUID `operationId`，同工作区/用户/操作重放返回现有页面；修改初始请求返回 `409 IDEMPOTENCY_CONFLICT`。本地草稿保留操作 ID 和已确认资产以处理网络未知结果。数据库迁移 `0016_document_creation_idempotency.sql` 只新增操作记录表；现有文档不会重写。
+
+CLI 的 `html create / insert / replace / update / download` 复用上述资产和版本 8 内容契约，支持文件及保留原字节的 UTF-8 stdin。独立创建在发送前保存冻结请求，通过 `html pending / resume` 恢复；文章插入与修改继续 prepare → preview → commit。命令示例、默认值及未知结果处理见 [CLI HTML 指南](cli.md#保存与维护-html)。

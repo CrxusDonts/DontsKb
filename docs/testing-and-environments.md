@@ -333,3 +333,7 @@ corepack pnpm --filter @dontskb/browser-extension test:e2e
 Web capture suite 使用实际 app/router 与拦截公开 HTTP 的无凭据 fixture；扩展 suite 使用真实 MV3 worker/storage/网络与本地协议 fixture。它们分别证明浏览器行为，不能代替真实 API+DB 验证。扩展 popup 作为扩展标签加载，原生工具栏、右键菜单、初次权限面板仍需普通桌面人工验收；不添加生产测试后门来绕过原生限制。
 
 视觉矩阵包括 375/768/1024/1440、手机横屏、light/dark、200% 文本、键盘/焦点/44px、预览空间稳定、新内容提示和 reduced-motion。截图只使用非敏感 fixture；trace/HAR 关闭。CLI 产物+授权协议、Skill 压力用例与真实手机 AI 转发必须分别报告。最新证据见[收集卡片验收](superpowers/reports/2026-09-13-capture-cards-acceptance.md)。
+
+### HTML CLI 验证
+
+CLI 单元测试覆盖资源缓存、准备变更、替换保留展示、独立创建冻结与同操作恢复、跨服务器/账号拒绝和成功回执落盘失败。`corepack pnpm --filter @dontskb/cli test:process` 使用构建产物与本机 HTTP 协议夹具，验证 UTF-8 stdin 原字节（含 BOM/换行）、上传与丢响应恢复、无效/超限输入和 SIGINT。它不连接真实 API/数据库，不能作为生产写入或 HTML 浏览器运行验收。可设 `DONTKSB_CLI_BINARY=<当前平台的独立可执行文件>`，用同一 process suite 验证原生打包运行时；不要在 macOS 运行 Linux 二进制。

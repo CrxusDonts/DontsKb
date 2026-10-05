@@ -12,8 +12,9 @@ test('built SDK runs in independent Node without workspace runtime dependencies'
     await writeFile(
       join(directory, 'consumer.mjs'),
       `
-      import { createDontsKbClient, SdkError } from './sdk.mjs';
+      import { createDontsKbClient, htmlBlock, SdkError } from './sdk.mjs';
       import assert from 'node:assert/strict';
+      assert.equal(htmlBlock({asset:{id:'11111111-1111-4111-8111-111111111111',filename:'report.html',mimeType:'text/html',size:100,sha256:'0'.repeat(64),createdAt:'2026-01-01T00:00:00.000Z'},title:'Report'}).attrs.externalResources, true);
       const calls = [];
       const kb = createDontsKbClient({baseUrl:'https://kb.example', fetch: async input => {
         const path = new URL(typeof input === 'string' ? input : input.url).pathname;

@@ -19,10 +19,10 @@ gh release download \
 可固定版本或修改安装目录：
 
 ```bash
-gh release download v0.2.0 \
+gh release download v0.3.0 \
   --repo CrxusDonts/DontsKb \
   --pattern install.sh \
-  --output - | DONTKSB_VERSION=v0.2.0 DONTKSB_INSTALL_DIR="$HOME/bin" sh
+  --output - | DONTKSB_VERSION=v0.3.0 DONTKSB_INSTALL_DIR="$HOME/bin" sh
 ```
 
 安装器还支持 `DONTKSB_REPO`，用于从仓库的镜像或 fork 下载。它只通过已经登录的 `gh` 访问私有 Release，不接收或持久化 GitHub Token。
@@ -51,7 +51,7 @@ corepack pnpm --filter @dontskb/cli build
 corepack pnpm --filter @dontskb/cli exec node scripts/generate-intent-schema.mjs
 ```
 
-维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.2.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测及全部四个平台的 Skill 压缩包路径、内容和权限检查，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
+维护者发布新版本时，需要同时更新 `apps/cli/package.json` 的版本和 `CLI_VERSION`，提交后在该提交创建同版本标签（如 `v0.3.0`）并推送。`Release CLI` 工作流会拒绝标签与包版本不一致的发布，运行 Node 产物测试，编译四个平台，执行 Linux 独立二进制烟测及全部四个平台的 Skill 压缩包路径、内容和权限检查，并发布 `install.sh`、四个压缩包和 `SHA256SUMS`。已存在的同名 Release 不会被覆盖。
 
 ## 输出与退出码约定
 
@@ -240,6 +240,50 @@ schema 输出由 CLI 命令表反射，参数解析也读取同一份契约；�
 
 搜索默认 `--scope all`，返回页面与卡片的统一结果；只处理页面的脚本可显式指定 `--scope documents`。JSON `items` 使用 `type: document|capture` 区分，分别读取 `documentId` 或 `captureId`。筛选范围改变后从第一页重新查询；`--tag` 仅匹配页面。
 
-### HTML 资产
+## 保存与维护 HTML
 
-`dontskb assets upload report.html`（或 `.htm`）检测为 `text/html`；有效 UTF-8、非空、最大 5 MiB。CLI 保留 BOM 和原字节。可在版本 8 正文的 `htmlEmbed` 或 `dontskb-html` Markdown 指令中引用该资产，继续使用 changes prepare / preview / commit 的既有流程。不会由 CLI 执行 HTML。
+从 CLI v0.3.0 起，HTML 与图片、图表一样有专用命令。无需先上传资产或手写 Tiptap JSON；生成的 HTML 可独立保存，也可直接插入已有文章。
+
+```bash
+# 直接保存独立页面，返回可打开的 webUrl
+dontskb html create --file report.html --title '季度报告'
+cat report.html | dontskb html create --file - --filename report.html --parent-id <parentId>
+
+# 插入文章：先准备、检查，再明确提交
+dontskb html insert <documentId> --file report.html --base-revision <n> --at end --out prepared.json
+dontskb changes preview --file prepared.json
+dontskb changes commit --file prepared.json
+
+# 替换源码，保留块身份、标题、说明、高度与外部资源设置
+dontskb html replace <documentId> --block-id <blockId> --file revised.html --base-revision <n> --out prepared.json
+
+# 只调整展示，不上传或修改源码
+dontskb html update <documentId> --block-id <blockId> --base-revision <n> \
+  --height 600 --external-resources off --caption null --out prepared.json
+
+# 独立 HTML 页面无需 block-id；文章里的嵌入则明确选择块
+dontskb html download <htmlPageId> --out original.html
+dontskb html download <documentId> --block-id <blockId> --out original.html
+
+dontskb schema html.create
+dontskb schema html.insert
+```
+
+`create / insert / replace` 的 `--file` 支持 `.html/.htm` 本地文件或 `-`（stdin）。输入必须是有效、非空、无 NUL 的 UTF-8，最多 5 MiB；保留 BOM、换行和原字节，CLI 不移除 Markdown 围栏、不执行 HTML。AI 应通过文件写入接口保存原始 HTML，再传文件或安全 stdin；不要把代码拼进 argv、可展开 heredoc 或 shell 表达式。`--filename` 仅用于 stdin，接受 `.html/.htm` 文件名，默认 `content.html`。裸资产命令 `assets upload report.html` 仍可使用。
+
+新 HTML 的标题可用 `--title` 指定（最多 200 字符）；CLI 默认采用文件名去掉扩展名，未命名 stdin 采用“HTML 内容”，不读取 HTML 中的脚本或依赖网页运行结果。`--caption` 最多 2000 字符，精确字面量 `null` 清除说明；`--height` 是 280–960 的整数，默认 420；`--external-resources on|off` 默认 `on`，沿用 Web 的外部资源策略。`html update --title` 只修改嵌入标题，页面标题仍通过通用 changes 流程修改。
+
+`insert` 必须选择 `--after-block-id / --before-block-id / --parent-block-id [--at start|end]` 或根级 `--at start|end`。修改已有页面均要求当前 `--base-revision`；CLI 在上传前检查修订，替换和展示更新还检查块类型。prepare 会上传或复用资产，但不会写入文章；preview 是服务器结构化内容预览，实际 HTML 画面仍在 Web 中查看。只有 `changes commit` 才发布这些修改。
+
+### 独立页面创建与恢复
+
+`html create` 直接创建页面，支持 `--parent-id` 选择父页面；省略则保存于工作区顶层。创建前，CLI 将初始请求、服务器、账号/工作区、操作 ID 和已确认资产持久化到当前 profile 的 `html-creations` 目录，权限沿用私有 CLI 状态目录。记录不包含凭据、签名 URL 或原始 HTML 字节。成功 stdout 仍是一个 JSON envelope，`data` 含 `documentId`、`operationId`、标题、修订、状态和 `webUrl`；发送前 stderr 输出一行 `{ "event": "html_create", "operationId": "…" }`。
+
+```bash
+dontskb html pending [--limit <1-100>]
+dontskb html resume <operationId>
+```
+
+退出码 `7` 表示创建可能已生效。使用 stderr 诊断或最终错误的 `operationId` 执行 `html resume`，或从 `html pending` 找回操作；不要再次执行 create。resume 读取冻结请求，不重读源文件、不重新上传、不更换操作 ID，源文件被删除后也能恢复；原服务器、账号和工作区必须一致。同 ID/同请求返回同一页面，已保存本地回执的再次 resume 只返回原回执。回执描述原创建结果，需要当前页面状态时重新 `docs get`。
+
+pending 仅表示本地尚无成功回执，不能据此认定服务器未保存；已发送请求之后仍需核实结果。若页面确认成功而本地回执落盘失败，错误包含 `outcome: succeeded` 与 `receipt`，页面已保存，修复本地存储后恢复同一操作即可。上传阶段若返回未知结果、尚未冻结建页请求，则先按资产错误的 `nextAction` 核实并登记已上传资产，不能盲目重复上传；通用资产缓存和未引用资产宽限规则保持一致。

@@ -45,7 +45,7 @@ export type InspectedFile = {
   sha256: string;
   bytes: Uint8Array;
 };
-export type ExpectKind = 'image' | 'diagram-source' | 'diagram-preview' | 'any';
+export type ExpectKind = 'image' | 'diagram-source' | 'diagram-preview' | 'html' | 'any';
 
 function extensionOf(filename: string): string {
   const index = filename.lastIndexOf('.');
@@ -101,6 +101,7 @@ function detectMimeType(bytes: Uint8Array, filename: string): string {
 }
 
 const EXPECTATIONS: Record<Exclude<ExpectKind, 'any'>, { test: (mimeType: string) => boolean; wanted: string }> = {
+  html: { test: mimeType => mimeType === 'text/html', wanted: 'a UTF-8 .html or .htm file' },
   image: { test: mimeType => mimeType.startsWith('image/'), wanted: 'an image (png, jpeg, gif, webp)' },
   'diagram-source': { test: mimeType => mimeType === 'text/plain', wanted: 'a text/plain Draw.io source' },
   'diagram-preview': { test: mimeType => mimeType === 'image/png', wanted: 'an image/png preview' },
@@ -283,14 +284,19 @@ export async function readBlock(
   };
 }
 
-export function requireBlockType(block: BlockSummary, expected: 'assetImage' | 'diagram' | 'attachment'): void {
+export function requireBlockType(
+  block: BlockSummary,
+  expected: 'assetImage' | 'diagram' | 'attachment' | 'htmlEmbed',
+): void {
   if (block.type === expected) return;
   const label =
     expected === 'assetImage'
       ? 'an image block'
-      : expected === 'attachment'
-        ? 'an attachment block'
-        : 'a diagram block';
+      : expected === 'htmlEmbed'
+        ? 'an HTML block'
+        : expected === 'attachment'
+          ? 'an attachment block'
+          : 'a diagram block';
   throw new CliError('usage', `Block ${block.blockId} is a ${block.type} block, not ${label}.`);
 }
 

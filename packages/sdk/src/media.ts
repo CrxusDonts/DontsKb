@@ -4,7 +4,10 @@ import { SdkError } from './errors.js';
 /** Builders for media blocks used in intent edits. They emit data only; block IDs are
  * assigned server-side by the compile step and metadata validity is re-checked there. */
 export type ImagePresentation = { widthPercent?: number; alignment?: 'left' | 'center' | 'right' };
-export type MediaBlock = { type: 'assetImage' | 'diagram' | 'attachment'; attrs: Record<string, unknown> };
+export type MediaBlock = {
+  type: 'assetImage' | 'diagram' | 'attachment' | 'htmlEmbed';
+  attrs: Record<string, unknown>;
+};
 
 const ALIGNMENTS = new Set(['left', 'center', 'right']);
 const IMAGE_MIME = /^image\/[a-z0-9][a-z0-9.+-]*$/i;
@@ -84,4 +87,24 @@ export function attachmentAttributesPatch(
   asset: AssetMetadata,
 ): Record<string, unknown> {
   return metadataFields(asset);
+}
+
+export type HtmlPresentation = { title: string; caption?: string | null; height?: number; externalResources?: boolean };
+
+export function htmlBlock(input: { asset: AssetMetadata } & HtmlPresentation): MediaBlock {
+  const metadata = metadataFields(input.asset);
+  if (input.asset.mimeType !== 'text/html' || input.asset.size <= 0 || input.asset.size > 5 * 1024 * 1024)
+    throw new SdkError('invalid_input', 'HTML blocks require a text/html asset of at most 5 MiB.');
+  if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 200)
+    throw new SdkError('invalid_input', 'HTML title must be non-blank and at most 200 characters.');
+  const caption = input.caption ?? null;
+  const height = input.height ?? 420;
+  const externalResources = input.externalResources ?? true;
+  if (caption !== null && (typeof caption !== 'string' || caption.length > 2000))
+    throw new SdkError('invalid_input', 'HTML caption accepts at most 2000 characters.');
+  if (!Number.isInteger(height) || height < 280 || height > 960)
+    throw new SdkError('invalid_input', 'HTML height must be an integer between 280 and 960.');
+  if (typeof externalResources !== 'boolean')
+    throw new SdkError('invalid_input', 'externalResources must be a boolean.');
+  return { type: 'htmlEmbed', attrs: { ...metadata, title: input.title, caption, height, externalResources } };
 }

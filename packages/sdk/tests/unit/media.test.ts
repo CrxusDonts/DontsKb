@@ -4,6 +4,7 @@ import {
   attachmentBlock,
   diagramBlock,
   imageBlock,
+  htmlBlock,
   type ImagePresentation,
   type MediaBlock,
 } from '../../src/media';
@@ -194,5 +195,41 @@ describe('media blocks', () => {
       return;
     }
     verify?.(call());
+  });
+});
+
+const html = asset('0d3f4d1e-1000-4000-8000-000000000005', 'report.html', 'text/html', 100);
+describe('HTML block builders', () => {
+  it('uses validated immutable metadata and explicit presentation defaults without a block identity', () => {
+    expect(htmlBlock({ asset: html, title: 'Report' })).toEqual({
+      type: 'htmlEmbed',
+      attrs: {
+        assetId: html.id,
+        filename: html.filename,
+        mimeType: 'text/html',
+        size: 100,
+        title: 'Report',
+        caption: null,
+        height: 420,
+        externalResources: true,
+      },
+    });
+  });
+  it('retains explicit caption, height and disabled external resources', () => {
+    expect(
+      htmlBlock({ asset: html, title: 'Report', caption: 'Local', height: 960, externalResources: false }).attrs,
+    ).toMatchObject({ caption: 'Local', height: 960, externalResources: false });
+  });
+  it.each([
+    { asset: pdf, title: 'Report' },
+    { asset: { ...html, size: 5242881 }, title: 'Report' },
+    { asset: { ...html, size: 0 }, title: 'Report' },
+    { asset: html, title: ' ' },
+    { asset: html, title: 'x'.repeat(201) },
+    { asset: html, title: 'Report', height: 279 },
+    { asset: html, title: 'Report', height: 420.5 },
+    { asset: html, title: 'Report', caption: 'x'.repeat(2001) },
+  ])('rejects unsupported HTML metadata or presentation', input => {
+    expect(() => htmlBlock(input)).toThrow(SdkError);
   });
 });
