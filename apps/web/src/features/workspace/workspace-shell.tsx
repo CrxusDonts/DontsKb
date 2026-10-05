@@ -25,6 +25,7 @@ import {
   useState,
 } from 'react';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
+import { SegmentedControl } from '../../ui/segmented-control';
 import { AccountMenu } from '../auth/logout-button';
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
@@ -545,12 +546,21 @@ export function WorkspaceShell({
     const root = shellRef.current;
     const header = root?.querySelector<HTMLElement>('.workspace-topbar');
     if (!root || !header || typeof ResizeObserver === 'undefined') return;
-    const update = () => root.style.setProperty('--editor-header-height', `${header.getBoundingClientRect().height}px`);
-    const observer = new ResizeObserver(update);
+    let frame = 0;
+    const update = () => {
+      const height = `${header.getBoundingClientRect().height}px`;
+      if (root.style.getPropertyValue('--editor-header-height') !== height)
+        root.style.setProperty('--editor-header-height', height);
+    };
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    });
     observer.observe(header);
     update();
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       root.style.removeProperty('--editor-header-height');
     };
   }, []);
@@ -596,28 +606,16 @@ export function WorkspaceShell({
                   <TrayIcon size={18} aria-hidden="true" />
                   收集箱
                 </a>
-                <button
-                  ref={trashTrigger}
-                  type="button"
-                  className="my-2 flex min-h-11 w-full items-center gap-2 rounded-md border-0 bg-transparent px-3 text-sm text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
-                  onClick={() => setTrashOpen(true)}
-                >
-                  <TrashIcon size={18} aria-hidden="true" />
-                  回收站
-                </button>
-                <div className="state-switch my-2 flex gap-1" role="group" aria-label="导航视图">
-                  {(['pages', 'outline'] as const).map(tab => (
-                    <button
-                      key={tab}
-                      type="button"
-                      aria-pressed={navigationTab === tab}
-                      onClick={() => dispatchPanels({ type: 'navigation/select', tab })}
-                      className="state-switch-option min-h-9 flex-1 rounded-md border-0 bg-transparent text-xs text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent"
-                    >
-                      {tab === 'pages' ? '页面' : '本文目录'}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  label="导航视图"
+                  value={navigationTab}
+                  items={[
+                    { value: 'pages', label: '页面' },
+                    { value: 'outline', label: '本文目录' },
+                  ]}
+                  onChange={tab => dispatchPanels({ type: 'navigation/select', tab })}
+                  className="my-3 flex w-full border border-solid border-subtle"
+                />
               </>
             }
             showOutline={navigationTab === 'outline'}
@@ -631,7 +629,20 @@ export function WorkspaceShell({
             }
             hidden={!pagesOpen}
             resizeHandle={pageTreeResize.handle}
-            footer={<AccountMenu actions={accountActions} />}
+            footer={
+              <div className="mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-2">
+                <button
+                  ref={trashTrigger}
+                  type="button"
+                  className="flex min-h-9 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-muted hover:bg-hover hover:text-foreground pointer-coarse:min-h-11"
+                  onClick={() => setTrashOpen(true)}
+                >
+                  <TrashIcon size={17} aria-hidden="true" />
+                  回收站
+                </button>
+                <AccountMenu actions={accountActions} />
+              </div>
+            }
             favorites={
               workspaceId ? (
                 <FavoritePages
@@ -661,7 +672,7 @@ export function WorkspaceShell({
         </div>
         <main className="workspace-main isolate min-w-0 [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
           <header
-            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2"
+            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-3"
             data-view-mode={viewMode}
           >
             <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
@@ -683,39 +694,25 @@ export function WorkspaceShell({
                 onOpen={openFromPanel}
               />
               {viewMode === undefined || onViewModeChange === undefined || documentLoading ? null : (
-                <div className="view-mode-switch state-switch" data-mode={viewMode} role="group" aria-label="页面模式">
-                  {(['browse', 'edit'] as const).map(candidate => {
-                    const active = viewMode === candidate;
-                    const blocked = active || viewModeSwitchLockedReason !== undefined;
-                    const label = candidate === 'browse' ? '浏览' : '编辑';
-                    return (
-                      <button
-                        key={candidate}
-                        type="button"
-                        className={
-                          active
-                            ? 'view-mode-option state-switch-option is-active'
-                            : 'view-mode-option state-switch-option'
-                        }
-                        aria-pressed={active}
-                        aria-disabled={blocked || undefined}
-                        title={
-                          active
-                            ? undefined
-                            : viewModeSwitchLockedReason !== undefined
-                              ? viewModeSwitchLockedReason
-                              : `切换到${label}模式`
-                        }
-                        onPointerDown={event => event.preventDefault()}
-                        onClick={() => {
-                          if (!blocked) preserveReadingAnchor(() => onViewModeChange(candidate));
-                        }}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <SegmentedControl
+                  label="页面模式"
+                  value={viewMode}
+                  className="view-mode-switch shrink-0 rounded-[8px] border border-solid border-subtle p-0.5"
+                  items={(['browse', 'edit'] as const).map(candidate => ({
+                    value: candidate,
+                    label: candidate === 'browse' ? '浏览' : '编辑',
+                    ariaDisabled: candidate === viewMode || viewModeSwitchLockedReason !== undefined,
+                    title:
+                      candidate === viewMode
+                        ? undefined
+                        : (viewModeSwitchLockedReason ?? `切换到${candidate === 'browse' ? '浏览' : '编辑'}模式`),
+                    className: 'view-mode-option min-w-11 max-[600px]:min-h-11',
+                  }))}
+                  onPointerDown={event => event.preventDefault()}
+                  onChange={candidate => {
+                    if (!viewModeSwitchLockedReason) preserveReadingAnchor(() => onViewModeChange(candidate));
+                  }}
+                />
               )}
               <div
                 aria-hidden={documentLoading || contentLayout === 'collection'}
@@ -854,7 +851,7 @@ export function WorkspaceShell({
             className={
               contentLayout === 'collection'
                 ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px]'
-                : `writing-canvas mx-auto mt-[clamp(1.5rem,5vh,3rem)] mb-10 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[892px]'}`
+                : `writing-canvas mx-auto mt-[clamp(2rem,6vh,4rem)] mb-12 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[892px]'}`
             }
             data-reading-width={readingWidth}
           >
@@ -863,7 +860,7 @@ export function WorkspaceShell({
                 className={
                   contentLayout === 'collection'
                     ? 'mt-0 mb-6 text-2xl font-semibold tracking-tight'
-                    : 'mt-0 mb-6 py-[2px] text-[clamp(2rem,4vw,2.75rem)] leading-[1.1] tracking-[-0.04em]'
+                    : 'mt-0 mb-6 py-[2px] text-[clamp(1.625rem,2.5vw,2rem)] font-semibold leading-[1.3] tracking-[-0.025em]'
                 }
               >
                 {documentTitle}
@@ -885,7 +882,7 @@ export function WorkspaceShell({
             )}
             <div
               aria-busy={documentLoading || documentPreparing}
-              className="editor-slot min-h-64 text-base leading-[1.7] text-foreground"
+              className="editor-slot min-h-64 text-base leading-[1.75] text-foreground"
             >
               {editor}
             </div>

@@ -1,3 +1,5 @@
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import { closeHistory } from '@tiptap/pm/history';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
@@ -79,7 +81,7 @@ export function FindReplacePanel({
   };
   return (
     <section
-      className="find-replace-panel"
+      className="find-replace-panel my-2 max-h-[min(18rem,40dvh)] overflow-y-auto grid gap-3 rounded-xl border border-solid border-subtle bg-panel p-3 text-xs text-muted"
       aria-label="文档内查找替换"
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || composing.current) return;
@@ -94,10 +96,10 @@ export function FindReplacePanel({
         }
       }}
     >
-      <div className="find-row">
+      <div className="find-row flex flex-wrap items-center gap-2 [&>label:not(.find-case)]:grid [&>label:not(.find-case)]:min-w-0 [&>label:not(.find-case)]:flex-1 [&>label:not(.find-case)]:gap-1.5 [&>output]:shrink-0">
         <label>
           查找
-          <input
+          <Input
             ref={input}
             value={query}
             placeholder="查找当前文档"
@@ -122,13 +124,13 @@ export function FindReplacePanel({
               ? '无匹配结果'
               : '输入查找内容'}
         </output>
-        <button type="button" disabled={!state.results.length} onClick={() => navigate(-1)}>
+        <Button size="sm" type="button" disabled={!state.results.length} onClick={() => navigate(-1)}>
           上一处
-        </button>
-        <button type="button" disabled={!state.results.length} onClick={() => navigate(1)}>
+        </Button>
+        <Button size="sm" type="button" disabled={!state.results.length} onClick={() => navigate(1)}>
           下一处
-        </button>
-        <label className="find-case">
+        </Button>
+        <label className="find-case inline-flex shrink-0 items-center gap-1.5 [&>input]:accent-accent">
           <input
             type="checkbox"
             checked={state.caseSensitive}
@@ -139,14 +141,14 @@ export function FindReplacePanel({
           />
           区分大小写
         </label>
-        <button type="button" aria-label="关闭查找替换" onClick={close}>
+        <Button size="sm" type="button" aria-label="关闭查找替换" onClick={close}>
           关闭
-        </button>
+        </Button>
       </div>
-      <div className="find-row">
+      <div className="find-row flex flex-wrap items-center gap-2 [&>label:not(.find-case)]:grid [&>label:not(.find-case)]:min-w-0 [&>label:not(.find-case)]:flex-1 [&>label:not(.find-case)]:gap-1.5 [&>output]:shrink-0">
         <label>
           替换为
-          <input
+          <Input
             value={replacement}
             placeholder="留空则删除匹配文字"
             onCompositionStart={() => {
@@ -158,12 +160,12 @@ export function FindReplacePanel({
             onChange={event => setReplacement(event.target.value)}
           />
         </label>
-        <button type="button" disabled={!state.results.length} onClick={() => replace(false)}>
+        <Button size="sm" type="button" disabled={!state.results.length} onClick={() => replace(false)}>
           替换当前
-        </button>
-        <button type="button" disabled={!state.results.length} onClick={() => replace(true)}>
+        </Button>
+        <Button size="sm" type="button" disabled={!state.results.length} onClick={() => replace(true)}>
           全部替换
-        </button>
+        </Button>
         <span role="status">{notice}</span>
       </div>
     </section>

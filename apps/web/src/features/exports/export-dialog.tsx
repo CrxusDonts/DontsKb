@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '../../ui/button';
+import { inputClassName } from '../../ui/input';
 import { useApiClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -243,10 +245,10 @@ export function ExportDialog({
   };
 
   return (
-    <div className="document-dialog-backdrop">
+    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
       <section
         ref={dialog}
-        className="document-dialog export-dialog"
+        className="document-dialog w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:m-0 [&_h2]:mt-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted export-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-dialog-title"
@@ -265,20 +267,21 @@ export function ExportDialog({
           containModalFocus(event);
         }}
       >
-        <div className="dialog-heading">
+        <div className="dialog-heading flex items-start justify-between gap-3">
           <div>
-            <div className="document-dialog-kicker">Markdown 交换格式</div>
+            <div className="document-dialog-kicker text-xs font-medium text-subtle">Markdown 交换格式</div>
             <h2 id="export-dialog-title">导出 Markdown 与附件</h2>
           </div>
-          <button className="dialog-close" type="button" onClick={close}>
+          <Button variant="ghost" className="dialog-close shrink-0" type="button" onClick={close}>
             关闭
-          </button>
+          </Button>
         </div>
         <p>选择要打包的页面。归档只包含所选范围引用的附件，最多 100 个页面，最终 ZIP 不超过 20 MiB。</p>
-        <label className="export-search-field">
+        <label className="export-search-field mt-5 mb-4 grid gap-2 text-sm font-medium">
           <span>搜索页面</span>
           <input
             ref={search}
+            className={inputClassName}
             type="search"
             value={query}
             disabled={busy}
@@ -286,7 +289,7 @@ export function ExportDialog({
             placeholder="按标题或路径搜索"
           />
         </label>
-        <label className="export-descendants-option">
+        <label className="export-descendants-option my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-panel p-4 [&>input]:mt-1 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-[var(--accent)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted">
           <input
             type="checkbox"
             aria-label="包含子页面"
@@ -302,19 +305,27 @@ export function ExportDialog({
             <small>将每个已选页面下的全部子页面一起导出</small>
           </span>
         </label>
-        <p className="export-selection-summary" role="status">
+        <p className="export-selection-summary my-3 text-xs !text-muted" role="status">
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
-        <div className="export-page-list" role="group" aria-label="可导出页面">
+        <div
+          className="export-page-list max-h-[36dvh] min-h-28 overflow-y-auto rounded-xl border border-subtle bg-panel p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-muted"
+          role="group"
+          aria-label="可导出页面"
+        >
           {treeQuery.isPending ? <LoadingPlaceholder compact label="正在加载页面列表…" /> : null}
           {treeQuery.error !== null ? (
-            <p className="dialog-error" role="alert">
+            <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
               无法加载页面列表，请重试。
             </p>
           ) : null}
           {!treeQuery.isPending && treeQuery.error === null && rows.length === 0 ? <p>当前没有可导出的页面。</p> : null}
           {visibleRows.map(row => (
-            <label key={row.id} className="export-page-option" style={{ '--export-depth': row.depth } as CSSProperties}>
+            <label
+              key={row.id}
+              className="export-page-option flex min-h-12 cursor-pointer items-start gap-3 rounded-md py-2 pr-3 pl-[calc(0.75rem+min(var(--export-depth),5)*0.75rem)] hover:bg-hover focus-within:bg-hover [&>input]:mt-1 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-[var(--accent)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&_strong]:break-words [&_strong]:text-sm [&_small]:break-words [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted"
+              style={{ '--export-depth': row.depth } as CSSProperties}
+            >
               <input
                 type="checkbox"
                 aria-label={row.path}
@@ -333,32 +344,38 @@ export function ExportDialog({
           ) : null}
         </div>
         {overLimit ? (
-          <p className="dialog-error" role="alert">
+          <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
             实际会导出 {effective.size} 个页面，超过 100 个上限。请减少选择或关闭“包含子页面”。
           </p>
         ) : null}
         {missingSelectedCount > 0 ? (
-          <p className="dialog-error" role="alert">
+          <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
             有 {missingSelectedCount} 个已选页面已不在当前列表，请取消后重新打开导出并重新选择。
           </p>
         ) : null}
         {disabledReason === undefined ? null : (
-          <p className="dialog-error" role="alert">
+          <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
             {disabledReason}
           </p>
         )}
         {error === null ? null : (
-          <p className="dialog-error" role="alert">
+          <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
             {error}
           </p>
         )}
-        <div className="document-dialog-actions export-dialog-actions">
-          <button type="button" onClick={close}>
+        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle bg-raised px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5 export-dialog-actions">
+          <Button type="button" onClick={close}>
             取消
-          </button>
-          <button className="primary-button" type="button" disabled={blocked} onClick={() => void download()}>
+          </Button>
+          <Button
+            variant="primary"
+            className="primary-button"
+            type="button"
+            disabled={blocked}
+            onClick={() => void download()}
+          >
             {busy ? '正在导出…' : '下载 ZIP'}
-          </button>
+          </Button>
         </div>
       </section>
     </div>

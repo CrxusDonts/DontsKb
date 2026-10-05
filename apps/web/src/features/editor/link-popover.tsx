@@ -1,3 +1,5 @@
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import { normalizeSafeLink } from '@dontskb/editor';
 import type { Editor } from '@tiptap/react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -89,7 +91,7 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
 
   return (
     <div
-      className="link-popover"
+      className="link-popover absolute top-[calc(100%+0.5rem)] right-0 z-40 w-[min(22rem,calc(var(--selection-toolbar-available-width,100vw)-1.5rem))] max-w-[calc(100vw-2rem)] rounded-xl border border-solid border-subtle bg-raised p-4 text-sm text-foreground shadow-[var(--shadow-overlay)] [&_label]:mb-2 [&_label]:block [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted [&_p]:text-danger max-[700px]:[.format-toolbar_&]:fixed max-[700px]:[.format-toolbar_&]:inset-x-2 max-[700px]:[.format-toolbar_&]:top-[150px] max-[700px]:[.format-toolbar_&]:w-auto"
       role="dialog"
       aria-label="编辑链接"
       onKeyDown={event => {
@@ -106,7 +108,7 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
         }}
       >
         <label htmlFor="editor-link-address">链接地址</label>
-        <input
+        <Input
           ref={inputRef}
           id="editor-link-address"
           type="text"
@@ -125,16 +127,24 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
             {error}
           </p>
         )}
-        <div className="link-popover-actions">
+        <div className="link-popover-actions mt-4 flex flex-wrap justify-end gap-2">
           {activeHref(editor).length > 0 ? (
-            <button type="button" className="link-popover-remove" onClick={removeLink}>
+            <Button
+              size="sm"
+              type="button"
+              variant="danger"
+              className="link-popover-remove mr-auto"
+              onClick={removeLink}
+            >
               移除链接
-            </button>
+            </Button>
           ) : null}
-          <button type="button" onClick={closeAndFocus}>
+          <Button size="sm" type="button" onClick={closeAndFocus}>
             取消
-          </button>
-          <button type="submit">应用链接</button>
+          </Button>
+          <Button size="sm" variant="primary" type="submit">
+            应用链接
+          </Button>
         </div>
       </form>
     </div>

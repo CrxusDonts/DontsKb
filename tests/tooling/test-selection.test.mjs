@@ -40,6 +40,7 @@ test('browser extension tasks build the browser SDK entrypoint first', () => {
     const taskId = `@dontskb/browser-extension#${taskName}`;
     const extensionTask = report.tasks.find(task => task.taskId === taskId);
     assert.ok(extensionTask, `expected ${taskId} in the Turbo graph`);
+    if (taskName !== 'build') assert.equal(extensionTask.resolvedTaskDefinition.cache, false);
     assert.ok(extensionTask.dependencies.includes('@dontskb/sdk#build'), `${taskId} must build the browser SDK`);
   }
 });

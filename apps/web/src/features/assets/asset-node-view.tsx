@@ -1,8 +1,11 @@
 import { AssetImage, Attachment, buildImageReplacement, parseAssetBlockAttributes } from '@dontskb/editor';
+import { DownloadSimpleIcon, FileIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import { useEditorEditable } from '../editor/editability-context';
 import { ZoomableImage } from '../media/image-viewer';
 import type { AssetApi } from './asset-api';
@@ -102,7 +105,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         actions={
           editable &&
           services && (
-            <div className="asset-image-actions">
+            <div className="asset-image-actions mt-2 flex w-full flex-wrap items-center gap-2 border-0 border-t border-solid border-subtle pt-3 text-xs [&>[role=alert]]:m-0 [&>[role=alert]]:w-full [&>[role=alert]]:leading-5 [&>[role=alert]]:text-danger">
               <input
                 ref={picker}
                 hidden
@@ -115,9 +118,9 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
                   if (file) void replace(file);
                 }}
               />
-              <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
+              <Button size="sm" type="button" busy={busy} onClick={() => picker.current?.click()}>
                 {busy ? '正在替换…' : '替换图片'}
-              </button>
+              </Button>
               {error && <p role="alert">{error}</p>}
             </div>
           )
@@ -141,9 +144,9 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
           ) : (
             <p className="block-feedback block-feedback-error" role="alert">
               {image.error}{' '}
-              <button type="button" onClick={image.retry}>
+              <Button size="sm" type="button" onClick={image.retry}>
                 重试
-              </button>
+              </Button>
             </p>
           )
         ) : (
@@ -167,9 +170,10 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       </ImagePresentationFrame>
 
       {editable ? (
-        <label className="asset-image-caption">
+        <label className="asset-image-caption mt-2 block text-center text-sm text-muted">
           <span className="sr-only">图片说明</span>
-          <input
+          <Input
+            className="border-transparent bg-transparent text-center text-base sm:text-sm"
             type="text"
             aria-label="图片说明"
             value={alt}
@@ -178,7 +182,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
           />
         </label>
       ) : alt.length > 0 ? (
-        <figcaption>{alt}</figcaption>
+        <figcaption className="mt-2 text-center text-sm leading-6 text-muted">{alt}</figcaption>
       ) : null}
     </NodeViewWrapper>
   );
@@ -245,21 +249,27 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
   };
   return (
     <NodeViewWrapper
-      className="asset-attachment"
+      className="asset-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-solid border-subtle bg-panel p-4 text-sm"
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       role="group"
       aria-label={`附件 ${asset.filename}`}
       contentEditable={false}
     >
-      <span className="asset-attachment-copy">
+      <FileIcon size={24} className="shrink-0 text-muted" aria-hidden="true" />
+      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-1 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:text-muted">
         <strong>{asset.filename}</strong>
         <span>{formatAssetSize(asset.size)}</span>
       </span>
-      <button type="button" disabled={busy} onClick={() => void download()} aria-label={`下载 ${asset.filename}`}>
+      <Button size="sm" type="button" busy={busy} onClick={() => void download()} aria-label={`下载 ${asset.filename}`}>
+        <DownloadSimpleIcon size={16} aria-hidden="true" />
         {busy ? '下载中…' : '下载'}
-      </button>
-      {error === null ? null : <span role="alert">{error}</span>}
+      </Button>
+      {error === null ? null : (
+        <span className="w-full text-xs leading-6 text-danger" role="alert">
+          {error}
+        </span>
+      )}
     </NodeViewWrapper>
   );
 }

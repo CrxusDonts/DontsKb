@@ -3,7 +3,6 @@ import { useRouter } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { Capture, CaptureFilters } from './capture-api';
-import './capture-card.css';
 
 export const captureKindLabels = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
 export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件' } as const;
@@ -41,6 +40,7 @@ export function CaptureImage({ assetId, alt = '' }: { assetId: string; alt?: str
   const image = useProtectedImage(assetId);
   return image.url ? (
     <img
+      className="h-full w-full object-cover"
       src={image.url}
       alt={alt}
       width={80}
@@ -109,12 +109,12 @@ export function CaptureCard({
   const copy = captureCardCopy(capture);
   return (
     <article
-      className="capture-card"
+      className="capture-card group flex min-w-0 flex-col overflow-hidden rounded-xl border border-solid border-subtle bg-panel transition-colors duration-150 hover:border-strong focus-within:border-strong"
       data-capture-id={capture.id}
       data-has-preview={Boolean(imageId) || capture.previewStatus === 'pending'}
     >
       <a
-        className="capture-card-detail"
+        className="capture-card-detail flex-1 p-5 text-foreground no-underline focus-visible:outline-offset-[-3px]"
         href={href}
         aria-label={`打开卡片：${copy.title}`}
         onClick={event => {
@@ -129,36 +129,54 @@ export function CaptureCard({
         }}
       >
         <div className="capture-preview" ref={previewRef}>
-          <div className="capture-card-heading">
-            <h2>{copy.title}</h2>
-            <div className="capture-media" data-testid="capture-media" aria-busy={capture.previewStatus === 'pending'}>
+          <div className="mb-4 flex items-center gap-2 text-xs text-muted">
+            <Icon size={16} className="shrink-0" aria-hidden="true" />
+            <span>{captureKindLabels[capture.kind]}</span>
+            <span aria-hidden="true">·</span>
+            <span>{captureSourceLabels[capture.source]}</span>
+          </div>
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="m-0 min-h-14 line-clamp-2 break-words text-lg font-semibold leading-7 [overflow-wrap:anywhere]">
+                {copy.title}
+              </h2>
+              <p className="capture-card-summary mb-0 mt-2 min-h-18 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-muted [overflow-wrap:anywhere]">
+                {copy.summary}
+              </p>
+            </div>
+            <div
+              className="capture-media relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-hover text-muted"
+              data-testid="capture-media"
+              aria-busy={capture.previewStatus === 'pending'}
+            >
               {imageId ? <CaptureImage key={imageId} assetId={imageId} /> : <Icon aria-hidden="true" size={24} />}
-              {capture.previewStatus === 'pending' ? (
-                <span className="capture-preview-skeleton" aria-hidden="true" />
-              ) : null}
             </div>
           </div>
-          <p className="capture-card-summary">{copy.summary}</p>
         </div>
-        {capture.previewStatus === 'pending' ? <span className="sr-only">正在补齐预览</span> : null}
-      </a>
-      <footer className="capture-card-footer">
-        <span className="capture-card-meta">
-          {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]}
+        <span className="mt-3 block min-h-4 text-xs text-muted">
+          {capture.previewStatus === 'pending' ? '正在补齐预览' : ''}
         </span>
+      </a>
+      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-0 border-t border-solid border-subtle px-5 text-xs text-muted">
+        {capture.trashedAt ? (
+          <span className="rounded bg-hover px-2 py-1">回收站</span>
+        ) : capture.documentLinks?.some(link => link.status === 'active') ? (
+          <span className="rounded bg-accent-soft px-2 py-1 text-accent">已关联页面</span>
+        ) : null}
         {capture.sourceUrl ? (
           <a
+            className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-1 text-muted no-underline hover:text-accent"
             href={capture.sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
             aria-label={`访问来源：${hostname ?? '原始链接'}`}
           >
-            <span>{hostname ?? '原始链接'}</span>
+            <span className="truncate">{hostname ?? '原始链接'}</span>
             <ArrowUpRightIcon size={14} aria-hidden="true" />
           </a>
         ) : null}
-        <time dateTime={capture.createdAt}>
+        <time className="ml-auto shrink-0 tabular-nums" dateTime={capture.createdAt}>
           {new Date(capture.createdAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
         </time>
       </footer>

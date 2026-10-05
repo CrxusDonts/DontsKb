@@ -1,6 +1,9 @@
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 
 import { getPlatform } from '../../platform/runtime';
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import { loginPageAuth } from './auth-client';
 
 export type LoginPageAuth = {
@@ -40,6 +43,7 @@ export function LoginPage({
   const passwordInput = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   useEffect(() => {
     if (error !== null && !isSubmitting) {
@@ -76,16 +80,22 @@ export function LoginPage({
   }
 
   return (
-    <main className="login-page">
-      <section className="login-panel" aria-labelledby="login-title">
-        <p className="login-wordmark">DontsKb</p>
-        {getPlatform().kind === 'desktop' ? <p className="login-server">连接 {getPlatform().apiOrigin}</p> : null}
-        <h1 id="login-title">欢迎回来</h1>
-        <p className="login-intro">登录以继续使用你的私人知识库。</p>
-        <form className="login-form" onSubmit={event => void handleSubmit(event)}>
-          <div className="login-field">
-            <label htmlFor="login-email">邮箱</label>
-            <input
+    <main className="login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground">
+      <section className="login-panel w-full max-w-sm" aria-labelledby="login-title">
+        <p className="login-wordmark m-0 mb-10 text-sm font-semibold tracking-wide text-accent">DontsKb</p>
+        {getPlatform().kind === 'desktop' ? (
+          <p className="login-server mb-4 break-all text-xs text-muted">连接 {getPlatform().apiOrigin}</p>
+        ) : null}
+        <h1 id="login-title" className="m-0 text-[30px] font-semibold tracking-tight">
+          欢迎回来
+        </h1>
+        <p className="login-intro mt-3 mb-8 text-sm leading-7 text-muted">登录以继续使用你的私人知识库。</p>
+        <form className="login-form grid gap-5" onSubmit={event => void handleSubmit(event)}>
+          <div className="login-field grid gap-2">
+            <label className="text-sm font-medium" htmlFor="login-email">
+              邮箱
+            </label>
+            <Input
               id="login-email"
               name="email"
               type="email"
@@ -95,26 +105,52 @@ export function LoginPage({
               disabled={isSubmitting}
             />
           </div>
-          <div className="login-field">
-            <label htmlFor="login-password">密码</label>
-            <input
-              ref={passwordInput}
-              id="login-password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              aria-describedby={error === null ? undefined : 'login-error'}
-              aria-invalid={error === null ? undefined : true}
-              required
-              disabled={isSubmitting}
-            />
+          <div className="login-field grid gap-2">
+            <label className="text-sm font-medium" htmlFor="login-password">
+              密码
+            </label>
+            <div className="relative">
+              <Input
+                ref={passwordInput}
+                id="login-password"
+                name="password"
+                type={passwordVisible ? 'text' : 'password'}
+                className="pr-12"
+                autoComplete="current-password"
+                aria-describedby={error === null ? undefined : 'login-error'}
+                aria-invalid={error === null ? undefined : true}
+                required
+                disabled={isSubmitting}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute inset-y-0 right-0"
+                aria-label={passwordVisible ? '隐藏密码' : '显示密码'}
+                aria-pressed={passwordVisible}
+                disabled={isSubmitting}
+                onClick={() => setPasswordVisible(visible => !visible)}
+              >
+                {passwordVisible ? (
+                  <EyeSlashIcon size={18} aria-hidden="true" />
+                ) : (
+                  <EyeIcon size={18} aria-hidden="true" />
+                )}
+              </Button>
+            </div>
           </div>
-          <p id="login-error" className="login-error" role={error === null ? undefined : 'alert'} aria-live="polite">
+          <p
+            id="login-error"
+            className="login-error m-0 min-h-5 text-sm leading-6 text-danger"
+            role={error === null ? undefined : 'alert'}
+            aria-live="polite"
+          >
             {error}
           </p>
-          <button type="submit" disabled={isSubmitting}>
+          <Button className="min-h-11 w-full" variant="primary" type="submit" disabled={isSubmitting}>
             {isSubmitting ? '正在登录…' : '登录'}
-          </button>
+          </Button>
         </form>
       </section>
     </main>

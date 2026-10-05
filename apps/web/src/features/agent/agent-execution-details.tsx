@@ -162,26 +162,27 @@ export function AgentExecutionDetails({
     });
   const approvals = [...approvalByTrace.values()];
   return (
-    <div className="space-y-3 pb-3 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+    <div className="agent-execution-details space-y-3 pt-2 pb-3 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
       {failedSteps > 0 ? (
         <p role="status" className="my-2 text-subtle">
           本次有 {failedSteps} 个失败步骤，后续可能已修复；请结合最终答复和提案状态确认结果。
         </p>
       ) : null}
-      <p className="my-2">
-        模型：{run.modelId} · 联网能力：{run.networkEnabled ? '可用，由助手按需调用' : '不可用'}
-      </p>
-      <p className="my-2">
-        模型调用 {steps.filter(step => step.type === 'model_status').length} 次 · Token{' '}
-        {run.usage?.totalTokens ?? '未提供'} · 费用估算：未提供
-      </p>
+      <div className="rounded-lg bg-panel/60 px-3 py-2">
+        <p className="my-1 text-foreground">模型：{run.modelId}</p>
+        <p className="my-1">联网能力：{run.networkEnabled ? '可用，由助手按需调用' : '不可用'}</p>
+        <p className="my-1">
+          模型调用 {steps.filter(step => step.type === 'model_status').length} 次 · Token{' '}
+          {run.usage?.totalTokens ?? '未提供'} · 费用估算：未提供
+        </p>
+      </div>
       {run.errorCode ? (
         <p className="my-2 text-danger" role="alert">
           {runErrors[run.errorCode] ?? run.errorCode}
         </p>
       ) : null}
       {turns.map(turn => (
-        <section className="border-l border-subtle pl-3" key={turn ?? 'other'}>
+        <section className="agent-execution-turn border-l-2 border-subtle pl-3" key={turn ?? 'other'}>
           <h4 className="my-2 text-xs font-medium text-foreground">{turn === null ? '其他步骤' : `第 ${turn} 轮`}</h4>
           <ol className="m-0 list-none space-y-1 p-0">
             {steps

@@ -1,3 +1,4 @@
+import '../../../src/styles/tailwind.css';
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import type { EditorDocument } from '@dontskb/editor';

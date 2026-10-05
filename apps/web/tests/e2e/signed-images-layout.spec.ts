@@ -60,7 +60,7 @@ for (const readonly of [false, true]) {
       await page.reload();
       await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1);
       expect(grants).toBe(3);
-      await page.getByRole('button', { name: '放大查看：私有图片' }).click();
+      await page.getByRole('button', { name: readonly ? '放大查看：私有图片' : '查看原图', exact: true }).click();
       const viewer = page.getByRole('dialog', { name: '私有图片', exact: true });
       await expect(viewer.getByRole('img', { name: '私有图片' })).toBeVisible();
       expect(grants).toBe(3);

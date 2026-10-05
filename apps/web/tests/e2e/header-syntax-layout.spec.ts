@@ -16,6 +16,7 @@ for (const viewport of [
     await page.goto('/tests/e2e/fixtures/editor-controls.html?syntax');
     const header = page.locator('.workspace-topbar');
     await expect(header).toBeVisible();
+    if (viewport.width >= 1440) await page.getByRole('button', { name: '展开页面详情' }).click();
     for (const collapsed of [false, true]) {
       if (collapsed) {
         if (viewport.width >= 720) await page.getByRole('button', { name: '收起页面列表' }).click();
@@ -46,12 +47,11 @@ for (const viewport of [
               const main = document.querySelector('.workspace-main')!;
               const column = main.getBoundingClientRect();
               const gutter = Number.parseFloat(getComputedStyle(main).paddingLeft);
-              const breadcrumb = document.querySelector('.workspace-topbar .breadcrumbs')!.getBoundingClientRect();
-              const details = document.querySelector('.workspace-topbar .context-reveal')!.getBoundingClientRect();
+              const controls = document.querySelector('.workspace-topbar-inner')!.getBoundingClientRect();
               const canvas = document.querySelector('.writing-canvas')!.getBoundingClientRect();
               return (
-                Math.abs(breadcrumb.left - column.left - gutter) < 1 &&
-                Math.abs(column.right - details.right - gutter) < 1 &&
+                Math.abs(controls.left - column.left - gutter) < 1 &&
+                Math.abs(column.right - controls.right - gutter) < 1 &&
                 canvas.width <= 893
               );
             }),

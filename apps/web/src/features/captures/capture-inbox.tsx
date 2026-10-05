@@ -1,7 +1,9 @@
-import { FunnelSimpleIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import { FunnelSimpleIcon, MagnifyingGlassIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import {
   type Capture,
   type CaptureApi,
@@ -14,7 +16,6 @@ import {
 import { CaptureCard, captureKindLabels, captureSourceLabels } from './capture-card';
 import { CaptureComposer } from './capture-composer';
 import { CaptureUndoNotice } from './capture-undo';
-import './capture-inbox.css';
 
 export interface CaptureInboxProps {
   api?: CaptureApi | undefined;
@@ -54,6 +55,8 @@ export function CaptureInbox({
   useEffect(() => {
     if (!filtersOpen) return;
     const dismiss = (event: PointerEvent) => {
+      // Select options live in a portal; choosing one is still part of this filter surface.
+      if (event.target instanceof Element && event.target.closest('.brand-select-content')) return;
       if (event.target instanceof Node && !filterControl.current?.contains(event.target)) setFiltersOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
@@ -216,15 +219,24 @@ export function CaptureInbox({
     onFiltersChange(next);
   };
   return (
-    <section className="capture-inbox" aria-label="收集箱列表">
+    <section className="capture-inbox min-w-0" aria-label="收集箱列表">
       {restorePosition ? <CaptureUndoNotice /> : null}
       <CaptureComposer open={composing} onClose={() => setComposing(false)} />
-      <div className="capture-list-heading">
-        <span>{filters.trashed ? '收集回收站' : '最近收集'}</span>
-        <div className="capture-new-content" role="status" aria-label="收集更新">
+      <div className="capture-list-heading mb-5 flex min-h-11 flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 text-xl font-semibold leading-7 text-foreground">
+            {filters.trashed ? '收集回收站' : '最近收集'}
+          </h2>
+          <p className="mb-0 mt-1 text-sm text-muted">保存灵感与资料，随时继续整理。</p>
+        </div>
+        <div
+          className="capture-new-content flex min-h-11 w-32 shrink-0 items-center justify-end max-[599px]:order-3 max-[599px]:w-full max-[599px]:justify-start"
+          role="status"
+          aria-label="收集更新"
+        >
           {noticeKey === filterKey ? (
             <Button
-              className="min-h-11 leading-normal"
+              className="box-border min-h-11 leading-normal"
               type="button"
               onClick={() => void refresh()}
               disabled={listing.isFetching}
@@ -239,17 +251,23 @@ export function CaptureInbox({
           新建收集
         </Button>
       </div>
-      <div className="capture-inbox-toolbar">
-        <label className="capture-search">
+      <div className="capture-inbox-toolbar mb-4 flex flex-wrap items-center gap-3">
+        <label className="capture-search relative min-w-0 flex-[1_1_220px]">
           <span className="sr-only">搜索收集</span>
-          <input
+          <MagnifyingGlassIcon
+            size={18}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+          />
+          <Input
+            className="min-h-11 pl-10 text-base sm:text-sm"
             type="search"
             value={filters.query ?? ''}
             onChange={event => onFiltersChange({ ...filters, query: event.target.value })}
             placeholder="搜索链接、文字、想法"
           />
         </label>
-        <div className="capture-filter-control" ref={filterControl}>
+        <div className="capture-filter-control relative" ref={filterControl}>
           <Button
             className="min-h-11 leading-normal"
             ref={filterTrigger}
@@ -261,15 +279,19 @@ export function CaptureInbox({
             筛选{hasFilters ? '（已启用）' : ''}
           </Button>
           {filtersOpen ? (
-            <div className="capture-filter-popover" role="group" aria-label="收集筛选">
-              <label>
+            <div
+              className="capture-filter-popover absolute box-border right-0 top-[calc(100%+8px)] z-30 grid w-[min(280px,calc(100vw-32px))] gap-4 rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
+              role="group"
+              aria-label="收集筛选"
+            >
+              <label className="grid gap-2 text-sm text-muted">
                 <span>内容类型</span>
-                <select
+                <BrandSelect
                   aria-label="内容类型"
                   value={filters.kind ?? ''}
-                  onChange={event => {
+                  onValueChange={value => {
                     const next = { ...filters };
-                    if (event.target.value) next.kind = event.target.value as Capture['kind'];
+                    if (value) next.kind = value as Capture['kind'];
                     else delete next.kind;
                     onFiltersChange(next);
                   }}
@@ -280,16 +302,16 @@ export function CaptureInbox({
                       {label}
                     </option>
                   ))}
-                </select>
+                </BrandSelect>
               </label>
-              <label>
+              <label className="grid gap-2 text-sm text-muted">
                 <span>来源入口</span>
-                <select
+                <BrandSelect
                   aria-label="来源入口"
                   value={filters.source ?? ''}
-                  onChange={event => {
+                  onValueChange={value => {
                     const next = { ...filters };
-                    if (event.target.value) next.source = event.target.value as Capture['source'];
+                    if (value) next.source = value as Capture['source'];
                     else delete next.source;
                     onFiltersChange(next);
                   }}
@@ -300,7 +322,7 @@ export function CaptureInbox({
                       {label}
                     </option>
                   ))}
-                </select>
+                </BrandSelect>
               </label>
               <Button
                 className="min-h-11 leading-normal"
@@ -315,7 +337,10 @@ export function CaptureInbox({
         </div>
       </div>
       {hasFilters ? (
-        <div className="capture-filter-chips" aria-label="当前筛选">
+        <div
+          className="capture-filter-chips mb-5 flex flex-wrap gap-2 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-full [&>button]:bg-accent-soft [&>button]:text-accent"
+          aria-label="当前筛选"
+        >
           {filters.query?.trim() ? (
             <Button className="min-h-11 leading-normal" type="button" onClick={() => clearFilter('query')}>
               关键词：{filters.query.trim()}
@@ -347,12 +372,15 @@ export function CaptureInbox({
         </div>
       ) : null}
       {listing.isPending ? (
-        <div role="status" className="capture-list-loading">
+        <div role="status" className="capture-list-loading rounded-xl bg-hover p-5 text-sm text-muted">
           正在加载收集箱…
         </div>
       ) : null}
       {listing.error ? (
-        <div className="capture-list-error" role="alert">
+        <div
+          className="capture-list-error my-4 rounded-xl border border-solid border-danger/30 bg-panel p-4 text-sm text-danger"
+          role="alert"
+        >
           <p>{listing.error.message}</p>
           {!listing.isFetchNextPageError ? (
             <Button className="min-h-11 leading-normal" type="button" onClick={() => void listing.refetch()}>
@@ -362,7 +390,7 @@ export function CaptureInbox({
         </div>
       ) : null}
       {items.length > 0 ? (
-        <div className="capture-grid" aria-busy={listing.isFetching}>
+        <div className="capture-grid grid grid-cols-1 gap-4 min-[768px]:grid-cols-2" aria-busy={listing.isFetching}>
           <>
             {items.map(capture => (
               <CaptureCard
@@ -381,7 +409,8 @@ export function CaptureInbox({
           </>
         </div>
       ) : listing.isSuccess ? (
-        <div className="capture-empty">
+        <div className="capture-empty flex flex-col items-center gap-3 rounded-xl border border-dashed border-subtle px-4 py-16 text-center [&>p]:m-0 [&>p]:text-lg [&>p]:font-medium [&>span]:text-sm [&>span]:text-muted">
+          <TrayIcon size={32} aria-hidden="true" className="mb-1 text-muted" />
           <p>{hasFilters ? '没有找到匹配的卡片' : '把值得留下的内容放在这里'}</p>
           <span>{hasFilters ? '试试其他关键词，或放宽筛选条件。' : '链接、摘录，或一个还没想完整的念头。'}</span>
           <Button
@@ -394,7 +423,7 @@ export function CaptureInbox({
         </div>
       ) : null}
       {listing.hasNextPage ? (
-        <div className="capture-pagination">
+        <div className="capture-pagination mt-6 flex justify-center">
           <Button
             className="min-h-11 leading-normal"
             type="button"

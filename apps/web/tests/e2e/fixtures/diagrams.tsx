@@ -1,8 +1,12 @@
-import { createRoot } from 'react-dom/client';
 import { useMemo, useState } from 'react';
-import { DiagramDialog, DiagramServicesProvider } from '../../../src/features/diagrams/diagram-node-view';
-import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
+import { createRoot } from 'react-dom/client';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
+import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
+import { DiagramDialog, DiagramServicesProvider } from '../../../src/features/diagrams/diagram-node-view';
+
+import '../../../src/styles/tokens.css';
+import '../../../src/styles/tailwind.css';
+
 const files = new Map<string, File>();
 const client = createAssetContent({
   fetch: async input => new Response(files.get(String(input).split('/').at(-2)!) ?? ''),

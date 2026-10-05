@@ -20,8 +20,7 @@
     pointer-events: none;
   }
 
-  .asset-upload-placeholder,
-  .asset-attachment {
+  .asset-upload-placeholder {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -46,38 +45,20 @@
     object-fit: cover;
   }
 
-  .asset-upload-copy,
-  .asset-attachment-copy {
+  .asset-upload-copy {
     display: grid;
     flex: 1 1 auto;
     min-inline-size: 0;
     gap: 0.125rem;
   }
 
-  .asset-attachment {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .asset-attachment > button {
-    white-space: nowrap;
-  }
-
-  .asset-attachment > [role="alert"] {
-    grid-column: 1 / -1;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-
-  .asset-upload-copy strong,
-  .asset-attachment-copy strong {
+  .asset-upload-copy strong {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .asset-upload-copy span,
-  .asset-attachment-copy span {
+  .asset-upload-copy span {
     color: var(--text-muted);
     font-size: 0.75rem;
   }
@@ -88,8 +69,7 @@
     gap: var(--space-1);
   }
 
-  .asset-upload-actions button,
-  .asset-attachment button {
+  .asset-upload-actions button {
     border: 1px solid var(--border-subtle);
     border-radius: 0.375rem;
     padding: var(--space-1) var(--space-2);
@@ -102,9 +82,7 @@
   }
 
   .asset-upload-actions button:hover,
-  .asset-upload-actions button:focus-visible,
-  .asset-attachment button:hover,
-  .asset-attachment button:focus-visible {
+  .asset-upload-actions button:focus-visible {
     background: var(--surface-hover);
     color: var(--text-primary);
   }
@@ -121,29 +99,12 @@
     border-radius: 0.625rem;
   }
 
-  .asset-image-caption,
   .asset-image figcaption {
     display: block;
     margin-block-start: var(--space-2);
     color: var(--text-muted);
     font-size: 0.8125rem;
     text-align: center;
-  }
-
-  .asset-image-caption input {
-    inline-size: min(100%, 32rem);
-    border: 0;
-    border-radius: 0.375rem;
-    padding: var(--space-1) var(--space-2);
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    text-align: center;
-  }
-
-  .asset-image-caption input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
 
   .document-editor-content {
@@ -178,13 +139,13 @@
 
   .document-editor-content h1 {
     margin-block-start: 1.45em;
-    font-size: 1.875rem;
+    font-size: clamp(1.5rem, 2.25vw, 1.875rem);
     line-height: 1.25;
   }
 
   .document-editor-content h2 {
     margin-block-start: 1.35em;
-    font-size: 1.5rem;
+    font-size: clamp(1.25rem, 2vw, 1.5rem);
     line-height: 1.3;
   }
 
@@ -412,20 +373,6 @@
     outline: none;
   }
 
-  .code-block-view-switch {
-    display: flex;
-    gap: 0.125rem;
-    margin-inline-start: auto;
-    padding: 0.125rem;
-    border-radius: 0.4rem;
-    background: var(--surface-hover);
-  }
-
-  .code-block-view-switch button[aria-pressed="true"] {
-    background: var(--surface-raised);
-    color: var(--text-primary);
-  }
-
   .mermaid-preview {
     overflow: auto;
     padding: var(--space-4);
@@ -630,81 +577,6 @@
 
   .selection-toolbar-link {
     position: relative;
-  }
-
-  .link-popover {
-    position: absolute;
-    z-index: 40;
-    inset: calc(100% + var(--space-2)) 0 auto auto;
-    inline-size: min(22rem, calc(var(--selection-toolbar-available-width, 100vw) - var(--space-6)));
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.625rem;
-    background: var(--surface-raised);
-    box-shadow: var(--shadow-overlay);
-    padding: var(--space-3);
-    color: var(--text-primary);
-  }
-
-  .link-popover form {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .link-popover label {
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  .link-popover input {
-    inline-size: 100%;
-    min-block-size: 2.25rem;
-    box-sizing: border-box;
-    border: 1px solid var(--border-strong);
-    border-radius: 0.4rem;
-    background: var(--surface-base);
-    padding-inline: var(--space-2);
-    color: var(--text-primary);
-    font: inherit;
-  }
-
-  .link-popover input:focus-visible {
-    border-color: var(--accent);
-    outline: 2px solid color-mix(in srgb, var(--accent) 24%, transparent);
-    outline-offset: 1px;
-  }
-
-  .link-popover [role="alert"] {
-    margin: 0;
-    color: #8b3d35;
-    font-size: 0.75rem;
-  }
-
-  .link-popover-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-1);
-  }
-
-  .link-popover-actions button {
-    min-block-size: 2rem;
-    border: 0;
-    border-radius: 0.375rem;
-    background: var(--surface-panel);
-    padding-inline: var(--space-3);
-    color: var(--text-secondary);
-    cursor: pointer;
-    font: inherit;
-    font-size: 0.75rem;
-  }
-
-  .link-popover-actions button[type="submit"] {
-    background: var(--accent);
-    color: var(--accent-contrast);
-  }
-
-  .link-popover-actions .link-popover-remove {
-    margin-inline-end: auto;
   }
 
   .editor-toolbar-button,
@@ -916,10 +788,6 @@
     .code-block-toolbar select {
       inline-size: 100%;
     }
-
-    .link-popover {
-      inset-inline: auto 0;
-    }
   }
 
   .document-editor-content .ProseMirror-selectednoderange {
@@ -1104,14 +972,6 @@
       transform: translateY(0);
     }
   }
-  .format-toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
   .format-toolbar button,
   .format-toolbar summary {
     display: inline-flex;
@@ -1143,38 +1003,6 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .format-group {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding-inline-end: 6px;
-    border-inline-end: 1px solid var(--border-subtle);
-  }
-  .format-menu summary {
-    list-style: none;
-  }
-  .format-menu summary::-webkit-details-marker {
-    display: none;
-  }
-  .format-menu-panel {
-    position: fixed;
-    z-index: 30;
-    display: grid;
-    min-width: 180px;
-    max-width: calc(100vw - 16px);
-    max-height: min(70vh, 460px);
-    overflow: auto;
-    padding: 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    background: var(--surface-raised);
-    box-shadow: var(--shadow-float);
-  }
-  .format-menu-panel > button,
-  .format-menu-panel > span > button {
-    justify-content: flex-start;
-    width: 100%;
-  }
   .format-section-label {
     padding: 8px;
     font-size: 0.75rem;
@@ -1201,29 +1029,16 @@
     margin: 0;
     font-size: 0.75rem;
   }
-  .format-toolbar.is-collapsed {
-    justify-content: flex-end;
-  }
   .document-editor-content [data-blockid] {
     scroll-margin-block-start: calc(var(--editor-header-height, 120px) + 16px);
   }
   @media (max-width: 700px) {
-    .format-toolbar {
-      gap: 2px;
-    }
     .format-wide {
       display: none;
     }
     .format-toolbar button,
     .format-toolbar summary {
       min-height: 40px;
-    }
-    .format-toolbar .link-popover {
-      position: fixed;
-      left: 8px;
-      right: 8px;
-      top: 150px;
-      width: auto;
     }
   }
   @media (pointer: coarse) {
@@ -1288,54 +1103,6 @@
   .document-editor-content [data-type="detailsContent"] > :first-child {
     margin-block-start: 0;
   }
-  .find-replace-panel {
-    margin-block-start: 8px;
-    padding-block-start: 8px;
-    border-block-start: 1px solid var(--border-subtle);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-  }
-  .find-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-block: 6px;
-  }
-  .find-row label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .find-row input:not([type="checkbox"]) {
-    width: min(220px, 45vw);
-    min-height: 34px;
-    padding: 6px 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    background: var(--surface-base);
-    color: var(--text-primary);
-    font: inherit;
-  }
-  .find-row button {
-    min-height: 34px;
-    padding: 6px 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    color: inherit;
-    background: var(--surface-raised);
-    cursor: pointer;
-  }
-  .find-row button:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-  .find-row button:hover:enabled {
-    background: var(--surface-hover);
-  }
-  .find-row output {
-    min-width: 4em;
-  }
   .find-and-replace-result {
     background: #fae8cf;
     color: #262622;
@@ -1346,20 +1113,8 @@
     outline-offset: 1px;
   }
   @media (pointer: coarse) {
-    .find-row button,
-    .find-row input:not([type="checkbox"]),
     .document-editor-content [data-type="details"] > button {
       min-height: 44px;
-    }
-  }
-
-  .find-replace-panel {
-    max-block-size: min(18rem, 40dvh);
-    overflow-y: auto;
-  }
-  @media (max-width: 700px) {
-    .find-row input:not([type="checkbox"]) {
-      font-size: 16px;
     }
   }
 
@@ -1506,8 +1261,6 @@
   .slash-menu-item,
   .internal-link-menu-item,
   .block-menu button,
-  .format-menu-panel > button,
-  .format-menu-panel > span > button,
   .table-toolbar button,
   .table-toolbar summary,
   .table-more-actions button,
@@ -1534,9 +1287,6 @@
   }
 
   /* 代码块选中视图切换的 pill 质感 */
-  .code-block-view-switch button[aria-pressed="true"] {
-    box-shadow: var(--shadow-sm);
-  }
 
   /* 折叠块 chevron 旋转动效 */
   .document-editor-content [data-type="details"] > button::before {
@@ -1563,8 +1313,7 @@
   }
 
   /* 附件/图片卡片质感 */
-  .asset-upload-placeholder,
-  .asset-attachment {
+  .asset-upload-placeholder {
     border-radius: var(--radius-lg);
     background: var(--surface-raised);
     box-shadow: var(--shadow-sm);
@@ -1575,8 +1324,7 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .asset-upload-actions button,
-  .asset-attachment button {
+  .asset-upload-actions button {
     transition:
       background-color var(--motion-fast) ease,
       color var(--motion-fast) ease,
@@ -1590,15 +1338,4 @@
   }
 
   /* 查找替换输入框焦点态 */
-  .find-row input:not([type="checkbox"]) {
-    transition:
-      border-color var(--motion-fast) ease,
-      box-shadow var(--motion-fast) ease;
-  }
-
-  .find-row input:not([type="checkbox"]):focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent);
-  }
 }

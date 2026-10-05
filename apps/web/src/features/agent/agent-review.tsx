@@ -76,6 +76,7 @@ export function AgentReview(props: Props) {
             {props.chatOpen ? '收起对话' : '展开对话'}
           </Button>
         </div>
+        <p className="agent-review-eyebrow">{proposal.status === 'pending' ? '审阅并确认' : '修改记录'}</p>
         <div className="agent-review-title">
           <h2 ref={title} tabIndex={-1}>
             {preview?.title ?? '修改预览'}

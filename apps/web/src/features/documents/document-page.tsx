@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { Button } from '../../ui/button';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { affectedDocumentIds } from '../agent/agent-application-policy';
 import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
@@ -104,19 +105,32 @@ function RecoveryDialog({
   error: string | undefined;
 }) {
   return (
-    <div className="document-dialog-backdrop">
-      <section className="document-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-dialog-title">
-        <div className="document-dialog-kicker">未确认的本地修改</div>
-        <h2 id="recovery-dialog-title">发现本地草稿</h2>
-        <p>上次编辑留下了一份尚未由服务器确认的草稿。请选择要继续使用的版本。</p>
-        {error === undefined ? null : <p role="alert">{error}</p>}
-        <div className="document-dialog-actions">
-          <button type="button" disabled={busy} onClick={onRestore} autoFocus>
+    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
+      <section
+        className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recovery-dialog-title"
+      >
+        <div className="document-dialog-kicker text-xs font-medium text-subtle">未确认的本地修改</div>
+        <h2 id="recovery-dialog-title" className="mt-2 mb-3 text-xl font-semibold tracking-tight">
+          发现本地草稿
+        </h2>
+        <p className="my-3 text-sm leading-7 text-muted">
+          上次编辑留下了一份尚未由服务器确认的草稿。请选择要继续使用的版本。
+        </p>
+        {error === undefined ? null : (
+          <p className="my-3 text-sm leading-6 text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+          <Button variant="primary" type="button" disabled={busy} onClick={onRestore} autoFocus>
             恢复草稿
-          </button>
-          <button type="button" disabled={busy} onClick={onUseServer}>
+          </Button>
+          <Button type="button" disabled={busy} onClick={onUseServer}>
             使用服务器版本
-          </button>
+          </Button>
         </div>
       </section>
     </div>
@@ -272,14 +286,14 @@ function LoadedDocumentPage({
             ? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'
             : `这份本地草稿使用了较新的内容版本（${unsupportedDraftError.contentSchemaVersion}），当前版本无法安全打开或编辑。草稿原始数据仍保留在本机；请升级 DontsKb 后重试。`}
         </p>
-        <div className="document-dialog-actions">
-          <button type="button" onClick={retryDraftRead}>
+        <div className="document-dialog-actions mt-4 flex flex-wrap gap-2">
+          <Button type="button" onClick={retryDraftRead}>
             重试读取草稿
-          </button>
+          </Button>
           {unsupportedDraftError === undefined ? (
-            <button type="button" onClick={continueWithServer}>
+            <Button type="button" onClick={continueWithServer}>
               继续编辑
-            </button>
+            </Button>
           ) : null}
         </div>
       </section>

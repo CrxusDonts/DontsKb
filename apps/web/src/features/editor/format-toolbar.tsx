@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { EDITOR_COLORS } from '@dontskb/editor';
 import {
   ArrowClockwiseIcon,
@@ -123,18 +124,20 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
     disabled = false,
     className?: string,
   ) => (
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       type="button"
       aria-label={label}
       title={label}
       aria-pressed={active}
       disabled={disabled || !editor?.isEditable}
-      className={className}
+      className={`min-h-9 min-w-9 rounded-md px-2 text-[13px] aria-pressed:bg-selected aria-pressed:text-accent ${className ?? ''}`}
       onPointerDown={event => event.preventDefault()}
       onClick={() => run(action)}
     >
       {icon ?? label}
-    </button>
+    </Button>
   );
   const mark = (label: string, type: string, icon: ReactNode) =>
     button(
@@ -151,7 +154,11 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
       : '正文';
   if (!commandEditor) return null;
   const toolbar = (
-    <div className={`format-toolbar${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label="编辑工具栏">
+    <div
+      className={`format-toolbar flex flex-wrap items-center gap-1 py-1 text-[13px] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed justify-end' : ''}`}
+      role="group"
+      aria-label="编辑工具栏"
+    >
       {collapsed ? (
         <button
           type="button"
@@ -165,7 +172,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         </button>
       ) : (
         <>
-          <div className="format-group">
+          <div className="format-group flex items-center gap-0.5 border-0 border-r border-solid border-subtle pr-1.5">
             {button(
               '撤销',
               () => editor?.chain().focus().undo().run(),
@@ -212,7 +219,9 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               </>
             )}
           </Menu>
-          <div className="format-group">{mark('加粗', 'bold', <TextBIcon size={18} weight="bold" />)}</div>
+          <div className="format-group flex items-center gap-0.5 border-0 border-r border-solid border-subtle pr-1.5">
+            {mark('加粗', 'bold', <TextBIcon size={18} weight="bold" />)}
+          </div>
           <Menu editor={commandEditor} label="对齐">
             {() => (
               <>

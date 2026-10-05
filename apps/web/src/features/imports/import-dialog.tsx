@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { Button } from '../../ui/button';
+import { inputClassName } from '../../ui/input';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { containModalFocus } from '../workspace/modal-focus';
@@ -159,23 +161,24 @@ export function ImportDialog({
   };
 
   return (
-    <div className="document-dialog-backdrop">
+    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
       <section
         ref={dialog}
-        className="document-dialog import-dialog"
+        className="document-dialog w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:m-0 [&_h2]:mt-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted import-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-dialog-title"
         tabIndex={-1}
         onKeyDown={containModalFocus}
       >
-        <div className="document-dialog-kicker">Markdown 交换格式</div>
+        <div className="document-dialog-kicker text-xs font-medium text-subtle">Markdown 交换格式</div>
         <h2 id="import-dialog-title">导入 Markdown</h2>
         <p>选择多份 .md 文件，或一份包含 Markdown 与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。</p>
-        <label className="import-file-field">
+        <label className="import-file-field my-6 grid gap-2 rounded-xl border border-dashed border-strong bg-panel p-4 text-sm font-medium">
           <span>文件</span>
           <input
             ref={input}
+            className={`${inputClassName} border-0 bg-transparent px-0 file:mr-3 file:rounded-md file:border-0 file:bg-raised file:px-3 file:py-2 file:text-xs file:font-medium file:text-foreground`}
             type="file"
             accept=".md,.zip,text/markdown,application/zip"
             multiple
@@ -185,29 +188,33 @@ export function ImportDialog({
           />
         </label>
         {files.length === 0 ? null : (
-          <p className="import-selection" role="status">
+          <p className="import-selection my-3 text-xs text-muted" role="status">
             已选择 {files.length} 个文件
           </p>
         )}
         {error === null ? null : (
-          <p className="dialog-error" role="alert">
+          <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
             {error}
           </p>
         )}
         {preview === null ? null : (
-          <div className="import-preview">
-            <div className="import-preview-summary">
+          <div className="import-preview mt-5 min-w-0">
+            <div className="import-preview-summary mb-3 flex flex-wrap items-center gap-3 text-sm [&>span]:text-muted">
               <strong>{preview.documents.length} 个页面</strong>
               <span>{preview.assetCount} 个附件</span>
             </div>
-            <ul className="import-document-list" role="tree" aria-label="导入页面预览">
+            <ul
+              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-xl border border-subtle bg-panel px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-subtle [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-muted"
+              role="tree"
+              aria-label="导入页面预览"
+            >
               {preview.documents.map(document => (
                 <li key={document.path} role="treeitem">
-                  <span className="import-document-path">{document.path}</span>
+                  <span className="import-document-path font-mono text-xs text-subtle">{document.path}</span>
                   <strong>{document.title}</strong>
                   {document.parentPath === null ? null : <span>上级：{document.parentPath}</span>}
                   {document.tags.length === 0 ? null : (
-                    <span className="import-tags">
+                    <span className="import-tags flex flex-wrap gap-1 [&>span]:rounded-md [&>span]:bg-selected [&>span]:px-2 [&>span]:py-0.5 [&>span]:!text-accent">
                       {document.tags.map(tag => (
                         <span key={tag}>{tag}</span>
                       ))}
@@ -217,7 +224,10 @@ export function ImportDialog({
               ))}
             </ul>
             {preview.warnings.length === 0 ? null : (
-              <section className="import-warnings" aria-labelledby="import-warning-title">
+              <section
+                className="import-warnings mt-4 rounded-xl border border-subtle bg-panel p-4 text-xs leading-6 text-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
+                aria-labelledby="import-warning-title"
+              >
                 <h3 id="import-warning-title">导入提醒</h3>
                 <ul>
                   {preview.warnings.map((warning, index) => (
@@ -230,17 +240,23 @@ export function ImportDialog({
             )}
           </div>
         )}
-        <div className="document-dialog-actions">
-          <button type="button" disabled={busy === 'import'} onClick={cancel}>
+        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle bg-raised px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
+          <Button type="button" disabled={busy === 'import'} onClick={cancel}>
             取消
-          </button>
-          <button type="button" disabled={busy !== null || files.length === 0} onClick={() => void requestPreview()}>
+          </Button>
+          <Button type="button" disabled={busy !== null || files.length === 0} onClick={() => void requestPreview()}>
             {busy === 'preview' ? '正在预览…' : '预览导入'}
-          </button>
+          </Button>
           {preview === null ? null : (
-            <button className="primary-button" type="button" disabled={busy !== null} onClick={() => void commit()}>
+            <Button
+              variant="primary"
+              className="primary-button"
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void commit()}
+            >
               {busy === 'import' ? '正在导入…' : '确认导入'}
-            </button>
+            </Button>
           )}
         </div>
       </section>

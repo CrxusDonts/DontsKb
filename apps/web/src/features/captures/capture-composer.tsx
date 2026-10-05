@@ -1,9 +1,12 @@
+import { CheckCircleIcon, LinkIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { platformStorageName } from '../../platform/storage-scope';
+import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { Input, inputClassName } from '../../ui/input';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
 import type { AuthSession } from '../auth/auth-session';
@@ -102,18 +105,23 @@ export function CaptureComposer(props: CaptureComposerProps) {
   return (
     <dialog
       ref={dialog}
-      className="capture-composer"
+      className="capture-composer box-border w-[min(600px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-y-auto rounded-2xl border border-solid border-subtle bg-panel p-6 text-foreground shadow-[var(--shadow-float)] max-[599px]:m-0 max-[599px]:mt-auto max-[599px]:w-full max-[599px]:max-w-full max-[599px]:rounded-b-none max-[599px]:px-4 max-[599px]:pb-[calc(20px+env(safe-area-inset-bottom))]"
       aria-labelledby={titleId}
       onCancel={event => {
         event.preventDefault();
         close();
       }}
     >
-      <header>
-        <h2 id={titleId}>收集</h2>
-        <button type="button" aria-label="关闭收集" onClick={close}>
-          关闭
-        </button>
+      <header className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <p className="mb-1 mt-0 text-xs font-medium text-accent">留住值得回看的内容</p>
+          <h2 className="m-0 text-2xl font-semibold" id={titleId}>
+            收集
+          </h2>
+        </div>
+        <Button type="button" variant="ghost" size="icon" aria-label="关闭收集" onClick={close}>
+          <XIcon size={20} aria-hidden="true" />
+        </Button>
       </header>
       {props.store ? (
         <OwnedCaptureComposer {...props} store={props.store} dialog={dialog} requestClose={requestClose} />
@@ -576,11 +584,12 @@ function OwnedCaptureComposer({
             void submit();
           }}
         >
-          <fieldset>
+          <fieldset className="m-0 min-w-0 border-0 p-0">
             <label htmlFor="capture-input" className="sr-only">
               收集内容
             </label>
             <textarea
+              className={`${inputClassName} min-h-44 resize-y text-base leading-7`}
               id="capture-input"
               ref={input}
               readOnly={locked}
@@ -591,16 +600,27 @@ function OwnedCaptureComposer({
               rows={5}
             />
             {pureUrl(draft.rawText) ? (
-              <div className="capture-composer-preview">{pureUrl(draft.rawText)} · 保存后补充链接预览</div>
+              <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-3 text-sm leading-6 text-accent [overflow-wrap:anywhere]">
+                <LinkIcon size={18} className="shrink-0" aria-hidden="true" />
+                <span>{pureUrl(draft.rawText)} · 保存后补充链接预览</span>
+              </div>
             ) : null}
-            <button type="button" disabled={locked} aria-expanded={more} onClick={() => setMore(!more)}>
+            <Button
+              className="mt-3"
+              variant="ghost"
+              type="button"
+              disabled={locked}
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
               更多
-            </button>
+            </Button>
             {more ? (
-              <div className="capture-composer-more">
+              <div className="capture-composer-more mt-4 grid gap-4 border-0 border-t border-solid border-subtle pt-4 [&>label]:grid [&>label]:gap-2 [&>label]:text-sm">
                 <label>
                   自定义标题
-                  <input
+                  <Input
+                    className="text-base sm:text-sm"
                     readOnly={locked}
                     value={draft.userTitle}
                     onChange={event => edit({ userTitle: event.target.value })}
@@ -609,17 +629,22 @@ function OwnedCaptureComposer({
                 <label>
                   备注
                   <textarea
+                    className={`${inputClassName} resize-y text-base leading-6`}
                     readOnly={locked}
                     rows={2}
                     value={draft.note}
                     onChange={event => edit({ note: event.target.value })}
                   />
                 </label>
-                <label className="capture-file">
-                  添加图片
+                <label className="capture-file grid gap-2 rounded-lg border border-dashed border-subtle p-3 text-sm text-muted">
+                  <span className="flex items-center gap-2">
+                    <PlusIcon size={16} aria-hidden="true" />
+                    添加图片
+                  </span>
                   <input
                     aria-label="添加图片"
                     disabled={locked}
+                    className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-hover file:px-3 file:py-2 file:text-foreground"
                     type="file"
                     accept="image/*"
                     multiple
@@ -653,21 +678,22 @@ function OwnedCaptureComposer({
           {draft.unresolvedAssetIds?.length ? (
             <section aria-label="待处理的失效附件">
               <p>以下旧附件没有本机原文件。请逐项选择图片替换或移除；添加、重传其他图片不会替换它们。</p>
-              <ul className="capture-upload-list">
+              <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-lg [&>li]:bg-hover [&>li]:p-3 [&>li]:text-sm [&>li>span:first-child]:flex-1 [&>li>span:first-child]:min-w-0 [&>li>span:first-child]:[overflow-wrap:anywhere]">
                 {draft.unresolvedAssetIds.map((assetId, index) => (
                   <li key={assetId}>
                     <span>失效附件 {index + 1} · 需要原文件</span>
-                    <button
+                    <Button
                       type="button"
                       disabled={locked}
                       aria-label={`移除失效附件 ${index + 1}`}
                       onClick={() => resolveLegacyAsset(assetId)}
                     >
                       移除
-                    </button>
-                    <label className="capture-file">
+                    </Button>
+                    <label className="capture-file grid gap-2 rounded-lg border border-dashed border-subtle p-3 text-sm text-muted">
                       选择图片替换
                       <input
+                        className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-hover file:px-3 file:py-2 file:text-foreground"
                         type="file"
                         accept="image/*"
                         disabled={locked}
@@ -685,28 +711,29 @@ function OwnedCaptureComposer({
             </section>
           ) : null}
           {draft.uploads.length ? (
-            <ul className="capture-upload-list">
+            <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-lg [&>li]:bg-hover [&>li]:p-3 [&>li]:text-sm [&>li>span:first-child]:flex-1 [&>li>span:first-child]:min-w-0 [&>li>span:first-child]:[overflow-wrap:anywhere]">
               {draft.uploads.map(item => (
                 <li key={item.id}>
                   <span>{item.file.name}</span>
                   <span>{item.status === 'uploading' ? '上传中…' : '上传失败'}</span>
                   {item.status === 'failed' ? (
-                    <button type="button" disabled={locked} onClick={() => void upload(item.id)}>
+                    <Button type="button" disabled={locked} onClick={() => void upload(item.id)}>
                       重试上传
-                    </button>
+                    </Button>
                   ) : null}
                 </li>
               ))}
             </ul>
           ) : null}
-          <footer>
+          <footer className="mt-6 flex flex-wrap justify-end gap-3 border-0 border-t border-solid border-subtle pt-4">
             {draft.uploads.length || draft.assetRecoveryRequired || draft.unresolvedAssetIds?.length ? (
-              <button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
+              <Button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
                 仅保存文字和链接
-              </button>
+              </Button>
             ) : null}
-            <button
-              className="capture-composer-save"
+            <Button
+              className="capture-composer-save min-w-24"
+              variant="primary"
               type="submit"
               disabled={
                 status === 'saving' ||
@@ -717,16 +744,17 @@ function OwnedCaptureComposer({
               }
             >
               {status === 'saving' ? '保存中…' : status === 'unknown' ? '重试保存' : '保存'}
-            </button>
+            </Button>
           </footer>
         </form>
       ) : status === 'saved' ? (
-        <div className="capture-composer-success">
-          <p>内容已放进收集箱</p>
-          <button type="button" disabled>
+        <div className="capture-composer-success flex flex-wrap items-center gap-3 py-8 [&>p]:w-full [&>p]:text-lg [&>p]:font-medium">
+          <CheckCircleIcon size={36} aria-hidden="true" className="text-accent" />
+          <p className="my-2">内容已放进收集箱</p>
+          <Button type="button" disabled>
             已保存
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={() => {
               display(newCaptureDraft(store.owner));
@@ -736,13 +764,17 @@ function OwnedCaptureComposer({
             }}
           >
             继续收集
-          </button>
+          </Button>
         </div>
       ) : !error ? (
         <p>正在恢复本机草稿…</p>
       ) : null}
       {error ? (
-        <p id="capture-composer-error" className="capture-composer-error">
+        <p
+          id="capture-composer-error"
+          className="capture-composer-error mb-0 mt-4 rounded-lg border border-solid border-danger/30 bg-panel px-3 py-3 text-sm leading-6 text-danger"
+          role="alert"
+        >
           {error}
         </p>
       ) : null}

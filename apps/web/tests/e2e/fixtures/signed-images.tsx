@@ -1,3 +1,4 @@
+import '../../../src/styles/tailwind.css';
 // In-memory editor; only the grant endpoint is supplied by the browser test.
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

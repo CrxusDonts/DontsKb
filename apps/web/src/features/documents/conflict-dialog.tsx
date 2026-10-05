@@ -1,3 +1,5 @@
+import { Button } from '../../ui/button';
+
 interface ConflictDialogProps {
   busy?: boolean;
   error?: string | undefined;
@@ -18,22 +20,33 @@ export function ConflictDialog({
   onLater,
 }: ConflictDialogProps) {
   return (
-    <div className="document-dialog-backdrop">
-      <section className="document-dialog" role="dialog" aria-modal="true" aria-labelledby="conflict-dialog-title">
-        <div className="document-dialog-kicker">需要选择版本</div>
-        <h2 id="conflict-dialog-title">{title}</h2>
-        <p>{message}</p>
-        {error === undefined ? null : <p role="alert">{error}</p>}
-        <div className="document-dialog-actions">
-          <button type="button" disabled={busy} onClick={onKeepCopy} autoFocus>
+    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
+      <section
+        className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="conflict-dialog-title"
+      >
+        <div className="document-dialog-kicker text-xs font-medium text-subtle">需要选择版本</div>
+        <h2 id="conflict-dialog-title" className="mt-2 mb-3 text-xl font-semibold tracking-tight">
+          {title}
+        </h2>
+        <p className="my-3 text-sm leading-7 text-muted">{message}</p>
+        {error === undefined ? null : (
+          <p className="my-3 text-sm leading-6 text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+          <Button variant="primary" type="button" disabled={busy} onClick={onKeepCopy} autoFocus>
             保留为副本
-          </button>
-          <button type="button" disabled={busy} onClick={onUseServer}>
+          </Button>
+          <Button type="button" disabled={busy} onClick={onUseServer}>
             使用服务器版本
-          </button>
-          <button type="button" disabled={busy} onClick={onLater}>
+          </Button>
+          <Button type="button" disabled={busy} onClick={onLater}>
             稍后处理
-          </button>
+          </Button>
         </div>
       </section>
     </div>

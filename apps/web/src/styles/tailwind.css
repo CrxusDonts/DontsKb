@@ -4,6 +4,23 @@
 
 /* Existing base/editor styles own document defaults; intentionally omit Preflight. */
 @theme inline {
+  --radius-md: var(--radius-sm);
+  --radius-lg: var(--radius-md);
+  --radius-xl: var(--radius-lg);
+  --color-background: var(--surface-base);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-contrast);
+  --color-card: var(--surface-raised);
+  --color-card-foreground: var(--text-primary);
+  --color-popover: var(--surface-raised);
+  --color-popover-foreground: var(--text-primary);
+  --color-secondary: var(--surface-panel);
+  --color-secondary-foreground: var(--text-secondary);
+  --color-muted-foreground: var(--text-secondary);
+  --color-border: var(--border-subtle);
+  --color-input: var(--border-subtle);
+  --color-ring: var(--focus-ring);
+  --color-destructive: var(--status-danger);
   --color-surface: var(--surface-base);
   --color-panel: var(--surface-panel);
   --color-raised: var(--surface-raised);
@@ -37,6 +54,14 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @layer base {
+  /* Tailwind partial borders need a zero-width baseline without resetting document typography. */
+  *,
+  *::before,
+  *::after {
+    border-width: 0;
+    border-style: solid;
+  }
+
   button,
   input,
   textarea,

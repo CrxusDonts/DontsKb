@@ -1,251 +1,35 @@
-@layer theme, base, components, utilities;
-
-@layer components {
-  .capture-detail {
-    position: relative;
-    min-width: 0;
-    padding: 24px;
-    background: var(--surface-panel);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    overflow-wrap: anywhere;
-    animation: capture-detail-enter 180ms ease-out;
-  }
-  .capture-back {
-    position: absolute;
-    z-index: 2;
-    inset: 16px auto auto 16px;
-    display: inline-grid;
-    width: 44px;
-    min-height: 44px;
-    place-items: center;
-    padding: 0 !important;
-    border-color: transparent !important;
-  }
-  .capture-detail-body {
-    display: flex;
-    flex-direction: column;
-  }
-  .capture-detail-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 36px 0 16px;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-  .capture-detail-header > div {
-    min-width: 0;
-  }
-  .capture-detail h1 {
-    font-size: 24px;
-    line-height: 1.4;
-    margin: 0 0 8px;
-  }
-  .capture-detail h2 {
-    font-size: 16px;
-    margin: 24px 0 12px;
-  }
-  .capture-detail h3 {
-    font-size: 16px;
-  }
-  .capture-detail-meta {
-    color: var(--text-secondary);
-    font-size: 13px;
-    line-height: 1.6;
-  }
-  .capture-detail-fields {
+/* The route shares a list/detail workspace; preserve its container-based visibility. */
+.capture-workspace-container {
+  min-width: 0;
+  container: capture-workspace / inline-size;
+}
+.capture-workspace {
+  min-width: 0;
+}
+.capture-workspace.has-detail > .capture-inbox {
+  display: none;
+}
+@container capture-workspace (min-width: 760px) {
+  .capture-workspace.has-detail {
     display: grid;
-    gap: 16px;
-    margin-top: 24px;
-  }
-  .capture-original-section {
-    margin-top: 24px;
-  }
-  .capture-original-section > summary,
-  .capture-detail-more > summary {
-    cursor: pointer;
-  }
-  .capture-detail-more {
-    position: relative;
-    flex: 0 0 auto;
-  }
-  .capture-detail-more > summary {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-items: center;
-    border-radius: 8px;
-    list-style: none;
-  }
-  .capture-detail-more > summary::-webkit-details-marker {
-    display: none;
-  }
-  .capture-detail-more > summary:hover {
-    background: var(--surface-hover);
-  }
-  .capture-detail-more > div {
-    position: absolute;
-    z-index: 10;
-    inset: calc(100% + 6px) 0 auto auto;
-    width: 160px;
-    padding: 6px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    background: var(--surface-raised);
-    box-shadow: var(--shadow-float);
-  }
-  .capture-detail-more button {
-    width: 100%;
-    color: var(--status-danger);
-  }
-  .capture-detail-fields label {
-    display: grid;
-    gap: 8px;
-    font-size: 14px;
-  }
-  .capture-detail :is(input, textarea, button) {
-    min-height: 44px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    padding: 10px 12px;
-    font: inherit;
-    background: var(--surface-panel);
-    color: var(--text-primary);
-  }
-  .capture-detail :is(input, textarea) {
-    width: 100%;
-    box-sizing: border-box;
-    font-size: 16px;
-  }
-  .capture-detail textarea {
-    resize: vertical;
-    line-height: 1.6;
-  }
-  .capture-detail button {
-    cursor: pointer;
-    transition: background-color var(--motion-fast);
-  }
-  .capture-detail button:hover {
-    background: var(--surface-hover);
-  }
-  .capture-detail button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-  .capture-detail :is(input, textarea, button, a):focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-  .capture-detail-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .capture-original {
-    white-space: pre-wrap;
-    line-height: 1.7;
-  }
-  .capture-source-link {
-    display: grid;
-    gap: 8px;
-    color: var(--text-secondary);
-    font-size: 14px;
-  }
-  .capture-detail-preview {
-    padding-top: 8px;
-    border-top: 1px solid var(--border-subtle);
-    margin-top: 24px;
-  }
-  .capture-detail-preview p {
-    line-height: 1.7;
-  }
-  .capture-detail [role="alert"] {
-    color: var(--status-danger);
-  }
-  .capture-detail [role="status"] {
-    min-height: 24px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    font-size: 14px;
-  }
-  .capture-workspace-container {
-    min-width: 0;
-    container: capture-workspace / inline-size;
-  }
-  .capture-workspace {
-    min-width: 0;
+    grid-template-columns: minmax(260px, 0.7fr) minmax(440px, 1.4fr);
+    gap: 32px;
+    align-items: start;
   }
   .capture-workspace.has-detail > .capture-inbox {
-    display: none;
+    display: block;
   }
-  @container capture-workspace (min-width: 760px) {
-    .capture-workspace.has-detail {
-      display: grid;
-      grid-template-columns: minmax(260px, 0.75fr) minmax(440px, 1.45fr);
-      gap: 20px;
-      align-items: start;
-    }
-    .capture-workspace.has-detail > .capture-inbox {
-      display: block;
-    }
-    .capture-workspace.has-detail .capture-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .capture-workspace.has-detail .capture-inbox-toolbar label {
-      flex-basis: 100%;
-    }
-    .capture-workspace.has-detail .capture-filter-control {
-      width: 100%;
-    }
-    .capture-workspace.has-detail .capture-filter-popover {
-      inset-inline: 0 auto;
-      width: min(280px, 100%);
-    }
+  .capture-workspace.has-detail .capture-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
-  @media (max-width: 479px) {
-    .capture-detail {
-      padding: 16px;
-    }
+  .capture-workspace.has-detail .capture-filter-control {
+    width: 100%;
   }
-  @keyframes capture-detail-enter {
-    from {
-      opacity: 0.5;
-      transform: translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+  .capture-workspace.has-detail .capture-filter-popover {
+    inset-inline: 0 auto;
+    width: min(280px, 100%);
   }
-  @media (prefers-reduced-motion: reduce) {
-    .capture-detail {
-      animation: none;
-    }
-    .capture-detail button {
-      transition: none;
-    }
-  }
-  .capture-detail-images {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .capture-detail-images img,
-  .capture-detail-preview img {
-    max-width: 100%;
-    object-fit: contain;
-    border-radius: 8px;
-  }
-  .capture-undo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-    min-height: 44px;
-    margin-bottom: 12px;
-    font-size: 14px;
+  .capture-workspace.has-detail .capture-inbox-toolbar .capture-search {
+    flex-basis: 100%;
   }
 }

@@ -22,6 +22,7 @@ import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
+import { SegmentedControl } from '../../ui/segmented-control';
 import { DraftStore } from '../documents/draft-store';
 import type { SaveStatus } from '../documents/save-controller';
 import { AgentAttachments } from './agent-attachments';
@@ -93,21 +94,24 @@ function Message() {
   const extras = useContext(MessageExtras);
   return (
     <MessagePrimitive.Root
-      className="agent-message group mb-6 text-sm leading-relaxed [overflow-wrap:anywhere]"
+      className="agent-message group mb-7 min-w-0 text-sm leading-relaxed [overflow-wrap:anywhere]"
       data-message-id={id}
       data-role={role}
       data-live={id.startsWith('live-') || undefined}
     >
-      <div className="agent-message-label mb-2 flex items-center gap-1.5 text-xs font-medium text-muted group-data-[role=user]:justify-end">
+      <div className="agent-message-label mb-2.5 flex items-center gap-2 text-xs font-medium text-muted">
         {role === 'user' ? (
           '你'
         ) : (
           <>
-            <SparkleIcon size={14} /> 助手
+            <span className="grid size-5 place-items-center rounded-md bg-selected text-accent">
+              <SparkleIcon size={13} />
+            </span>{' '}
+            助手
           </>
         )}
       </div>
-      <div className="agent-message-body leading-[1.8] group-data-[role=user]:ml-8 group-data-[role=user]:rounded-2xl group-data-[role=user]:rounded-br-sm group-data-[role=user]:bg-panel group-data-[role=user]:px-4 group-data-[role=user]:py-3">
+      <div className="agent-message-body min-w-0 leading-[1.8] group-data-[role=user]:rounded-xl group-data-[role=user]:bg-panel group-data-[role=user]:px-4 group-data-[role=user]:py-3">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
       {extras(id)}
@@ -124,7 +128,7 @@ export function AgentPanel(props: AgentPanelProps) {
   const reviewPositions = useRef(new Map<string, PreviewPosition>());
   const [history, setHistory] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [width, setWidth] = useState(440);
+  const [width, setWidth] = useState(400);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
@@ -140,6 +144,7 @@ export function AgentPanel(props: AgentPanelProps) {
   const root = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const focusCycle = useRef(0);
   const composing = useRef(false);
   const receiptRequest = agent.applicationRequest;
   const lockedProposal = agent.applicationRef;
@@ -329,10 +334,39 @@ export function AgentPanel(props: AgentPanelProps) {
     return () => window.clearTimeout(timer);
   }, [present, props.open]);
   useEffect(() => {
-    if (!props.open) return;
-    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    input.current?.focus();
-    return () => trigger.current?.focus();
+    if (!props.open) {
+      // WebKit blurs native buttons on mousedown, before the click opens this panel.
+      // Remember the actual trigger while the panel is closed, before that default runs.
+      const rememberTrigger = (event: PointerEvent | FocusEvent) => {
+        const target =
+          event.target instanceof Element
+            ? event.target.closest<HTMLElement>(
+                'button, a[href], input, textarea, select, [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
+              )
+            : null;
+        if (target && !root.current?.contains(target)) trigger.current = target;
+      };
+      document.addEventListener('pointerdown', rememberTrigger, true);
+      document.addEventListener('focusin', rememberTrigger, true);
+      return () => {
+        document.removeEventListener('pointerdown', rememberTrigger, true);
+        document.removeEventListener('focusin', rememberTrigger, true);
+      };
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && !root.current?.contains(active))
+      trigger.current = active;
+    const previous = trigger.current;
+    const cycle = ++focusCycle.current;
+    return () => {
+      // Wait for modal inert cleanup; a reopened panel or StrictMode replay supersedes this return.
+      queueMicrotask(() => {
+        if (cycle === focusCycle.current && previous?.isConnected) previous.focus({ preventScroll: true });
+      });
+    };
+  }, [props.open]);
+  useEffect(() => {
+    if (props.open && present) input.current?.focus({ preventScroll: true });
   }, [present, props.open]);
 
   useEffect(() => {
@@ -580,10 +614,20 @@ export function AgentPanel(props: AgentPanelProps) {
             }}
           />
         ) : null}
-        <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-14 shrink-0 items-center gap-0.5 border-b border-subtle bg-panel px-2 py-1 max-md:pt-[max(4px,env(safe-area-inset-top))]">
-          <div className="agent-title flex min-w-0 flex-1 items-center gap-2 px-2 font-semibold [&>span]:truncate [&>svg]:shrink-0">
-            <SparkleIcon size={19} />
-            <span>{snapshot?.conversation.title ?? '助手'}</span>
+        <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-16 shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
+          <div className="agent-title flex min-w-0 flex-1 items-center gap-2.5 pr-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-selected text-accent">
+              <SparkleIcon size={18} />
+            </span>
+            <div className="min-w-0">
+              <span className="block text-[11px] leading-4 text-subtle">知识助手</span>
+              <h2
+                className="m-0 truncate text-sm leading-5 font-semibold"
+                title={snapshot?.conversation.title ?? '新对话'}
+              >
+                {snapshot?.conversation.title ?? '新对话'}
+              </h2>
+            </div>
           </div>
           <Button
             variant="ghost"
@@ -628,27 +672,21 @@ export function AgentPanel(props: AgentPanelProps) {
           </Button>
         </header>
         {proposal && (
-          <div className="agent-mobile-review-switch state-switch" role="group" aria-label="助手工作区">
-            <Button
-              variant="ghost"
-              className="state-switch-option aria-pressed:bg-selected aria-pressed:text-foreground"
-              aria-pressed={!reviewChatOpen}
-              onClick={() => setReviewChatOpen(false)}
-            >
-              修改预览
-            </Button>
-            <Button
-              variant="ghost"
-              className="state-switch-option aria-pressed:bg-selected aria-pressed:text-foreground"
-              aria-pressed={reviewChatOpen}
-              onClick={() => setReviewChatOpen(true)}
-            >
-              对话
-            </Button>
+          <div className="agent-mobile-review-switch">
+            <SegmentedControl
+              label="助手工作区"
+              className="w-full"
+              value={reviewChatOpen ? 'chat' : 'preview'}
+              items={[
+                { value: 'preview', label: '修改预览' },
+                { value: 'chat', label: '对话' },
+              ]}
+              onChange={value => setReviewChatOpen(value === 'chat')}
+            />
           </div>
         )}
         <div
-          className="agent-status shrink-0 border-b border-subtle px-4 py-2 text-xs text-muted empty:hidden"
+          className="agent-status shrink-0 border-b border-subtle bg-panel/50 px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
           role="status"
           aria-live="polite"
         >
@@ -664,7 +702,7 @@ export function AgentPanel(props: AgentPanelProps) {
         ) : null}
         {unknownResult ? (
           <div
-            className="agent-status shrink-0 border-b border-subtle px-4 py-2 text-xs text-muted empty:hidden"
+            className="agent-status shrink-0 border-b border-subtle bg-panel/50 px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
             role="status"
           >
             修改结果待核实。
@@ -729,7 +767,7 @@ export function AgentPanel(props: AgentPanelProps) {
               ) : null}
               <ThreadPrimitive.Viewport
                 ref={viewport}
-                className="agent-messages relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pt-6 pb-5 max-md:px-4"
+                className="agent-messages relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pt-6 pb-3 max-md:px-4"
                 autoScroll={false}
                 scrollToBottomOnRunStart={false}
                 scrollToBottomOnInitialize={false}
@@ -768,8 +806,8 @@ export function AgentPanel(props: AgentPanelProps) {
                       <p>正在读取当前会话…</p>
                     </section>
                   ) : !messages.length && !sendFeedback ? (
-                    <section className="agent-empty px-1 pt-5 pb-5 max-md:pt-6">
-                      <div className="agent-empty-mark mb-6 grid size-11 place-items-center rounded-xl border border-subtle bg-raised text-accent">
+                    <section className="agent-empty px-1 pt-9 pb-6 max-md:pt-6">
+                      <div className="agent-empty-mark mb-6 grid size-10 place-items-center rounded-xl bg-selected text-accent">
                         <SparkleIcon size={28} weight="light" />
                       </div>
                       <h2 className="my-3 text-[22px] leading-snug font-semibold tracking-tight">一起理清思路</h2>
@@ -782,7 +820,7 @@ export function AgentPanel(props: AgentPanelProps) {
                       ).map(text => (
                         <Button
                           variant="secondary"
-                          className="my-1 w-full justify-start rounded-lg border-0 bg-transparent px-3 py-2 text-left text-sm font-normal hover:bg-hover"
+                          className="agent-suggestion my-1 w-full justify-between rounded-lg border-0 bg-panel/50 px-3 py-2.5 text-left text-sm font-normal hover:bg-hover"
                           key={text}
                           onClick={() => {
                             agent.updateDraft({ text });
@@ -794,7 +832,10 @@ export function AgentPanel(props: AgentPanelProps) {
                             input.current?.focus();
                           }}
                         >
-                          {text}
+                          <span>{text}</span>
+                          <span className="text-subtle" aria-hidden="true">
+                            ↗
+                          </span>
                         </Button>
                       ))}
                       <p className="agent-muted text-xs leading-relaxed text-muted">
@@ -804,7 +845,8 @@ export function AgentPanel(props: AgentPanelProps) {
                   ) : null}
                   {sendFeedback ? (
                     <section className="agent-send-feedback" role="status" aria-live="polite">
-                      <p className="agent-send-feedback-stage">
+                      <p className="agent-send-feedback-stage flex items-center gap-2">
+                        <span className="agent-run-status-dot" aria-hidden="true" />
                         {sendFeedback.phase === 'preparing'
                           ? '正在准备发送…'
                           : sendFeedback.phase === 'sending'
@@ -824,7 +866,7 @@ export function AgentPanel(props: AgentPanelProps) {
                       return (
                         <>
                           {message?.role === 'user' && message.contexts.length ? (
-                            <details className="agent-context-receipt mt-1 mb-3 ml-8 text-xs text-muted">
+                            <details className="agent-context-receipt mt-1 mb-3 text-xs text-muted">
                               <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
                                 已引用 {message.contexts.length} 项上下文
                               </summary>
@@ -859,13 +901,13 @@ export function AgentPanel(props: AgentPanelProps) {
                   >
                     <ThreadPrimitive.Messages components={{ Message }} />
                   </MessageExtras.Provider>
-                  <ThreadPrimitive.ScrollToBottom className="agent-new-content sticky bottom-0 mx-auto mt-2 flex min-h-10 cursor-pointer items-center rounded-lg border border-subtle bg-raised px-3 py-2 text-xs text-muted shadow-sm hover:bg-hover disabled:hidden focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
+                  <ThreadPrimitive.ScrollToBottom className="agent-new-content sticky bottom-2 mx-auto mt-2 flex min-h-9 cursor-pointer items-center rounded-full border border-subtle bg-raised px-3.5 py-2 text-xs text-foreground shadow-sm hover:bg-hover disabled:hidden focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
                     有新内容 ↓
                   </ThreadPrimitive.ScrollToBottom>
                 </div>
               </ThreadPrimitive.Viewport>
               <form
-                className="agent-composer mx-3 mb-3 shrink-0 rounded-xl border border-strong bg-raised p-2.5 focus-within:border-[var(--focus-ring)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--focus-ring)] max-md:mb-[max(10px,env(safe-area-inset-bottom))]"
+                className="agent-composer mx-3 mb-3 min-w-0 shrink-0 max-md:mb-[max(12px,env(safe-area-inset-bottom))]"
                 onSubmit={event => {
                   event.preventDefault();
                   if (!composing.current && canSend) void agent.send();
@@ -898,11 +940,11 @@ export function AgentPanel(props: AgentPanelProps) {
                   </div>
                 ))}
                 {draft.contexts.length ? (
-                  <div className="agent-context-list flex max-h-30 flex-wrap gap-1 overflow-auto">
+                  <div className="agent-context-list mb-2 flex max-h-30 flex-wrap gap-1.5 overflow-auto">
                     {draft.contexts.map((context, index) => (
                       <div
                         key={index}
-                        className="agent-context-chip flex max-w-full items-start gap-1 rounded-md bg-panel pl-2 text-xs [&>details]:min-w-0 [&>details]:flex-1 [&>button]:shrink-0"
+                        className="agent-context-chip flex max-w-full items-start gap-1 rounded-md border border-subtle bg-panel/60 pl-2 text-xs [&>details]:min-w-0 [&>details]:flex-1 [&>button]:shrink-0"
                       >
                         <ContextItem context={context} onOpen={props.onOpenDocument} />
                         <Button
@@ -935,100 +977,105 @@ export function AgentPanel(props: AgentPanelProps) {
                     ，已输入内容会保留。
                   </p>
                 ) : null}
-                <label className="agent-input-label sr-only" htmlFor="agent-message-input">
-                  给助手的问题
-                </label>
-                <textarea
-                  className="block max-h-[24dvh] min-h-16 w-full resize-none rounded-lg border-0 bg-transparent p-2 font-[inherit] text-sm text-foreground leading-relaxed outline-none [field-sizing:content] placeholder:text-subtle"
-                  id="agent-message-input"
-                  ref={input}
-                  value={draft.text}
-                  maxLength={16000}
-                  rows={2}
-                  placeholder="问点什么，或描述你想做的修改…"
-                  onChange={event => agent.updateDraft({ text: event.target.value })}
-                  onCompositionStart={() => {
-                    composing.current = true;
-                  }}
-                  onCompositionEnd={() => {
-                    composing.current = false;
-                  }}
-                  onKeyDown={event => {
-                    if (
-                      event.key === 'Enter' &&
-                      !event.shiftKey &&
-                      !event.nativeEvent.isComposing &&
-                      !composing.current &&
-                      window.matchMedia('(pointer: fine)').matches
-                    ) {
-                      event.preventDefault();
-                      if (canSend) void agent.send();
-                    }
-                  }}
-                />
-                {draft.refineProposalId ? (
-                  <div className="agent-refinement-context m-1 rounded-lg bg-panel p-2 text-xs text-muted">
-                    <span>
-                      继续调整：
-                      {snapshot?.proposals.find(item => item.id === draft.refineProposalId)?.summary ?? '已选提案'}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      onClick={() => agent.updateDraft({ refineProposalId: undefined })}
-                    >
-                      取消继续调整
-                    </Button>
-                    <p>保留上一版，新建议仍需确认后才会应用。</p>
-                  </div>
-                ) : pending.length ? (
-                  <p className="agent-muted text-xs leading-relaxed text-muted">
-                    发送其他要求会放弃待确认提案。要保留修改基础，请先选择“继续调整”。
-                  </p>
-                ) : null}
-                <div className="agent-composer-tools mt-1 flex items-center gap-1">
-                  <AgentAttachments
-                    canAttachArticle={!!props.currentDocumentId}
-                    disabled={draft.contexts.length + agent.uploads.length >= 12}
-                    onArticle={attachArticle}
-                    onFile={file => {
-                      void agent.uploadFile(file);
+                <div className="agent-prompt-shell rounded-xl border border-strong bg-raised p-2 transition-colors focus-within:border-[var(--focus-ring)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--focus-ring)]">
+                  <label className="agent-input-label sr-only" htmlFor="agent-message-input">
+                    给助手的问题
+                  </label>
+                  <textarea
+                    className="block max-h-[24dvh] min-h-20 w-full resize-none rounded-lg border-0 bg-transparent p-2 font-[inherit] text-sm leading-relaxed text-foreground outline-none [field-sizing:content] placeholder:text-subtle max-md:text-base"
+                    id="agent-message-input"
+                    ref={input}
+                    value={draft.text}
+                    maxLength={16000}
+                    rows={2}
+                    placeholder="问点什么，或描述你想做的修改…"
+                    onChange={event => agent.updateDraft({ text: event.target.value })}
+                    onCompositionStart={() => {
+                      composing.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      composing.current = false;
+                    }}
+                    onKeyDown={event => {
+                      if (
+                        event.key === 'Enter' &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing &&
+                        !composing.current &&
+                        window.matchMedia('(pointer: fine)').matches
+                      ) {
+                        event.preventDefault();
+                        if (canSend) void agent.send();
+                      }
                     }}
                   />
-                  <BrandSelect
-                    className="agent-model-select w-0 min-w-0 flex-1 text-xs"
-                    variant="ghost"
-                    aria-label="选择助手模型"
-                    value={selectedModel}
-                    disabled={!models.length}
-                    onValueChange={modelId => agent.updateDraft({ modelId })}
-                  >
-                    {!models.length ? (
-                      <option value="">未配置模型</option>
-                    ) : (
-                      models.map(model => (
-                        <option key={`${model.connectionName}:${model.id}`} value={model.id}>
-                          {model.name}
-                        </option>
-                      ))
-                    )}
-                  </BrandSelect>
-                  {active?.status === 'running' ? (
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      aria-label="停止运行"
-                      disabled={agent.busy}
-                      onClick={() => void agent.cancel(active.id)}
-                    >
-                      <StopIcon size={18} />
-                    </Button>
+                  {draft.refineProposalId ? (
+                    <div className="agent-refinement-context m-1 rounded-lg bg-panel p-2 text-xs text-muted">
+                      <span>
+                        继续调整：
+                        {snapshot?.proposals.find(item => item.id === draft.refineProposalId)?.summary ?? '已选提案'}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => agent.updateDraft({ refineProposalId: undefined })}
+                      >
+                        取消继续调整
+                      </Button>
+                      <p>保留上一版，新建议仍需确认后才会应用。</p>
+                    </div>
+                  ) : pending.length ? (
+                    <p className="agent-muted text-xs leading-relaxed text-muted">
+                      发送其他要求会放弃待确认提案。要保留修改基础，请先选择“继续调整”。
+                    </p>
                   ) : null}
-                  <Button type="submit" variant="primary" className="min-w-20 whitespace-normal" disabled={!canSend}>
-                    <PaperPlaneTiltIcon size={17} />
-                    <span>{agent.busy ? '提交中…' : active?.status === 'running' ? '排队' : '发送'}</span>
-                  </Button>
+                  <div className="agent-composer-tools mt-1 flex min-w-0 items-center gap-1 border-t border-subtle/60 pt-2">
+                    <AgentAttachments
+                      canAttachArticle={!!props.currentDocumentId}
+                      disabled={draft.contexts.length + agent.uploads.length >= 12}
+                      onArticle={attachArticle}
+                      onFile={file => {
+                        void agent.uploadFile(file);
+                      }}
+                    />
+                    <BrandSelect
+                      className="agent-model-select w-0 min-w-0 flex-1 text-xs"
+                      variant="ghost"
+                      aria-label="选择助手模型"
+                      value={selectedModel}
+                      disabled={!models.length}
+                      onValueChange={modelId => agent.updateDraft({ modelId })}
+                    >
+                      {!models.length ? (
+                        <option value="">未配置模型</option>
+                      ) : (
+                        models.map(model => (
+                          <option key={`${model.connectionName}:${model.id}`} value={model.id}>
+                            {model.name}
+                          </option>
+                        ))
+                      )}
+                    </BrandSelect>
+                    {active?.status === 'running' ? (
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        aria-label="停止运行"
+                        disabled={agent.busy}
+                        onClick={() => void agent.cancel(active.id)}
+                      >
+                        <StopIcon size={18} />
+                      </Button>
+                    ) : null}
+                    <Button type="submit" variant="primary" className="min-w-18 whitespace-normal" disabled={!canSend}>
+                      <PaperPlaneTiltIcon size={17} />
+                      <span>{agent.busy ? '提交中…' : active?.status === 'running' ? '排队' : '发送'}</span>
+                    </Button>
+                  </div>
                 </div>
+                <p className="agent-composer-note m-0 px-2 pt-2 text-[11px] leading-4 text-subtle">
+                  修改会先生成提案，由你确认后应用。
+                </p>
               </form>
             </ThreadPrimitive.Root>
           </div>

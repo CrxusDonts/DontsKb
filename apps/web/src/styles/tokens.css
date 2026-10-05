@@ -4,16 +4,16 @@
   color-scheme: light;
 
   /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
-  --surface-base: #fafbf9;
-  --surface-panel: #f2f4f1;
+  --surface-base: #fbfaf7;
+  --surface-panel: #f1efeb;
   --surface-raised: #ffffff;
-  --surface-hover: #e9eeea;
-  --surface-selected: #edf2ee;
+  --surface-hover: #e9e7e1;
+  --surface-selected: #e7ede6;
 
   /* 文字层级 */
-  --text-primary: #242b27;
-  --text-secondary: #626e66;
-  --text-muted: #637168;
+  --text-primary: #242622;
+  --text-secondary: #60645c;
+  --text-muted: #6e7269;
 
   /* 状态色 */
   --status-warning: #8a5a1e;
@@ -42,15 +42,15 @@
   --syntax-deleted: #f9e7e3;
 
   /* 边框 */
-  --border-subtle: #e2e7e2;
-  --border-strong: #bcc8bf;
+  --border-subtle: #dedcd5;
+  --border-strong: #b5b9ad;
 
   /* 品牌 accent：沉静绿 */
-  --accent: #23664b;
-  --accent-hover: #1c563e;
-  --accent-surface: #e4f0e9;
+  --accent: #35624d;
+  --accent-hover: #2a503e;
+  --accent-surface: #e7ede6;
   --accent-contrast: #ffffff;
-  --focus-ring: #398361;
+  --focus-ring: #35624d;
 
   /* 阴影 */
   --shadow-sm: 0 1px 2px rgb(40 37 30 / 6%), 0 1px 3px rgb(40 37 30 / 5%);
@@ -80,6 +80,8 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
   --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
 
   /* 动效：快(微交互) / 标准(面板) / 慢(布局) + 缓动曲线 */
   --motion-fast: 140ms;
@@ -97,15 +99,15 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --surface-base: #171c19;
-  --surface-panel: #1d2420;
-  --surface-raised: #242d27;
-  --surface-hover: #2b3730;
-  --surface-selected: #2a3930;
+  --surface-base: #1b1c1a;
+  --surface-panel: #232420;
+  --surface-raised: #2b2d28;
+  --surface-hover: #353831;
+  --surface-selected: #344536;
 
-  --text-primary: #e6ede8;
-  --text-secondary: #a6b6ab;
-  --text-muted: #82968a;
+  --text-primary: #eeefe9;
+  --text-secondary: #b0b4a9;
+  --text-muted: #a0a698;
 
   --status-warning: #d9a05b;
   --status-danger: #e08073;
@@ -131,14 +133,14 @@
   --syntax-added: #26392a;
   --syntax-deleted: #402723;
 
-  --border-subtle: #344239;
-  --border-strong: #4d6254;
+  --border-subtle: #44483e;
+  --border-strong: #68715f;
 
-  --accent: #87cba6;
-  --accent-hover: #a1dbba;
-  --accent-surface: #243d2e;
-  --accent-contrast: #13291d;
-  --focus-ring: #79c29a;
+  --accent: #a4c9ae;
+  --accent-hover: #bdddc5;
+  --accent-surface: #344536;
+  --accent-contrast: #18251d;
+  --focus-ring: #a4c9ae;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-overlay: 0 24px 56px -12px rgb(0 0 0 / 55%), 0 8px 20px -8px rgb(0 0 0 / 40%);

@@ -1,6 +1,6 @@
 import { type EditorBlock, parseEditorDocument } from '@dontskb/editor';
 import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
+import { SegmentedControl } from '../../ui/segmented-control';
 import { DocumentEditor } from '../editor/document-editor';
 import { AgentTextChanges } from './agent-change-list';
 
@@ -120,21 +120,19 @@ export function AgentPreview({
   if (!preview) return <p role="alert">无法验证修改预览，不能确认此提案。</p>;
   return (
     <PreviewBoundary onFailure={onFailure}>
-      <div className="agent-review-tabs state-switch" role="group" aria-label="预览视图">
-        {(['changes', 'result'] as const).map(value => (
-          <Button
-            variant="ghost"
-            className="state-switch-option aria-pressed:bg-selected aria-pressed:text-foreground"
-            key={value}
-            aria-pressed={view === value}
-            onClick={() => {
-              setView(value);
-              if (position) position.view = value;
-            }}
-          >
-            {value === 'changes' ? '修改对比' : '最终效果'}
-          </Button>
-        ))}
+      <div className="agent-review-tabs">
+        <SegmentedControl
+          label="预览视图"
+          value={view}
+          items={[
+            { value: 'changes', label: '修改对比' },
+            { value: 'result', label: '最终效果' },
+          ]}
+          onChange={value => {
+            setView(value);
+            if (position) position.view = value;
+          }}
+        />
       </div>
       {preview.action !== 'content' && (
         <p className="agent-operation-summary">

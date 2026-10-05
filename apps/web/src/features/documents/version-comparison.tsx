@@ -1,7 +1,6 @@
 import type { EditorBlock } from '@dontskb/editor';
 import { useMemo, useState } from 'react';
 import { compareDocumentVersions, type VersionComparisonSnapshot } from './version-diff';
-import './version-comparison.css';
 import { DocumentEditor } from '../editor/document-editor';
 
 const changeLabels = { added: '新增', removed: '移除', modified: '修改', moved: '移动' } as const;
@@ -33,8 +32,14 @@ function BlockStructureComparison({
   onToggle: (open: boolean) => void;
 }) {
   return (
-    <details open={expanded} onToggle={event => onToggle(event.currentTarget.open)}>
-      <summary>查看格式与结构变化</summary>
+    <details
+      className="mt-3 rounded-lg border border-subtle bg-surface p-3"
+      open={expanded}
+      onToggle={event => onToggle(event.currentTarget.open)}
+    >
+      <summary className="min-h-8 cursor-pointer text-xs font-medium text-accent focus-visible:outline-2 focus-visible:outline-focus">
+        查看格式与结构变化
+      </summary>
       {expanded ? (
         <>
           <p>当前格式与结构</p>
@@ -71,14 +76,17 @@ export function VersionComparison({
   );
   const unchanged = comparison.title === null && comparison.blocks.length === 0;
   return (
-    <section className="version-comparison" aria-label="恢复变更对比">
+    <section
+      className="version-comparison my-4 min-w-0 rounded-xl border border-subtle bg-panel p-4 text-xs leading-6 [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_p]:my-2 [&_p]:whitespace-pre-wrap [&_p]:break-words"
+      aria-label="恢复变更对比"
+    >
       <h3>恢复后会发生什么</h3>
-      <p className="version-comparison-note">
+      <p className="version-comparison-note text-xs leading-6 text-muted">
         当前内容 → 所选版本。包含尚未保存的编辑；按顶层块比较，嵌套列表和表格作为整体展示。
       </p>
       {unchanged ? <p>标题和正文与当前内容一致。</p> : null}
       {comparison.title === null ? null : (
-        <div className="version-comparison-title">
+        <div className="version-comparison-title my-3 grid gap-2 [&>strong]:font-medium [&>del]:rounded-md [&>del]:bg-[var(--syntax-deleted)] [&>del]:px-3 [&>del]:py-2 [&>ins]:rounded-md [&>ins]:bg-[var(--syntax-added)] [&>ins]:px-3 [&>ins]:py-2 [&>ins]:no-underline">
           <strong>标题变更</strong>
           <del>{comparison.title.before || '无标题'}</del>
           <ins>{comparison.title.after || '无标题'}</ins>
@@ -92,7 +100,7 @@ export function VersionComparison({
             {comparison.blocks.filter(block => block.kind === 'modified').length} 个修改 ·{' '}
             {comparison.blocks.filter(block => block.moved).length} 个移动
           </p>
-          <ol className="version-comparison-blocks">
+          <ol className="version-comparison-blocks my-3 grid list-none gap-3 p-0 [&>li]:min-w-0 [&>li]:border-t [&>li]:border-subtle [&>li]:pt-3 [&_strong]:font-medium">
             {comparison.blocks.map((block, index) => (
               <li key={index} data-change={block.kind}>
                 <strong>
@@ -103,13 +111,13 @@ export function VersionComparison({
                   {block.afterPosition === undefined ? '' : `恢复后第 ${block.afterPosition} 块`}
                 </strong>
                 {block.before === undefined ? null : (
-                  <div className="version-comparison-before">
+                  <div className="version-comparison-before mt-2 rounded-lg bg-[var(--syntax-deleted)] px-3 py-2 [&>small]:text-[11px] [&>small]:text-muted">
                     <small>当前</small>
                     <p>{blockText(block.before) || '空块'}</p>
                   </div>
                 )}
                 {block.after === undefined ? null : (
-                  <div className="version-comparison-after">
+                  <div className="version-comparison-after mt-2 rounded-lg bg-[var(--syntax-added)] px-3 py-2 [&>small]:text-[11px] [&>small]:text-muted">
                     <small>恢复后</small>
                     <p>{blockText(block.after) || '空块'}</p>
                   </div>
@@ -129,7 +137,7 @@ export function VersionComparison({
           </ol>
         </>
       )}
-      <div className="version-comparison-assets">
+      <div className="version-comparison-assets min-w-0 border-t border-subtle pt-3 [&>strong]:font-medium [&>ul]:pl-5 [&_li]:break-words">
         <strong>附件引用</strong>
         {comparison.assets.added.length + comparison.assets.removed.length === 0 ? (
           <p>没有变化。</p>
@@ -143,7 +151,7 @@ export function VersionComparison({
             ))}
           </ul>
         )}
-        <p className="version-comparison-note">引用移除不会删除原始附件文件。</p>
+        <p className="version-comparison-note text-xs leading-6 text-muted">引用移除不会删除原始附件文件。</p>
       </div>
     </section>
   );

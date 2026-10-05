@@ -1,10 +1,11 @@
-import { ArrowLeftIcon, DotsThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUpRightIcon, DotsThreeIcon, FileTextIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { Input, inputClassName } from '../../ui/input';
 import { useLogoutDeparture } from '../auth/logout-button';
 import {
   type Capture,
@@ -42,15 +43,17 @@ export function CaptureDetail({
     refetchOnWindowFocus: false,
   });
   return (
-    <section className="capture-detail" aria-label="卡片详情">
+    <section className="capture-detail min-w-0 text-foreground [overflow-wrap:anywhere]" aria-label="卡片详情">
       <Button
-        className="min-h-11 leading-normal capture-back"
+        className="capture-back mb-5 min-h-11"
+        variant="ghost"
         type="button"
         aria-label="返回收集箱"
         title="返回收集箱"
         onClick={onBack}
       >
-        <ArrowLeftIcon size={19} aria-hidden="true" />
+        <ArrowLeftIcon size={18} aria-hidden="true" />
+        返回收集箱
       </Button>
       {detail.isPending ? <p role="status">正在加载卡片…</p> : null}
       {detail.error ? (
@@ -243,22 +246,26 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
     }
   }
   const sourcePreview = (
-    <div className="capture-source-preview">
+    <div className="capture-source-preview min-w-0 space-y-5">
       {capture.sourceUrl ? (
         <a
-          className="capture-source-link"
+          className="capture-source-link flex min-h-11 items-start gap-3 rounded-xl border border-solid border-subtle bg-panel p-4 text-sm text-foreground no-underline hover:border-strong"
           href={capture.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
           referrerPolicy="no-referrer"
         >
-          访问原始链接 <span>{capture.sourceUrl}</span>
+          <ArrowUpRightIcon size={18} className="mt-1 shrink-0 text-accent" aria-hidden="true" />
+          <span className="grid min-w-0 gap-1">
+            <span className="font-medium">访问原始链接</span>
+            <span className="text-muted [overflow-wrap:anywhere]">{capture.sourceUrl}</span>
+          </span>
         </a>
       ) : null}
       {capture.assetIds.length ? (
         <section aria-label="收集的图片">
-          <h2>内容预览</h2>
-          <div className="capture-detail-images">
+          <h2 className="mb-3 mt-0 text-sm font-medium text-muted">内容预览</h2>
+          <div className="capture-detail-images grid grid-cols-2 gap-3 [&>img]:h-auto [&>img]:max-h-80 [&>img]:w-full [&>img]:rounded-lg [&>img]:object-contain">
             {capture.assetIds.map((assetId, index) => (
               <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
             ))}
@@ -266,7 +273,10 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
         </section>
       ) : null}
       {capture.sourceUrl ? (
-        <section aria-label="链接预览" className="capture-detail-preview">
+        <section
+          aria-label="链接预览"
+          className="capture-detail-preview rounded-xl border border-solid border-subtle bg-panel p-5 [&>h2]:mt-0 [&>h2]:text-sm [&>h2]:font-medium [&>h2]:text-muted [&>h3]:mb-2 [&>h3]:text-lg [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted [&>small]:text-xs [&>small]:text-muted [&>img]:mb-4 [&>img]:h-auto [&>img]:max-h-80 [&>img]:w-full [&>img]:rounded-lg [&>img]:object-contain"
+        >
           <h2>链接预览</h2>
           {capture.previewStatus === 'pending' ? (
             <p>正在补齐预览</p>
@@ -287,19 +297,19 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
     </div>
   );
   return (
-    <div className="capture-detail-body">
-      <header className="capture-detail-header">
+    <div className="capture-detail-body flex min-w-0 flex-col gap-6">
+      <header className="capture-detail-header flex items-start justify-between gap-4 border-0 border-b border-solid border-subtle pb-5 [&>div]:min-w-0">
         <div>
-          <h1 ref={heading} tabIndex={-1}>
+          <h1 className="m-0 text-[26px] font-semibold leading-snug sm:text-[30px]" ref={heading} tabIndex={-1}>
             {capture.displayTitle}
           </h1>
-          <p className="capture-detail-meta">
+          <p className="capture-detail-meta mb-0 mt-3 text-xs leading-6 text-muted">
             {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]} ·{' '}
             <time dateTime={capture.createdAt}>{new Date(capture.createdAt).toLocaleString('zh-CN')}</time>
           </p>
         </div>
         {!capture.trashedAt ? (
-          <details className="capture-detail-more">
+          <details className="capture-detail-more relative shrink-0 [&>summary]:grid [&>summary]:size-11 [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:place-items-center [&>summary]:rounded-lg [&>summary:hover]:bg-hover [&>summary::-webkit-details-marker]:hidden [&>div]:absolute [&>div]:right-0 [&>div]:top-[calc(100%+6px)] [&>div]:z-10 [&>div]:w-44 [&>div]:rounded-xl [&>div]:border [&>div]:border-solid [&>div]:border-subtle [&>div]:bg-raised [&>div]:p-2 [&>div]:shadow-[var(--shadow-float)]">
             <summary aria-label="更多操作" title="更多操作">
               <DotsThreeIcon size={20} aria-hidden="true" />
             </summary>
@@ -308,6 +318,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
                 className="min-h-11 leading-normal"
                 type="button"
                 disabled={busy}
+                variant="danger"
                 onClick={() => void lifecycle(false)}
               >
                 移入回收站
@@ -316,16 +327,33 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           </details>
         ) : null}
       </header>
-      {capture.trashedAt ? <p className="capture-trash-state">这张卡片在回收站中</p> : null}
+      {capture.trashedAt ? (
+        <p className="capture-trash-state m-0 rounded-lg bg-hover px-4 py-3 text-sm text-muted">这张卡片在回收站中</p>
+      ) : null}
       {sourcePreview}
-      <div className="capture-detail-fields">
+      <details
+        className="capture-original-section rounded-xl border border-solid border-subtle bg-panel p-5"
+        aria-label="原始输入"
+      >
+        <summary className="min-h-6 cursor-pointer text-sm font-medium text-muted">原始信息</summary>
+        <p className="capture-original mb-0 mt-4 whitespace-pre-wrap text-base leading-7 [overflow-wrap:anywhere]">
+          {capture.rawText || '无文字输入'}
+        </p>
+      </details>
+      <div className="capture-detail-fields grid gap-4 rounded-xl bg-hover p-5 [&>label]:grid [&>label]:gap-2 [&>label]:text-sm [&>label]:font-medium [&>[role=alert]]:text-sm [&>[role=alert]]:text-danger [&>[role=status]]:text-sm [&>[role=status]]:text-muted">
         <label>
           我的标题
-          <input value={title} disabled={busy || Boolean(capture.trashedAt)} onChange={e => setTitle(e.target.value)} />
+          <Input
+            className="text-base sm:text-sm"
+            value={title}
+            disabled={busy || Boolean(capture.trashedAt)}
+            onChange={e => setTitle(e.target.value)}
+          />
         </label>
         <label>
           我的备注
           <textarea
+            className={`${inputClassName} resize-y text-base leading-7 sm:text-sm`}
             rows={5}
             value={note}
             disabled={busy || Boolean(capture.trashedAt)}
@@ -333,7 +361,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           />
         </label>
         {!capture.trashedAt && dirty ? (
-          <div className="capture-detail-actions">
+          <div className="capture-detail-actions flex flex-wrap items-center gap-2">
             <>
               <Button
                 className="min-h-11 leading-normal"
@@ -358,7 +386,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             </>
           </div>
         ) : null}
-        <div className="capture-detail-actions">
+        <div className="capture-detail-actions flex flex-wrap items-center gap-2">
           {capture.trashedAt ? (
             <Button
               className="min-h-11 leading-normal"
@@ -377,7 +405,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           <div role="alert">
             <p>{error}</p>
             {conflict ? (
-              <div className="capture-detail-actions">
+              <div className="capture-detail-actions flex flex-wrap items-center gap-2">
                 <Button className="min-h-11 leading-normal" type="button" disabled={busy} onClick={() => void reload()}>
                   重新载入服务器版本
                 </Button>
@@ -410,12 +438,24 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           }}
         />
       </div>
-      <section aria-label="关联页面">
+      <section
+        className="rounded-xl border border-solid border-subtle bg-panel p-5 [&>h2]:m-0 [&>h2]:mb-4 [&>h2]:text-base [&>p]:text-sm [&>p]:text-muted"
+        aria-label="关联页面"
+      >
         <h2>关联页面</h2>
+        {!(capture.documentLinks ?? []).length ? (
+          <p className="mb-4 mt-0 text-sm leading-6 text-muted">把这份资料连接到已有页面，或审阅后整理为新页面。</p>
+        ) : null}
         {(capture.documentLinks ?? []).map(link => (
-          <div key={link.documentId} className="capture-detail-actions">
+          <div key={link.documentId} className="capture-detail-actions flex flex-wrap items-center gap-2">
             {link.status === 'active' ? (
-              <a href={`/documents/${link.documentId}`}>{link.title}</a>
+              <a
+                className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm text-accent no-underline [overflow-wrap:anywhere]"
+                href={`/documents/${link.documentId}`}
+              >
+                <FileTextIcon size={18} className="shrink-0" aria-hidden="true" />
+                {link.title}
+              </a>
             ) : (
               <span>{link.title}（回收站）</span>
             )}
@@ -439,7 +479,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           </div>
         ))}
         {!capture.trashedAt ? (
-          <div className="capture-detail-actions">
+          <div className="capture-detail-actions flex flex-wrap items-center gap-2">
             <Button
               className="min-h-11 leading-normal"
               variant="primary"
@@ -482,10 +522,6 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           }}
         />
       ) : null}
-      <details className="capture-original-section" aria-label="原始输入">
-        <summary>原始信息</summary>
-        <p className="capture-original">{capture.rawText || '无文字输入'}</p>
-      </details>
     </div>
   );
 }

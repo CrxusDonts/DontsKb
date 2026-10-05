@@ -21,7 +21,10 @@ export function DocumentOutlinePanel({
   const entries = useMemo(() => (snapshot ? deriveDocumentOutline(snapshot) : []), [snapshot]);
   const active = useActiveHeading(editorRoot, documentId);
   return (
-    <nav aria-label="本文目录" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-sm">
+    <nav
+      aria-label="本文目录"
+      className="min-h-0 [@media(max-height:600px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain p-2 text-sm"
+    >
       {entries.length ? (
         <ol className="m-0 grid list-none gap-1 p-0">
           {entries.map(entry => (

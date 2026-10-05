@@ -73,7 +73,7 @@ describe('TagEditor', () => {
 
     await act(async () => loading.resolve([normalizedTag('TypeScript')]));
 
-    expect(await screen.findByText('TypeScript')).toHaveClass('tag-chip-label');
+    expect(await screen.findByText('TypeScript')).toBeVisible();
     expect(screen.getByRole('button', { name: '移除标签：TypeScript' })).toBeVisible();
     expect(screen.getByRole('combobox', { name: '添加标签' })).toBeVisible();
   });

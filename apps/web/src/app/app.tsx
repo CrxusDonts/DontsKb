@@ -33,6 +33,7 @@ import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi } from '../features/documents/use-document';
 import type { DocumentVersionApi } from '../features/documents/use-document-versions';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
+import { Button } from '../ui/button';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 
 interface DocumentWorkspaceProps {
@@ -130,13 +131,24 @@ function SessionRoot() {
 function SessionError({ error }: { error: Error }) {
   const appRouter = useRouter();
   return (
-    <main className="login-page">
-      <section className="login-panel">
-        <p role="alert">{error.message}</p>
-        <button type="button" onClick={() => void appRouter.invalidate()}>
-          重试
-        </button>
-        <a href="/login">返回登录</a>
+    <main className="login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground">
+      <section className="login-panel w-full max-w-md">
+        <p className="m-0 mb-8 text-sm font-semibold tracking-wide text-accent">DontsKb</p>
+        <h1 className="m-0 text-[26px] font-semibold tracking-tight sm:text-[30px]">暂时无法打开工作区</h1>
+        <p className="my-5 break-words text-sm leading-7 text-danger" role="alert">
+          {error.message}
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-4">
+          <Button variant="primary" type="button" onClick={() => void appRouter.invalidate()}>
+            重试
+          </Button>
+          <a
+            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-muted no-underline hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
+            href="/login"
+          >
+            返回登录
+          </a>
+        </div>
       </section>
     </main>
   );

@@ -7,7 +7,7 @@ import { createDocumentTagsApi, type DocumentTagsApi, workspaceTagsQueryKey } fr
 import { useDocumentNavigation } from '../navigation/use-document-navigation';
 import { flattenDocumentTree } from '../workspace/document-tree';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
-import './search-filters.css';
+import { Button } from '../../ui/button';
 import {
   CardsIcon,
   FileTextIcon,
@@ -253,7 +253,7 @@ export function SearchDialog({
 
   return (
     <div
-      className="search-dialog-backdrop"
+      className="search-dialog-backdrop fixed inset-0 z-[80] flex items-start justify-center bg-[var(--overlay-scrim)] px-4 pt-[min(12dvh,6rem)] pb-4 backdrop-blur-[3px] max-sm:px-2 max-sm:pt-4"
       onPointerDown={event => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -262,13 +262,13 @@ export function SearchDialog({
     >
       <section
         ref={dialogRef}
-        className="search-dialog"
+        className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onDialogKeyDown}
       >
-        <div className="search-dialog-input">
+        <div className="search-dialog-input flex shrink-0 items-center gap-3 border-b border-subtle px-5 py-4 text-muted focus-within:border-strong [&>input]:min-h-10 [&>input]:min-w-0 [&>input]:flex-1 [&>input]:border-0 [&>input]:bg-transparent [&>input]:text-base [&>input]:text-foreground [&>input]:outline-none [&>input]:placeholder:text-subtle max-sm:px-4">
           <h2 className="sr-only" id={titleId}>
             搜索知识库
           </h2>
@@ -284,6 +284,7 @@ export function SearchDialog({
             aria-activedescendant={activeOptionId}
             aria-busy={search.isPending || search.isLoadingMore}
             autoComplete="off"
+            placeholder="搜索页面、卡片或关键词…"
             value={query}
             onChange={event => onQueryChange(event.currentTarget.value)}
             onKeyDown={onInputKeyDown}
@@ -296,13 +297,22 @@ export function SearchDialog({
               setIsComposing(false);
             }}
           />
-          <button className="search-dialog-close" type="button" aria-label="关闭搜索" onClick={() => onClose()}>
+          <Button
+            className="search-dialog-close min-h-10 shrink-0 gap-1 px-2"
+            type="button"
+            aria-label="关闭搜索"
+            onClick={() => onClose()}
+          >
             <XIcon aria-hidden="true" size={18} />
-            <span className="search-close-hint">Esc</span>
-          </button>
+            <span className="search-close-hint text-xs text-subtle max-sm:hidden">Esc</span>
+          </Button>
         </div>
 
-        <div className="search-scope" role="group" aria-label="搜索范围">
+        <div
+          className="search-scope flex shrink-0 gap-1 border-b border-subtle px-4 py-2 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-muted [&>button[aria-pressed=true]]:bg-selected [&>button[aria-pressed=true]]:text-accent"
+          role="group"
+          aria-label="搜索范围"
+        >
           {(
             [
               ['all', '全部'],
@@ -310,7 +320,7 @@ export function SearchDialog({
               ['captures', '卡片'],
             ] as const
           ).map(([value, label]) => (
-            <button
+            <Button
               key={value}
               type="button"
               aria-pressed={scope === value}
@@ -323,12 +333,12 @@ export function SearchDialog({
               }}
             >
               {label}
-            </button>
+            </Button>
           ))}
         </div>
-        <div className="search-filter-summary">
-          <button
-            className="search-filter-toggle"
+        <div className="search-filter-summary flex min-h-12 shrink-0 items-center gap-2 border-b border-subtle px-4 py-2 text-xs text-muted [&>span]:min-w-0 [&>span]:truncate max-sm:[&>span]:hidden">
+          <Button
+            className="search-filter-toggle min-h-8 border-transparent bg-transparent px-2 text-xs aria-expanded:bg-selected aria-expanded:text-accent"
             type="button"
             aria-expanded={filtersOpen}
             aria-controls={`${titleId}-filters`}
@@ -336,25 +346,28 @@ export function SearchDialog({
           >
             <FunnelSimpleIcon aria-hidden="true" size={16} />
             筛选{activeFilterCount ? `（${activeFilterCount}）` : ''}
-          </button>
+          </Button>
           {activeFilterCount ? (
-            <div className="search-active-filters" aria-label="已启用筛选">
+            <div
+              className="search-active-filters flex min-w-0 flex-1 gap-1 overflow-x-auto [&>button]:min-h-8 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-56 [&>button]:shrink-0 [&>button]:truncate [&>button]:bg-selected [&>button]:px-2 [&>button]:text-xs [&>button]:text-accent"
+              aria-label="已启用筛选"
+            >
               {tag ? (
-                <button type="button" aria-label={`移除标签筛选：${selectedTagName}`} onClick={() => setTag('')}>
+                <Button type="button" aria-label={`移除标签筛选：${selectedTagName}`} onClick={() => setTag('')}>
                   标签：{selectedTagName} <XIcon aria-hidden="true" size={12} />
-                </button>
+                </Button>
               ) : null}
               {rootDocumentId ? (
-                <button
+                <Button
                   type="button"
                   aria-label={`移除页面范围：${selectedRootTitle}`}
                   onClick={() => setRootDocumentId('')}
                 >
                   范围：{selectedRootTitle} <XIcon aria-hidden="true" size={12} />
-                </button>
+                </Button>
               ) : null}
               {updatedAfter ? (
-                <button
+                <Button
                   type="button"
                   aria-label="移除更新时间筛选"
                   onClick={() => {
@@ -363,7 +376,7 @@ export function SearchDialog({
                   }}
                 >
                   {updatedRange === '7' ? '最近 7 天' : '最近 30 天'} <XIcon aria-hidden="true" size={12} />
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : (
@@ -372,7 +385,10 @@ export function SearchDialog({
         </div>
 
         {!filtersOpen ? null : (
-          <div className="search-filters" id={`${titleId}-filters`}>
+          <div
+            className="search-filters grid shrink-0 grid-cols-1 gap-3 border-b border-subtle bg-panel px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-xs [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-xs sm:[&>button]:col-span-3"
+            id={`${titleId}-filters`}
+          >
             <label>
               标签
               <BrandSelect disabled={scope === 'captures'} aria-label="筛选标签" value={tag} onValueChange={setTag}>
@@ -425,7 +441,7 @@ export function SearchDialog({
               </BrandSelect>
             </label>
             {tag || rootDocumentId || updatedAfter ? (
-              <button
+              <Button
                 type="button"
                 onClick={() => {
                   setTag('');
@@ -435,31 +451,40 @@ export function SearchDialog({
                 }}
               >
                 清除筛选
-              </button>
+              </Button>
             ) : null}
           </div>
         )}
-        <div className="search-dialog-body">
+        <div className="search-dialog-body min-h-0 flex-1 overflow-y-auto px-2 py-3">
           {!hasQuery && navigation.error !== null ? (
-            <div className="search-dialog-error" role="alert">
+            <div
+              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-xs"
+              role="alert"
+            >
               <p>最近访问暂时不可用。</p>
-              <button type="button" onClick={() => navigation.retry()}>
+              <Button type="button" onClick={() => navigation.retry()}>
                 重试最近访问
-              </button>
+              </Button>
             </div>
           ) : !hasQuery && visibleItems.length === 0 ? (
-            <p className="search-dialog-hint">
+            <p className="search-dialog-hint m-0 px-3 py-3 text-xs leading-6 text-muted">
               {navigation.isLoading ? '正在加载最近访问…' : '输入标题、标签或正文关键词。暂无最近访问页面。'}
             </p>
           ) : hasQuery && search.isPending ? (
-            <p className="search-dialog-status" role="status">
+            <p
+              className="search-dialog-status m-0 flex min-h-32 items-center justify-center gap-2 px-4 text-sm text-muted [&>svg]:animate-spin motion-reduce:[&>svg]:animate-none"
+              role="status"
+            >
               <SpinnerGapIcon aria-hidden="true" size={17} />
               正在搜索…
             </p>
           ) : search.error !== null && visibleItems.length === 0 ? (
-            <div className="search-dialog-error" role="alert">
+            <div
+              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-xs"
+              role="alert"
+            >
               <p>搜索暂时不可用。</p>
-              <button
+              <Button
                 type="button"
                 aria-label="重试搜索"
                 onClick={() => {
@@ -468,35 +493,37 @@ export function SearchDialog({
                 }}
               >
                 重试
-              </button>
+              </Button>
             </div>
           ) : visibleItems.length === 0 ? (
-            <p className="search-dialog-empty">没有找到相关内容。</p>
+            <p className="search-dialog-empty m-0 flex min-h-36 items-center justify-center px-4 text-sm text-muted">
+              没有找到相关内容。
+            </p>
           ) : (
             <>
               {!hasQuery ? (
-                <p className="search-dialog-hint">
+                <p className="search-dialog-hint m-0 px-3 py-3 text-xs leading-6 text-muted">
                   最近访问{activeFilterCount ? ' · 当前筛选将在输入关键词后生效' : ' · 输入关键词后可应用筛选'}
                 </p>
               ) : null}
               {hasQuery && search.isUpdating ? (
-                <p className="search-dialog-hint" role="status">
+                <p className="search-dialog-hint m-0 px-3 py-3 text-xs leading-6 text-muted" role="status">
                   {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
                 </p>
               ) : null}
               <div
                 aria-busy={hasQuery && search.isUpdating}
-                className="search-results"
+                className="search-results grid gap-1"
                 id={listboxId}
                 role="listbox"
                 aria-label={hasQuery ? '搜索结果' : '最近访问'}
               >
                 {visibleItems.map((item, index) => (
-                  <button
+                  <Button
                     ref={element => {
                       optionRefs.current[index] = element;
                     }}
-                    className="search-result"
+                    className="search-result w-full min-w-0 justify-start gap-3 rounded-lg border-transparent bg-transparent px-3 py-3 text-left font-normal hover:bg-hover aria-selected:bg-selected aria-selected:text-foreground pointer-coarse:min-h-14"
                     id={`${listboxId}-option-${index}`}
                     key={searchResultKey(item)}
                     type="button"
@@ -508,36 +535,41 @@ export function SearchDialog({
                     onPointerMove={() => setActiveIndex(index)}
                     onClick={() => openResult(item)}
                   >
-                    <span className="search-result-icon">
+                    <span className="search-result-icon mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-panel text-muted">
                       {item.type === 'capture' ? (
                         <CardsIcon aria-hidden="true" size={18} />
                       ) : (
                         <FileTextIcon aria-hidden="true" size={18} />
                       )}
                     </span>
-                    <span className="search-result-copy">
-                      <span className="search-result-title">
+                    <span className="search-result-copy grid min-w-0 flex-1 gap-1">
+                      <span className="search-result-title truncate text-sm font-medium leading-6 text-foreground">
                         <SearchSnippet text={item.title} query={search.normalizedQuery} />
                       </span>
-                      <span className="search-result-snippet">
+                      <span className="search-result-snippet line-clamp-2 break-words text-xs leading-5 text-muted empty:hidden">
                         <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
                       </span>
                       {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
-                        <span className="search-result-path">{pathsByDocumentId.get(item.documentId)}</span>
+                        <span className="search-result-path truncate text-[11px] leading-5 text-subtle">
+                          {pathsByDocumentId.get(item.documentId)}
+                        </span>
                       ) : null}
                     </span>
-                    <span className="search-result-match">
+                    <span className="search-result-match self-start whitespace-nowrap pt-1 text-[11px] text-subtle">
                       {hasQuery
                         ? `${item.type === 'capture' ? '卡片' : '页面'} · ${matchLabels[item.matchedBy]}`
                         : '最近访问'}
                     </span>
-                  </button>
+                  </Button>
                 ))}
               </div>
               {search.error === null ? null : (
-                <div className="search-dialog-error" role="alert">
+                <div
+                  className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-xs"
+                  role="alert"
+                >
                   <p>{search.isUpdating ? '搜索暂时不可用。' : '无法加载更多结果。'}</p>
-                  <button
+                  <Button
                     type="button"
                     aria-label="重试搜索"
                     onClick={() => {
@@ -546,12 +578,12 @@ export function SearchDialog({
                     }}
                   >
                     重试
-                  </button>
+                  </Button>
                 </div>
               )}
               {!search.hasMore ? null : (
-                <button
-                  className="search-load-more"
+                <Button
+                  className="search-load-more mx-auto mt-3 flex min-h-9 border-transparent bg-transparent text-xs text-muted"
                   type="button"
                   disabled={search.isLoadingMore}
                   onClick={() => {
@@ -560,11 +592,16 @@ export function SearchDialog({
                   }}
                 >
                   {search.isLoadingMore ? '正在加载…' : '更多结果'}
-                </button>
+                </Button>
               )}
             </>
           )}
         </div>
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-subtle bg-panel px-5 py-3 text-[11px] text-muted">
+          <span>↑ ↓ 选择</span>
+          <span>Enter 打开</span>
+          <span className="ml-auto">Esc 关闭</span>
+        </footer>
       </section>
     </div>
   );
