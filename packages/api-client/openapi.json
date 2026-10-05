@@ -2251,6 +2251,16 @@
               }
             },
             "description": ""
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            },
+            "description": ""
           }
         },
         "tags": [
@@ -6012,11 +6022,19 @@
       "AssetStorageConfigDto": {
         "type": "object",
         "properties": {
+          "htmlExcludedOrigins": {
+            "description": "Private storage origins that must be excluded from HTML preview resource access. Contains no credentials.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "directUpload": {
             "type": "boolean"
           }
         },
         "required": [
+          "htmlExcludedOrigins",
           "directUpload"
         ]
       },
@@ -6935,9 +6953,10 @@
               4,
               5,
               6,
-              7
+              7,
+              8
             ],
-            "example": 7
+            "example": 8
           },
           "revision": {
             "type": "number",
@@ -7808,6 +7827,11 @@
       "CreateDocumentDto": {
         "type": "object",
         "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable client operation ID. Matching retries return the existing page; different payloads return 409."
+          },
           "title": {
             "type": "string",
             "example": "First page"
@@ -7825,9 +7849,10 @@
               4,
               5,
               6,
-              7
+              7,
+              8
             ],
-            "example": 7
+            "example": 8
           },
           "parentId": {
             "type": "string",
@@ -8068,9 +8093,10 @@
               4,
               5,
               6,
-              7
+              7,
+              8
             ],
-            "example": 7
+            "example": 8
           }
         },
         "required": [
@@ -8153,9 +8179,10 @@
               4,
               5,
               6,
-              7
+              7,
+              8
             ],
-            "example": 7
+            "example": 8
           },
           "title": {
             "type": "string"
@@ -8247,9 +8274,10 @@
               4,
               5,
               6,
-              7
+              7,
+              8
             ],
-            "example": 7
+            "example": 8
           },
           "title": {
             "type": "string"

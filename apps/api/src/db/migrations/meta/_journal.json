@@ -113,6 +113,13 @@
       "when": 1789663487679,
       "tag": "0015_snapshot_asset_references",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1791208314534,
+      "tag": "0016_document_creation_idempotency",
+      "breakpoints": true
     }
   ]
 }

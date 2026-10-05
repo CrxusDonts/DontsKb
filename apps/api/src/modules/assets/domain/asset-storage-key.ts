@@ -2,7 +2,7 @@ import type { AllowedAssetMimeType } from './asset';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const keyPattern = new RegExp(
-  `^workspaces/${uuid}/assets/(\\d{4})/(0[1-9]|1[0-2])/(0[1-9]|[12]\\d|3[01])/${uuid}/original\\.(png|jpg|gif|webp|pdf|txt|md|csv|json|zip)$`,
+  `^workspaces/${uuid}/assets/(\\d{4})/(0[1-9]|1[0-2])/(0[1-9]|[12]\\d|3[01])/${uuid}/original\\.(png|jpg|gif|webp|pdf|txt|md|csv|json|zip|html)$`,
 );
 const extensions = {
   'image/png': 'png',
@@ -11,6 +11,7 @@ const extensions = {
   'image/webp': 'webp',
   'application/pdf': 'pdf',
   'text/plain': 'txt',
+  'text/html': 'html',
   'text/markdown': 'md',
   'text/csv': 'csv',
   'application/json': 'json',

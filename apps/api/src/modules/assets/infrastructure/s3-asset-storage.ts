@@ -6,7 +6,12 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { AssetTooLargeError, InvalidAssetContentError, MAX_ASSET_SIZE_BYTES } from '../domain/asset';
+import {
+  assetObjectMimeType,
+  AssetTooLargeError,
+  InvalidAssetContentError,
+  MAX_ASSET_SIZE_BYTES,
+} from '../domain/asset';
 import type { AssetStorage, DirectAssetStorage } from '../domain/asset-storage';
 import { AssetStorageError } from '../domain/asset-upload';
 import type { S3AssetStorageConfig } from './asset-storage-config';
@@ -15,9 +20,18 @@ import { isAssetStorageKey } from '../domain/asset-storage-key';
 
 export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
   readonly direct = this;
+  readonly htmlExcludedOrigins: readonly string[];
   private readonly client: S3Client;
 
   constructor(private readonly config: S3AssetStorageConfig) {
+    const endpoint = new URL(config.endpoint);
+    const origins = [endpoint.origin];
+    if (!config.forcePathStyle && !endpoint.hostname.startsWith('[')) {
+      const bucketEndpoint = new URL(endpoint);
+      bucketEndpoint.hostname = `${config.bucket}.${endpoint.hostname}`;
+      origins.push(bucketEndpoint.origin);
+    }
+    this.htmlExcludedOrigins = [...new Set(origins)];
     this.client = new S3Client({
       endpoint: config.endpoint,
       region: config.region,
@@ -56,23 +70,45 @@ export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
     return this.safe(async () => ({
       url: await getSignedUrl(
         this.client,
-        new PutObjectCommand({ ...this.object(key), ContentType: mimeType, IfNoneMatch: '*' }),
+        new PutObjectCommand({
+          ...this.object(key),
+          ContentType: assetObjectMimeType(mimeType),
+          ...(mimeType === 'text/html' ? { ContentDisposition: 'attachment' } : {}),
+          IfNoneMatch: '*',
+        }),
         {
           expiresIn: Math.floor((expiresAt.getTime() - now.getTime()) / 1000),
           signingDate: now,
-          signableHeaders: new Set(['content-type', 'if-none-match']),
+          signableHeaders: new Set([
+            'content-type',
+            'if-none-match',
+            ...(mimeType === 'text/html' ? ['content-disposition'] : []),
+          ]),
         },
       ),
-      headers: { 'Content-Type': mimeType, 'If-None-Match': '*' },
+      headers: {
+        'Content-Type': assetObjectMimeType(mimeType),
+        ...(mimeType === 'text/html' ? { 'Content-Disposition': 'attachment' } : {}),
+        'If-None-Match': '*',
+      },
     }));
   }
 
   async signRead(key: string, expiresAt: Date, now: Date): Promise<string> {
     return this.safe(() =>
-      getSignedUrl(this.client, new GetObjectCommand(this.object(key)), {
-        expiresIn: Math.floor((expiresAt.getTime() - now.getTime()) / 1000),
-        signingDate: now,
-      }),
+      getSignedUrl(
+        this.client,
+        new GetObjectCommand({
+          ...this.object(key),
+          ...(key.endsWith('/original.html')
+            ? { ResponseContentType: 'application/octet-stream', ResponseContentDisposition: 'attachment' }
+            : {}),
+        }),
+        {
+          expiresIn: Math.floor((expiresAt.getTime() - now.getTime()) / 1000),
+          signingDate: now,
+        },
+      ),
     );
   }
 
@@ -80,7 +116,13 @@ export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
     if (bytes.byteLength > MAX_ASSET_SIZE_BYTES) throw new AssetTooLargeError();
     await this.safe(() =>
       this.client.send(
-        new PutObjectCommand({ ...this.object(key), Body: bytes, ContentType: mimeType, IfNoneMatch: '*' }),
+        new PutObjectCommand({
+          ...this.object(key),
+          Body: bytes,
+          ContentType: assetObjectMimeType(mimeType),
+          ...(mimeType === 'text/html' ? { ContentDisposition: 'attachment' } : {}),
+          IfNoneMatch: '*',
+        }),
         { abortSignal: AbortSignal.timeout(30_000) },
       ),
     );
@@ -106,7 +148,12 @@ export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
       if (result.ContentLength === undefined || !result.ETag)
         throw new InvalidAssetContentError('Upload object metadata is incomplete.');
       if (result.ContentLength > MAX_ASSET_SIZE_BYTES) throw new AssetTooLargeError();
-      return { size: result.ContentLength, mimeType: result.ContentType ?? '', etag: result.ETag };
+      return {
+        size: result.ContentLength,
+        mimeType: result.ContentType ?? '',
+        disposition: result.ContentDisposition,
+        etag: result.ETag,
+      };
     });
   }
 

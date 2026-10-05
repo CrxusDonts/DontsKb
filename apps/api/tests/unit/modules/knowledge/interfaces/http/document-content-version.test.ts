@@ -1,4 +1,4 @@
-import { createEmptyDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
 import { Document } from '../../../../../../src/modules/knowledge/domain/document';
@@ -25,21 +25,21 @@ const version2Callout = {
 };
 
 describe('document content version boundary', () => {
-  it('validates declared version 1 content before migrating the write to version 7', () => {
+  it('validates declared version 1 content before migrating the write to version 8', () => {
     const content = createEmptyDocument('legacy-input');
 
     expect(createDocumentInputSchema.parse({ title: 'Legacy import', content, contentSchemaVersion: 1 })).toEqual({
       title: 'Legacy import',
       content,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     });
   });
 
-  it('treats an absent incoming version as current version 7', () => {
+  it('treats an absent incoming version as current version 8', () => {
     expect(updateDocumentInputSchema.parse({ baseRevision: 1, content: version2Callout })).toEqual({
       baseRevision: 1,
       content: version2Callout,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     });
   });
 
@@ -77,19 +77,25 @@ describe('document content version boundary', () => {
     expect(() => createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 3 })).toThrow();
   });
 
-  it('accepts explicit version 7 writes and migrates legacy version 5 without altering blocks', () => {
+  it('accepts explicit version 8 writes and migrates legacy version 5 without altering blocks', () => {
     const content = createEmptyDocument('v6-http');
-    expect(createDocumentInputSchema.parse({ title: 'Current', content, contentSchemaVersion: 7 })).toMatchObject({
+    expect(
+      createDocumentInputSchema.parse({
+        title: 'Current',
+        content,
+        contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+      }),
+    ).toMatchObject({
       content,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     });
     expect(createDocumentInputSchema.parse({ title: 'Legacy', content, contentSchemaVersion: 5 })).toMatchObject({
       content,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     });
   });
 
-  it('preserves stored version 1 on title-only mutations and advances content writes to version 7', () => {
+  it('preserves stored version 1 on title-only mutations and advances content writes to version 8', () => {
     const legacy = Document.hydrate({
       id: 'document-1' as never,
       workspaceId: 'workspace-1' as never,
@@ -115,6 +121,6 @@ describe('document content version boundary', () => {
       baseRevision: 2,
       now: new Date('2026-09-05T00:02:00.000Z'),
     });
-    expect(legacy.snapshot().contentSchemaVersion).toBe(7);
+    expect(legacy.snapshot().contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
   });
 });

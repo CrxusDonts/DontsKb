@@ -6,7 +6,14 @@ import TaskList from '@tiptap/extension-task-list';
 import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 
+import { z } from 'zod';
+import { htmlEmbedAttributesSchema, parseHtmlEmbedAttributes } from '../tiptap/html-embed';
 import type { ConversionWarning, MarkdownImportContext } from './markdown-codec';
+
+const htmlDirectiveSchema = htmlEmbedAttributesSchema
+  .pick({ title: true, caption: true, height: true, externalResources: true })
+  .extend({ source: z.string().min(1) })
+  .strict();
 
 const text = (value: string): JSONContent[] => (value ? [{ type: 'text', text: value }] : []);
 
@@ -99,11 +106,43 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
     Extension.create({
       name: 'codeBlock',
       markdownTokenName: 'code',
-      parseMarkdown: token => ({
-        type: 'codeBlock',
-        attrs: { language: String(token.lang ?? '').split(/\s/)[0] || null },
-        content: text(token.text ?? ''),
-      }),
+      parseMarkdown: token => {
+        const language = String(token.lang ?? '').split(/\s/)[0] || null;
+        const fallback = { type: 'codeBlock', attrs: { language }, content: text(token.text ?? '') };
+        if (language !== 'dontskb-html') return fallback;
+        let directive: z.infer<typeof htmlDirectiveSchema>;
+        try {
+          directive = htmlDirectiveSchema.parse(JSON.parse(token.text ?? ''));
+        } catch {
+          warn('LOSSY_FORMAT', 'Invalid HTML directive is preserved as readable source.');
+          return fallback;
+        }
+        const asset = context?.assetReference?.(directive.source, 'html', directive.title);
+        if (!asset) {
+          warn('MISSING_ASSET', 'HTML asset is unavailable; the directive is preserved for re-upload or re-import.');
+          return fallback;
+        }
+        try {
+          // Asset metadata comes from the trusted resolver; private identity and
+          // raw HTML bytes are never accepted from the directive itself.
+          const attrs = parseHtmlEmbedAttributes({
+            blockId: 'imported-html',
+            assetId: asset.assetId,
+            filename: asset.filename,
+            mimeType: asset.mimeType,
+            size: asset.size,
+            title: directive.title,
+            caption: directive.caption,
+            height: directive.height,
+            externalResources: directive.externalResources,
+          });
+          const { blockId: _blockId, ...attributes } = attrs;
+          return { type: 'htmlEmbed', attrs: attributes };
+        } catch {
+          warn('LOSSY_FORMAT', 'Invalid HTML asset metadata; the directive is preserved as readable source.');
+          return fallback;
+        }
+      },
       renderMarkdown: node => {
         const body = (node.content ?? []).map(child => child.text ?? '').join('');
         const longest = Math.max(2, ...(body.match(/`+/g) ?? []).map(run => run.length));

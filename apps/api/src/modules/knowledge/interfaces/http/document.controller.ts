@@ -39,6 +39,7 @@ import {
   moveDocumentInputSchema,
   updateDocumentInputSchema,
 } from './document.dto';
+import { DocumentChangesFilter } from './document-changes.filter';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
 function toHttpDocument(snapshot: DocumentSnapshot): DocumentResponseDto {
@@ -81,8 +82,10 @@ export class DocumentController {
   ) {}
 
   @Post()
+  @UseFilters(DocumentChangesFilter)
   @ApiBody({ type: CreateDocumentDto })
   @ApiCreatedResponse({ type: DocumentResponseDto })
+  @ApiConflictResponse(problemDetailsResponse)
   @ApiBadRequestResponse(problemDetailsResponse)
   @ApiNotFoundResponse(problemDetailsResponse)
   async create(@Body() body: CreateDocumentDto): Promise<DocumentResponseDto> {
@@ -91,7 +94,8 @@ export class DocumentController {
       await this.documents.create(this.actor, {
         id: randomUUID() as DocumentId,
         title: input.title,
-        content: 'content' in input ? input.content : createEmptyDocument(randomUUID()),
+        content: 'content' in input ? input.content : createEmptyDocument(input.operationId ?? randomUUID()),
+        ...(input.operationId === undefined ? {} : { operationId: input.operationId }),
         ...('contentSchemaVersion' in input ? { contentSchemaVersion: input.contentSchemaVersion } : {}),
         ...(input.parentId === undefined ? {} : { parentId: input.parentId as DocumentId | null }),
         now: new Date(),

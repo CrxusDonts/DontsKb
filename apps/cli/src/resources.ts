@@ -19,6 +19,7 @@ export const ALLOWED_MIME_TYPES = [
   'image/webp',
   'application/pdf',
   'text/plain',
+  'text/html',
   'text/markdown',
   'text/csv',
   'application/json',
@@ -26,13 +27,15 @@ export const ALLOWED_MIME_TYPES = [
 ] as const;
 
 const TEXT_EXTENSIONS = new Map<string, string>([
+  ['.html', 'text/html'],
+  ['.htm', 'text/html'],
   ['.md', 'text/markdown'],
   ['.markdown', 'text/markdown'],
   ['.csv', 'text/csv'],
   ['.json', 'application/json'],
 ]);
 
-const FORBIDDEN_EXTENSIONS = /\.(?:app|bat|cmd|com|dll|dmg|exe|html?|js|msi|ps1|sh|svg)$/i;
+const FORBIDDEN_EXTENSIONS = /\.(?:app|bat|cmd|com|dll|dmg|exe|js|msi|ps1|sh|svg)$/i;
 
 export type InspectedFile = {
   path: string;
@@ -76,6 +79,11 @@ function detectMimeType(bytes: Uint8Array, filename: string): string {
       throw undetectable(filename);
     }
     const mimeType = TEXT_EXTENSIONS.get(extensionOf(filename)) ?? 'text/plain';
+    if (mimeType === 'text/html') {
+      if (bytes.length > 5 * 1024 * 1024) throw new CliError('usage', 'HTML exceeds the 5 MiB limit.');
+      if (!text.trim()) throw undetectable(filename);
+      return mimeType;
+    }
     const beginning = text.trimStart().slice(0, 128).toLowerCase();
     if (beginning.startsWith('<!doctype html') || beginning.startsWith('<html') || beginning.startsWith('<svg')) {
       throw undetectable(filename);
@@ -112,10 +120,12 @@ export async function inspectAssetFile(path: string, options: { expect?: ExpectK
       'usage',
       `File exceeds the ${Math.floor(MAX_ASSET_BYTES / 1024 / 1024)} MiB asset limit: ${path}`,
     );
+  if (/\.html?$/i.test(path) && size > 5 * 1024 * 1024) throw new CliError('usage', 'HTML exceeds the 5 MiB limit.');
   const bytes = new Uint8Array(await readFile(path));
   const filename = basename(path);
   if (FORBIDDEN_EXTENSIONS.test(filename)) throw undetectable(filename);
   const mimeType = detectMimeType(bytes, filename);
+  if (/\.html?$/i.test(filename) && mimeType !== 'text/html') throw undetectable(filename);
   const expect = options.expect ?? 'any';
   if (expect !== 'any' && !EXPECTATIONS[expect].test(mimeType)) {
     throw new CliError('usage', `${filename} is ${mimeType}, but this target requires ${EXPECTATIONS[expect].wanted}.`);

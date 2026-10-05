@@ -69,6 +69,45 @@ function createService() {
 }
 
 describe('AssetService', () => {
+  it('publishes only storage origins needed to exclude private HTML runtime resources', () => {
+    const { repository, storage } = createService();
+    const configured = Object.assign(storage, { htmlExcludedOrigins: ['https://objects.example.test'] as const });
+    const service = new AssetService(repository, configured);
+    expect(service.config()).toEqual({ directUpload: false, htmlExcludedOrigins: ['https://objects.example.test'] });
+  });
+  it('preserves exact HTML bytes including UTF-8 BOM and scripts', async () => {
+    const { service, storage } = createService();
+    const bytes = new TextEncoder().encode('\uFEFF<!doctype html><script>console.log("中文")</script>');
+    const uploaded = await service.upload(actor, { filename: 'report.HTM', mimeType: 'text/html', bytes });
+    expect(uploaded).toMatchObject({ filename: 'report.HTM', mimeType: 'text/html', size: bytes.length });
+    expect([...storage.files.keys()][0]).toMatch(/original\.html$/);
+    expect((await service.download(actor, uploaded.id)).bytes).toEqual(bytes);
+  });
+
+  it.each([
+    ['wrong.txt', 'text/html', new TextEncoder().encode('<div>html</div>'), UnsupportedAssetTypeError],
+    ['script.js', 'text/html', new TextEncoder().encode('<script>1</script>'), UnsupportedAssetTypeError],
+    ['image.svg', 'text/html', new TextEncoder().encode('<svg/>'), UnsupportedAssetTypeError],
+    ['empty.html', 'text/html', new TextEncoder().encode(' \n '), InvalidAssetContentError],
+    ['invalid.html', 'text/html', Uint8Array.of(0xff), InvalidAssetContentError],
+    ['large.html', 'text/html', new Uint8Array(5 * 1024 * 1024 + 1), AssetTooLargeError],
+  ] as const)('rejects invalid HTML %s before storing bytes', async (filename, mimeType, bytes, error) => {
+    const { service, storage, repository } = createService();
+    await expect(service.upload(actor, { filename, mimeType, bytes })).rejects.toBeInstanceOf(error);
+    expect(storage.files.size).toBe(0);
+    expect(repository.assets.size).toBe(0);
+  });
+
+  it('accepts HTML at exactly 5 MiB', async () => {
+    const { service } = createService();
+    await expect(
+      service.upload(actor, {
+        filename: 'limit.html',
+        mimeType: 'text/html',
+        bytes: new TextEncoder().encode('x'.repeat(5 * 1024 * 1024)),
+      }),
+    ).resolves.toMatchObject({ size: 5 * 1024 * 1024 });
+  });
   it('persists immutable metadata only after writing the exact binary bytes', async () => {
     const { repository, service, storage } = createService();
 
@@ -179,6 +218,7 @@ describe('AssetService', () => {
     ['animation.gif', 'image/gif', new TextEncoder().encode('GIF89a!')],
     ['photo.webp', 'image/webp', new TextEncoder().encode('RIFF0000WEBP')],
     ['notes.pdf', 'application/pdf', new TextEncoder().encode('%PDF-1.7')],
+    ['report.html', 'text/html', new TextEncoder().encode('<button onclick="alert(1)">运行</button>')],
     ['notes.txt', 'text/plain', new TextEncoder().encode('plain notes')],
     ['notes.md', 'text/markdown', new TextEncoder().encode('# Notes')],
     ['notes.csv', 'text/csv', new TextEncoder().encode('name,value')],

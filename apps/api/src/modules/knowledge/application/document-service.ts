@@ -1,7 +1,7 @@
-import { type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { changeDocumentTree, type DocumentTreeSnapshot } from '../domain/document-tree-state';
 import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
@@ -18,6 +18,7 @@ import type { DocumentWrite, DocumentWritePort, DocumentTreeWrite } from './docu
 
 export type CreateDocumentInput = {
   id: DocumentId;
+  operationId?: string;
   title: string;
   content: EditorDocument;
   contentSchemaVersion?: ContentSchemaVersion;
@@ -92,36 +93,63 @@ export class DocumentService {
   ) {}
 
   async create(actor: ActorContext, input: CreateDocumentInput): Promise<DocumentSnapshot> {
-    return this.writer.mutateTree(actor.workspaceId, documents => {
-      const parentId = input.parentId ?? null;
-      if (parentId !== null && !documents.some(document => document.id === parentId)) {
-        throw new DocumentNotFoundError(parentId);
-      }
-      const currentSiblings = documents.filter(document => document.parentId === parentId);
-      const manualSortOrder = hasManualSiblingOrder(currentSiblings);
-      const siblings = manualSortOrder
-        ? normalizeSiblingOrder(currentSiblings)
-        : orderDocumentSiblings(currentSiblings);
-      const document = Document.create({
-        ...input,
-        workspaceId: actor.workspaceId,
-        parentId,
-        sortOrder: manualSortOrder ? generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null) : 'a0',
-        manualSortOrder,
-      });
-      return {
-        document: document.snapshot(),
-        treeWrites: prepareSiblingRepairs(documents, siblings, input.now),
-        writes: [
-          prepareWrite(document, null, {
+    const creation =
+      input.operationId === undefined
+        ? undefined
+        : {
             actorId: actor.userId,
-            source: 'web',
-            reason: 'initial',
-            now: input.now,
-          }),
-        ],
-      };
-    });
+            operationId: input.operationId,
+            requestHash: createHash('sha256')
+              .update(
+                JSON.stringify(
+                  {
+                    title: input.title,
+                    content: input.content,
+                    contentSchemaVersion: input.contentSchemaVersion ?? CURRENT_CONTENT_SCHEMA_VERSION,
+                    parentId: input.parentId ?? null,
+                  },
+                  (_key, value: unknown) =>
+                    value !== null && typeof value === 'object' && !Array.isArray(value)
+                      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+                      : value,
+                ),
+              )
+              .digest('hex'),
+          };
+    return this.writer.mutateTree(
+      actor.workspaceId,
+      documents => {
+        const parentId = input.parentId ?? null;
+        if (parentId !== null && !documents.some(document => document.id === parentId)) {
+          throw new DocumentNotFoundError(parentId);
+        }
+        const currentSiblings = documents.filter(document => document.parentId === parentId);
+        const manualSortOrder = hasManualSiblingOrder(currentSiblings);
+        const siblings = manualSortOrder
+          ? normalizeSiblingOrder(currentSiblings)
+          : orderDocumentSiblings(currentSiblings);
+        const document = Document.create({
+          ...input,
+          workspaceId: actor.workspaceId,
+          parentId,
+          sortOrder: manualSortOrder ? generateKeyBetween(siblings.at(-1)?.sortOrder ?? null, null) : 'a0',
+          manualSortOrder,
+        });
+        return {
+          document: document.snapshot(),
+          treeWrites: prepareSiblingRepairs(documents, siblings, input.now),
+          writes: [
+            prepareWrite(document, null, {
+              actorId: actor.userId,
+              source: 'web',
+              reason: 'initial',
+              now: input.now,
+            }),
+          ],
+        };
+      },
+      creation === undefined ? undefined : { creation },
+    );
   }
 
   async get(actor: ActorContext, id: DocumentId): Promise<DocumentSnapshot> {

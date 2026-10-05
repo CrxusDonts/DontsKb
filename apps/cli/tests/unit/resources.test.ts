@@ -30,6 +30,23 @@ afterEach(async () => {
 });
 
 describe('inspectAssetFile', () => {
+  it('accepts HTML as immutable UTF-8 bytes with a dedicated limit', async () => {
+    const bytes = new Uint8Array([239, 187, 191, ...new TextEncoder().encode('<h1>你好</h1>')]);
+    const file = join(dir, 'view.HTML');
+    await writeFile(file, bytes);
+    const result = await inspectAssetFile(file);
+    expect(result.mimeType).toBe('text/html');
+    expect(result.bytes).toEqual(bytes);
+    await truncate(file, 5 * 1024 * 1024 + 1);
+    await expect(inspectAssetFile(file)).rejects.toThrow('5 MiB');
+  });
+  it('rejects invalid UTF-8 HTML and blank HTML', async () => {
+    const file = join(dir, 'view.htm');
+    await writeFile(file, new Uint8Array([255, 254]));
+    await expect(inspectAssetFile(file)).rejects.toThrow();
+    await writeFile(file, '  ');
+    await expect(inspectAssetFile(file)).rejects.toThrow();
+  });
   it.each([
     ['photo.png', PNG, 'image/png'],
     ['photo.jpg', JPEG, 'image/jpeg'],

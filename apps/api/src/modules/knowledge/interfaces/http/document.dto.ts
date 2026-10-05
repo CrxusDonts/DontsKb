@@ -37,6 +37,7 @@ const titleSchema = z.string().transform((value, context) => {
 
 export const createDocumentInputSchema = z
   .object({
+    operationId: z.uuid().optional(),
     title: titleSchema,
     content: z.unknown().optional(),
     contentSchemaVersion: z.number().int().positive().optional(),
@@ -51,6 +52,7 @@ export const createDocumentInputSchema = z
       }
       return {
         title: value.title,
+        ...(value.operationId === undefined ? {} : { operationId: value.operationId }),
         ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
       };
     }
@@ -58,6 +60,7 @@ export const createDocumentInputSchema = z
     if (normalized === z.NEVER) return z.NEVER;
     return {
       title: value.title,
+      ...(value.operationId === undefined ? {} : { operationId: value.operationId }),
       content: normalized.content,
       contentSchemaVersion: normalized.contentSchemaVersion,
       ...(value.parentId === undefined ? {} : { parentId: value.parentId }),
@@ -127,6 +130,14 @@ export function parseHttpInput<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 export class CreateDocumentDto {
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description:
+      'Stable client operation ID. Matching retries return the existing page; different payloads return 409.',
+  })
+  operationId?: string;
+
   @ApiProperty({ type: String, example: 'First page' })
   title!: string;
 

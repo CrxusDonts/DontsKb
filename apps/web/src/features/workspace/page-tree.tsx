@@ -14,6 +14,7 @@ interface PageTreeProps {
   navigation?: ReactNode;
   outline?: ReactNode;
   showOutline?: boolean;
+  onCreateHtml?: (() => void) | undefined;
   onCollapse: () => void;
   onSearch?: (() => void) | undefined;
   api?: DocumentApi | undefined;
@@ -96,6 +97,7 @@ export function PageTree({
   navigation,
   outline,
   showOutline = false,
+  onCreateHtml,
   onCollapse,
   onSearch,
   api,
@@ -164,6 +166,11 @@ export function PageTree({
           <NotePencilIcon aria-hidden="true" size={17} />
           <span>{createPageBusy ? '正在创建…' : '新建页面'}</span>
         </Button>
+        {onCreateHtml ? (
+          <Button size="sm" variant="ghost" className="justify-start" onClick={onCreateHtml}>
+            保存 HTML
+          </Button>
+        ) : null}
         {createPageBusy ? (
           <span className="sr-only" role="status">
             正在创建页面…

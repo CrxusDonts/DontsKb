@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block;overflow:hidden}</style></head><body><script>
+(() => {
+  const instanceId = location.hash.slice(1);
+  let frame;
+  const sent = new Set();
+  const send = status => {
+    if (sent.has(status) || sent.size >= 3) return;
+    sent.add(status);
+    parent.postMessage({ type: 'dontskb-html-status', instanceId, status }, '*');
+  };
+  addEventListener('securitypolicyviolation', event => {
+    if (frame && event.effectiveDirective === 'frame-src') send('blocked');
+  });
+  addEventListener('message', event => {
+    if (event.source === parent && event.data?.type === 'dontskb-html-init' && event.data.instanceId === instanceId && typeof event.data.srcdoc === 'string' && !frame) {
+      frame = document.createElement('iframe');
+      frame.sandbox = 'allow-scripts';
+      frame.referrerPolicy = 'no-referrer';
+      frame.title = typeof event.data.title === 'string' ? event.data.title : 'HTML 内容';
+      frame.srcdoc = event.data.srcdoc;
+      document.body.append(frame);
+    } else if (frame && event.source === frame.contentWindow && event.data?.type === 'dontskb-html-status' && event.data.instanceId === instanceId && ['ready', 'blocked', 'error'].includes(event.data.status)) {
+      send(event.data.status);
+    }
+  });
+  parent.postMessage({ type: 'dontskb-html-host-ready', instanceId }, '*');
+})();
+</script></body></html>

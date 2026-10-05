@@ -775,3 +775,67 @@ exports[`content schema version 7 > retains the browser schema contract without 
   },
 }
 `;
+
+exports[`content schema version 8 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [
+    {
+      "assetId": "00000000-0000-4000-8000-000000000080",
+      "blockId": "html",
+    },
+  ],
+  "links": [],
+  "search": [
+    {
+      "blockId": "html",
+      "text": "历史报告
+report.html",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 8 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "htmlEmbed": {
+      "atom": true,
+      "attrs": {
+        "assetId": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "caption": {
+          "default": null,
+        },
+        "externalResources": {
+          "default": true,
+        },
+        "filename": {
+          "default": null,
+        },
+        "height": {
+          "default": 420,
+        },
+        "mimeType": {
+          "default": "text/html",
+        },
+        "size": {
+          "default": null,
+        },
+        "title": {
+          "default": null,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;

@@ -1266,6 +1266,8 @@ export interface components {
             createdAt: string;
         };
         AssetStorageConfigDto: {
+            /** @description Private storage origins that must be excluded from HTML preview resource access. Contains no credentials. */
+            htmlExcludedOrigins: string[];
             directUpload: boolean;
         };
         InitiateAssetUploadDto: {
@@ -1514,10 +1516,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 7
+             * @example 8
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -1733,16 +1735,21 @@ export interface components {
             detail: string;
         };
         CreateDocumentDto: {
+            /**
+             * Format: uuid
+             * @description Stable client operation ID. Matching retries return the existing page; different payloads return 409.
+             */
+            operationId?: string;
             /** @example First page */
             title: string;
             content?: {
                 [key: string]: unknown;
             };
             /**
-             * @example 7
+             * @example 8
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -1816,10 +1823,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 7
+             * @example 8
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
         };
         TagDto: {
             /** Format: uuid */
@@ -1841,10 +1848,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 7
+             * @example 8
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -1867,10 +1874,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 7
+             * @example 8
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -3733,6 +3740,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetailsDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

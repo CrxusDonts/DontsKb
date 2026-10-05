@@ -13,6 +13,7 @@ describe('asset storage paths', () => {
     ['image/webp', 'webp'],
     ['application/pdf', 'pdf'],
     ['text/plain', 'txt'],
+    ['text/html', 'html'],
     ['text/markdown', 'md'],
     ['text/csv', 'csv'],
     ['application/json', 'json'],

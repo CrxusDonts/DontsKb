@@ -4,6 +4,7 @@ import type { EditorBlock } from './content-schema';
 import { assetBlockAttributesSchema, parseAssetBlockAttributes } from './tiptap/asset-block';
 import { parseCalloutAttributes } from './tiptap/callout';
 import { parseDiagramAttributes } from './tiptap/diagram';
+import { parseHtmlEmbedAttributes } from './tiptap/html-embed';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
 import { validateTableAttributes } from './tiptap/table';
 
@@ -95,6 +96,17 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
       assetBlockAttributesSchema.parse(node.attrs);
     },
     ownText: node => String(node.attrs?.filename ?? ''),
+    searchable: true,
+    assetAttributes: ['assetId'],
+  }),
+  htmlEmbed: definition({
+    validateAttributes: node => {
+      parseHtmlEmbedAttributes(node.attrs);
+    },
+    ownText: node => {
+      const { title, caption, filename } = parseHtmlEmbedAttributes(node.attrs);
+      return [title, caption, filename].filter(value => value !== null && value !== '').join('\n');
+    },
     searchable: true,
     assetAttributes: ['assetId'],
   }),

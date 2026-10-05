@@ -65,6 +65,7 @@ describe('initial database schema', () => {
         'document_asset_references',
         'document_change_asset_references',
         'document_changes',
+        'document_creation_operations',
         'document_links',
         'document_navigation',
         'document_search',

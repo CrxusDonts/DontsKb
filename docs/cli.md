@@ -239,3 +239,7 @@ schema 输出由 CLI 命令表反射，参数解析也读取同一份契约；�
 - CLI 只通过公开 API 访问知识库，不直接连接数据库。
 
 搜索默认 `--scope all`，返回页面与卡片的统一结果；只处理页面的脚本可显式指定 `--scope documents`。JSON `items` 使用 `type: document|capture` 区分，分别读取 `documentId` 或 `captureId`。筛选范围改变后从第一页重新查询；`--tag` 仅匹配页面。
+
+### HTML 资产
+
+`dontskb assets upload report.html`（或 `.htm`）检测为 `text/html`；有效 UTF-8、非空、最大 5 MiB。CLI 保留 BOM 和原字节。可在版本 8 正文的 `htmlEmbed` 或 `dontskb-html` Markdown 指令中引用该资产，继续使用 changes prepare / preview / commit 的既有流程。不会由 CLI 执行 HTML。

@@ -1,3 +1,4 @@
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
 
@@ -36,7 +37,7 @@ describe('document version', () => {
       revision: 1,
       title: 'Original',
       content: createEmptyDocument('original-block'),
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       actorId: 'user-1',
       source: 'web',
       reason: 'checkpoint',

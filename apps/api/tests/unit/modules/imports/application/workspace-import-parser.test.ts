@@ -18,6 +18,12 @@ function upload(
 }
 
 describe('workspace import parser', () => {
+  it.each(['report.html', 'report.HTM'])('keeps a ZIP HTML source as a private asset: %s', filename => {
+    const html = strToU8('<script>console.log("源码")</script>');
+    const archive = zipSync({ 'page.md': strToU8('# HTML\n\n内容'), [`assets/${filename}`]: html });
+    const parsed = parseWorkspaceImport([upload('html.zip', archive)]);
+    expect(parsed.assets).toEqual([expect.objectContaining({ filename, mimeType: 'text/html', bytes: html })]);
+  });
   it('parses a DontsKb export manifest, preserves hierarchy and tags, and strips only its generated title heading', () => {
     const asset = Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31);
     const manifest = {

@@ -92,3 +92,11 @@ export {
 
 export { buildImageReplacement, buildDiagramReplacement } from './media-operations';
 export { summarizeContentChanges, type ContentChangeSummary, type ContentChangeKind } from './content-change-summary';
+
+export {
+  HtmlEmbed,
+  htmlEmbedAttributesSchema,
+  parseHtmlEmbedAttributes,
+  type HtmlEmbedAttributes,
+} from './tiptap/html-embed';
+export { createContentExtensions, type ContentExtensionOptions } from './tiptap/create-content-extensions';

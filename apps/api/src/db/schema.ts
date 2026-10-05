@@ -601,6 +601,29 @@ export const documentChanges = pgTable(
   ],
 );
 
+/** Only operation identity and request hash are stored; source content remains in documents/history. */
+export const documentCreationOperations = pgTable(
+  'document_creation_operations',
+  {
+    workspaceId: uuid('workspace_id').notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    operationId: uuid('operation_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    requestHash: text('request_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.workspaceId, table.actorId, table.operationId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.documentId],
+      foreignColumns: [documents.workspaceId, documents.id],
+      name: 'document_creation_operations_document_workspace_fk',
+    }).onDelete('cascade'),
+  ],
+);
+
 export const documentVersionAssetReferences = pgTable(
   'document_version_asset_references',
   {

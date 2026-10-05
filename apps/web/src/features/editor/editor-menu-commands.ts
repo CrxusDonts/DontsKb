@@ -92,11 +92,17 @@ export function runSlashCommand(
   itemId: SlashItemId,
   session: SlashSession,
   requestAsset: (kind: AssetUploadKind) => void,
+  requestHtml?: (session: SlashSession) => void,
 ): boolean {
   if (!editor.isEditable || slashQuery(editor, session) === null) {
     return false;
   }
 
+  if (itemId === 'html') {
+    if (!requestHtml) return false;
+    requestHtml(session);
+    return true;
+  }
   const blockId = currentTextBlockId(editor);
   const chain = editor.chain().focus().deleteRange({ from: session.from, to: session.to });
   const idAttributes = blockId === undefined ? {} : { blockId };

@@ -99,6 +99,57 @@ function setup(initialNow = new Date('2026-09-06T00:00:00Z')) {
 }
 
 describe('direct upload lifecycle', () => {
+  it('confirms HTML from safe object metadata and returns only the private content path', async () => {
+    const { service, storage, pending, files, active } = setup();
+    const html = new TextEncoder().encode('<button onclick="1">原始内容</button>');
+    const grant = await service.initiateUpload(actor, {
+      filename: 'report.html',
+      mimeType: 'text/html',
+      size: html.length,
+    });
+    const key = pending.get(grant.assetId)!.storageKey;
+    files.set(key, html);
+    storage.direct.inspect = async () => ({
+      size: html.length,
+      mimeType: 'application/octet-stream',
+      disposition: 'attachment',
+      etag: 'html',
+    });
+    const asset = await service.completeUpload(actor, grant.assetId);
+    expect(asset.mimeType).toBe('text/html');
+    expect(active.get(asset.id)!.storageKey).toMatch(/original\.html$/);
+    expect((await service.download(actor, asset.id)).bytes).toEqual(html);
+    expect((await service.access(actor, [asset.id])).assets[0]!.url).toBe(`/api/v1/assets/${asset.id}/content`);
+    await expect(service.access({ ...actor, workspaceId: randomUUID() as never }, [asset.id])).rejects.toBeInstanceOf(
+      AssetNotFoundError,
+    );
+  });
+
+  it.each([
+    { mimeType: 'text/html', disposition: 'attachment' },
+    { mimeType: 'application/octet-stream', disposition: undefined },
+    { mimeType: 'application/octet-stream', disposition: 'inline' },
+  ])('rejects unsafe HTML direct-upload object metadata $mimeType/$disposition', async metadata => {
+    const { service, storage, pending, files, active } = setup();
+    const html = new TextEncoder().encode('<p>html</p>');
+    const grant = await service.initiateUpload(actor, {
+      filename: 'report.html',
+      mimeType: 'text/html',
+      size: html.length,
+    });
+    files.set(pending.get(grant.assetId)!.storageKey, html);
+    storage.direct.inspect = async () => ({ size: html.length, ...metadata, etag: 'html' });
+    await expect(service.completeUpload(actor, grant.assetId)).rejects.toBeInstanceOf(InvalidAssetContentError);
+    expect(active.size).toBe(0);
+  });
+
+  it('rejects HTML metadata above 5 MiB before issuing grants', async () => {
+    const { service, pending } = setup();
+    await expect(
+      service.initiateUpload(actor, { filename: 'report.html', mimeType: 'text/html', size: 5 * 1024 * 1024 + 1 }),
+    ).rejects.toBeInstanceOf(AssetTooLargeError);
+    expect(pending.size).toBe(0);
+  });
   it('keeps the workspace/date/asset key fixed from grant through activation and read access', async () => {
     const { service, storage, initiate, pending, files, active, advance } = setup(new Date('2026-09-06T23:59:00Z'));
     const signedKeys: string[] = [];

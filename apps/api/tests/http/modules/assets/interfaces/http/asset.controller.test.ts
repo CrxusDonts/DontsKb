@@ -75,7 +75,7 @@ describe('AssetController', () => {
       .get('/api/v1/assets/config')
       .expect(200)
       .expect('cache-control', 'no-store')
-      .expect(({ body }) => expect(body).toEqual({ directUpload: false }));
+      .expect(({ body }) => expect(body).toEqual({ directUpload: false, htmlExcludedOrigins: [] }));
     const uploaded = await request(app.getHttpServer())
       .post('/api/v1/assets')
       .attach('file', pngBytes, { filename: 'test.png', contentType: 'image/png' })
@@ -193,6 +193,26 @@ describe('AssetController', () => {
     expect(foreignDownload.body.code).toBe('ASSET_NOT_FOUND');
   });
 
+  it('serves original HTML only as a protected non-executable download', async () => {
+    const bytes = Buffer.from('\uFEFF<html><script>console.log("原文")</script></html>');
+    const uploaded = await request(app.getHttpServer())
+      .post('/api/v1/assets')
+      .attach('file', bytes, { filename: 'report.html', contentType: 'text/html' })
+      .expect(201);
+    const downloaded = await request(app.getHttpServer())
+      .get(`/api/v1/assets/${uploaded.body.id}/content`)
+      .expect(200)
+      .expect('content-type', 'application/octet-stream')
+      .expect('x-content-type-options', 'nosniff')
+      .expect('content-disposition', /attachment;/)
+      .expect(
+        'content-security-policy',
+        "default-src 'none'; sandbox; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      )
+      .expect('cache-control', 'no-store');
+    expect(downloaded.body).toEqual(bytes);
+  });
+
   it('serves non-image assets as attachments with nosniff', async () => {
     const pdfBytes = Buffer.from('%PDF-1.7');
     const upload = await request(app.getHttpServer())
@@ -244,7 +264,7 @@ describe('AssetController', () => {
   it('rejects a disallowed MIME type with stable problem details', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/assets')
-      .attach('file', Buffer.from('<html>unsafe</html>'), { filename: 'unsafe.html', contentType: 'text/html' })
+      .attach('file', Buffer.from('<html>unsafe</html>'), { filename: 'unsafe.svg', contentType: 'image/svg+xml' })
       .expect(415)
       .expect('content-type', /application\/problem\+json/)
       .expect(({ body }) => expect(body.code).toBe('ASSET_UNSUPPORTED_TYPE'));

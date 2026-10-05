@@ -5,8 +5,20 @@ import {
   repairMissingBlockIds,
 } from '@dontskb/editor';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { authSession } from '../auth/auth-client';
+import { HtmlDialog, rememberHtmlDialogTrigger } from '../html/html-dialog';
+import { type HtmlDraft } from '../html/html-draft-store';
+import { decodeHtmlInput } from '../html/html-input';
+import { createHtmlNodeViewExtension } from '../html/html-node-view';
+import { HtmlServicesProvider } from '../html/html-services';
+import {
+  captureHtmlInsertionTarget,
+  insertHtmlAtTarget,
+  mapHtmlInsertionTarget,
+  type HtmlInsertionTarget,
+} from './html-insertion-target';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
@@ -99,6 +111,7 @@ export function DocumentEditor({
     ...createEditorExtensions({
       callout: createCalloutNodeViewExtension(),
       diagram: createDiagramNodeViewExtension(),
+      htmlEmbed: createHtmlNodeViewExtension(),
       columns: createColumnsNodeViewExtension(),
       codeBlock: createCodeBlockNodeViewExtension(),
     }).filter(extension => extension.name !== 'assetImage' && extension.name !== 'attachment'),
@@ -108,6 +121,19 @@ export function DocumentEditor({
     BlockTarget,
   ]);
   const [initialContent] = useState(() => normalizeDocument(content));
+  const anonymousScope = useId();
+  const owner = `${workspaceId ?? anonymousScope}:${documentId ?? anonymousScope}`;
+  const ownerRef = useRef({ owner, editable });
+  ownerRef.current = { owner, editable };
+  const [htmlSession, setHtmlSession] = useState<{
+    owner: string;
+    target: HtmlInsertionTarget;
+    initial?: HtmlDraft;
+    sessionCurrent: () => boolean;
+  } | null>(null);
+  const htmlSessionRef = useRef(htmlSession);
+  const htmlReadGeneration = useRef(0);
+  const [htmlInputError, setHtmlInputError] = useState('');
   const [slashSession, setSlashSession] = useState<SlashSession | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [internalLinkSession, setInternalLinkSession] = useState<InternalLinkSession | null>(null);
@@ -146,6 +172,93 @@ export function DocumentEditor({
   const diagramServices = useMemo(
     () => ({ assetApi: assetApi ?? defaultAssetApi, onPending: onMediaPending }),
     [assetApi, defaultAssetApi, onMediaPending],
+  );
+
+  const htmlServices = useMemo(
+    () => ({
+      workspaceId: workspaceId ?? anonymousScope,
+      documentId: documentId ?? anonymousScope,
+      assetApi: assetApi ?? defaultAssetApi,
+      onPending: onMediaPending,
+    }),
+    [workspaceId, documentId, anonymousScope, assetApi, defaultAssetApi, onMediaPending],
+  );
+  const openHtml = useCallback(
+    async (options: { slash?: SlashSession; position?: number; file?: File; trigger?: HTMLElement } = {}) => {
+      const currentEditor = editorRef.current;
+      if (
+        !currentEditor ||
+        !currentEditor.isEditable ||
+        !ownerRef.current.editable ||
+        composingRef.current ||
+        htmlSessionRef.current
+      )
+        return;
+      const currentOwner = ownerRef.current.owner;
+      const sessionCurrent = authSession.createSessionGuard();
+      const request = ++htmlReadGeneration.current;
+      let pending: NonNullable<typeof htmlSession> | undefined;
+      let displayed = false;
+      try {
+        const target = captureHtmlInsertionTarget(currentEditor, options.slash, options.position);
+        pending = { owner: currentOwner, target, sessionCurrent };
+        htmlSessionRef.current = pending;
+        rememberHtmlDialogTrigger(options.trigger ?? currentEditor.view.dom);
+        let initial: HtmlDraft | undefined;
+        if (options.file) {
+          const bytes = new Uint8Array(await options.file.arrayBuffer());
+          const input = decodeHtmlInput(bytes, options.file.name);
+          if (
+            request !== htmlReadGeneration.current ||
+            ownerRef.current.owner !== currentOwner ||
+            !ownerRef.current.editable ||
+            currentEditor.isDestroyed ||
+            !sessionCurrent()
+          )
+            return;
+          const key = `html:${currentOwner}:insert`;
+          initial = {
+            key,
+            version: 1,
+            revision: crypto.randomUUID(),
+            sourceRevision: crypto.randomUUID(),
+            source: input.source,
+            bytes,
+            filename: input.filename,
+            title: input.title,
+            caption: '',
+            height: 420,
+            externalResources: true,
+            updatedAt: Date.now(),
+          };
+        }
+        if (
+          request !== htmlReadGeneration.current ||
+          ownerRef.current.owner !== currentOwner ||
+          !ownerRef.current.editable ||
+          currentEditor.isDestroyed ||
+          !sessionCurrent()
+        )
+          return;
+        setHtmlInputError('');
+        const next = { owner: currentOwner, target, sessionCurrent, ...(initial ? { initial } : {}) };
+        htmlSessionRef.current = next;
+        setHtmlSession(next);
+        displayed = true;
+      } catch (error) {
+        if (request === htmlReadGeneration.current && ownerRef.current.owner === currentOwner && sessionCurrent())
+          setHtmlInputError(error instanceof Error ? error.message : '无法读取 HTML 文件，请重试。');
+      } finally {
+        if (!displayed && htmlSessionRef.current === pending) htmlSessionRef.current = null;
+      }
+    },
+    [],
+  );
+  const requestHtml = useCallback(
+    (trigger: HTMLElement) => {
+      void openHtml({ trigger });
+    },
+    [openHtml],
   );
 
   const isComposing = useCallback(() => composingRef.current, []);
@@ -274,7 +387,9 @@ export function DocumentEditor({
             event.preventDefault();
             const item = items[selectedIndexRef.current];
             if (item !== undefined) {
-              const result = runSlashCommand(currentEditor, item.id, currentSlashSession, requestAsset);
+              const result = runSlashCommand(currentEditor, item.id, currentSlashSession, requestAsset, session => {
+                void openHtml({ slash: session });
+              });
               if (result) {
                 updateSlashSession(null);
                 updateSelectedIndex(0);
@@ -396,6 +511,16 @@ export function DocumentEditor({
       handleDrop: (view, event) => {
         const file = [...(event.dataTransfer?.files ?? [])][0];
         if (file === undefined) return false;
+        if (/\.html?$/i.test(file.name) || file.type === 'text/html') {
+          event.preventDefault();
+          const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+          if (position === undefined) {
+            setHtmlInputError('无法确定拖放位置，请在正文选择位置后重试。');
+            return true;
+          }
+          void openHtml({ file, position });
+          return true;
+        }
         const kind: AssetUploadKind = file.type.startsWith('image/') ? 'image' : 'attachment';
         const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
         event.preventDefault();
@@ -414,6 +539,9 @@ export function DocumentEditor({
       }
     },
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
+      if (htmlSessionRef.current)
+        for (const current of [transaction, ...appendedTransactions])
+          mapHtmlInsertionTarget(htmlSessionRef.current.target, current);
       const documentChanged =
         transaction.docChanged || appendedTransactions.some(appendedTransaction => appendedTransaction.docChanged);
 
@@ -469,6 +597,26 @@ export function DocumentEditor({
     },
   });
   editorRef.current = editor;
+
+  useEffect(() => {
+    const unsubscribe = authSession.subscribe(event => {
+      if (event !== 'signed-out') return;
+      htmlReadGeneration.current += 1;
+      htmlSessionRef.current = null;
+      setHtmlSession(null);
+    });
+    return () => {
+      htmlReadGeneration.current += 1;
+      unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    if (htmlSessionRef.current && (htmlSessionRef.current.owner !== owner || !editable)) {
+      htmlSessionRef.current = null;
+      setHtmlSession(null);
+    }
+    htmlReadGeneration.current += 1;
+  }, [owner, editable]);
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -627,12 +775,16 @@ export function DocumentEditor({
     slashMenuOpen,
   ]);
 
-  const selectSlashItem = (item: SlashItem) => {
+  const selectSlashItem = (item: SlashItem, trigger?: HTMLElement) => {
     const session = slashSessionRef.current;
     if (session === null || composingRef.current || !editor.isEditable) {
       return;
     }
-    if (runSlashCommand(editor, item.id, session, requestAsset)) {
+    if (
+      runSlashCommand(editor, item.id, session, requestAsset, captured => {
+        void openHtml({ slash: captured, ...(trigger ? { trigger } : {}) });
+      })
+    ) {
       updateSlashSession(null);
       updateSelectedIndex(0);
     }
@@ -691,13 +843,43 @@ export function DocumentEditor({
             editor={editor}
             isComposing={isComposing}
             requestAsset={requestAsset}
+            requestHtml={requestHtml}
           />
         ) : null}
         <DiagramServicesProvider value={diagramServices}>
           <ImageReplacementServicesProvider value={diagramServices}>
-            <EditorContent editor={editor} />
+            <HtmlServicesProvider value={htmlServices}>
+              <EditorContent editor={editor} />
+            </HtmlServicesProvider>
           </ImageReplacementServicesProvider>
         </DiagramServicesProvider>
+        {htmlInputError ? (
+          <p role="alert" className="text-sm text-danger">
+            {htmlInputError}
+          </p>
+        ) : null}
+        {htmlSession && htmlSession.owner === owner && editable ? (
+          <HtmlDialog
+            draftKey={`html:${owner}:insert`}
+            assetApi={assetApi ?? defaultAssetApi}
+            {...(htmlSession.initial ? { initial: htmlSession.initial } : {})}
+            onPending={pending => onMediaPending('__html-insertion', pending)}
+            onClose={() => {
+              htmlSessionRef.current = null;
+              setHtmlSession(null);
+            }}
+            onSubmit={attrs => {
+              if (
+                htmlSessionRef.current !== htmlSession ||
+                ownerRef.current.owner !== htmlSession.owner ||
+                !ownerRef.current.editable ||
+                !htmlSession.sessionCurrent()
+              )
+                throw new Error('插入位置已失效，编辑会话已改变；HTML 草稿已保留。');
+              insertHtmlAtTarget(editor, htmlSession.target, attrs);
+            }}
+          />
+        ) : null}
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
         {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
         {editable || documentId ? (

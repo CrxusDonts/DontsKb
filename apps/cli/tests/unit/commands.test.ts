@@ -1,3 +1,4 @@
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,7 +28,7 @@ const DOCUMENT = {
   sortOrder: 'a0',
   manualSortOrder: false,
   content: { type: 'doc', content: [] },
-  contentSchemaVersion: 7,
+  contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
   revision: 3,
   status: 'active',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -36,7 +37,7 @@ const DOCUMENT = {
 const COMPILED = {
   documentId: DOCUMENT.id,
   baseRevision: 3,
-  contentSchemaVersion: 7,
+  contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
   title: null,
   operations: [{ type: 'replaceBlockContent', blockId: 'p1', content: [{ type: 'text', text: 'new' }] }],
   warnings: [],
@@ -90,7 +91,7 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
     return Response.json({
       documentId: DOCUMENT.id,
       revision: 3,
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       view: url?.searchParams.get('view') ?? 'markdown',
       totalBlocks: 1,
       text: 'Hello',
@@ -100,7 +101,12 @@ function route(method: string, path: string, body: unknown, url?: URL): Response
       assetReferences: [],
     });
   if (path === `/api/v1/documents/${DOCUMENT.id}/blocks`)
-    return Response.json({ documentId: DOCUMENT.id, revision: 3, contentSchemaVersion: 7, items: [] });
+    return Response.json({
+      documentId: DOCUMENT.id,
+      revision: 3,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+      items: [],
+    });
   if (path === `/api/v1/documents/${DOCUMENT.id}/versions`) return Response.json({ items: [], nextCursor: null });
   if (path === `/api/v1/documents/${DOCUMENT.id}/edits/compile`) return Response.json(COMPILED);
   if (path === `/api/v1/documents/${DOCUMENT.id}/changes/preview`)
@@ -248,7 +254,7 @@ describe('read and search commands', () => {
     expect(create?.body).toMatchObject({
       title: 'CLI design',
       parentId: 'parent',
-      contentSchemaVersion: 7,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       content: {
         type: 'doc',
         content: [

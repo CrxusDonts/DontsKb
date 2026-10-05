@@ -5,6 +5,7 @@ import type { ActorContext } from '@dontskb/shared';
 
 import {
   AssetNotFoundError,
+  assetObjectMimeType,
   InvalidAssetContentError,
   toAssetMetadata,
   validateAssetUpload,
@@ -73,8 +74,11 @@ export class AssetService {
     return toAssetMetadata(asset);
   }
 
-  config(): { directUpload: boolean } {
-    return { directUpload: this.storage.direct !== undefined };
+  config(): { directUpload: boolean; htmlExcludedOrigins: string[] } {
+    return {
+      directUpload: this.storage.direct !== undefined,
+      htmlExcludedOrigins: [...(this.storage.htmlExcludedOrigins ?? [])],
+    };
   }
 
   async initiateUpload(actor: ActorContext, input: { filename: string; mimeType: string; size: number }) {
@@ -119,7 +123,11 @@ export class AssetService {
       if (upload.expiresAt <= this.now()) throw new InvalidAssetContentError('Upload has expired.');
       const object = await direct.inspect(upload.storageKey);
       if (!object) throw new InvalidAssetContentError('Upload object is missing.');
-      if (object.size !== upload.expectedSize || object.mimeType !== upload.mimeType) {
+      if (
+        object.size !== upload.expectedSize ||
+        object.mimeType !== assetObjectMimeType(upload.mimeType) ||
+        (upload.mimeType === 'text/html' && object.disposition !== 'attachment')
+      ) {
         throw new InvalidAssetContentError('Uploaded object metadata does not match the upload request.');
       }
       const bytes = await direct.read(upload.storageKey, object.etag);
@@ -150,9 +158,10 @@ export class AssetService {
       assets: await Promise.all(
         assets.map(async asset => ({
           id: asset.id,
-          url: this.storage.direct
-            ? await this.storage.direct.signRead(asset.storageKey, expiresAt, now)
-            : `/api/v1/assets/${asset.id}/content`,
+          url:
+            this.storage.direct && asset.mimeType !== 'text/html'
+              ? await this.storage.direct.signRead(asset.storageKey, expiresAt, now)
+              : `/api/v1/assets/${asset.id}/content`,
           expiresAt: expiresAt.toISOString(),
         })),
       ),
