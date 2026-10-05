@@ -1,5 +1,7 @@
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Button } from '../../ui/button';
 import { type Capture, type CaptureDetailApi, useCaptureDetailApi } from './capture-api';
 import {
   type CapturePosition,
@@ -81,12 +83,16 @@ export function CaptureUndoNotice({
     }
   }
   return undo || error ? (
-    <div className="capture-undo" role="status">
+    <div
+      className="capture-undo mb-4 flex min-h-11 flex-wrap items-center gap-3 rounded-lg border border-solid border-subtle bg-accent-soft px-4 py-2 text-sm text-foreground"
+      role="status"
+    >
       {error ?? '已移入回收站'}
       {undo ? (
-        <button type="button" disabled={busy} onClick={() => void restore()}>
+        <Button variant="ghost" type="button" disabled={busy} onClick={() => void restore()}>
+          <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />
           {busy ? '正在恢复…' : '撤销移入回收站'}
-        </button>
+        </Button>
       ) : null}
     </div>
   ) : null;

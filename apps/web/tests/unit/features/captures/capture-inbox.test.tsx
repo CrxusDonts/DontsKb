@@ -220,3 +220,15 @@ it('does not carry a pending membership probe or notice across filter changes', 
   expect(screen.queryByRole('button', { name: /点击刷新/ })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '打开卡片：新筛选卡片' })).toBeInTheDocument();
 });
+
+it('keeps the filter controls open while choosing a portalled type option', async () => {
+  const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, { source: 'extension' });
+  await screen.findByText('没有找到匹配的卡片');
+  fireEvent.click(screen.getByRole('button', { name: '筛选（已启用）' }));
+  fireEvent.keyDown(screen.getByRole('combobox', { name: '内容类型' }), { key: 'ArrowDown' });
+  const option = await screen.findByRole('option', { name: '链接' });
+  fireEvent.pointerDown(option);
+  expect(screen.getByLabelText('收集筛选')).toBeInTheDocument();
+  fireEvent.click(option);
+  expect(view.onFiltersChange).toHaveBeenCalledWith({ source: 'extension', kind: 'link' });
+});

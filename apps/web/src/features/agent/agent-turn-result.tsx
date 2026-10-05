@@ -1,4 +1,4 @@
-import { SparkleIcon } from '@phosphor-icons/react';
+import { CheckCircleIcon, NotePencilIcon } from '@phosphor-icons/react';
 import { Button } from '../../ui/button';
 import { AgentCitation, type BlockCitation, parseBlockCitation } from './agent-citation';
 import { AgentExecutionDetails } from './agent-execution-details';
@@ -76,7 +76,7 @@ export function AgentTurnResult({
     run.status === 'running' ? (toolLabels[String(current?.name)] ?? '正在思考…') : agentStatusLabels[run.status];
   return (
     <section className="agent-turn-result" aria-label="本轮操作" data-status={run.status}>
-      <div className="agent-run my-2 text-xs text-muted">
+      <div className="agent-run my-2 border-t border-subtle/60 pt-1 text-xs text-muted">
         <details>
           <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
             <span className="agent-run-status" aria-live={run.status === 'running' ? 'polite' : undefined}>
@@ -130,50 +130,58 @@ export function AgentTurnResult({
         const preview = readAgentPreview(item);
         return (
           <article
-            className="agent-proposal my-3 rounded-xl border border-subtle bg-raised p-3.5"
+            className="agent-proposal my-4 overflow-hidden rounded-xl border border-subtle bg-raised"
             data-status={item.status}
             key={item.id}
           >
-            <div className="agent-proposal-heading mb-2.5 flex items-center gap-1.5 text-xs text-muted">
-              <SparkleIcon size={16} />
-              <span>{item.status === 'applied' ? '已应用修改' : '建议修改'}</span>
-            </div>
-            <strong className="text-sm font-medium text-foreground">{item.summary}</strong>
-            {preview ? (
-              <div className="agent-proposal-target mt-2 text-xs text-muted">
-                {preview.title}
-                {preview.changedBlocks ? ` · ${preview.changedBlocks} 个内容块` : ''}
-              </div>
-            ) : null}
-            <p className="my-2 text-xs leading-relaxed text-muted">{agentStatusLabels[item.status]}</p>
-            {preview?.before && preview.after ? (
-              <details className="agent-compact-diff">
-                <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
-                  查看文字差异
-                </summary>
-                <AgentTextChanges
-                  compact
-                  before={preview.before}
-                  after={{ title: preview.title, content: preview.after }}
-                />
-              </details>
-            ) : null}
-            <div className="agent-row mt-3 flex flex-wrap items-center gap-1">
-              {onRefine &&
-                (!item.action || item.action === 'content') &&
-                ['pending', 'rejected'].includes(item.status) && (
-                  <Button variant="ghost" disabled={run.status === 'running'} onClick={() => onRefine(item)}>
-                    继续调整
-                  </Button>
-                )}
-              <Button variant={item.status === 'pending' ? 'primary' : 'ghost'} onClick={() => onPreview(item)}>
-                查看修改
-              </Button>
+            <div className="agent-proposal-heading flex items-center gap-2 border-b border-subtle bg-panel/60 px-3.5 py-2.5 text-xs font-medium text-muted">
               {item.status === 'applied' ? (
-                <Button variant="ghost" onClick={() => onOpenDocument?.(item.documentId)}>
-                  查看文章
-                </Button>
+                <CheckCircleIcon size={16} weight="fill" className="text-accent" />
+              ) : (
+                <NotePencilIcon size={16} />
+              )}
+              <span>
+                {item.status === 'applied' ? '已应用修改' : item.status === 'pending' ? '待你确认' : '建议修改'}
+              </span>
+            </div>
+            <div className="px-3.5 py-3">
+              <strong className="block text-sm leading-relaxed font-medium text-foreground">{item.summary}</strong>
+              {preview ? (
+                <div className="agent-proposal-target mt-2 text-xs text-muted">
+                  {preview.title}
+                  {preview.changedBlocks ? ` · ${preview.changedBlocks} 个内容块` : ''}
+                </div>
               ) : null}
+              <p className="my-2 text-xs leading-relaxed text-muted">{agentStatusLabels[item.status]}</p>
+              {preview?.before && preview.after ? (
+                <details className="agent-compact-diff">
+                  <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+                    查看文字差异
+                  </summary>
+                  <AgentTextChanges
+                    compact
+                    before={preview.before}
+                    after={{ title: preview.title, content: preview.after }}
+                  />
+                </details>
+              ) : null}
+              <div className="agent-row mt-3 flex flex-wrap items-center gap-1">
+                {onRefine &&
+                  (!item.action || item.action === 'content') &&
+                  ['pending', 'rejected'].includes(item.status) && (
+                    <Button variant="ghost" disabled={run.status === 'running'} onClick={() => onRefine(item)}>
+                      继续调整
+                    </Button>
+                  )}
+                <Button variant={item.status === 'pending' ? 'primary' : 'ghost'} onClick={() => onPreview(item)}>
+                  查看修改
+                </Button>
+                {item.status === 'applied' ? (
+                  <Button variant="ghost" onClick={() => onOpenDocument?.(item.documentId)}>
+                    查看文章
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </article>
         );

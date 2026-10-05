@@ -1,3 +1,4 @@
+import '../../../src/styles/tailwind.css';
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, RouterProvider } from '@tanstack/react-router';

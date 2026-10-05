@@ -56,7 +56,7 @@ export function ToolbarMenu({
   return (
     <details
       ref={ref}
-      className="format-menu"
+      className="format-menu relative"
       onToggle={event => {
         setOpen(event.currentTarget.open);
         if (event.currentTarget.open) {
@@ -77,6 +77,7 @@ export function ToolbarMenu({
       }}
     >
       <summary
+        className="inline-flex min-h-9 min-w-9 list-none items-center justify-center gap-1.5 rounded-md px-2 py-1.5 whitespace-nowrap text-muted transition-colors hover:bg-hover hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&::-webkit-details-marker]:hidden"
         aria-disabled={!editor?.isEditable}
         onPointerDown={event => event.preventDefault()}
         onClick={event => {
@@ -88,7 +89,7 @@ export function ToolbarMenu({
       </summary>
       <div
         ref={panel}
-        className="format-menu-panel"
+        className="format-menu-panel fixed z-30 grid w-max max-h-[min(70vh,460px)] min-w-48 max-w-[calc(100vw-16px)] overflow-auto rounded-xl border border-solid border-subtle bg-raised p-1.5 shadow-[var(--shadow-float)] [&>button]:w-full [&>button]:justify-start [&>span>button]:w-full [&>span>button]:justify-start"
         onClick={event => {
           if ((event.target as Element).closest('button') && !(event.target as Element).closest('button:disabled'))
             ref.current!.open = false;

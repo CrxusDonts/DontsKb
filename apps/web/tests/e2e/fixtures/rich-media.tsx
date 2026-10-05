@@ -1,19 +1,22 @@
 // Real editor/node views with public synthetic content; no account, API or persistence.
-import { createRoot } from 'react-dom/client';
+
+import { createEditorExtensions, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
+import { EditorContent, useEditor } from '@tiptap/react';
 import { useState } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
-import { createEditorExtensions, parseEditorDocument, type EditorDocument } from '@dontskb/editor';
-import { createColumnsNodeViewExtension } from '../../../src/features/editor/columns-node-view';
+import { createRoot } from 'react-dom/client';
+import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
 import {
   createAssetNodeViewExtensions,
   ImageReplacementServicesProvider,
 } from '../../../src/features/assets/asset-node-view';
-import { createAssetContent, AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { createDiagramNodeViewExtension } from '../../../src/features/diagrams/diagram-node-view';
+import { createColumnsNodeViewExtension } from '../../../src/features/editor/columns-node-view';
 import { PagePreview } from '../../../src/features/editor/page-preview';
 import '../../../src/styles/tokens.css';
+import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/workspace.css';
+
 const id = '00000000-0000-4000-8000-000000000001';
 const paragraph = (blockId: string, text: string) => ({
   type: 'paragraph',

@@ -115,12 +115,12 @@ export function PageTree({
       inert={hidden}
       data-hidden={hidden}
       aria-label="页面列表"
-      className="page-tree workspace-panel sticky top-0 z-1 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle bg-panel px-2.5 pt-4 pb-3 text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:w-[min(280px,calc(100vw-1rem))] max-[719px]:shadow-xl"
+      className="page-tree workspace-panel [@media(max-height:600px)]:overflow-y-auto sticky top-0 z-1 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle bg-panel px-3 pt-5 pb-3 text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:w-[min(280px,calc(100vw-1rem))] max-[719px]:shadow-xl"
     >
       <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
         <span className="workspace-identity flex min-w-0 items-center gap-2.5">
           <span
-            className="workspace-monogram grid size-7 place-items-center rounded-lg bg-accent text-accent-contrast font-serif text-lg"
+            className="workspace-monogram grid size-7 place-items-center rounded-lg border border-solid border-subtle bg-raised text-accent font-serif text-lg"
             aria-hidden="true"
           >
             D
@@ -132,9 +132,9 @@ export function PageTree({
         </button>
       </div>
 
-      <div className="panel-actions flex shrink-0 items-center gap-2 mt-5 mb-1">
+      <div className="panel-actions flex shrink-0 items-center gap-2 mt-6 mb-2">
         <button
-          className="utility-button flex min-h-9 flex-1 items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
+          className="utility-button flex min-h-9 flex-1 items-center gap-2.5 rounded-md border border-solid border-subtle bg-surface px-2.5 text-left text-[13px] text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
           type="button"
           aria-label="搜索页面"
           onClick={onSearch}
@@ -149,14 +149,15 @@ export function PageTree({
           </kbd>
         </button>
       </div>
-      <div className="page-create-actions grid shrink-0 gap-1 mb-5" aria-label="新建页面">
+      <div className="page-create-actions grid shrink-0 gap-1 mb-4" aria-label="新建页面">
         <Button
           variant="primary"
           size="sm"
           className="min-h-9 justify-start gap-2.5 px-2.5 text-[13px]"
           type="button"
           aria-label="新建页面"
-          disabled={createPageBusy || onCreatePage === undefined}
+          busy={createPageBusy}
+          disabled={onCreatePage === undefined}
           title="在工作区顶层创建页面"
           onClick={() => onCreatePage?.(null)}
         >
@@ -179,7 +180,10 @@ export function PageTree({
       </div>
 
       {navigation}
-      <div hidden={showOutline} className="page-navigation-content min-h-0 flex-1 flex flex-col [&[hidden]]:hidden">
+      <div
+        hidden={showOutline}
+        className="page-navigation-content [@media(max-height:600px)]:min-h-32 min-h-0 flex-1 flex flex-col [&[hidden]]:hidden"
+      >
         {favorites}
         <div className="tree-section flex min-h-0 flex-1 flex-col">
           <button
@@ -204,7 +208,7 @@ export function PageTree({
           <div
             id={listId}
             hidden={!expanded}
-            className="page-tree-scroll min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-offset-[-2px]"
+            className="page-tree-scroll [@media(max-height:600px)]:min-h-24 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-offset-[-2px]"
             role="region"
             aria-label="页面树滚动区域"
             tabIndex={0}

@@ -287,18 +287,19 @@ export function SettingsPage() {
               </p>
             )}
             {section === '通用' && (
-              <div className="grid gap-6">
-                <section
-                  className="rounded-xl border border-subtle bg-raised p-4 sm:p-6"
-                  aria-labelledby="theme-heading"
-                >
-                  <h3 id="theme-heading" className="mt-0 mb-2 text-base font-semibold">
+              <div className="grid gap-0">
+                <section className="border-b border-subtle py-6 last:border-b-0" aria-labelledby="theme-heading">
+                  <h3 id="theme-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
                     主题
                   </h3>
                   <p className="mt-0 mb-4 text-sm leading-7 text-muted">
                     选择舒适的界面明暗；跟随系统会随设备设置自动切换。
                   </p>
-                  <div className="state-switch inline-flex flex-wrap gap-1" role="group" aria-label="主题">
+                  <div
+                    className="state-switch inline-flex flex-wrap gap-1 rounded-lg border border-subtle bg-panel p-1"
+                    role="group"
+                    aria-label="主题"
+                  >
                     {(
                       [
                         ['light', '浅色', SunIcon],
@@ -310,7 +311,7 @@ export function SettingsPage() {
                         key={value}
                         type="button"
                         variant="ghost"
-                        className="min-h-11 gap-2 px-4 aria-pressed:bg-selected aria-pressed:text-accent"
+                        className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent aria-pressed:shadow-sm"
                         aria-pressed={theme === value}
                         onClick={() => setTheme(value as ThemePreference)}
                       >
@@ -320,23 +321,24 @@ export function SettingsPage() {
                     ))}
                   </div>
                 </section>
-                <section
-                  className="rounded-xl border border-subtle bg-raised p-4 sm:p-6"
-                  aria-labelledby="width-heading"
-                >
-                  <h3 id="width-heading" className="mt-0 mb-2 text-base font-semibold">
+                <section className="border-b border-subtle py-6 last:border-b-0" aria-labelledby="width-heading">
+                  <h3 id="width-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
                     正文宽度
                   </h3>
                   <p className="mt-0 mb-4 text-sm leading-7 text-muted">
                     标准适合连续阅读；宽版让正文、列表、图片、表格与图表共同使用可用空间。
                   </p>
-                  <div className="state-switch inline-flex gap-1" role="group" aria-label="正文宽度">
+                  <div
+                    className="state-switch inline-flex gap-1 rounded-lg border border-subtle bg-panel p-1"
+                    role="group"
+                    aria-label="正文宽度"
+                  >
                     {(['standard', 'wide'] as const).map(value => (
                       <Button
                         key={value}
                         type="button"
                         variant="ghost"
-                        className="min-h-11 gap-2 px-4 aria-pressed:bg-selected aria-pressed:text-accent"
+                        className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent aria-pressed:shadow-sm"
                         aria-pressed={readingWidth === value}
                         onClick={() => setReadingWidth(value)}
                       >
@@ -346,7 +348,7 @@ export function SettingsPage() {
                     ))}
                   </div>
                   <div
-                    className="mt-5 overflow-hidden rounded-lg border border-subtle bg-panel p-3"
+                    className="mt-5 max-w-xl overflow-hidden rounded-lg bg-panel p-4"
                     aria-label={`正文宽度预览：${readingWidth === 'standard' ? '标准' : '宽版'}`}
                   >
                     <div
@@ -369,11 +371,11 @@ export function SettingsPage() {
               </div>
             )}
             {section === '数据管理' && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <section className="rounded-xl border border-subtle bg-raised p-5">
+              <div className="grid max-w-3xl gap-0">
+                <section className="border-b border-subtle py-6 last:border-b-0">
                   <UploadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
                   <h3 className="mb-2 text-base font-semibold">导入 Markdown</h3>
-                  <p className="min-h-14 text-sm leading-7 text-muted">
+                  <p className="max-w-xl text-sm leading-7 text-muted">
                     导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。
                   </p>
                   <Button
@@ -387,10 +389,10 @@ export function SettingsPage() {
                     选择要导入的内容
                   </Button>
                 </section>
-                <section className="rounded-xl border border-subtle bg-raised p-5">
+                <section className="border-b border-subtle py-6 last:border-b-0">
                   <DownloadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
                   <h3 className="mb-2 text-base font-semibold">导出 Markdown 与附件</h3>
-                  <p className="min-h-14 text-sm leading-7 text-muted">
+                  <p className="max-w-xl text-sm leading-7 text-muted">
                     选择页面并下载可迁移的 ZIP，附件与页面结构一并保留。
                   </p>
                   <Button
@@ -404,7 +406,7 @@ export function SettingsPage() {
                     选择要导出的页面
                   </Button>
                 </section>
-                <p className="sm:col-span-2 min-h-6 text-sm text-muted" role="status">
+                <p className="min-h-6 text-sm text-muted" role="status">
                   {transferNotice}
                 </p>
               </div>
@@ -412,10 +414,10 @@ export function SettingsPage() {
             {section === 'AI 与助手' && aiTab === '模型管理' && (
               <div className="grid gap-5">
                 <section
-                  className="rounded-xl border border-subtle bg-raised p-4 sm:p-6"
+                  className="border-b border-subtle py-6 last:border-b-0"
                   aria-labelledby="default-model-heading"
                 >
-                  <h3 id="default-model-heading" className="mt-0 mb-2 text-base font-semibold">
+                  <h3 id="default-model-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
                     默认模型
                   </h3>
                   <p className="mt-0 mb-4 text-sm leading-7 text-muted">
@@ -782,7 +784,7 @@ export function SettingsPage() {
               </div>
             )}
             {section === 'AI 与助手' && aiTab === '网络搜索' && (
-              <div className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6">
+              <div className="mb-6 min-w-0 py-4">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Tavily</h3>
                 <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
                   <input
@@ -848,7 +850,7 @@ export function SettingsPage() {
               </div>
             )}
             {section === 'AI 与助手' && aiTab === '运行诊断' && (
-              <div className="mb-6 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6">
+              <div className="mb-6 min-w-0 py-4">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Langfuse Cloud</h3>
                 <p className="text-sm leading-7 text-muted">
                   诊断运行耗时、模型用量和工具状态。历史对话仍由知识库存储。

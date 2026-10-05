@@ -1,10 +1,11 @@
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
-import { GraphIcon, PencilSimpleIcon } from '@phosphor-icons/react';
+import { GraphIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApiClient } from '../../app/providers';
+import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
@@ -48,9 +49,9 @@ function Preview({
     >
       {image.error ?? '正在加载图表…'}
       {image.error && (
-        <button type="button" onClick={image.retry}>
+        <Button size="sm" type="button" onClick={image.retry}>
           重试
-        </button>
+        </Button>
       )}
     </p>
   );
@@ -67,7 +68,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
     alignment?: 'left' | 'center' | 'right';
   };
   return (
-    <NodeViewWrapper className="diagram-block" data-blockid={attrs.blockId} contentEditable={false}>
+    <NodeViewWrapper className="diagram-block my-4 min-w-0" data-blockid={attrs.blockId} contentEditable={false}>
       <ImagePresentationFrame
         label="图表"
         width={attrs.widthPercent ?? 100}
@@ -79,16 +80,16 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}
       >
-        <div className="diagram-block-toolbar">
+        <div className="diagram-block-toolbar flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid border-subtle bg-panel px-3 py-2 text-xs text-muted [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:[overflow-wrap:anywhere]">
           <span>
             <GraphIcon size={18} aria-hidden="true" />
             {attrs.title || 'Draw.io 图表'}
           </span>
           {editable && (
-            <button type="button" onClick={() => setOpen(true)}>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setOpen(true)}>
               <PencilSimpleIcon size={16} aria-hidden="true" />
               {attrs.sourceAssetId ? '编辑图表' : '创建图表'}
-            </button>
+            </Button>
           )}
         </div>
         {attrs.previewAssetId ? (
@@ -339,29 +340,37 @@ export function DiagramDialog({
   return createPortal(
     <dialog
       ref={dialog}
-      className="diagram-dialog"
+      className="diagram-dialog fixed inset-0 m-0 h-dvh max-h-dvh w-screen max-w-full border-0 bg-surface p-0 font-ui text-foreground open:flex open:flex-col"
       aria-label="图表编辑器"
       onCancel={event => {
         event.preventDefault();
         close();
       }}
     >
-      <header>
-        <strong>图表编辑器</strong>
-        <span>{busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}</span>
-        <button type="button" onClick={close}>
+      <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-subtle bg-panel px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
+        <GraphIcon size={20} className="text-accent" aria-hidden="true" />
+        <strong className="text-sm font-semibold">图表编辑器</strong>
+        <span className="min-w-0 flex-1 text-xs leading-5 text-muted" role="status" aria-live="polite">
+          {busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}
+        </span>
+        <Button variant="ghost" type="button" onClick={close}>
+          <XIcon size={18} aria-hidden="true" />
           关闭
-        </button>
+        </Button>
       </header>
       {error && (
-        <p role="alert">
-          {error}
-          <button type="button" onClick={() => setAttempt(value => value + 1)}>
+        <p
+          className="m-0 flex flex-wrap items-center gap-3 border-0 border-b border-solid border-danger/30 bg-panel px-4 py-3 text-sm leading-6 text-danger"
+          role="alert"
+        >
+          <span className="min-w-0 flex-1">{error}</span>
+          <Button size="sm" type="button" onClick={() => setAttempt(value => value + 1)}>
             重试
-          </button>
+          </Button>
         </p>
       )}
       <iframe
+        className="min-h-0 w-full flex-1 border-0 bg-panel"
         ref={frame}
         title="Draw.io 图表画布"
         sandbox="allow-scripts allow-same-origin allow-downloads"

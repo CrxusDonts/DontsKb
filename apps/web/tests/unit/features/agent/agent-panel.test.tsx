@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useEffect } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../../src/features/agent/agent-provider';
@@ -544,4 +544,46 @@ it('keeps desktop reading interactive and reserves modal behavior for mobile and
     cleanup();
     vi.unstubAllGlobals();
   }
+});
+
+for (const width of [1280, 390]) {
+  it(`returns focus to the pointer trigger when the browser blurs it before opening at ${width}px`, async () => {
+    vi.stubGlobal('innerWidth', width);
+    function View() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>打开助手</button>
+          <AgentProvider>
+            <AgentPanel open={open} onClose={() => setOpen(false)} />
+          </AgentProvider>
+        </>
+      );
+    }
+    render(<View />);
+    const trigger = screen.getByRole('button', { name: /^打开助手$/ });
+    trigger.focus();
+    fireEvent.pointerDown(trigger);
+    // WebKit's native mouse default blurs a button before its click handler runs.
+    trigger.blur();
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '给助手的问题' })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: /^关闭助手$/ }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(trigger.inert).not.toBe(true);
+  });
+}
+
+it('keeps the composer focused when StrictMode replays the open-panel effect', async () => {
+  render(<button>键盘触发助手</button>);
+  screen.getByRole('button', { name: '键盘触发助手' }).focus();
+  render(
+    <StrictMode>
+      <AgentProvider>
+        <AgentPanel open onClose={() => {}} />
+      </AgentProvider>
+    </StrictMode>,
+  );
+  await act(async () => {});
+  expect(screen.getByRole('textbox', { name: '给助手的问题' })).toHaveFocus();
 });

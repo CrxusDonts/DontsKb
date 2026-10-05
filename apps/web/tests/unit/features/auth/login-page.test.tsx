@@ -13,6 +13,25 @@ it('labels the credentials and focuses the email field on entry', () => {
   expect(screen.getByLabelText('密码')).toHaveAttribute('autocomplete', 'current-password');
 });
 
+it('reveals and conceals the password without changing credentials or submitting the form', async () => {
+  const user = userEvent.setup();
+  const auth: LoginPageAuth = { signIn: vi.fn(async () => ({ error: null })) };
+  const onAuthenticated = vi.fn();
+  render(<LoginPage auth={auth} onAuthenticated={onAuthenticated} />);
+  await user.type(screen.getByLabelText('邮箱'), 'owner@example.com');
+  await user.type(screen.getByLabelText('密码'), 'private-password');
+
+  await user.click(screen.getByRole('button', { name: '显示密码' }));
+  expect(screen.getByLabelText('密码')).toHaveAttribute('type', 'text');
+  expect(screen.getByLabelText('密码')).toHaveValue('private-password');
+  expect(auth.signIn).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: '隐藏密码' }));
+  expect(screen.getByLabelText('密码')).toHaveAttribute('type', 'password');
+  await user.click(screen.getByRole('button', { name: '登录' }));
+  expect(auth.signIn).toHaveBeenCalledWith('owner@example.com', 'private-password');
+  expect(onAuthenticated).toHaveBeenCalledWith('/');
+});
+
 it('shows a loading state while the credentials are submitted', async () => {
   const user = userEvent.setup();
   let finishSignIn: ((result: { error: string | null }) => void) | undefined;

@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AgentPreview } from '../../../../src/features/agent/agent-preview';
 import type { AgentProposal } from '../../../../src/features/agent/agent-types';
@@ -53,4 +53,34 @@ it('waits for both Mermaid previews before enabling approval, and disables on fa
     blocks[0]!.append(error);
   });
   expect(ready).toHaveBeenLastCalledWith(false);
+});
+
+it('switches preview views with arrow keys and preserves the selected review view', () => {
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'one' }, content: [{ type: 'text', text: '正文' }] }],
+  };
+  const proposal: AgentProposal = {
+    id: 'keyboard',
+    runId: 'run',
+    documentId: 'document',
+    baseRevision: 1,
+    digest: 'fixture',
+    summary: '预览切换',
+    status: 'pending',
+    expiresAt: '2099-01-01T00:00:00Z',
+    preview: { before: { title: 'before', content }, document: { title: 'after', content } },
+  };
+  const position = { scrollTop: 0, view: 'changes' as 'changes' | 'result' };
+  render(<AgentPreview proposal={proposal} position={position} onReadyChange={() => {}} onFailure={() => {}} />);
+  const changes = screen.getByRole('button', { name: '修改对比' });
+  const result = screen.getByRole('button', { name: '最终效果' });
+  changes.focus();
+  fireEvent.keyDown(changes, { key: 'ArrowRight' });
+  expect(result).toHaveFocus();
+  expect(result).toHaveAttribute('aria-pressed', 'true');
+  expect(position.view).toBe('result');
+  fireEvent.keyDown(result, { key: 'Home' });
+  expect(changes).toHaveFocus();
+  expect(position.view).toBe('changes');
 });

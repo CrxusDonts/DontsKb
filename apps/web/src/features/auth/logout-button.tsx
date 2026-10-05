@@ -1,6 +1,7 @@
 import { CaretUpIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Button } from '../../ui/button';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
@@ -112,14 +113,23 @@ export function SessionBoundary({
   return (
     <LogoutContext.Provider value={{ logout, register, busy }}>
       {message === null ? null : (
-        <p className="login-error" role="status">
+        <p
+          className="login-error m-0 border-b border-subtle bg-panel px-4 py-3 text-sm leading-6 text-danger"
+          role="status"
+        >
           {message}
         </p>
       )}
       {retryLogout ? (
-        <button className="save-status-trigger" type="button" disabled={busy} onClick={() => void logout()}>
+        <Button
+          variant="ghost"
+          className="save-status-trigger min-h-10 justify-start text-sm"
+          type="button"
+          disabled={busy}
+          onClick={() => void logout()}
+        >
           {busy ? '正在退出…' : '重试退出'}
-        </button>
+        </Button>
       ) : null}
       {signedOut ? <LoginPage /> : children}
     </LogoutContext.Provider>
@@ -130,9 +140,15 @@ export function LogoutButton() {
   const context = useContext(LogoutContext);
   if (context === null) return null;
   return (
-    <button className="save-status-trigger" type="button" disabled={context.busy} onClick={() => void context.logout()}>
+    <Button
+      variant="ghost"
+      className="save-status-trigger min-h-10 justify-start text-sm"
+      type="button"
+      disabled={context.busy}
+      onClick={() => void context.logout()}
+    >
       {context.busy ? '正在退出…' : '退出登录'}
-    </button>
+    </Button>
   );
 }
 
@@ -156,7 +172,7 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
   if (!context && actions === undefined) return null;
   return (
     <div
-      className={`account-menu${compact ? ' account-menu-compact' : ''}`}
+      className={`account-menu relative min-w-0 ${compact ? 'account-menu-compact' : 'w-full'}`}
       ref={root}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
@@ -170,9 +186,10 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
         }
       }}
     >
-      <button
+      <Button
         ref={trigger}
-        className="account-trigger"
+        variant="ghost"
+        className={`account-trigger min-h-11 w-full min-w-0 gap-3 rounded-lg px-3 text-sm text-muted hover:bg-hover aria-expanded:bg-selected aria-expanded:text-accent ${compact ? 'size-10 min-w-10 justify-center px-2 pointer-coarse:size-11 pointer-coarse:min-w-11' : 'justify-start [&>svg:last-child]:ml-auto'}`}
         type="button"
         aria-label="账号菜单"
         title="账号菜单"
@@ -188,10 +205,10 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
             <CaretUpIcon size={14} aria-hidden="true" />
           </>
         )}
-      </button>
+      </Button>
       {open && (
         <div
-          className="account-popover"
+          className={`account-popover absolute ${compact ? 'top-[calc(100%+0.5rem)] right-0 bottom-auto left-auto' : 'bottom-[calc(100%+0.5rem)] left-0'} z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-subtle bg-raised p-3 text-foreground shadow-[var(--shadow-overlay)] [&>strong]:block [&>strong]:px-2 [&>strong]:pt-1 [&>strong]:text-sm [&>strong]:font-medium [&>p]:mt-1 [&>p]:mb-3 [&>p]:px-2 [&>p]:text-xs [&>p]:leading-5 [&>p]:text-muted [&>button]:w-full [&>button]:justify-start [&>a]:flex [&>a]:min-h-10 [&>a]:items-center [&>a]:gap-2 [&>a]:rounded-lg [&>a]:px-3 [&>a]:text-sm [&>a]:text-muted [&>a]:no-underline [&>a:hover]:bg-hover`}
           id={id}
           role="dialog"
           aria-label="账号"

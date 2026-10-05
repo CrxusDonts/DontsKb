@@ -359,7 +359,8 @@ for (const width of [375, 1024])
     const dialog = page.getByRole('dialog', { name: '整理成页面' });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('页面标题').fill('整理后的参考');
-    await dialog.getByLabel('目标父页面').selectOption('page-1');
+    await dialog.getByRole('combobox', { name: '目标父页面' }).click();
+    await dialog.getByRole('option', { name: '已有页面一', exact: true }).click();
     await dialog.getByRole('button', { name: '生成预览', exact: true }).click();
     await expect(dialog.getByText('保留完整的收集内容。', { exact: false })).toBeVisible();
     await page.keyboard.press('Escape');

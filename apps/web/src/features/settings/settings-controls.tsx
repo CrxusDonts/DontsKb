@@ -21,21 +21,23 @@ export function SettingsField({
 }) {
   const id = useId();
   return (
-    <div className="my-5 min-w-0">
-      <label className="mb-2 block text-sm font-medium text-foreground" htmlFor={id}>
+    <div className="grid min-w-0 gap-2 border-b border-subtle py-5 last:border-b-0 sm:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1fr)] sm:gap-x-6">
+      <label className="text-sm font-medium leading-6 text-foreground sm:pt-2" htmlFor={id}>
         {label}
       </label>
-      {children({
-        id,
-        className: inputClassName,
-        'aria-invalid': Boolean(error),
-        'aria-describedby': error ? `${id}-error` : undefined,
-      })}
-      {error && (
-        <p className="mt-2 mb-0 text-xs leading-5 text-danger" id={`${id}-error`}>
-          {error}
-        </p>
-      )}
+      <div className="min-w-0">
+        {children({
+          id,
+          className: inputClassName,
+          'aria-invalid': Boolean(error),
+          'aria-describedby': error ? `${id}-error` : undefined,
+        })}
+        {error && (
+          <p className="mt-2 mb-0 text-xs leading-5 text-danger" id={`${id}-error`}>
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -55,7 +57,7 @@ export function SecretField({
 }) {
   const state = value === null ? '待清除' : value ? '待替换' : configured ? '已配置' : '未配置';
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 [&>div]:border-b-0">
       <SettingsField label={`${label} · ${state}`} error={error}>
         {props => (
           <input
@@ -71,7 +73,7 @@ export function SecretField({
       <Button
         variant="ghost"
         size="sm"
-        className="mr-2 mb-2 min-h-11"
+        className="mr-2 mb-2 min-h-11 sm:ml-[calc(39.4%+0.9rem)]"
         type="button"
         disabled={value === null || (!configured && !value)}
         onClick={() => onChange(null)}

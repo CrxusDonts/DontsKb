@@ -64,7 +64,7 @@ export function DeviceSessionsSection() {
   }
 
   return (
-    <div className="mb-6 min-w-0 max-w-3xl rounded-xl border border-subtle bg-raised p-4 sm:p-6">
+    <div className="mb-6 min-w-0 max-w-3xl py-4">
       <p className="mt-0 mb-4 text-sm leading-7 text-muted">
         这里列出通过浏览器设备授权登录的 CLI。撤销后对应 CLI 的刷新凭据立即失效；名称由 CLI 自报，不可作为信任依据。
       </p>
@@ -89,7 +89,7 @@ export function DeviceSessionsSection() {
               const status = sessionStatus(item);
               return (
                 <li
-                  className="my-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-panel px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle py-5 last:border-b-0"
                   key={item.id}
                 >
                   <div className="min-w-0">

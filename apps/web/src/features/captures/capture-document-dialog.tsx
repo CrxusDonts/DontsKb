@@ -1,10 +1,14 @@
 import type { EditorBlock } from '@dontskb/editor';
 import { fromMarkdown } from '@dontskb/editor/markdown';
+import { CheckCircleIcon, FileTextIcon, XIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { BrandSelect } from '../../ui/brand-select';
+import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { Input } from '../../ui/input';
 import { useLogoutDeparture } from '../auth/logout-button';
 import type { Capture } from './capture-api';
 import {
@@ -194,42 +198,56 @@ export function CaptureDocumentDialog({
   return (
     <dialog
       ref={dialog}
-      className="capture-document-dialog"
+      className="capture-document-dialog box-border w-[min(720px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-2xl border border-solid border-subtle bg-panel p-6 text-foreground shadow-[var(--shadow-float)] max-[599px]:px-4"
       aria-labelledby="capture-document-heading"
       onCancel={event => {
         event.preventDefault();
         void close();
       }}
     >
-      <header>
-        <h2 id="capture-document-heading">{mode === 'link' ? '关联页面' : '整理成页面'}</h2>
-        <button type="button" onClick={() => void close()} disabled={busy || unknown} aria-label="关闭整理窗口">
-          关闭
-        </button>
+      <header className="mb-2 flex items-start justify-between gap-4">
+        <h2 className="m-0 text-2xl font-semibold leading-8" id="capture-document-heading">
+          {mode === 'link' ? '关联页面' : '整理成页面'}
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          onClick={() => void close()}
+          disabled={busy || unknown}
+          aria-label="关闭整理窗口"
+        >
+          <XIcon size={20} aria-hidden="true" />
+        </Button>
       </header>
-      <p>保留原卡片，让收集的内容与知识库连接。</p>
+      <p className="mb-6 mt-0 text-sm leading-6 text-muted">保留原卡片，让收集的内容与知识库连接。</p>
       {receipt ? (
-        <div role="status">
+        <div role="status" className="rounded-xl bg-accent-soft p-5 text-sm text-foreground">
+          <CheckCircleIcon size={28} className="text-accent" aria-hidden="true" />
           <p>页面已创建，卡片已保留。</p>
-          <a href={receipt.webPath}>打开新页面</a>
+          <a className="inline-flex min-h-11 items-center text-accent" href={receipt.webPath}>
+            打开新页面
+          </a>
         </div>
       ) : mode === 'create' ? (
         <>
-          <label>
+          <label className="my-4 grid gap-2 text-sm font-medium">
             页面标题
-            <input
+            <Input
+              className="text-base sm:text-sm"
               value={title}
               maxLength={500}
               disabled={busy || unknown}
               onChange={event => setTitle(event.target.value)}
             />
           </label>
-          <label>
+          <label className="my-4 grid gap-2 text-sm font-medium">
             目标父页面
-            <select
+            <BrandSelect
+              aria-label="目标父页面"
               value={parentId ?? ''}
               disabled={busy || unknown || !loaded}
-              onChange={event => setParentId(event.target.value || null)}
+              onValueChange={value => setParentId(value || null)}
             >
               <option value="">工作区根目录</option>
               {pages.map(page => (
@@ -237,46 +255,67 @@ export function CaptureDocumentDialog({
                   {page.title}
                 </option>
               ))}
-            </select>
+            </BrandSelect>
           </label>
-          <section aria-label="生成内容预览">
-            <h3>内容预览</h3>
+          <section className="mt-6" aria-label="生成内容预览">
+            <div className="mb-3 flex items-center gap-2 text-muted">
+              <FileTextIcon size={18} aria-hidden="true" />
+              <h3 className="m-0 text-sm font-medium">内容预览</h3>
+            </div>
             {preview ? (
               <CaptureDocumentContent markdown={preview.markdown} />
             ) : (
-              <p>生成预览后，审阅原始输入、备注、附件和来源。</p>
+              <p className="m-0 rounded-xl border border-dashed border-subtle bg-hover px-4 py-8 text-center text-sm leading-6 text-muted">
+                生成预览后，审阅原始输入、备注、附件和来源。
+              </p>
             )}
           </section>
-          {preview && !valid && !unknown ? <p role="status">卡片或整理设置已变化，请重新生成预览。</p> : null}
-          <footer>
+          {preview && !valid && !unknown ? (
+            <p className="text-sm leading-6 text-warning" role="status">
+              卡片或整理设置已变化，请重新生成预览。
+            </p>
+          ) : null}
+          <footer className="mt-6 flex flex-wrap justify-end gap-3 border-0 border-t border-solid border-subtle pt-4">
             {!valid && !unknown ? (
-              <button
-                className="capture-primary"
+              <Button
+                variant="primary"
                 type="button"
                 disabled={busy || !loaded || !title.trim()}
                 onClick={() => void refresh()}
               >
                 {busy ? '正在生成…' : preview ? '刷新预览' : '生成预览'}
-              </button>
+              </Button>
             ) : (
-              <button className="capture-primary" type="button" disabled={busy} onClick={() => void submit()}>
+              <Button variant="primary" type="button" disabled={busy} onClick={() => void submit()}>
                 {busy ? '正在创建…' : unknown ? '重试确认创建结果' : '创建页面'}
-              </button>
+              </Button>
             )}
           </footer>
         </>
       ) : (
         <>
-          <label>
+          <label className="my-4 grid gap-2 text-sm font-medium">
             搜索页面
-            <input value={query} onChange={event => setQuery(event.target.value)} disabled={busy} />
+            <Input
+              className="text-base sm:text-sm"
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              disabled={busy}
+            />
           </label>
-          <div className="capture-document-options" aria-label="可关联页面">
+          <div
+            className="capture-document-options max-h-[40dvh] overflow-y-auto rounded-xl border border-solid border-subtle p-2"
+            aria-label="可关联页面"
+          >
             {pages
               .filter(page => page.title.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
               .map(page => (
-                <label key={page.id}>
+                <label
+                  key={page.id}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-hover has-[:checked]:bg-accent-soft"
+                >
                   <input
+                    className="size-4 shrink-0 accent-[var(--accent)]"
                     type="checkbox"
                     checked={selected.includes(page.id)}
                     disabled={busy}
@@ -286,29 +325,36 @@ export function CaptureDocumentDialog({
                       )
                     }
                   />
-                  {page.title}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{page.title}</span>
                 </label>
               ))}
           </div>
           {loaded && !pages.length ? <p>暂时没有可关联的页面。</p> : null}
-          <footer>
-            <button
-              className="capture-primary"
+          <footer className="mt-6 flex flex-wrap justify-end gap-3 border-0 border-t border-solid border-subtle pt-4">
+            <Button
+              variant="primary"
               type="button"
               disabled={busy || !selected.length || selected.length > 50}
               onClick={() => void link()}
             >
               {busy ? '正在关联…' : `关联 ${selected.length || ''} 个页面`}
-            </button>
+            </Button>
           </footer>
         </>
       )}
       {!loaded ? (
-        <button type="button" onClick={() => void loadPages()}>
+        <Button type="button" onClick={() => void loadPages()}>
           重新加载页面
-        </button>
+        </Button>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? (
+        <p
+          className="mb-0 mt-4 rounded-lg border border-solid border-danger/30 px-3 py-3 text-sm leading-6 text-danger"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : null}
     </dialog>
   );
 }
@@ -330,7 +376,7 @@ function CaptureDocumentContent({ markdown }: { markdown: string }) {
     );
   }
   return (
-    <div className="capture-document-content">
+    <div className="capture-document-content max-h-[40dvh] overflow-y-auto rounded-xl border border-solid border-subtle bg-surface p-5 text-sm leading-7 [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap [&_p]:my-3 [&_h4]:mb-2 [&_h4]:mt-5 [&_h4]:text-base [&_h4:first-child]:mt-0 [&_a]:text-accent">
       {content.content?.map((block, index) =>
         block.type === 'heading' ? (
           <h4 key={index}>{block.content?.map(inline)}</h4>

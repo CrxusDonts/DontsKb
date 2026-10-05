@@ -89,9 +89,11 @@ test('outline opens a folded heading without editing its content', async ({ page
   await page.goto('/tests/e2e/fixtures/editor-controls.html?writing');
   const heading = page.locator('[data-blockid="hidden-heading"]');
   await expect(heading).toBeHidden();
-  const reveal = page.getByRole('button', { name: '展开页面详情', exact: true });
-  if (await reveal.isVisible()) await reveal.click();
-  await page.locator('.outline-list').getByRole('button', { name: '折叠章节', exact: true }).click();
+  await page.getByRole('button', { name: '本文目录', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '本文目录' })
+    .getByRole('button', { name: '折叠章节', exact: true })
+    .click();
   await expect(heading).toBeVisible();
   await expect(heading).toHaveClass(/block-target-flash/);
 });

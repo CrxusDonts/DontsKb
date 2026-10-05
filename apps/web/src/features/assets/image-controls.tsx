@@ -1,5 +1,8 @@
+import { SlidersHorizontalIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrandSelect } from '../../ui/brand-select';
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import './image-controls.css';
 
 export function clampImageWidth(value: number) {
@@ -51,10 +54,17 @@ export function ImagePresentationFrame({
     setPreview(null);
   };
   return (
-    <div ref={container} className="image-presentation" data-alignment={alignment}>
-      <div className="image-presentation-frame" style={{ width: `${shown}%` }}>
+    <div ref={container} className="image-presentation w-full min-w-0" data-alignment={alignment}>
+      <div
+        className={`image-presentation-frame relative max-w-full min-w-0 ${alignment === 'center' ? 'mx-auto' : alignment === 'right' ? 'ml-auto' : ''}`}
+        style={{ width: `${shown}%` }}
+      >
         {children}
-        {preview !== null && <output className="media-size-feedback">{shown}%</output>}
+        {preview !== null && (
+          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-md border border-solid border-subtle bg-raised px-2 py-1 text-xs text-foreground shadow-[var(--shadow-float)]">
+            {shown}%
+          </output>
+        )}
         {editable && (
           <button
             type="button"
@@ -111,7 +121,7 @@ export function ImagePresentationFrame({
       {editable && (
         <details
           ref={settings}
-          className="image-presentation-controls"
+          className="image-presentation-controls relative mt-3 w-fit max-w-full text-sm text-muted"
           onKeyDown={event => {
             if (event.key === 'Escape') {
               event.preventDefault();
@@ -121,11 +131,19 @@ export function ImagePresentationFrame({
             }
           }}
         >
-          <summary>{label}设置</summary>
-          <div className="state-switch" role="group" aria-label={`${label}尺寸与对齐`}>
-            <label>
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-solid border-subtle bg-raised px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-hover pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontalIcon size={16} aria-hidden="true" />
+            {label}设置
+          </summary>
+          <div
+            className="absolute left-0 top-[calc(100%+8px)] z-28 box-border flex w-[min(320px,calc(100vw-64px))] flex-wrap items-center gap-2 rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
+            role="group"
+            aria-label={`${label}尺寸与对齐`}
+          >
+            <label className="flex w-full items-center gap-2 text-sm">
               宽度{' '}
-              <input
+              <Input
+                className="ml-auto w-20 text-base sm:text-sm"
                 aria-label={`${label}宽度百分比`}
                 type="number"
                 min={20}
@@ -140,19 +158,21 @@ export function ImagePresentationFrame({
               %
             </label>
             {[25, 50, 75, 100].map(value => (
-              <button
+              <Button
                 type="button"
-                className="state-switch-option"
+                size="sm"
+                className="min-w-0 flex-1 aria-pressed:border-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
                 key={value}
                 aria-pressed={width === value}
                 onClick={() => onChange({ widthPercent: value })}
               >
                 {value}%
-              </button>
+              </Button>
             ))}
-            <label>
+            <label className="mt-2 flex w-full items-center gap-2 text-sm">
               对齐{' '}
               <BrandSelect
+                className="ml-auto min-w-0 flex-1"
                 aria-label={`${label}对齐`}
                 value={alignment}
                 onValueChange={value => onChange({ alignment: value as Alignment })}

@@ -1,5 +1,6 @@
 import { DotsThreeIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Button } from '../../ui/button';
 import { containModalFocus } from '../workspace/modal-focus';
 
 interface CurrentDocumentTrashActionProps {
@@ -78,10 +79,12 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
   };
 
   return (
-    <div className="page-action">
-      <button
+    <div className="page-action relative">
+      <Button
         ref={trigger}
-        className="icon-button"
+        variant="ghost"
+        size="icon"
+        className="icon-button size-9"
         type="button"
         aria-label="页面操作"
         aria-haspopup="menu"
@@ -90,11 +93,11 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
         onClick={() => setMenuOpen(value => !value)}
       >
         <DotsThreeIcon aria-hidden="true" size={20} weight="bold" />
-      </button>
+      </Button>
       {!menuOpen ? null : (
         <div
           id={menuId}
-          className="page-action-popover"
+          className="page-action-popover absolute right-0 top-[calc(100%+0.5rem)] z-30 grid min-w-44 rounded-xl border border-solid border-subtle bg-raised p-1.5 shadow-[var(--shadow-float)] [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-sm"
           role="menu"
           onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
@@ -107,7 +110,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
             button.focus({ preventScroll: true });
           }}
         >
-          <button
+          <Button
             ref={menuItem}
             type="button"
             role="menuitem"
@@ -119,41 +122,46 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
           >
             <TrashIcon aria-hidden="true" size={16} />
             移入回收站
-          </button>
+          </Button>
         </div>
       )}
       {!confirmOpen ? null : (
-        <div className="document-dialog-backdrop">
+        <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
           <section
             ref={dialog}
-            className="document-dialog"
+            className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:p-5"
             role="dialog"
             aria-modal="true"
             aria-labelledby={dialogTitleId}
             tabIndex={-1}
             onKeyDown={containModalFocus}
           >
-            <div className="document-dialog-kicker">可恢复操作</div>
-            <h2 id={dialogTitleId}>将页面移入回收站</h2>
-            <p>“{title}”及其当前子页面会一起移入回收站。内容、历史、标签和附件都会保留。</p>
+            <div className="document-dialog-kicker text-xs font-medium text-subtle">可恢复操作</div>
+            <h2 id={dialogTitleId} className="mt-2 mb-3 text-xl font-semibold tracking-tight">
+              将页面移入回收站
+            </h2>
+            <p className="my-3 break-words text-sm leading-7 text-muted">
+              “{title}”及其当前子页面会一起移入回收站。内容、历史、标签和附件都会保留。
+            </p>
             {error === null ? null : (
-              <p className="dialog-error" role="alert">
+              <p className="dialog-error my-3 text-sm leading-6 text-danger" role="alert">
                 {error}
               </p>
             )}
-            <div className="document-dialog-actions">
-              <button type="button" disabled={busy} onClick={close}>
+            <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+              <Button type="button" disabled={busy} onClick={close}>
                 取消
-              </button>
-              <button
+              </Button>
+              <Button
                 ref={confirmButton}
+                variant="danger"
                 className="danger-button"
                 type="button"
                 disabled={busy}
                 onClick={() => void submit()}
               >
                 {busy ? '正在移入…' : '确认移入回收站'}
-              </button>
+              </Button>
             </div>
           </section>
         </div>

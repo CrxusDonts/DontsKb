@@ -268,20 +268,20 @@ export function TrashDialog({
     activeLoadState.loaded && !activeLoadState.loading && activeLoadState.error === null && activeItems.length === 0;
 
   return (
-    <div className="document-dialog-backdrop">
+    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
       <section
         ref={dialog}
-        className="document-dialog trash-dialog flex h-[min(88dvh,46rem)] flex-col overflow-hidden"
+        className="document-dialog trash-dialog flex h-[min(88dvh,46rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:h-[calc(100dvh-1rem)] max-sm:p-5"
         role="dialog"
         aria-modal="true"
         aria-labelledby="trash-dialog-title"
         tabIndex={-1}
         onKeyDown={containModalFocus}
       >
-        <div className="dialog-heading shrink-0 items-start">
+        <div className="dialog-heading flex shrink-0 items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="document-dialog-kicker">可恢复内容</div>
-            <h2 id="trash-dialog-title" className="!mt-1">
+            <div className="document-dialog-kicker text-xs font-medium text-subtle">可恢复内容</div>
+            <h2 id="trash-dialog-title" className="m-0 mt-1 text-xl font-semibold tracking-tight">
               回收站
             </h2>
           </div>
@@ -326,7 +326,7 @@ export function TrashDialog({
             收集
           </Button>
         </div>
-        <p className="!mt-3 min-h-[3.25rem] shrink-0 text-sm">
+        <p className="mt-3 mb-0 min-h-[3.25rem] shrink-0 text-sm leading-7 text-muted">
           {kind === 'pages'
             ? '恢复页面时会同时恢复同一批移入回收站的子页面；原父页面不可用时会恢复到工作区顶层。'
             : '恢复后的卡片会回到收集箱，并保留原有来源和关联页面。'}
@@ -351,7 +351,7 @@ export function TrashDialog({
           ) : null}
           {activeLoadState.error === null ? null : (
             <div className="rounded-lg border border-subtle bg-panel px-4 py-3" role="alert">
-              <p className="dialog-error !m-0 text-sm">{activeLoadState.error}</p>
+              <p className="dialog-error m-0 text-sm leading-6 text-danger">{activeLoadState.error}</p>
               <Button
                 className="mt-3"
                 size="sm"
@@ -375,14 +375,17 @@ export function TrashDialog({
             </div>
           ) : null}
           {kind !== 'pages' || items.length === 0 ? null : (
-            <ul className="trash-list" aria-label="回收站页面">
+            <ul
+              className="trash-list m-0 grid list-none gap-0 p-0 [&>li]:flex [&>li]:items-center [&>li]:justify-between [&>li]:gap-3 [&>li]:border-b [&>li]:border-subtle [&>li]:py-4 [&>li]:pr-1 [&>li]:pl-[calc(min(var(--trash-depth,0),5)*0.75rem)] [&>li:last-child]:border-b-0 [&_button]:shrink-0"
+              aria-label="回收站页面"
+            >
               {items.map(item => (
                 <li
                   key={item.id}
                   data-depth={depthOf(item, items)}
                   style={{ '--trash-depth': depthOf(item, items) } as CSSProperties}
                 >
-                  <div className="trash-item-copy">
+                  <div className="trash-item-copy grid min-w-0 gap-1 [&>strong]:break-words [&>strong]:text-sm [&>strong]:font-medium [&>time]:text-xs [&>time]:leading-5 [&>time]:text-muted">
                     <strong>{item.title}</strong>
                     <time dateTime={item.trashedAt}>
                       {new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(
@@ -405,12 +408,15 @@ export function TrashDialog({
           )}
           {kind !== 'captures' || captures.length === 0 ? null : (
             <>
-              <ul className="trash-list" aria-label="回收站收集">
+              <ul
+                className="trash-list m-0 grid list-none gap-0 p-0 [&>li]:flex [&>li]:items-center [&>li]:justify-between [&>li]:gap-3 [&>li]:border-b [&>li]:border-subtle [&>li]:py-4 [&>li]:pr-1 [&>li]:pl-[calc(min(var(--trash-depth,0),5)*0.75rem)] [&>li:last-child]:border-b-0 [&_button]:shrink-0"
+                aria-label="回收站收集"
+              >
                 {captures.map(capture => {
                   const copy = captureCardCopy(capture);
                   return (
                     <li key={capture.id}>
-                      <div className="trash-item-copy">
+                      <div className="trash-item-copy grid min-w-0 gap-1 [&>strong]:break-words [&>strong]:text-sm [&>strong]:font-medium [&>time]:text-xs [&>time]:leading-5 [&>time]:text-muted">
                         <strong>{copy.title}</strong>
                         <time dateTime={capture.trashedAt ?? capture.updatedAt}>
                           {new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(

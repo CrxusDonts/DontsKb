@@ -1,6 +1,8 @@
 import { ArrowsOutIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from '../../ui/button';
+import './image-viewer.css';
 
 type ImageProps = {
   src: string;
@@ -18,7 +20,7 @@ export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: 
     <>
       <button
         type="button"
-        className="image-preview-trigger"
+        className="image-preview-trigger group relative mx-auto block w-full max-w-full cursor-zoom-in rounded-xl border-0 bg-transparent p-0"
         aria-label={`${onSelect ? '选中图片' : '放大查看'}：${props.alt}`}
         title={onSelect ? '点击选中图片' : '点击放大查看'}
         onClick={event => {
@@ -29,17 +31,22 @@ export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: 
           }
         }}
       >
-        <img {...props} draggable={false} />
+        <img className="block h-auto w-full" {...props} draggable={false} />
         {!onSelect && (
-          <span className="image-expand-hint" aria-hidden="true">
+          <span
+            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-subtle bg-raised text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+            aria-hidden="true"
+          >
             <ArrowsOutIcon size={18} />
           </span>
         )}
       </button>
       {onSelect && (
-        <button
+        <Button
           type="button"
-          className="media-view-action"
+          variant="secondary"
+          size="icon"
+          className="media-view-action absolute right-2 top-2 z-2 size-9 p-0 pointer-coarse:size-11"
           aria-label="查看原图"
           onClick={event => {
             setReturnTarget(event.currentTarget);
@@ -47,7 +54,7 @@ export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: 
           }}
         >
           <ArrowsOutIcon size={18} aria-hidden="true" />
-        </button>
+        </Button>
       )}
       {open && <ImageViewer {...props} returnFocus={returnTarget} onClose={() => setOpen(false)} />}
     </>
@@ -168,7 +175,7 @@ function ImageViewer({
   return createPortal(
     <dialog
       ref={dialog}
-      className="image-viewer"
+      className="image-viewer fixed inset-0 m-auto box-border h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none overflow-hidden rounded-2xl border border-solid border-subtle bg-surface p-0 text-foreground shadow-[var(--shadow-overlay)] open:flex open:flex-col max-[719px]:h-dvh max-[719px]:w-screen max-[719px]:rounded-none"
       aria-labelledby={titleId}
       onCancel={event => {
         event.preventDefault();
@@ -187,50 +194,84 @@ function ImageViewer({
         }
       }}
     >
-      <header className="image-viewer-toolbar">
-        <span id={titleId} className="image-viewer-title" title={image.alt}>
+      <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-subtle bg-panel p-3 max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
+        <span
+          id={titleId}
+          className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium max-[719px]:basis-[calc(100%-64px)]"
+          title={image.alt}
+        >
           {image.alt}
         </span>
-        <div className="image-viewer-actions" role="group" aria-label="缩放图片">
-          <button
-            className="icon-button"
+        <div
+          className="image-viewer-actions flex flex-wrap items-center justify-center gap-1 max-[719px]:order-3 max-[719px]:w-full"
+          role="group"
+          aria-label="缩放图片"
+        >
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             aria-label="缩小"
             disabled={scale <= 0.1}
             onClick={() => changeZoom(-0.25)}
           >
             <MinusIcon aria-hidden="true" size={18} />
-          </button>
-          <output aria-label="缩放比例">{Math.round(scale * 100)}%</output>
-          <button
-            className="icon-button"
+          </Button>
+          <output className="min-w-12 text-center text-xs tabular-nums text-muted" aria-label="缩放比例">
+            {Math.round(scale * 100)}%
+          </output>
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             aria-label="放大"
             disabled={scale >= 4}
             onClick={() => changeZoom(0.25)}
           >
             <PlusIcon aria-hidden="true" size={18} />
-          </button>
-          <button
-            className="state-switch-option"
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="aria-pressed:bg-selected aria-pressed:text-foreground"
             type="button"
             aria-pressed={zoom === null}
             onClick={() => setZoom(null)}
           >
             适应窗口
-          </button>
-          <button className="state-switch-option" type="button" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="aria-pressed:bg-selected aria-pressed:text-foreground"
+            type="button"
+            aria-pressed={zoom === 1}
+            onClick={() => setZoom(1)}
+          >
             原始大小
-          </button>
+          </Button>
         </div>
-        <button ref={closeButton} className="icon-button" type="button" aria-label="关闭查看器" onClick={requestClose}>
+        <Button
+          ref={closeButton}
+          variant="ghost"
+          size="icon"
+          type="button"
+          aria-label="关闭查看器"
+          onClick={requestClose}
+        >
           <XIcon aria-hidden="true" size={20} />
-        </button>
+        </Button>
       </header>
-      <div className="image-viewer-canvas" ref={viewport} tabIndex={0} aria-label="图片画布，可滚动查看">
-        <div className="image-viewer-surface">
+      <div
+        className="image-viewer-canvas min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px]"
+        ref={viewport}
+        tabIndex={0}
+        aria-label="图片画布，可滚动查看"
+      >
+        <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
           <img
             ref={media}
+            className="m-auto block shrink-0 max-w-none object-contain"
             {...image}
             draggable={false}
             style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}

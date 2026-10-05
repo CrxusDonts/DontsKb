@@ -97,7 +97,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   }
   return (
     <DevicePanel title="CLI 访问请求">
-      <dl className="device-facts">
+      <dl className="device-facts my-6 grid gap-4 rounded-xl border border-subtle bg-panel p-5 [&_div]:grid [&_div]:gap-1 [&_dt]:text-xs [&_dt]:text-muted [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-sm [&_dd]:leading-6">
         <div>
           <dt>请求方（CLI 自报名称）</dt>
           <dd>{info.displayName}</dd>
@@ -108,7 +108,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
         </div>
         <div>
           <dt>确认码</dt>
-          <dd className="device-code">{userCode}</dd>
+          <dd className="device-code font-mono font-semibold tracking-widest text-accent">{userCode}</dd>
         </div>
         <div>
           <dt>请求时间</dt>
@@ -128,11 +128,11 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
         将获得与你相同的账号访问能力，直到你在设置中撤销或会话到期。
       </p>
       {decisionError !== null && (
-        <p role="alert" className="login-error">
+        <p role="alert" className="login-error my-4 text-sm leading-6 text-danger">
           {decisionError}
         </p>
       )}
-      <div className="device-actions">
+      <div className="device-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-5">
         <Button type="button" variant="primary" disabled={busy} onClick={() => void decide('allow')}>
           {busy ? '正在处理…' : '允许'}
         </Button>
@@ -146,10 +146,15 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
 
 function DevicePanel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="login-page">
-      <section className="login-panel" aria-labelledby="device-title">
-        <p className="login-wordmark">DontsKb</p>
-        <h1 id="device-title">{title}</h1>
+    <main className="login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground">
+      <section
+        className="login-panel w-full max-w-lg [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted"
+        aria-labelledby="device-title"
+      >
+        <p className="login-wordmark m-0 mb-8 text-sm font-semibold tracking-wide !text-accent">DontsKb</p>
+        <h1 id="device-title" className="m-0 mb-5 text-[26px] font-semibold tracking-tight sm:text-[30px]">
+          {title}
+        </h1>
         {children}
       </section>
     </main>

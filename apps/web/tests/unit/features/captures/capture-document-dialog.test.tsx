@@ -54,7 +54,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('capture document dialog', () => {
   it('requires a read-only preview, invalidates it on title or revision changes, and keeps the capture on success', async () => {
     const { api, props, rerender } = setup();
-    await screen.findByRole('option', { name: '第一页面' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '目标父页面' })).not.toBeDisabled());
     expect(screen.queryByRole('button', { name: '创建页面' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
     await screen.findByText(/保留原文/);
@@ -79,7 +79,7 @@ describe('capture document dialog', () => {
       webPath: '/documents/new',
     });
     const { api } = setup({ create });
-    await screen.findByRole('option', { name: '第一页面' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '目标父页面' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
     fireEvent.click(await screen.findByRole('button', { name: '创建页面' }));
     await screen.findByRole('button', { name: '重试确认创建结果' });
@@ -104,7 +104,7 @@ describe('capture document dialog', () => {
     setup({
       preview: vi.fn(async () => ({ ...preview, markdown: '## 原始输入\n\n&lt;br&gt; &amp;amp;<br><br>中文<br>' })),
     });
-    await screen.findByRole('option', { name: '第一页面' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '目标父页面' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
     const text = await screen.findByText('<br> &amp;中文');
     expect(text.tagName).toBe('P');

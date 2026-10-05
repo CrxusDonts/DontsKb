@@ -68,7 +68,7 @@ test('separates two direct logins while keeping refresh rotation and each owner 
   const login = async (target: Page, email: string) => {
     await target.goto('/login?redirect=%2Fcaptures');
     await target.getByLabel('邮箱').fill(email);
-    await target.getByLabel('密码').fill('fixture-only-password');
+    await target.getByLabel('密码', { exact: true }).fill('fixture-only-password');
     await target.getByRole('button', { name: '登录', exact: true }).click();
     await target.waitForURL(url => url.pathname !== '/login');
     await target.goto('/captures');

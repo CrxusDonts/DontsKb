@@ -3,6 +3,8 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrandSelect } from '../../ui/brand-select';
+import { Button } from '../../ui/button';
+import { SegmentedControl } from '../../ui/segmented-control';
 
 import { useEditorEditable } from './editability-context';
 import { MermaidPreview } from './mermaid-preview';
@@ -130,29 +132,21 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           <span className="code-block-language">{syntaxLanguageLabel(language)}</span>
         )}
         {isMermaid ? (
-          <div className="code-block-view-switch state-switch" role="group" aria-label="Mermaid 显示方式">
-            <button
-              type="button"
-              className="state-switch-option"
-              aria-label="查看图表"
-              aria-pressed={showDiagram}
-              onClick={() => changeView('diagram')}
-            >
-              图表
-            </button>
-            <button
-              type="button"
-              className="state-switch-option"
-              aria-label="查看源码"
-              aria-pressed={!showDiagram}
-              onClick={() => changeView('source')}
-            >
-              源码
-            </button>
-          </div>
+          <SegmentedControl
+            label="Mermaid 显示方式"
+            value={showDiagram ? 'diagram' : 'source'}
+            className="code-block-view-switch bg-transparent p-0.5"
+            items={[
+              { value: 'diagram', label: '图表', ariaLabel: '查看图表' },
+              { value: 'source', label: '源码', ariaLabel: '查看源码' },
+            ]}
+            onChange={changeView}
+          />
         ) : null}
         {!showDiagram ? (
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             type="button"
             className="code-block-wrap"
             aria-label="自动换行"
@@ -162,9 +156,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           >
             <ArrowElbowDownLeftIcon size={16} aria-hidden="true" />
             <span>自动换行</span>
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           type="button"
           className="code-block-copy"
           data-copied={copyStatus === 'copied'}
@@ -177,7 +173,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             <CopyIcon size={16} aria-hidden="true" />
           )}
           {copyStatus === 'copied' ? '已复制' : '复制'}
-        </button>
+        </Button>
         {copyStatus === 'copied' ? (
           <span className="sr-only" role="status">
             已复制
@@ -210,9 +206,9 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       {!showDiagram && canCollapse ? (
         <div className="code-block-footer" contentEditable={false}>
           <span>{lineCount} 行代码</span>
-          <button type="button" aria-expanded={!isCollapsed} onClick={toggleCollapsed}>
+          <Button variant="ghost" size="sm" type="button" aria-expanded={!isCollapsed} onClick={toggleCollapsed}>
             {isCollapsed ? '展开代码' : '收起代码'}
-          </button>
+          </Button>
         </div>
       ) : null}
     </NodeViewWrapper>

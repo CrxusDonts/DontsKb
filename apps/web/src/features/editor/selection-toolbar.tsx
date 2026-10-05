@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import {
   CodeIcon,
   EraserIcon,
@@ -62,8 +63,10 @@ export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePoin
 
 function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps) {
   return (
-    <button
-      className="editor-toolbar-button"
+    <Button
+      variant="ghost"
+      size="icon"
+      className="editor-toolbar-button size-8 rounded-md aria-pressed:bg-selected aria-pressed:text-accent"
       type="button"
       aria-label={label}
       aria-pressed={active}
@@ -71,7 +74,7 @@ function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps
       onClick={onSelect}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

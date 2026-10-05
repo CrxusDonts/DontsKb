@@ -7,6 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
+import { Button } from '../../ui/button';
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import { TagEditor } from '../documents/tag-editor';
 import type { BacklinksState } from '../documents/use-backlinks';
@@ -65,17 +66,24 @@ export function ContextPanel({
   return (
     <aside
       aria-label="页面详情"
-      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-surface px-3 py-4 max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-3 max-[1439px]:w-[min(288px,calc(100vw-1rem))] max-[1439px]:shadow-xl"
+      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-panel text-foreground max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-30 max-[1439px]:w-[min(320px,calc(100vw-1rem))] max-[1439px]:shadow-[var(--shadow-overlay)]"
     >
-      <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
-        <span className="panel-title text-sm font-semibold tracking-tight">页面详情</span>
-        <button className="icon-button" type="button" aria-label="关闭页面详情面板" onClick={onCollapse}>
+      <div className="panel-heading flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-subtle px-4">
+        <span className="panel-title text-sm font-medium tracking-tight">页面详情</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="icon-button size-8"
+          type="button"
+          aria-label="关闭页面详情面板"
+          onClick={onCollapse}
+        >
           <CaretRightIcon aria-hidden="true" size={18} weight="bold" />
-        </button>
+        </Button>
       </div>
 
       <div
-        className="context-tabs state-switch my-4 grid shrink-0 grid-cols-3 gap-1 border-0 border-b border-solid border-subtle pb-2"
+        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-lg border border-solid border-subtle bg-surface p-1"
         role="tablist"
         aria-label="页面详情分类"
       >
@@ -84,9 +92,10 @@ export function ContextPanel({
           const isActive = activeTab === tab;
 
           return (
-            <button
+            <Button
+              variant="ghost"
               key={tab}
-              className="context-tab state-switch-option flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border-0 bg-transparent px-1 text-xs whitespace-nowrap text-muted cursor-pointer hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-foreground aria-selected:font-semibold"
+              className="context-tab state-switch-option min-h-11 w-full gap-1 rounded-md border-0 px-1 text-xs whitespace-nowrap text-muted hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-accent aria-selected:font-medium"
               type="button"
               role="tab"
               id={`${tabsId}-${tab}`}
@@ -116,15 +125,15 @@ export function ContextPanel({
                 tabRefs.current[target]?.focus();
               }}
             >
-              <Icon aria-hidden="true" size={16} />
+              <Icon aria-hidden="true" size={14} />
               <span>{tabLabels[tab]}</span>
-            </button>
+            </Button>
           );
         })}
       </div>
 
       <div
-        className="context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain text-[13px] leading-relaxed text-muted [&_p]:m-0"
+        className="context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
         role="tabpanel"
         id={`${tabsId}-panel`}
         aria-labelledby={`${tabsId}-${activeTab}`}
@@ -135,11 +144,14 @@ export function ContextPanel({
         )}
         {activeTab === 'Properties' &&
           (documentId === undefined ? (
-            <p>选择页面后可编辑属性。</p>
+            <p className="context-empty m-0 py-6 text-sm leading-7 text-muted">选择页面后可编辑属性。</p>
           ) : (
             <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
           ))}
-        {activeTab === 'History' && (history ?? <p className="context-empty">选择页面后可查看版本历史。</p>)}
+        {activeTab === 'History' &&
+          (history ?? (
+            <p className="context-empty m-0 py-6 text-sm leading-7 text-muted">选择页面后可查看版本历史。</p>
+          ))}
       </div>
     </aside>
   );

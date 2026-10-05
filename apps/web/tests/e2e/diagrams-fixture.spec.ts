@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 test('real iframe protocol keeps failed uploads atomic, retries, cancels and reopens', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/diagrams.html?fail');
@@ -17,7 +18,7 @@ test('real iframe protocol keeps failed uploads atomic, retries, cancels and reo
   await page.getByRole('button', { name: '打开图表' }).click();
   await expect(frame.locator('#loaded')).toContainText('mxGraphModel');
   await frame.getByRole('button', { name: '退出修改' }).click();
-  await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+  await page.getByRole('button', { name: '继续编辑图表', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await frame.getByRole('button', { name: '退出修改' }).click();
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();

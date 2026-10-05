@@ -154,7 +154,11 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 ## 前端样式
 
-主要工作区、设置和助手 React 界面使用 Tailwind v4；`apps/web/src/styles/tokens.css` 维护明暗主题语义变量，`tailwind.css` 将变量映射为工具类。Button/Input 复用 `apps/web/src/ui/` 的基础控件，类冲突由 tailwind-merge 处理。使用静态完整类名，不拼接生成颜色/尺寸类。
+主要工作区、设置和助手 React 界面使用 Tailwind v4；`apps/web/src/styles/tokens.css` 维护明暗主题语义变量，`tailwind.css` 将变量映射为工具类。Button/Input/SegmentedControl 复用 `apps/web/src/ui/` 的基础控件，类冲突由 tailwind-merge 处理。使用静态完整类名，不拼接生成颜色/尺寸类。
+
+公共按钮的按压反馈和分段切换的共享指示器基于 [Be UI](https://beui.dev/) MIT 源码适配，来源与许可证位于 `apps/web/src/ui/beui/`。使用原生按钮事件以保留正文选区与焦点，`busy` 在已有请求期间禁用重复提交并显示等待状态；切换控件支持方向键、Home/End，并尊重减少动态效果。品牌主色保持 `accent` 语义，Be UI 的 `primary/background/card` 等别名映射到同一主题。默认暖白纸面、墨色正文与克制绿色，暗色采用低饱和中性色。
+
+Web 路由和 Tauri 共用的 React UI 使用同一套主题与控件；浏览器扩展 popup 不属于这次改造范围。表单输入在手机至少 16px，触屏交互目标至少 44px。迁移后的呈现由 Tailwind 负责，专用 CSS 只保留正文节点、布局协调、原生 backdrop 和必要动效，不保留重复的旧呈现覆盖。
 
 样式层顺序固定为 `theme, base, components, utilities`。每个独立导入的专用 CSS 文件先声明层顺序，再进入 components，避免模块导入顺序改变优先级。保留项目已有 reset，不加载 Tailwind Preflight，防止重置正文标题、列表和图片。Tiptap、媒体、差异预览、弹层及复杂布局约束仍使用专用 CSS；不要把任意旧规则搬成 `@apply`，也不要追加覆盖补丁层。
 

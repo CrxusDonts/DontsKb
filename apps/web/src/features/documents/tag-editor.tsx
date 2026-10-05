@@ -1,6 +1,8 @@
 import { XIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
 
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
 import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
 
 interface TagEditorProps {
@@ -131,18 +133,21 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
 
   if (tags.isPending) {
     return (
-      <p className="tag-editor-status" role="status">
+      <p className="tag-editor-status m-0 py-6 text-sm leading-7 text-muted" role="status">
         正在加载标签…
       </p>
     );
   }
   if (tags.error !== null) {
     return (
-      <div className="tag-editor-error" role="alert">
+      <div
+        className="tag-editor-error my-3 rounded-xl border border-subtle bg-surface p-4 text-sm leading-6 text-danger [&>p]:mt-0 [&>p]:mb-3"
+        role="alert"
+      >
         <p>无法加载标签。</p>
-        <button type="button" onClick={tags.retry}>
+        <Button type="button" onClick={tags.retry}>
           重试
-        </button>
+        </Button>
       </div>
     );
   }
@@ -150,31 +155,37 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   const activeOptionId = listboxOpen && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined;
 
   return (
-    <section className="tag-editor" aria-label="文档标签">
-      <div className="tag-editor-field-label">标签</div>
+    <section className="tag-editor min-w-0 py-3" aria-label="文档标签">
+      <div className="tag-editor-field-label mb-3 text-sm font-medium text-foreground">标签</div>
       {tags.items.length === 0 ? (
-        <p className="tag-editor-empty">暂无标签</p>
+        <p className="tag-editor-empty mt-0 mb-4 text-xs leading-6 text-muted">暂无标签</p>
       ) : (
-        <div className="tag-chip-list" aria-label="已添加标签">
+        <div className="tag-chip-list mb-5 flex min-w-0 flex-wrap gap-2" aria-label="已添加标签">
           {tags.items.map(tag => (
-            <span className="tag-chip" key={tag.normalizedName}>
-              <span className="tag-chip-label">{tag.name}</span>
-              <button
+            <span
+              className="tag-chip inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-selected py-0.5 pr-0.5 pl-2.5 text-xs text-accent"
+              key={tag.normalizedName}
+            >
+              <span className="tag-chip-label min-w-0 break-words leading-6">{tag.name}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-6 rounded-md p-1 text-accent hover:bg-raised pointer-coarse:size-11"
                 type="button"
                 aria-label={`移除标签：${tag.name}`}
                 onClick={() => remove(tag.normalizedName)}
                 disabled={tags.isSaving}
               >
                 <XIcon aria-hidden="true" size={12} weight="bold" />
-              </button>
+              </Button>
             </span>
           ))}
         </div>
       )}
 
-      <div className="tag-combobox">
+      <div className="tag-combobox relative grid min-w-0 gap-2 [&>label]:text-xs [&>label]:font-medium [&>label]:text-muted">
         <label htmlFor={`${listboxId}-input`}>添加标签</label>
-        <input
+        <Input
           id={`${listboxId}-input`}
           type="text"
           role="combobox"
@@ -203,9 +214,16 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
           autoComplete="off"
         />
         {!listboxOpen ? null : (
-          <div className="tag-suggestions" id={listboxId} role="listbox" aria-label="标签建议">
+          <div
+            className="tag-suggestions absolute top-full right-0 left-0 z-20 mt-1 grid max-h-60 min-w-0 gap-0.5 overflow-y-auto rounded-xl border border-subtle bg-raised p-1.5 shadow-[var(--shadow-float)]"
+            id={listboxId}
+            role="listbox"
+            aria-label="标签建议"
+          >
             {suggestions.map((suggestion, index) => (
-              <button
+              <Button
+                variant="ghost"
+                className="min-h-9 min-w-0 justify-start rounded-md px-2 py-2 text-left text-xs font-normal break-words aria-selected:bg-selected aria-selected:text-accent"
                 key={suggestion.normalizedName}
                 id={`${listboxId}-option-${index}`}
                 type="button"
@@ -217,25 +235,27 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
                 onClick={() => commit(suggestion.name)}
               >
                 {suggestion.name}
-              </button>
+              </Button>
             ))}
           </div>
         )}
       </div>
 
       {tags.suggestionsPending ? (
-        <span className="tag-suggestion-status" role="status">
+        <span className="tag-suggestion-status mt-3 block text-xs leading-6 text-muted" role="status">
           正在查找标签…
         </span>
       ) : null}
-      {tags.suggestionError === null ? null : <p className="tag-suggestion-error">无法加载标签建议。</p>}
+      {tags.suggestionError === null ? null : (
+        <p className="tag-suggestion-error mt-3 mb-0 text-xs leading-6 text-muted">无法加载标签建议。</p>
+      )}
       {tags.isSaving ? (
-        <span className="tag-editor-saving" role="status">
+        <span className="tag-editor-saving mt-3 block text-xs leading-6 text-muted" role="status">
           正在保存标签…
         </span>
       ) : null}
       {localError === null && tags.saveError === null ? null : (
-        <p className="tag-editor-save-error" role="alert">
+        <p className="tag-editor-save-error mt-3 mb-0 text-xs leading-6 text-danger" role="alert">
           {localError ?? '无法保存标签，已恢复原有标签。'}
         </p>
       )}

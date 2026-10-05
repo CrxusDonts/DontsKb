@@ -1,3 +1,4 @@
+import '../../../src/styles/tailwind.css';
 // Real review and editor components; only media bytes and approval are local fixtures.
 import { createRoot } from 'react-dom/client';
 import { useCallback, useRef, useState } from 'react';

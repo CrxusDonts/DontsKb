@@ -53,6 +53,8 @@ for (const width of [1440, 375, 667]) {
     const scroll = page.getByRole('region', { name: '页面树滚动区域' });
     const heading = page.getByRole('button', { name: '搜索页面' });
     await expect.poll(async () => (await heading.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(8);
+    // Wait for the drawer entrance before comparing positions.
+    await heading.click({ trial: true });
     const before = await heading.boundingBox();
     await expect(scroll).toBeVisible();
     await expect(scroll.locator('[data-page-id="tree-8"]')).toHaveCount(1);
@@ -64,7 +66,14 @@ for (const width of [1440, 375, 667]) {
     expect((await label.boundingBox())!.width).toBeGreaterThan(24);
     await page.mouse.wheel(0, 600);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-    expect(await heading.boundingBox()).toEqual(before);
+    if (width !== 667) expect(await heading.boundingBox()).toEqual(before);
+    else {
+      // Landscape permits the whole sidebar to scroll so its tree and footer remain reachable.
+      await page.locator('.page-tree').evaluate(el => {
+        el.scrollTop = 0;
+      });
+      await expect(heading).toBeInViewport();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (width < 720) await expect(page.getByRole('separator', { name: '调整页面列表宽度' })).toHaveCount(0);
   });
