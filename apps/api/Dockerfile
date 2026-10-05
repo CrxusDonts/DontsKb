@@ -1,7 +1,7 @@
 FROM node:22-alpine AS dependencies
 
 WORKDIR /app
-ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://mirrors.cloud.tencent.com/npm
 ENV COREPACK_HOME=/opt/corepack
 ENV COREPACK_NPM_REGISTRY=$NPM_REGISTRY
 ENV PNPM_CONFIG_REGISTRY=$NPM_REGISTRY

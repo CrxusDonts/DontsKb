@@ -148,7 +148,7 @@ not replace the server's Docker cache or skip backups, migrations, or health che
 API/migration, Web and operations image builds use the `NPM_REGISTRY` build argument for both
 Corepack's pinned pnpm download and every pnpm dependency operation, including
 production dependency packing with `pnpm deploy`. It defaults to
-`https://registry.npmmirror.com`, verified reachable from the production host;
+`https://mirrors.cloud.tencent.com/npm`, verified reachable from the production host;
 override it with `--build-arg NPM_REGISTRY=https://registry.npmjs.org` when building
 against the official registry. Corepack signature and lockfile integrity checks
 remain enabled. `PNPM_CONFIG_REGISTRY` and `PNPM_CONFIG_NETWORK_CONCURRENCY`
