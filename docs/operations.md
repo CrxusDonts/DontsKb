@@ -146,11 +146,15 @@ compare subsequent step timings to measure the benefit. These Actions caches do
 not replace the server's Docker cache or skip backups, migrations, or health checks.
 
 API/migration, Web and operations image builds use the `NPM_REGISTRY` build argument for both
-Corepack's pinned pnpm download and application dependencies. It defaults to
+Corepack's pinned pnpm download and every pnpm dependency operation, including
+production dependency packing with `pnpm deploy`. It defaults to
 `https://registry.npmmirror.com`, verified reachable from the production host;
 override it with `--build-arg NPM_REGISTRY=https://registry.npmjs.org` when building
 against the official registry. Corepack signature and lockfile integrity checks
-remain enabled. Builds limit pnpm registry request concurrency to 8 and retain
+remain enabled. `PNPM_CONFIG_REGISTRY` and `PNPM_CONFIG_NETWORK_CONCURRENCY`
+apply these settings to installation and later build/packing commands; pnpm 11
+does not read the corresponding `npm_config_*` environment variables.
+Builds limit pnpm registry request concurrency to 8 and retain
 pnpm's native numeric fetch timeout. Do not pass the timeout through
 `--config.fetch-timeout`: pnpm 11.25.0 treats that value as a string and package
 downloads stall with `ERR_INVALID_ARG_TYPE`. If dependency downloads still fail,

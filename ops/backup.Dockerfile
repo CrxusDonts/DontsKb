@@ -4,6 +4,8 @@ WORKDIR /app
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 ENV COREPACK_HOME=/opt/corepack
 ENV COREPACK_NPM_REGISTRY=$NPM_REGISTRY
+ENV PNPM_CONFIG_REGISTRY=$NPM_REGISTRY
+ENV PNPM_CONFIG_NETWORK_CONCURRENCY=8
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
@@ -11,7 +13,7 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
-RUN corepack pnpm install --frozen-lockfile --registry=$NPM_REGISTRY --network-concurrency=8
+RUN corepack pnpm install --frozen-lockfile
 COPY apps/api apps/api
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
