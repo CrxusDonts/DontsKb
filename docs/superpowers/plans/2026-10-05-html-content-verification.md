@@ -39,3 +39,7 @@ Docker daemon 不可用时，使用临时目录 `/private/tmp/dontskb-html-pg16-
 发布需要应用新增迁移 `0016_document_creation_idempotency.sql`，若要保持浏览器 HTML 直传，对象存储 CORS 须允许 `Content-Disposition`；已有规则未开放时自动使用上述服务器上传恢复路径；详见 [附件 API](../../assets-api.md)。外部资源默认开启，但动态新增未声明来源、外部 CSS 内未声明来源可能受阻。sandbox 不提供 CPU/内存配额，恶意死循环仍可能影响浏览器。源码原始下载不受预览兼容性影响。
 
 补充日志：`/private/tmp/dontskb-html-delivery-verify.log`（全仓单元测试）、`/private/tmp/dontskb-html-delivery-integration-final.log`、`/private/tmp/dontskb-html-delivery-web-final.log`、`/private/tmp/dontskb-html-delivery-tooling.log`、`/private/tmp/dontskb-html-visual-matrix-final.log`。完整验证发现的创建响应类型断言和初始表名断言已同步，并分别通过复验。
+
+## 静态文件发布边界
+
+首次上线功能核对发现：部署脚本使用 `umask 077`，新检出的 `public/html-runtime-host.html` 经 Vite 原样复制后在 Web 镜像中仍是 root-owned `600`。非 root Caddy 无法读取，`try_files` 返回 SPA 首页，基础 health 无法发现。Web 镜像最终阶段对 `/srv` 统一增加文件读权限及目录遍历权限（`chmod -R a+rX`），保留 root 所有权与 `USER caddy`。交付需额外比较公网 `/html-runtime-host.html` 与仓库宿主文件字节，确认真正提供运行宿主。

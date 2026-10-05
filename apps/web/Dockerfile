@@ -26,5 +26,6 @@ RUN addgroup -S caddy && adduser -S -D -H -G caddy caddy \
   && chown -R caddy:caddy /config /data
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
+RUN chmod -R a+rX /srv
 USER caddy
 EXPOSE 80
