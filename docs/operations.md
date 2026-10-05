@@ -145,7 +145,12 @@ Cold or missing caches run normally. The first successful run populates caches;
 compare subsequent step timings to measure the benefit. These Actions caches do
 not replace the server's Docker cache or skip backups, migrations, or health checks.
 
-API/migration and Web image builds limit pnpm registry request concurrency to 8
+API/migration, Web and operations image builds use the `NPM_REGISTRY` build argument for both
+Corepack's pinned pnpm download and application dependencies. It defaults to
+`https://registry.npmmirror.com`, verified reachable from the production host;
+override it with `--build-arg NPM_REGISTRY=https://registry.npmjs.org` when building
+against the official registry. Corepack signature and lockfile integrity checks
+remain enabled. Builds limit pnpm registry request concurrency to 8
 and allow 180 seconds per request. This accommodates slow large-package downloads
 on the production host while retaining the frozen lockfile and supply-chain
 policies. If dependency downloads still fail, inspect the registry/network error
