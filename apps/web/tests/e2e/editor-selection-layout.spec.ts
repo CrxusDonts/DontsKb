@@ -28,7 +28,7 @@ for (const kind of ['callout', 'codeBlock'] as const) {
     }, testInfo) => {
       const { accessToken } = await signInThroughUi(page, testInfo);
       const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-      await page.getByRole('button', { name: '新建页面', exact: true }).click();
+      await page.getByRole('button', { name: '新建文章', exact: true }).click();
       await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
       const id = new URL(page.url()).pathname.split('/').at(-1)!;
       await page.getByRole('textbox', { name: '页面标题' }).fill(`Selection ${randomUUID()}`);
@@ -97,7 +97,7 @@ test('task item aligns its first line and preserves nested ordinary list and cal
 }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  await page.getByRole('button', { name: '新建文章', exact: true }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Task layout ${randomUUID()}`);

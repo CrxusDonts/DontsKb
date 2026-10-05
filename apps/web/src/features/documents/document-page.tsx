@@ -310,6 +310,7 @@ function LoadedDocumentPage({
           </p>
         ) : null}
         <DocumentEditor
+          focusOnReady={initialViewMode === 'edit'}
           showToolbar
           documentId={document.id}
           workspaceId={document.workspaceId}

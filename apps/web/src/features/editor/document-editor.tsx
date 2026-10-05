@@ -60,6 +60,7 @@ interface DocumentEditorProps {
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
   showToolbar?: boolean;
+  focusOnReady?: boolean;
   ariaLabel?: string;
   onCompositionChange?: (isComposing: boolean) => void;
   internalLinkItems?: readonly InternalLinkItem[];
@@ -94,6 +95,7 @@ export function DocumentEditor({
   onChange,
   editable = true,
   showToolbar = editable,
+  focusOnReady = false,
   ariaLabel = '正文编辑器',
   onCompositionChange,
   internalLinkItems = emptyInternalLinkItems,
@@ -597,6 +599,17 @@ export function DocumentEditor({
     },
   });
   editorRef.current = editor;
+  const didFocusOnReady = useRef(false);
+  useEffect(() => {
+    if (!focusOnReady || !editable || didFocusOnReady.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (editor.isDestroyed || !editor.isEditable || document.querySelector('dialog[open], [aria-modal="true"]'))
+        return;
+      didFocusOnReady.current = true;
+      editor.commands.focus('start', { scrollIntoView: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, editable, focusOnReady]);
 
   useEffect(() => {
     const unsubscribe = authSession.subscribe(event => {

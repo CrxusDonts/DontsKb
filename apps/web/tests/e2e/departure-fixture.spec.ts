@@ -24,7 +24,7 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
     await editor(page).fill('未持久化的修改');
     const trigger = async () => {
       if (action === 'switch') await other(page).click();
-      if (action === 'create') await page.getByRole('button', { name: '新建页面', exact: true }).click();
+      if (action === 'create') await page.getByRole('button', { name: '新建文章', exact: true }).click();
       if (action === 'back') await page.evaluate(() => history.back());
       if (action === 'forward') await page.evaluate(() => history.forward());
       if (action === 'logout') {
@@ -52,7 +52,7 @@ test('pending page creation disables body and title until final navigation', asy
   await expect(title(page)).toHaveValue('原页面');
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '延迟创建响应' }).click();
-  await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  await page.getByRole('button', { name: '新建文章', exact: true }).click();
   await expect(title(page)).toBeDisabled();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'false');
   await page.getByRole('button', { name: '完成创建响应' }).click();

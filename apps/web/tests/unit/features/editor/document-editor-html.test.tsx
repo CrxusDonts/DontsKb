@@ -29,8 +29,10 @@ function instance(): Editor {
   return (screen.getByRole('textbox', { name: '正文编辑器' }) as HTMLElement & { editor: Editor }).editor;
 }
 async function fill() {
+  const opener = await screen.findByRole('button', { name: '粘贴代码' });
+  fireEvent.click(opener);
   fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>交互报告</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '报告' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '报告' } });
 }
 async function openToolbar() {
   fireEvent.click(screen.getByText('插入'));
@@ -198,7 +200,8 @@ it('routes a dropped HTML file through the dialog without uploading an attachmen
     clientX: 1,
     clientY: 1,
   });
-  expect(await screen.findByDisplayValue('<h1>拖入 HTML</h1>')).toBeVisible();
+  await screen.findByDisplayValue('<h1>拖入 HTML</h1>');
+  expect(screen.getByRole('region', { name: 'HTML 预览' })).toBeVisible();
   expect(upload).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   await waitFor(() => expect(editor.getJSON().content?.some(node => node.type === 'htmlEmbed')).toBe(true));

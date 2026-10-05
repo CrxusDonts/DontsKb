@@ -21,6 +21,15 @@ beforeEach(() => {
     this.open = false;
   };
 });
+async function openCodeInput() {
+  const field = await screen.findByLabelText('HTML 代码');
+  if (!field.hasAttribute('disabled')) {
+    const opener =
+      screen.queryByRole('button', { name: '粘贴代码' }) ?? screen.queryByRole('button', { name: '编辑源码' });
+    if (opener) fireEvent.click(opener);
+  }
+  return field;
+}
 it('uploads the latest source only after submitting, retains a failed draft and recovers on reopen', async () => {
   const repository = new HtmlDraftStore('html-dialog-' + crypto.randomUUID());
   const upload = vi.fn().mockRejectedValueOnce(new Error('网络不可用')).mockResolvedValueOnce(asset);
@@ -34,10 +43,10 @@ it('uploads the latest source only after submitting, retains a failed draft and 
     onClose: close,
   };
   const result = render(<HtmlDialog {...props} />);
-  const input = await screen.findByLabelText('HTML 代码');
+  const input = await openCodeInput();
   expect(screen.getByRole('button', { name: '插入文章' })).toBeDisabled();
   fireEvent.change(input, { target: { value: '<h1>最新内容</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '我的报告' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '我的报告' } });
   expect(upload).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   expect(await screen.findByText('网络不可用')).toBeVisible();
@@ -46,6 +55,7 @@ it('uploads the latest source only after submitting, retains a failed draft and 
   await waitFor(() => expect(close).toHaveBeenCalled());
   result.unmount();
   render(<HtmlDialog {...props} />);
+  await openCodeInput();
   expect(await screen.findByDisplayValue('<h1>最新内容</h1>')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   await waitFor(() =>
@@ -72,8 +82,8 @@ it('does not publish a completed upload after the dialog is unmounted', async ()
       onClose={() => {}}
     />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>旧文章</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '旧文章' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>旧文章</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '旧文章' } });
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '正在上传…' })).toBeDisabled());
   result.unmount();
@@ -93,8 +103,8 @@ it('persists the confirmed asset before submission and reuses it after a save fa
   render(
     <HtmlDialog draftKey="prepared" assetApi={{ upload }} store={repository} onSubmit={saved} onClose={() => {}} />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>保存重试</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '保存重试' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>保存重试</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '保存重试' } });
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   expect(await screen.findByText('文章保存失败')).toBeVisible();
   fireEvent.change(screen.getByLabelText('说明'), { target: { value: '补充说明' } });
@@ -123,8 +133,8 @@ it('keeps the dialog open when local persistence fails and never uploads an unpe
       onClose={close}
     />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>仍需保留</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '仍需保留' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>仍需保留</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '仍需保留' } });
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   expect(await screen.findByText('本地存储不可用')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '关闭 HTML 窗口' }));
@@ -165,13 +175,13 @@ it('preserves original UTF-8 bytes and rejects a failed file selection before ac
   render(
     <HtmlDialog draftKey="bytes" assetApi={{ upload }} store={repository} onSubmit={() => {}} onClose={() => {}} />,
   );
-  await screen.findByLabelText('HTML 代码');
-  fireEvent.click(screen.getByRole('button', { name: '上传文件' }));
+  await openCodeInput();
+  fireEvent.click(screen.getByRole('button', { name: '选择文件' }));
   const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('<h1>原文件</h1>')]);
   const file = new File([bytes], '原文件.html', { type: 'text/html' });
   Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
   fireEvent.change(screen.getByLabelText('选择 HTML 文件'), { target: { files: [file] } });
-  await waitFor(() => expect(screen.getByLabelText('标题 · 必填')).toHaveValue('原文件'));
+  await waitFor(() => expect(screen.getByLabelText('标题')).toHaveValue('原文件'));
   const stored = await repository.get('bytes');
   expect(Array.from(stored!.bytes)).toEqual(Array.from(bytes));
   const invalid = new File([new Uint8Array([0xc3, 0x28])], 'broken.html', { type: 'text/html' });
@@ -180,7 +190,7 @@ it('preserves original UTF-8 bytes and rejects a failed file selection before ac
   expect(await screen.findByText(/无法读取 UTF-8/)).toBeVisible();
   expect(screen.getByRole('button', { name: '插入文章' })).toBeDisabled();
   expect(upload).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '粘贴代码' }));
+  fireEvent.click(screen.getByRole('button', { name: '编辑源码' }));
   expect(screen.getByLabelText('HTML 代码')).toHaveValue('<h1>原文件</h1>');
   expect(screen.getByRole('button', { name: '插入文章' })).not.toBeDisabled();
 });
@@ -217,7 +227,7 @@ it('freezes an unknown page creation and retries with the same payload and opera
     />,
   );
   await screen.findByDisplayValue('已确认');
-  fireEvent.click(screen.getByRole('button', { name: '保存为页面' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
   expect(await screen.findByText('创建结果未知')).toBeVisible();
   expect(screen.getByLabelText('说明')).toBeDisabled();
   fireEvent.change(screen.getByLabelText('说明'), { target: { value: '不应创建第二页' } });
@@ -225,7 +235,7 @@ it('freezes an unknown page creation and retries with the same payload and opera
   expect(draft?.caption).toBe('');
   expect(draft?.creationId).toBe('old-operation');
   expect(draft?.creationPending).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '保存为页面' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
   await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
   expect(saved.mock.calls[1]![1]).toEqual(saved.mock.calls[0]![1]);
   expect(upload).not.toHaveBeenCalled();
@@ -246,13 +256,13 @@ it('unlocks page creation only after a definitive server rejection', async () =>
       onClose={() => {}}
     />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>修正</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '旧标题' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>修正</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '旧标题' } });
   const oldId = (await repository.get('definitive'))?.creationId;
-  fireEvent.click(screen.getByRole('button', { name: '保存为页面' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
   expect(await screen.findByText('标题被拒绝')).toBeVisible();
-  expect(screen.getByLabelText('标题 · 必填')).toBeEnabled();
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '修正后标题' } });
+  expect(screen.getByLabelText('标题')).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '修正后标题' } });
   await waitFor(async () => {
     const draft = await repository.get('definitive');
     expect(draft?.title).toBe('修正后标题');
@@ -285,8 +295,8 @@ it('retains a direct-upload checkpoint and confirms that same asset after an unk
   render(
     <HtmlDialog draftKey="checkpoint" assetApi={{ upload }} store={repository} onSubmit={saved} onClose={() => {}} />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>恢复确认</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '恢复确认' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>恢复确认</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '恢复确认' } });
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   expect(await screen.findByText('上传结果未知')).toBeVisible();
   expect((await repository.get('checkpoint'))?.pendingUpload).toMatchObject({ assetId: asset.id });
@@ -307,7 +317,7 @@ it('keeps another window draft intact when this dialog saves against an older re
       onClose={close}
     />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>此窗口</h1>' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>此窗口</h1>' } });
   let first: Awaited<ReturnType<typeof repository.get>>;
   await waitFor(async () => {
     first = await repository.get('other-window');
@@ -345,11 +355,11 @@ it('retains the pending creation lock when persisting a definitive rejection fai
       onClose={() => {}}
     />,
   );
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>已提交</h1>' } });
-  fireEvent.change(screen.getByLabelText('标题 · 必填'), { target: { value: '已提交' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存为页面' }));
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>已提交</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '已提交' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
   expect(await screen.findByText('拒绝结果无法保存在本地')).toBeVisible();
-  expect(screen.getByLabelText('标题 · 必填')).toBeDisabled();
+  expect(screen.getByLabelText('标题')).toBeDisabled();
   expect((await repository.get('rejection-storage'))?.creationPending).toBe(true);
 });
 
@@ -359,16 +369,17 @@ it('restores default HTML drafts only for the authenticated account that wrote t
   vi.mocked(getHtmlDraftAccount).mockResolvedValue('account-a');
   const props = { draftKey: key, assetApi: { upload: vi.fn() }, onSubmit: vi.fn(), onClose: close };
   let result = render(<HtmlDialog {...props} />);
-  fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>账号 A 私有内容</h1>' } });
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>账号 A 私有内容</h1>' } });
   fireEvent.click(screen.getByRole('button', { name: '关闭 HTML 窗口' }));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   result.unmount();
   vi.mocked(getHtmlDraftAccount).mockResolvedValue('account-b');
   result = render(<HtmlDialog {...props} />);
-  expect(await screen.findByLabelText('HTML 代码')).toHaveValue('');
+  expect(await openCodeInput()).toHaveValue('');
   result.unmount();
   vi.mocked(getHtmlDraftAccount).mockResolvedValue('account-a');
   render(<HtmlDialog {...props} />);
+  await openCodeInput();
   expect(await screen.findByDisplayValue('<h1>账号 A 私有内容</h1>')).toBeVisible();
 });
 
@@ -438,3 +449,95 @@ it.each(['cancel', 'continue'] as const)(
     expect(await repository.get(original.key)).toEqual(original);
   },
 );
+
+it('accepts a complete paste, derives its title and previews without uploading or asking for settings', async () => {
+  const upload = vi.fn();
+  render(
+    <HtmlDialog
+      draftKey="paste-ux"
+      store={new HtmlDraftStore('paste-ux-' + crypto.randomUUID())}
+      assetApi={{ upload }}
+      onSubmit={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await screen.findByRole('button', { name: '粘贴代码' });
+  fireEvent.click(screen.getByRole('button', { name: '粘贴代码' }));
+  const source = screen.getByLabelText('HTML 代码');
+  fireEvent.paste(source, {
+    clipboardData: { getData: () => '```html\n<title>季度 &amp; 复盘</title><h1>报告</h1>\n```' },
+  });
+  expect(screen.getByLabelText('标题')).toHaveValue('季度 & 复盘');
+  expect(screen.getByRole('region', { name: 'HTML 预览' })).toBeVisible();
+  expect(screen.getByLabelText('加载外部资源')).not.toBeVisible();
+  expect(screen.getByRole('button', { name: '插入文章' })).toBeEnabled();
+  expect(upload).not.toHaveBeenCalled();
+});
+
+it('saves typed HTML with a fallback title and keeps the chosen destination through a retry', async () => {
+  const saved = vi.fn().mockRejectedValueOnce(new Error('响应待确认')).mockResolvedValue(undefined);
+  const upload = vi.fn().mockResolvedValue(asset);
+  render(
+    <HtmlDialog
+      mode="save"
+      draftKey="destination-ux"
+      store={new HtmlDraftStore('destination-ux-' + crypto.randomUUID())}
+      destinations={[{ id: 'parent', title: '项目笔记' }]}
+      assetApi={{ upload }}
+      onSubmit={saved}
+      onClose={() => {}}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '粘贴代码' }));
+  fireEvent.change(screen.getByLabelText('HTML 代码'), { target: { value: '<h1>报告</h1>' } });
+  fireEvent.change(screen.getByLabelText('保存到'), { target: { value: 'parent' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
+  expect(await screen.findByText('响应待确认')).toBeVisible();
+  expect(screen.getByLabelText('保存到')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
+  await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+  expect(saved.mock.calls[1]![1]).toMatchObject({ parentId: 'parent', title: 'HTML 内容' });
+  expect(saved.mock.calls[0]![1].creationId).toBe(saved.mock.calls[1]![1].creationId);
+  expect(upload).toHaveBeenCalledTimes(1);
+});
+
+it('updates an automatic title after recovering a draft but preserves a manually chosen name on replacement', async () => {
+  const repository = new HtmlDraftStore('title-origin-' + crypto.randomUUID());
+  const props = {
+    draftKey: 'title-origin',
+    store: repository,
+    assetApi: { upload: vi.fn() },
+    onSubmit: () => {},
+    onClose: vi.fn(),
+  };
+  const choose = async (title: string) => {
+    const bytes = new TextEncoder().encode(`<title>${title}</title><h1>内容</h1>`);
+    const file = new File([bytes], title + '.html', { type: 'text/html' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
+    fireEvent.change(screen.getByLabelText('选择 HTML 文件'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByLabelText('选择 HTML 文件')).toBeEnabled());
+  };
+  const view = render(<HtmlDialog {...props} />);
+  await screen.findByRole('button', { name: '选择文件' });
+  await choose('第一份');
+  expect(screen.getByLabelText('标题')).toHaveValue('第一份');
+  fireEvent.click(screen.getByRole('button', { name: '关闭 HTML 窗口' }));
+  await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+  view.unmount();
+  render(<HtmlDialog {...props} />);
+  await screen.findByDisplayValue('第一份');
+  await choose('第二份');
+  expect(screen.getByLabelText('标题')).toHaveValue('第二份');
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '我的名字' } });
+  await choose('第三份');
+  expect(screen.getByLabelText('标题')).toHaveValue('我的名字');
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '编辑源码' }));
+  fireEvent.click(screen.getByRole('button', { name: '更新预览' }));
+  await choose('第四份');
+  expect(screen.getByLabelText('标题')).toHaveValue('第四份');
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '' } });
+  await choose('第五份');
+  await choose('第六份');
+  expect(screen.getByLabelText('标题')).toHaveValue('第六份');
+});

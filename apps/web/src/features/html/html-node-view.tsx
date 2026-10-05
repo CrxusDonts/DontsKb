@@ -358,7 +358,13 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           title={attrs.title}
           externalResources={attrs.externalResources}
           active={!paused && !editTarget && (inView || expanded)}
-          height={expanded ? 720 : attrs.height}
+          height={
+            expanded
+              ? 720
+              : !editable && editor.state.doc.childCount === 1
+                ? 'clamp(420px, 70dvh, 960px)'
+                : attrs.height
+          }
           {...(services?.excludedOrigins ? { excludedOrigins: services.excludedOrigins } : {})}
         />
       )

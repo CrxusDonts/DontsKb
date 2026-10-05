@@ -195,7 +195,7 @@ for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
     if (width < 720) await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
-    await page.getByRole('button', { name: '新建页面', exact: true }).click();
+    await page.getByRole('button', { name: '新建文章', exact: true }).click();
     await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('工作区顶层');
     await page.getByRole('button', { name: '在「交互检查」下新建子页面', exact: true }).click();
     await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('当前页面下');

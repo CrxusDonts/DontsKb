@@ -16,3 +16,19 @@ export function decodeHtmlInput(bytes: Uint8Array, filename: string) {
 export function encodedHtmlSource(source: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(source);
 }
+
+/** Only parse title text; never mount or parse the untrusted document into the app DOM. */
+export function suggestHtmlTitle(source: string, filename = 'content.html'): string {
+  const match = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source);
+  if (match) {
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = match[1]!.replace(/</g, '&lt;');
+    const title = decoder.value.replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (title) return title;
+  }
+  return filename === 'content.html' ? 'HTML 内容' : filename.replace(/\.html?$/i, '').slice(0, 200) || 'HTML 内容';
+}
+
+export function unwrapHtmlCode(source: string): string {
+  return /^\s*(`{3,}|~{3,})(?:html)?[^\S\n]*\n([\s\S]*?)\n\1\s*$/i.exec(source)?.[2] ?? source;
+}

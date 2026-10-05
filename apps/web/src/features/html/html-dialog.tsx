@@ -1,15 +1,20 @@
 import { createBlockId, parseHtmlEmbedAttributes, type HtmlEmbedAttributes } from '@dontskb/editor';
-import { XIcon } from '@phosphor-icons/react';
+import { CodeIcon, FileHtmlIcon, UploadSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../../ui/button';
 import { Input, inputClassName } from '../../ui/input';
-import { SegmentedControl } from '../../ui/segmented-control';
 import type { AssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
 import { getHtmlDraftAccount } from './html-draft-account';
 import { type HtmlDraft, type HtmlDraftRepository, htmlDraftStore } from './html-draft-store';
-import { decodeHtmlInput, encodedHtmlSource, MAX_HTML_SIZE_BYTES } from './html-input';
+import {
+  decodeHtmlInput,
+  encodedHtmlSource,
+  MAX_HTML_SIZE_BYTES,
+  suggestHtmlTitle,
+  unwrapHtmlCode,
+} from './html-input';
 import { HtmlPreview } from './html-preview';
 
 let htmlDialogTrigger: HTMLElement | null = null;
@@ -44,6 +49,7 @@ function newDraft(key: string, mode: HtmlDialogProps['mode']): HtmlDraft {
     bytes: new Uint8Array(),
     filename: 'content.html',
     title: '',
+    titleEdited: false,
     caption: '',
     height: 420,
     externalResources: true,
@@ -69,6 +75,7 @@ export interface HtmlDialogProps {
   onClose: () => void;
   onPending?: (pending: boolean) => void;
   excludedOrigins?: readonly string[];
+  destinations?: readonly { id: string; title: string }[];
 }
 
 export function HtmlDialog(props: HtmlDialogProps) {
@@ -156,6 +163,7 @@ function HtmlDialogSession({
   onClose,
   onPending,
   excludedOrigins,
+  destinations = [],
 }: HtmlDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -177,11 +185,12 @@ function HtmlDialogSession({
   callbacks.current = { onSubmit, onClose, onPending };
   const [draft, setDraft] = useState(() => newDraft(draftKey, mode));
   const latest = useRef(draft);
+  const isTitleEdited = () => latest.current.titleEdited ?? !!latest.current.title.trim();
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [initialChoice, setInitialChoice] = useState<{ stored: HtmlDraft; incoming: HtmlDraft } | null>(null);
-  const [inputType, setInputType] = useState<'code' | 'file'>('code');
-  const [mobilePanel, setMobilePanel] = useState<'input' | 'preview'>('input');
-  const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 767px)').matches ?? false);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const dropTarget = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState<'persisting' | 'uploading' | 'saving' | null>(null);
   const busyRef = useRef(false);
@@ -191,7 +200,6 @@ function HtmlDialogSession({
   const [revoked, setRevoked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
-  const [titleError, setTitleError] = useState(false);
   const [preview, setPreview] = useState<{
     source: string;
     sourceRevision: string;
@@ -228,7 +236,7 @@ function HtmlDialogSession({
     }
     const changesContent =
       sourceChanged ||
-      (['title', 'caption', 'height', 'externalResources'] as const).some(
+      (['title', 'caption', 'height', 'externalResources', 'parentId'] as const).some(
         field => Object.hasOwn(patch, field) && patch[field] !== latest.current[field],
       );
     if (changesContent) {
@@ -280,14 +288,6 @@ function HtmlDialogSession({
   };
 
   useEffect(() => {
-    const query = window.matchMedia?.('(max-width: 767px)');
-    if (!query) return;
-    const change = () => setMobile(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
-  }, []);
-
-  useEffect(() => {
     alive.current = true;
     stopped.current = false;
     loaded.current = false;
@@ -324,7 +324,8 @@ function HtmlDialogSession({
             instance: crypto.randomUUID(),
           });
         window.requestAnimationFrame(() => {
-          if (alive.current && !stopped.current) sourceInput.current?.focus({ preventScroll: true });
+          if (alive.current && !stopped.current)
+            (restored.source.trim() ? titleInput.current : dropTarget.current)?.focus({ preventScroll: true });
         });
       })
       .catch(caught => {
@@ -378,10 +379,15 @@ function HtmlDialogSession({
           source: input.source,
           bytes,
           filename: input.filename,
-          title: latest.current.title.trim() ? latest.current.title : input.title,
+          titleEdited: isTitleEdited() && !!latest.current.title.trim(),
+          title:
+            isTitleEdited() && latest.current.title.trim()
+              ? latest.current.title
+              : suggestHtmlTitle(input.source, input.filename),
         },
         changed,
       );
+      setCodeOpen(false);
       setPreview({
         source: input.source,
         sourceRevision: latest.current.sourceRevision,
@@ -401,21 +407,31 @@ function HtmlDialogSession({
     setInputError(sourceProblem(source, bytes));
     update({ source, bytes }, changed);
   };
-  const refreshPreview = () => {
-    if (sourceProblem(draft.source, draft.bytes) || inputError) return;
+  const showPreview = (source = latest.current.source) => {
+    const bytes = encodedHtmlSource(source);
+    if (sourceProblem(source, bytes) || !loaded.current || busyRef.current || latest.current.creationPending) return;
+    if (!latest.current.title.trim())
+      update({ title: suggestHtmlTitle(source, latest.current.filename), titleEdited: false });
     setPreview({
-      source: draft.source,
-      sourceRevision: draft.sourceRevision,
-      externalResources: draft.externalResources,
+      source,
+      sourceRevision: latest.current.sourceRevision,
+      externalResources: latest.current.externalResources,
       instance: crypto.randomUUID(),
     });
+    setCodeOpen(false);
+    requestAnimationFrame(() => titleInput.current?.focus({ preventScroll: true }));
+  };
+  const openCode = () => {
+    fileGeneration.current += 1;
+    setInputError(sourceProblem(latest.current.source, latest.current.bytes));
+    setCodeOpen(true);
+    requestAnimationFrame(() => sourceInput.current?.focus({ preventScroll: true }));
   };
   const valid =
     loadState === 'ready' &&
     !initialChoice &&
     !inputError &&
     !sourceProblem(draft.source, draft.bytes) &&
-    !!draft.title.trim() &&
     draft.title.length <= 200 &&
     draft.caption.length <= 2000 &&
     Number.isInteger(draft.height) &&
@@ -424,6 +440,10 @@ function HtmlDialogSession({
   const submit = async () => {
     if (!valid || busyRef.current || closingRef.current || stopped.current || committed.current || reading) return;
     let snapshot = latest.current;
+    if (!snapshot.title.trim()) {
+      update({ title: suggestHtmlTitle(snapshot.source, snapshot.filename), titleEdited: false });
+      snapshot = latest.current;
+    }
     if (mode === 'save' && !snapshot.creationId) {
       snapshot = { ...snapshot, creationId: crypto.randomUUID() };
       latest.current = snapshot;
@@ -564,7 +584,7 @@ function HtmlDialogSession({
     preview &&
     (preview.sourceRevision !== draft.sourceRevision || preview.externalResources !== draft.externalResources);
   const fence = /^\s*(`{3,}|~{3,})(?:html)?[^\S\n]*\n([\s\S]*?)\n\1\s*$/i.exec(draft.source);
-  const heading = mode === 'edit' ? '编辑 HTML' : mode === 'save' ? '保存 HTML' : '插入 HTML';
+  const heading = mode === 'edit' ? '编辑 HTML' : mode === 'save' ? '导入 HTML' : '插入 HTML';
   const submitLabel =
     busy === 'persisting'
       ? '正在暂存…'
@@ -573,19 +593,25 @@ function HtmlDialogSession({
         : busy === 'saving'
           ? '正在保存…'
           : mode === 'save'
-            ? '保存为页面'
+            ? '保存并打开'
             : mode === 'edit'
               ? '保存修改'
               : '插入文章';
   return createPortal(
     <dialog
       ref={dialog}
-      className="html-dialog fixed inset-0 m-auto box-border w-[min(1120px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] overflow-hidden rounded-2xl border border-solid border-subtle bg-raised p-0 text-foreground shadow-[var(--shadow-overlay)] open:flex open:flex-col max-md:h-dvh max-md:max-h-none max-md:w-screen max-md:rounded-none"
+      className="html-dialog fixed inset-0 m-auto box-border w-[min(960px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] overflow-hidden rounded-2xl border border-solid border-subtle bg-raised p-0 text-foreground shadow-[var(--shadow-overlay)] open:flex open:flex-col max-md:h-dvh max-md:max-h-none max-md:w-screen max-md:rounded-none"
       aria-labelledby={`${id}-title`}
-      data-mobile-panel={mobilePanel}
       onCancel={event => {
         event.preventDefault();
         void requestClose();
+      }}
+      onDragOver={event => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={event => {
+        event.preventDefault();
+        if (!disabled) void chooseFile(event.dataTransfer.files[0]);
       }}
       onKeyDown={event => event.stopPropagation()}
     >
@@ -625,194 +651,271 @@ function HtmlDialogSession({
           </div>
         </div>
       ) : null}
-      {mobile ? (
-        <div className="shrink-0 px-4 pb-2">
-          <SegmentedControl
-            label="HTML 工作区域"
-            value={mobilePanel}
-            onChange={setMobilePanel}
-            className="w-full"
-            items={[
-              { value: 'input', label: '输入', className: 'min-h-11' },
-              { value: 'preview', label: '预览', className: 'min-h-11' },
-            ]}
-          />
-        </div>
-      ) : null}
       {loadState === 'loading' ? (
         <p className="p-5 text-sm text-muted" role="status">
           正在读取 HTML 草稿…
         </p>
       ) : (
-        <div className="html-dialog-body grid min-h-0 flex-1 grid-cols-[42%_58%] overflow-hidden max-md:grid-cols-1">
-          <section
-            className="html-dialog-input-pane min-w-0 overflow-y-auto p-5"
-            hidden={mobile && mobilePanel !== 'input'}
-            aria-label="HTML 输入"
-          >
-            <SegmentedControl
-              label="HTML 输入方式"
-              value={inputType}
-              disabled={disabled}
-              onChange={next => {
-                setInputType(next);
-                if (next === 'code') {
-                  fileGeneration.current += 1;
-                  setInputError(sourceProblem(draft.source, draft.bytes));
+        <div className="html-import-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 max-md:px-4">
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".html,.htm,text/html"
+            aria-label="选择 HTML 文件"
+            className="sr-only"
+            tabIndex={-1}
+            disabled={disabled}
+            onChange={event => {
+              void chooseFile(event.currentTarget.files?.[0]);
+              event.currentTarget.value = '';
+            }}
+          />
+          {!preview && !codeOpen ? (
+            <div
+              ref={dropTarget}
+              tabIndex={0}
+              className={`grid min-h-72 place-items-center rounded-xl border border-dashed p-8 text-center focus-visible:outline-2 focus-visible:outline-focus ${dragging ? 'border-accent bg-selected' : 'border-strong bg-panel'}`}
+              onDragOver={event => {
+                if (!disabled && event.dataTransfer.types.includes('Files')) {
+                  event.preventDefault();
+                  setDragging(true);
                 }
               }}
-              className="mb-4 w-full"
-              items={[
-                { value: 'file', label: '上传文件', className: 'min-h-11' },
-                { value: 'code', label: '粘贴代码', className: 'min-h-11' },
-              ]}
-            />
-            {inputType === 'file' ? (
-              <label className="mb-4 grid gap-2 rounded-xl border border-dashed border-strong bg-panel p-4 text-sm">
-                <span>HTML 文件</span>
-                <Input
-                  ref={fileInput}
-                  type="file"
-                  accept=".html,.htm,text/html"
-                  aria-label="选择 HTML 文件"
-                  disabled={disabled}
-                  aria-invalid={!!inputError}
-                  aria-describedby={inputError ? `${id}-input-error` : undefined}
-                  onChange={event => void chooseFile(event.currentTarget.files?.[0])}
-                />
-                <span className="text-xs text-muted">UTF-8 编码，最大 5 MB</span>
-                {draft.source ? (
-                  <span className="break-all text-xs text-muted">
-                    {draft.filename} · {draft.bytes.byteLength} 字节
-                  </span>
-                ) : null}
-              </label>
-            ) : (
-              <label className="mb-4 grid gap-2 text-sm font-medium" htmlFor={`${id}-source`}>
+              onDragLeave={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+              }}
+              onDrop={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                setDragging(false);
+                if (!disabled) void chooseFile(event.dataTransfer.files[0]);
+              }}
+            >
+              <div className="grid justify-items-center gap-3">
+                <FileHtmlIcon size={36} weight="light" className="text-accent" aria-hidden="true" />
+                <p className="m-0 text-base font-medium">把 HTML 文件拖到这里</p>
+                <p className="m-0 text-sm text-muted">保存 AI 生成的网页、图表或交互内容</p>
+                <div className="mt-2 flex flex-wrap justify-center gap-2">
+                  <Button
+                    variant="secondary"
+                    className="min-h-11"
+                    disabled={disabled}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <UploadSimpleIcon size={17} aria-hidden="true" />
+                    选择文件
+                  </Button>
+                  <Button className="min-h-11" disabled={disabled} onClick={openCode}>
+                    粘贴代码
+                  </Button>
+                </div>
+                <span className="text-xs text-subtle">支持 .html / .htm，最大 5 MB</span>
+              </div>
+            </div>
+          ) : null}
+          <section hidden={!codeOpen} aria-label="HTML 输入" className="mb-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label htmlFor={`${id}-source`} className="text-sm font-medium">
                 HTML 代码
-                <textarea
-                  ref={sourceInput}
-                  id={`${id}-source`}
-                  className={`${inputClassName} min-h-52 resize-y font-mono text-xs max-md:text-base`}
-                  value={draft.source}
-                  disabled={disabled}
-                  aria-invalid={!!inputError}
-                  aria-describedby={inputError ? `${id}-input-error` : undefined}
-                  spellCheck={false}
-                  onChange={event => changeSource(event.currentTarget.value)}
-                />
               </label>
-            )}
-            {inputError ? (
-              <p id={`${id}-input-error`} role="alert" className="text-sm text-danger">
-                {inputError}
-              </p>
-            ) : null}
-            {fence && inputType === 'code' ? (
-              <Button className="mb-4 min-h-11" disabled={disabled} onClick={() => changeSource(fence[2]!)}>
+              <Button variant="ghost" disabled={disabled} onClick={() => fileInput.current?.click()}>
+                选择文件
+              </Button>
+            </div>
+            <textarea
+              ref={sourceInput}
+              id={`${id}-source`}
+              className={`${inputClassName} min-h-56 resize-y font-mono text-xs max-md:text-base`}
+              value={draft.source}
+              disabled={disabled}
+              aria-invalid={!!inputError}
+              aria-describedby={inputError ? `${id}-input-error` : undefined}
+              spellCheck={false}
+              placeholder="粘贴完整 HTML 或一段 HTML 代码"
+              onChange={event => changeSource(event.currentTarget.value)}
+              onPaste={event => {
+                if (disabled) return;
+                const pasted = event.clipboardData.getData('text/plain');
+                // Auto-preview only a complete replacement paste, not incremental source edits.
+                const field = event.currentTarget;
+                if (
+                  !pasted.trim() ||
+                  (field.value && (field.selectionStart !== 0 || field.selectionEnd !== field.value.length))
+                )
+                  return;
+                event.preventDefault();
+                const source = unwrapHtmlCode(pasted);
+                changeSource(source);
+                if (!isTitleEdited())
+                  update({ title: suggestHtmlTitle(source, latest.current.filename), titleEdited: false });
+                if (!sourceProblem(source, encodedHtmlSource(source))) {
+                  setInputError(null);
+                  showPreview(source);
+                }
+              }}
+            />
+            {fence ? (
+              <Button disabled={disabled} className="mt-2" onClick={() => changeSource(fence[2]!)}>
                 移除代码围栏
               </Button>
             ) : null}
-            <label className="mb-4 grid gap-2 text-sm font-medium" htmlFor={`${id}-name`}>
-              标题 · 必填
-              <Input
-                ref={titleInput}
-                id={`${id}-name`}
-                value={draft.title}
-                maxLength={200}
-                disabled={disabled}
-                aria-invalid={titleError && !draft.title.trim()}
-                onBlur={() => setTitleError(true)}
-                onChange={event => update({ title: event.currentTarget.value })}
-              />
-            </label>
-            {titleError && !draft.title.trim() ? (
-              <p role="alert" className="text-sm text-danger">
-                请填写 HTML 标题。
-              </p>
-            ) : null}
-            <label className="mb-4 grid gap-2 text-sm font-medium" htmlFor={`${id}-caption`}>
-              说明
-              <textarea
-                id={`${id}-caption`}
-                className={`${inputClassName} min-h-24 resize-y`}
-                value={draft.caption}
-                maxLength={2000}
-                disabled={disabled}
-                onChange={event => update({ caption: event.currentTarget.value })}
-              />
-            </label>
-            <label className="mb-4 flex min-h-11 items-start gap-3 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1 size-4 accent-accent"
-                checked={draft.externalResources}
-                disabled={disabled}
-                onChange={event => update({ externalResources: event.currentTarget.checked })}
-              />
-              <span>
-                加载外部资源
-                <span className="mt-1 block text-xs leading-5 text-muted">
-                  尽量保留图片、字体和脚本效果；远程资源仍依赖原网站。关闭后仅使用文件内资源。
-                </span>
-              </span>
-            </label>
-            <label className="grid gap-2 text-sm font-medium" htmlFor={`${id}-height`}>
-              画布高度（像素）
-              <Input
-                id={`${id}-height`}
-                type="number"
-                min={280}
-                max={960}
-                step={1}
-                value={Number.isNaN(draft.height) ? '' : draft.height}
-                disabled={disabled}
-                onChange={event => update({ height: event.currentTarget.valueAsNumber })}
-              />
-            </label>
-            {draft.height < 280 || draft.height > 960 || !Number.isInteger(draft.height) ? (
-              <p role="alert" className="text-sm text-danger">
-                画布高度需为 280–960 的整数。
-              </p>
-            ) : null}
-          </section>
-          <section
-            className="html-dialog-preview-pane min-w-0 overflow-y-auto border-l border-subtle bg-panel p-5 max-md:border-l-0"
-            hidden={mobile && mobilePanel !== 'preview'}
-            aria-label="HTML 预览"
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="m-0 text-sm font-medium">预览</h3>
+            <div className="mt-3 flex justify-end gap-2">
+              {preview ? (
+                <Button disabled={disabled} onClick={() => setCodeOpen(false)}>
+                  返回预览
+                </Button>
+              ) : null}
               <Button
-                className="min-h-11"
+                variant="secondary"
                 disabled={disabled || !!inputError || !!sourceProblem(draft.source, draft.bytes)}
-                onClick={refreshPreview}
+                onClick={() => showPreview()}
               >
-                刷新预览
+                {preview ? '更新预览' : '查看效果'}
               </Button>
             </div>
-            {stale ? (
-              <p role="status" className="mb-3 text-xs text-muted">
-                当前预览尚未更新
-              </p>
-            ) : null}
-            {preview ? (
+          </section>
+          {inputError ? (
+            <p id={`${id}-input-error`} role="alert" className="text-sm text-danger">
+              {inputError}
+            </p>
+          ) : null}
+          {preview ? (
+            <section aria-label="HTML 预览" className="mb-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-all text-xs text-muted">
+                  {draft.filename === 'content.html' ? '来自粘贴代码' : draft.filename}
+                </span>
+                <div className="flex gap-1">
+                  <Button variant="ghost" disabled={disabled} onClick={openCode}>
+                    <CodeIcon size={16} aria-hidden="true" />
+                    编辑源码
+                  </Button>
+                  <Button variant="ghost" disabled={disabled} onClick={() => fileInput.current?.click()}>
+                    更换文件
+                  </Button>
+                </div>
+              </div>
+              {stale ? (
+                <p role="status" className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
+                  内容有更新，当前显示上一次预览
+                  <Button disabled={disabled || !!inputError} onClick={() => showPreview()}>
+                    更新预览
+                  </Button>
+                </p>
+              ) : null}
               <HtmlPreview
                 key={preview.instance}
                 source={preview.source}
                 externalResources={preview.externalResources}
                 title={draft.title || 'HTML 预览'}
-                height={draft.height}
-                active={!closing && !stopped.current && (!mobile || mobilePanel === 'preview')}
+                height={mode === 'save' ? 'clamp(280px, 52dvh, 640px)' : draft.height}
+                active={!closing && !stopped.current}
                 {...(excludedOrigins === undefined ? {} : { excludedOrigins })}
               />
-            ) : (
-              <div className="grid min-h-64 place-items-center rounded-xl border border-subtle bg-raised p-5 text-center text-sm leading-6 text-muted">
-                选择 HTML 文件或输入代码，然后刷新预览。
-              </div>
-            )}
-            <p className="mt-3 text-xs leading-5 text-muted">预览不会保存内容；刷新或重新打开会重置临时交互状态。</p>
-          </section>
+            </section>
+          ) : null}
+          {draft.source.trim() ? (
+            <div className="mt-4 grid gap-4">
+              <label className="grid gap-1.5 text-sm" htmlFor={`${id}-name`}>
+                标题
+                <Input
+                  ref={titleInput}
+                  id={`${id}-name`}
+                  value={draft.title}
+                  maxLength={200}
+                  placeholder={suggestHtmlTitle(draft.source, draft.filename)}
+                  disabled={disabled}
+                  onChange={event => {
+                    update({ title: event.currentTarget.value, titleEdited: true });
+                  }}
+                />
+              </label>
+              {mode === 'save' ? (
+                <label
+                  className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted"
+                  htmlFor={`${id}-parent`}
+                >
+                  保存到
+                  <select
+                    id={`${id}-parent`}
+                    className={`${inputClassName} w-auto flex-1`}
+                    aria-label="保存到"
+                    value={draft.parentId ?? ''}
+                    disabled={disabled}
+                    onChange={event => update({ parentId: event.currentTarget.value || null })}
+                  >
+                    <option value="">个人工作区</option>
+                    {draft.parentId && !destinations.some(item => item.id === draft.parentId) ? (
+                      <option value={draft.parentId}>原保存位置</option>
+                    ) : null}
+                    {destinations.map(item => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="m-0 text-xs text-muted">
+                  {mode === 'insert' ? '将插入正文当前的位置' : '修改当前 HTML 内容'}
+                </p>
+              )}
+              <details className="html-import-settings rounded-lg border border-subtle px-3 py-2">
+                <summary className="min-h-9 cursor-pointer content-center text-sm text-muted focus-visible:outline-2 focus-visible:outline-focus">
+                  更多设置
+                </summary>
+                <div className="grid gap-4 pt-3 pb-2">
+                  <label className="grid gap-2 text-sm" htmlFor={`${id}-caption`}>
+                    说明
+                    <textarea
+                      id={`${id}-caption`}
+                      className={`${inputClassName} min-h-20 resize-y`}
+                      value={draft.caption}
+                      maxLength={2000}
+                      disabled={disabled}
+                      onChange={event => update({ caption: event.currentTarget.value })}
+                    />
+                  </label>
+                  <label className="flex min-h-11 items-start gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      aria-label="加载外部资源"
+                      className="mt-1 size-4 accent-accent"
+                      checked={draft.externalResources}
+                      disabled={disabled}
+                      onChange={event => update({ externalResources: event.currentTarget.checked })}
+                    />
+                    <span>
+                      加载外部资源
+                      <span className="mt-1 block text-xs leading-5 text-muted">
+                        保留远程图片、字体和脚本效果；关闭后仅使用文件内资源。
+                      </span>
+                    </span>
+                  </label>
+                  {mode !== 'save' || draft.height < 280 || draft.height > 960 || !Number.isInteger(draft.height) ? (
+                    <label className="grid gap-2 text-sm" htmlFor={`${id}-height`}>
+                      显示高度（像素）
+                      <Input
+                        id={`${id}-height`}
+                        type="number"
+                        min={280}
+                        max={960}
+                        step={1}
+                        value={Number.isNaN(draft.height) ? '' : draft.height}
+                        disabled={disabled}
+                        onChange={event => update({ height: event.currentTarget.valueAsNumber })}
+                      />
+                    </label>
+                  ) : null}
+                  {draft.height < 280 || draft.height > 960 || !Number.isInteger(draft.height) ? (
+                    <p role="alert" className="text-sm text-danger">
+                      显示高度需为 280–960 的整数。
+                    </p>
+                  ) : null}
+                </div>
+              </details>
+            </div>
+          ) : null}
         </div>
       )}
       {draft.creationPending && !busy ? (

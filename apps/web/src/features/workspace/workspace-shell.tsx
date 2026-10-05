@@ -215,6 +215,10 @@ export function WorkspaceShell({
   } = panels;
   const agentTrigger = useRef<HTMLButtonElement>(null);
   const [titleComposing, setTitleComposing] = useState(false);
+  const [titleTouched, setTitleTouched] = useState<{ id: string | undefined; touched: boolean }>({
+    id: undefined,
+    touched: false,
+  });
   useEffect(() => setTitleComposing(false), [currentDocumentId]);
   const viewModeSwitchLockedReason =
     viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
@@ -912,14 +916,26 @@ export function WorkspaceShell({
                 className="document-title-input"
                 aria-label="页面标题"
                 rows={1}
-                value={documentTitle}
+                placeholder="添加标题"
+                value={
+                  documentTitle === '未命名页面' && !(titleTouched.id === currentDocumentId && titleTouched.touched)
+                    ? ''
+                    : documentTitle
+                }
                 disabled={documentLoading || documentEditingDisabled}
                 onCompositionStart={() => setTitleComposing(true)}
                 onCompositionEnd={() => setTitleComposing(false)}
                 onKeyDown={event => {
-                  if (event.key === 'Enter') event.preventDefault();
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || titleComposing) return;
+                  event.preventDefault();
+                  shellRef.current
+                    ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
+                    ?.focus();
                 }}
-                onChange={event => onDocumentTitleChange?.(event.currentTarget.value.replace(/[\r\n]+/g, ' '))}
+                onChange={event => {
+                  setTitleTouched({ id: currentDocumentId, touched: true });
+                  onDocumentTitleChange?.(event.currentTarget.value.replace(/[\r\n]+/g, ' '));
+                }}
               />
             )}
             <div

@@ -40,11 +40,12 @@ test('HTML inserts after preview, supports interaction and one undo, and remains
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('标题 · 必填', { exact: true }).fill('交互示例');
+  await dialog.getByRole('button', { name: '粘贴代码' }).click();
   await dialog
     .getByRole('textbox', { name: 'HTML 代码', exact: true })
     .fill('<button onclick="this.textContent=\'已点击\'">点击</button>');
-  await dialog.getByRole('button', { name: '刷新预览' }).click();
+  await dialog.getByLabel('标题', { exact: true }).fill('交互示例');
+  await dialog.getByRole('button', { name: '查看效果' }).click();
   await expect(page.getByLabel('上传次数')).toHaveText('0');
   await expect(dialog.frameLocator('iframe').frameLocator('iframe').getByRole('button')).toBeVisible();
   await page.screenshot({ path: '/private/tmp/dontskb-html-desktop.png' });
@@ -70,12 +71,14 @@ test('mobile draft survives Escape and reopening without uploading', async ({ pa
   await page.keyboard.type('/html');
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '粘贴代码' }).click();
   await dialog.getByRole('textbox', { name: 'HTML 代码', exact: true }).fill('<h1>保留草稿</h1>');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await page.locator('summary').filter({ hasText: '插入' }).click();
   await page.getByRole('button', { name: '插入 HTML', exact: true }).click();
   await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '编辑源码' }).click();
   await expect(dialog.getByRole('textbox', { name: 'HTML 代码', exact: true })).toHaveValue('<h1>保留草稿</h1>');
   await expect(page.getByLabel('上传次数')).toHaveText('0');
   expect(await dialog.evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
@@ -87,15 +90,52 @@ test('standalone page recovers an unknown create acknowledgment with the same as
 }) => {
   await page.getByRole('button', { name: '保存 HTML 页面' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('标题 · 必填', { exact: true }).fill('独立 HTML');
+  await dialog.getByRole('button', { name: '粘贴代码' }).click();
   await dialog.getByRole('textbox', { name: 'HTML 代码', exact: true }).fill('<h1>独立页面</h1>');
-  await dialog.getByRole('button', { name: '保存为页面' }).click();
+  await dialog.getByLabel('标题', { exact: true }).fill('独立 HTML');
+  await dialog.getByLabel('保存到', { exact: true }).selectOption('fixture-parent');
+  await dialog.getByRole('button', { name: '保存并打开' }).click();
   await expect(dialog.getByRole('alert')).toContainText('模拟响应丢失');
   await expect(page.getByLabel('页面数')).toHaveText('1');
-  await expect(dialog.getByLabel('标题 · 必填', { exact: true })).toBeDisabled();
-  await dialog.getByRole('button', { name: '保存为页面' }).click();
+  await expect(dialog.getByLabel('标题', { exact: true })).toBeDisabled();
+  await expect(dialog.getByLabel('保存到', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: '保存 HTML 页面' }).click();
+  await expect(dialog.getByLabel('保存到', { exact: true })).toHaveValue('fixture-parent');
+  await dialog.getByRole('button', { name: '保存并打开' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('创建页面')).not.toHaveText('');
+  await expect(page.getByLabel('保存位置')).toHaveText('fixture-parent');
   await expect(page.getByLabel('页面数')).toHaveText('1');
   await expect(page.getByLabel('上传次数')).toHaveText('1');
+});
+
+test('a pasted AI code fence becomes a named preview without uploading, and source edits preserve its interaction until updating', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '保存 HTML 页面' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('region', { name: 'HTML 预览' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: '粘贴代码' }).click();
+  const source = dialog.getByLabel('HTML 代码', { exact: true });
+  await source.evaluate(element => {
+    const data = new DataTransfer();
+    data.setData(
+      'text/plain',
+      '```html\n<title>季度报告</title><button onclick="this.textContent=\'已点击\'">点击</button>\n```',
+    );
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(dialog.getByLabel('标题', { exact: true })).toHaveValue('季度报告');
+  const button = dialog.frameLocator('iframe').frameLocator('iframe').getByRole('button');
+  await button.click();
+  await expect(button).toHaveText('已点击');
+  await expect(dialog.getByRole('checkbox', { name: '加载外部资源' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: '编辑源码' }).click();
+  await source.fill('<title>改稿</title><button>新版本</button>');
+  await expect(button).toHaveText('已点击');
+  await dialog.getByRole('button', { name: '更新预览', exact: true }).first().click();
+  await expect(button).toHaveText('新版本');
+  await expect(page.getByLabel('上传次数')).toHaveText('0');
 });

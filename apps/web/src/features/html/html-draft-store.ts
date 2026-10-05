@@ -11,6 +11,8 @@ export interface HtmlDraft {
   bytes: Uint8Array;
   filename: string;
   title: string;
+  titleEdited?: boolean;
+  parentId?: string | null;
   caption: string;
   height: number;
   externalResources: boolean;

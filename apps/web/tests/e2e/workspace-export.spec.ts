@@ -29,7 +29,7 @@ async function createPage(page: Page, title: string, parentId: string | null = n
       response.status() === 201,
   );
   if (parentId === null) {
-    await page.getByRole('button', { name: '新建页面', exact: true }).click();
+    await page.getByRole('button', { name: '新建文章', exact: true }).click();
   } else {
     const parent = page.locator(`[data-page-id="${parentId}"]`);
     await parent.hover();

@@ -1068,11 +1068,11 @@ it('navigates a newly created page into edit mode through the one-time intent', 
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
-  await userEvent.click(await screen.findByRole('button', { name: '新建页面' }));
+  await userEvent.click(await screen.findByRole('button', { name: '新建文章' }));
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
-  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('未命名页面');
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('');
   await waitFor(() => expect(appRouter.state.location.search).not.toContain('mode'));
 });
 

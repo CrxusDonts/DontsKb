@@ -1260,7 +1260,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Changed before create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建文章' }));
 
     expect(events).toEqual(['flush-start']);
     finishFlush();
@@ -1401,7 +1401,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Draft survives create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建文章' }));
 
     await waitFor(() => expect(events).toEqual(['flush-failed', 'create:尚未同步', 'navigate']));
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
@@ -1703,7 +1703,7 @@ it.each(['navigate', 'create'] as const)(
     await waitForEditorText('Server content');
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'ONLY IN MEMORY' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿保存失败');
-    const button = screen.getByRole('button', { name: action === 'navigate' ? 'Page two' : '新建页面' });
+    const button = screen.getByRole('button', { name: action === 'navigate' ? 'Page two' : '新建文章' });
     await userEvent.click(button);
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('尚未安全保存'));
     expect(navigate).not.toHaveBeenCalled();

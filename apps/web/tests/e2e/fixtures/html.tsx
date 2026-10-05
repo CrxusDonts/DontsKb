@@ -26,15 +26,27 @@ function Fixture() {
   const [savingPage, setSavingPage] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState(0);
+  const [savedParent, setSavedParent] = useState<string | null>(null);
   const pageApi = useMemo(() => {
     const receipts = new Map<string, string>();
     let failed = false;
     return {
+      listDocumentTree: async () => [
+        {
+          id: 'fixture-parent',
+          workspaceId: '10000000-0000-4000-8000-000000000002',
+          title: '项目笔记',
+          parentId: null,
+          sortOrder: 'a',
+          revision: 1,
+        },
+      ],
       createDocument: async (input: import('../../../src/features/documents/use-document').CreateDocumentInput) => {
         const operationId = input.operationId!;
         const id = receipts.get(operationId) ?? crypto.randomUUID();
         receipts.set(operationId, id);
         setPageCount(receipts.size);
+        setSavedParent(input.parentId ?? null);
         if (!failed) {
           failed = true;
           throw new Error('模拟响应丢失');
@@ -74,6 +86,7 @@ function Fixture() {
     <AssetContentProvider value={contentClient}>
       <main style={{ maxWidth: 960, margin: 'auto', padding: 16 }}>
         <button onClick={() => setSavingPage(true)}>保存 HTML 页面</button>
+        <output aria-label="保存位置">{savedParent ?? 'root'}</output>
         <output aria-label="页面数">{pageCount}</output>
         <output aria-label="创建页面">{created ?? ''}</output>
         {savingPage ? (

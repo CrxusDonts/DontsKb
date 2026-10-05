@@ -11,7 +11,7 @@ export interface HtmlPreviewProps {
   title: string;
   active?: boolean;
   excludedOrigins?: readonly string[];
-  height?: number;
+  height?: number | string;
 }
 const noOrigins: readonly string[] = [];
 export function HtmlPreview({

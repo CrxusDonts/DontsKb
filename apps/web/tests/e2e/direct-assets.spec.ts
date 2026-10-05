@@ -117,7 +117,7 @@ test('direct private assets survive editing, reload, history restore and logout 
       }),
     );
   });
-  await page.getByRole('button', { name: '新建页面' }).click();
+  await page.getByRole('button', { name: '新建文章' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });
@@ -287,7 +287,7 @@ test('reacquires after an injected genuinely expired S3 signature returns a real
   expect(actuallyExpired).toBe(true);
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建页面' }).click();
+  await page.getByRole('button', { name: '新建文章' }).click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const documentId = new URL(page.url()).pathname.split('/').at(-1)!;
   const title = page.getByRole('textbox', { name: '页面标题' });

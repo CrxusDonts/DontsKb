@@ -24,7 +24,7 @@ test('restores from refresh-only storage and remains logged out after reopening'
   const titleText = `持久登录验证 ${runId}`;
   const bodyText = `refresh-only reopen ${runId}`;
 
-  await page.getByRole('button', { name: '新建页面', exact: true }).click();
+  await page.getByRole('button', { name: '新建文章', exact: true }).click();
   await page.getByRole('textbox', { name: '页面标题', exact: true }).fill(titleText);
   await page.getByRole('textbox', { name: '正文编辑器', exact: true }).fill(bodyText);
   await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');

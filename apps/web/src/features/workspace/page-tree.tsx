@@ -1,5 +1,5 @@
-import { CaretDownIcon, CaretLeftIcon, MagnifyingGlassIcon, NotePencilIcon } from '@phosphor-icons/react';
-import { type ReactNode, useId, useState } from 'react';
+import { CaretDownIcon, CaretLeftIcon, MagnifyingGlassIcon, NotePencilIcon, FileHtmlIcon } from '@phosphor-icons/react';
+import { type ReactNode, useId, useState, useRef, useEffect } from 'react';
 
 import { Button } from '../../ui/button';
 import type { DocumentApi } from '../documents/use-document';
@@ -111,6 +111,15 @@ export function PageTree({
 }: PageTreeProps) {
   const [expanded, setExpanded] = useState(true);
   const listId = useId();
+  const creationMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: PointerEvent) => {
+      if (creationMenu.current && !creationMenu.current.contains(event.target as Node))
+        creationMenu.current.open = false;
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, []);
   return (
     <nav
       aria-hidden={hidden}
@@ -151,25 +160,57 @@ export function PageTree({
           </kbd>
         </button>
       </div>
-      <div className="page-create-actions grid shrink-0 gap-1 mb-4" aria-label="新建页面">
+      <div className="page-create-actions relative flex flex-wrap shrink-0 gap-1 mb-4" aria-label="创建内容">
         <Button
           variant="primary"
           size="sm"
-          className="min-h-9 justify-start gap-2.5 px-2.5 text-[13px]"
+          className="min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[13px]"
           type="button"
-          aria-label="新建页面"
+          aria-label="新建文章"
           busy={createPageBusy}
           disabled={onCreatePage === undefined}
           title="在工作区顶层创建页面"
           onClick={() => onCreatePage?.(null)}
         >
           <NotePencilIcon aria-hidden="true" size={17} />
-          <span>{createPageBusy ? '正在创建…' : '新建页面'}</span>
+          <span>{createPageBusy ? '正在创建…' : '新建文章'}</span>
         </Button>
         {onCreateHtml ? (
-          <Button size="sm" variant="ghost" className="justify-start" onClick={onCreateHtml}>
-            保存 HTML
-          </Button>
+          <details
+            ref={creationMenu}
+            className="relative"
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false;
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary
+              aria-label="更多新建方式"
+              className="flex min-h-9 min-w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-solid border-subtle bg-raised text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&::-webkit-details-marker]:hidden"
+            >
+              <CaretDownIcon size={16} aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border border-solid border-subtle bg-raised p-1.5 shadow-[var(--shadow-overlay)]">
+              <button
+                type="button"
+                disabled={createPageBusy}
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg border-0 bg-transparent px-3 text-left text-sm text-foreground hover:bg-hover disabled:opacity-50"
+                onClick={() => {
+                  if (creationMenu.current) creationMenu.current.open = false;
+                  onCreateHtml();
+                }}
+              >
+                <FileHtmlIcon size={18} aria-hidden="true" />
+                导入 HTML
+              </button>
+            </div>
+          </details>
         ) : null}
         {createPageBusy ? (
           <span className="sr-only" role="status">
