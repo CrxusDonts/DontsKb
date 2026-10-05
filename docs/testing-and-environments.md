@@ -75,7 +75,24 @@ corepack pnpm --filter @dontskb/web exec vitest run --project=components
 corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/document-departure.test.ts
 ```
 
-共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；构建仍可使用缓存。`verify` 的门禁集合以根 package.json 为准：先运行 lint、只读格式与 Web 弃用检查，再运行测试、类型、构建和 `test:artifact:built`，避免产物检查再次构建；独立 `test:artifact` 仍会先构建。发布 CI 使用同样的 lint/格式门禁，并继续执行完整的包级测试、类型、构建、产物与运维检查。
+共享准备代码优先放对应 `tests/support`；相同状态矩阵用参数化用例。单元、数据库、浏览器用例即使描述相似，也可能各自验证不同边界，不按数量直接删除。测试和类型检查禁用 Turbo 缓存；它们依赖的 SDK 构建仍可复用缓存。`verify` 保留全量入口：先运行 lint、只读格式与 Web 弃用检查，再运行测试、类型、构建和 `test:artifact:built`，避免产物检查再次构建；独立 `test:artifact` 仍会先构建。
+
+### 部署 CI 的增量验证
+
+`deploy-production.yml` 使用 `scripts/ci-verify.mjs`，从同一工作流最近成功、且属于当前提交祖先的 `main` SHA 比较到当前提交，再用 Turbo 原生 Git/依赖图选择改动包及消费者。中间失败或跳过的提交仍在比较范围内。没有可用基点、查询失败、锁文件/全局配置/CI/根脚本等未知输入变化时回退全量；手动运行默认勾选 `full_verify`，可用于完整复核。
+
+| 改动 | CI 验证和交付 |
+| --- | --- |
+| Web | Web 单元测试及依赖类型检查、弃用检查、Web 打包；不运行无关 API/SDK 产物或 CLI 安装器测试 |
+| API | API 单元/HTTP、类型、构建、已构建产物和备份保护测试 |
+| 共享包 | 改动包及消费者测试；检查与构建依赖由 Turbo 图补齐 |
+| CLI / 扩展 | 相关包验证及专用工具检查；没有生产应用改动时跳过 SSH 部署 |
+| ops / Compose / 运维测试 | 备份及工具保护检查，然后按需要部署；不连带运行无关应用测试 |
+| docs / README / AGENTS | lint、格式检查；没有其他改动时跳过应用验证和部署 |
+
+类型检查通过后，CI 对 Web 使用 `build:bundle`，省去 `build` 中第二次 `tsc`；日常独立 `build` 仍包含类型检查。API 和 SDK 仅在被选中时运行产物检查。工具检查保留部署、配置、架构和测试入口保护，CLI 安装器/发布及扩展发布检查只在对应包变化、工具测试自身变化或全量模式下执行。CLI 和扩展发布流程各自运行完整的客户端与 SDK/api-client 单元测试及类型检查；扩展的 `main` 分发仅由相关路径触发，版本 tag 和手动分发仍会验证并生成 ZIP/校验和。
+
+服务器 Docker 构建、迁移、按迁移触发的备份及最终健康检查继续执行。这里不使用 CI 缓存替代数据库或真实浏览器验收，也不把 CI 的 Node/Web 产物当成生产镜像。
 
 ### 架构边界回归
 

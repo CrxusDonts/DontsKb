@@ -4,9 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full_verify:
+        description: Run the complete verification gate
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: dontskb-production
@@ -17,10 +23,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         id: node
         with:
@@ -40,6 +49,12 @@ jobs:
             pnpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ steps.pnpm.outputs.version }}-
       - name: Install the locked workspace dependencies
         run: corepack pnpm install --frozen-lockfile
+      - name: Select changes since the last successful production workflow
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full_verify }}
+        run: node scripts/ci-verify.mjs plan
       - name: Cache Turbo build results
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -52,22 +67,30 @@ jobs:
       - name: Verify repository formatting
         run: corepack pnpm format:check
       - name: Check deprecated Web APIs
+        if: steps.scope.outputs.web == 'true'
         run: corepack pnpm check:deprecations
       - name: Run unit and HTTP tests without caching
-        run: 'corepack pnpm exec turbo run test --cache=local: --concurrency=2'
+        if: steps.scope.outputs.packages == 'true'
+        run: node scripts/ci-verify.mjs test
       - name: Check types without caching
-        run: 'corepack pnpm exec turbo run check --cache=local:'
+        if: steps.scope.outputs.packages == 'true'
+        run: node scripts/ci-verify.mjs check
       - name: Build the release with local caching
-        run: corepack pnpm exec turbo run build --cache=local:rw
-      - name: Test the built API artifact
-        run: corepack pnpm test:artifact:built
+        if: steps.scope.outputs.packages == 'true'
+        run: node scripts/ci-verify.mjs build
+      - name: Test affected built artifacts
+        if: steps.scope.outputs.packages == 'true'
+        run: node scripts/ci-verify.mjs artifact
       - name: Test backup and restore safeguards
+        if: steps.scope.outputs.backup == 'true'
         run: corepack pnpm test:backup
       - name: Test repository and deployment tooling
-        run: corepack pnpm test:tooling
+        if: steps.scope.outputs.tooling == 'true'
+        run: node scripts/ci-verify.mjs tooling
 
   deploy:
     needs: verify
+    if: needs.verify.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

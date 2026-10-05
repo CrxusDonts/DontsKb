@@ -109,8 +109,25 @@ GitHub concurrency and the server's `flock` serialize deployments; running
 deployments are not cancelled by subsequent pushes. The workflow pins its actions
 to commit SHAs and uses the repository's Corepack/pnpm version.
 
-The verification gate set is defined by the root package.json `verify` script; CI keeps separate steps for diagnosis, including lint, formatting and Web deprecation checks. Verification has separately timed dependency installation, tests, type checks,
-build, artifact tests, backup tests, and tooling tests. Actions caches the pnpm
+The root package.json `verify` script remains the complete local gate. CI uses
+`scripts/ci-verify.mjs` to compare the current commit with the most recent successful
+run of this workflow on `main` whose SHA is an ancestor of the current commit.
+Failed/intervening commits remain in scope. Missing or inaccessible baselines and
+global configuration, lockfile, CI or unclassified root changes fall back to the
+complete gate; manual runs default to `full_verify=true`. Turbo selects affected
+packages and consumers using its native Git/dependency graph. Documentation-only
+and client-only changes do not start an unrelated production deployment.
+
+CI keeps separately timed lint, formatting, affected Web deprecation checks,
+tests, type checks, build, artifact, backup and tooling checks for diagnosis.
+Web bundles after the type-check step without a second `tsc`; standalone Web
+`build` retains its type check. API/SDK artifact checks run for selected packages,
+and backup safeguards run for API/operations/Compose changes or full verification.
+Client-specific tooling runs for the affected client, changes to tooling tests,
+or the complete gate. CLI/extension release workflows independently test and check
+their clients and SDK/API client dependencies. See [the testing matrix](testing-and-environments.md#部署-ci-的增量验证).
+
+Actions caches the pnpm
 store (not `node_modules`) by OS, architecture, Node/pnpm versions, and lockfile;
 installation always runs with `--frozen-lockfile`, including on cache hits.
 Turbo build results in `.turbo/cache` use the same compatibility boundaries plus
@@ -118,8 +135,11 @@ the commit SHA, with prior commits under the same lockfile as restore candidates
 Turbo then checks each task's source/dependency hash before reusing its outputs;
 the shared `tsconfig.base.json`, `NODE_ENV`, and `VITE_*` build variables participate
 in hashing. Changes to other build-time inputs must be reflected in `turbo.json`.
-Tests and type checks disable both cache reads and writes in the shared Turbo task configuration; CI also explicitly disables cache access. The test task uses bounded package concurrency and does not run dependency-package tests merely because a consumer is selected. The shared `test:artifact:built` entry executes
-the API built or restored by the build step without another redundant build;
+Tests and type checks disable both cache reads and writes in the shared Turbo task
+configuration; prerequisite build tasks may still reuse the local build cache.
+The test task uses bounded package concurrency and does not run dependency-package
+tests merely because a consumer is selected. Artifact checks execute
+the API/SDK built or restored by the build step without another redundant build;
 the standalone `test:artifact` command still builds first for local use.
 Cold or missing caches run normally. The first successful run populates caches;
 compare subsequent step timings to measure the benefit. These Actions caches do
