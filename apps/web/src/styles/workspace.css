@@ -7,11 +7,35 @@
     min-width: 210px;
     max-width: min(300px, calc(100vw - 16px));
     padding: 6px;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-raised);
     box-shadow: var(--shadow-overlay);
     color: var(--text-primary);
+  }
+  .sortable-page-row-content {
+    --page-indent: 12px;
+    position: relative;
+  }
+  .sortable-page-row-content::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset-block: -1px;
+    left: 12px;
+    width: calc(var(--page-depth, 0) * var(--page-indent));
+    background-image: linear-gradient(to right, var(--border-subtle) 1px, transparent 1px);
+    background-size: var(--page-indent) 100%;
+  }
+  @media (pointer: coarse) {
+    .sortable-page-row-content {
+      --page-indent: 10px;
+    }
+    .sortable-page-row-content::before {
+      left: 14px;
+    }
   }
   .state-switch {
     position: relative;
@@ -135,7 +159,7 @@
 
   .workspace-shell {
     display: grid;
-    grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr) 320px;
+    grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr) 320px;
     min-block-size: 100vh;
     overflow: clip;
     transition: grid-template-columns var(--motion-standard) ease;
@@ -146,7 +170,7 @@
   }
 
   .workspace-shell.context-collapsed {
-    grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr);
+    grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr);
   }
 
   .workspace-shell.pages-collapsed.context-collapsed {
@@ -532,7 +556,7 @@
   @media (max-width: 1439px) {
     .workspace-shell,
     .workspace-shell.context-collapsed {
-      grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr);
+      grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr);
     }
 
     .workspace-shell.pages-collapsed,
@@ -689,7 +713,7 @@
 
   /* The assistant shares the detail column without remounting the editor. */
   .workspace-shell.agent-open {
-    grid-template-columns: var(--page-tree-width, 248px) minmax(0, 1fr) auto;
+    grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr) auto;
     transition: none;
   }
   .workspace-shell.agent-open.pages-collapsed {
@@ -793,7 +817,7 @@
     position: relative;
   }
   .navigation-slot > .page-tree {
-    inline-size: var(--page-tree-width, 248px);
+    inline-size: var(--page-tree-width, 288px);
     transition:
       transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
       opacity 160ms,

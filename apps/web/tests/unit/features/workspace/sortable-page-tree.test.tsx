@@ -118,7 +118,7 @@ it('exposes the same page menu from the touch-friendly more button', async () =>
   expect(screen.queryByRole('menuitem', { name: '新建子页面' })).not.toBeInTheDocument();
 });
 
-it('renders only current-workspace server pages with active navigation and named drag handles', async () => {
+it('renders only current-workspace server pages with active navigation and a single row action', async () => {
   const openDocument = vi.fn();
   const createPage = vi.fn();
   const api = documentApi({
@@ -143,11 +143,13 @@ it('renders only current-workspace server pages with active navigation and named
   expect(within(pages).getByRole('button', { name: 'alpha' })).toBeVisible();
   expect(within(pages).getByRole('button', { name: 'beta' })).toHaveAttribute('aria-current', 'page');
   expect(within(pages).queryByText('foreign')).not.toBeInTheDocument();
-  expect(within(pages).getByRole('button', { name: '移动页面：beta' })).toBeVisible();
+  expect(within(pages).queryByRole('button', { name: '移动页面：beta' })).not.toBeInTheDocument();
+  expect(within(pages).getAllByRole('button')).toHaveLength(4);
 
   await userEvent.click(within(pages).getByRole('button', { name: 'alpha' }));
   expect(openDocument).toHaveBeenCalledWith('alpha');
-  await userEvent.click(within(pages).getByRole('button', { name: '在「alpha」下新建子页面' }));
+  await userEvent.click(within(pages).getByRole('button', { name: '页面操作：alpha' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '新建子页面' }));
   expect(createPage).toHaveBeenCalledWith('alpha');
 });
 
@@ -156,14 +158,14 @@ it('moves a focused page with the dnd-kit keyboard sensor', async () => {
   const beta = treeItem('beta', 'workspace-1', 'b');
   const moveDocument = vi.fn(async () => undefined);
   render(<SortablePageTree items={[alpha, beta]} onMoveDocument={moveDocument} />);
-  const handle = screen.getByRole('button', { name: '移动页面：beta' });
+  const handle = screen.getByRole('treeitem', { name: 'beta' });
   const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
   handle.focus();
 
   fireEvent.keyDown(handle, { code: 'Space' });
-  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => expect(handle).toHaveAttribute('data-dragging', 'true'));
   fireEvent.keyDown(handle, { code: 'ArrowUp' });
   fireEvent.keyDown(handle, { code: 'Space' });
 
@@ -179,8 +181,8 @@ it('moves a focused page with the dnd-kit keyboard sensor', async () => {
 });
 
 it.each([
-  { parentId: null, offset: 18, targetParentId: 'alpha' },
-  { parentId: 'alpha', offset: -18, targetParentId: null },
+  { parentId: null, offset: 12, targetParentId: 'alpha' },
+  { parentId: 'alpha', offset: -12, targetParentId: null },
 ])(
   'moves a page horizontally on its own row from $parentId to $targetParentId with the pointer sensor',
   async ({ parentId, offset, targetParentId }) => {
@@ -188,14 +190,14 @@ it.each([
     const beta = { ...treeItem('beta', 'workspace-1', 'b'), parentId };
     const moveDocument = vi.fn(async () => undefined);
     render(<SortablePageTree items={[alpha, beta]} onMoveDocument={moveDocument} />);
-    const handle = screen.getByRole('button', { name: '移动页面：beta' });
+    const handle = screen.getByRole('treeitem', { name: 'beta' });
     const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
     vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
     vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
 
     fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 100, clientY: 48 });
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 100 + offset, clientY: 48 });
-    await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(handle).toHaveAttribute('data-dragging', 'true'));
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 100 + offset, clientY: 48 });
     vi.useFakeTimers();
     try {
@@ -224,17 +226,17 @@ it('does not send a move when a keyboard drop keeps the parent and sibling posit
       onMoveDocument={moveDocument}
     />,
   );
-  const handle = screen.getByRole('button', { name: '移动页面：beta' });
+  const handle = screen.getByRole('treeitem', { name: 'beta' });
   const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
   vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 200, 32));
   handle.focus();
 
   fireEvent.keyDown(handle, { code: 'Space' });
-  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => expect(handle).toHaveAttribute('data-dragging', 'true'));
   fireEvent.keyDown(handle, { code: 'Space' });
 
-  await waitFor(() => expect(handle).not.toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => expect(handle).not.toHaveAttribute('data-dragging', 'true'));
   expect(moveDocument).not.toHaveBeenCalled();
 });
 
@@ -343,4 +345,22 @@ it('rolls back a failed optimistic move, refetches conflicts, and exposes the re
     ).toEqual(['alpha', 'beta']);
     expect(listDocumentTree).toHaveBeenCalledTimes(2);
   });
+});
+
+it('moves a page from its menu without offering itself or descendants as destinations', async () => {
+  const move = vi.fn(async () => undefined);
+  const items = [
+    treeItem('alpha', 'workspace-1', 'a'),
+    { ...treeItem('child', 'workspace-1', 'b'), parentId: 'alpha' },
+    treeItem('beta', 'workspace-1', 'c'),
+  ];
+  render(<SortablePageTree items={items} onMoveDocument={move} />);
+  await userEvent.click(screen.getByRole('button', { name: '页面操作：alpha' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '移动页面' }));
+  expect(screen.queryByRole('menuitem', { name: '移动到：alpha' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: '移动到：child' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('menuitem', { name: '移动到：beta' }));
+  expect(move).toHaveBeenCalledWith(
+    expect.objectContaining({ documentId: 'alpha', baseRevision: 1, targetParentId: 'beta', beforeDocumentId: null }),
+  );
 });

@@ -1,7 +1,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 const preferenceKey = 'dontskb:page-tree-width';
-const defaultWidth = 248;
+const defaultWidth = 288;
 const minWidth = 220;
 const clamp = (width: number, max: number) => Math.round(Math.max(minWidth, Math.min(max, width)));
 const viewportLimit = () => Math.max(minWidth, Math.min(480, window.innerWidth - 400));

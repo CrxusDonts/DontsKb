@@ -48,17 +48,10 @@ for (const width of [1440, 375]) {
       ).toBe(false);
       if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
       const parent = page.locator('[data-page-id="fixture-parent"]');
-      if (width < 720) {
-        await parent.getByRole('button', { name: '页面操作：原页面', exact: true }).click();
-        const addChild = page.getByRole('menuitem', { name: '新建子页面', exact: true });
-        expect((await addChild.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        await addChild.click();
-      } else {
-        await parent.hover();
-        const addChild = parent.getByRole('button', { name: '在「原页面」下新建子页面' });
-        await expect(addChild).toHaveCSS('opacity', '1');
-        await addChild.click();
-      }
+      await parent.getByRole('button', { name: '页面操作：原页面', exact: true }).click();
+      const addChild = page.getByRole('menuitem', { name: '新建子页面', exact: true });
+      if (width < 720) expect((await addChild.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await addChild.click();
       await expect(title).toHaveValue('');
       if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
       await expect(parent.getByRole('button', { name: '折叠页面：原页面' })).toBeVisible();

@@ -20,9 +20,9 @@ for (const width of [1440, 833]) {
     await page.mouse.down();
     await page.mouse.move(bounds.x + bounds.width / 2 + 70, 400, { steps: 8 });
     await page.mouse.up();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(318, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(358, 0);
     await page.reload();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(318, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(358, 0);
     await separator.focus();
     await page.keyboard.press('Home');
     await expect(separator).toHaveAttribute('aria-valuenow', '220');
@@ -36,11 +36,11 @@ for (const width of [1440, 833]) {
     await page.mouse.up();
     await expect(separator).toHaveAttribute('aria-valuenow', '230');
     await separator.dblclick();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(248, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(288, 0);
     await page.getByRole('button', { name: '收起页面列表' }).click();
     await expect(separator).toHaveCount(0);
     await page.getByRole('button', { name: '展开页面列表' }).click();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(248, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(288, 0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
@@ -92,6 +92,13 @@ for (const width of [1440, 833]) {
     await page.getByRole('button', { name: '折叠页面：知识工作区', exact: true }).click();
     const requestCount = await page.evaluate(() => document.documentElement.dataset.treeRequests);
     const destination = sidebar.getByRole('button', { name: '工程笔记', exact: true });
+    const label = destination;
+    const labelWidth = (await label.boundingBox())!.width;
+    expect(labelWidth).toBeGreaterThan(200);
+    await destination.hover();
+    expect((await label.boundingBox())!.width).toBe(labelWidth);
+    await expect(destination.locator('..').locator('..').getByRole('button')).toHaveCount(2);
+
     await destination.click();
     await expect(page.getByText('正在加载文档…', { exact: true })).toBeVisible();
     await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
@@ -131,6 +138,22 @@ test('tree keyboard navigation separates focus, activation and expansion', async
   await expect(page.getByRole('treeitem', { name: '灵感与参考', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('灵感与参考');
+  const moving = page.getByRole('treeitem', { name: '工程笔记', exact: true });
+  const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
+  const before = await tree
+    .locator('[data-page-id]')
+    .evaluateAll(rows => rows.map(row => row.getAttribute('data-page-id')));
+  await moving.focus();
+  await page.keyboard.press('Space');
+  await expect(moving).toHaveAttribute('data-dragging', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(tree.locator('[data-drop-target]')).toHaveCount(1);
+  await page.keyboard.press('Space');
+  await expect(moving).toHaveAttribute('data-dragging', 'false');
+  await expect
+    .poll(() => tree.locator('[data-page-id]').evaluateAll(rows => rows.map(row => row.getAttribute('data-page-id'))))
+    .not.toEqual(before);
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('灵感与参考');
 });
 
 test('pointer dragging reparents a leaf and sidebar collapse retains branches', async ({ page }) => {
@@ -139,11 +162,17 @@ test('pointer dragging reparents a leaf and sidebar collapse retains branches', 
   const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
   const row = tree.getByRole('treeitem', { name: '工程笔记', exact: true });
   await row.hover();
-  const handle = row.getByRole('button', { name: '移动页面：工程笔记', exact: true });
+  const handle = row.getByRole('button', { name: '工程笔记', exact: true });
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 18, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2, { steps: 6 });
+  await expect(row).toHaveAttribute('data-dragging', 'true');
+  await page.mouse.move(box.x + box.width / 2 + 14, box.y + box.height / 2, { steps: 2 });
+  await expect(tree.getByRole('treeitem', { name: '产品与设计', exact: true })).toHaveAttribute(
+    'data-drop-target',
+    'inside',
+  );
   await page.mouse.up();
   await expect(row).toHaveAttribute('aria-level', '2');
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
@@ -192,4 +221,10 @@ test('page more button opens the same menu on a narrow layout', async ({ page })
       }),
     )
     .toBe(true);
+  await menu.getByRole('menuitem', { name: '移动页面', exact: true }).click();
+  await expect(menu.getByRole('menuitem', { name: '移动到：工程笔记', exact: true })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: '移动到：产品与设计', exact: true }).click();
+  await expect(page.getByRole('treeitem', { name: '工程笔记', exact: true })).toHaveAttribute('aria-level', '2');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });
