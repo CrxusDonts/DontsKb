@@ -145,6 +145,12 @@ Cold or missing caches run normally. The first successful run populates caches;
 compare subsequent step timings to measure the benefit. These Actions caches do
 not replace the server's Docker cache or skip backups, migrations, or health checks.
 
+API/migration and Web image builds limit pnpm registry request concurrency to 8
+and allow 180 seconds per request. This accommodates slow large-package downloads
+on the production host while retaining the frozen lockfile and supply-chain
+policies. If dependency downloads still fail, inspect the registry/network error
+before retrying; a build failure occurs before stopping API writers or migrating.
+
 The currently provisioned Ubuntu host keeps this application under
 `/home/ubuntu/dontskb`:
 
