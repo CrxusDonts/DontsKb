@@ -606,6 +606,8 @@ export function DocumentEditor({
       if (editor.isDestroyed || !editor.isEditable || document.querySelector('dialog[open], [aria-modal="true"]'))
         return;
       didFocusOnReady.current = true;
+      // The writer may have already placed the cursor or started naming the page.
+      if (editor.isFocused || document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return;
       editor.commands.focus('start', { scrollIntoView: false });
     });
     return () => cancelAnimationFrame(frame);
