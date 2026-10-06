@@ -1,22 +1,21 @@
-import { UPLOAD_CLEANUP_GRACE_MS } from './cleanup-uploads';
 import { createHash, randomUUID } from 'node:crypto';
-
-import type { ActorContext } from '@dontskb/shared';
+import type { ActorContext, WorkspaceId } from '@dontskb/shared';
 
 import {
+  type Asset,
+  type AssetMetadata,
   AssetNotFoundError,
   assetObjectMimeType,
   InvalidAssetContentError,
   toAssetMetadata,
   validateAssetUpload,
   validateAssetUploadMetadata,
-  type Asset,
-  type AssetMetadata,
 } from '../domain/asset';
 import type { AssetRepository } from '../domain/asset-repository';
 import type { AssetStorage } from '../domain/asset-storage';
 import { createAssetStorageKey } from '../domain/asset-storage-key';
-import { DirectUploadUnavailableError, type AssetUploadRepository } from '../domain/asset-upload';
+import { AssetStorageError, type AssetUploadRepository, DirectUploadUnavailableError } from '../domain/asset-upload';
+import { UPLOAD_CLEANUP_GRACE_MS } from './cleanup-uploads';
 
 type AssetServiceOptions = {
   createId?: () => string;
@@ -79,6 +78,22 @@ export class AssetService {
       directUpload: this.storage.direct !== undefined,
       htmlExcludedOrigins: [...(this.storage.htmlExcludedOrigins ?? [])],
     };
+  }
+
+  /** Only call after publishing has authorized a current-version resource manifest entry. */
+  async streamPublicationAsset(workspaceId: string, assetId: string): Promise<AsyncIterable<Uint8Array>> {
+    const asset = await this.assets.findById(workspaceId as WorkspaceId, assetId);
+    if (!asset || asset.status !== 'active') throw new AssetNotFoundError(assetId);
+    try {
+      if (this.storage.stream) return await this.storage.stream(asset.storageKey);
+      const bytes = await this.storage.read(asset.storageKey);
+      if (bytes.byteLength !== asset.size || bytes.byteLength > 20 * 1024 * 1024) throw new AssetStorageError();
+      return (async function* () {
+        yield bytes;
+      })();
+    } catch {
+      throw new AssetStorageError();
+    }
   }
 
   async initiateUpload(actor: ActorContext, input: { filename: string; mimeType: string; size: number }) {

@@ -24,6 +24,9 @@ describe('LocalAssetStorage', () => {
     await storage.put(key, bytes);
 
     await expect(storage.read(key)).resolves.toEqual(bytes);
+    const streamed: number[] = [];
+    for await (const chunk of await storage.stream(key)) streamed.push(...chunk);
+    expect(streamed).toEqual([0, 1, 2, 254, 255]);
     await expect(storage.put(key, Uint8Array.of(9))).rejects.toThrow();
     await expect(storage.read(key)).resolves.toEqual(bytes);
     await expect(readFile(join(directory, key))).resolves.toEqual(Buffer.from(bytes));

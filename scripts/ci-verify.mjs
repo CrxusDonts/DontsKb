@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,7 +71,7 @@ export function planVerification({
     full,
     reason,
     packages,
-    deploy: full || operations || packages.some(pkg => ['@dontskb/api', '@dontskb/web'].includes(pkg)),
+    deploy: full || operations || packages.some(pkg => ['@dontskb/api', '@dontskb/web', '@dontskb/blog'].includes(pkg)),
     web: packages.includes('@dontskb/web'),
     tooling: full || operations || packages.length > 0 || files.some(file => file.startsWith('tests/tooling/')),
     allTooling: full || files.some(file => file.startsWith('tests/tooling/')),

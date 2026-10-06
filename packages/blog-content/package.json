@@ -1,0 +1,20 @@
+{
+  "name": "@dontskb/blog-content",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "check": "tsc --noEmit && tsc --project tsconfig.test.json",
+    "test": "vitest run tests/unit"
+  },
+  "dependencies": {
+    "@dontskb/editor": "workspace:*"
+  }
+}

@@ -1,11 +1,10 @@
-import { DialogSurface } from '../../ui/dialog';
 import { ArrowClockwiseIcon, FileTextIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
+import { DialogSurface } from '../../ui/dialog';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import {
@@ -331,7 +330,7 @@ export function TrashDialog({
         </div>
         <p className="mt-3 mb-0 min-h-[3.25rem] shrink-0 text-sm leading-7 text-muted">
           {kind === 'pages'
-            ? '恢复页面时会同时恢复同一批移入回收站的子页面；原父页面不可用时会恢复到工作区顶层。'
+            ? '已发布的博客版本独立保留，需要在设置 → 博客中单独撤回。恢复页面时会同时恢复同一批移入回收站的子页面；原父页面不可用时会恢复到工作区顶层。'
             : '恢复后的卡片会回到收集箱，并保留原有来源和关联页面。'}
         </p>
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">

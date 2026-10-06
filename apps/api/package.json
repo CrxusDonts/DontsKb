@@ -29,6 +29,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1127.0",
     "@aws-sdk/s3-request-presigner": "3.1127.0",
+    "@dontskb/blog-content": "workspace:*",
     "@dontskb/editor": "workspace:*",
     "@dontskb/shared": "workspace:*",
     "@earendil-works/pi-agent-core": "0.85.1",

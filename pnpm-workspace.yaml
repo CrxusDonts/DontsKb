@@ -8,6 +8,7 @@ allowBuilds:
   esbuild: true
   protobufjs: false
   re2: false
+  sharp: true
 
 minimumReleaseAgeExclude:
   - '@tiptap/core@3.31.3'

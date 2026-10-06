@@ -1,0 +1,7 @@
+---
+import BlogLayout from '../../layouts/BlogLayout.astro';
+import { blogReader } from '../../lib/api';
+
+const tags = await blogReader().tags();
+---
+<BlogLayout title="标签"><section class="listing"><h1>Tags</h1><p class="subtitle">循着一个话题，读下去。</p><div class="tag-cloud">{tags.map(tag => <a class="pill" href={`/tags/${tag.slug}`}>{tag.name}<span class="count">{tag.count}</span></a>)}</div>{!tags.length && <p class="empty">文章发布后，标签会出现在这里。</p>}</section></BlogLayout>

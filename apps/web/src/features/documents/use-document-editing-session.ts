@@ -494,6 +494,10 @@ export function useDocumentEditingSession({
   };
   const exportBlock = operationBlock();
   const exportDisabledReason = exportBlock === undefined ? undefined : operationBlockedMessage(exportBlock, 'export');
+  const beforePublish = async () => {
+    await beforeOperation('publish');
+    return controller.state().revision;
+  };
   const beforeExport = () => beforeOperation('export');
   const beforeTrash = () => beforeOperation('trash');
   const beforeExternalWrite = async (targetId: string) => {
@@ -567,6 +571,7 @@ export function useDocumentEditingSession({
     checkpointDocument,
     guardDeparture,
     beforeExport,
+    beforePublish,
     beforeTrash,
     beforeExternalWrite,
     exportDisabledReason,

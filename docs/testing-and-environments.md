@@ -337,3 +337,7 @@ Web capture suite 使用实际 app/router 与拦截公开 HTTP 的无凭据 fixt
 ### HTML CLI 验证
 
 CLI 单元测试覆盖资源缓存、准备变更、替换保留展示、独立创建冻结与同操作恢复、跨服务器/账号拒绝和成功回执落盘失败。`corepack pnpm --filter @dontskb/cli test:process` 使用构建产物与本机 HTTP 协议夹具，验证 UTF-8 stdin 原字节（含 BOM/换行）、上传与丢响应恢复、无效/超限输入和 SIGINT。它不连接真实 API/数据库，不能作为生产写入或 HTML 浏览器运行验收。可设 `DONTKSB_CLI_BINARY=<当前平台的独立可执行文件>`，用同一 process suite 验证原生打包运行时；不要在 macOS 运行 Linux 二进制。
+
+## 博客发布验收
+
+发布集成测试只运行在显式专用 TEST_DATABASE_URL 中。博客浏览器脚本自行启动公共 API 夹具与 SSR 进程，产物在 apps/blog/.data/acceptance；知识库发布入口需核对真实保存确认顺序。执行命令见[个人博客](personal-blog.md#验证与主题来源)。

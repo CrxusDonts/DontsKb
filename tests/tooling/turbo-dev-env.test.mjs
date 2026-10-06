@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const expectedEnvironment = {
+  BLOG_ORIGIN: 'http://127.0.0.1:44321',
+  BLOG_HOST: '127.0.0.1',
+  BLOG_API_ORIGIN: 'http://127.0.0.1:43000',
   APP_ORIGIN: 'http://127.0.0.1:45173',
   BETTER_AUTH_SECRET: 'turbo-dev-env-contract-secret',
   JWT_SECRET: 'turbo-dev-jwt-env-contract-at-least-32-bytes',

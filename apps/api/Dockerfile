@@ -11,6 +11,8 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY apps/blog/package.json apps/blog/package.json
+COPY packages/blog-content/package.json packages/blog-content/package.json
 COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
@@ -22,6 +24,7 @@ FROM dependencies AS build
 COPY apps/api apps/api
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
+COPY packages/blog-content packages/blog-content
 RUN corepack pnpm --filter @dontskb/api build
 RUN corepack pnpm --filter @dontskb/api deploy --prod --legacy /prod/api
 
@@ -30,6 +33,7 @@ FROM dependencies AS migrate
 COPY apps/api apps/api
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
+COPY packages/blog-content packages/blog-content
 
 # Git checkouts created with a private umask may contain root-only files.
 # Keep ownership intact while allowing the non-root migration user to read them.

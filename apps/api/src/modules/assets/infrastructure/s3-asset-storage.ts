@@ -7,16 +7,15 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
-  assetObjectMimeType,
   AssetTooLargeError,
+  assetObjectMimeType,
   InvalidAssetContentError,
   MAX_ASSET_SIZE_BYTES,
 } from '../domain/asset';
 import type { AssetStorage, DirectAssetStorage } from '../domain/asset-storage';
+import { isAssetStorageKey } from '../domain/asset-storage-key';
 import { AssetStorageError } from '../domain/asset-upload';
 import type { S3AssetStorageConfig } from './asset-storage-config';
-
-import { isAssetStorageKey } from '../domain/asset-storage-key';
 
 export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
   readonly direct = this;
@@ -186,6 +185,28 @@ export class S3AssetStorage implements AssetStorage, DirectAssetStorage {
         if ('destroy' in body && typeof body.destroy === 'function') body.destroy();
       }
     });
+  }
+
+  async stream(key: string): Promise<AsyncIterable<Uint8Array>> {
+    const body = await this.safe(async () => {
+      const result = await this.client.send(new GetObjectCommand(this.object(key)), {
+        abortSignal: AbortSignal.timeout(30_000),
+      });
+      if (!result.Body || (result.ContentLength ?? 0) > MAX_ASSET_SIZE_BYTES) throw new AssetStorageError();
+      return result.Body as AsyncIterable<Uint8Array>;
+    });
+    return (async function* () {
+      let size = 0;
+      try {
+        for await (const chunk of body) {
+          size += chunk.byteLength;
+          if (size > MAX_ASSET_SIZE_BYTES) throw new AssetStorageError();
+          yield new Uint8Array(chunk);
+        }
+      } catch {
+        throw new AssetStorageError();
+      }
+    })();
   }
 
   async remove(key: string): Promise<void> {

@@ -1,17 +1,18 @@
-import { AgentModule } from './modules/agent/agent.module';
-import { SettingsModule } from './modules/settings/settings.module';
-import { Module, type MiddlewareConsumer, type NestModule, RequestMethod } from '@nestjs/common';
-
+import { type MiddlewareConsumer, Module, type NestModule, RequestMethod } from '@nestjs/common';
+import { DatabaseModule } from './db/database.module';
 import { HealthController } from './health.controller';
+import { AgentModule } from './modules/agent/agent.module';
+import { AssetsModule } from './modules/assets/assets.module';
+import { CapturesModule } from './modules/captures/captures.module';
+import { ExportsModule } from './modules/exports/exports.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { AuthMiddleware } from './modules/identity/interfaces/http/auth.middleware';
-import { KnowledgeModule } from './modules/knowledge/knowledge.module';
-import { SearchModule } from './modules/search/search.module';
-import { AssetsModule } from './modules/assets/assets.module';
-import { ExportsModule } from './modules/exports/exports.module';
 import { ImportsModule } from './modules/imports/imports.module';
-import { DatabaseModule } from './db/database.module';
-import { CapturesModule } from './modules/captures/captures.module';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module';
+import { PUBLIC_BLOG_GET_PATHS } from './modules/publishing/interfaces/http/public-blog-routes';
+import { PublishingModule } from './modules/publishing/publishing.module';
+import { SearchModule } from './modules/search/search.module';
+import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { CapturesModule } from './modules/captures/captures.module';
     KnowledgeModule,
     SearchModule,
     CapturesModule,
+    PublishingModule,
   ],
   controllers: [HealthController],
 })
@@ -40,6 +42,7 @@ export class AppModule implements NestModule {
         { path: 'auth/device/token', method: RequestMethod.POST },
         { path: 'health/live', method: RequestMethod.GET },
         { path: 'health/ready', method: RequestMethod.GET },
+        ...PUBLIC_BLOG_GET_PATHS.map(path => ({ path, method: RequestMethod.GET })),
       )
       .forRoutes({ path: '*splat', method: RequestMethod.ALL });
   }

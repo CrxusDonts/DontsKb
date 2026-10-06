@@ -4,12 +4,13 @@ import {
   agentAssetReferences,
   assets,
   assetUploads,
+  blogAssetReferences,
   captureAssetReferences,
   documentAssetReferences,
-  documentChanges,
   documentChangeAssetReferences,
-  documentVersionAssetReferences,
+  documentChanges,
   documents,
+  documentVersionAssetReferences,
   documentVersions,
 } from '../../../db/schema';
 import type { AssetCleanupRepository, AssetCleanupResult } from '../application/cleanup-assets';
@@ -54,6 +55,7 @@ export class DrizzleAssetCleanupRepository implements AssetCleanupRepository {
             documentChangeAssetReferences,
             captureAssetReferences,
             agentAssetReferences,
+            blogAssetReferences,
           ].map(table =>
             notExists(
               tx

@@ -1,8 +1,8 @@
-import { MenuSurface, MenuItem } from '../../ui/menu';
-import { DialogSurface } from '../../ui/dialog';
 import { DotsThreeIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
+import { DialogSurface } from '../../ui/dialog';
+import { MenuItem, MenuSurface } from '../../ui/menu';
 import { containModalFocus } from '../workspace/modal-focus';
 
 interface CurrentDocumentTrashActionProps {
@@ -143,7 +143,9 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
               将页面移入回收站
             </h2>
             <p className="my-3 break-words text-sm leading-7 text-muted">
-              “{title}”及其当前子页面会一起移入回收站。内容、历史、标签和附件都会保留。
+              “{title}
+              ”及其当前子页面会一起移入回收站。内容、历史、标签和附件都会保留。此页面或子页面已发布的博客版本仍然公开，需要在设置
+              → 博客中单独撤回。
             </p>
             {error === null ? null : (
               <p className="dialog-error my-3 text-sm leading-6 text-danger" role="alert">

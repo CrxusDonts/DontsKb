@@ -1,0 +1,39 @@
+---
+import '../styles/blog.css';
+import type { BlogSite } from '@dontskb/blog-content';
+import { blogReader, publicOrigin } from '../lib/api';
+
+interface Props {
+  title?: string;
+  description?: string;
+  site?: BlogSite;
+  preview?: boolean;
+}
+const { title, description, preview = false } = Astro.props;
+const site = Astro.props.site ?? (await blogReader().site());
+const canonical = `${publicOrigin()}${Astro.url.pathname}`;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title ? `${title} · ${site.name}` : site.name}</title>
+    <meta name="description" content={description ?? site.tagline} />
+    {preview ? <meta name="robots" content="noindex,nofollow" /> : <><link rel="canonical" href={canonical} /><link rel="alternate" type="application/rss+xml" title={site.name} href="/rss.xml" /></>}
+    <script is:inline>try{const t=localStorage.getItem('blog-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:'system'}catch{}</script>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
+    <header class="site-header"><a class="brand" href="/">{site.name}</a><nav aria-label="主导航"><a href="/blog">Blog</a><a href="/archive">归档</a><a href="/tags">标签</a><a href="/about">About</a><a href="/search" aria-label="搜索文章">⌕</a><button id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">◐</button></nav></header>
+    <main id="main"><slot /></main>
+    <footer><span>© {new Date().getFullYear()} {site.name}</span><a href="/rss.xml">RSS ↗</a></footer>
+    <script>
+      document.querySelector('#theme-toggle')?.addEventListener('click', () => {
+        const current = document.documentElement.dataset.theme;
+        const dark = current === 'dark' || (current !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        const next = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('blog-theme', next); } catch { /* browser privacy mode */ }
+      });
+    </script>
+  </body>
+</html>

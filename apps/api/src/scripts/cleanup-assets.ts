@@ -1,10 +1,11 @@
 import { pathToFileURL } from 'node:url';
 import { createDatabaseClient } from '../db/client';
 import { cleanupAssets, parseAssetCleanupArguments } from '../modules/assets/application/cleanup-assets';
-import { DrizzleAssetCleanupRepository } from '../modules/assets/infrastructure/drizzle-asset-cleanup-repository';
 import { parseAssetStorageConfig } from '../modules/assets/infrastructure/asset-storage-config';
+import { DrizzleAssetCleanupRepository } from '../modules/assets/infrastructure/drizzle-asset-cleanup-repository';
 import { LocalAssetStorage } from '../modules/assets/infrastructure/local-asset-storage';
 import { S3AssetStorage } from '../modules/assets/infrastructure/s3-asset-storage';
+import { DrizzlePublishingStore } from '../modules/publishing/infrastructure/drizzle-publishing-store';
 
 export async function main(args = process.argv.slice(2), environment = process.env) {
   const execute = parseAssetCleanupArguments(args);
@@ -13,6 +14,7 @@ export async function main(args = process.argv.slice(2), environment = process.e
   const database = createDatabaseClient(environment.DATABASE_URL);
   const storage = config.driver === 's3' ? new S3AssetStorage(config) : new LocalAssetStorage(config.path);
   try {
+    if (execute) await new DrizzlePublishingStore(database.db).expirePreviews(new Date());
     const result = await cleanupAssets({
       repository: new DrizzleAssetCleanupRepository(database.db),
       remove: key => storage.remove(key),

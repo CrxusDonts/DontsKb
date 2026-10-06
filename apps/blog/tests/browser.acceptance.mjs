@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from '@playwright/test';
+
+import { article, site, summary } from './public-fixture.mjs';
+
+let mode = 'normal';
+const api = createServer((request, response) => {
+  response.setHeader('Content-Type', 'application/json');
+  if (mode === 'unavailable') {
+    response.writeHead(503).end('{}');
+    return;
+  }
+  const url = new URL(request.url, 'http://fixture');
+  const path = url.pathname.replace('/api/v1/public/blog/', '');
+  if (path === 'site') response.end(JSON.stringify(site));
+  else if (path === 'posts' || path === 'search')
+    response.end(
+      JSON.stringify({
+        items:
+          mode === 'empty'
+            ? []
+            : [
+                summary,
+                {
+                  ...summary,
+                  id: '22222222-2222-4222-8222-222222222222',
+                  slug: 'another',
+                  pinned: false,
+                  title: '让个人知识库成为思考的花园',
+                },
+              ],
+        page: 1,
+        total: mode === 'empty' ? 0 : 2,
+      }),
+    );
+  else if (path === 'tags') response.end(JSON.stringify([{ name: '写作', slug: 'writing', count: 2 }]));
+  else if (path === 'posts/quiet-writing') response.end(JSON.stringify(article));
+  else response.writeHead(404).end('{}');
+});
+await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+const apiPort = api.address().port;
+const socket = createServer();
+await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
+const port = socket.address().port;
+await new Promise(resolve => socket.close(resolve));
+const base = `http://127.0.0.1:${port}`;
+const webSocket = createServer();
+await new Promise(resolve => webSocket.listen(0, '127.0.0.1', resolve));
+const webPort = webSocket.address().port;
+await new Promise(resolve => webSocket.close(resolve));
+const webBase = `http://127.0.0.1:${webPort}`;
+const web = spawn(
+  'corepack',
+  ['pnpm', '--filter', '@dontskb/web', 'dev', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+  { cwd: new URL('../../../', import.meta.url), detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+);
+let webLogs = '';
+web.stdout.on('data', value => {
+  webLogs += value;
+});
+web.stderr.on('data', value => {
+  webLogs += value;
+});
+const server = spawn(process.execPath, ['dist/server/entry.mjs'], {
+  cwd: new URL('../', import.meta.url),
+  env: {
+    PATH: process.env.PATH,
+    HOST: '127.0.0.1',
+    PORT: String(port),
+    BLOG_API_ORIGIN: `http://127.0.0.1:${apiPort}`,
+    BLOG_ORIGIN: base,
+    APP_ORIGIN: webBase,
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let logs = '';
+server.stdout.on('data', value => {
+  logs += value;
+});
+server.stderr.on('data', value => {
+  logs += value;
+});
+let browser;
+const output = new URL('../.data/acceptance/', import.meta.url);
+await mkdir(output, { recursive: true });
+try {
+  let ready = false;
+  for (let count = 0; count < 100; count++) {
+    try {
+      if ((await fetch(`${base}/health`)).ok) {
+        ready = true;
+        break;
+      }
+    } catch {}
+    await delay(100);
+  }
+  assert.ok(ready, logs);
+  browser = await chromium.launch();
+  const page = await browser.newPage();
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const response = await page.goto(base);
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()['cache-control'], 'no-store');
+    assert.equal(await page.locator('.home-section h2').first().textContent(), 'About');
+    assert.ok((await page.locator('.post-row').count()) > 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: new URL(`home-${width}.png`, output).pathname, fullPage: true });
+    await page.goto(`${base}/blog/quiet-writing`);
+    assert.equal(await page.locator('.toc a').count(), 3);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: new URL(`article-${width}.png`, output).pathname, fullPage: true });
+  }
+  await page.getByRole('button', { name: '切换主题' }).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.screenshot({ path: new URL('article-dark.png', output).pathname, fullPage: true });
+  for (const path of ['/about', '/archive', '/tags', '/tags/writing', '/search?q=中文'])
+    assert.equal((await page.goto(`${base}${path}`)).status(), 200);
+  assert.equal((await page.goto(`${base}/blog/missing`)).status(), 404);
+  assert.ok((await (await fetch(`${base}/rss.xml`)).text()).includes('isPermaLink="false"'));
+  assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`${base}/blog/quiet-writing`));
+  mode = 'empty';
+  await page.goto(base);
+  assert.equal(await page.locator('.post-row').count(), 0);
+  assert.ok((await page.locator('.empty').textContent()).includes('还没有'));
+  mode = 'unavailable';
+  assert.equal((await page.goto(base)).status(), 503);
+  assert.ok((await page.locator('body').textContent()).includes('暂时无法读取'));
+  let webReady = false;
+  for (let count = 0; count < 150; count++) {
+    try {
+      if ((await fetch(`${webBase}/tests/fixtures/blog-publish.html`)).ok) {
+        webReady = true;
+        break;
+      }
+    } catch {}
+    await delay(100);
+  }
+  assert.ok(webReady, webLogs);
+  const fixture = `${webBase}/tests/fixtures/blog-publish.html?blog=${encodeURIComponent(base)}`;
+  mode = 'normal';
+  await page.goto(fixture);
+  await page.getByLabel('文章正文').fill('刚刚输入的中文正文');
+  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
+  await page.getByLabel('文章网址', { exact: false }).fill('fixture');
+  await page.getByRole('button', { name: '保存文章并预览' }).click();
+  await page.frameLocator('iframe[title="博客发布预览"]').locator('.prose').getByText('刚刚输入的中文正文').waitFor();
+  const order = await page.evaluate(() => window.blogAudit);
+  assert.ok(order.indexOf('source-save') < order.indexOf('metadata-save'));
+  assert.ok(order.includes('prepare:2'));
+  await page.getByRole('button', { name: '确认发布这个版本' }).click();
+  await page.getByRole('button', { name: '重试并确认发布结果' }).click();
+  await page.getByText('已发布。后续修改需要再次预览并确认更新。').waitFor();
+  const operationIds = await page.evaluate(() => window.blogOperations);
+  assert.equal(operationIds.length, 2);
+  assert.equal(operationIds[0], operationIds[1]);
+  for (const failure of ['offline', 'conflict']) {
+    await page.goto(`${fixture}&mode=${failure}`);
+    await page.getByLabel('文章正文').fill('不能直接发布的本机修改');
+    await page.getByRole('button', { name: '发布为博客', exact: true }).click();
+    await page.getByLabel('文章网址', { exact: false }).fill('fixture');
+    await page.getByRole('button', { name: '保存文章并预览' }).click();
+    await page.getByRole('status').waitFor();
+    assert.ok(!(await page.evaluate(() => window.blogAudit)).some(value => value.startsWith('prepare:')));
+  }
+  console.log(
+    'Web publishing browser acceptance passed: Chinese input → durable draft → confirmed save → exact preview; offline/conflict block preparation; unknown result retries the same operation.',
+  );
+  console.log(
+    'Blog browser acceptance passed: 390 / 768 / 1440px, light / dark, reading routes, empty, 404, 503, RSS and sitemap.',
+  );
+  console.log(`Screenshots: ${output.pathname}`);
+} finally {
+  await browser?.close();
+  server.kill('SIGTERM');
+  if (web.pid) process.kill(-web.pid, 'SIGTERM');
+  await new Promise(resolve => api.close(resolve));
+}

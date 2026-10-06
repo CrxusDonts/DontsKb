@@ -1,0 +1,50 @@
+---
+import BlogLayout from '../layouts/BlogLayout.astro';
+
+const appOrigin = process.env.APP_ORIGIN ?? 'http://localhost:5173';
+const site = {
+  name: '博客预览',
+  tagline: '',
+  role: '',
+  introduction: '',
+  aboutHtml: '',
+  avatar: null,
+  links: [],
+  rendererVersion: 1,
+};
+Astro.response.headers.set('Content-Security-Policy', `frame-ancestors ${new URL(appOrigin).origin}`);
+---
+<BlogLayout site={site} preview><p class="preview-note">预览尚未发布，仅此窗口可见。</p><div id="preview-root" data-app-origin={new URL(appOrigin).origin}></div></BlogLayout>
+<script>
+  import type { BlogPost, BlogSite } from '@dontskb/blog-content';
+  const root = document.querySelector<HTMLElement>('#preview-root')!;
+  const origin = root.dataset.appOrigin!; const nonce = location.hash.slice(1);
+  const urls: string[] = [];
+  const element = (tag: string, text?: string, className?: string) => { const node = document.createElement(tag); if (text) node.textContent = text; if (className) node.className = className; return node; };
+  if (/^[a-f0-9-]{36}$/.test(nonce) && parent !== window) {
+    addEventListener('message', event => {
+      if (event.source !== parent || event.origin !== origin || event.data?.type !== 'blog-preview' || event.data.nonce !== nonce) return;
+      const data = event.data as { article: BlogPost | null; site: BlogSite | null; media: { path: string; bytes: ArrayBuffer; mimeType: string }[] };
+      urls.splice(0).forEach(url => URL.revokeObjectURL(url)); root.replaceChildren();
+      const media = new Map<string, string>();
+      for (const file of data.media ?? []) { const url = URL.createObjectURL(new Blob([file.bytes], { type: file.mimeType })); urls.push(url); media.set(file.path, url); }
+      const content = element('section', undefined, data.article ? 'reading-page' : 'home-sections');
+      if (data.article) {
+        content.append(element('div', '文章预览 · 尚未发布', 'eyebrow'), element('h1', data.article.title), element('p', data.article.summary, 'summary'));
+        if (data.article.cover && media.has(data.article.cover)) { const image = document.createElement('img'); image.src = media.get(data.article.cover)!; image.className = 'cover'; content.append(image); }
+        const prose = element('div', undefined, 'prose'); prose.innerHTML = data.article.html; content.append(prose);
+      } else if (data.site) {
+        const hero = element('section', undefined, 'hero');
+        if (data.site.avatar && media.has(data.site.avatar)) { const image = document.createElement('img'); image.src = media.get(data.site.avatar)!; image.className = 'avatar'; hero.append(image); }
+        hero.append(element('h1', data.site.name), element('p', data.site.tagline, 'tagline')); content.append(hero, element('h2', 'About'), element('p', data.site.role, 'role'), element('p', data.site.introduction, 'intro'));
+        const prose = element('div', undefined, 'prose'); prose.innerHTML = data.site.aboutHtml; content.append(prose);
+      }
+      for (const image of content.querySelectorAll('img')) { const path = image.getAttribute('src')!; if (path.startsWith('/media/')) { const url = media.get(path); if (url) image.src = url; else image.removeAttribute('src'); } }
+      for (const link of content.querySelectorAll('a')) link.addEventListener('click', event => event.preventDefault());
+      root.append(content);
+      parent.postMessage({ type: 'blog-preview-rendered', nonce }, origin);
+    });
+    parent.postMessage({ type: 'blog-preview-ready', nonce }, origin);
+  }
+  addEventListener('pagehide', () => urls.forEach(url => URL.revokeObjectURL(url)));
+</script>

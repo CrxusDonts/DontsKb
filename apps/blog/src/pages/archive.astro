@@ -1,0 +1,9 @@
+---
+import Posts from '../components/Posts.astro';
+import BlogLayout from '../layouts/BlogLayout.astro';
+import { allPosts } from '../lib/api';
+
+const posts = (await allPosts()).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+const years = [...new Set(posts.map(post => post.publishedAt.slice(0, 4)))];
+---
+<BlogLayout title="归档"><section class="listing"><h1>Archive<span class="count">{posts.length}</span></h1><p class="subtitle">文字留下的时间刻度。</p>{years.map(year => <section class="archive-year"><h2>{year}</h2><Posts posts={posts.filter(post => post.publishedAt.startsWith(year))} /></section>)}{!posts.length && <p class="empty">还没有发布文章。</p>}</section></BlogLayout>

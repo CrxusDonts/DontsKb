@@ -1,12 +1,13 @@
-import { DialogSurface } from '../../ui/dialog';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { Button } from '../../ui/button';
+import { DialogSurface } from '../../ui/dialog';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { affectedDocumentIds } from '../agent/agent-application-policy';
 import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
 import type { AssetApi } from '../assets/asset-api';
+import { PublishAction } from '../blog/publish-dialog';
 import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
@@ -227,6 +228,7 @@ function LoadedDocumentPage({
     checkpointDocument,
     guardDeparture,
     beforeExport,
+    beforePublish,
     beforeTrash,
     beforeExternalWrite: beforeAgentApply,
     exportDisabledReason,
@@ -449,14 +451,23 @@ function LoadedDocumentPage({
         importApi={importApi}
         trashApi={trashApi}
         currentPageAction={
-          <CurrentDocumentTrashAction
-            title={title}
-            beforeTrash={beforeTrash}
-            trash={async () => {
-              await trashDocument(documentTree.items);
-              onTrashed?.();
-            }}
-          />
+          <>
+            <PublishAction
+              documentId={document.id}
+              title={title}
+              content={content}
+              beforePublish={beforePublish}
+              disabledReason={exportDisabledReason}
+            />
+            <CurrentDocumentTrashAction
+              title={title}
+              beforeTrash={beforeTrash}
+              trash={async () => {
+                await trashDocument(documentTree.items);
+                onTrashed?.();
+              }}
+            />
+          </>
         }
       />
       {regularRecoveryDraft === null ? null : (

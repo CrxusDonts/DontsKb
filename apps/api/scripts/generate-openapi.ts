@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 
-import { writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { NestFactory } from '@nestjs/core';
@@ -9,6 +9,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from '../src/app.module';
 import { configureHttpApplication } from '../src/main';
+import { PUBLIC_BLOG_GET_PATHS } from '../src/modules/publishing/interfaces/http/public-blog-routes';
 
 const openapiPath = join(import.meta.dirname, '../../../packages/api-client/openapi.json');
 
@@ -46,6 +47,11 @@ try {
     '/health/ready',
   ]) {
     const operation = document.paths[path]?.post ?? document.paths[path]?.get;
+    if (operation) operation.security = [];
+  }
+  for (const path of PUBLIC_BLOG_GET_PATHS) {
+    const openapiPath = `/api/v1/${path.replace(/:([a-zA-Z]+)/g, '{$1}')}`;
+    const operation = document.paths[openapiPath]?.get;
     if (operation) operation.security = [];
   }
 

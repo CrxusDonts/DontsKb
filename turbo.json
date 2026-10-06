@@ -32,7 +32,16 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["DATABASE_URL", "APP_ORIGIN", "BETTER_AUTH_SECRET", "JWT_SECRET", "ASSET_STORAGE_PATH"]
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "APP_ORIGIN",
+        "BETTER_AUTH_SECRET",
+        "JWT_SECRET",
+        "ASSET_STORAGE_PATH",
+        "BLOG_ORIGIN",
+        "BLOG_HOST",
+        "BLOG_API_ORIGIN"
+      ]
     }
   }
 }

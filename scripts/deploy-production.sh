@@ -72,7 +72,13 @@ trap finish EXIT
 
 git -C "$app" merge --ff-only "$revision"
 export COMPOSE_PARALLEL_LIMIT=1
-"$compose" build migrate api web caddy
+blog_enabled=false
+if "$compose" config --services | grep -q '^blog$'; then
+  blog_enabled=true
+fi
+build_services=(migrate api web caddy)
+if [[ $blog_enabled == true ]]; then build_services+=(blog); fi
+"$compose" build "${build_services[@]}"
 # Fail before stopping writers if the newly built migration tools cannot start.
 "$compose" run --rm --no-deps migrate \
   corepack pnpm --filter @dontskb/api exec drizzle-kit --version
@@ -97,9 +103,34 @@ migration_started=true
 "$compose" run --rm --no-deps migrate
 "$compose" up -d --no-build --wait --wait-timeout 180
 health_origin=${DEPLOY_HEALTH_ORIGIN:-http://127.0.0.1:80}
+configured_origin=$(awk -F= '$1 == "APP_ORIGIN" { print substr($0, index($0, "=") + 1); exit }' "$root/.env.prod")
+configured_origin=${configured_origin:-${APP_ORIGIN:-http://localhost}}
+health_host=$(printf '%s' "$configured_origin" | tr -d "\"'" | sed -E 's#^https?://(\[[^]]+\]|[^/:]+).*$#\1#; s/^\[//; s/\]$//')
 for path in /health/live /health/ready /; do
-  curl --fail --silent --show-error --max-time 15 "$health_origin$path" >/dev/null
+  curl --fail --silent --show-error --max-time 15 -H "Host: $health_host" "$health_origin$path" >/dev/null
 done
+if [[ $blog_enabled == true ]]; then
+  configured_blog_origin=$(awk -F= '$1 == "BLOG_ORIGIN" { print substr($0, index($0, "=") + 1); exit }' "$root/.env.prod" | tr -d "\"'")
+  [[ $configured_blog_origin =~ ^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$ ]] || {
+    echo 'Enabled blog requires a valid public HTTPS origin.' >&2
+    exit 1
+  }
+  blog_health_host=$(printf '%s' "$configured_blog_origin" | sed -E 's#^https://([^/:]+).*$#\1#')
+  check_blog_readiness() {
+    curl --fail --silent --show-error --max-time 15 "$@" | python3 -c '
+import json, sys
+try:
+    value = json.loads(sys.stdin.read(4097))
+except (ValueError, UnicodeError):
+    raise SystemExit("Invalid blog readiness response")
+if not isinstance(value, dict) or value.get("status") != "ready" or value.get("rendererVersion") != 1 or value.get("release") != sys.argv[1]:
+    raise SystemExit("Blog readiness version does not match deployment")
+' "$revision"
+  }
+  check_blog_readiness -H "Host: $blog_health_host" "$health_origin/health"
+  # Verify DNS, HTTPS, Tunnel routing and the exact deployed release.
+  check_blog_readiness --retry 3 --retry-delay 3 "$configured_blog_origin/health"
+fi
 # Keep failed deployments available for inspection; remove only the stopped
 # Compose migration container after all local health checks have passed.
 "$compose" rm --force migrate

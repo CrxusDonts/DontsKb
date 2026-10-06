@@ -1,0 +1,27 @@
+{
+  "name": "@dontskb/blog",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --host 127.0.0.1",
+    "build": "astro build",
+    "check": "astro check",
+    "test": "vitest run tests",
+    "test:browser": "node tests/browser.acceptance.mjs",
+    "preview:sample": "node scripts/preview-sample.mjs"
+  },
+  "dependencies": {
+    "astro": "6.4.8",
+    "@astrojs/node": "10.1.4",
+    "@dontskb/api-client": "workspace:*",
+    "@dontskb/blog-content": "workspace:*"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.9",
+    "@types/node": "22.19.15",
+    "typescript": "5.9.3",
+    "vitest": "5.0.0",
+    "@playwright/test": "1.62.1"
+  }
+}

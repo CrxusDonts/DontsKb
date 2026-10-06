@@ -1,4 +1,7 @@
 import type { EditorDocument, SearchBlock } from '@dontskb/editor';
+
+export * from './blog-schema';
+
 import { sql } from 'drizzle-orm';
 import {
   bigint,

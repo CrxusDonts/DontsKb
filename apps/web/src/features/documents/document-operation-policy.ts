@@ -1,6 +1,6 @@
 import type { SaveStatus } from './save-controller';
 
-export type DocumentOperation = 'export' | 'trash' | 'agent';
+export type DocumentOperation = 'export' | 'trash' | 'agent' | 'publish';
 export type DocumentOperationBlock =
   | 'checking-draft'
   | 'draft-error'
@@ -12,7 +12,14 @@ export type DocumentOperationBlock =
   | 'not-server-saved';
 
 export function operationBlockedMessage(reason: DocumentOperationBlock, operation: DocumentOperation): string {
-  const verb = operation === 'export' ? '导出' : operation === 'agent' ? '应用助手修改' : '移入回收站';
+  const verb =
+    operation === 'publish'
+      ? '发布'
+      : operation === 'export'
+        ? '导出'
+        : operation === 'agent'
+          ? '应用助手修改'
+          : '移入回收站';
   switch (reason) {
     case 'checking-draft':
       return `正在检查本地草稿，暂时无法${verb}。`;

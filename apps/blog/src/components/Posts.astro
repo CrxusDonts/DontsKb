@@ -1,0 +1,12 @@
+---
+import type { BlogPostSummary } from '@dontskb/blog-content';
+
+interface Props {
+  posts: BlogPostSummary[];
+}
+const { posts } = Astro.props;
+---
+<div class="post-list">
+  {posts.map(post => <a class="post-row" href={`/blog/${post.slug}`}><time datetime={post.publishedAt}>{new Date(post.publishedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' })}</time><span class="post-title">{post.pinned && <small class="pin">置顶</small>}{post.title}</span><span aria-hidden="true">↗</span></a>)}
+  {!posts.length && <p class="empty">还没有发布文章。新的文字，会在这里慢慢积累。</p>}
+</div>

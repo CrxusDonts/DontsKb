@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 
 const script = new URL('../../scripts/deploy-production.sh', import.meta.url).pathname;
@@ -23,7 +23,10 @@ async function runDeploy(t, failure = '', sha = revision, options = {}) {
   const log = join(root, 'commands.log');
   await mkdir(bin);
   await mkdir(join(root, 'app'));
-  await writeFile(join(root, '.env.prod'), '# private configuration\n');
+  await writeFile(
+    join(root, '.env.prod'),
+    '# private configuration\nAPP_ORIGIN=https://kb.example.test\nBLOG_ORIGIN=https://blog.example.test\nBLOG_HOST=blog.example.test\n',
+  );
   const executable = async (path, content) => writeFile(path, `#!/bin/bash\nset -eu\n${content}\n`, { mode: 0o755 });
   await executable(
     join(bin, 'git'),
@@ -35,7 +38,17 @@ esac
 `,
   );
   await executable(join(bin, 'flock'), 'exit 0');
-  await executable(join(bin, 'curl'), 'printf "http-check\\n" >> "$COMMAND_LOG"; [ "$FAIL_STAGE" != health ]');
+  await executable(
+    join(bin, 'curl'),
+    `printf "http-check %s\\n" "$*" >> "$COMMAND_LOG"
+[ "$FAIL_STAGE" != health ]
+if [[ "$*" == *blog.example.test* ]]; then
+  if [[ "$FAIL_STAGE" == blog-health && "$*" == *https://blog.example.test* ]]; then exit 1; fi
+  if [[ "$FAIL_STAGE" == blog-release ]]; then printf '%s' '{"status":"ready","rendererVersion":1,"release":"old"}';
+  elif [[ "$FAIL_STAGE" == blog-health-body ]]; then printf '%s' '<html>wrong service</html>';
+  else printf '%s' '{"status":"ready","rendererVersion":1,"release":"${revision}"}'; fi
+fi`,
+  );
   await executable(
     join(bin, 'docker'),
     'printf "docker %s\\n" "$*" >> "$COMMAND_LOG"; if [[ "$*" == *prune* ]]; then [ "$FAIL_STAGE" != cleanup ]; fi',
@@ -50,6 +63,7 @@ if [[ " $* " == *" run "* && " $* " == *" --no-build "* ]]; then
   exit 2
 fi
 case "$*" in
+  "config --services") if [[ "\${BLOG_ENABLED:-0}" == 1 ]]; then printf 'api\\nweb\\ncaddy\\nblog\\n'; fi ;;
   "ps -q api") if [ "$FAIL_STAGE" != stopped-api ]; then printf 'previous-api-container\\n'; fi ;;
   "build migrate api web caddy") [ "$FAIL_STAGE" != build ] ;;
   "run --rm --no-deps migrate corepack pnpm --filter @dontskb/api exec drizzle-kit --version") [ "$FAIL_STAGE" != migration-tools ] ;;
@@ -91,6 +105,31 @@ test('production deployment backs up stopped writers before migrating and record
   assert.ok(steps.indexOf('compose rm --force migrate') > steps.lastIndexOf('http-check'));
   assert.equal(await readFile(join(result.root, 'deployed-commit'), 'utf8'), `${revision}\n`);
 });
+
+test('enabled blog deployment builds its image and checks both Host routing and public Tunnel readiness', async t => {
+  const result = await runDeploy(t, '', revision, { BLOG_ENABLED: '1' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.commands, /build migrate api web caddy blog/);
+  assert.match(result.commands, /Host: blog.example.test http:\/\/127.0.0.1:80\/health/);
+  assert.match(result.commands, /https:\/\/blog.example.test\/health/);
+  assert.equal(await readFile(join(result.root, 'deployed-commit'), 'utf8'), `${revision}\n`);
+});
+
+test('public blog readiness failure prevents recording or cleaning a deployment', async t => {
+  const result = await runDeploy(t, 'blog-health', revision, { BLOG_ENABLED: '1' });
+  assert.notEqual(result.status, 0);
+  await assert.rejects(readFile(join(result.root, 'deployed-commit')), { code: 'ENOENT' });
+  assert.ok(!result.commands.includes('prune --'));
+});
+
+for (const failure of ['blog-release', 'blog-health-body']) {
+  test(`blog readiness rejects ${failure} before recording deployment`, async t => {
+    const result = await runDeploy(t, failure, revision, { BLOG_ENABLED: '1' });
+    assert.notEqual(result.status, 0);
+    await assert.rejects(readFile(join(result.root, 'deployed-commit')), { code: 'ENOENT' });
+    assert.ok(!result.commands.includes('prune --'));
+  });
+}
 
 for (const stage of ['migration', 'startup', 'health']) {
   test(`a ${stage} failure preserves the Compose migration container for inspection`, async t => {

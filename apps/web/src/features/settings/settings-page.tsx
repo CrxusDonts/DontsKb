@@ -1,6 +1,3 @@
-import { Input } from '../../ui/input';
-import { Checkbox } from '../../ui/checkbox';
-import { Combobox } from '../../ui/combobox';
 import {
   ArrowLeftIcon,
   ArrowsOutLineHorizontalIcon,
@@ -15,14 +12,18 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
+import { useAccountPreferences } from '../../app/preference-context';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
-import { useAccountPreferences } from '../../app/preference-context';
-import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
+import { Checkbox } from '../../ui/checkbox';
+import { Combobox } from '../../ui/combobox';
 import { confirmAction } from '../../ui/confirm-action';
+import { Input } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { Select } from '../../ui/select';
+import { BlogSettings } from '../blog/blog-settings';
 import { useDocumentApi } from '../documents/use-document';
 import { ExportDialog } from '../exports/export-dialog';
 import { ImportDialog } from '../imports/import-dialog';
@@ -40,9 +41,10 @@ import {
   validateSettings,
 } from './settings-form';
 
-const sections = ['通用', 'AI 与助手', '数据管理', '连接与授权'] as const;
+const sections = ['通用', 'AI 与助手', '数据管理', '连接与授权', '博客'] as const;
 type Section = (typeof sections)[number];
 const sectionIcons = {
+  '博客': MonitorIcon,
   '通用': MonitorIcon,
   'AI 与助手': SparkleIcon,
   '数据管理': UploadSimpleIcon,
@@ -272,6 +274,7 @@ export function SettingsPage() {
         <p className="my-3 min-h-6 max-w-3xl text-sm leading-relaxed text-muted" role="status">
           {notice || (dirty ? '有未保存的服务配置更改' : '')}
         </p>
+        {section === '博客' && <BlogSettings />}
         {section === 'AI 与助手' && query.isPending ? (
           <LoadingPlaceholder list label="正在读取设置…" />
         ) : section === 'AI 与助手' && query.isError ? (
@@ -282,7 +285,7 @@ export function SettingsPage() {
             </Button>
           </p>
         ) : null}
-        {(form || section === '通用') && (
+        {(form || section === '通用') && section !== '博客' && (
           <fieldset
             ref={settingsForm}
             className="m-0 min-w-0 max-w-3xl border-0 p-0 disabled:opacity-80"

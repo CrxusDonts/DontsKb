@@ -387,3 +387,7 @@ runner 每秒尝试领取，最多五个并发任务，`FOR UPDATE SKIP LOCKED` 
 ### macOS 客户端
 
 `apps/desktop` 提供 Tauri 2 原生壳，打包 `apps/web` 的 desktop 模式静态产物。`apps/web/src/platform` 是平台边界：启动时注入服务 origin、HTTP transport、内存凭据镜像和异步 Keychain 持久化钩子，认证/路由模块随后才加载。凭据落盘成功后发布会话状态；原生 HTTP 禁用 Cookie jar，非 API origin 不携带应用授权。关闭事务复用 UI 离开保护并冻结新输入。后端与公开 HTTP 契约不变；详见 [桌面端](desktop.md)。
+
+## 发布与公开阅读
+
+publishing 模块持有公开快照、预览、资源清单、搜索和回执；通过 knowledge/public 与 assets/public 获取工作区内来源。packages/blog-content 是 Tiptap 公共投影，apps/blog 是只使用匿名公开契约的 Astro SSR 站点。新表随增量迁移 0018 创建，公开快照与私有文档生命周期分离。见[个人博客](personal-blog.md#发布内容与数据)。

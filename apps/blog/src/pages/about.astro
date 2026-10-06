@@ -1,0 +1,7 @@
+---
+import BlogLayout from '../layouts/BlogLayout.astro';
+import { blogReader } from '../lib/api';
+
+const site = await blogReader().site();
+---
+<BlogLayout site={site} title="关于"><section class="reading-page"><div class="eyebrow">A LITTLE ABOUT ME</div><h1>About</h1><p class="summary">{site.introduction}</p><div class="prose" set:html={site.aboutHtml} /><div class="socials">{site.links.map(link => <a href={link.url} rel="noopener noreferrer">{link.label} ↗</a>)}</div></section></BlogLayout>

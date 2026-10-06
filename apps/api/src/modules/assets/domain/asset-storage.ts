@@ -14,6 +14,8 @@ export interface DirectAssetStorage {
 }
 
 export interface AssetStorage {
+  /** Optional bounded streaming for publication; original bytes remain immutable. */
+  stream?(key: string): Promise<AsyncIterable<Uint8Array>>;
   /** Public origins of private storage endpoints, excluded from untrusted HTML runtimes. */
   readonly htmlExcludedOrigins?: readonly string[];
   put(key: string, bytes: Uint8Array, mimeType?: string): Promise<void>;

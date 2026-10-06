@@ -38,3 +38,21 @@ export function knowledgeTransaction(transaction: Transaction) {
     },
   };
 }
+
+/** Read-only snapshot seam; caller holds the workspace lock and checks the exact revision. */
+export async function publicationDocument(transaction: Transaction, workspaceId: string, documentId: string) {
+  const [source] = await transaction
+    .select({
+      id: documents.id,
+      title: documents.title,
+      content: documents.content,
+      contentSchemaVersion: documents.contentSchemaVersion,
+      revision: documents.revision,
+      status: documents.status,
+    })
+    .from(documents)
+    .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId)))
+    .limit(1);
+  if (!source) return null;
+  return { ...source, status: source.status as 'active' | 'trashed' };
+}

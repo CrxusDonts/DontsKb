@@ -1,0 +1,126 @@
+import 'reflect-metadata';
+import { type INestApplication, type MiddlewareConsumer, Module, type NestModule, Scope } from '@nestjs/common';
+import { REQUEST } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AppModule } from '../../../../src/app.module';
+import { DatabaseConnection } from '../../../../src/db/database-connection';
+import { AssetService } from '../../../../src/modules/assets/application/asset-service';
+import { AuthService } from '../../../../src/modules/identity/application/auth-service';
+import { ACTOR_CONTEXT } from '../../../../src/modules/identity/identity.tokens';
+import { AuthMiddleware } from '../../../../src/modules/identity/interfaces/http/auth.middleware';
+import type { PublishingPort } from '../../../../src/modules/publishing/application/publishing-port';
+import { PublishingService } from '../../../../src/modules/publishing/application/publishing-service';
+import { BlogController } from '../../../../src/modules/publishing/interfaces/http/blog.controller';
+import { PublicBlogController } from '../../../../src/modules/publishing/interfaces/http/public-blog.controller';
+import { listenTestHttpApp, testActor } from '../../../support/http-testing';
+
+const post = {
+  id: '11111111-1111-4111-8111-111111111111',
+  slug: 'article',
+  title: '公开文章',
+  summary: '摘要',
+  tags: [],
+  pinned: false,
+  cover: null,
+  publishedAt: '2026-10-06T00:00:00.000Z',
+  updatedAt: '2026-10-06T00:00:00.000Z',
+  readingMinutes: 1,
+  html: '<p>公开正文</p>',
+  headings: [],
+  rendererVersion: 1,
+  workspaceId: 'PRIVATE-WORKSPACE',
+  sourceDocumentId: 'PRIVATE-DOCUMENT',
+};
+const port = {
+  publicPost: async (slug: string) => (slug === 'article' ? post : null),
+  publicPosts: async () => ({ items: [post], page: 1, total: 1 }),
+  publicSite: async () => ({
+    name: '我的博客',
+    tagline: '',
+    role: '',
+    introduction: '',
+    aboutHtml: '',
+    avatar: null,
+    links: [],
+    rendererVersion: 1,
+  }),
+  publicTags: async () => [],
+  publicMedia: async () => null,
+} as unknown as PublishingPort;
+@Module({
+  controllers: [BlogController, PublicBlogController],
+  providers: [
+    {
+      provide: PublishingService,
+      useFactory: () => new PublishingService(port, 'https://blog.example', 'https://private.example'),
+    },
+    { provide: AssetService, useValue: {} },
+    { provide: ACTOR_CONTEXT, scope: Scope.REQUEST, inject: [REQUEST], useFactory: () => testActor },
+    AuthMiddleware,
+    {
+      provide: AuthService,
+      useValue: {
+        async authenticateIdentity(token: string) {
+          if (token !== 'fixture') throw new Error('invalid');
+          return { userId: testActor.userId, sessionId: 'session' };
+        },
+      },
+    },
+    {
+      provide: DatabaseConnection,
+      useValue: {
+        db: {
+          select: () => ({
+            from: () => ({ where: () => ({ limit: async () => [{ workspaceId: testActor.workspaceId }] }) }),
+          }),
+        },
+      },
+    },
+  ],
+})
+class ProbeModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    AppModule.prototype.configure.call(this, consumer);
+  }
+}
+describe('blog HTTP privacy boundary', () => {
+  let app: INestApplication;
+  beforeEach(async () => {
+    const module = await Test.createTestingModule({ imports: [ProbeModule] }).compile();
+    app = module.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await listenTestHttpApp(app);
+  });
+  afterEach(async () => {
+    await app?.close();
+  });
+  it('allows only enumerated anonymous GET routes and emits a public whitelist', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/public/blog/posts/article')
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(response.body.title).toBe('公开文章');
+    expect(JSON.stringify(response.body)).not.toContain('PRIVATE-');
+    const list = await request(app.getHttpServer()).get('/api/v1/public/blog/posts').expect(200);
+    expect(JSON.stringify(list.body)).not.toContain('PRIVATE-');
+    await request(app.getHttpServer()).get('/api/v1/blog/site').expect(401);
+    await request(app.getHttpServer()).post('/api/v1/public/blog/posts').send({}).expect(401);
+    await request(app.getHttpServer()).get('/api/v1/public/blog/private-probe').expect(401);
+  });
+  it('returns the same 404 for withdrawn articles and guessed or old-version media', async () => {
+    await request(app.getHttpServer()).get('/api/v1/public/blog/posts/withdrawn').expect(404);
+    await request(app.getHttpServer())
+      .get('/api/v1/public/blog/media/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222')
+      .expect(404);
+  });
+  it('bounds anonymous search and pagination inputs', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/public/blog/search')
+      .query({ q: '中'.repeat(101) })
+      .expect(400);
+    await request(app.getHttpServer()).get('/api/v1/public/blog/posts').query({ page: 0 }).expect(400);
+    await request(app.getHttpServer()).get('/api/v1/public/blog/search').query({ q: '中文' }).expect(200);
+  });
+});

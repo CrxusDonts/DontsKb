@@ -1174,6 +1174,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blog/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BlogController_site"];
+        put: operations["BlogController_saveSite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BlogController_posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BlogController_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/posts/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BlogController_saveDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BlogController_prepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/site/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BlogController_prepareSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/previews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BlogController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BlogController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/posts/{id}/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BlogController_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_site"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/posts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_post"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/media/{ownerId}/{version}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2333,6 +2573,186 @@ export interface components {
             documentId: string;
             captureRevision: number;
             webPath: string;
+        };
+        BlogLinkDto: {
+            label: string;
+            url: string;
+        };
+        BlogSiteDraftDto: {
+            name: string;
+            tagline: string;
+            role: string;
+            introduction: string;
+            about: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            avatarAssetId: string | null;
+            links: components["schemas"]["BlogLinkDto"][];
+        };
+        BlogSiteDto: {
+            name: string;
+            tagline: string;
+            role: string;
+            introduction: string;
+            aboutHtml: string;
+            avatar: string | null;
+            links: components["schemas"]["BlogLinkDto"][];
+            rendererVersion: number;
+        };
+        BlogSiteRecordDto: {
+            id: string;
+            revision: number;
+            draft: components["schemas"]["BlogSiteDraftDto"];
+            published: components["schemas"]["BlogSiteDto"] | null;
+            currentVersion: number;
+        };
+        BlogSiteConfigDto: {
+            site: components["schemas"]["BlogSiteRecordDto"] | null;
+            origin: string | null;
+        };
+        BlogSaveSiteDto: {
+            baseRevision: number;
+            draft: components["schemas"]["BlogSiteDraftDto"];
+        };
+        BlogTagDto: {
+            name: string;
+            slug: string;
+        };
+        BlogMetadataDto: {
+            title: string;
+            slug: string;
+            summary: string;
+            tags: components["schemas"]["BlogTagDto"][];
+            pinned: boolean;
+            /** Format: uuid */
+            coverAssetId: string | null;
+            downloadAssetIds: string[];
+        };
+        BlogPostRecordDto: {
+            id: string;
+            sourceDocumentId: string | null;
+            revision: number;
+            metadata: components["schemas"]["BlogMetadataDto"];
+            slug: string | null;
+            /** @enum {string} */
+            status: "unpublished" | "published" | "withdrawn";
+            currentVersion: number;
+            publishedAt: string | null;
+            updatedAt: string | null;
+        };
+        BlogSourceDto: {
+            post: components["schemas"]["BlogPostRecordDto"] | null;
+            sourceRevision: number;
+            /** @enum {string} */
+            sourceStatus: "active" | "trashed";
+            sourceTitle: string;
+            publishedSourceRevision: number | null;
+            origin: string | null;
+        };
+        BlogPostDraftDto: {
+            /** Format: uuid */
+            sourceDocumentId: string;
+            baseRevision: number;
+            metadata: components["schemas"]["BlogMetadataDto"];
+        };
+        BlogPrepareDto: {
+            baseRevision: number;
+            /** Format: uuid */
+            postId: string;
+            sourceRevision: number;
+        };
+        BlogHeadingDto: {
+            anchor: string;
+            title: string;
+            level: number;
+        };
+        BlogPostDto: {
+            id: string;
+            slug: string;
+            title: string;
+            summary: string;
+            tags: components["schemas"]["BlogTagDto"][];
+            pinned: boolean;
+            cover: string | null;
+            publishedAt: string;
+            updatedAt: string;
+            readingMinutes: number;
+            html: string;
+            headings: components["schemas"]["BlogHeadingDto"][];
+            rendererVersion: number;
+        };
+        BlogWarningDto: {
+            blockId: string;
+            message: string;
+        };
+        BlogPreviewResourceDto: {
+            assetId: string;
+            key: string | null;
+            role: string;
+            filename: string;
+            mimeType: string;
+            size: number;
+        };
+        BlogPreviewDto: {
+            id: string;
+            ownerId: string;
+            /** @enum {string} */
+            kind: "post" | "site";
+            baseRevision: number;
+            sourceRevision: number | null;
+            version: number;
+            expiresAt: string;
+            article: components["schemas"]["BlogPostDto"] | null;
+            site: components["schemas"]["BlogSiteDto"] | null;
+            previousHtml: string | null;
+            warnings: components["schemas"]["BlogWarningDto"][];
+            resources: components["schemas"]["BlogPreviewResourceDto"][];
+        };
+        BlogRevisionDto: {
+            baseRevision: number;
+        };
+        BlogPublicationDto: {
+            /** Format: uuid */
+            previewId: string;
+            /** Format: uuid */
+            operationId: string;
+        };
+        BlogReceiptDto: {
+            ownerId: string;
+            revision: number;
+            version: number;
+            /** @enum {string} */
+            status: "published" | "withdrawn";
+            url: string | null;
+            publishedAt: string | null;
+        };
+        BlogWithdrawalDto: {
+            baseRevision: number;
+            /** Format: uuid */
+            operationId: string;
+        };
+        BlogPostSummaryDto: {
+            id: string;
+            slug: string;
+            title: string;
+            summary: string;
+            tags: components["schemas"]["BlogTagDto"][];
+            pinned: boolean;
+            cover: string | null;
+            publishedAt: string;
+            updatedAt: string;
+            readingMinutes: number;
+        };
+        BlogPageDto: {
+            items: components["schemas"]["BlogPostSummaryDto"][];
+            page: number;
+            total: number;
+        };
+        BlogTagCountDto: {
+            name: string;
+            slug: string;
+            count: number;
         };
     };
     responses: never;
@@ -5894,6 +6314,411 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetailsDto"];
                 };
+            };
+        };
+    };
+    BlogController_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSiteConfigDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_saveSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogSaveSiteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSiteRecordDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_posts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostRecordDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSourceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPostDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostRecordDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_prepare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPrepareDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPreviewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_prepareSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogRevisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPreviewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPreviewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPublicationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogReceiptDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogWithdrawalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogReceiptDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBlogController_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSiteDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_posts: {
+        parameters: {
+            query?: {
+                tag?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPageDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_tags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogTagCountDto"][];
+                };
+            };
+        };
+    };
+    PublicBlogController_search: {
+        parameters: {
+            query?: {
+                page?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPageDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                version: number;
+                ownerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current publication manifest resource bytes. No redirects or private grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

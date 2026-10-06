@@ -5614,6 +5614,535 @@
           "captures"
         ]
       }
+    },
+    "/api/v1/blog/site": {
+      "get": {
+        "operationId": "BlogController_site",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogSiteConfigDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      },
+      "put": {
+        "operationId": "BlogController_saveSite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogSaveSiteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogSiteRecordDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/posts": {
+      "get": {
+        "operationId": "BlogController_posts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogPostRecordDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/sources/{id}": {
+      "get": {
+        "operationId": "BlogController_source",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogSourceDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/posts/drafts": {
+      "post": {
+        "operationId": "BlogController_saveDraft",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogPostDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostRecordDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/previews": {
+      "post": {
+        "operationId": "BlogController_prepare",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogPrepareDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPreviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/site/previews": {
+      "post": {
+        "operationId": "BlogController_prepareSite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogRevisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPreviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/previews/{id}": {
+      "get": {
+        "operationId": "BlogController_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPreviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/publications": {
+      "post": {
+        "operationId": "BlogController_publish",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogPublicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogReceiptDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/posts/{id}/withdrawals": {
+      "post": {
+        "operationId": "BlogController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogWithdrawalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogReceiptDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/public/blog/site": {
+      "get": {
+        "operationId": "PublicBlogController_site",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogSiteDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/posts": {
+      "get": {
+        "operationId": "PublicBlogController_posts",
+        "parameters": [
+          {
+            "name": "tag",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/posts/{slug}": {
+      "get": {
+        "operationId": "PublicBlogController_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/tags": {
+      "get": {
+        "operationId": "PublicBlogController_tags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogTagCountDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/search": {
+      "get": {
+        "operationId": "PublicBlogController_search",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/media/{ownerId}/{version}/{key}": {
+      "get": {
+        "operationId": "PublicBlogController_media",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current publication manifest resource bytes. No redirects or private grants."
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
     }
   },
   "info": {
@@ -9928,6 +10457,764 @@
           "documentId",
           "captureRevision",
           "webPath"
+        ]
+      },
+      "BlogLinkDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ]
+      },
+      "BlogSiteDraftDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "introduction": {
+            "type": "string"
+          },
+          "about": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "avatarAssetId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogLinkDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "tagline",
+          "role",
+          "introduction",
+          "about",
+          "avatarAssetId",
+          "links"
+        ]
+      },
+      "BlogSiteDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "introduction": {
+            "type": "string"
+          },
+          "aboutHtml": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string",
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogLinkDto"
+            }
+          },
+          "rendererVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "tagline",
+          "role",
+          "introduction",
+          "aboutHtml",
+          "avatar",
+          "links",
+          "rendererVersion"
+        ]
+      },
+      "BlogSiteRecordDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/BlogSiteDraftDto"
+          },
+          "published": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlogSiteDto"
+              }
+            ]
+          },
+          "currentVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "draft",
+          "published",
+          "currentVersion"
+        ]
+      },
+      "BlogSiteConfigDto": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlogSiteRecordDto"
+              }
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "site",
+          "origin"
+        ]
+      },
+      "BlogSaveSiteDto": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "draft": {
+            "$ref": "#/components/schemas/BlogSiteDraftDto"
+          }
+        },
+        "required": [
+          "baseRevision",
+          "draft"
+        ]
+      },
+      "BlogTagDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "BlogMetadataDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "tags": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogTagDto"
+            }
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "coverAssetId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "downloadAssetIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "summary",
+          "tags",
+          "pinned",
+          "coverAssetId",
+          "downloadAssetIds"
+        ]
+      },
+      "BlogPostRecordDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sourceDocumentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "revision": {
+            "type": "number"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/BlogMetadataDto"
+          },
+          "slug": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unpublished",
+              "published",
+              "withdrawn"
+            ]
+          },
+          "currentVersion": {
+            "type": "number"
+          },
+          "publishedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "sourceDocumentId",
+          "revision",
+          "metadata",
+          "slug",
+          "status",
+          "currentVersion",
+          "publishedAt",
+          "updatedAt"
+        ]
+      },
+      "BlogSourceDto": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlogPostRecordDto"
+              }
+            ]
+          },
+          "sourceRevision": {
+            "type": "number"
+          },
+          "sourceStatus": {
+            "type": "string",
+            "enum": [
+              "active",
+              "trashed"
+            ]
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "publishedSourceRevision": {
+            "type": "number",
+            "nullable": true
+          },
+          "origin": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "post",
+          "sourceRevision",
+          "sourceStatus",
+          "sourceTitle",
+          "publishedSourceRevision",
+          "origin"
+        ]
+      },
+      "BlogPostDraftDto": {
+        "type": "object",
+        "properties": {
+          "sourceDocumentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/BlogMetadataDto"
+          }
+        },
+        "required": [
+          "sourceDocumentId",
+          "baseRevision",
+          "metadata"
+        ]
+      },
+      "BlogPrepareDto": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "number",
+            "minimum": 1
+          },
+          "postId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "baseRevision",
+          "postId",
+          "sourceRevision"
+        ]
+      },
+      "BlogHeadingDto": {
+        "type": "object",
+        "properties": {
+          "anchor": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "level": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "anchor",
+          "title",
+          "level"
+        ]
+      },
+      "BlogPostDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogTagDto"
+            }
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "readingMinutes": {
+            "type": "number"
+          },
+          "html": {
+            "type": "string"
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogHeadingDto"
+            }
+          },
+          "rendererVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "tags",
+          "pinned",
+          "cover",
+          "publishedAt",
+          "updatedAt",
+          "readingMinutes",
+          "html",
+          "headings",
+          "rendererVersion"
+        ]
+      },
+      "BlogWarningDto": {
+        "type": "object",
+        "properties": {
+          "blockId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "blockId",
+          "message"
+        ]
+      },
+      "BlogPreviewResourceDto": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "assetId",
+          "key",
+          "role",
+          "filename",
+          "mimeType",
+          "size"
+        ]
+      },
+      "BlogPreviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "site"
+            ]
+          },
+          "baseRevision": {
+            "type": "number"
+          },
+          "sourceRevision": {
+            "type": "number",
+            "nullable": true
+          },
+          "version": {
+            "type": "number"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "article": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlogPostDto"
+              }
+            ]
+          },
+          "site": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlogSiteDto"
+              }
+            ]
+          },
+          "previousHtml": {
+            "type": "string",
+            "nullable": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogWarningDto"
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogPreviewResourceDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "kind",
+          "baseRevision",
+          "sourceRevision",
+          "version",
+          "expiresAt",
+          "article",
+          "site",
+          "previousHtml",
+          "warnings",
+          "resources"
+        ]
+      },
+      "BlogRevisionDto": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "baseRevision"
+        ]
+      },
+      "BlogPublicationDto": {
+        "type": "object",
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "previewId",
+          "operationId"
+        ]
+      },
+      "BlogReceiptDto": {
+        "type": "object",
+        "properties": {
+          "ownerId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "version": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "published",
+              "withdrawn"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ownerId",
+          "revision",
+          "version",
+          "status",
+          "url",
+          "publishedAt"
+        ]
+      },
+      "BlogWithdrawalDto": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "number",
+            "minimum": 1
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "baseRevision",
+          "operationId"
+        ]
+      },
+      "BlogPostSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogTagDto"
+            }
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "readingMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "tags",
+          "pinned",
+          "cover",
+          "publishedAt",
+          "updatedAt",
+          "readingMinutes"
+        ]
+      },
+      "BlogPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogPostSummaryDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "total"
+        ]
+      },
+      "BlogTagCountDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "count"
         ]
       }
     }

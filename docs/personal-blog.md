@@ -1,0 +1,70 @@
+# 个人博客
+
+博客是与知识库分开的 Astro 站点，用独立域名阅读手动发布的文章。首页保留头像、About 简介与文章列表；另有文章页、关于、归档、标签、中文搜索、RSS 和 sitemap。站点没有登录、评论和自动同步。
+
+## 使用
+
+1. 在“设置 → 博客”填写名称、介绍、关于页、头像与外部链接。保存草稿后预览，点击“确认发布站点资料”才更新首页。
+2. 打开知识文章，在页面操作中选择“发布为博客”。填写公开标题、英文网址、摘要、标签和可选封面。附件下载默认关闭，需要逐项允许。
+3. 点击“保存文章并预览”。保存失败、冲突、草稿恢复、上传未完成或助手仍在应用修改时不能生成预览。
+4. 阅读预览与告警，核对当前公开版本后确认发布。继续修改知识文章不会改变博客，更新需要重新预览并确认。首次发布后的文章网址保持固定。
+5. 在博客设置中的文章列表撤回文章。来源文章删除不会撤回已发布版本；撤回后文章、搜索结果、标签计数与当前媒体都停止公开读取。
+
+预览有效期为 24 小时。确认检查来源修订、博客资料修订、链接目标和资源状态。任何变化都要求重新预览。发布请求若结果未知，同一登录会话的当前浏览器标签页保留原操作编号，刷新后可以重试；服务端先重放成功回执，再检查过期或修订。退出登录清除本地待确认操作。撤回重试在当前设置页保留原编号。
+
+预览页没有匿名草稿接口。知识库父窗口检查独立 origin、iframe window 和随机 nonce，鉴权读取图片后 transfer 字节；博客 iframe 只创建 Blob URL，不接收 JWT、私有附件 URL 或完整知识文档。预览最多传输 64 MiB 图片；过大的预览会显示资源加载错误，需缩减图片。
+
+## 发布内容与数据
+
+`packages/blog-content` 直接读取版本化 Tiptap JSON，生成净化 HTML、目录与公开 anchors，不经过 Markdown。发布版本记录 `rendererVersion=1`；升级前须继续支持已有版本。未知节点与版本、HTML 嵌入会阻止发布；图表只公开已生成的预览图片。知识库链接只在目标已发布时转为博客 URL，其余私人站点链接转成文字并给出告警。
+
+`publishing` 模块通过工作区事务锁管理站点、文章、预览、不可变版本、媒体清单、搜索与幂等回执。来源读取经过 knowledge/public，资源读取经过 assets/public。来源永久删除时仅清空关联列，公开快照仍然存在。文章资料草稿不会进入匿名读取或搜索。公共 DTO 不含工作区、账号、来源文档或私有 blockId。
+
+匿名 API 只有六条 GET 认证例外：`/api/v1/public/blog/site`、`posts`、`posts/:slug`、`tags`、`search`、`media/:ownerId/:version/:key`。管理 API `/api/v1/blog/*` 继续使用 Bearer JWT。搜索与读取有有界参数和请求限流；数据库错误不输出内部原因。
+
+媒体服务仅允许当前公开版本的清单项，使用服务器流式代理并限制大小；不改变私有 Bucket 权限，不返回原对象 key 或预签名 URL。图片与下载使用不同公开 key。预览和所有历史发布版本都保留底层资源，附件清理在同一工作区锁下排除这些引用。孤立资源清理的执行模式先移除最多 100 条过期预览及其临时引用；历史发布版本持续保留，首版没有历史删除功能。
+
+## 本地开发
+
+从仓库根目录启动 API 时设置 `BLOG_ORIGIN=http://localhost:4321`。另开终端：
+
+```sh
+BLOG_ORIGIN=http://localhost:4321 APP_ORIGIN=http://localhost:5173 BLOG_API_ORIGIN=http://localhost:3000 corepack pnpm --filter @dontskb/blog dev
+```
+
+`BLOG_API_ORIGIN` 仅在 Astro 服务器使用，不能由查询参数或请求 Host 覆盖。Astro 不持有数据库、应用认证或 S3 凭据。API 不可用返回 503，未发布或撤回返回 404。
+
+不连接知识库的示例预览：先执行 `corepack pnpm --filter @dontskb/blog build`，再执行 `corepack pnpm --filter @dontskb/blog preview:sample`，打开终端输出的本地地址。关闭进程即停止示例服务。
+
+## 可选生产部署
+
+在生产环境配置中填写三个非秘密变量：
+
+```dotenv
+BLOG_ORIGIN=https://blog.example.com
+BLOG_HOST=blog.example.com
+COMPOSE_PROFILES=blog
+```
+
+生产博客必须使用 HTTPS、独立 hostname，且 `BLOG_HOST` 与 `BLOG_ORIGIN` 一致。现有 `APP_ORIGIN` 保持知识库地址。未开启 blog profile 时无需博客域名，现有 API / Web 栈照常工作。开启时部署脚本构建 blog 镜像，Caddy 等待其健康；部署主机需有 Python 3；部署脚本通过内部入口及公网 `/health` 核对 API、投影版本与本次发布 SHA，站点尚未发布的 404 不视为服务故障。
+
+将博客域名的 DNS 和 HTTPS 入口指向现有 Caddy 的 HTTP 转发端口，保留 Host。博客 Host 拒绝写请求和 `/api/*`，其余请求只到 Astro。不要把知识库管理接口暴露在博客 Host。Caddy 从 APP_ORIGIN 自动推导知识库 hostname，未知 Host 返回 421。入口使用连接来源做基础限流，不读取 Cloudflare / X-Forwarded-For 中的真实访客 IP，也不需要配置可信代理或识别 Docker 网关。Caddy 覆盖访客标识，Astro 通过请求级 AsyncLocalStorage 转发；同一 Tunnel 入口共享限流额度，健康探针使用独立通道。API 和 Astro 容器端口不得直接暴露到公网。
+
+HTML、JSON、RSS、sitemap、公共媒体均 `Cache-Control: no-store`；CDN 必须绕过这些路径的缓存。只有 `/_astro/` 哈希静态资源允许长期缓存。撤回不能追回读者已下载的字节。首次上线核对站点 origin、文章 canonical、RSS、sitemap、当前媒体、撤回后的 404，以及 API 不可用时的 503。
+
+新增迁移 `0019_personal_blog.sql` 随现有迁移流程执行。博客七张表进入现有 PostgreSQL 联合备份；媒体继续在原附件存储，不添加第二套 Bucket。备份暂停 API 写入与资源清理，联合保存数据库和附件；恢复仍只接受空目标，先恢复再迁移。
+
+## 验证与主题来源
+
+```sh
+corepack pnpm --filter @dontskb/blog-content test
+corepack pnpm --filter @dontskb/blog check
+corepack pnpm --filter @dontskb/blog build
+corepack pnpm --filter @dontskb/blog test:browser
+corepack pnpm --filter @dontskb/web test tests/unit/features/blog
+TEST_DATABASE_URL=专用测试库 corepack pnpm test:integration tests/integration/modules/publishing --maxWorkers=1
+```
+
+博客浏览器验收脚本创建本地公共 API 夹具和独立 SSR 进程，覆盖 390 / 768 / 1440px、浅深色、阅读路由、空站、404、503、RSS / sitemap。示例姓名、头像字母与文章只存在于测试夹具，不会成为生产站点资料。
+
+视觉借鉴 [Astro Theme Pure v4.1.6](https://github.com/cworld1/astro-theme-pure/tree/394834030faf2e707ac9e3c3c79022418c539868)，上游采用 Apache-2.0。本站组件和样式为独立实现，借鉴其居中个人资料、About 分栏和文章行布局。技术依赖固定为 Astro 6.4.8、官方 Node adapter 10.1.4；没有复制上游示例作者资料或文章。
