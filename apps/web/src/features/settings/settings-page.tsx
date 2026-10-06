@@ -1,5 +1,6 @@
 import {
   ArrowLeftIcon,
+  GlobeIcon,
   ArrowsOutLineHorizontalIcon,
   DownloadSimpleIcon,
   MonitorIcon,
@@ -44,7 +45,7 @@ import {
 const sections = ['通用', 'AI 与助手', '数据管理', '连接与授权', '博客'] as const;
 type Section = (typeof sections)[number];
 const sectionIcons = {
-  '博客': MonitorIcon,
+  '博客': GlobeIcon,
   '通用': MonitorIcon,
   'AI 与助手': SparkleIcon,
   '数据管理': UploadSimpleIcon,
@@ -271,9 +272,11 @@ export function SettingsPage() {
             ))}
           </nav>
         ) : null}
-        <p className="my-3 min-h-6 max-w-3xl text-sm leading-relaxed text-muted" role="status">
-          {notice || (dirty ? '有未保存的服务配置更改' : '')}
-        </p>
+        {section !== '博客' && (
+          <p className="my-3 min-h-6 max-w-3xl text-sm leading-relaxed text-muted" role="status">
+            {notice || (dirty ? '有未保存的服务配置更改' : '')}
+          </p>
+        )}
         {section === '博客' && <BlogSettings />}
         {section === 'AI 与助手' && query.isPending ? (
           <LoadingPlaceholder list label="正在读取设置…" />
