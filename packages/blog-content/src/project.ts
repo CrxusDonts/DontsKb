@@ -1,8 +1,10 @@
 import {
   type EditorBlock,
   extractInternalDocumentLinks,
+  isEditorColor,
   normalizeSafeLink,
   parseVersionedDocument,
+  validColumnRatios,
 } from '@dontskb/editor';
 import { BLOG_RENDERER_VERSION, type BlogProjection, type ProjectBlogInput } from './types';
 
@@ -21,6 +23,31 @@ export function escapeHtml(value: string): string {
     /[&<>"']/g,
     char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!,
   );
+}
+
+function alignmentAttribute(value: unknown): string {
+  return typeof value === 'string' && ['left', 'center', 'right'].includes(value) ? ` style="text-align:${value}"` : '';
+}
+
+function mediaPresentation(attrs: Record<string, unknown>): string {
+  if (attrs.widthPercent === undefined && attrs.alignment === undefined) return '';
+  const width = typeof attrs.widthPercent === 'number' ? attrs.widthPercent : 100;
+  const alignment = attrs.alignment ?? 'left';
+  const start = alignment === 'left' ? '0' : 'auto';
+  const end = alignment === 'right' ? '0' : 'auto';
+  return ` data-width-percent="${width}" data-alignment="${alignment}" style="width:${width}%;margin-inline-start:${start};margin-inline-end:${end}"`;
+}
+
+function tableColumns(node: EditorBlock): string {
+  // The editor's table renderer uses the first row as the canonical column layout.
+  const widths = (node.content?.[0]?.content ?? []).flatMap(cell =>
+    Array.isArray(cell.attrs?.colwidth)
+      ? (cell.attrs.colwidth as number[])
+      : Array<number>(Number(cell.attrs?.colspan ?? 1)).fill(0),
+  );
+  return widths.some(width => width > 0)
+    ? `<colgroup>${widths.map(width => (width > 0 ? `<col style="width:${width}px">` : '<col>')).join('')}</colgroup>`
+    : '';
 }
 
 export function projectBlogContent(input: ProjectBlogInput): BlogProjection {
@@ -129,26 +156,33 @@ export function projectBlogContent(input: ProjectBlogInput): BlogProjection {
             strike: 's',
             underline: 'u',
             code: 'code',
-            highlight: 'mark',
           };
           if (tags[mark.type]) rendered = `<${tags[mark.type]}>${rendered}</${tags[mark.type]}>`;
-          else if (mark.type === 'link') {
+          else if (mark.type === 'highlight') {
+            const color = mark.attrs?.color;
+            rendered = `<mark${typeof color === 'string' && isEditorColor(color, true) ? ` style="background-color:${color}"` : ''}>${rendered}</mark>`;
+          } else if (mark.type === 'textColor') {
+            const color = mark.attrs?.color;
+            if (typeof color === 'string' && isEditorColor(color))
+              rendered = `<span data-text-color="${color}" style="color:${color}">${rendered}</span>`;
+          } else if (mark.type === 'link') {
             const url = href(String(mark.attrs?.href ?? ''), blockId);
-            if (url) rendered = `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${rendered}</a>`;
+            const title = typeof mark.attrs?.title === 'string' ? ` title="${escapeHtml(mark.attrs.title)}"` : '';
+            if (url) rendered = `<a href="${escapeHtml(url)}" rel="noopener noreferrer"${title}>${rendered}</a>`;
           } else if (!['textStyle', 'textColor'].includes(mark.type))
             throw new BlogContentError('文章包含未支持的文字样式。', blockId);
         }
         return rendered;
       }
       case 'paragraph': {
-        const html = wrap('p');
+        const html = wrap('p', alignmentAttribute(attrs.textAlign));
         text.push('\n');
         return html;
       }
       case 'heading': {
         const level = Number(attrs.level ?? 1);
         result.headings.push({ anchor, level, title: titleText(node) });
-        const html = wrap(`h${level}`);
+        const html = wrap(`h${level}`, alignmentAttribute(attrs.textAlign));
         text.push('\n');
         return html;
       }
@@ -161,8 +195,15 @@ export function projectBlogContent(input: ProjectBlogInput): BlogProjection {
         return wrap('blockquote');
       case 'bulletList':
         return wrap('ul');
-      case 'orderedList':
-        return wrap('ol', Number(attrs.start) > 1 ? ` start="${Number(attrs.start)}"` : '');
+      case 'orderedList': {
+        const start = Number(attrs.start ?? 1);
+        const startAttribute = Number.isSafeInteger(start) && start !== 1 ? ` start="${start}"` : '';
+        const typeAttribute =
+          typeof attrs.type === 'string' && ['1', 'a', 'A', 'i', 'I'].includes(attrs.type)
+            ? ` type="${attrs.type}"`
+            : '';
+        return wrap('ol', `${startAttribute}${typeAttribute}`);
+      }
       case 'listItem':
         return wrap('li');
       case 'taskList':
@@ -172,26 +213,34 @@ export function projectBlogContent(input: ProjectBlogInput): BlogProjection {
       case 'codeBlock':
         return `<pre${anchorAttr}><code${typeof attrs.language === 'string' && /^[a-zA-Z0-9_+-]{1,40}$/.test(attrs.language) ? ` class="language-${escapeHtml(attrs.language)}"` : ''}>${children()}</code></pre>`;
       case 'callout':
-        return wrap('aside', ' class="callout"');
-      case 'columns':
-        return wrap('div', ' class="columns"');
+        return wrap('aside', ` class="callout" data-callout-kind="${escapeHtml(String(attrs.kind))}"`);
+      case 'columns': {
+        const layout = validColumnRatios(attrs.ratios, node.content?.length ?? 0)
+          ? ` style="--blog-column-layout:${attrs.ratios.map(ratio => `minmax(0,${ratio}fr)`).join(' ')}"`
+          : '';
+        return wrap('div', ` class="columns"${layout}`);
+      }
       case 'column':
         return wrap('div', ' class="column"');
       case 'details':
         return wrap('details');
       case 'detailsSummary':
-        return wrap('summary');
+        return wrap('summary', alignmentAttribute(attrs.textAlign));
       case 'detailsContent':
         return wrap('div');
       case 'table':
-        return `<div class="table-scroll"><table${anchorAttr}><tbody>${children()}</tbody></table></div>`;
+        return `<div class="table-scroll"><table${anchorAttr}>${tableColumns(node)}<tbody>${children()}</tbody></table></div>`;
       case 'tableRow':
         return wrap('tr');
       case 'tableCell':
       case 'tableHeader': {
         const colspan = Number(attrs.colspan ?? 1);
         const rowspan = Number(attrs.rowspan ?? 1);
-        return wrap(node.type === 'tableHeader' ? 'th' : 'td', ` colspan="${colspan}" rowspan="${rowspan}"`);
+        const widths = Array.isArray(attrs.colwidth) ? ` data-colwidth="${attrs.colwidth.join(',')}"` : '';
+        return wrap(
+          node.type === 'tableHeader' ? 'th' : 'td',
+          ` colspan="${colspan}" rowspan="${rowspan}"${widths}${alignmentAttribute(attrs.align)}`,
+        );
       }
       case 'internalLink': {
         const label = String(attrs.label ?? '');
@@ -210,10 +259,10 @@ export function projectBlogContent(input: ProjectBlogInput): BlogProjection {
         const asset = resource(node.type === 'diagram' ? attrs.previewAssetId : attrs.assetId, blockId);
         if (!/^image\/(png|jpeg|gif|webp|avif)$/.test(asset.mimeType))
           throw new BlogContentError('图片类型暂不支持公开展示。', blockId);
-        const alt = String(node.type === 'diagram' ? (attrs.title ?? '图表') : (attrs.alt ?? ''));
+        const alt = String(node.type === 'diagram' ? (attrs.title ?? '图表') : (attrs.alt ?? attrs.filename ?? ''));
         const caption = String(attrs.caption ?? (node.type === 'diagram' ? (attrs.title ?? '') : ''));
         text.push(alt, '\n', caption, '\n');
-        return `<figure${anchorAttr}><img src="${escapeHtml(asset.path)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async">${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ''}</figure>`;
+        return `<figure${anchorAttr}${mediaPresentation(attrs)}><img src="${escapeHtml(asset.path)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async">${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ''}</figure>`;
       }
       case 'attachment': {
         const filename = String(attrs.filename ?? '附件');

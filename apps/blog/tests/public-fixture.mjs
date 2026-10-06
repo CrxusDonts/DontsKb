@@ -1,9 +1,16 @@
+export const inlineColorFixture = `<p>
+<span data-fixture-inline="plain-blue" data-text-color="#245ea8" style="color:#245ea8">蓝色文字</span>
+<mark data-fixture-inline="mark-outer" style="background-color:#fae8cf"><span data-text-color="#245ea8" style="color:#245ea8">先文字色再高亮</span></mark>
+<span data-fixture-inline="span-outer" data-text-color="#245ea8" style="color:#245ea8"><mark style="background-color:#fae8cf">先高亮再文字色</mark></span>
+</p>`;
 export const site = {
   name: 'Donts · Notes',
   tagline: '把值得留下的思考，慢慢写下来。',
   role: 'Writing, building & learning',
   introduction: '这里是我的个人角落。记录技术、阅读与日常，也分享那些经过整理，值得再次打开的文字。',
-  aboutHtml: '<h2 id="section-1">关于这个地方</h2><p>一篇文章，一次思考。希望文字能留下探索时的细节。</p>',
+  aboutHtml:
+    '<h2 id="section-1">关于这个地方</h2><p>一篇文章，一次思考。希望文字能留下探索时的细节。</p><section data-fixture-diagram="about"><pre><code class="language-mermaid">flowchart LR\n  Think[认真思考] --&gt; Write[持续写作]</code></pre></section>' +
+    inlineColorFixture,
   avatar: null,
   links: [{ label: 'GitHub', url: 'https://github.com' }],
   rendererVersion: 1,
@@ -29,4 +36,52 @@ export const article = {
     { anchor: 'section-3', title: '给积累一点时间', level: 2 },
   ],
   rendererVersion: 1,
+};
+
+export const publicMedia = {
+  image: '/media/33333333-3333-4333-8333-333333333333/1/44444444-4444-4444-8444-444444444444',
+  drawio: '/media/33333333-3333-4333-8333-333333333333/1/55555555-5555-4555-8555-555555555555',
+};
+// A real PNG is served by the isolated media API, never by the user's storage.
+export const publicMediaPng = Buffer.from(
+  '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',
+  'base64',
+);
+export const diagramSources = {
+  flowchart: 'flowchart TD\n  Capture[收集资料] --> Review[审阅内容]\n  Review --> Publish[确认发布]',
+  sequence:
+    'sequenceDiagram\n  participant Writer as 写作者\n  participant Blog as 博客\n  Writer->>Blog: 确认发布\n  Blog-->>Writer: 返回回执',
+  legacy: 'graph LR\n  Draft[旧版草稿] --> Published[公开版本]',
+  invalid: 'flowchart TD\n  A[缺少结束括号 --> B',
+  overlong: `flowchart TD\n  A[超长源码${'字'.repeat(50_010)}] --> B[之后仍然可读]`,
+  security: `%%{init: {"securityLevel": "loose", "flowchart": {"htmlLabels": true}}}%%
+flowchart LR
+  A["<img src='https://unsafe.invalid/diagram-beacon.png' onerror='window.__unsafeMermaidExecuted = true'>"] --> B[安全正文]
+  click A "https://unsafe.invalid/diagram-click" "不要访问"`,
+};
+const escapeHtml = value =>
+  value.replace(
+    /[&<>"']/g,
+    character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character],
+  );
+export const richArticle = {
+  ...summary,
+  id: '33333333-3333-4333-8333-333333333333',
+  slug: 'rich-content',
+  title: '图表、代码与图片都应该能读懂',
+  summary: '富内容的公开阅读验收，不连接真实知识库。',
+  headings: [{ anchor: 'diagrams', title: '多种图表', level: 2 }],
+  rendererVersion: 1,
+  html: `${inlineColorFixture}<p>图表之前的完整正文。</p><h2 id="diagrams">多种图表</h2>
+${Object.entries(diagramSources)
+  .map(
+    ([name, source]) =>
+      `<section data-fixture-diagram="${name}"><pre><code class="language-${name === 'legacy' ? 'Mermaid' : 'mermaid'}">${escapeHtml(source)}</code></pre></section>`,
+  )
+  .join('')}
+<p data-fixture-after-diagrams>无效图之后的正文仍然完整。</p>
+<pre data-fixture-code><code class="language-typescript">export const published: boolean = true;</code></pre>
+<figure data-fixture-media="image"><img src="${publicMedia.image}" alt="普通图片示例" loading="lazy" width="640" height="360"><figcaption>图片说明必须保留</figcaption></figure>
+<figure data-fixture-media="drawio" data-type="drawio"><img src="${publicMedia.drawio}" alt="Draw.io 架构图" loading="lazy" width="960" height="540"><figcaption>Draw.io 静态导出图</figcaption></figure>
+<p>所有图表之后的完整结尾。</p>`,
 };

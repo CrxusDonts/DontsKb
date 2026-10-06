@@ -5,7 +5,13 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 
-import { article, site, summary } from './public-fixture.mjs';
+import { article, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
+import {
+  richPreviewAcceptance,
+  richPreviewRaceAcceptance,
+  richPreviewThemeRaceAcceptance,
+  richPublicAcceptance,
+} from './rich-content.acceptance.mjs';
 
 let mode = 'normal';
 let searchQuery = null;
@@ -17,6 +23,12 @@ const api = createServer((request, response) => {
   }
   const url = new URL(request.url, 'http://fixture');
   const path = url.pathname.replace('/api/v1/public/blog/', '');
+  if (Object.values(publicMedia).some(media => path === media.slice(1))) {
+    response.setHeader('Content-Type', 'image/png');
+    response.setHeader('Content-Length', publicMediaPng.length);
+    response.end(publicMediaPng);
+    return;
+  }
   if (path === 'search') searchQuery = url.searchParams.get('q');
   if (path === 'site') response.end(JSON.stringify(site));
   else if (path === 'posts' || path === 'search')
@@ -41,6 +53,7 @@ const api = createServer((request, response) => {
     );
   else if (path === 'tags') response.end(JSON.stringify([{ name: '写作', slug: 'writing', count: 2 }]));
   else if (path === 'posts/quiet-writing') response.end(JSON.stringify(article));
+  else if (path === 'posts/rich-content') response.end(JSON.stringify(richArticle));
   else response.writeHead(404).end('{}');
 });
 await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
@@ -103,6 +116,7 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
+  await richPublicAcceptance(browser, page, base, output);
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     const response = await page.goto(base);
@@ -163,6 +177,10 @@ try {
     await delay(100);
   }
   assert.ok(webReady, webLogs);
+  mode = 'normal';
+  await richPreviewAcceptance(page, webBase, base, output);
+  await richPreviewRaceAcceptance(page, webBase);
+  await richPreviewThemeRaceAcceptance(page, webBase);
   const fixture = `${webBase}/tests/fixtures/blog-publish.html?blog=${encodeURIComponent(base)}`;
   mode = 'normal';
   await page.goto(fixture);

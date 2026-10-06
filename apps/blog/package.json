@@ -12,16 +12,18 @@
     "preview:sample": "node scripts/preview-sample.mjs"
   },
   "dependencies": {
-    "astro": "6.4.8",
     "@astrojs/node": "10.1.4",
     "@dontskb/api-client": "workspace:*",
-    "@dontskb/blog-content": "workspace:*"
+    "@dontskb/blog-content": "workspace:*",
+    "astro": "6.4.8",
+    "highlight.js": "11.11.2",
+    "mermaid": "11.17.2"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.9",
+    "@playwright/test": "1.62.1",
     "@types/node": "22.19.15",
     "typescript": "5.9.3",
-    "vitest": "5.0.0",
-    "@playwright/test": "1.62.1"
+    "vitest": "5.0.0"
   }
 }

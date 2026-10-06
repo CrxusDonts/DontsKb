@@ -171,4 +171,355 @@ describe('public blog projection', () => {
       expect(project(content).html).not.toContain('href=');
     }
   });
+  it('preserves aligned text and editor palette colors without adding author CSS', () => {
+    const content: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { blockId: 'h', level: 2, textAlign: 'center' },
+          content: [{ type: 'text', text: '标题' }],
+        },
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'p', textAlign: 'right' },
+          content: [
+            {
+              type: 'text',
+              text: '彩色文字',
+              marks: [
+                { type: 'textColor', attrs: { color: '#245ea8' } },
+                { type: 'highlight', attrs: { color: '#fae8cf' } },
+              ],
+            },
+          ],
+        },
+        {
+          type: 'details',
+          attrs: { blockId: 'details' },
+          content: [
+            {
+              type: 'detailsSummary',
+              attrs: { blockId: 'summary', textAlign: 'center' },
+              content: [{ type: 'text', text: '折叠标题' }],
+            },
+            { type: 'detailsContent', attrs: { blockId: 'body' }, content: [paragraph('inside', '折叠正文')] },
+          ],
+        },
+      ],
+    };
+    const result = project(content);
+    expect(result.html).toContain('<h2 id="section-1" style="text-align:center">标题</h2>');
+    expect(result.html).toContain('<p id="block-1" style="text-align:right">');
+    expect(result.html).toContain('<span data-text-color="#245ea8" style="color:#245ea8">彩色文字</span>');
+    expect(result.html).toContain('<mark style="background-color:#fae8cf">');
+    expect(result.html).toContain('<summary id="block-3" style="text-align:center">');
+    expect(result.rendererVersion).toBe(1);
+  });
+  it('retains callout kinds and unequal column ratios without changing reading order', () => {
+    const result = project({
+      type: 'doc',
+      content: [
+        {
+          type: 'callout',
+          attrs: { blockId: 'warning', kind: 'warning' },
+          content: [paragraph('warning-text', '注意事项')],
+        },
+        {
+          type: 'columns',
+          attrs: { blockId: 'columns', ratios: [33, 67] },
+          content: [
+            { type: 'column', attrs: { blockId: 'left' }, content: [paragraph('left-p', '左栏')] },
+            { type: 'column', attrs: { blockId: 'right' }, content: [paragraph('right-p', '右栏')] },
+          ],
+        },
+      ],
+    });
+    expect(result.html).toContain('class="callout" data-callout-kind="warning"');
+    expect(result.html).toContain('class="columns" style="--blog-column-layout:minmax(0,33fr) minmax(0,67fr)"');
+    expect(result.html.indexOf('左栏')).toBeLessThan(result.html.indexOf('右栏'));
+  });
+  it('keeps public media sizing and alignment while resolving only the Draw.io preview', () => {
+    const calls: string[] = [];
+    const publicResource = {
+      key: 'image',
+      path: '/media/post/1/image',
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      size: 10,
+    };
+    const result = project(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'assetImage',
+            attrs: {
+              blockId: 'photo',
+              assetId: asset,
+              filename: 'photo.png',
+              mimeType: 'image/png',
+              size: 10,
+              alt: '照片',
+              widthPercent: 50,
+              alignment: 'right',
+            },
+          },
+          {
+            type: 'diagram',
+            attrs: {
+              blockId: 'diagram',
+              title: '结构图',
+              sourceAssetId: target,
+              previewAssetId: asset,
+              widthPercent: 70,
+              alignment: 'center',
+            },
+          },
+        ],
+      },
+      {
+        resolveAsset: id => {
+          calls.push(id);
+          return id === asset ? publicResource : null;
+        },
+      },
+    );
+    expect(result.html).toContain(
+      'data-width-percent="50" data-alignment="right" style="width:50%;margin-inline-start:auto;margin-inline-end:0"',
+    );
+    expect(result.html).toContain(
+      'data-width-percent="70" data-alignment="center" style="width:70%;margin-inline-start:auto;margin-inline-end:auto"',
+    );
+    expect(result.html).toContain('alt="照片"');
+    expect(result.html).toContain('<figcaption>结构图</figcaption>');
+    expect(calls).toEqual([asset, asset]);
+    expect(result.html).not.toContain(target);
+    expect(result.resources).toEqual([publicResource]);
+  });
+  it('preserves resized table columns, merged cells and cell alignment', () => {
+    const result = project({
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          attrs: { blockId: 'table' },
+          content: [
+            {
+              type: 'tableRow',
+              attrs: { blockId: 'row-1' },
+              content: [
+                {
+                  type: 'tableHeader',
+                  attrs: { blockId: 'header', colspan: 2, rowspan: 1, colwidth: [160, 240], align: 'center' },
+                  content: [paragraph('header-p', '表头')],
+                },
+              ],
+            },
+            {
+              type: 'tableRow',
+              attrs: { blockId: 'row-2' },
+              content: [
+                {
+                  type: 'tableCell',
+                  attrs: { blockId: 'cell-1', colwidth: [160], align: 'right' },
+                  content: [paragraph('cell-p-1', '第一列')],
+                },
+                {
+                  type: 'tableCell',
+                  attrs: { blockId: 'cell-2', colwidth: [240] },
+                  content: [paragraph('cell-p-2', '第二列')],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.html).toContain('<colgroup><col style="width:160px"><col style="width:240px"></colgroup>');
+    expect(result.html).toContain('colspan="2" rowspan="1" data-colwidth="160,240" style="text-align:center"');
+    expect(result.html).toContain('data-colwidth="160" style="text-align:right"');
+    expect(result.html).toContain('class="table-scroll"');
+  });
+  it('keeps Mermaid source as escaped code for a separate browser renderer and supports version 1 content', () => {
+    const result = project(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'codeBlock',
+            attrs: { blockId: 'mermaid', language: 'mermaid' },
+            content: [{ type: 'text', text: 'graph TD; A[<script>] --> B' }],
+          },
+        ],
+      },
+      { contentSchemaVersion: 1 },
+    );
+    expect(result.html).toContain('<code class="language-mermaid">graph TD; A[&lt;script&gt;] --&gt; B</code>');
+    expect(result.rendererVersion).toBe(1);
+  });
+  it.each([
+    { type: 'textColor', attrs: { color: '#245ea8; background:url(https://private.example/x)' } },
+    { type: 'highlight', attrs: { color: 'url(javascript:alert(1))' } },
+  ])('rejects unsafe mark presentation rather than publishing CSS (%j)', mark => {
+    expect(() =>
+      project({
+        type: 'doc',
+        content: [
+          {
+            ...paragraph('unsafe', '正文'),
+            content: [{ type: 'text', text: '正文', marks: [mark] }],
+          },
+        ],
+      }),
+    ).toThrow(BlogContentError);
+  });
+  it('preserves list numbering and safe link titles while excluding author link classes', () => {
+    const result = project({
+      type: 'doc',
+      content: [
+        {
+          type: 'orderedList',
+          attrs: { blockId: 'ordered', start: 3, type: 'a' },
+          content: [{ type: 'listItem', attrs: { blockId: 'item' }, content: [paragraph('item-p', '第三项')] }],
+        },
+        {
+          ...paragraph('link-p', '链接'),
+          content: [
+            {
+              type: 'text',
+              text: '链接',
+              marks: [
+                {
+                  type: 'link',
+                  attrs: {
+                    href: 'https://public.example',
+                    title: '阅读 <示例> "说明"',
+                    class: 'private-layout',
+                    rel: 'opener',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.html).toContain('<ol id="block-1" start="3" type="a">');
+    expect(result.html).toContain('title="阅读 &lt;示例&gt; &quot;说明&quot;"');
+    expect(result.html).toContain('rel="noopener noreferrer"');
+    expect(result.html).not.toContain('private-layout');
+    expect(result.html).not.toContain('rel="opener"');
+    const unsafe = project({
+      type: 'doc',
+      content: [
+        {
+          type: 'orderedList',
+          attrs: { blockId: 'ordered', type: 'a" onmouseover="alert(1)', start: '1;alert(1)' },
+          content: [{ type: 'listItem', attrs: { blockId: 'item' }, content: [paragraph('item-p', '正文')] }],
+        },
+      ],
+    });
+    expect(unsafe.html).not.toContain('onmouseover');
+    expect(unsafe.html).not.toContain('alert');
+  });
+  it('keeps standard typography, lists and task status in semantic HTML', () => {
+    const marks = ['bold', 'italic', 'strike', 'underline', 'code', 'highlight'];
+    const result = project({
+      type: 'doc',
+      content: [
+        {
+          type: 'blockquote',
+          attrs: { blockId: 'quote' },
+          content: [
+            {
+              ...paragraph('marks', '正文'),
+              content: marks.map(type => ({ type: 'text', text: type, marks: [{ type }] })),
+            },
+          ],
+        },
+        {
+          type: 'bulletList',
+          attrs: { blockId: 'bullets' },
+          content: [{ type: 'listItem', attrs: { blockId: 'bullet' }, content: [paragraph('bullet-p', '无序列表')] }],
+        },
+        {
+          type: 'taskList',
+          attrs: { blockId: 'tasks' },
+          content: [
+            { type: 'taskItem', attrs: { blockId: 'task', checked: true }, content: [paragraph('task-p', '完成事项')] },
+          ],
+        },
+        { type: 'horizontalRule', attrs: { blockId: 'rule' } },
+        {
+          ...paragraph('break', '换行'),
+          content: [{ type: 'text', text: '上行' }, { type: 'hardBreak' }, { type: 'text', text: '下行' }],
+        },
+      ],
+    });
+    for (const [tag, text] of [
+      ['strong', 'bold'],
+      ['em', 'italic'],
+      ['s', 'strike'],
+      ['u', 'underline'],
+      ['code', 'code'],
+      ['mark', 'highlight'],
+    ])
+      expect(result.html).toContain(`<${tag}>${text}</${tag}>`);
+    expect(result.html).toContain('<blockquote');
+    expect(result.html).toContain('class="task-item"><input type="checkbox" disabled checked');
+    expect(result.html).toContain('aria-label="已完成"');
+    expect(result.html).toContain('<hr');
+    expect(result.html).toContain('上行<br>下行');
+  });
+  it('keeps unspecified legacy media and table presentation usable', () => {
+    const result = project(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'assetImage',
+            attrs: {
+              blockId: 'image',
+              assetId: asset,
+              filename: '旧照片.png',
+              mimeType: 'image/png',
+              size: 10,
+              alt: null,
+            },
+          },
+          {
+            type: 'table',
+            attrs: { blockId: 'table' },
+            content: [
+              {
+                type: 'tableRow',
+                attrs: { blockId: 'row' },
+                content: [
+                  {
+                    type: 'tableCell',
+                    attrs: { blockId: 'cell' },
+                    content: [paragraph('cell-p', '旧表格')],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        resolveAsset: () => ({
+          key: 'image',
+          path: '/media/post/1/image',
+          filename: 'photo.png',
+          mimeType: 'image/png',
+          size: 10,
+        }),
+      },
+    );
+    expect(result.html).toContain('alt="旧照片.png"');
+    expect(result.html).not.toContain('data-width-percent');
+    expect(result.html).not.toContain('style=');
+    expect(result.html).not.toContain('<colgroup>');
+  });
 });

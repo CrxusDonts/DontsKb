@@ -18,7 +18,11 @@
 
 ## 发布内容与数据
 
-`packages/blog-content` 直接读取版本化 Tiptap JSON，生成净化 HTML、目录与公开 anchors，不经过 Markdown。发布版本记录 `rendererVersion=1`；升级前须继续支持已有版本。未知节点与版本、HTML 嵌入会阻止发布；图表只公开已生成的预览图片。知识库链接只在目标已发布时转为博客 URL，其余私人站点链接转成文字并给出告警。
+`packages/blog-content` 直接读取版本化 Tiptap JSON，生成净化 HTML、目录与公开 anchors，不经过 Markdown。发布版本记录 `rendererVersion=1`；升级前须继续支持已有版本。未知节点与版本、HTML 嵌入会阻止发布；Draw.io 只公开已生成的 PNG 预览图，图源文件保持私有。知识库链接只在目标已发布时转为博客 URL，其余私人站点链接转成文字并给出告警。
+
+文章、About 和发布预览共用阅读增强。`mermaid` 代码块（含已有快照与大小写语言名）按需加载本地 Mermaid 渲染为图像，支持明暗主题、放大和查看源码；图表语法错误或超过 50,000 字符时显示提示与原始源码，正文继续可读。禁用 JavaScript 时仍能阅读代码和 Draw.io 静态图。常用语言代码块按需高亮，未知语言保留原文。图片和 Draw.io 预览支持键盘打开大图、放大、缩小、适应窗口及 Escape 关闭后返回焦点。发布预览等图表和本地图片解码结束后才发出完成消息。
+
+投影保留现有内容契约中的媒体宽度与对齐、分栏比例、提示块类型、文字颜色与高亮、段落与标题对齐、列表编号样式、表格列宽与对齐。新属性只在下一次手动发布时进入快照；已有 Mermaid 和图片放大直接获得阅读支持，不自动改写或重发旧文章。图表渲染使用严格安全配置、固定主题和有界输入，SVG 仅通过 Blob 图像显示，不插入正文 DOM；发布端仍拒绝任意 HTML 嵌入。实现依据 [Astro 浏览器脚本](https://docs.astro.build/en/guides/client-side-scripts/) 与 [Mermaid 安全配置](https://mermaid.js.org/config/schema-docs/config-properties-secure.html)。
 
 `publishing` 模块通过工作区事务锁管理站点、文章、预览、不可变版本、媒体清单、搜索与幂等回执。来源读取经过 knowledge/public，资源读取经过 assets/public。来源永久删除时仅清空关联列，公开快照仍然存在。文章资料草稿不会进入匿名读取或搜索。公共 DTO 不含工作区、账号、来源文档或私有 blockId。
 
@@ -67,6 +71,6 @@ corepack pnpm --filter @dontskb/web test tests/unit/features/blog
 TEST_DATABASE_URL=专用测试库 corepack pnpm test:integration tests/integration/modules/publishing --maxWorkers=1
 ```
 
-博客浏览器验收脚本创建本地公共 API 夹具和独立 SSR 进程，覆盖 390 / 768 / 1440px、浅深色、阅读路由、空站、404、503、RSS / sitemap。示例姓名、头像字母与文章只存在于测试夹具，不会成为生产站点资料。
+博客浏览器验收脚本创建本地公共 API 夹具和独立 SSR 进程，覆盖 320 / 390 / 768 / 1440px、浅深色、阅读路由、空站、404、503、RSS / sitemap，以及多图并发、Mermaid 失败与限额降级、主题重绘、恶意图表输入、图片与 Draw.io 放大及焦点、无脚本阅读和发布预览完成时机。示例姓名、头像字母与文章只存在于测试夹具，不会成为生产站点资料。
 
 视觉借鉴 [Astro Theme Pure v4.1.6](https://github.com/cworld1/astro-theme-pure/tree/394834030faf2e707ac9e3c3c79022418c539868)，上游采用 Apache-2.0。本站组件和样式为独立实现，借鉴其居中个人资料、About 分栏和文章行布局。技术依赖固定为 Astro 6.4.8、官方 Node adapter 10.1.4；没有复制上游示例作者资料或文章。

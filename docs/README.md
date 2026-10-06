@@ -45,6 +45,7 @@
 
 | 验收与复核记录 |
 | --- |
+| [2026-10-06 博客富内容阅读复核](reviews/2026-10-06-blog-rich-content.md) |
 | [2026-10-06 常用界面 UI / UX 复核](reviews/2026-10-06-ui-ux-polish.md) |
 | [2026-10-06-account-preferences](superpowers/reports/2026-10-06-account-preferences.md) |
 | [2026-10-06-sidebar-footer-ux](superpowers/reports/2026-10-06-sidebar-footer-ux.md) |

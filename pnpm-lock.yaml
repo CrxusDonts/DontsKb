@@ -179,6 +179,12 @@ importers:
       astro:
         specifier: 6.4.8
         version: 6.4.8(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.64.0)(supports-color@10.2.2)(tsx@4.20.5)(yaml@2.9.0)
+      highlight.js:
+        specifier: 11.11.2
+        version: 11.11.2
+      mermaid:
+        specifier: 11.17.2
+        version: 11.17.2
     devDependencies:
       '@astrojs/check':
         specifier: 0.9.9
