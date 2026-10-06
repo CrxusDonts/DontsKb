@@ -4,7 +4,8 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
-import { article, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
+import { motionDisclosureAcceptance, motionDrawerRaceAcceptance, pureMotionAcceptance } from './motion.acceptance.mjs';
+import { article, motionArticle, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
 import { publishingWizardAcceptance } from './publishing-wizard.acceptance.mjs';
 import {
   richPreviewAcceptance,
@@ -54,6 +55,7 @@ const api = createServer((request, response) => {
   else if (path === 'tags') response.end(JSON.stringify([{ name: '写作', slug: 'writing', count: 2 }]));
   else if (path === 'posts/quiet-writing') response.end(JSON.stringify(article));
   else if (path === 'posts/rich-content') response.end(JSON.stringify(richArticle));
+  else if (path === 'posts/motion-reading') response.end(JSON.stringify(motionArticle));
   else response.writeHead(404).end('{}');
 });
 await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
@@ -116,6 +118,9 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
+  await motionDrawerRaceAcceptance(browser, base);
+  await motionDisclosureAcceptance(browser, base);
+  await pureMotionAcceptance(browser, base, output);
   await richPublicAcceptance(browser, page, base, output);
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });

@@ -1,0 +1,88 @@
+.media-dialog {
+  --media-motion-duration: 300ms;
+  --media-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.media-dialog[data-media-state="opening"],
+.media-dialog[data-media-state="closing"] {
+  overflow: visible;
+}
+.media-flight {
+  display: block;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+  border-radius: 4px;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  will-change: transform, opacity;
+}
+.media-dialog[data-media-state="opening"]::backdrop {
+  animation: media-backdrop-in var(--media-motion-duration) var(--media-motion-ease) both;
+}
+.media-dialog[data-media-state="closing"]::backdrop {
+  animation: media-backdrop-in var(--media-motion-duration) var(--media-motion-ease) reverse both;
+}
+.media-dialog[data-media-state="opening"] .media-toolbar {
+  animation: media-toolbar-in var(--media-motion-duration) var(--media-motion-ease) both;
+}
+.media-dialog[data-media-state="closing"] .media-toolbar {
+  animation: media-toolbar-in var(--media-motion-duration) var(--media-motion-ease) reverse both;
+  pointer-events: none;
+}
+.media-dialog[data-media-state="opening"] {
+  animation: media-surface-in var(--media-motion-duration) var(--media-motion-ease) both;
+}
+.media-dialog[data-media-state="closing"] {
+  animation: media-surface-in var(--media-motion-duration) var(--media-motion-ease) reverse both;
+}
+.media-dialog[data-media-state="opening"] .media-stage {
+  animation: media-stage-in var(--media-motion-duration) var(--media-motion-ease) both;
+}
+.media-dialog[data-media-state="closing"] .media-stage {
+  animation: media-stage-in var(--media-motion-duration) var(--media-motion-ease) reverse both;
+}
+@keyframes media-backdrop-in {
+  from {
+    background: transparent;
+  }
+  to {
+    background: rgb(10 20 30 / 75%);
+  }
+}
+@keyframes media-toolbar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes media-surface-in {
+  from {
+    background: transparent;
+    border-color: transparent;
+  }
+  to {
+    background: var(--surface);
+    border-color: var(--line);
+  }
+}
+@keyframes media-stage-in {
+  from {
+    background: transparent;
+  }
+  to {
+    background: var(--bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-dialog,
+  .media-dialog::backdrop,
+  .media-dialog .media-toolbar,
+  .media-dialog .media-stage {
+    animation: none !important;
+    transition: none !important;
+  }
+}

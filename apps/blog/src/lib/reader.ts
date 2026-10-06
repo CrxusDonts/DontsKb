@@ -1,3 +1,4 @@
+import { enhanceMotion } from './motion';
 import { readerTheme, renderDiagram, type ReaderTheme } from './mermaid';
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 
@@ -132,6 +133,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
     makeZoomable(image);
     tasks.push(waitForImage(image));
   }
+  enhanceMotion(root);
   await Promise.all(tasks);
   // A theme change can supersede the initial render while a preview is waiting.
   // Only report completion after the latest connected generations have settled.

@@ -85,3 +85,28 @@ ${Object.entries(diagramSources)
 <figure data-fixture-media="drawio" data-type="drawio"><img src="${publicMedia.drawio}" alt="Draw.io 架构图" loading="lazy" width="960" height="540"><figcaption>Draw.io 静态导出图</figcaption></figure>
 <p>所有图表之后的完整结尾。</p>`,
 };
+
+export const motionArticle = {
+  ...summary,
+  id: '66666666-6666-4666-8666-666666666666',
+  slug: 'motion-reading',
+  title: '保持清晰的阅读节奏',
+  headings: [
+    ...[1, 2, 3, 4].map(index => ({ anchor: `motion-${index}`, title: `阅读章节 ${index}`, level: 2 })),
+    { anchor: 'motion-depth-5', title: '深层章节 5', level: 5 },
+    { anchor: 'motion-depth-6', title: '深层章节 6', level: 6 },
+    { anchor: 'motion-folded', title: '折叠章节', level: 2 },
+  ],
+  rendererVersion: 1,
+  html:
+    [1, 2, 3, 4]
+      .map(
+        index =>
+          `<h2 id="motion-${index}">阅读章节 ${index}</h2>${Array.from({ length: 8 }, (_, paragraph) => `<p>第 ${index} 节第 ${paragraph + 1} 段。${'写作帮助我们理清思路，阅读让知识重新连接。'.repeat(8)}</p>`).join('')}`,
+      )
+      .join('') +
+    '<h5 id="motion-depth-5">深层章节 5</h5><p>第五层级的标题仍可定位。</p><h6 id="motion-depth-6">深层章节 6</h6><p>第六层级的标题仍可定位。</p>' +
+    '<details data-fixture-fold="outer"><summary>展开补充章节</summary><details data-fixture-fold="inner"><summary>展开嵌套笔记</summary><h2 id="motion-folded">折叠章节</h2><p>关闭的嵌套详情也能从目录定位。</p></details></details>' +
+    '<details class="diagram-source" data-fixture-details><summary>展开阅读笔记</summary><div><p>笔记的展开和收起保持连续。</p><p>点击标题可收起，文字保留在原处。</p></div></details>' +
+    `<figure data-fixture-media="motion"><img src="${publicMedia.image}" alt="阅读配图" width="640" height="360" loading="lazy"><figcaption>配图用于图片动效验收</figcaption></figure>`,
+};

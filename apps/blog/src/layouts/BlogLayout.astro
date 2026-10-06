@@ -1,5 +1,7 @@
 ---
 import '../styles/blog.css';
+import '../styles/motion.css';
+import '../styles/media-motion.css';
 import type { BlogSite } from '@dontskb/blog-content';
 import { blogReader, publicOrigin } from '../lib/api';
 
@@ -24,10 +26,12 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
-    <header class="site-header">
+    <div class="site-header-slot"><header class="site-header">
       <a class="brand" href="/">{site.name}</a>
-      <nav aria-label="主导航">
+      <div class="navigation-panel" id="primary-navigation"><nav aria-label="主导航">
         <a href="/blog">Blog</a><a href="/archive">归档</a><a href="/tags">标签</a><a href="/about">About</a>
+      </nav></div>
+      <div class="header-actions">
         <a class="header-icon" href="/search" aria-label="搜索文章" title="搜索文章">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
             <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
@@ -41,12 +45,17 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
             <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
           </svg>
         </button>
-      </nav>
-    </header>
+        <button class="header-icon menu-toggle" type="button" aria-label="展开导航" aria-expanded="false" aria-controls="primary-navigation" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 8h14M5 16h14" /></svg>
+        </button>
+      </div>
+    </header></div>
     <main id="main"><slot /></main>
     <footer><span>© {new Date().getFullYear()} {site.name}</span><a href="/rss.xml">RSS ↗</a></footer>
     <script>
       import { initializeReader } from '../lib/reader';
+      import { initializeMotion } from '../lib/motion';
+      initializeMotion();
       initializeReader();
       document.querySelector('#theme-toggle')?.addEventListener('click', () => {
         const current = document.documentElement.dataset.theme;
