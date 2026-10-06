@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 
+export async function mobilePostRowsAcceptance(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 } });
+  try {
+    const page = await context.newPage();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(base);
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))),
+      );
+      for (const row of await page.locator('.post-row').all()) {
+        const time = await row.locator('time').boundingBox();
+        const arrow = await row.locator('.motion-arrow').boundingBox();
+        assert.ok(
+          Math.abs(time.y + time.height / 2 - arrow.y - arrow.height / 2) < 2,
+          `Mobile post date and arrow share a row at ${width}px: ${JSON.stringify({ time, arrow })}`,
+        );
+        assert.ok(arrow.x >= time.x + time.width - 1, 'Date and arrow do not overlap');
+      }
+    }
+    console.log('Mobile post row acceptance passed: dates and arrows share one row at 320/390px.');
+  } finally {
+    await context.close();
+  }
+}
+
 export async function motionDrawerRaceAcceptance(browser, base) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   try {

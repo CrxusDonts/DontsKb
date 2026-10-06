@@ -4,7 +4,12 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
-import { motionDisclosureAcceptance, motionDrawerRaceAcceptance, pureMotionAcceptance } from './motion.acceptance.mjs';
+import {
+  mobilePostRowsAcceptance,
+  motionDisclosureAcceptance,
+  motionDrawerRaceAcceptance,
+  pureMotionAcceptance,
+} from './motion.acceptance.mjs';
 import { article, motionArticle, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
 import { publishingWizardAcceptance } from './publishing-wizard.acceptance.mjs';
 import {
@@ -13,9 +18,11 @@ import {
   richPreviewThemeRaceAcceptance,
   richPublicAcceptance,
 } from './rich-content.acceptance.mjs';
+import { pagingFocusAcceptance, searchDialogAcceptance } from './search-dialog.acceptance.mjs';
 
 let mode = 'normal';
 let searchQuery = null;
+const searchRequests = [];
 const api = createServer((request, response) => {
   response.setHeader('Content-Type', 'application/json');
   if (mode === 'unavailable') {
@@ -30,7 +37,15 @@ const api = createServer((request, response) => {
     response.end(publicMediaPng);
     return;
   }
-  if (path === 'search') searchQuery = url.searchParams.get('q');
+  if (path === 'search') {
+    searchQuery = url.searchParams.get('q');
+    searchRequests.push({
+      q: searchQuery,
+      page: url.searchParams.get('page'),
+      authorization: request.headers.authorization,
+      cookie: request.headers.cookie,
+    });
+  }
   if (path === 'site') response.end(JSON.stringify(site));
   else if (path === 'posts' || path === 'search')
     response.end(
@@ -118,6 +133,14 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
+  await mobilePostRowsAcceptance(browser, base);
+  await searchDialogAcceptance(browser, base, output, {
+    requests: searchRequests,
+    setMode: value => {
+      mode = value;
+    },
+  });
+  await pagingFocusAcceptance(browser, base);
   await motionDrawerRaceAcceptance(browser, base);
   await motionDisclosureAcceptance(browser, base);
   await pureMotionAcceptance(browser, base, output);
@@ -151,14 +174,19 @@ try {
   assert.ok(await page.locator('.theme-sun').isVisible());
   assert.ok(!(await page.locator('.theme-moon').isVisible()));
   await page.screenshot({ path: new URL('article-dark.png', output).pathname, fullPage: true });
+  const articleUrl = page.url();
   await page.getByRole('link', { name: '搜索文章', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await page.getByLabel('寻找一段文字').fill('中文 思考');
-  await page.getByRole('button', { name: '搜索 →', exact: true }).click();
-  await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('q') === '中文 思考');
-  await page.getByText('找到 2 篇文章').waitFor();
+  const searchDialog = page.getByRole('dialog', { name: '搜索文章', exact: true });
+  await searchDialog.getByLabel('寻找一段文字').fill('中文 思考');
+  await searchDialog.getByText('找到 2 篇文章').waitFor();
+  assert.equal(page.url(), articleUrl);
   assert.equal(searchQuery, '中文 思考');
   await page.screenshot({ path: new URL('search-dark.png', output).pathname, fullPage: true });
+  await page.keyboard.press('Escape');
+  await page.goto(`${base}/search?q=中文`);
+  await page.getByText('找到 2 篇文章').waitFor();
+  assert.equal(searchQuery, '中文');
   for (const path of ['/about', '/archive', '/tags', '/tags/writing', '/search?q=中文'])
     assert.equal((await page.goto(`${base}${path}`)).status(), 200);
   assert.equal((await page.goto(`${base}/blog/missing`)).status(), 404);

@@ -439,3 +439,13 @@ a,
     transition: none !important;
   }
 }
+
+@media (max-width: 600px) {
+  .post-row time {
+    width: auto;
+    flex: 1;
+  }
+  .post-row > .motion-arrow {
+    margin-left: auto;
+  }
+}
