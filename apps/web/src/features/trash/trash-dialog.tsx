@@ -5,6 +5,8 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
+import { EmptyState } from '../../ui/empty-state';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import {
   type Capture,
   type CaptureApi,
@@ -333,14 +335,8 @@ export function TrashDialog({
         </p>
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
           {showInitialLoading ? (
-            <div
-              className="grid min-h-36 place-items-center rounded-xl bg-panel px-4 py-6 text-sm text-muted"
-              role="status"
-            >
-              <span className="inline-flex items-center gap-2">
-                <ArrowClockwiseIcon className="animate-spin motion-reduce:animate-none" size={17} aria-hidden="true" />
-                正在加载{kind === 'pages' ? '页面' : '收集'}回收站…
-              </span>
+            <div className="rounded-xl bg-panel px-4">
+              <LoadingPlaceholder compact list label={`正在加载${kind === 'pages' ? '页面' : '收集'}回收站…`} />
             </div>
           ) : null}
           {activeLoadState.loaded && activeLoadState.loading ? (
@@ -365,14 +361,13 @@ export function TrashDialog({
             </div>
           )}
           {isEmpty ? (
-            <div className="mt-5 grid justify-items-center gap-2 rounded-xl border border-dashed border-subtle bg-panel px-5 py-8 text-center text-muted">
-              {kind === 'pages' ? (
-                <FileTextIcon size={28} weight="light" aria-hidden="true" />
-              ) : (
-                <TrayIcon size={28} weight="light" aria-hidden="true" />
-              )}
-              <p className="!m-0 text-sm">回收站中没有{kind === 'pages' ? '页面' : '收集'}。</p>
-            </div>
+            <EmptyState
+              icon={
+                kind === 'pages' ? <FileTextIcon size={28} weight="light" /> : <TrayIcon size={28} weight="light" />
+              }
+            >
+              回收站中没有{kind === 'pages' ? '页面' : '收集'}。
+            </EmptyState>
           ) : null}
           {kind !== 'pages' || items.length === 0 ? null : (
             <ul

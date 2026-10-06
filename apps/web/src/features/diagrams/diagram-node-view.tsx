@@ -178,8 +178,8 @@ export function DiagramDialog({
   const origin = new URL(url).origin;
   const confirmDiscard = () =>
     confirmAction('图表有未保存的修改，确定放弃吗？', {
-      title: '放弃图表修改？',
-      confirmLabel: '放弃修改',
+      title: '图表修改尚未保存',
+      confirmLabel: '仍然离开',
       cancelLabel: '继续编辑图表',
       signal: active.current?.signal,
     });

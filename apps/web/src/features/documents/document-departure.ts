@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm-action';
 import { pendingUploadNavigationMessage } from '../assets/pending-upload-warning';
 import type { SaveController } from './save-controller';
 
@@ -7,6 +8,15 @@ export interface DocumentDepartureOptions {
 
 export type DocumentDepartureGuard = (options?: DocumentDepartureOptions) => Promise<boolean>;
 const unprotectedChangesMessage = '修改尚未安全保存到本地或服务器。离开将丢失这些修改，确定放弃并离开吗？';
+
+export function confirmDocumentDeparture(message: string): Promise<boolean> {
+  const uploading = message === pendingUploadNavigationMessage;
+  return confirmAction(message, {
+    title: uploading ? '文件还在上传' : '修改尚未安全保存',
+    cancelLabel: uploading ? '继续等待' : '继续编辑',
+    confirmLabel: '仍然离开',
+  });
+}
 
 /** One decision shared by navigation, creation, history traversal and logout. */
 export async function prepareDocumentDeparture({

@@ -9,6 +9,7 @@ export interface CaptureFilters {
   kind?: Capture['kind'];
   source?: Capture['source'];
   trashed?: boolean;
+  unorganized?: boolean;
 }
 export interface CaptureApi {
   list(options: CaptureFilters & { cursor?: string; limit: number }, signal?: AbortSignal): Promise<CapturePage>;
@@ -24,6 +25,7 @@ export const captureKeys = {
         kind: filters.kind ?? null,
         source: filters.source ?? null,
         trashed: filters.trashed ?? false,
+        unorganized: filters.unorganized ?? false,
       },
     ] as const,
   detail: (id: string) => ['captures', 'detail', id] as const,

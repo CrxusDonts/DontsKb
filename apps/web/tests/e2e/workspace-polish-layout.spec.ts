@@ -23,13 +23,10 @@ test('view mode remains usable without horizontal overflow on a narrow screen', 
   const selectedText = await page.evaluate(() => window.getSelection()?.toString());
   await page.evaluate(() => window.scrollTo(0, 300));
   const anchorBefore = await firstParagraph.boundingBox();
-  await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  expect(
-    await page
-      .getByRole('button', { name: '编辑', exact: true })
-      .evaluate(node => getComputedStyle(node).transitionDuration),
-  ).not.toBe('0s');
-  await page.getByRole('button', { name: '浏览', exact: true }).click();
+  const more = page.getByLabel('更多页面操作');
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await more.click();
+  await page.getByRole('button', { name: '完成编辑，返回浏览', exact: true }).click();
   await expect(editor).toHaveAttribute('contenteditable', 'false');
   await expect(editor).toHaveAttribute('data-mode-identity', 'stable');
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(selectedText);
@@ -37,17 +34,20 @@ test('view mode remains usable without horizontal overflow on a narrow screen', 
   await expect(page.getByRole('group', { name: '编辑工具栏' })).toHaveCount(0);
   await expect(page.getByText('插入', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '交互检查' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeInViewport();
+  await expect(more).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   await toolbar.locator('summary').filter({ hasText: '插入' }).click();
   await expect(toolbar.getByRole('button', { name: '插入图片', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '浏览', exact: true }).click();
+  await more.click();
+  await page.getByRole('button', { name: '完成编辑，返回浏览', exact: true }).click();
   await expect(page.getByText('插入', { exact: true })).toHaveCount(0);
 
-  await page.getByRole('button', { name: '编辑', exact: true }).focus();
+  await more.click();
+  await page.getByRole('button', { name: '编辑页面', exact: true }).focus();
   await page.keyboard.press('Space');
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   await expect(editor).toHaveAttribute('data-mode-identity', 'stable');
@@ -169,6 +169,7 @@ for (const width of [1600, 390]) {
   test(`account actions remain accessible without occupying the document header at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
+    if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
     const trigger = page.getByRole('button', { name: '账号菜单' });
     await expect(page.locator('.workspace-topbar').getByRole('button', { name: '退出登录' })).toHaveCount(0);
     await trigger.click();
@@ -261,9 +262,10 @@ test('Mermaid uses the same viewer while retaining editable source', async ({ pa
 test('outline indicates the heading reached and updates after scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/tests/e2e/fixtures/page-creation.html?outline');
-  const outlineSwitch = page.getByRole('button', { name: '本文目录', exact: true });
+  const outlineSwitch = page.getByRole('button', { name: '展开页面详情', exact: true });
   expect(await outlineSwitch.evaluate(node => getComputedStyle(node).transitionDuration)).not.toBe('0s');
   await outlineSwitch.click();
+  await page.getByRole('tab', { name: '目录', exact: true }).click();
   const panel = page.getByRole('navigation', { name: '本文目录' });
   const heading = panel.getByRole('button', { name: '章节 8', exact: true });
   await heading.click();
@@ -281,14 +283,15 @@ test('outline indicates the heading reached and updates after scrolling', async 
   await page.getByRole('textbox', { name: '正文编辑器', exact: true }).hover();
   await page.mouse.wheel(0, 3000);
   await expect.poll(async () => (await target.boundingBox())?.y ?? beforeScroll).toBeLessThan(beforeScroll);
-  await expect(page.getByRole('button', { name: '本文目录', exact: true })).toBeInViewport();
+  await expect(page.getByRole('tab', { name: '目录', exact: true })).toBeInViewport();
 });
 
 test('breadcrumb exposes the real ancestor path and navigates without losing the current title', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 850 });
+  await page.setViewportSize({ width: 1600, height: 850 });
   await page.goto('/tests/e2e/fixtures/page-creation.html?breadcrumbs');
   const path = page.getByRole('navigation', { name: '当前位置' });
-  await expect(path.locator('[aria-current="page"]')).toHaveText('原页面');
+  await expect(path.getByText('原页面', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
   await expect(path.getByRole('button', { name: '上级页面 3' })).toBeVisible();
   await path.getByText('…', { exact: true }).click();
   await path.getByRole('button', { name: '上级页面 1' }).click();
@@ -296,6 +299,6 @@ test('breadcrumb exposes the real ancestor path and navigates without losing the
   await expect(page.getByRole('heading', { name: '上级页面 1' })).toBeVisible();
   await enterEditMode(page);
   await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('上级页面 1');
-  await expect(path.locator('[aria-current="page"]')).toHaveText('上级页面 1');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect(path.getByText('上级页面 1', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1600);
 });

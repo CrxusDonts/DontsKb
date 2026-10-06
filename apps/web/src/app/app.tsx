@@ -1,3 +1,4 @@
+import { NotePencilIcon } from '@phosphor-icons/react';
 import {
   createBrowserHistory,
   createRootRouteWithContext,
@@ -17,7 +18,10 @@ import { CaptureDetail } from '../features/captures/capture-detail';
 import { CaptureInbox } from '../features/captures/capture-inbox';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
+import { ImportDialog } from '../features/imports/import-dialog';
+import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
 import { SettingsPage } from '../features/settings/settings-page';
+import { clearNotifications, NotificationViewport } from '../ui/notifications';
 
 export { createPage } from '../features/documents/use-create-page';
 
@@ -33,8 +37,9 @@ import type { DraftStore } from '../features/documents/draft-store';
 import { type DocumentApi } from '../features/documents/use-document';
 import type { DocumentVersionApi } from '../features/documents/use-document-versions';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
-import { Button } from '../ui/button';
+import { useDocumentTree } from '../features/workspace/use-document-tree';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
+import { Button } from '../ui/button';
 
 interface DocumentWorkspaceProps {
   documentId: string;
@@ -119,10 +124,19 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 
 function SessionRoot() {
   const { sessionAuth } = rootRoute.useRouteContext();
+  useEffect(
+    () =>
+      sessionAuth.subscribe?.(event => {
+        if (event === 'signed-out') clearNotifications();
+      }),
+    [sessionAuth],
+  );
   return (
     <SessionBoundary session={sessionAuth}>
       <AgentProvider>
         <Outlet />
+        <NotificationViewport />
+        <FavoriteUndoNotice />
       </AgentProvider>
     </SessionBoundary>
   );
@@ -183,39 +197,72 @@ const workspaceRoute = createRoute({
 });
 
 function WorkspaceRoute() {
+  const [importOpen, setImportOpen] = useState(false);
+  const importTrigger = useRef<HTMLButtonElement>(null);
   const { documentApi } = workspaceRoute.useRouteContext();
   const { api, creating, createPage, error } = useCreatePage(documentApi);
+  const tree = useDocumentTree(api);
   const { q } = workspaceRoute.useSearch();
   const navigate = useNavigate();
   return (
-    <WorkspaceShell
-      documentTitle="工作区"
-      api={api}
-      searchQuery={q}
-      onSearchQueryChange={query => {
-        void navigate({
-          to: '/',
-          search: query === undefined ? {} : { q: query },
-          replace: true,
-          resetScroll: false,
-        });
-      }}
-      onOpenDocument={(documentId, blockId) =>
-        navigate({
-          to: '/documents/$documentId',
-          params: { documentId },
-          search: blockId === undefined ? {} : { block: blockId },
-          state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-          resetScroll: blockId === undefined,
-        })
-      }
-      onCreatePage={parentId => void createPage(parentId)}
-      createPageBusy={creating}
-      createPageError={error}
-      editor={
-        error === null ? <p className="document-loading">选择左侧的新建按钮开始写作。</p> : <p role="alert">{error}</p>
-      }
-    />
+    <>
+      <WorkspaceShell
+        documentTitle="工作区"
+        api={api}
+        searchQuery={q}
+        onSearchQueryChange={query => {
+          void navigate({
+            to: '/',
+            search: query === undefined ? {} : { q: query },
+            replace: true,
+            resetScroll: false,
+          });
+        }}
+        onOpenDocument={(documentId, blockId) =>
+          navigate({
+            to: '/documents/$documentId',
+            params: { documentId },
+            search: blockId === undefined ? {} : { block: blockId },
+            state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
+            resetScroll: blockId === undefined,
+          })
+        }
+        onCreatePage={parentId => void createPage(parentId)}
+        createPageBusy={creating}
+        createPageError={error}
+        editor={
+          <div className="workspace-home-state py-6">
+            <NotePencilIcon size={28} aria-hidden="true" className="text-muted" />
+            <p className="mb-5 text-base text-muted">写下一个想法，或把已有的文章带进来。</p>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="primary" disabled={creating} onClick={() => void createPage(null)}>
+                {creating ? '正在创建…' : !tree.isPending && tree.items.length === 0 ? '新建第一页' : '新建文章'}
+              </Button>
+              <Button ref={importTrigger} onClick={() => setImportOpen(true)}>
+                从 Markdown 导入
+              </Button>
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+          </div>
+        }
+      />
+      <ImportDialog
+        open={importOpen}
+        onClose={() => {
+          setImportOpen(false);
+          requestAnimationFrame(() => importTrigger.current?.focus());
+        }}
+        onImported={documents => {
+          setImportOpen(false);
+          const first = documents[0];
+          if (first) void navigate({ to: '/documents/$documentId', params: { documentId: first.id }, search: {} });
+        }}
+      />
+    </>
   );
 }
 
@@ -231,6 +278,7 @@ function captureSearch(search: Record<string, unknown>): CaptureFilters {
       ? { source: search.source }
       : {}),
     ...(search.trashed === true || search.trashed === 'true' ? { trashed: true } : {}),
+    ...(search.unorganized === true || search.unorganized === 'true' ? { unorganized: true } : {}),
   };
 }
 const capturesRoute = createRoute({

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -16,12 +16,14 @@ import { CurrentDocumentTrashAction } from '../trash/current-document-trash-acti
 import { createTrashApi, type TrashApi } from '../trash/trash-api';
 import type { ContextTab } from '../workspace/context-panel';
 import type { DocumentTreeItem } from '../workspace/document-tree';
+import { containModalFocus } from '../workspace/modal-focus';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
 import { ConflictDialog } from './conflict-dialog';
 import type { DocumentDepartureGuard } from './document-departure';
 import { useDocumentMutationPending } from './document-mutations';
 import { type DraftRepository, DraftStore } from './draft-store';
+import { RecoveryComparison } from './recovery-comparison';
 import { useBacklinks } from './use-backlinks';
 import {
   type DocumentApi,
@@ -98,7 +100,9 @@ function RecoveryDialog({
   onUseServer,
   busy,
   error,
+  comparison,
 }: {
+  comparison: ReactNode;
   onRestore: () => void;
   onUseServer: () => void;
   busy: boolean;
@@ -111,14 +115,16 @@ function RecoveryDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="recovery-dialog-title"
+        onKeyDown={containModalFocus}
       >
         <div className="document-dialog-kicker text-xs font-medium text-subtle">未确认的本地修改</div>
         <h2 id="recovery-dialog-title" className="mt-2 mb-3 text-xl font-semibold tracking-tight">
           发现本地草稿
         </h2>
         <p className="my-3 text-sm leading-7 text-muted">
-          上次编辑留下了一份尚未由服务器确认的草稿。请选择要继续使用的版本。
+          继续编辑会载入本机草稿，随后按保存状态同步；使用服务器版本会放弃这份本机草稿。
         </p>
+        {comparison}
         {error === undefined ? null : (
           <p className="my-3 text-sm leading-6 text-danger" role="alert">
             {error}
@@ -126,10 +132,10 @@ function RecoveryDialog({
         )}
         <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
           <Button variant="primary" type="button" disabled={busy} onClick={onRestore} autoFocus>
-            恢复草稿
+            继续编辑本机草稿
           </Button>
           <Button type="button" disabled={busy} onClick={onUseServer}>
-            使用服务器版本
+            放弃本机草稿，使用服务器版本
           </Button>
         </div>
       </section>
@@ -210,6 +216,10 @@ function LoadedDocumentPage({
     updateCompositionState,
     restoreHistory,
     restoreDraft,
+    comparisonLocalDraft,
+    comparisonServerSnapshot,
+    comparisonLoading,
+    comparisonError,
     acceptServer,
     keepConflictCopy,
     moveDocument,
@@ -310,7 +320,6 @@ function LoadedDocumentPage({
           </p>
         ) : null}
         <DocumentEditor
-          focusOnReady={initialViewMode === 'edit' && document.revision === 1 && document.title === '未命名页面'}
           showToolbar
           documentId={document.id}
           workspaceId={document.workspaceId}
@@ -453,6 +462,12 @@ function LoadedDocumentPage({
         <RecoveryDialog
           busy={conflictBusy}
           error={conflictActionError}
+          comparison={
+            <RecoveryComparison
+              local={{ ...regularRecoveryDraft, title: regularRecoveryDraft.title ?? title }}
+              server={document}
+            />
+          }
           onRestore={restoreDraft}
           onUseServer={() => void acceptServer()}
         />
@@ -465,7 +480,19 @@ function LoadedDocumentPage({
           message={
             revisionConflictDraft === null
               ? undefined
-              : '这份本地草稿基于另一个服务器版本。请选择保留副本或使用服务器版本；DontsKb 不会自动改写结构化内容。'
+              : '这份草稿基于另一个服务器版本。另存会把本机修改保存为新页面，原页面保留服务器内容；使用服务器版本会放弃这份草稿。'
+          }
+          comparison={
+            <RecoveryComparison
+              local={
+                comparisonLocalDraft === null
+                  ? null
+                  : { ...comparisonLocalDraft, title: comparisonLocalDraft.title ?? title }
+              }
+              server={comparisonServerSnapshot}
+              loading={comparisonLoading}
+              error={comparisonError}
+            />
           }
           onKeepCopy={() =>
             void keepConflictCopy().then(copyId => {

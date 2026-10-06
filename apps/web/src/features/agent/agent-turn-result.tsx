@@ -2,6 +2,8 @@ import { CheckCircleIcon, NotePencilIcon } from '@phosphor-icons/react';
 import { Button } from '../../ui/button';
 import { AgentCitation, type BlockCitation, parseBlockCitation } from './agent-citation';
 import { AgentExecutionDetails } from './agent-execution-details';
+import { AgentExecutionProgress } from './agent-execution-progress';
+import { executionSteps } from './agent-execution-steps';
 import { AgentTextChanges, readAgentPreview } from './agent-preview';
 import { safeAgentUrl } from './agent-stream';
 import { agentStatusLabels } from './agent-turns';
@@ -53,6 +55,7 @@ export function AgentTurnResult({
   onPreview,
   onRefine,
   onOpenDocument,
+  onOpenProposal,
   onCancel,
   onResume,
 }: {
@@ -62,20 +65,21 @@ export function AgentTurnResult({
   busy: boolean;
   onRefine?: ((proposal: AgentProposal) => void) | undefined;
   onPreview: (proposal: AgentProposal) => void;
-  onOpenDocument?: ((id: string) => void) | undefined;
+  onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
+  onOpenProposal?: ((proposal: AgentProposal) => void) | undefined;
   onCancel: () => void;
   onResume: () => void;
 }) {
-  const steps: Record<string, unknown>[] = run.timeline?.length
-    ? run.timeline
-    : events.filter(event => event.runId === run.id && event.type === 'tool_status').map(event => event.payload);
-  const latestTool = [...steps].reverse().find(step => typeof step.name === 'string');
-  const current = latestTool && ['started', 'running'].includes(String(latestTool.status)) ? latestTool : null;
+  const steps = executionSteps(run, events);
+  const current = [...steps]
+    .reverse()
+    .find(step => typeof step.name === 'string' && ['started', 'running'].includes(String(step.status)));
   const sources = sourcesFrom(steps);
   const label =
     run.status === 'running' ? (toolLabels[String(current?.name)] ?? '正在思考…') : agentStatusLabels[run.status];
   return (
     <section className="agent-turn-result" aria-label="本轮操作" data-status={run.status}>
+      <AgentExecutionProgress run={run} events={events} />
       <div className="agent-run my-2 border-t border-subtle/60 pt-1 text-xs text-muted">
         <details>
           <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
@@ -177,7 +181,10 @@ export function AgentTurnResult({
                   查看修改
                 </Button>
                 {item.status === 'applied' ? (
-                  <Button variant="ghost" onClick={() => onOpenDocument?.(item.documentId)}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => (onOpenProposal ? onOpenProposal(item) : onOpenDocument?.(item.documentId))}
+                  >
                     查看文章
                   </Button>
                 ) : null}

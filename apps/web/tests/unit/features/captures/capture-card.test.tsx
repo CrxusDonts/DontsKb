@@ -29,14 +29,14 @@ it('opens internal detail separately from the source link without nested control
   expect(detail.contains(source)).toBe(false);
 });
 
-it('keeps the same media slot through pending, ready and unavailable without an error badge', () => {
+it('keeps text-only previews compact without an empty media placeholder', () => {
   const { rerender } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
-  const media = screen.getByTestId('capture-media');
+  expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
   expect(screen.getByText('正在补齐预览')).toBeInTheDocument();
   rerender(<CaptureCard capture={captureFixture()} />);
-  expect(screen.getByTestId('capture-media')).toBe(media);
+  expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
   rerender(<CaptureCard capture={captureFixture({ previewStatus: 'unavailable', previewDescription: null })} />);
-  expect(screen.getByTestId('capture-media')).toBe(media);
+  expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.queryByText('正在补齐预览')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '访问来源：example.com' })).toBeInTheDocument();
@@ -54,7 +54,7 @@ it('shows text cards without a source link and exposes full content to their det
       })}
     />,
   );
-  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
   expect(screen.getByText('明天研究卡片系统')).toBeInTheDocument();
 });
 
@@ -93,4 +93,45 @@ it('does not decorate ready previews with animation when reduced motion is reque
     HTMLElement.prototype.animate = originalAnimate;
     window.matchMedia = originalMatchMedia;
   }
+});
+
+it('shows only proven organization status and opens the existing detail workflow', () => {
+  const { rerender } = render(<CaptureCard capture={captureFixture({ documentLinks: [] })} />);
+  expect(screen.getByText('未整理')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '整理卡片：站点标题' })).toHaveAttribute('href', '/captures/capture-1');
+  rerender(
+    <CaptureCard
+      capture={captureFixture({
+        documentLinks: [
+          { documentId: 'one', title: '第一页', status: 'active' },
+          { documentId: 'two', title: '第二页', status: 'active' },
+          { documentId: 'old', title: '旧页', status: 'trashed' },
+        ],
+      })}
+    />,
+  );
+  expect(screen.getByText('已关联 2 页')).toBeInTheDocument();
+  rerender(<CaptureCard capture={captureFixture()} />);
+  expect(screen.getByText('整理状态待确认')).toBeInTheDocument();
+  expect(screen.queryByText('未整理')).not.toBeInTheDocument();
+});
+
+it('only labels generated pages with authoritative generation counts', () => {
+  const view = render(
+    <CaptureCard
+      capture={captureFixture({
+        organization: { linkedDocumentCount: 2, generatedDocumentCount: 1, trashedDocumentCount: 0 },
+      })}
+    />,
+  );
+  expect(screen.getByText('已生成 1 页 · 已关联 2 页')).toBeInTheDocument();
+  view.rerender(
+    <CaptureCard
+      capture={captureFixture({
+        organization: { linkedDocumentCount: 2, generatedDocumentCount: 0, trashedDocumentCount: 0 },
+      })}
+    />,
+  );
+  expect(screen.getByText('已关联 2 页')).toBeInTheDocument();
+  expect(screen.queryByText(/已生成/)).not.toBeInTheDocument();
 });

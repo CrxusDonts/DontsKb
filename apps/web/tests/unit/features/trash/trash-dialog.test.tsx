@@ -183,6 +183,7 @@ it('shows a stable loading placeholder until the first delayed capture page reso
   await userEvent.click(screen.getByRole('button', { name: '收集' }));
 
   expect(screen.getByText('正在加载收集回收站…')).toBeVisible();
+  expect(screen.getByRole('status')).toHaveClass('loading-placeholder', 'is-compact', 'is-list');
   expect(screen.queryByText('回收站中没有收集。')).not.toBeInTheDocument();
   await act(async () => resolveList({ items: [], nextCursor: null }));
   expect(await screen.findByText('回收站中没有收集。')).toBeVisible();

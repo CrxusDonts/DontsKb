@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
-import { type Capture, type CapturePage, captureKeys } from './capture-api';
+import { type Capture, type CaptureFilters, type CapturePage, captureKeys } from './capture-api';
 
 type Listing = InfiniteData<CapturePage, string | undefined>;
 export type CapturePosition = {
@@ -58,15 +58,21 @@ export function restoreCapturePositions(client: QueryClient, positions: CaptureP
 }
 export function updateCaptureCaches(client: QueryClient, capture: Capture) {
   client.setQueryData(captureKeys.detail(capture.id), capture);
-  client.setQueriesData<Listing>(
-    { queryKey: ['captures', 'list'] },
-    old =>
-      old && {
-        ...old,
-        pages: old.pages.map(page => ({
-          ...page,
-          items: page.items.map(item => (item.id === capture.id ? capture : item)),
-        })),
-      },
-  );
+  const activeCount =
+    capture.organization?.linkedDocumentCount ?? capture.documentLinks?.filter(link => link.status === 'active').length;
+  for (const [key] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
+    const filteredOut =
+      (key[2] as CaptureFilters | undefined)?.unorganized && activeCount !== undefined && activeCount > 0;
+    client.setQueryData<Listing>(
+      key,
+      old =>
+        old && {
+          ...old,
+          pages: old.pages.map(page => ({
+            ...page,
+            items: page.items.flatMap(item => (item.id !== capture.id ? [item] : filteredOut ? [] : [capture])),
+          })),
+        },
+    );
+  }
 }

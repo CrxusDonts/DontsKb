@@ -21,7 +21,11 @@
 
 规范化请求按固定字段顺序计算 SHA-256，附件 ID 去重并排序；省略的可选字段采用固定空值。同一工作区、用户和 `clientOperationId` 的相同请求始终返回数据库保存的原始创建回执，包括后续已编辑、回收或预览状态改变的卡片。不同内容复用操作 ID 返回 409 `CAPTURE_OPERATION_CONFLICT`。修改、回收与恢复的回执反映新修订和当前预览状态，同时保留创建时的重复 URL 提示。
 
-列表支持 `trashed`（默认 false）、`kind`、`source`、`query`、`cursor`、`limit`（默认 20，最大 50）。`query` 最多 200 码点，仅去除两端空白，保留原始中文标点和 Unicode 字符，对标题、预览标题、备注及原始文字做不区分大小写的字面子串匹配；这不是正式全局搜索接口。返回 `{ items, nextCursor }`，游标绑定用户、工作区及全部筛选条件，修改筛选后须从第一页开始，否则返回 400。详情和列表均不公开请求散列或保存的内部回执。
+列表支持 `trashed`（默认 false）、`unorganized`（默认 false）、`kind`、`source`、`query`、`cursor`、`limit`（默认 20，最大 50）。`query` 最多 200 码点，仅去除两端空白，保留原始中文标点和 Unicode 字符，对标题、预览标题、备注及原始文字做不区分大小写的字面子串匹配；这不是正式全局搜索接口。返回 `{ items, nextCursor }`，游标绑定用户、工作区及全部筛选条件，修改筛选后须从第一页开始，否则返回 400。详情和列表均不公开请求散列或保存的内部回执。
+
+列表和详情每张卡片返回 `organization`：`linkedDocumentCount` 为当前 active 关联页面数，`generatedDocumentCount` 为这些 active 关联中有匹配成功整理回执的页面数，`trashedDocumentCount` 为已回收但仍保留关联的页面数。生成计数匹配当前卡片、工作区、所有者及文档 ID 的持久化成功回执；手工关联不能推断为已生成。Web 直接使用这些计数，不逐张请求详情补状态。`documentLinks` 仍在详情和关联接口返回，保留 active/trashed 摘要语义。
+
+`unorganized=true` 在服务端对全部符合其他条件的卡片筛选无 active 关联的项，再按原游标分页。只有已回收页面关联的卡片仍属于未整理，界面同时标明“关联页面已回收”；解绑不删除页面。列表、计数和筛选保留当前所有者/工作区、卡片回收站与关键词范围。预览元数据补齐状态与整理状态独立。
 
 修改至少传入标题或备注，可用 null 清空。所有变更使用 SQL CAS：仅当前修订匹配时写入并加一；过期修订返回 409 `CAPTURE_REVISION_CONFLICT`。回收和恢复保留附件关系及预览任务，不删除内容。未知或他人卡片均返回 404 `CAPTURE_NOT_FOUND`；附件不可用返回 404 `ASSET_NOT_FOUND`；无会话返回 401。错误采用 `application/problem+json`。
 

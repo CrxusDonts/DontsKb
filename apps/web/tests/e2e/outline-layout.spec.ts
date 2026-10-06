@@ -5,7 +5,10 @@ test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memor
 test('desktop navigation remains pinned and the long outline scrolls independently', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/tests/e2e/fixtures/page-creation.html?outline');
-  await page.getByRole('button', { name: '本文目录', exact: true }).click();
+  if ((page.viewportSize()?.width ?? 1600) < 720) await page.getByLabel('更多页面操作').click();
+  if (!(await page.getByRole('tab', { name: '目录', exact: true }).isVisible()))
+    await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+  await page.getByRole('tab', { name: '目录', exact: true }).click();
   const panel = page.getByRole('navigation', { name: '本文目录', exact: true });
   await expect(panel.getByRole('button', { name: '章节 1', exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: '正文编辑器', exact: true }).hover();
@@ -30,8 +33,10 @@ for (const width of [1600, 390]) {
     await page.goto('/tests/e2e/fixtures/page-creation.html?outline');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     await expect(editor).toBeVisible();
-    if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
-    await page.getByRole('button', { name: '本文目录', exact: true }).click();
+    if ((page.viewportSize()?.width ?? 1600) < 720) await page.getByLabel('更多页面操作').click();
+    if (!(await page.getByRole('tab', { name: '目录', exact: true }).isVisible()))
+      await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+    await page.getByRole('tab', { name: '目录', exact: true }).click();
     const panel = page.getByRole('navigation', { name: '本文目录', exact: true });
     await panel.getByRole('button', { name: '章节 8', exact: true }).click();
     const target = editor.locator('[data-blockid="section-7"]');
@@ -47,8 +52,10 @@ for (const width of [1600, 390]) {
     await editor.hover();
     await page.mouse.wheel(0, 2500);
     await expect(target).not.toBeInViewport();
-    if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
-    await page.getByRole('button', { name: '本文目录', exact: true }).click();
+    if ((page.viewportSize()?.width ?? 1600) < 720) await page.getByLabel('更多页面操作').click();
+    if (!(await page.getByRole('tab', { name: '目录', exact: true }).isVisible()))
+      await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+    await page.getByRole('tab', { name: '目录', exact: true }).click();
     await panel.getByRole('button', { name: '章节 8', exact: true }).click();
     await expect(target).toBeInViewport({ ratio: 1 });
   });

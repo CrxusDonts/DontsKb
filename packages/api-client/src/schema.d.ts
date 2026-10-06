@@ -1381,6 +1381,7 @@ export interface components {
             items: components["schemas"]["DeviceSessionDto"][];
         };
         NavigationDocumentDto: {
+            previewText?: string;
             /** Format: uuid */
             documentId: string;
             title: string;
@@ -1754,6 +1755,8 @@ export interface components {
             parentId?: string | null;
         };
         DocumentTreeItemDto: {
+            /** @description Bounded persisted body text for an unnamed navigation label. Does not change the title. */
+            previewText?: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -1774,6 +1777,8 @@ export interface components {
             items: components["schemas"]["DocumentTreeItemDto"][];
         };
         TrashedDocumentTreeItemDto: {
+            /** @description Bounded persisted body text for an unnamed navigation label. Does not change the title. */
+            previewText?: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -2013,6 +2018,13 @@ export interface components {
             duplicateUrl: boolean;
             webPath: string;
         };
+        CaptureOrganizationDto: {
+            /** @description Currently active linked pages. */
+            linkedDocumentCount: number;
+            /** @description Active linked pages with a matching persisted successful generation receipt. */
+            generatedDocumentCount: number;
+            trashedDocumentCount: number;
+        };
         CaptureDocumentLinkDto: {
             /** Format: uuid */
             documentId: string;
@@ -2026,6 +2038,8 @@ export interface components {
             rawText: string;
             /** @enum {string} */
             source: "web" | "cli" | "extension";
+            /** @description Present on list and detail results. Trashed linked pages do not count as organized. */
+            organization?: components["schemas"]["CaptureOrganizationDto"];
             documentLinks?: components["schemas"]["CaptureDocumentLinkDto"][];
             /** Format: uuid */
             id: string;
@@ -4809,6 +4823,8 @@ export interface operations {
                 source?: "web" | "cli" | "extension";
                 kind?: "note" | "link" | "quote" | "image";
                 trashed?: boolean;
+                /** @description Filter the entire matching collection to captures without active linked pages. */
+                unorganized?: boolean;
             };
             header?: never;
             path?: never;

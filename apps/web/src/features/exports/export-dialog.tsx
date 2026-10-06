@@ -1,10 +1,13 @@
+import { FileArrowDownIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
-import { inputClassName } from '../../ui/input';
 import { useApiClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
+import { Button } from '../../ui/button';
+import { EmptyState } from '../../ui/empty-state';
+import { inputClassName } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { containModalFocus } from '../workspace/modal-focus';
@@ -121,6 +124,15 @@ export function ExportDialog({
       : null,
   );
   const objectUrls = useRef(new Set<string>());
+  const preparedArchive = useRef<{
+    selectionKey: string;
+    blob: Blob;
+    filename: string;
+    count: number;
+    delivered: boolean;
+  } | null>(null);
+  const resumeDownload = useRef<(reusePrepared: boolean) => Promise<void>>(async () => {});
+  const errorNotification = useRef<string | undefined>(undefined);
   const releaseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const onCloseRef = useRef(onClose);
   const onExportedRef = useRef(onExported);
@@ -153,6 +165,7 @@ export function ExportDialog({
   };
 
   const close = () => {
+    if (errorNotification.current) dismissNotification('workspace-export', errorNotification.current);
     active.current?.abort();
     onCloseRef.current();
   };
@@ -168,6 +181,7 @@ export function ExportDialog({
     window.addEventListener('keydown', onKeyDown);
     return () => {
       mounted.current = false;
+      if (errorNotification.current) detachNotificationRetry('workspace-export', errorNotification.current);
       active.current?.abort();
       for (const timer of releaseTimers.current) clearTimeout(timer);
       releaseTimers.current.clear();
@@ -189,7 +203,7 @@ export function ExportDialog({
     setError(null);
   };
 
-  const download = async () => {
+  const download = async (reusePrepared = false) => {
     if (busyRef.current || blocked) return;
     busyRef.current = true;
     setBusy(true);
@@ -202,16 +216,28 @@ export function ExportDialog({
       if (!currentIds.has(id)) documentIds.push(id);
     }
     const exportedCount = effective.size;
+    const selectionKey = JSON.stringify({ documentIds, includeDescendants });
+    if (!reusePrepared || preparedArchive.current?.selectionKey !== selectionKey) preparedArchive.current = null;
     try {
-      await beforeExport?.();
+      if (preparedArchive.current?.delivered) {
+        onExportedRef.current?.(preparedArchive.current.count);
+        notify({ topic: 'workspace-export', tone: 'success', message: '导出结果已更新。' });
+        onCloseRef.current();
+        return;
+      }
+      if (preparedArchive.current === null) await beforeExport?.();
       controller.signal.throwIfAborted();
-      const result = await exportApi.download({ documentIds, includeDescendants }, controller.signal);
+      const result =
+        preparedArchive.current ?? (await exportApi.download({ documentIds, includeDescendants }, controller.signal));
+      preparedArchive.current = { ...result, selectionKey, count: exportedCount, delivered: false };
       controller.signal.throwIfAborted();
       if (!mounted.current) return;
       if (getPlatform().kind === 'desktop') {
         const { saveDesktopFile } = await import('../../platform/desktop');
         const saved = await saveDesktopFile(result.blob, result.filename);
         if (saved && !controller.signal.aborted && mounted.current) {
+          preparedArchive.current.delivered = true;
+          notify({ topic: 'workspace-export', tone: 'success', message: `已保存 ${exportedCount} 个页面的 ZIP。` });
           onExportedRef.current?.(exportedCount);
           onCloseRef.current();
         }
@@ -225,6 +251,8 @@ export function ExportDialog({
       document.body.append(anchor);
       try {
         anchor.click();
+        preparedArchive.current.delivered = true;
+        notify({ topic: 'workspace-export', tone: 'success', message: `已开始下载 ${exportedCount} 个页面的 ZIP。` });
       } finally {
         anchor.remove();
         const timer = setTimeout(() => {
@@ -236,13 +264,31 @@ export function ExportDialog({
       }
       onExportedRef.current?.(exportedCount);
     } catch (caught) {
-      if (!controller.signal.aborted && mounted.current) setError(errorMessage(caught));
+      if (!controller.signal.aborted && mounted.current) {
+        const message = preparedArchive.current?.delivered
+          ? '导出文件已交付，界面更新未完成。重试只会更新界面。'
+          : errorMessage(caught);
+        setError(message);
+        errorNotification.current = notify({
+          topic: 'workspace-export',
+          tone: 'error',
+          message,
+          retryLabel: preparedArchive.current?.delivered
+            ? '重试更新'
+            : preparedArchive.current
+              ? '重试保存'
+              : '重试导出',
+          onRetry: () => resumeDownload.current(true),
+        });
+      }
     } finally {
       if (active.current === controller) active.current = null;
       busyRef.current = false;
       if (mounted.current) setBusy(false);
     }
   };
+
+  resumeDownload.current = download;
 
   return (
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
@@ -319,7 +365,9 @@ export function ExportDialog({
               无法加载页面列表，请重试。
             </p>
           ) : null}
-          {!treeQuery.isPending && treeQuery.error === null && rows.length === 0 ? <p>当前没有可导出的页面。</p> : null}
+          {!treeQuery.isPending && treeQuery.error === null && rows.length === 0 ? (
+            <EmptyState icon={<FileArrowDownIcon size={24} />}>写下第一页后，即可把内容与附件打包带走。</EmptyState>
+          ) : null}
           {visibleRows.map(row => (
             <label
               key={row.id}
@@ -340,7 +388,16 @@ export function ExportDialog({
             </label>
           ))}
           {!treeQuery.isPending && rows.length > 0 && visibleRows.length === 0 ? (
-            <p>没有匹配的页面。已选择的其他页面会继续保留。</p>
+            <EmptyState
+              icon={<MagnifyingGlassIcon size={24} />}
+              action={
+                <Button type="button" disabled={busy} onClick={() => setQuery('')}>
+                  清空搜索
+                </Button>
+              }
+            >
+              没有匹配的页面，已选择的其他页面仍会保留。
+            </EmptyState>
           ) : null}
         </div>
         {overLimit ? (
@@ -372,7 +429,7 @@ export function ExportDialog({
             className="primary-button"
             type="button"
             disabled={blocked}
-            onClick={() => void download()}
+            onClick={() => void download(preparedArchive.current !== null)}
           >
             {busy ? '正在导出…' : '下载 ZIP'}
           </Button>

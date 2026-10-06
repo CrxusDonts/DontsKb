@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { enterEditMode } from './support/edit-mode';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 const title = (page: Page) => page.getByRole('textbox', { name: '页面标题' });
@@ -8,12 +9,15 @@ const other = (page: Page) =>
 for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
   test(`failed IndexedDB keeps edits on rejected ${action}, explicit discard allows departure`, async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/departure.html');
+    await enterEditMode(page);
     await expect(title(page)).toHaveValue('原页面');
     if (action === 'back' || action === 'forward') {
       await other(page).click();
+      await enterEditMode(page);
       await expect(title(page)).toHaveValue('另一页面');
       if (action === 'forward') {
         await page.evaluate(() => history.back());
+        await enterEditMode(page);
         await expect(title(page)).toHaveValue('原页面');
       }
     }
@@ -35,20 +39,24 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
       }
     };
     await trigger();
-    await expect(page.getByRole('dialog', { name: '确认离开' })).toContainText('修改尚未安全保存');
+    await expect(page.getByRole('dialog', { name: '修改尚未安全保存' })).toContainText('修改尚未安全保存');
     await page.getByRole('button', { name: '继续编辑', exact: true }).click();
     await expect(title(page)).toHaveValue(originalTitle);
     await expect(page).toHaveURL(originalUrl);
     await expect(editor(page)).toHaveText('未持久化的修改');
     await trigger();
-    await page.getByRole('button', { name: '放弃并离开', exact: true }).click();
+    await page.getByRole('button', { name: '仍然离开', exact: true }).click();
     if (action === 'logout') await expect(title(page)).toHaveCount(0);
-    else await expect(title(page)).not.toHaveValue(originalTitle);
+    else {
+      if (action !== 'create') await enterEditMode(page);
+      await expect(title(page)).not.toHaveValue(originalTitle);
+    }
   });
 }
 
 test('pending page creation disables body and title until final navigation', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html');
+  await enterEditMode(page);
   await expect(title(page)).toHaveValue('原页面');
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '延迟创建响应' }).click();
@@ -56,19 +64,24 @@ test('pending page creation disables body and title until final navigation', asy
   await expect(title(page)).toBeDisabled();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'false');
   await page.getByRole('button', { name: '完成创建响应' }).click();
-  await expect(title(page)).toHaveValue('未命名页面');
+  await expect(title(page)).toHaveValue('');
+  await expect(title(page)).toHaveAttribute('placeholder', '请输入标题');
+  await expect(title(page)).toBeFocused();
   await expect(title(page)).toBeEnabled();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
 });
 
 test('cached page switching stays responsive while checkpoint metadata is pending', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html');
+  await enterEditMode(page);
   await expect(title(page)).toHaveValue('原页面');
   await other(page).click();
+  await enterEditMode(page);
   await expect(title(page)).toHaveValue('另一页面');
 
   await page.getByRole('button', { name: '延迟检查点' }).click();
   await page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '原页面', exact: true }).click();
+  await enterEditMode(page);
 
   await expect(title(page)).toHaveValue('原页面');
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
@@ -126,12 +139,12 @@ test('desktop close cancellation preserves unprotected edits and restores input'
   await page.getByRole('button', { name: '启用草稿写入故障' }).click();
   await editor(page).fill('未持久化的桌面修改');
   await page.getByRole('button', { name: '模拟桌面退出' }).click();
-  await expect(page.getByRole('dialog', { name: '确认离开' })).toContainText('修改尚未安全保存');
+  await expect(page.getByRole('dialog', { name: '修改尚未安全保存' })).toContainText('修改尚未安全保存');
   await page.getByRole('button', { name: '继续编辑', exact: true }).click();
   await expect(page.locator('#root')).toHaveJSProperty('inert', false);
   await expect(editor(page)).toHaveText('未持久化的桌面修改');
   await expect(page.getByText('桌面已退出', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '模拟桌面退出' }).click();
-  await page.getByRole('button', { name: '放弃并离开', exact: true }).click();
+  await page.getByRole('button', { name: '仍然离开', exact: true }).click();
   await expect(page.getByText('桌面已退出', { exact: true })).toBeVisible();
 });

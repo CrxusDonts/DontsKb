@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-
-import { Button } from '../../ui/button';
-import { inputClassName } from '../../ui/input';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
+import { Button } from '../../ui/button';
+import { inputClassName } from '../../ui/input';
+import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import { containModalFocus } from '../workspace/modal-focus';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import {
@@ -12,6 +12,7 @@ import {
   type ImportedDocument,
   ImportOutcomeUnknownError,
   type ImportPreview,
+  type ImportResult,
   type WorkspaceImportApi,
 } from './import-api';
 
@@ -58,12 +59,32 @@ export function ImportDialog({
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState<'preview' | 'import' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const confirmedImport = useRef<ImportResult | null>(null);
+  const errorNotification = useRef<string | undefined>(undefined);
+  const resumePreview = useRef<() => Promise<void>>(async () => {});
+  const resumeCommit = useRef<() => Promise<void>>(async () => {});
+  const dismissError = () => {
+    if (errorNotification.current) dismissNotification('workspace-import', errorNotification.current);
+    errorNotification.current = undefined;
+  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      previewGeneration.current += 1;
+      previewAbort.current?.abort();
+      if (errorNotification.current) detachNotificationRetry('workspace-import', errorNotification.current);
+    };
+  }, []);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) {
       previewGeneration.current += 1;
       previewAbort.current?.abort();
+      confirmedImport.current = null;
+      dismissError();
       setFiles([]);
       setPreview(null);
       setError(null);
@@ -88,6 +109,8 @@ export function ImportDialog({
   const select = (selected: File[]) => {
     previewGeneration.current += 1;
     previewAbort.current?.abort();
+    confirmedImport.current = null;
+    dismissError();
     setFiles(selected);
     setPreview(null);
     setError(selectedFilesError(selected));
@@ -108,53 +131,87 @@ export function ImportDialog({
     setError(null);
     try {
       const result = await importApi.preview(files, controller.signal);
-      if (!controller.signal.aborted && previewGeneration.current === generation) setPreview(result);
+      if (mounted.current && !controller.signal.aborted && previewGeneration.current === generation) {
+        setPreview(result);
+        dismissError();
+      }
     } catch (caught) {
-      if (!controller.signal.aborted) setError(errorMessage(caught, '无法预览导入内容，请重试。'));
+      if (mounted.current && !controller.signal.aborted && previewGeneration.current === generation) {
+        const message = errorMessage(caught, '无法预览导入内容，请重试。');
+        setError(message);
+        errorNotification.current = notify({
+          topic: 'workspace-import',
+          tone: 'error',
+          message,
+          retryLabel: '重试预览',
+          onRetry: () => resumePreview.current(),
+        });
+      }
     } finally {
       if (previewAbort.current === controller) previewAbort.current = null;
       busyRef.current = null;
-      setBusy(null);
+      if (mounted.current) setBusy(null);
     }
   };
 
   const commit = async () => {
-    if (busyRef.current !== null || preview === null) return;
+    if (busyRef.current !== null || (preview === null && confirmedImport.current === null)) return;
     busyRef.current = 'import';
     dialog.current?.focus({ preventScroll: true });
     setBusy('import');
     setError(null);
     const invalidateWorkspace = () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
+        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }, { throwOnError: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }, { throwOnError: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }, { throwOnError: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }, { throwOnError: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }, { throwOnError: true }),
       ]);
     try {
-      const result = await importApi.importWorkspace(files);
+      const result = confirmedImport.current ?? (await importApi.importWorkspace(files));
+      // A confirmed server receipt is the only authority for success. Retrying
+      // local refresh/callback failures must never create the same pages again.
+      confirmedImport.current = result;
+      if (!mounted.current) return;
       await invalidateWorkspace();
+      if (!mounted.current) return;
       onImported?.(result.documents);
+      notify({ topic: 'workspace-import', tone: 'success', message: `已导入 ${result.documents.length} 个页面。` });
       onCloseRef.current();
     } catch (caught) {
+      if (!mounted.current) return;
       if (caught instanceof ImportOutcomeUnknownError) {
         setPreview(null);
-        await invalidateWorkspace();
+        await invalidateWorkspace().catch(() => undefined);
       }
-      setError(
-        caught instanceof ImportOutcomeUnknownError
-          ? caught.message
-          : errorMessage(caught, '导入失败，请检查文件后重试。'),
-      );
+      if (!mounted.current) return;
+      const message =
+        confirmedImport.current !== null
+          ? `已导入 ${confirmedImport.current.documents.length} 个页面，界面更新未完成。重试只会刷新结果，不会重复导入。`
+          : errorMessage(caught, '导入失败，请检查文件后重试。');
+      setError(message);
+      errorNotification.current = notify({
+        topic: 'workspace-import',
+        tone: 'error',
+        message,
+        ...(caught instanceof ImportOutcomeUnknownError
+          ? {}
+          : { retryLabel: confirmedImport.current ? '重试刷新' : '重试导入', onRetry: () => resumeCommit.current() }),
+      });
+      /* Existing unknown-outcome policy keeps the input and requires inspection. */
     } finally {
       busyRef.current = null;
-      setBusy(null);
+      if (mounted.current) setBusy(null);
     }
   };
 
+  resumePreview.current = requestPreview;
+  resumeCommit.current = commit;
+
   const cancel = () => {
     if (busyRef.current === 'import') return;
+    dismissError();
     previewGeneration.current += 1;
     previewAbort.current?.abort();
     onCloseRef.current();
@@ -255,7 +312,7 @@ export function ImportDialog({
               disabled={busy !== null}
               onClick={() => void commit()}
             >
-              {busy === 'import' ? '正在导入…' : '确认导入'}
+              {busy === 'import' ? '正在导入…' : confirmedImport.current ? '完成导入' : '确认导入'}
             </Button>
           )}
         </div>

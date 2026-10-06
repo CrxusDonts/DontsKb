@@ -1,17 +1,21 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { CaretRightIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, ClockCounterClockwiseIcon, InfoIcon } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
+import { EmptyState } from '../../ui/empty-state';
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesPanel } from '../documents/references-panel';
 import { TagEditor } from '../documents/tag-editor';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
+import { DocumentOutlinePanel } from './document-outline-panel';
+import { useContextPanelMotion } from './use-context-panel-motion';
 
-export type ContextTab = 'References' | 'Backlinks' | 'Properties' | 'History';
+export type ContextTab = 'Outline' | 'References' | 'Backlinks' | 'Properties' | 'History';
 
 interface ContextPanelProps {
+  open?: boolean | undefined;
   onCollapse: () => void;
   editorRoot?: RefObject<HTMLElement | null> | undefined;
   activeBlockId?: string | undefined;
@@ -27,6 +31,7 @@ interface ContextPanelProps {
 }
 
 const tabLabels: Record<ContextTab, string> = {
+  Outline: '目录',
   References: '引用',
   Backlinks: '反向链接',
   Properties: '属性',
@@ -42,7 +47,9 @@ const emptyBacklinks: BacklinksState = {
 };
 
 export function ContextPanel({
+  open = true,
   onCollapse,
+  editorRoot,
   documentId,
   content,
   referenceTargets,
@@ -53,6 +60,8 @@ export function ContextPanel({
   activeTab: controlledActiveTab,
   onActiveTabChange,
 }: ContextPanelProps) {
+  const panelRef = useRef<HTMLElement>(null);
+  const present = useContextPanelMotion(open, panelRef);
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('References');
   const activeTab = controlledActiveTab ?? localActiveTab;
   const tabsId = useId();
@@ -62,8 +71,13 @@ export function ContextPanel({
     onActiveTabChange?.(tab);
   };
 
+  if (!present) return null;
   return (
     <aside
+      ref={panelRef}
+      data-open={open}
+      inert={!open}
+      aria-hidden={!open || undefined}
       aria-label="页面详情"
       className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-panel text-foreground max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-30 max-[1439px]:w-[min(320px,calc(100vw-1rem))] max-[1439px]:shadow-[var(--shadow-overlay)]"
     >
@@ -82,7 +96,7 @@ export function ContextPanel({
       </div>
 
       <div
-        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-[0.8fr_1.4fr_0.8fr_0.8fr] gap-1 rounded-lg border border-solid border-subtle bg-surface p-1"
+        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-[1fr_1fr_1.6fr_1fr_1fr] gap-1 rounded-lg border border-solid border-subtle bg-surface p-1"
         role="tablist"
         aria-label="页面详情分类"
       >
@@ -93,7 +107,7 @@ export function ContextPanel({
             <Button
               variant="ghost"
               key={tab}
-              className="context-tab state-switch-option min-h-11 w-full gap-1 rounded-md border-0 px-1 text-xs whitespace-nowrap text-muted hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-accent aria-selected:font-medium"
+              className="context-tab state-switch-option min-h-11 w-full gap-1 rounded-md border-0 px-1 text-[13px] whitespace-nowrap text-muted hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-accent aria-selected:font-medium"
               type="button"
               role="tab"
               id={`${tabsId}-${tab}`}
@@ -130,12 +144,20 @@ export function ContextPanel({
       </div>
 
       <div
-        className="context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+        className={`context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${activeTab === 'Outline' ? 'flex flex-col' : ''}`}
         role="tabpanel"
         id={`${tabsId}-panel`}
         aria-labelledby={`${tabsId}-${activeTab}`}
         tabIndex={0}
       >
+        {activeTab === 'Outline' && editorRoot && (
+          <DocumentOutlinePanel
+            documentId={documentId}
+            content={content}
+            editorRoot={editorRoot}
+            onOpen={onOpenDocument}
+          />
+        )}
         {activeTab === 'References' && (
           <ReferencesPanel
             key={documentId ?? 'no-document'}
@@ -150,13 +172,13 @@ export function ContextPanel({
         )}
         {activeTab === 'Properties' &&
           (documentId === undefined ? (
-            <p className="context-empty m-0 py-6 text-sm leading-7 text-muted">选择页面后可编辑属性。</p>
+            <EmptyState icon={<InfoIcon size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
           ) : (
             <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
           ))}
         {activeTab === 'History' &&
           (history ?? (
-            <p className="context-empty m-0 py-6 text-sm leading-7 text-muted">选择页面后可查看版本历史。</p>
+            <EmptyState icon={<ClockCounterClockwiseIcon size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>
           ))}
       </div>
     </aside>

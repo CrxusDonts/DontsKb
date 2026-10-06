@@ -4,6 +4,8 @@ export interface DocumentTreeItem {
   id: string;
   workspaceId: string;
   title: string;
+  displayTitle?: string;
+  previewText?: string;
   parentId: string | null;
   sortOrder: string;
   manualSortOrder?: boolean;
@@ -13,6 +15,8 @@ export interface DocumentTreeItem {
 export interface DocumentTreeNode {
   id: string;
   title: string;
+  displayTitle?: string;
+  previewText?: string;
   parentId: string | null;
   sortOrder: string;
   revision: number;
@@ -43,6 +47,7 @@ export function flattenDocumentTree(
       flattened.push({
         id: item.id,
         title: item.title,
+        ...(item.displayTitle === undefined ? {} : { displayTitle: item.displayTitle }),
         parentId: item.parentId,
         sortOrder: item.sortOrder,
         revision: item.revision,

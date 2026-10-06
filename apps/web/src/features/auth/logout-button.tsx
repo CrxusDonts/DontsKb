@@ -1,8 +1,8 @@
 import { CaretUpIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
+import { Button } from '../../ui/button';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
 
@@ -161,7 +161,7 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
   useEffect(() => {
     if (!open) return;
     root.current
-      ?.querySelector<HTMLButtonElement>('[role="dialog"] button:not(:disabled)')
+      ?.querySelector<HTMLButtonElement>(':scope > [role="dialog"] button:not(:disabled)')
       ?.focus({ preventScroll: true });
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);

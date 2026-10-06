@@ -107,6 +107,7 @@ export async function capturesList(ctx: CommandContext, args: Record<string, unk
     query.source = source;
   }
   if (args.trashed === true) query.trashed = true;
+  if (args.unorganized === true) query.unorganized = true;
   if (args.limit !== undefined) {
     const value = args.limit;
     if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || Number(value) > 50)

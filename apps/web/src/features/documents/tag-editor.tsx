@@ -1,8 +1,8 @@
 import { XIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
-
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
 
 interface TagEditorProps {
@@ -132,11 +132,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   };
 
   if (tags.isPending) {
-    return (
-      <p className="tag-editor-status m-0 py-6 text-sm leading-7 text-muted" role="status">
-        正在加载标签…
-      </p>
-    );
+    return <LoadingPlaceholder compact label="正在加载标签…" />;
   }
   if (tags.error !== null) {
     return (

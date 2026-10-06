@@ -240,6 +240,13 @@ export class DocumentResponseDto {
 }
 
 export class DocumentTreeItemDto {
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: 512,
+    description: 'Bounded persisted body text for an unnamed navigation label. Does not change the title.',
+  })
+  previewText?: string;
+
   @ApiProperty({ type: String, format: 'uuid' })
   id!: string;
 

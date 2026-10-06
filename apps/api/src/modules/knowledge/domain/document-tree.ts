@@ -1,8 +1,8 @@
 import {
   compareManualDocumentOrder,
+  type DocumentId,
   hasManualDocumentOrder,
   orderDocumentSiblings as orderSharedDocumentSiblings,
-  type DocumentId,
 } from '@dontskb/shared';
 import { generateNKeysBetween } from 'fractional-indexing';
 
@@ -11,7 +11,7 @@ import type { DocumentSnapshot } from './document';
 export type DocumentTreeItem = Pick<
   DocumentSnapshot,
   'id' | 'workspaceId' | 'title' | 'parentId' | 'sortOrder' | 'manualSortOrder' | 'revision' | 'status' | 'updatedAt'
->;
+> & { previewText?: string };
 
 export function compareDocumentTreeOrder(left: DocumentTreeItem, right: DocumentTreeItem): number {
   return compareManualDocumentOrder(left, right);

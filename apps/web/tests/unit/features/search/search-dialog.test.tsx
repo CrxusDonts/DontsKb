@@ -15,7 +15,7 @@ import type {
 import { deferred } from '../../../support/deferred';
 
 const navigation = vi.hoisted(() => ({
-  recent: [] as { documentId: string; title: string; updatedAt: string }[],
+  recent: [] as { documentId: string; title: string; updatedAt: string; previewText?: string }[],
   isLoading: false,
   error: null as Error | null,
   retry: vi.fn(),
@@ -455,4 +455,37 @@ it('keeps recent documents for a blank query even in capture scope', async () =>
   } finally {
     navigation.recent = [];
   }
+});
+
+it('uses a document search snippet as an unnamed display title without changing the returned title', async () => {
+  const page = result({ title: '未命名页面', snippet: '首段可识别的正文', matchedBy: 'body' });
+  renderDialog({
+    api: { searchDocuments: async () => ({ items: [page], nextCursor: null }) },
+    initiallyOpen: true,
+    initialQuery: '正文',
+  });
+  const option = await screen.findByRole('option');
+  expect(option.querySelector('.search-result-title')).toHaveTextContent('首段可识别的正文');
+  expect(option).toHaveTextContent('未命名');
+  expect(page.title).toBe('未命名页面');
+});
+
+it('groups recent visits without repeating the recent label on every result', async () => {
+  navigation.recent = [
+    { documentId: 'one', title: '一', updatedAt: '2026-10-06' },
+    { documentId: 'two', title: '二', updatedAt: '2026-10-06' },
+  ];
+  renderDialog({ api: { searchDocuments: async () => ({ items: [], nextCursor: null }) }, initiallyOpen: true });
+  await screen.findAllByRole('option');
+  expect(screen.getAllByText(/最近访问/)).toHaveLength(1);
+});
+
+it('uses public recent previews before any document content has been cached', async () => {
+  navigation.recent = [
+    { documentId: 'cold', title: '未命名页面', previewText: '公开首句。剩余正文。', updatedAt: '2026-10-06' },
+  ];
+  renderDialog({ api: { searchDocuments: async () => ({ items: [], nextCursor: null }) }, initiallyOpen: true });
+  const option = await screen.findByRole('option');
+  expect(option.querySelector('.search-result-title')).toHaveTextContent('公开首句。');
+  expect(navigation.recent[0]?.title).toBe('未命名页面');
 });

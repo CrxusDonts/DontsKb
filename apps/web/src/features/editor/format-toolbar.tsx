@@ -1,13 +1,14 @@
-import { Button } from '../../ui/button';
 import { EDITOR_COLORS } from '@dontskb/editor';
 import {
   ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
   CaretUpIcon,
   CodeIcon,
+  DotsThreeIcon,
   EraserIcon,
   LinkSimpleIcon,
   MagnifyingGlassIcon,
+  PlusIcon,
   TextAaIcon,
   TextBIcon,
   TextItalicIcon,
@@ -26,6 +27,7 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
+import { Button } from '../../ui/button';
 import { FindReplacePanel } from './find-replace-panel';
 import { LinkPopover } from './link-popover';
 import { ToolbarMenu as Menu } from './toolbar-menu';
@@ -65,10 +67,11 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   const isComposing = binding?.isComposing;
   const requestAsset = binding?.requestAsset;
   const requestHtml = binding?.requestHtml;
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [linkOpen, setLinkOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   useLayoutEffect(() => {
+    setCollapsed(true);
     setLinkOpen(false);
     setFindOpen(false);
   }, [editor, commandEditor]);
@@ -135,7 +138,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
       aria-pressed={active}
       disabled={disabled || !editor?.isEditable}
       className={`min-h-9 min-w-9 rounded-md px-2 text-[13px] aria-pressed:bg-selected aria-pressed:text-accent ${className ?? ''}`}
-      onPointerDown={event => event.preventDefault()}
+      onMouseDown={event => event.preventDefault()}
       onClick={event => run(() => action(event.currentTarget))}
     >
       {icon ?? label}
@@ -157,7 +160,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   if (!commandEditor) return null;
   const toolbar = (
     <div
-      className={`format-toolbar flex flex-wrap items-center gap-1 py-1 text-[13px] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed justify-end' : ''}`}
+      className={`format-toolbar flex flex-nowrap items-center gap-1 text-[13px] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed justify-end' : ''}`}
       role="group"
       aria-label="编辑工具栏"
     >
@@ -165,8 +168,9 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         <button
           type="button"
           aria-label="展开编辑工具栏"
+          aria-expanded={false}
           title="展开编辑工具栏"
-          onPointerDown={event => event.preventDefault()}
+          onMouseDown={event => event.preventDefault()}
           onClick={() => setCollapsed(false)}
         >
           <TextAaIcon size={18} />
@@ -224,57 +228,6 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
           <div className="format-group flex items-center gap-0.5 border-0 border-r border-solid border-subtle pr-1.5">
             {mark('加粗', 'bold', <TextBIcon size={18} weight="bold" />)}
           </div>
-          <Menu editor={commandEditor} label="对齐">
-            {() => (
-              <>
-                {(['left', 'center', 'right'] as const).map((align, index) => (
-                  <span key={align}>
-                    {button(
-                      ['左对齐', '居中对齐', '右对齐'][index]!,
-                      () => editor?.chain().focus().setTextAlign(align).run(),
-                      undefined,
-                      editor?.isActive({ textAlign: align }),
-                      !editor?.can().setTextAlign(align),
-                    )}
-                  </span>
-                ))}
-              </>
-            )}
-          </Menu>
-          <Menu editor={commandEditor} label="颜色">
-            {() => (
-              <>
-                <span className="format-section-label">文字颜色</span>
-                {button('默认文字色', () => editor?.chain().focus().unsetMark('textColor').run())}
-                <div className="format-colors">
-                  {EDITOR_COLORS.map(color => (
-                    <span key={color.name}>
-                      {button(
-                        `文字色：${color.name}`,
-                        () => editor?.chain().focus().setMark('textColor', { color: color.text }).run(),
-                        <span style={{ color: color.text }}>A</span>,
-                        editor?.isActive('textColor', { color: color.text }),
-                      )}
-                    </span>
-                  ))}
-                </div>
-                <span className="format-section-label">背景高亮</span>
-                {button('无背景高亮', () => editor?.chain().focus().unsetHighlight().run())}
-                <div className="format-colors">
-                  {EDITOR_COLORS.map(color => (
-                    <span key={color.name}>
-                      {button(
-                        `高亮：${color.name}`,
-                        () => editor?.chain().focus().setHighlight({ color: color.background }).run(),
-                        <span style={{ backgroundColor: color.background }}>A</span>,
-                        editor?.isActive('highlight', { color: color.background }),
-                      )}
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
-          </Menu>
           <div className="format-link">
             {button(
               '添加或编辑链接',
@@ -284,58 +237,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
             )}
             {commandEditor ? <LinkPopover editor={commandEditor} open={linkOpen} onOpenChange={setLinkOpen} /> : null}
           </div>
-          <Menu editor={commandEditor} label="列表">
-            {() => (
-              <>
-                {button(
-                  '无序列表',
-                  () => editor?.chain().focus().convertSelectedBlocks('bulletList').run(),
-                  undefined,
-                  undefined,
-                  !editor?.can().convertSelectedBlocks('bulletList'),
-                )}
-                {button(
-                  '有序列表',
-                  () => editor?.chain().focus().convertSelectedBlocks('orderedList').run(),
-                  undefined,
-                  undefined,
-                  !editor?.can().convertSelectedBlocks('orderedList'),
-                )}
-                {button(
-                  '待办列表',
-                  () => editor?.chain().focus().convertSelectedBlocks('taskList').run(),
-                  undefined,
-                  undefined,
-                  !editor?.can().convertSelectedBlocks('taskList'),
-                )}
-                {button(
-                  '增加缩进',
-                  () =>
-                    editor
-                      ?.chain()
-                      .focus()
-                      .sinkListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem')
-                      .run(),
-                  undefined,
-                  undefined,
-                  !editor?.can().sinkListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem'),
-                )}
-                {button(
-                  '减少缩进',
-                  () =>
-                    editor
-                      ?.chain()
-                      .focus()
-                      .liftListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem')
-                      .run(),
-                  undefined,
-                  undefined,
-                  !editor?.can().liftListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem'),
-                )}
-              </>
-            )}
-          </Menu>
-          <Menu editor={commandEditor} label="插入">
+          <Menu editor={commandEditor} label="插入" icon={<PlusIcon aria-hidden size={18} />}>
             {() => (
               <>
                 {button('Draw.io 图表', () => editor?.chain().focus().insertContent({ type: 'diagram' }).run())}
@@ -476,7 +378,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
               )}
             </Menu>
           ) : null}
-          <Menu editor={commandEditor} label="更多">
+          <Menu editor={commandEditor} label="更多" icon={<DotsThreeIcon aria-hidden size={20} />}>
             {() => (
               <>
                 {mark(
@@ -527,6 +429,92 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
                     查找替换
                   </>,
                   findOpen,
+                )}
+                <span className="format-section-label">对齐</span>
+                {(['left', 'center', 'right'] as const).map((align, index) => (
+                  <span key={align}>
+                    {button(
+                      ['左对齐', '居中对齐', '右对齐'][index]!,
+                      () => editor?.chain().focus().setTextAlign(align).run(),
+                      undefined,
+                      editor?.isActive({ textAlign: align }),
+                      !editor?.can().setTextAlign(align),
+                    )}
+                  </span>
+                ))}
+                <span className="format-section-label">文字颜色</span>
+                {button('默认文字色', () => editor?.chain().focus().unsetMark('textColor').run())}
+                <div className="format-colors">
+                  {EDITOR_COLORS.map(color => (
+                    <span key={color.name}>
+                      {button(
+                        `文字色：${color.name}`,
+                        () => editor?.chain().focus().setMark('textColor', { color: color.text }).run(),
+                        <span style={{ color: color.text }}>A</span>,
+                        editor?.isActive('textColor', { color: color.text }),
+                      )}
+                    </span>
+                  ))}
+                </div>
+                <span className="format-section-label">背景高亮</span>
+                {button('无背景高亮', () => editor?.chain().focus().unsetHighlight().run())}
+                <div className="format-colors">
+                  {EDITOR_COLORS.map(color => (
+                    <span key={color.name}>
+                      {button(
+                        `高亮：${color.name}`,
+                        () => editor?.chain().focus().setHighlight({ color: color.background }).run(),
+                        <span style={{ backgroundColor: color.background }}>A</span>,
+                        editor?.isActive('highlight', { color: color.background }),
+                      )}
+                    </span>
+                  ))}
+                </div>
+                <span className="format-section-label">列表</span>
+                {button(
+                  '无序列表',
+                  () => editor?.chain().focus().convertSelectedBlocks('bulletList').run(),
+                  undefined,
+                  undefined,
+                  !editor?.can().convertSelectedBlocks('bulletList'),
+                )}
+                {button(
+                  '有序列表',
+                  () => editor?.chain().focus().convertSelectedBlocks('orderedList').run(),
+                  undefined,
+                  undefined,
+                  !editor?.can().convertSelectedBlocks('orderedList'),
+                )}
+                {button(
+                  '待办列表',
+                  () => editor?.chain().focus().convertSelectedBlocks('taskList').run(),
+                  undefined,
+                  undefined,
+                  !editor?.can().convertSelectedBlocks('taskList'),
+                )}
+                {button(
+                  '增加缩进',
+                  () =>
+                    editor
+                      ?.chain()
+                      .focus()
+                      .sinkListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem')
+                      .run(),
+                  undefined,
+                  undefined,
+                  !editor?.can().sinkListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem'),
+                )}
+                {button(
+                  '减少缩进',
+                  () =>
+                    editor
+                      ?.chain()
+                      .focus()
+                      .liftListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem')
+                      .run(),
+                  undefined,
+                  undefined,
+                  !editor?.can().liftListItem(editor?.isActive('taskItem') ? 'taskItem' : 'listItem'),
                 )}
                 <p className="format-shortcuts">
                   ⌘ / Ctrl + B 加粗

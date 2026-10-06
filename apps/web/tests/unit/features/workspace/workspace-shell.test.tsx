@@ -161,7 +161,7 @@ it('dismisses a narrow panel with Escape and restores its reveal button, or by c
   await user.click(screen.getByRole('button', { name: '展开页面详情' }));
   fireEvent.click(document.querySelector('.workspace-drawer-backdrop')!);
   expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '展开页面详情' })).toHaveFocus();
+  expect(screen.getByLabelText('更多页面操作')).toHaveFocus();
 });
 
 it('does not dismiss the panel for a composing Escape', async () => {
@@ -325,43 +325,30 @@ it('restores the real sidebar search trigger after Escape closes the dialog', as
   expect(trigger).toHaveFocus();
 });
 
-it('keeps the page tree mounted across directory mode and supports a non-modal floating outline', async () => {
-  const user = userEvent.setup();
+it('keeps global navigation mounted while the document outline belongs to page details', async () => {
   const open = vi.fn();
-  const content = {
-    type: 'doc' as const,
-    content: [
-      { type: 'heading', attrs: { blockId: 'section-1', level: 2 }, content: [{ type: 'text', text: '阅读章节' }] },
-    ],
-  };
   render(
     <WorkspaceShell
       currentDocumentId="doc-1"
-      documentContent={content}
+      documentContent={{
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { blockId: 'section-1', level: 2 }, content: [{ type: 'text', text: '阅读章节' }] },
+        ],
+      }}
       onOpenDocument={open}
-      editor={
-        <div>
-          <button>正文中的操作</button>
-        </div>
-      }
+      editor={<button>正文中的操作</button>}
     />,
   );
   const tree = screen.getByRole('tree', { name: '工作区页面' });
-  await user.click(screen.getByRole('button', { name: '本文目录' }));
-  await user.click(screen.getByRole('button', { name: '阅读章节' }));
+  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  await userEvent.click(screen.getByRole('tab', { name: '目录' }));
+  await userEvent.click(screen.getByRole('button', { name: '阅读章节' }));
   expect(open).toHaveBeenCalledWith('doc-1', 'section-1');
-  expect(screen.getByRole('navigation', { name: '本文目录' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: '页面' }));
   expect(screen.getByRole('tree', { name: '工作区页面' })).toBe(tree);
-  await user.click(screen.getByRole('button', { name: '收起页面列表' }));
-  expect(screen.getByRole('button', { name: '展开页面列表' }).closest('header')).not.toBeNull();
-  await user.click(screen.getByRole('button', { name: '展开本文目录' }));
-  await user.click(screen.getByRole('button', { name: '正文中的操作' }));
-  expect(screen.getByRole('complementary', { name: '悬浮目录' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: '固定目录到左侧' }));
-  expect(screen.queryByRole('complementary', { name: '悬浮目录' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: '正文中的操作' }));
   expect(screen.getByRole('navigation', { name: '本文目录' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '本文目录' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByRole('button', { name: '本文目录' })).not.toBeInTheDocument();
 });
 
 it('closes the mobile directory after selecting a heading', async () => {
@@ -380,8 +367,10 @@ it('closes the mobile directory after selecting a heading', async () => {
       editor={<div />}
     />,
   );
-  await userEvent.click(screen.getByRole('button', { name: '展开本文目录' }));
+  fireEvent.click(screen.getByLabelText('更多页面操作'));
+  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  await userEvent.click(screen.getByRole('tab', { name: '目录' }));
   await userEvent.click(screen.getByRole('button', { name: '移动目录' }));
-  await waitFor(() => expect(screen.queryByRole('complementary', { name: '悬浮目录' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '页面详情' })).toBeNull());
   expect(open).toHaveBeenCalledWith('doc-1', 'h-1');
 });

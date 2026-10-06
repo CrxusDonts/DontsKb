@@ -1,12 +1,11 @@
+import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { Editor } from '@tiptap/react';
 import { StrictMode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import type { AssetMetadata } from '../../../../src/features/assets/asset-api';
+import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import type { InternalLinkItem } from '../../../../src/features/editor/internal-link-items';
 
 const architectureId = '11111111-1111-4111-8111-111111111111';
@@ -18,7 +17,12 @@ it('restores the empty writing hint when draft checking unlocks the editor witho
   const editor = screen.getByRole('textbox', { name: '正文编辑器' });
   expect(editor.querySelector('[data-placeholder]')).toBeNull();
   rerender(<DocumentEditor content={content} onChange={onChange} editable />);
-  await waitFor(() => expect(editor.querySelector('p')).toHaveAttribute('data-placeholder', '输入 /打开命令菜单…'));
+  await waitFor(() =>
+    expect(editor.querySelector('p')).toHaveAttribute(
+      'data-placeholder',
+      '开始写作，输入 / 插入内容，输入 [[ 链接页面…',
+    ),
+  );
   expect(onChange).not.toHaveBeenCalled();
 });
 const roadmapId = '22222222-2222-4222-8222-222222222222';

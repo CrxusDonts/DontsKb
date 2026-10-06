@@ -75,6 +75,7 @@ test('mobile draft survives Escape and reopening without uploading', async ({ pa
   await dialog.getByRole('textbox', { name: 'HTML 代码', exact: true }).fill('<h1>保留草稿</h1>');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: '展开编辑工具栏' }).click();
   await page.locator('summary').filter({ hasText: '插入' }).click();
   await page.getByRole('button', { name: '插入 HTML', exact: true }).click();
   await expect(dialog).toBeVisible();

@@ -1,15 +1,18 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
   DocumentVersionSnapshot,
 } from '../../../../src/features/documents/use-document-versions';
 import { VersionHistory } from '../../../../src/features/documents/version-history';
+import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
+import { deferred } from '../../../support/deferred';
+
+afterEach(() => act(clearNotifications));
 
 const version: DocumentVersionMetadata = {
   id: 'version-1',
@@ -81,7 +84,7 @@ function renderHistory(
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onCheckpoint = options.onCheckpoint ?? vi.fn(async () => undefined);
   const onRestore = options.onRestore ?? vi.fn(async () => undefined);
-  render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <VersionHistory
         documentId="doc-1"
@@ -93,7 +96,7 @@ function renderHistory(
       />
     </QueryClientProvider>,
   );
-  return { onCheckpoint, onRestore };
+  return { onCheckpoint, onRestore, queryClient, unmount: view.unmount };
 }
 
 describe('VersionHistory', () => {
@@ -214,4 +217,35 @@ it.each([
 ] as const)('labels API history reason %s', async (reason, label) => {
   renderHistory({ reason });
   expect(await screen.findByText(new RegExp(label))).toBeVisible();
+});
+
+it('reports a confirmed checkpoint result', async () => {
+  const onCheckpoint = vi.fn(async () => {});
+  renderHistory({ onCheckpoint });
+  render(<NotificationViewport />);
+  await userEvent.click(screen.getByRole('button', { name: '创建检查点' }));
+  expect(await screen.findByText('已创建当前页面的检查点。')).toBeVisible();
+  expect(onCheckpoint).toHaveBeenCalledTimes(1);
+});
+
+it('only refreshes metadata after a confirmed checkpoint followed by list failure', async () => {
+  const { queryClient, onCheckpoint } = renderHistory();
+  render(<NotificationViewport />);
+  vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(new Error('list refresh failed'));
+  await userEvent.click(screen.getByRole('button', { name: '创建检查点' }));
+  await screen.findByRole('button', { name: '刷新历史' });
+  await userEvent.click(screen.getByRole('button', { name: '刷新历史' }));
+  expect(onCheckpoint).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('历史列表已刷新。')).toBeVisible();
+});
+
+it('does not recreate notifications after the history UI unmounts and session feedback is cleared', async () => {
+  const gate = deferred<void>();
+  const { unmount } = renderHistory({ onCheckpoint: () => gate.promise });
+  render(<NotificationViewport />);
+  await userEvent.click(screen.getByRole('button', { name: '创建检查点' }));
+  unmount();
+  act(clearNotifications);
+  await act(async () => gate.resolve());
+  expect(screen.queryByText('已创建当前页面的检查点。')).not.toBeInTheDocument();
 });

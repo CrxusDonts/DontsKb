@@ -5,7 +5,7 @@ vi.mock('../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async ()
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
@@ -431,7 +431,11 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
   await userEvent.click(screen.getByRole('button', { name: 'History A' }));
 
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
-  expect(confirm).toHaveBeenCalledExactlyOnceWith('文件尚未完成上传，离开此页面将取消上传。确定要离开吗？');
+  expect(confirm).toHaveBeenCalledExactlyOnceWith('文件尚未完成上传，离开此页面将取消上传。确定要离开吗？', {
+    title: '文件还在上传',
+    cancelLabel: '继续等待',
+    confirmLabel: '仍然离开',
+  });
   expect(uploads.signals[0]?.aborted).toBe(true);
   expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
 });
@@ -1069,7 +1073,9 @@ it('navigates a newly created page into edit mode through the one-time intent', 
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
-  await userEvent.click(await screen.findByRole('button', { name: '新建文章' }));
+  await userEvent.click(
+    within(await screen.findByRole('navigation', { name: '页面列表' })).getByRole('button', { name: '新建文章' }),
+  );
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );

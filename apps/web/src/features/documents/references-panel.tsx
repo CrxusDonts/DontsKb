@@ -1,6 +1,9 @@
 import type { EditorDocument } from '@dontskb/editor';
+import { LinkIcon } from '@phosphor-icons/react';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
+import { EmptyState } from '../../ui/empty-state';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { outgoingReferences, type ReferenceTargets } from './document-references';
 import { ReferenceList } from './reference-list';
 
@@ -15,13 +18,8 @@ export function ReferencesPanel({
   targets?: ReferenceTargets | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
 }) {
-  if (!documentId) return <p className="py-6 text-sm text-muted">选择页面后可查看引用。</p>;
-  if (!content || !targets || targets.isPending)
-    return (
-      <p role="status" className="py-6 text-sm text-muted">
-        正在加载引用…
-      </p>
-    );
+  if (!documentId) return <EmptyState icon={<LinkIcon size={24} />}>选择页面后查看它关联的内容。</EmptyState>;
+  if (!content || !targets || targets.isPending) return <LoadingPlaceholder compact label="正在加载引用…" />;
   if (targets.error)
     return (
       <div role="alert" className="py-6 text-sm text-danger">
@@ -30,12 +28,6 @@ export function ReferencesPanel({
       </div>
     );
   const pages = outgoingReferences(documentId, content, targets.items, getPlatform().apiOrigin);
-  if (pages.length === 0)
-    return (
-      <div className="py-6 text-sm leading-7 text-muted">
-        <p className="m-0">此页还没有引用其他页面。</p>
-        <p className="mt-2 text-xs">输入 [[ 选择页面，或插入本站页面链接。</p>
-      </div>
-    );
+  if (pages.length === 0) return <EmptyState icon={<LinkIcon size={24} />}>此页还没有引用其他页面。</EmptyState>;
   return <ReferenceList pages={pages} label="引用" onOpenDocument={onOpenDocument} />;
 }

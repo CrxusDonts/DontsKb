@@ -85,7 +85,7 @@ Commands:
   captures create (--url <url> | --text-file <file|->)
                  options: --note <text> --title <text> --asset-id <id> (repeatable, max 20) --operation-id <uuid>
   captures list [--query <text>] [--kind note|link|quote|image] [--source web|cli|extension]
-                 options: --trashed --cursor <cursor> --limit <1-50>
+                 options: --trashed --unorganized --cursor <cursor> --limit <1-50>
   captures document-preview <id> --base-revision <n> --out <json> [--title <text>] [--parent-id <id>]
   captures create-document <id> --preview-file <json>
   captures get <id>
@@ -528,6 +528,10 @@ const COMMANDS: Record<string, Record<string, CommandSpec>> = {
         kind: { type: 'string', enum: ['note', 'link', 'quote', 'image'] },
         source: { type: 'string', enum: ['web', 'cli', 'extension'], description: 'Capture source.' },
         trashed: { type: 'boolean' },
+        unorganized: {
+          type: 'boolean',
+          description: 'Only cards without active linked pages, across the whole collection.',
+        },
         cursor: { type: 'string' },
         limit: { type: 'string', integer: true, minimum: 1, maximum: 50 },
       },

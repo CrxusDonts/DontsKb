@@ -4,10 +4,11 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   documentNavigationKey,
+  type NavigationApi,
   updateNavigationTitle,
   useDocumentNavigation,
-  type NavigationApi,
 } from '../../../../src/features/navigation/use-document-navigation';
+
 const page = { documentId: 'page', title: 'Before', updatedAt: '2026-09-08T00:00:00Z' };
 function setup(api: NavigationApi) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,4 +48,27 @@ describe('document navigation', () => {
     updateNavigationTitle(client, 'page', 'Missing');
     expect(client.getQueryData(key)).toBeUndefined();
   });
+});
+
+it('does not carry a failed favorite retry into a different workspace', async () => {
+  const api: NavigationApi = {
+    list: vi.fn().mockResolvedValue({ favorites: [page], recent: [] }),
+    favorite: vi.fn().mockRejectedValue(new Error('offline')),
+    visit: vi.fn(),
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, rerender } = renderHook(({ workspaceId }) => useDocumentNavigation(workspaceId, true, api), {
+    wrapper,
+    initialProps: { workspaceId: 'first-workspace' },
+  });
+  await waitFor(() => expect(result.current.favorites).toEqual([page]));
+  act(() => result.current.favorite({ documentId: page.documentId, favorite: false }));
+  await waitFor(() => expect(result.current.favoriteError).not.toBeNull());
+  rerender({ workspaceId: 'other-workspace' });
+  expect(result.current.favoriteError).toBeNull();
+  act(() => result.current.retryFavorite());
+  expect(api.favorite).toHaveBeenCalledTimes(1);
 });

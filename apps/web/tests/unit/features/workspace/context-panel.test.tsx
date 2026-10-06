@@ -21,7 +21,7 @@ describe('ContextPanel outline and history', () => {
   it('uses one tab stop, arrow/Home/End navigation, and connects the selected tab to its panel', async () => {
     const user = userEvent.setup();
     render(<ContextPanel onCollapse={() => undefined} />);
-    const first = screen.getByRole('tab', { name: '引用' });
+    const first = screen.getByRole('tab', { name: '目录' });
     const outline = screen.getByRole('tab', { name: '反向链接' });
     await user.click(outline);
     await user.keyboard('{ArrowRight}');
@@ -39,7 +39,7 @@ describe('ContextPanel outline and history', () => {
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: '历史' })).toHaveFocus();
     await user.keyboard('{Home}{Tab}');
-    expect(screen.getByRole('tabpanel', { name: '引用' })).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: '目录' })).toHaveFocus();
   });
   it('navigates to a live heading by its stable block identity', async () => {
     const open = vi.fn();

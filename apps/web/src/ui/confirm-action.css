@@ -6,7 +6,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .brand-confirm[open] {
-      animation: surface-enter var(--motion-enter) var(--ease-out);
+      animation: surface-enter var(--motion-standard) var(--ease-out);
     }
   }
 }

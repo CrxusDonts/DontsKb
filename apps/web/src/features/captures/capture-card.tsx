@@ -1,6 +1,6 @@
 import { ArrowUpRightIcon, ImageIcon, LinkIcon, NoteIcon, QuotesIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
-import { useLayoutEffect, useRef } from 'react';
+import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { Capture, CaptureFilters } from './capture-api';
 
@@ -35,6 +35,11 @@ export function captureCardCopy(capture: Capture): { title: string; summary: str
       value => value && value !== title && value !== capture.sourceUrl && value !== capture.displayTitle,
     ) || (sourcePath && sourcePath !== '/' ? sourcePath : captureKindLabels[capture.kind]);
   return { title, summary };
+}
+export function activeCaptureDocumentCount(capture: Capture): number | undefined {
+  return (
+    capture.organization?.linkedDocumentCount ?? capture.documentLinks?.filter(link => link.status === 'active').length
+  );
 }
 export function CaptureImage({ assetId, alt = '' }: { assetId: string; alt?: string }) {
   const image = useProtectedImage(assetId);
@@ -107,61 +112,79 @@ export function CaptureCard({
   }
   const imageId = capture.previewImageAssetId ?? (capture.kind === 'image' ? capture.assetIds[0] : undefined);
   const copy = captureCardCopy(capture);
+  const activeDocuments = activeCaptureDocumentCount(capture);
+  const organization =
+    activeDocuments === undefined
+      ? '整理状态待确认'
+      : activeDocuments > 0
+        ? capture.organization?.generatedDocumentCount
+          ? `已生成 ${capture.organization.generatedDocumentCount} 页 · 已关联 ${activeDocuments} 页`
+          : `已关联 ${activeDocuments} 页`
+        : (capture.organization?.trashedDocumentCount ?? capture.documentLinks?.length)
+          ? '关联页面已回收'
+          : '未整理';
+  const openDetail = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!router || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpen?.();
+    void router.navigate({ to: '/captures/$captureId', params: { captureId: capture.id }, search: filters });
+  };
   return (
     <article
-      className="capture-card group flex min-w-0 flex-col overflow-hidden rounded-xl border border-solid border-subtle bg-panel transition-colors duration-150 hover:border-strong focus-within:border-strong"
+      className="capture-card group flex min-w-0 flex-col overflow-hidden rounded-xl border border-solid border-subtle bg-panel transition-colors duration-[140ms] hover:border-strong focus-within:border-strong"
       data-capture-id={capture.id}
-      data-has-preview={Boolean(imageId) || capture.previewStatus === 'pending'}
+      data-has-preview={Boolean(imageId)}
     >
       <a
-        className="capture-card-detail flex-1 p-5 text-foreground no-underline focus-visible:outline-offset-[-3px]"
+        className="capture-card-detail flex-1 px-4 pt-4 pb-3 text-foreground no-underline focus-visible:outline-offset-[-3px]"
         href={href}
         aria-label={`打开卡片：${copy.title}`}
-        onClick={event => {
-          if (!router || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          onOpen?.();
-          void router.navigate({
-            to: '/captures/$captureId',
-            params: { captureId: capture.id },
-            search: filters,
-          });
-        }}
+        onClick={openDetail}
       >
         <div className="capture-preview" ref={previewRef}>
-          <div className="mb-4 flex items-center gap-2 text-xs text-muted">
+          <div className="mb-2 flex items-center gap-2 text-xs text-muted">
             <Icon size={16} className="shrink-0" aria-hidden="true" />
             <span>{captureKindLabels[capture.kind]}</span>
             <span aria-hidden="true">·</span>
             <span>{captureSourceLabels[capture.source]}</span>
+            {capture.previewStatus === 'pending' ? <span className="ml-auto truncate">正在补齐预览</span> : null}
           </div>
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
-              <h2 className="m-0 min-h-14 line-clamp-2 break-words text-lg font-semibold leading-7 [overflow-wrap:anywhere]">
+              <h2 className="m-0 line-clamp-2 break-words text-base font-semibold leading-6 [overflow-wrap:anywhere]">
                 {copy.title}
               </h2>
-              <p className="capture-card-summary mb-0 mt-2 min-h-18 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-muted [overflow-wrap:anywhere]">
+              <p className="capture-card-summary mb-0 mt-1 line-clamp-2 whitespace-pre-wrap text-sm leading-6 text-muted [overflow-wrap:anywhere]">
                 {copy.summary}
               </p>
             </div>
-            <div
-              className="capture-media relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-hover text-muted"
-              data-testid="capture-media"
-              aria-busy={capture.previewStatus === 'pending'}
-            >
-              {imageId ? <CaptureImage key={imageId} assetId={imageId} /> : <Icon aria-hidden="true" size={24} />}
-            </div>
+            {imageId ? (
+              <div
+                className="capture-media relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-hover text-muted"
+                data-testid="capture-media"
+                aria-busy={capture.previewStatus === 'pending'}
+              >
+                <CaptureImage key={imageId} assetId={imageId} />
+              </div>
+            ) : null}
           </div>
         </div>
-        <span className="mt-3 block min-h-4 text-xs text-muted">
-          {capture.previewStatus === 'pending' ? '正在补齐预览' : ''}
-        </span>
       </a>
-      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-0 border-t border-solid border-subtle px-5 text-xs text-muted">
+      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-0 border-t border-solid border-subtle px-4 text-xs text-muted">
         {capture.trashedAt ? (
           <span className="rounded bg-hover px-2 py-1">回收站</span>
-        ) : capture.documentLinks?.some(link => link.status === 'active') ? (
-          <span className="rounded bg-accent-soft px-2 py-1 text-accent">已关联页面</span>
+        ) : (
+          <span className={activeDocuments ? 'text-accent' : ''}>{organization}</span>
+        )}
+        {!capture.trashedAt ? (
+          <a
+            className="inline-flex min-h-11 items-center text-accent no-underline hover:underline"
+            href={href}
+            onClick={openDetail}
+            aria-label={`整理卡片：${copy.title}`}
+          >
+            整理
+          </a>
         ) : null}
         {capture.sourceUrl ? (
           <a

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { DocumentApi } from '../documents/use-document';
+import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import type { DocumentTreeItem } from './document-tree';
 import { documentTreeQueryKey } from './use-document-tree';
 
@@ -24,13 +25,11 @@ type Props = {
   workspaceId?: string | undefined;
   onOpen?: ((id: string) => void | Promise<void>) | undefined;
 };
-function Path({ title, ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeItem[] }) {
+function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeItem[] }) {
+  if (!ancestors.length) return null;
   return (
     <nav className="breadcrumbs" aria-label="当前位置">
       <ol>
-        <li>
-          <span>工作区</span>
-        </li>
         {ancestors.length > 2 && (
           <li>
             <details
@@ -51,7 +50,7 @@ function Path({ title, ancestors, onOpen }: Props & { ancestors: readonly Docume
                   <li key={item.id}>
                     <button
                       type="button"
-                      title={item.title}
+                      title={item.displayTitle ?? item.title}
                       disabled={!onOpen}
                       onClick={event => {
                         const details = event.currentTarget.closest('details');
@@ -59,7 +58,7 @@ function Path({ title, ancestors, onOpen }: Props & { ancestors: readonly Docume
                         void onOpen?.(item.id);
                       }}
                     >
-                      {item.title}
+                      {item.displayTitle ?? item.title}
                     </button>
                   </li>
                 ))}
@@ -69,14 +68,16 @@ function Path({ title, ancestors, onOpen }: Props & { ancestors: readonly Docume
         )}
         {(ancestors.length > 2 ? ancestors.slice(-1) : ancestors).map(item => (
           <li key={item.id}>
-            <button type="button" title={item.title} disabled={!onOpen} onClick={() => void onOpen?.(item.id)}>
-              {item.title}
+            <button
+              type="button"
+              title={item.displayTitle ?? item.title}
+              disabled={!onOpen}
+              onClick={() => void onOpen?.(item.id)}
+            >
+              {item.displayTitle ?? item.title}
             </button>
           </li>
         ))}
-        <li aria-current="page">
-          <span title={title}>{title}</span>
-        </li>
       </ol>
     </nav>
   );
@@ -85,9 +86,18 @@ export function DocumentBreadcrumbs(props: Props & { api?: DocumentApi | undefin
   return props.api ? <ConnectedPath {...props} api={props.api} /> : <Path {...props} ancestors={[]} />;
 }
 function ConnectedPath({ api, ...props }: Props & { api: DocumentApi }) {
+  const displayTitle = useDocumentDisplayTitle();
   const tree = useQuery({ queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree() });
   const items = (tree.data ?? []).filter(
     item => props.workspaceId === undefined || item.workspaceId === props.workspaceId,
   );
-  return <Path {...props} ancestors={documentAncestors(items, props.currentId)} />;
+  return (
+    <Path
+      {...props}
+      ancestors={documentAncestors(items, props.currentId).map(item => ({
+        ...item,
+        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.workspaceId),
+      }))}
+    />
+  );
 }

@@ -152,6 +152,7 @@ describe('capture commands', () => {
         '--source',
         'extension',
         '--trashed',
+        '--unorganized',
         '--cursor',
         'opaque',
         '--limit',
@@ -159,7 +160,15 @@ describe('capture commands', () => {
       ]),
     ).toBe(0);
     expect(captures.list).toHaveBeenCalledWith(
-      { query: '中文：原样', kind: 'quote', source: 'extension', trashed: true, cursor: 'opaque', limit: 20 },
+      {
+        query: '中文：原样',
+        kind: 'quote',
+        source: 'extension',
+        trashed: true,
+        unorganized: true,
+        cursor: 'opaque',
+        limit: 20,
+      },
       expect.anything(),
     );
     expect(JSON.parse(stdout).data.nextCursor).toBe('next');

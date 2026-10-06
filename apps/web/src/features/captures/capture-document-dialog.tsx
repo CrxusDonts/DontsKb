@@ -86,6 +86,7 @@ export function CaptureDocumentDialog({
         parentId
       ) ||
       (await confirmAction('离开将放弃本次整理设置，原卡片仍会保留。', {
+        title: '整理设置尚未保存',
         confirmLabel: '放弃并离开',
         cancelLabel: '继续整理',
       }));

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Isolated editor fixture.');
 const errors = new WeakMap<object, string[]>();
 test.beforeEach(({ page }) => {
@@ -13,8 +14,9 @@ for (const width of [1600, 375]) {
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+    await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
     await editor.locator('p').first().click();
-    await toolbar.locator('summary').filter({ hasText: '对齐' }).click();
+    await toolbar.locator('summary').filter({ hasText: '更多' }).click();
     await toolbar.getByRole('button', { name: '居中对齐', exact: true }).click();
     await expect(editor.locator('p').first()).toHaveCSS('text-align', 'center');
     await toolbar.locator('summary').filter({ hasText: '插入' }).click();
@@ -68,6 +70,7 @@ test('header table tools merge and split selected cells without losing text', as
   await page.goto('/tests/e2e/fixtures/editor-controls.html?table');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   const cells = editor.locator('th');
   await cells.first().click();
   await cells.nth(1).click({ modifiers: ['Shift'] });
@@ -89,7 +92,8 @@ test('outline opens a folded heading without editing its content', async ({ page
   await page.goto('/tests/e2e/fixtures/editor-controls.html?writing');
   const heading = page.locator('[data-blockid="hidden-heading"]');
   await expect(heading).toBeHidden();
-  await page.getByRole('button', { name: '本文目录', exact: true }).click();
+  await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+  await page.getByRole('tab', { name: '目录', exact: true }).click();
   await page
     .getByRole('navigation', { name: '本文目录' })
     .getByRole('button', { name: '折叠章节', exact: true })

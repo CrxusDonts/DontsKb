@@ -1,6 +1,7 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBulletsIcon } from '@phosphor-icons/react';
 import { type RefObject, useMemo } from 'react';
+import { EmptyState } from '../../ui/empty-state';
 import { deriveDocumentOutline } from '../documents/document-outline';
 import { useActiveHeading } from './use-active-heading';
 import { useWorkspaceLiveContent } from './workspace-live-content';
@@ -44,9 +45,9 @@ export function DocumentOutlinePanel({
           ))}
         </ol>
       ) : (
-        <p className="px-2 text-xs text-muted">
-          {documentId ? '添加标题后，这里会显示文章目录。' : '选择一篇文章查看目录。'}
-        </p>
+        <EmptyState icon={<ListBulletsIcon size={24} />}>
+          {documentId ? '文章目录会在这里呈现章节，方便长文阅读。' : '打开文章即可查看章节目录。'}
+        </EmptyState>
       )}
     </nav>
   );

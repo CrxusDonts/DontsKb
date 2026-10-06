@@ -31,12 +31,13 @@ import { applicationIsPending } from './agent-provider';
 export { attachSelectionToAgent } from './agent-provider';
 
 import { affectedDocumentIds, applicationLockTarget, canApplyAgentProposal } from './agent-application-policy';
+import { appliedChangeTarget } from './agent-change-target';
 import { AgentHistory } from './agent-history';
 import { type PreviewPosition, readAgentPreview } from './agent-preview';
 import { AgentReview } from './agent-review';
 import { agentDocumentTarget, safeAgentUrl } from './agent-stream';
-import { AgentTurnResult } from './agent-turn-result';
 import { AgentTaskProgress } from './agent-task-progress';
+import { AgentTurnResult } from './agent-turn-result';
 import { runMessageAnchor, agentStatusLabels as statusLabels } from './agent-turns';
 import type { AgentContext, AgentProposal } from './agent-types';
 import { useAgentConversation } from './use-agent-conversation';
@@ -50,7 +51,7 @@ export interface AgentPanelProps {
   documentContent?: EditorDocument | undefined;
   documentRevision?: number | undefined;
   saveStatus?: SaveStatus | undefined;
-  onOpenDocument?: ((documentId: string) => void) | undefined;
+  onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
   onApplied?: ((documentId: string) => void) | undefined;
   onApplyingChange?: ((documentId: string | null) => void) | undefined;
@@ -130,6 +131,17 @@ export function AgentPanel(props: AgentPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [width, setWidth] = useState(400);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [highlightToken, setHighlightToken] = useState(0);
+  const openAppliedProposal = (item: AgentProposal) =>
+    props.onOpenDocument?.(
+      item.documentId,
+      appliedChangeTarget(item, {
+        id: props.currentDocumentId,
+        revision: props.documentRevision,
+        saved: props.saveStatus === 'saved',
+        content: props.documentContent,
+      }),
+    );
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [applying, setApplying] = useState<string | null>(null);
@@ -330,7 +342,7 @@ export function AgentPanel(props: AgentPanelProps) {
     const timer = window.setTimeout(() => {
       setPresent(false);
       setClosing(false);
-    }, 170);
+    }, 200);
     return () => window.clearTimeout(timer);
   }, [present, props.open]);
   useEffect(() => {
@@ -620,7 +632,7 @@ export function AgentPanel(props: AgentPanelProps) {
               <SparkleIcon size={18} />
             </span>
             <div className="min-w-0">
-              <span className="block text-[11px] leading-4 text-subtle">知识助手</span>
+              <span className="block text-[13px] leading-4 text-subtle">知识助手</span>
               <h2
                 className="m-0 truncate text-sm leading-5 font-semibold"
                 title={snapshot?.conversation.title ?? '新对话'}
@@ -723,6 +735,7 @@ export function AgentPanel(props: AgentPanelProps) {
                 proposal={proposal}
                 preview={preview}
                 position={reviewPositions.current.get(proposal.id)!}
+                highlightToken={highlightToken}
                 ready={previewReady}
                 failed={previewFailed}
                 applying={!!applying}
@@ -749,7 +762,9 @@ export function AgentPanel(props: AgentPanelProps) {
                   agent.updateDraft({ text: `请重新读取文章并重新生成提案：${proposal.summary}` });
                   setPreviewId(null);
                 }}
-                onOpenDocument={() => props.onOpenDocument?.(proposal.documentId)}
+                onOpenDocument={() => {
+                  void openAppliedProposal(proposal);
+                }}
               />
             ) : null}
             <ThreadPrimitive.Root className="agent-thread min-h-0 min-w-0 flex-col">
@@ -883,15 +898,21 @@ export function AgentPanel(props: AgentPanelProps) {
                               events={agent.events}
                               busy={agent.busy || !!active}
                               onOpenDocument={props.onOpenDocument}
+                              onOpenProposal={item => {
+                                void openAppliedProposal(item);
+                              }}
                               onCancel={() => void agent.cancel(run.id)}
                               onResume={() => void agent.resume(run.id)}
                               onRefine={refineProposal}
                               onPreview={item => {
                                 previewTrigger.current =
                                   document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                                setHighlightToken(value => value + 1);
+                                if (previewId !== item.id) {
+                                  setPreviewFailed(false);
+                                  setPreviewReady(false);
+                                }
                                 setPreviewId(item.id);
-                                setPreviewFailed(false);
-                                setPreviewReady(false);
                               }}
                             />
                           ))}
@@ -1073,7 +1094,7 @@ export function AgentPanel(props: AgentPanelProps) {
                     </Button>
                   </div>
                 </div>
-                <p className="agent-composer-note m-0 px-2 pt-2 text-[11px] leading-4 text-subtle">
+                <p className="agent-composer-note m-0 px-2 pt-2 text-[13px] leading-4 text-subtle">
                   修改会先生成提案，由你确认后应用。
                 </p>
               </form>

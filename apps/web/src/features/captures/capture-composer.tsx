@@ -68,7 +68,7 @@ function animateComposer(dialog: HTMLDialogElement | null, close: boolean) {
           { opacity: 0, transform: 'translateY(12px)' },
           { opacity: 1, transform: 'translateY(0)' },
         ],
-    { duration: close ? 140 : 180, easing: close ? 'ease-in' : 'ease-out' },
+    { duration: close ? 140 : 200, easing: close ? 'ease-in' : 'ease-out' },
   );
 }
 export function CaptureComposer(props: CaptureComposerProps) {

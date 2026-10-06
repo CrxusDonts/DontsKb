@@ -97,13 +97,15 @@ dontskb captures create --url 'https://example.com/article' --note '搜索参考
 dontskb captures create --text-file idea.txt --title '临时想法'
 cat idea.txt | dontskb captures create --text-file -
 dontskb captures create --text-file idea.txt --asset-id <assetId> --asset-id <anotherAssetId>
-dontskb captures list [--query <text>] [--kind note|link|quote|image] [--source web|cli|extension] [--trashed] [--cursor <c>] [--limit <1-50>]
+dontskb captures list [--query <text>] [--kind note|link|quote|image] [--source web|cli|extension] [--trashed] [--unorganized] [--cursor <c>] [--limit <1-50>]
 dontskb captures get <id>
 dontskb captures update <id> --base-revision <n> [--title <text|null>] [--note <text|null>]
 dontskb captures trash <id> --base-revision <n>
 dontskb captures restore <id> --base-revision <n>
 dontskb schema captures.create
 ```
+
+`captures list --unorganized` 对全部匹配卡片筛选无 active 关联的项，再按游标分页；保留仅已回收页面的关联。JSON 列表中的 `organization` 返回 active 关联、成功生成及已回收关联计数。更改任何筛选后从第一页开始。
 
 `--url` 与 `--text-file` 必须且只能提供一个。文件或 stdin 按 UTF-8 原样读取，不执行其中的 shell 表达式；长文本不要拼进 argv，使用文件或 stdin。正文最多 20,000 个 Unicode 字符，URL 最多 4,096，标题最多 300，备注最多 10,000；重复 `--asset-id` 最多 20 次，仅接受已有资源 UUID。`assets upload` 可以先上传附件。此命令不自动抓取文章正文，也不把输入转换成正式页面。
 

@@ -28,7 +28,16 @@ async function fixture(page: Page) {
     createdAt: '2026-09-13T00:00:00Z',
     updatedAt: '2026-09-13T00:00:00Z',
     assetIds: [],
+    documentLinks: [],
   }));
+  const generatedPages = new Map<string, Set<string>>();
+  const organization = (capture: Capture, links = capture.documentLinks ?? []) => ({
+    linkedDocumentCount: links.filter(link => link.status === 'active').length,
+    generatedDocumentCount: links.filter(
+      link => link.status === 'active' && generatedPages.get(capture.id)?.has(link.documentId),
+    ).length,
+    trashedDocumentCount: links.filter(link => link.status === 'trashed').length,
+  });
   let conflict = false;
   let failTrash = false;
   let deferUpdates = false;
@@ -70,13 +79,18 @@ async function fixture(page: Page) {
       const list = captures.filter(
         capture =>
           Boolean(capture.trashedAt) === (url.searchParams.get('trashed') === 'true') &&
-          capture.displayTitle.includes(query),
+          capture.displayTitle.includes(query) &&
+          (url.searchParams.get('unorganized') !== 'true' ||
+            !(capture.documentLinks ?? []).some(link => link.status === 'active')),
       );
       const offset = Number(url.searchParams.get('cursor') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? 20);
       await route.fulfill({
         json: {
-          items: list.slice(offset, offset + limit),
+          items: list.slice(offset, offset + limit).map(({ documentLinks = [], ...capture }) => ({
+            ...capture,
+            organization: organization(capture, documentLinks),
+          })),
           nextCursor: offset + limit < list.length ? String(offset + limit) : null,
         },
       });
@@ -110,27 +124,37 @@ async function fixture(page: Page) {
       return;
     }
     if (path.endsWith('/create-document')) {
-      captures[0]!.revision = 2;
+      const capture = captures[0]!;
+      capture.revision = 2;
+      capture.documentLinks = [
+        ...(capture.documentLinks ?? []),
+        { documentId: 'new-page', title: request.postDataJSON().title, status: 'active' },
+      ];
+      generatedPages.set(capture.id, new Set(['new-page']));
       await route.fulfill({
         json: { captureId: 'capture-0', documentId: 'new-page', captureRevision: 2, webPath: '/documents/new-page' },
       });
       return;
     }
     if (path.endsWith('/document-links')) {
-      await route.fulfill({
-        json: request.postDataJSON().documentIds.map((documentId: string) => ({
-          documentId,
-          title: documentId === 'page-1' ? '已有页面一' : '已有页面二',
-          status: 'active',
-        })),
-      });
+      const id = path.split('/').at(-2);
+      const capture = captures.find(item => item.id === id)!;
+      const links = request.postDataJSON().documentIds.map((documentId: string) => ({
+        documentId,
+        title: documentId === 'page-1' ? '已有页面一' : '已有页面二',
+        status: 'active' as const,
+      }));
+      capture.documentLinks = [
+        ...new Map([...(capture.documentLinks ?? []), ...links].map(link => [link.documentId, link])).values(),
+      ];
+      await route.fulfill({ json: capture.documentLinks });
       return;
     }
     const match = /^\/api\/v1\/captures\/(capture-\d+)(?:\/(trash|restore))?$/.exec(path);
     if (match) {
       const capture = captures.find(item => item.id === match[1])!;
       if (request.method() === 'GET') {
-        await route.fulfill({ json: capture });
+        await route.fulfill({ json: { ...capture, organization: organization(capture) } });
         return;
       }
       if ((conflict && request.method() === 'PATCH') || request.postDataJSON().baseRevision !== capture.revision) {
@@ -343,7 +367,7 @@ test('logout keeps dirty and pending detail edits until confirmation or mutation
   await expect(page.getByText('修改已保存')).toBeVisible();
   await page.getByLabel('我的备注').fill('再次修改');
   await logout();
-  await page.getByRole('button', { name: '放弃修改并离开', exact: true }).click();
+  await page.getByRole('button', { name: '仍然离开', exact: true }).click();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
   await expect.poll(() => state.logoutCalls()).toBe(1);
 });
@@ -364,7 +388,7 @@ for (const width of [375, 1024])
     await dialog.getByRole('button', { name: '生成预览', exact: true }).click();
     await expect(dialog.getByText('保留完整的收集内容。', { exact: false })).toBeVisible();
     await page.keyboard.press('Escape');
-    const confirm = page.getByRole('dialog', { name: '确认离开' });
+    const confirm = page.getByRole('dialog', { name: '整理设置尚未保存' });
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: '继续整理' }).click();
     await expect(dialog).toBeVisible();
@@ -382,6 +406,8 @@ for (const width of [375, 1024])
     await linkDialog.getByRole('button', { name: '关联 2 个页面' }).click();
     await expect(linkDialog).not.toBeVisible();
     await expect(page.locator('.capture-detail').getByRole('link', { name: '已有页面一' })).toBeVisible();
+    await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
+    await expect(page.locator('[data-capture-id="capture-0"]').getByText('已生成 1 页 · 已关联 3 页')).toBeVisible();
   });
 
 for (const width of [375, 768, 1024, 1440, 812])
@@ -415,6 +441,10 @@ for (const width of [375, 768, 1024, 1440, 812])
       await first.focus();
       await first.press('Enter');
       await expect(page.getByRole('heading', { level: 1, name: '设计参考 0' })).toBeFocused();
+      // Detail cache may still show its earlier ready preview until the public read
+      // catches up with this fixture's unavailable state. Snapshot settled content.
+      await expect(page.locator('.capture-detail').getByText('暂时没有预览，原始内容已保留。')).toBeVisible();
+      await expect(page.locator('.capture-inbox').getByText('整理状态待确认', { exact: true })).toHaveCount(0);
       const fontTargets = await page.locator('.capture-workspace').evaluate(node => {
         // Snapshot every computed size before changing any ancestor. The marker
         // exists only in this test DOM and lets polling detect React replacements.
@@ -565,7 +595,7 @@ for (const action of ['关联已有页面', '整理成页面'])
     expect(state.logoutCalls()).toBe(0);
     await expect(page.getByLabel('我的备注')).toHaveValue('嵌套窗口关闭后的未保存修改');
     await logout();
-    await page.getByRole('button', { name: '放弃修改并离开', exact: true }).click();
+    await page.getByRole('button', { name: '仍然离开', exact: true }).click();
     await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
     await expect.poll(() => state.logoutCalls()).toBe(1);
   });
@@ -856,13 +886,37 @@ test('preview completion without an image keeps the card and following row stabl
   await page.goto('/captures');
   const card = page.locator('[data-capture-id="capture-0"]');
   const next = page.locator('[data-capture-id="capture-1"]');
-  await expect(card.getByTestId('capture-media')).toHaveAttribute('aria-busy', 'true');
+  await expect(card.getByTestId('capture-media')).toHaveCount(0);
+  await expect(card.getByText('正在补齐预览')).toBeVisible();
   const before = await card.boundingBox();
   const nextBefore = await next.boundingBox();
   state.captures[0]!.previewStatus = 'ready';
   state.captures[0]!.revision++;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(card.getByTestId('capture-media')).toHaveAttribute('aria-busy', 'false');
+  await expect(card.getByTestId('capture-media')).toHaveCount(0);
+  await expect(card.getByText('正在补齐预览')).toHaveCount(0);
   expect(await card.boundingBox()).toEqual(before);
   expect(await next.boundingBox()).toEqual(nextBefore);
+});
+
+test('server organization filter spans collection pages without per-card detail reads', async ({ page }) => {
+  const detailReads: string[] = [];
+  page.on('request', request => {
+    if (/\/api\/v1\/captures\/capture-\d+$/.test(new URL(request.url()).pathname)) detailReads.push(request.url());
+  });
+  const state = await fixture(page);
+  state.captures[0]!.documentLinks = [{ documentId: 'page-1', title: '已有页面一', status: 'active' }];
+  await page.goto('/captures');
+  const inbox = page.locator('.capture-inbox');
+  await expect(inbox.getByText('已关联 1 页')).toBeVisible();
+  await expect(inbox.getByRole('heading', { name: '最近收集' })).toHaveCount(0);
+  await inbox.getByRole('button', { name: '只看未整理' }).click();
+  await expect(page).toHaveURL(/unorganized=true/);
+  await expect(inbox.locator('[data-capture-id="capture-0"]')).toHaveCount(0);
+  await expect(inbox.locator('.capture-card')).toHaveCount(20);
+  await inbox.getByRole('button', { name: '加载更多' }).click();
+  await expect(inbox.locator('.capture-card')).toHaveCount(39);
+  expect(detailReads).toHaveLength(0);
+  await inbox.getByRole('link', { name: '整理卡片：设计参考 1', exact: true }).click();
+  await expect(page.locator('.capture-detail').getByRole('button', { name: '整理成页面', exact: true })).toBeVisible();
 });

@@ -1,10 +1,10 @@
-import { twMerge } from 'tailwind-merge';
-import type { ComponentProps } from 'react';
 import { SpinnerGapIcon } from '@phosphor-icons/react';
+import type { ComponentProps } from 'react';
+import { twMerge } from 'tailwind-merge';
 import { usePressFeedback } from './beui/press-feedback';
 
 const variants = {
-  primary: 'border-transparent bg-accent text-accent-contrast hover:bg-accent-hover',
+  primary: 'ui-button-primary border-[var(--accent-border)] bg-accent text-accent-contrast hover:bg-accent-hover',
   secondary: 'border-subtle bg-raised text-foreground hover:bg-hover',
   ghost: 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-foreground',
   danger: 'border-subtle bg-transparent text-danger hover:bg-hover',
@@ -52,7 +52,7 @@ export function Button({
         press(event, false);
       }}
       className={twMerge(
-        `relative box-border inline-flex items-center justify-center gap-2 rounded-lg border border-solid font-medium leading-5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`,
+        `relative box-border inline-flex items-center justify-center gap-2 rounded-lg border border-solid font-medium leading-5 transition-colors duration-[var(--motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`,
       )}
     >
       {busy ? <SpinnerGapIcon className="shrink-0 motion-safe:animate-spin" size={16} aria-hidden="true" /> : null}

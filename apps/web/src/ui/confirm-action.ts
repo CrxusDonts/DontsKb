@@ -6,8 +6,8 @@ let pending: HTMLDialogElement | undefined;
 export function confirmAction(
   message: string,
   {
-    title = '确认离开',
-    confirmLabel = '放弃并离开',
+    title = '有修改尚未保存',
+    confirmLabel = '仍然离开',
     cancelLabel = '继续编辑',
     signal,
   }: {
@@ -40,7 +40,7 @@ export function confirmAction(
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className =
-      'box-border min-h-11 rounded-lg border border-solid border-subtle bg-raised px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-hover';
+      'box-border min-h-11 rounded-lg border border-solid border-transparent bg-accent px-4 py-2 text-sm font-medium text-accent-contrast transition-colors hover:bg-accent-hover';
     cancel.textContent = cancelLabel;
     const accept = document.createElement('button');
     accept.type = 'button';

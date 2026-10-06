@@ -1,8 +1,9 @@
 import { CaretDownIcon, CaretLeftIcon, FileHtmlIcon, MagnifyingGlassIcon, NotePencilIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-
 import { Button } from '../../ui/button';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { DocumentApi } from '../documents/use-document';
+import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { SortablePageTree } from './sortable-page-tree';
 import { useDocumentTree } from './use-document-tree';
 
@@ -45,18 +46,18 @@ function ConnectedPageTree({
   createPageBusy?: boolean | undefined;
 }) {
   const tree = useDocumentTree(api, workspaceId, onMoveDocument);
+  const displayTitle = useDocumentDisplayTitle();
   if (tree.isPending) {
-    return (
-      <p className="page-tree-status m-2 text-xs leading-relaxed text-subtle" role="status">
-        正在加载页面…
-      </p>
-    );
+    return <LoadingPlaceholder label="正在加载页面" list compact />;
   }
 
   return (
     <>
       <SortablePageTree
-        items={tree.items}
+        items={tree.items.map(item => ({
+          ...item,
+          displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.workspaceId),
+        }))}
         currentDocumentId={currentDocumentId}
         onOpenDocument={onOpenDocument}
         onMoveDocument={tree.moveDocument}
@@ -65,7 +66,7 @@ function ConnectedPageTree({
       />
       {tree.error !== null ? (
         <p
-          className="page-tree-error m-2 text-xs leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
+          className="page-tree-error m-2 text-[13px] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
           role="alert"
         >
           目录暂时无法更新。
@@ -75,11 +76,11 @@ function ConnectedPageTree({
         </p>
       ) : null}
       {tree.items.length === 0 && tree.error === null ? (
-        <p className="page-tree-status m-2 text-xs leading-relaxed text-subtle">还没有页面，从新建开始。</p>
+        <p className="page-tree-status m-2 text-[13px] leading-relaxed text-subtle">还没有页面，从新建开始。</p>
       ) : null}
       {tree.moveError === null ? null : (
         <p
-          className="page-tree-error m-2 text-xs leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
+          className="page-tree-error m-2 text-[13px] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
           role="alert"
         >
           {tree.moveError}
@@ -111,6 +112,9 @@ export function PageTree({
 }: PageTreeProps) {
   const [expanded, setExpanded] = useState(true);
   const listId = useId();
+  useEffect(() => {
+    if (currentDocumentId) setExpanded(true);
+  }, [currentDocumentId]);
   const creationMenu = useRef<HTMLDetailsElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -166,7 +170,7 @@ export function PageTree({
           <MagnifyingGlassIcon aria-hidden="true" size={16} />
           <span>搜索页面</span>
           <kbd
-            className="sidebar-shortcut ml-auto text-[11px] text-subtle [font:inherit] [@media(pointer:coarse)]:hidden"
+            className="sidebar-shortcut ml-auto text-[13px] text-subtle [font:inherit] [@media(pointer:coarse)]:hidden"
             aria-hidden="true"
           >
             ⌘ K
@@ -175,9 +179,9 @@ export function PageTree({
       </div>
       <div className="page-create-actions relative flex flex-wrap shrink-0 gap-1 mb-4" aria-label="创建内容">
         <Button
-          variant="primary"
+          variant="ghost"
           size="sm"
-          className="min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[13px]"
+          className="min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[13px] hover:text-accent"
           type="button"
           aria-label="新建文章"
           busy={createPageBusy}
@@ -205,7 +209,7 @@ export function PageTree({
           >
             <summary
               aria-label="更多新建方式"
-              className="flex min-h-9 min-w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-solid border-subtle bg-raised text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&::-webkit-details-marker]:hidden"
+              className="flex min-h-9 min-w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-solid border-transparent bg-transparent text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&::-webkit-details-marker]:hidden"
             >
               <CaretDownIcon size={16} aria-hidden="true" />
             </summary>
@@ -232,7 +236,7 @@ export function PageTree({
         ) : null}
         {createPageError ? (
           <p
-            className="page-tree-error m-2 text-xs leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
+            className="page-tree-error m-2 text-[13px] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
             role="alert"
           >
             {createPageError}
@@ -248,7 +252,7 @@ export function PageTree({
         {favorites}
         <div className="tree-section flex min-h-0 flex-1 flex-col">
           <button
-            className="tree-section-label flex w-full min-h-8 shrink-0 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-left text-xs font-medium text-subtle cursor-pointer hover:bg-hover hover:text-foreground"
+            className="tree-section-label flex w-full min-h-8 shrink-0 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-left text-[13px] font-medium text-subtle cursor-pointer hover:bg-hover hover:text-foreground"
             type="button"
             aria-label={expanded ? '折叠工作区页面' : '展开工作区页面'}
             aria-expanded={expanded}
@@ -262,7 +266,7 @@ export function PageTree({
               style={{ transform: expanded ? undefined : 'rotate(-90deg)' }}
             />
             <span>页面</span>
-            <span className="tree-section-caption ml-auto text-[10px] font-normal" aria-hidden="true">
+            <span className="tree-section-caption ml-auto text-[13px] font-normal" aria-hidden="true">
               个人工作区
             </span>
           </button>

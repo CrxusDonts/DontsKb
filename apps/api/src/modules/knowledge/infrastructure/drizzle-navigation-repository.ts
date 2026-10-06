@@ -3,11 +3,17 @@ import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import { documentNavigation, documents } from '../../../db/schema';
 import type { NavigationRepository } from '../domain/navigation-repository';
+import { documentPreviewSelection } from './document-preview-selection';
 
 export class DrizzleNavigationRepository implements NavigationRepository {
   constructor(private readonly db: DatabaseClient) {}
   async list(actor: ActorContext) {
-    const selection = { documentId: documents.id, title: documents.title, updatedAt: documents.updatedAt };
+    const selection = {
+      documentId: documents.id,
+      title: documents.title,
+      updatedAt: documents.updatedAt,
+      previewText: documentPreviewSelection,
+    };
     const scope = and(
       eq(documentNavigation.workspaceId, actor.workspaceId),
       eq(documentNavigation.userId, actor.userId),

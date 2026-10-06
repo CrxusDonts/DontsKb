@@ -4,6 +4,7 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import {
   type Capture,
   type CaptureApi,
@@ -16,6 +17,7 @@ import {
 import { CaptureCard, captureKindLabels, captureSourceLabels } from './capture-card';
 import { CaptureComposer } from './capture-composer';
 import { CaptureUndoNotice } from './capture-undo';
+import { useCaptureListMotion } from './use-capture-list-motion';
 
 export interface CaptureInboxProps {
   api?: CaptureApi | undefined;
@@ -45,6 +47,8 @@ export function CaptureInbox({
   };
   const api = useCaptureApi(override);
   const client = useQueryClient();
+  const onlyUnorganized = filters.unorganized ?? false;
+  const toggleOrganization = () => onFiltersChange({ ...filters, unorganized: !onlyUnorganized });
   const key = captureKeys.list(filters);
   const filterKey = JSON.stringify(key);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
@@ -73,7 +77,9 @@ export function CaptureInbox({
       document.removeEventListener('keydown', escape);
     };
   }, [filtersOpen]);
-  const hasFilters = Boolean(filters.query?.trim() || filters.kind || filters.source || filters.trashed);
+  const hasFilters = Boolean(
+    filters.query?.trim() || filters.kind || filters.source || filters.trashed || filters.unorganized,
+  );
   const listing = useInfiniteQuery({
     queryKey: key,
     initialPageParam: undefined as string | undefined,
@@ -213,6 +219,9 @@ export function CaptureInbox({
   const items = [
     ...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values(),
   ];
+  const visibleItems = items;
+  const listRoot = useRef<HTMLDivElement>(null);
+  useCaptureListMotion(listRoot, items.map(item => item.id).join('|'));
   const clearFilter = (key: keyof CaptureFilters) => {
     const next = { ...filters };
     delete next[key];
@@ -223,11 +232,99 @@ export function CaptureInbox({
       {restorePosition ? <CaptureUndoNotice /> : null}
       <CaptureComposer open={composing} onClose={() => setComposing(false)} />
       <div className="capture-list-heading mb-5 flex min-h-11 flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-xl font-semibold leading-7 text-foreground">
-            {filters.trashed ? '收集回收站' : '最近收集'}
-          </h2>
-          <p className="mb-0 mt-1 text-sm text-muted">保存灵感与资料，随时继续整理。</p>
+        {filters.trashed ? <p className="m-0 flex-1 text-sm font-medium text-muted">收集回收站</p> : null}
+        <div className="capture-inbox-toolbar flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-3">
+          <label className="capture-search relative min-w-0 flex-[1_1_220px]">
+            <span className="sr-only">搜索收集</span>
+            <MagnifyingGlassIcon
+              size={18}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+            />
+            <Input
+              className="min-h-11 pl-10 text-base sm:text-sm"
+              type="search"
+              value={filters.query ?? ''}
+              onChange={event => onFiltersChange({ ...filters, query: event.target.value })}
+              placeholder="搜索链接、文字、想法"
+            />
+          </label>
+          <Button
+            className="min-h-11 leading-normal"
+            type="button"
+            aria-pressed={onlyUnorganized}
+            onClick={toggleOrganization}
+          >
+            只看未整理
+          </Button>
+          <div className="capture-filter-control relative" ref={filterControl}>
+            <Button
+              className="min-h-11 leading-normal"
+              ref={filterTrigger}
+              type="button"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen(value => !value)}
+            >
+              <FunnelSimpleIcon size={18} aria-hidden="true" />
+              筛选{hasFilters ? '（已启用）' : ''}
+            </Button>
+            {filtersOpen ? (
+              <div
+                className="capture-filter-popover absolute box-border right-0 top-[calc(100%+8px)] z-30 grid w-[min(280px,calc(100vw-32px))] gap-4 rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
+                role="group"
+                aria-label="收集筛选"
+              >
+                <label className="grid gap-2 text-sm text-muted">
+                  <span>内容类型</span>
+                  <BrandSelect
+                    aria-label="内容类型"
+                    value={filters.kind ?? ''}
+                    onValueChange={value => {
+                      const next = { ...filters };
+                      if (value) next.kind = value as Capture['kind'];
+                      else delete next.kind;
+                      onFiltersChange(next);
+                    }}
+                  >
+                    <option value="">全部类型</option>
+                    {Object.entries(captureKindLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </BrandSelect>
+                </label>
+                <label className="grid gap-2 text-sm text-muted">
+                  <span>来源入口</span>
+                  <BrandSelect
+                    aria-label="来源入口"
+                    value={filters.source ?? ''}
+                    onValueChange={value => {
+                      const next = { ...filters };
+                      if (value) next.source = value as Capture['source'];
+                      else delete next.source;
+                      onFiltersChange(next);
+                    }}
+                  >
+                    <option value="">全部来源</option>
+                    {Object.entries(captureSourceLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </BrandSelect>
+                </label>
+                <Button
+                  className="min-h-11 leading-normal"
+                  type="button"
+                  aria-pressed={Boolean(filters.trashed)}
+                  onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
+                >
+                  {filters.trashed ? '查看正常收集' : '查看收集回收站'}
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </div>
         <div
           className="capture-new-content flex min-h-11 w-32 shrink-0 items-center justify-end max-[599px]:order-3 max-[599px]:w-full max-[599px]:justify-start"
@@ -250,91 +347,6 @@ export function CaptureInbox({
           <PlusIcon size={18} aria-hidden="true" />
           新建收集
         </Button>
-      </div>
-      <div className="capture-inbox-toolbar mb-4 flex flex-wrap items-center gap-3">
-        <label className="capture-search relative min-w-0 flex-[1_1_220px]">
-          <span className="sr-only">搜索收集</span>
-          <MagnifyingGlassIcon
-            size={18}
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-          />
-          <Input
-            className="min-h-11 pl-10 text-base sm:text-sm"
-            type="search"
-            value={filters.query ?? ''}
-            onChange={event => onFiltersChange({ ...filters, query: event.target.value })}
-            placeholder="搜索链接、文字、想法"
-          />
-        </label>
-        <div className="capture-filter-control relative" ref={filterControl}>
-          <Button
-            className="min-h-11 leading-normal"
-            ref={filterTrigger}
-            type="button"
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen(value => !value)}
-          >
-            <FunnelSimpleIcon size={18} aria-hidden="true" />
-            筛选{hasFilters ? '（已启用）' : ''}
-          </Button>
-          {filtersOpen ? (
-            <div
-              className="capture-filter-popover absolute box-border right-0 top-[calc(100%+8px)] z-30 grid w-[min(280px,calc(100vw-32px))] gap-4 rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
-              role="group"
-              aria-label="收集筛选"
-            >
-              <label className="grid gap-2 text-sm text-muted">
-                <span>内容类型</span>
-                <BrandSelect
-                  aria-label="内容类型"
-                  value={filters.kind ?? ''}
-                  onValueChange={value => {
-                    const next = { ...filters };
-                    if (value) next.kind = value as Capture['kind'];
-                    else delete next.kind;
-                    onFiltersChange(next);
-                  }}
-                >
-                  <option value="">全部类型</option>
-                  {Object.entries(captureKindLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </BrandSelect>
-              </label>
-              <label className="grid gap-2 text-sm text-muted">
-                <span>来源入口</span>
-                <BrandSelect
-                  aria-label="来源入口"
-                  value={filters.source ?? ''}
-                  onValueChange={value => {
-                    const next = { ...filters };
-                    if (value) next.source = value as Capture['source'];
-                    else delete next.source;
-                    onFiltersChange(next);
-                  }}
-                >
-                  <option value="">全部来源</option>
-                  {Object.entries(captureSourceLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </BrandSelect>
-              </label>
-              <Button
-                className="min-h-11 leading-normal"
-                type="button"
-                aria-pressed={Boolean(filters.trashed)}
-                onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
-              >
-                {filters.trashed ? '查看正常收集' : '查看收集回收站'}
-              </Button>
-            </div>
-          ) : null}
-        </div>
       </div>
       {hasFilters ? (
         <div
@@ -371,11 +383,6 @@ export function CaptureInbox({
           </Button>
         </div>
       ) : null}
-      {listing.isPending ? (
-        <div role="status" className="capture-list-loading rounded-xl bg-hover p-5 text-sm text-muted">
-          正在加载收集箱…
-        </div>
-      ) : null}
       {listing.error ? (
         <div
           className="capture-list-error my-4 rounded-xl border border-solid border-danger/30 bg-panel p-4 text-sm text-danger"
@@ -389,10 +396,15 @@ export function CaptureInbox({
           ) : null}
         </div>
       ) : null}
-      {items.length > 0 ? (
-        <div className="capture-grid grid grid-cols-1 gap-4 min-[768px]:grid-cols-2" aria-busy={listing.isFetching}>
+      {listing.isPending ? <LoadingPlaceholder label="正在加载收集箱" list compact /> : null}
+      {visibleItems.length > 0 ? (
+        <div
+          ref={listRoot}
+          className="capture-grid grid grid-cols-1 gap-4 min-[768px]:grid-cols-2"
+          aria-busy={listing.isFetching}
+        >
           <>
-            {items.map(capture => (
+            {visibleItems.map(capture => (
               <CaptureCard
                 key={capture.id}
                 capture={capture}
@@ -409,17 +421,30 @@ export function CaptureInbox({
           </>
         </div>
       ) : listing.isSuccess ? (
-        <div className="capture-empty flex flex-col items-center gap-3 rounded-xl border border-dashed border-subtle px-4 py-16 text-center [&>p]:m-0 [&>p]:text-lg [&>p]:font-medium [&>span]:text-sm [&>span]:text-muted">
-          <TrayIcon size={32} aria-hidden="true" className="mb-1 text-muted" />
-          <p>{hasFilters ? '没有找到匹配的卡片' : '把值得留下的内容放在这里'}</p>
-          <span>{hasFilters ? '试试其他关键词，或放宽筛选条件。' : '链接、摘录，或一个还没想完整的念头。'}</span>
-          <Button
-            className="min-h-11 leading-normal"
-            type="button"
-            onClick={hasFilters ? () => onFiltersChange({}) : collect}
-          >
-            {hasFilters ? '清除筛选' : '收集一张卡片'}
-          </Button>
+        <div className="capture-empty flex flex-col items-center gap-4 rounded-xl px-4 py-14 text-center">
+          <TrayIcon size={32} aria-hidden="true" className="text-muted" />
+          <p className="m-0 text-base font-medium text-foreground">
+            {onlyUnorganized
+              ? '没有未整理的卡片'
+              : filters.trashed
+                ? '收集回收站为空'
+                : hasFilters
+                  ? '没有找到匹配的卡片'
+                  : '把值得留下的内容放在这里'}
+          </p>
+          {onlyUnorganized || hasFilters ? (
+            <Button
+              className="min-h-11 leading-normal"
+              type="button"
+              onClick={onlyUnorganized ? toggleOrganization : () => onFiltersChange({})}
+            >
+              {onlyUnorganized ? '查看全部卡片' : '清除筛选'}
+            </Button>
+          ) : (
+            <Button className="min-h-11 leading-normal" type="button" onClick={collect}>
+              收集一张卡片
+            </Button>
+          )}
         </div>
       ) : null}
       {listing.hasNextPage ? (

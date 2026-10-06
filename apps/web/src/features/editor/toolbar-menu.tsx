@@ -5,10 +5,12 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 export function ToolbarMenu({
   editor,
   label,
+  icon,
   children,
 }: {
   editor: Editor | null;
   label: string;
+  icon?: ReactNode;
   children: () => ReactNode;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -68,7 +70,7 @@ export function ToolbarMenu({
         }
       }}
       onKeyDown={event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault();
           event.stopPropagation();
           ref.current!.open = false;
@@ -79,13 +81,15 @@ export function ToolbarMenu({
       <summary
         className="inline-flex min-h-9 min-w-9 list-none items-center justify-center gap-1.5 rounded-md px-2 py-1.5 whitespace-nowrap text-muted transition-colors hover:bg-hover hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&::-webkit-details-marker]:hidden"
         aria-disabled={!editor?.isEditable}
+        aria-label={label}
+        title={label}
         onPointerDown={event => event.preventDefault()}
         onClick={event => {
           if (!editor?.isEditable) event.preventDefault();
         }}
       >
-        {label}
-        <span aria-hidden> ▾</span>
+        {icon ?? label}
+        {icon ? <span className="sr-only">{label}</span> : <span aria-hidden> ▾</span>}
       </summary>
       <div
         ref={panel}

@@ -1,16 +1,17 @@
 import '../../../src/styles/tailwind.css';
+import { useCallback, useRef, useState } from 'react';
 // Real review and editor components; only media bytes and approval are local fixtures.
 import { createRoot } from 'react-dom/client';
-import { useCallback, useRef, useState } from 'react';
+import { type PreviewPosition, readAgentPreview } from '../../../src/features/agent/agent-preview';
 import { AgentReview } from '../../../src/features/agent/agent-review';
-import { readAgentPreview, type PreviewPosition } from '../../../src/features/agent/agent-preview';
+import type { AgentProposal } from '../../../src/features/agent/agent-types';
 import { AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { fixtureAssetContent } from './editor-blocks';
-import type { AgentProposal } from '../../../src/features/agent/agent-types';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/features/agent/agent-panel.css';
+
 const paragraph = (text: string, blockId: string) => ({
   type: 'paragraph',
   attrs: { blockId },
@@ -68,6 +69,7 @@ const initialProposal: AgentProposal = {
 };
 function View() {
   const [open, setOpen] = useState(false);
+  const [highlightToken, setHighlightToken] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [proposal, setProposal] = useState(initialProposal);
@@ -90,6 +92,7 @@ function View() {
       {!open && (
         <button
           onClick={() => {
+            setHighlightToken(value => value + 1);
             setReady(false);
             setOpen(true);
           }}
@@ -111,6 +114,7 @@ function View() {
               proposal={proposal}
               preview={readAgentPreview(proposal)}
               position={position.current}
+              highlightToken={highlightToken}
               ready={ready}
               failed={failed}
               applying={false}

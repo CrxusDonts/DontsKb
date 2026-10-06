@@ -113,22 +113,23 @@ it('keeps target navigation and title controls stable and read-only during docum
   await screen.findByRole('textbox', { name: '正文编辑器' });
   const title = screen.getByRole('textbox', { name: '页面标题' });
   await waitFor(() => expect(title).not.toBeDisabled());
-  const favorites = screen.getByRole('region', { name: '收藏页面' });
+  const sidebar = screen.getByRole('navigation', { name: '页面列表' });
+  expect(screen.queryByRole('region', { name: '收藏页面' })).not.toBeInTheDocument();
   const favorite = screen.getByRole('button', { name: '收藏页面' });
-  const breadcrumb = screen.getByRole('navigation', { name: '当前位置' });
+  expect(screen.queryByRole('navigation', { name: '当前位置' })).not.toBeInTheDocument();
 
   rendered.rerender(view('doc-2'));
   expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
   expect(title).toHaveValue('Page two');
   expect(title).toBeDisabled();
   expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-  expect(screen.getByRole('region', { name: '收藏页面' })).toBe(favorites);
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
   expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
   expect(favorite).toBeDisabled();
   expect(screen.getByRole('button', { name: '页面操作' })).toBeDisabled();
-  expect(screen.getByRole('navigation', { name: '当前位置' })).toBe(breadcrumb);
+  const breadcrumb = screen.getByRole('navigation', { name: '当前位置' });
   expect(within(breadcrumb).getByRole('button', { name: 'Today' })).toBeVisible();
-  expect(breadcrumb.querySelector('[aria-current="page"]')).toHaveTextContent('Page two');
+  expect(breadcrumb.querySelector('[aria-current="page"]')).toBeNull();
 
   await act(async () => pending.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
   await waitFor(() => expect(title).not.toBeDisabled());
@@ -624,10 +625,15 @@ describe('DocumentPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: '恢复此版本' }));
     await userEvent.click(screen.getByRole('button', { name: '确认恢复' }));
 
+    const restoredFeedback = vi.fn();
+    window.addEventListener('dontskb:document-restored', restoredFeedback, { once: true });
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
     expect(screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)).toHaveAttribute('contenteditable', 'false');
     expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
     await act(async () => finishRestore());
+    await waitFor(() =>
+      expect(restoredFeedback).toHaveBeenCalledWith(expect.objectContaining({ detail: { documentId: 'doc-1' } })),
+    );
     await waitFor(() =>
       expect(
         screen
@@ -644,7 +650,8 @@ describe('DocumentPage', () => {
 
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
-    await userEvent.click(screen.getByRole('button', { name: '本文目录' }));
+    await openPageDetails();
+    await userEvent.click(screen.getByRole('tab', { name: '目录' }));
     expect(screen.getByRole('button', { name: 'Historical heading' })).toBeVisible();
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Edited after restore' } });
     await waitFor(() =>
@@ -724,7 +731,11 @@ describe('DocumentPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /^Page two$/ }));
 
-    expect(confirm).toHaveBeenCalledWith('文件尚未完成上传，离开此页面将取消上传。确定要离开吗？');
+    expect(confirm).toHaveBeenCalledWith('文件尚未完成上传，离开此页面将取消上传。确定要离开吗？', {
+      title: '文件还在上传',
+      cancelLabel: '继续等待',
+      confirmLabel: '仍然离开',
+    });
     expect(onOpenDocument).not.toHaveBeenCalled();
     finishUpload({
       id: '44444444-4444-4444-8444-444444444444',
@@ -990,7 +1001,8 @@ describe('DocumentPage', () => {
     const open = vi.fn();
     renderPage({ api, versionApi, drafts: new MemoryDraftRepository(), onOpenDocument: open });
     await waitForEditorText('当前页标题');
-    await userEvent.click(screen.getByRole('button', { name: '本文目录' }));
+    await openPageDetails();
+    await userEvent.click(screen.getByRole('tab', { name: '目录' }));
     await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('doc-1', 'outline-heading'));
     expect(checkpoint).not.toHaveBeenCalled();
@@ -1320,7 +1332,7 @@ describe('DocumentPage', () => {
       ['document', 'child-1'],
       documentSnapshot({ id: 'child-1', title: 'Visited child', revision: 2 }),
     );
-    const trash = vi.fn(async (_documentId: string, baseRevision: number) => ({ revision: baseRevision + 1 }));
+    const trash = vi.fn(async (_documentId: string, _baseRevision: number) => ({ revision: 41 }));
     const onTrashed = vi.fn();
     renderPage({
       api,
@@ -1335,6 +1347,11 @@ describe('DocumentPage', () => {
     await requestTrash();
 
     await waitFor(() => expect(onTrashed).toHaveBeenCalledTimes(1));
+    expect(queryClient.getQueryData(['document-trash', 'undo'])).toMatchObject({
+      documentId: 'doc-1',
+      revision: 41,
+      restoreScope: 'same-trash-batch-subtree',
+    });
     expect(queryClient.getQueryData(['document', 'child-1'])).toBeUndefined();
     await expect(drafts.get('child-1')).resolves.toMatchObject({ draftRevision: 'child-local' });
 
@@ -1415,8 +1432,12 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts });
 
     expect(await screen.findByRole('dialog', { name: '发现本地草稿' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '本机与服务器版本对比' })).toHaveTextContent('Local draft');
+    expect(screen.getByText('本设备未同步的修改')).toBeVisible();
+    expect(screen.getByText('服务器已保存版本')).toBeVisible();
+    expect(screen.getByRole('button', { name: '继续编辑本机草稿' })).toBeVisible();
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
+    await userEvent.click(screen.getByRole('button', { name: '继续编辑本机草稿' }));
 
     await waitForEditorText('Local draft');
   });
@@ -1427,11 +1448,11 @@ describe('DocumentPage', () => {
     const deletion = vi.spyOn(drafts, 'delete').mockRejectedValueOnce(new Error('storage unavailable'));
     renderPage({ api: new TestDocumentApi(), drafts });
     await screen.findByRole('dialog', { name: '发现本地草稿' });
-    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('无法清除本地草稿');
     expect(await drafts.get('doc-1')).toBeDefined();
     expect(screen.getByRole('dialog', { name: '发现本地草稿' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
     await waitForEditorText('Server content');
     expect(deletion).toHaveBeenCalledTimes(2);
     expect(await drafts.get('doc-1')).toBeUndefined();
@@ -1444,7 +1465,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts });
 
     expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: '恢复草稿' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '继续编辑本机草稿' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
 
     await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
@@ -1454,7 +1475,7 @@ describe('DocumentPage', () => {
     expect(await drafts.get('doc-1')).toMatchObject({ baseRevision: 2, content: localContent });
 
     await userEvent.click(screen.getByRole('button', { name: '冲突' }));
-    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
     await waitForEditorText('Server content');
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
@@ -1503,7 +1524,7 @@ describe('DocumentPage', () => {
     await seedDraft(drafts);
     renderPage({ api, drafts });
 
-    await userEvent.click(await screen.findByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(await screen.findByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
 
     await waitForEditorText('Server content');
     expect(await drafts.get('doc-1')).toBeUndefined();
@@ -1591,12 +1612,36 @@ describe('DocumentPage', () => {
     expect(await drafts.get('doc-1')).toMatchObject({ baseRevision: 3 });
 
     await userEvent.click(screen.getByRole('button', { name: '冲突' }));
-    await userEvent.click(screen.getByRole('button', { name: '保留为副本' }));
+    await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
 
     await waitFor(() => expect(openedDocuments).toEqual(['copy-1']));
     expect(api.creates).toHaveLength(1);
     expect(api.creates[0]?.content).toEqual(api.updates.at(-1)?.content);
     expect(await drafts.get('doc-1')).toBeUndefined();
+  });
+
+  it('compares the latest server content without acknowledging or replacing the local conflict draft', async () => {
+    const api = new TestDocumentApi();
+    api.conflictOnUpdate = true;
+    const drafts = new MemoryDraftRepository();
+    const { queryClient } = renderPage({ api, drafts, saveDelayMs: 0 });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    await waitFor(() => expect(title).toBeEnabled());
+    api.document = documentSnapshot({
+      title: 'Another device',
+      content: documentWithText('latest', 'Latest remote body'),
+      revision: 19,
+    });
+    fireEvent.change(title, { target: { value: 'My local title' } });
+    await screen.findByRole('dialog', { name: '保存冲突' });
+    const comparison = screen.getByRole('region', { name: '本机与服务器版本对比' });
+    await waitFor(() => expect(comparison).toHaveTextContent('Latest remote body'));
+    expect(comparison).toHaveTextContent('My local title');
+    expect(title).toHaveValue('My local title');
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 3 });
+    await expect(drafts.get('doc-1')).resolves.toMatchObject({ baseRevision: 3, title: 'My local title' });
+    expect(api.creates).toEqual([]);
   });
 
   it('reloads the remote content only when the server version resolves a conflict', async () => {
@@ -1618,7 +1663,7 @@ describe('DocumentPage', () => {
       title: 'Remote title',
     });
 
-    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
 
     await waitForEditorText('Remote winner');
     expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存');
@@ -1644,7 +1689,7 @@ describe('DocumentPage', () => {
     expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
     api.getError = new Error('refetch failed');
 
-    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('无法加载服务器版本，请重试');
     expect(editor).toHaveTextContent('Server content local conflict');
@@ -1656,7 +1701,7 @@ describe('DocumentPage', () => {
       content: documentWithText('remote-block', 'Remote winner'),
       revision: 7,
     });
-    await userEvent.click(screen.getByRole('button', { name: '使用服务器版本' }));
+    await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
     await waitForEditorText('Remote winner');
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
@@ -1706,7 +1751,11 @@ it.each(['navigate', 'create'] as const)(
     expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿保存失败');
     const button = screen.getByRole('button', { name: action === 'navigate' ? 'Page two' : '新建文章' });
     await userEvent.click(button);
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('尚未安全保存'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('尚未安全保存'), {
+      title: '修改尚未安全保存',
+      cancelLabel: '继续编辑',
+      confirmLabel: '仍然离开',
+    });
     expect(navigate).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('ONLY IN MEMORY');
@@ -1766,6 +1815,34 @@ it('retains saved local editing history and makes a recoverable copy on external
   await waitFor(async () => expect((await drafts.get('doc-1'))?.title).toBe('Today local'));
 });
 
+it('updates the local conflict comparison after a delayed recovery draft becomes durable', async () => {
+  const api = new TestDocumentApi();
+  const drafts = new MemoryDraftRepository();
+  const { queryClient } = renderPage({ api, drafts, saveDelayMs: 0 });
+  const title = await screen.findByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(title).toBeEnabled());
+  fireEvent.change(title, { target: { value: 'Saved local title' } });
+  await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
+  const put = drafts.put.bind(drafts);
+  const gate = deferred<void>();
+  vi.spyOn(drafts, 'put').mockImplementationOnce(async draft => {
+    await gate.promise;
+    await put(draft);
+  });
+  api.document = documentSnapshot({ revision: 40, title: 'External title', content: localContent });
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] });
+  });
+  await screen.findByRole('dialog', { name: '保存冲突' });
+  await act(async () => {
+    gate.resolve();
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('region', { name: '本机与服务器版本对比' })).toHaveTextContent('Saved local title'),
+  );
+  await expect(drafts.get('doc-1')).resolves.toMatchObject({ title: 'Saved local title' });
+});
+
 it('does not replace an editor with an unfinished upload on external revision', async () => {
   const api = new TestDocumentApi();
   const { queryClient } = renderPage({
@@ -1789,7 +1866,7 @@ it('preserves a recovery draft when the server advances during the recovery prom
   const drafts = createDraftStore();
   await seedDraft(drafts, { baseRevision: api.document.revision });
   const { queryClient } = renderPage({ api, drafts });
-  await screen.findByRole('button', { name: '恢复草稿' });
+  await screen.findByRole('button', { name: '继续编辑本机草稿' });
   api.document = documentSnapshot({ revision: 40, content: documentWithText('remote', 'Newest content') });
   await act(async () => {
     await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] });
@@ -1992,4 +2069,34 @@ it('does not render the mode switch while loading or on error', async () => {
   renderPage({ api: failing, drafts: new MemoryDraftRepository(), initialViewMode: 'browse' });
   expect(await screen.findByText('无法加载此文档。')).toBeVisible();
   expect(screen.queryByRole('group', { name: '页面模式' })).not.toBeInTheDocument();
+});
+
+it('keeps a late history restore receipt without recreating a cleared session cache or flash event', async () => {
+  const api = new RevisionCheckingDocumentApi();
+  const versionApi = new TestVersionApi();
+  const gate = deferred<void>();
+  versionApi.restoreWait = gate.promise;
+  const { unmount, queryClient } = renderPage({ api, versionApi, drafts: new MemoryDraftRepository() });
+  await waitForEditorText('Server content');
+  await openPageDetails();
+  await userEvent.click(screen.getByRole('tab', { name: '历史' }));
+  await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
+  await userEvent.click(await screen.findByRole('button', { name: '恢复此版本' }));
+  await userEvent.click(screen.getByRole('button', { name: '确认恢复' }));
+  await waitFor(() => expect(versionApi.restores).toHaveLength(1));
+  const feedback = vi.fn();
+  window.addEventListener('dontskb:document-restored', feedback);
+  try {
+    unmount();
+    queryClient.clear();
+    await act(async () => {
+      gate.resolve();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    expect(versionApi.restores).toHaveLength(1);
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toBeUndefined();
+    expect(feedback).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('dontskb:document-restored', feedback);
+  }
 });

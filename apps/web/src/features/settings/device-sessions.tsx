@@ -1,9 +1,12 @@
+import { TerminalIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { EmptyState } from '../../ui/empty-state';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 
 type DeviceSession = {
   id: string;
@@ -69,7 +72,7 @@ export function DeviceSessionsSection() {
         这里列出通过浏览器设备授权登录的 CLI。撤销后对应 CLI 的刷新凭据立即失效；名称由 CLI 自报，不可作为信任依据。
       </p>
       {query.isPending ? (
-        <p>正在读取…</p>
+        <LoadingPlaceholder list compact label="正在读取已授权 CLI…" />
       ) : query.isError ? (
         <p role="alert">
           {(query.error instanceof Error ? query.error.message : null) ?? '无法读取已授权 CLI。'}{' '}
@@ -80,9 +83,7 @@ export function DeviceSessionsSection() {
       ) : null}
       {query.data &&
         (query.data.length === 0 ? (
-          <p className="my-3 text-sm leading-7 text-muted">
-            当前没有已授权的 CLI。在终端运行 <code>dontskb auth login</code> 开始授权。
-          </p>
+          <EmptyState icon={<TerminalIcon size={24} />}>尚未授权 CLI，授权后可在这里管理终端的访问权限。</EmptyState>
         ) : (
           <ul className="m-0 list-none p-0">
             {query.data.map(item => {

@@ -2,7 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { z } from 'zod';
 import { type Capture, captureDisplayTitle, classifyCapture, createCapture } from '../domain/capture';
-import type { CaptureDetail, CaptureListInput, CapturePage, CaptureReceipt, CaptureStore } from './capture-ports';
+import type {
+  CaptureDetail,
+  CaptureListInput,
+  CaptureListing,
+  CapturePage,
+  CaptureReceipt,
+  CaptureStore,
+} from './capture-ports';
 
 export type { CaptureDetail, CaptureListInput, CapturePage, CaptureReceipt } from './capture-ports';
 
@@ -60,6 +67,7 @@ export const captureRevisionSchema = z.object({ baseRevision: z.number().int().p
 export const captureListSchema = z
   .object({
     trashed: z.boolean().optional(),
+    unorganized: z.boolean().optional(),
     kind: z.enum(['note', 'link', 'quote', 'image']).optional(),
     source: z.enum(['web', 'cli', 'extension']).optional(),
     query: optionalText(200),
@@ -141,11 +149,12 @@ export class CaptureService {
     capture.previewStatus = kind === 'link' ? 'pending' : 'ready';
     return this.repository.create(capture, hash(normalized), normalized.assetIds);
   }
-  private async detail(capture: Capture): Promise<CaptureDetail> {
+  private async detail(capture: Capture | CaptureListing): Promise<CaptureDetail> {
     return {
       ...capture,
       displayTitle: captureDisplayTitle(capture),
-      assetIds: await this.repository.assetIds(capture.workspaceId, capture.id),
+      assetIds:
+        'assetIds' in capture ? capture.assetIds : await this.repository.assetIds(capture.workspaceId, capture.id),
     };
   }
   async get(actor: ActorContext, id: string): Promise<CaptureDetail> {
@@ -162,6 +171,7 @@ export class CaptureService {
       workspaceId: actor.workspaceId,
       actorId: actor.userId,
       trashed: input.trashed ?? false,
+      unorganized: input.unorganized ?? false,
       kind: input.kind ?? null,
       source: input.source ?? null,
       query: input.query?.trim() ?? '',
@@ -183,6 +193,7 @@ export class CaptureService {
     const limit = input.limit ?? 20;
     const rows = await this.repository.list(actor, {
       trashed: scope.trashed,
+      unorganized: scope.unorganized,
       query: scope.query,
       ...(input.kind ? { kind: input.kind } : {}),
       ...(input.source ? { source: input.source } : {}),

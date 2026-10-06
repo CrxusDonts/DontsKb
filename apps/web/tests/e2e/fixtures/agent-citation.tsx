@@ -1,15 +1,20 @@
 // Real citation and router components. All API responses are local fixture data.
+
+import { parseEditorDocument } from '@dontskb/editor';
 import { createRoot } from 'react-dom/client';
+import { DocumentEditor } from '../../../src/features/editor/document-editor';
+import '../../../src/features/editor/editor.css';
+import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { AgentCitation } from '../../../src/features/agent/agent-citation';
 import { AgentPanel } from '../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../src/features/agent/agent-provider';
-import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
-import { AgentCitation } from '../../../src/features/agent/agent-citation';
 import { authSession } from '../../../src/features/auth/auth-client';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/workspace.css';
 import '../../../src/features/agent/agent-panel.css';
+
 const content = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { blockId: 'one' }, content: [{ type: 'text', text: '待调整的文章' }] }],
@@ -64,6 +69,38 @@ const snapshot = {
   tasks: query.has('task') ? [task] : [],
   artifacts: [],
 };
+if (query.has('applied-target'))
+  Object.assign(snapshot, {
+    messages: [
+      {
+        id: 'answer',
+        runId: 'run',
+        role: 'assistant',
+        text: '修改已应用',
+        createdAt: '2026-10-06T00:00:00Z',
+        contexts: [],
+      },
+    ],
+    runs: [{ id: 'run', status: 'completed', modelId: 'fixture', networkEnabled: false }],
+    proposals: [
+      {
+        id: 'proposal',
+        runId: 'run',
+        documentId: 'document',
+        baseRevision: 2,
+        digest: 'fixture',
+        summary: '调整文章',
+        status: 'applied',
+        expiresAt: '2099-01-01T00:00:00Z',
+        preview: {
+          before: { title: '原标题', content },
+          document: { title: '建议标题', content },
+          changedBlockIds: ['one'],
+        },
+        receipt: { document: { id: 'document', revision: 3 }, changedBlockIds: ['one'] },
+      },
+    ],
+  });
 const sendDelay = query.has('send-delay');
 let delayedMessageAccepted = false;
 let delayedMessageText = '';
@@ -145,7 +182,21 @@ function SelectedPanel() {
       <button type="button" onClick={() => setOpen(true)}>
         打开助手
       </button>
-      <AgentPanel open={open} onClose={() => setOpen(false)} />
+      <AgentPanel
+        open={open}
+        onClose={() => setOpen(false)}
+        currentDocumentId={query.has('applied-target') ? 'document' : undefined}
+        documentRevision={query.has('stale-version') ? 4 : 3}
+        documentContent={query.has('applied-target') ? parseEditorDocument(content) : undefined}
+        saveStatus="saved"
+        onOpenDocument={(documentId, blockId) => {
+          void router.navigate({
+            to: '/documents/$documentId',
+            params: { documentId },
+            search: { block: blockId ?? '' },
+          });
+        }}
+      />
     </>
   );
 }
@@ -185,7 +236,20 @@ const document = createRoute({
   }),
   component: () => {
     const search = document.useSearch();
-    return <p>定位区块：{search.block}</p>;
+    return (
+      <main>
+        <p>定位区块：{search.block}</p>
+        {query.has('applied-target') && (
+          <DocumentEditor
+            content={parseEditorDocument(content)}
+            editable={false}
+            onChange={() => {}}
+            targetBlockId={search.block || undefined}
+            blockNavigationToken={search.block}
+          />
+        )}
+      </main>
+    );
   },
 });
 const router = createRouter({ routeTree: root.addChildren([fixture, document]) });

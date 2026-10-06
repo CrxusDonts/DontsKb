@@ -45,7 +45,7 @@ test('recovers an offline draft after closing its tab and preserves both sides o
   const recovered = await context.newPage();
   await recovered.goto(url);
   await expect(recovered.getByRole('dialog', { name: '发现本地草稿', exact: true })).toBeVisible();
-  await recovered.getByRole('button', { name: '恢复草稿', exact: true }).click();
+  await recovered.getByRole('button', { name: '继续编辑本机草稿', exact: true }).click();
   // Restoring keeps the reopened page in browse mode; confirm the switch before editing again.
   await enterEditMode(recovered);
   await expect(recovered.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
@@ -69,7 +69,7 @@ test('recovers an offline draft after closing its tab and preserves both sides o
       new URL(response.url()).pathname === '/api/v1/documents' &&
       response.status() === 201,
   );
-  await second.getByRole('button', { name: '保留为副本', exact: true }).click();
+  await second.getByRole('button', { name: '将本机修改另存为新页面', exact: true }).click();
   const copy = (await (await copied).json()) as { id: string; title: string };
   expect(copy.id).not.toBe(document.id);
   expect(copy.title).toContain('标签页二保留的冲突版本');

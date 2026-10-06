@@ -364,3 +364,99 @@ it('moves a page from its menu without offering itself or descendants as destina
     expect.objectContaining({ documentId: 'alpha', baseRevision: 1, targetParentId: 'beta', beforeDocumentId: null }),
   );
 });
+
+it('reveals newly current descendants without taking focus from the editor', async () => {
+  const items = [
+    treeItem('alpha', 'workspace-1', 'a'),
+    { ...treeItem('child', 'workspace-1', 'b'), parentId: 'alpha' },
+  ];
+  const tree = (currentDocumentId: string) => (
+    <>
+      <textarea aria-label="正文" />
+      <div className="page-tree-scroll">
+        <SortablePageTree items={items} currentDocumentId={currentDocumentId} onMoveDocument={async () => undefined} />
+      </div>
+    </>
+  );
+  const view = render(tree('alpha'));
+  await userEvent.click(screen.getByRole('button', { name: '折叠页面：alpha' }));
+  expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
+  screen.getByRole('textbox', { name: '正文' }).focus();
+  view.rerender(tree('child'));
+  await screen.findByRole('button', { name: 'child' });
+  expect(screen.getByRole('button', { name: '折叠页面：alpha' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('textbox', { name: '正文' })).toHaveFocus();
+});
+
+it('uses a cold public preview then cached content for unnamed labels without body requests', async () => {
+  const unnamed = {
+    ...treeItem('unnamed', 'workspace-1', 'a'),
+    title: '未命名页面',
+    previewText: '冷缓存摘要。后文。',
+  };
+  const getDocument = vi.fn();
+  const api = documentApi({ listDocumentTree: async () => [unnamed], getDocument });
+  const view = withQueryClient(<PageTree api={api} onCollapse={() => undefined} />);
+  await screen.findByRole('button', { name: '冷缓存摘要。' });
+  await act(async () =>
+    view.queryClient.setQueryData(['document', 'unnamed'], {
+      id: 'unnamed',
+      title: '未命名页面',
+      workspaceId: 'workspace-1',
+      revision: 1,
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [] },
+          { type: 'paragraph', content: [{ type: 'text', text: '缓存中的第一句正文' }] },
+        ],
+      },
+    }),
+  );
+  await screen.findByRole('button', { name: '缓存中的第一句正文' });
+  expect(getDocument).not.toHaveBeenCalled();
+  expect(view.queryClient.getQueryData(['document-tree'])).toEqual([unnamed]);
+});
+
+it('scrolls only the tree container to a current row below its viewport', async () => {
+  const items = [treeItem('alpha', 'workspace-1', 'a'), treeItem('beta', 'workspace-1', 'b')];
+  const tree = (currentDocumentId: string) => (
+    <>
+      <textarea aria-label="滚动测试正文" />
+      <div className="page-tree-scroll">
+        <SortablePageTree items={items} currentDocumentId={currentDocumentId} onMoveDocument={async () => undefined} />
+      </div>
+    </>
+  );
+  const view = render(tree('alpha'));
+  const scroll = view.container.querySelector<HTMLElement>('.page-tree-scroll')!;
+  const beta = view.container.querySelector<HTMLElement>('[data-page-id="beta"]')!;
+  vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 10, 220, 100));
+  vi.spyOn(beta, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 220, 220, 36));
+  scroll.scrollTop = 50;
+  const editor = screen.getByRole('textbox', { name: '滚动测试正文' });
+  editor.focus();
+  const documentScroll = window.scrollY;
+  view.rerender(tree('beta'));
+  await waitFor(() => expect(scroll.scrollTop).toBe(196));
+  expect(window.scrollY).toBe(documentScroll);
+  expect(editor).toHaveFocus();
+});
+
+it('reveals the same current page after returning from a route without a selected document', async () => {
+  const items = [
+    treeItem('alpha', 'workspace-1', 'a'),
+    { ...treeItem('child', 'workspace-1', 'b'), parentId: 'alpha' },
+  ];
+  const tree = (id?: string) => (
+    <div className="page-tree-scroll">
+      <SortablePageTree items={items} currentDocumentId={id} onMoveDocument={async () => undefined} />
+    </div>
+  );
+  const view = render(tree('child'));
+  await userEvent.click(screen.getByRole('button', { name: '折叠页面：alpha' }));
+  expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
+  view.rerender(tree());
+  view.rerender(tree('child'));
+  await screen.findByRole('button', { name: 'child' });
+});

@@ -2,12 +2,16 @@ import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { queryKeys } from '../../app/query-keys';
-import { confirmAction } from '../../ui/confirm-action';
 import { updateNavigationTitle } from '../navigation/use-document-navigation';
+import { publishDocumentUndo } from '../trash/document-undo';
 import type { TrashApi } from '../trash/trash-api';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
-import { type DocumentDepartureOptions, prepareDocumentDeparture } from './document-departure';
+import {
+  confirmDocumentDeparture,
+  type DocumentDepartureOptions,
+  prepareDocumentDeparture,
+} from './document-departure';
 import {
   type DocumentOperation,
   type DocumentOperationBlock,
@@ -73,6 +77,13 @@ export function useDocumentEditingSession({
   externalWrite,
 }: EditingSessionOptions) {
   const queryClient = useQueryClient();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [editorSnapshot, setEditorSnapshot] = useState(() => ({ content: document.content, title: document.title }));
   const editorSnapshotRef = useRef(editorSnapshot);
   const hasLocalHistory = useRef(false);
@@ -244,7 +255,7 @@ export function useDocumentEditingSession({
         controller,
         checkpoint: checkpointDocument,
         hasPendingUploads: () => pendingUploadsRef.current,
-        confirmDiscard: message => confirmAction(message),
+        confirmDiscard: confirmDocumentDeparture,
         ...options,
       }),
     [checkpointDocument, controller],
@@ -339,8 +350,17 @@ export function useDocumentEditingSession({
       const restored = await controller.mutateRevision(baseRevision =>
         versionApi.restore(document.id, versionId, baseRevision),
       );
+      // The controller has consumed the server receipt and rebased its durable draft.
+      // A departed UI must not recreate caches cleared by the session boundary.
+      if (!mounted.current) return;
       publishServerSnapshot(restored);
-      await Promise.all([
+      window.requestAnimationFrame(() => {
+        if (!mounted.current) return;
+        window.dispatchEvent(new CustomEvent('dontskb:document-restored', { detail: { documentId: document.id } }));
+      });
+      // Confirmed content is already durable. Cache refresh failures must not
+      // turn that receipt into another restore attempt.
+      await Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinks(document.id) }),
         queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
       ]);
@@ -421,6 +441,36 @@ export function useDocumentEditingSession({
 
   const hasConflict = saveState.status === 'conflict' || revisionConflictDraft !== null;
   const conflictOpen = hasConflict && !conflictDismissed;
+  const [comparisonLocalDraft, setComparisonLocalDraft] = useState<DocumentDraft | null>(null);
+  const [comparisonServerSnapshot, setComparisonServerSnapshot] = useState<DocumentSnapshot | null>(null);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonError, setComparisonError] = useState<string | undefined>();
+  const conflictDraftUnprotected = controller.hasUnprotectedChanges();
+  useEffect(() => {
+    if (!conflictOpen) return;
+    let active = true;
+    const abort = new AbortController();
+    setComparisonLoading(true);
+    setComparisonServerSnapshot(null);
+    setComparisonLocalDraft(revisionConflictDraft);
+    setComparisonError(undefined);
+    // Read for comparison only; never replace editor state, acknowledge a draft,
+    // or publish this read into the document cache before a user chooses.
+    void Promise.allSettled([
+      revisionConflictDraft === null ? drafts.get(document.id) : Promise.resolve(revisionConflictDraft),
+      api.getDocument(document.id, abort.signal),
+    ]).then(([local, remote]) => {
+      if (!active) return;
+      if (local.status === 'fulfilled') setComparisonLocalDraft(local.value ?? revisionConflictDraft);
+      if (remote.status === 'fulfilled') setComparisonServerSnapshot(remote.value);
+      else setComparisonError('无法读取服务器版本；本机草稿仍会保留。可稍后重新打开对比。');
+      setComparisonLoading(false);
+    });
+    return () => {
+      active = false;
+      abort.abort();
+    };
+  }, [conflictOpen, document.id, drafts, api, revisionConflictDraft, conflictDraftUnprotected]);
   const operationBlock = (): DocumentOperationBlock | undefined => {
     if (draftCheckState === 'checking') return 'checking-draft';
     if (draftCheckState === 'error') return 'draft-error';
@@ -456,7 +506,13 @@ export function useDocumentEditingSession({
   const trashDocument = async (items: readonly DocumentTreeItem[]) => {
     requireSettledExternalWrite();
     const trashedDocumentIds = documentSubtreeIds(document.id, items);
-    await controller.mutateRevision(baseRevision => trashApi.trash(document.id, baseRevision));
+    const receipt = await controller.mutateRevision(baseRevision => trashApi.trash(document.id, baseRevision));
+    publishDocumentUndo(queryClient, {
+      documentId: document.id,
+      workspaceId: document.workspaceId,
+      title,
+      revision: receipt.revision,
+    });
     await Promise.all(
       trashedDocumentIds.map(documentId =>
         queryClient.cancelQueries({ queryKey: queryKeys.documents.detail(documentId), exact: true }),
@@ -502,6 +558,10 @@ export function useDocumentEditingSession({
     restoreHistory: restoreVersion,
     restoreDraft,
     keepConflictCopy,
+    comparisonLocalDraft,
+    comparisonServerSnapshot,
+    comparisonLoading,
+    comparisonError,
     acceptServer: regularRecoveryDraft === null ? useServerConflict : useServerRecovery,
     moveDocument,
     checkpointDocument,

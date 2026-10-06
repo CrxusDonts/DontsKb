@@ -1,7 +1,7 @@
 import type { EditorBlock } from '@dontskb/editor';
 import { useMemo, useState } from 'react';
-import { compareDocumentVersions, type VersionComparisonSnapshot } from './version-diff';
 import { DocumentEditor } from '../editor/document-editor';
+import { compareDocumentVersions, type VersionComparisonSnapshot } from './version-diff';
 
 const changeLabels = { added: '新增', removed: '移除', modified: '修改', moved: '移动' } as const;
 function blockText(node: EditorBlock): string {
@@ -111,13 +111,13 @@ export function VersionComparison({
                   {block.afterPosition === undefined ? '' : `恢复后第 ${block.afterPosition} 块`}
                 </strong>
                 {block.before === undefined ? null : (
-                  <div className="version-comparison-before mt-2 rounded-lg bg-[var(--syntax-deleted)] px-3 py-2 [&>small]:text-[11px] [&>small]:text-muted">
+                  <div className="version-comparison-before mt-2 rounded-lg bg-[var(--syntax-deleted)] px-3 py-2 [&>small]:text-xs [&>small]:text-muted">
                     <small>当前</small>
                     <p>{blockText(block.before) || '空块'}</p>
                   </div>
                 )}
                 {block.after === undefined ? null : (
-                  <div className="version-comparison-after mt-2 rounded-lg bg-[var(--syntax-added)] px-3 py-2 [&>small]:text-[11px] [&>small]:text-muted">
+                  <div className="version-comparison-after mt-2 rounded-lg bg-[var(--syntax-added)] px-3 py-2 [&>small]:text-xs [&>small]:text-muted">
                     <small>恢复后</small>
                     <p>{blockText(block.after) || '空块'}</p>
                   </div>

@@ -4429,6 +4429,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "unorganized",
+            "required": false,
+            "in": "query",
+            "description": "Filter the entire matching collection to captures without active linked pages.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6418,6 +6427,10 @@
       "NavigationDocumentDto": {
         "type": "object",
         "properties": {
+          "previewText": {
+            "type": "string",
+            "maxLength": 512
+          },
           "documentId": {
             "type": "string",
             "format": "uuid"
@@ -7867,6 +7880,11 @@
       "DocumentTreeItemDto": {
         "type": "object",
         "properties": {
+          "previewText": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Bounded persisted body text for an unnamed navigation label. Does not change the title."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -7934,6 +7952,11 @@
       "TrashedDocumentTreeItemDto": {
         "type": "object",
         "properties": {
+          "previewText": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Bounded persisted body text for an unnamed navigation label. Does not change the title."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -8796,6 +8819,30 @@
           "webPath"
         ]
       },
+      "CaptureOrganizationDto": {
+        "type": "object",
+        "properties": {
+          "linkedDocumentCount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Currently active linked pages."
+          },
+          "generatedDocumentCount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Active linked pages with a matching persisted successful generation receipt."
+          },
+          "trashedDocumentCount": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "linkedDocumentCount",
+          "generatedDocumentCount",
+          "trashedDocumentCount"
+        ]
+      },
       "CaptureDocumentLinkDto": {
         "type": "object",
         "properties": {
@@ -8837,6 +8884,14 @@
               "web",
               "cli",
               "extension"
+            ]
+          },
+          "organization": {
+            "description": "Present on list and detail results. Trashed linked pages do not count as organized.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaptureOrganizationDto"
+              }
             ]
           },
           "documentLinks": {

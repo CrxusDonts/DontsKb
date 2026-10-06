@@ -1,4 +1,7 @@
+import { LinkIcon } from '@phosphor-icons/react';
 import { Button } from '../../ui/button';
+import { EmptyState } from '../../ui/empty-state';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { groupBacklinks } from './document-references';
 import { ReferenceList } from './reference-list';
 import type { BacklinksState } from './use-backlinks';
@@ -10,11 +13,7 @@ interface BacklinksPanelProps {
 
 export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProps) {
   if (backlinks.isPending) {
-    return (
-      <p className="backlinks-status m-0 py-6 text-sm leading-7 text-muted" role="status">
-        正在加载反向链接…
-      </p>
-    );
+    return <LoadingPlaceholder compact label="正在加载反向链接…" />;
   }
   if (backlinks.error !== null) {
     return (
@@ -30,7 +29,7 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
     );
   }
   if (backlinks.items.length === 0) {
-    return <p className="backlinks-empty m-0 py-6 text-sm leading-7 text-muted">还没有其他页面引用此页。</p>;
+    return <EmptyState icon={<LinkIcon size={24} />}>还没有其他页面引用此页。</EmptyState>;
   }
 
   return <ReferenceList pages={groupBacklinks(backlinks.items)} label="反向链接" onOpenDocument={onOpenDocument} />;

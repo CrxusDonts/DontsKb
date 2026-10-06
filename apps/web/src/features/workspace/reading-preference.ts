@@ -38,3 +38,35 @@ export function useReadingWidthPreference(): [ReadingWidthPreference, (next: Rea
     useCallback((next: ReadingWidthPreference) => setReadingWidthPreference(next), []),
   ];
 }
+
+export type ReadingFontPreference = 'sans' | 'serif';
+export const readingFontPreferenceKey = 'dontskb:reading-font';
+const fontListeners = new Set<() => void>();
+function readReadingFontPreference(): ReadingFontPreference {
+  return globalThis.localStorage?.getItem(readingFontPreferenceKey) === 'serif' ? 'serif' : 'sans';
+}
+function subscribeFont(listener: () => void) {
+  fontListeners.add(listener);
+  const storage = (event: StorageEvent) => {
+    if (event.key === readingFontPreferenceKey) {
+      globalThis.dispatchEvent?.(new Event(readingWidthWillChangeEvent));
+      listener();
+    }
+  };
+  globalThis.addEventListener?.('storage', storage);
+  return () => {
+    fontListeners.delete(listener);
+    globalThis.removeEventListener?.('storage', storage);
+  };
+}
+export function useReadingFontPreference(): [ReadingFontPreference, (next: ReadingFontPreference) => void] {
+  return [
+    useSyncExternalStore(subscribeFont, readReadingFontPreference),
+    useCallback((next: ReadingFontPreference) => {
+      if (readReadingFontPreference() === next) return;
+      globalThis.dispatchEvent?.(new Event(readingWidthWillChangeEvent));
+      globalThis.localStorage?.setItem(readingFontPreferenceKey, next);
+      for (const listener of fontListeners) listener();
+    }, []),
+  ];
+}

@@ -28,7 +28,7 @@ const outlineContent: EditorDocument = {
       attrs: { blockId: `section-${index}`, level: 2 },
       content: [{ type: 'text' as const, text: `章节 ${index + 1}` }],
     },
-    ...Array.from({ length: 6 }, (_, paragraph) => ({
+    ...Array.from({ length: new URLSearchParams(location.search).has('long-document') ? 11 : 6 }, (_, paragraph) => ({
       type: 'paragraph' as const,
       attrs: { blockId: `paragraph-${index}-${paragraph}` },
       content: [{ type: 'text' as const, text: '用于验证大纲定位、面板独立滚动和重复跳转的正文。' }],

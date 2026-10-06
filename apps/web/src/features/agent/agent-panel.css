@@ -96,7 +96,7 @@
   .agent-send-feedback .agent-send-feedback-stage {
     margin-bottom: 8px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 13px;
   }
   .agent-context-chip > details {
     min-width: 0;
@@ -314,7 +314,7 @@
   .agent-review-heading > .agent-review-eyebrow {
     margin-top: 16px;
     color: var(--accent);
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
   }
   .agent-review-title {
@@ -336,7 +336,7 @@
     border-radius: 6px;
     background: var(--surface-panel);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 13px;
   }
   .agent-review-title > span[data-status="applied"],
   .agent-review-title > span[data-status="pending"] {
@@ -424,7 +424,7 @@
     flex: 1 1 180px;
     margin: 0;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.6;
   }
   .agent-review-buttons {
@@ -434,7 +434,7 @@
   }
   .agent-compact-diff {
     margin-bottom: 10px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .agent-compact-diff .agent-text-diff {
     max-height: 240px;
@@ -457,7 +457,7 @@
     align-items: center;
     gap: 8px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 13px;
   }
   .agent-change-navigation h3 {
     margin: 0;
@@ -477,7 +477,7 @@
     flex-wrap: wrap;
     gap: 8px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 13px;
   }
   .agent-change-card {
     padding: 20px;
@@ -493,7 +493,7 @@
   .agent-change-card h4 {
     margin: 0 0 12px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
   }
   .agent-inline-diff {
@@ -547,7 +547,7 @@
     padding: 8px;
   }
   .agent-media-thumbnail figcaption {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
     margin-top: 8px;
@@ -565,7 +565,7 @@
     white-space: pre-wrap;
   }
   .agent-citation p {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-secondary);
   }
   .agent-previous-proposal {
@@ -661,13 +661,13 @@
       animation: agent-panel-enter 200ms var(--ease-out);
     }
     .agent-panel-closing {
-      animation: agent-panel-exit 170ms ease-in forwards;
+      animation: agent-panel-exit 200ms var(--ease-out) forwards;
     }
     .agent-backdrop {
-      animation: agent-backdrop-enter 160ms ease-out;
+      animation: agent-backdrop-enter 200ms var(--ease-out);
     }
     .agent-backdrop-closing {
-      animation: agent-backdrop-exit 160ms ease-in forwards;
+      animation: agent-backdrop-exit 200ms var(--ease-out) forwards;
     }
   }
   @keyframes agent-panel-enter {
@@ -694,6 +694,85 @@
   @keyframes agent-backdrop-exit {
     to {
       opacity: 0;
+    }
+  }
+}
+
+@layer components {
+  .agent-execution-progress {
+    margin: 12px 0;
+    padding: 0;
+    list-style: none;
+    max-block-size: 220px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .agent-execution-progress li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 28px;
+    padding: 3px 0;
+  }
+  .agent-stage-dot {
+    transition: background-color var(--motion-fast) var(--ease-out);
+    inline-size: 6px;
+    block-size: 6px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .agent-execution-progress [data-status="completed"] .agent-stage-dot,
+  .agent-execution-progress [data-status="success"] .agent-stage-dot {
+    background: var(--accent);
+  }
+  .agent-execution-progress [data-status="failed"] .agent-stage-dot {
+    background: var(--status-danger);
+  }
+  .agent-proposal-summary {
+    margin-block-end: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+  .agent-proposal-summary p {
+    margin: 5px 0;
+  }
+  .agent-technical-details {
+    margin-block: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .agent-technical-details > summary {
+    cursor: pointer;
+    padding-block: 8px;
+  }
+  .agent-technical-details pre {
+    max-block-size: 240px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  .agent-change-flash {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .agent-change-flash {
+      animation: agent-change-emphasis 140ms ease-out;
+    }
+  }
+  @keyframes agent-change-emphasis {
+    from {
+      opacity: 0.55;
+    }
+    to {
+      opacity: 1;
     }
   }
 }

@@ -9,12 +9,13 @@ import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledg
 const workspaceId = '00000000-0000-4000-8000-000000000001' as WorkspaceId;
 const id = '00000000-0000-4000-8000-000000000002' as DocumentId;
 const now = new Date('2026-09-18T00:00:00Z');
-function fixture() {
+function fixture(title = 'Selected') {
   const queries: string[] = [];
   const row: Record<string, unknown> = {
     id,
     workspace_id: workspaceId,
-    title: 'Selected',
+    title,
+    preview_text: title === '未命名页面' ? '第一句。第二句。' : '',
     parent_id: null,
     sort_order: 'a0',
     manual_sort_order: false,
@@ -32,7 +33,23 @@ function fixture() {
       const text = query.text;
       queries.push(text);
       if (text.startsWith('select') && text.includes('from "documents"')) {
-        const fields = [...text.split(' from ')[0]!.matchAll(/"(\w+)"/g)].map(m => m[1]!);
+        const fields = text.includes('preview_text')
+          ? [
+              'id',
+              'workspace_id',
+              'title',
+              'parent_id',
+              'sort_order',
+              'manual_sort_order',
+              'revision',
+              'status',
+              'trashed_at',
+              'trash_batch_id',
+              'created_at',
+              'updated_at',
+              'preview_text',
+            ]
+          : [...text.split(' from ')[0]!.matchAll(/"(\w+)"/g)].map(m => m[1]!);
         const selected = fields.map(f => row[f]);
         return {
           rows: text.includes('"id" =')
@@ -77,4 +94,14 @@ it('moves metadata under CAS without rewriting content projections or decoding u
   expect(queries.some(q => /(?:delete from|insert into) "document_(?:search|links|asset_references)"/.test(q))).toBe(
     false,
   );
+});
+
+it('returns bounded text projection for unnamed navigation labels without reading JSON bodies', async () => {
+  const { db, queries } = fixture('未命名页面');
+  const rows = await new DrizzleDocumentRepository(db).listTree(workspaceId);
+  expect(rows[0]).toMatchObject({ title: '未命名页面', previewText: '第一句。第二句。' });
+  expect(queries).toHaveLength(1);
+  expect(queries[0]).toContain('body_text');
+  expect(queries[0]).toContain('left(');
+  expect(queries[0]).not.toContain('"content"');
 });

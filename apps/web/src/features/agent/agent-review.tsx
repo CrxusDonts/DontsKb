@@ -1,7 +1,9 @@
 import { ArrowLeftIcon, ChatCircleIcon, CheckCircleIcon } from '@phosphor-icons/react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
+import { compareDocumentVersions } from '../documents/version-diff';
 import { AgentPreview, type PreviewPosition, readAgentPreview } from './agent-preview';
+import { AgentProposalSummary } from './agent-proposal-summary';
 import { agentStatusLabels } from './agent-turns';
 import type { AgentProposal } from './agent-types';
 
@@ -23,6 +25,7 @@ interface Props {
   onReject: () => void;
   onRegenerate: () => void;
   onOpenDocument: () => void;
+  highlightToken?: number | undefined;
 }
 export function AgentReview(props: Props) {
   const [mediaFailed, setMediaFailed] = useState(false);
@@ -38,6 +41,34 @@ export function AgentReview(props: Props) {
     scroll.current.scrollTop = restore.current;
     if (props.ready) restore.current = null;
   }, [props.ready]);
+  useEffect(() => {
+    if (!props.ready || !preview || (position.lastHighlightToken === props.highlightToken && position.highlighted))
+      return;
+    const candidates =
+      position.view === 'changes'
+        ? [...(scroll.current?.querySelectorAll<HTMLElement>('.state-switch-panel:not([hidden]) [data-change]') ?? [])]
+        : [];
+    let target = candidates.find(element => !element.closest('details:not([open])'));
+    if (position.view === 'result' && preview.before && preview.after) {
+      const diff = compareDocumentVersions(preview.before, { title: preview.title, content: preview.after });
+      const id = diff.blocks.find(block => typeof block.after?.attrs?.blockId === 'string')?.after?.attrs?.blockId;
+      target = diff.title
+        ? (scroll.current?.querySelector<HTMLElement>('.agent-result-document > h3') ?? undefined)
+        : typeof id === 'string'
+          ? (scroll.current?.querySelector<HTMLElement>(`.agent-result-document [data-blockid="${CSS.escape(id)}"]`) ??
+            undefined)
+          : undefined;
+    }
+    if (!target) return;
+    position.highlighted = true;
+    position.lastHighlightToken = props.highlightToken;
+    target.classList.add('agent-change-flash');
+    const timer = window.setTimeout(() => target?.classList.remove('agent-change-flash'), 1200);
+    return () => {
+      window.clearTimeout(timer);
+      target?.classList.remove('agent-change-flash');
+    };
+  }, [props.ready, props.highlightToken, proposal.preview, position]);
   const pending = proposal.status === 'pending' || proposal.status === 'executing';
   const blocked = props.applying
     ? '正在应用修改，请稍候…'
@@ -95,6 +126,7 @@ export function AgentReview(props: Props) {
           if (restore.current === null) position.scrollTop = event.currentTarget.scrollTop;
         }}
       >
+        <AgentProposalSummary proposal={proposal} />
         <AgentPreview
           proposal={proposal}
           position={position}

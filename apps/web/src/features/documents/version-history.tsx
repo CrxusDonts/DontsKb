@@ -2,7 +2,9 @@ import { ClockCounterClockwiseIcon, PlusIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
+import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { detachNotificationRetry, type NotificationInput, notify } from '../../ui/notifications';
 import { DocumentEditor } from '../editor/document-editor';
 import type { DocumentVersionSnapshot } from './use-document-versions';
 import { type DocumentVersionApi, documentVersionsQueryKey, useDocumentVersions } from './use-document-versions';
@@ -46,6 +48,24 @@ export function VersionHistory({
   restoreDisabledReason,
 }: VersionHistoryProps) {
   const queryClient = useQueryClient();
+  const mounted = useRef(true);
+  const currentDocumentId = useRef(documentId);
+  currentDocumentId.current = documentId;
+  const errorNotification = useRef<{ topic: string; id: string } | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (errorNotification.current)
+        detachNotificationRetry(errorNotification.current.topic, errorNotification.current.id);
+    };
+  }, [documentId]);
+  const feedbackActive = () => mounted.current && currentDocumentId.current === documentId;
+  const publishFeedback = (input: NotificationInput) => {
+    if (!feedbackActive()) return;
+    const id = notify(input);
+    errorNotification.current = input.tone === 'error' ? { topic: input.topic, id } : null;
+  };
   const history = useDocumentVersions(documentId, api);
   const [action, setAction] = useState<'checkpoint' | 'restore' | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<DocumentVersionSnapshot | null>(null);
@@ -66,7 +86,13 @@ export function VersionHistory({
   }, [documentId]);
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: documentVersionsQueryKey(documentId) });
+    await queryClient.invalidateQueries({ queryKey: documentVersionsQueryKey(documentId) }, { throwOnError: true });
+  };
+
+  const refreshFeedback = async () => {
+    if (!feedbackActive()) return;
+    await refresh();
+    publishFeedback({ topic: `document-history:${documentId}`, tone: 'success', message: '历史列表已刷新。' });
   };
 
   const createCheckpoint = async () => {
@@ -74,11 +100,35 @@ export function VersionHistory({
     setActionError(null);
     try {
       await onCheckpoint();
-      await refresh();
+      if (!feedbackActive()) return;
+      publishFeedback({
+        topic: `document-history:${documentId}`,
+        tone: 'success',
+        message: '已创建当前页面的检查点。',
+      });
+      // List metadata can be refreshed independently of the confirmed write.
+      await refresh().catch(() => {
+        publishFeedback({
+          topic: `document-history:${documentId}`,
+          tone: 'error',
+          message: '检查点已创建，历史列表刷新失败。',
+          onRetry: refreshFeedback,
+          retryLabel: '刷新历史',
+        });
+      });
     } catch {
-      setActionError('无法创建检查点。请确认文档已保存后重试。');
+      if (!feedbackActive()) return;
+      const message = '无法创建检查点。请确认文档已保存后重试。';
+      setActionError(message);
+      publishFeedback({
+        topic: `document-history:${documentId}`,
+        tone: 'error',
+        message,
+        onRetry: refreshFeedback,
+        retryLabel: '刷新历史',
+      });
     } finally {
-      setAction(null);
+      if (feedbackActive()) setAction(null);
     }
   };
 
@@ -94,13 +144,36 @@ export function VersionHistory({
     setActionError(null);
     try {
       await onRestore(confirmRestore.id);
+      if (!feedbackActive()) return;
       setConfirmRestore(null);
-      await refresh();
+      publishFeedback({
+        topic: `document-history:${documentId}`,
+        tone: 'success',
+        message: '已恢复所选历史版本，恢复前的内容仍保留在历史中。',
+      });
+      await refresh().catch(() => {
+        publishFeedback({
+          topic: `document-history:${documentId}`,
+          tone: 'error',
+          message: '历史版本已恢复，历史列表刷新失败。',
+          onRetry: refreshFeedback,
+          retryLabel: '刷新历史',
+        });
+      });
     } catch {
-      setActionError('恢复失败，当前内容未被替换。请重新载入历史后再试。');
+      if (!feedbackActive()) return;
+      const message = '未能确认历史恢复结果，请先查看当前内容和历史记录。';
+      setActionError(message);
+      publishFeedback({
+        topic: `document-history:${documentId}`,
+        tone: 'error',
+        message,
+        onRetry: refreshFeedback,
+        retryLabel: '刷新历史',
+      });
       setConfirmRestore(null);
     } finally {
-      setAction(null);
+      if (feedbackActive()) setAction(null);
     }
   };
 
@@ -130,7 +203,7 @@ export function VersionHistory({
       ) : null}
 
       {history.items.length === 0 && !history.list.isPending && !history.list.isError ? (
-        <p className="context-empty my-4 py-6 text-center text-sm leading-6 text-muted">尚无版本记录。</p>
+        <EmptyState icon={<ClockCounterClockwiseIcon size={24} />}>尚无版本记录。</EmptyState>
       ) : (
         <ol className="version-list m-0 grid list-none gap-1 p-0" aria-label="版本记录">
           {history.items.map(version => (

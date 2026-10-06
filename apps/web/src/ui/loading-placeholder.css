@@ -3,7 +3,7 @@
   /* Static reading-shaped placeholders avoid motion during writing. */
   .loading-placeholder-lines {
     opacity: 0;
-    animation: loading-placeholder-reveal 120ms ease-out 180ms forwards;
+    animation: loading-placeholder-reveal var(--motion-fast) var(--ease-out) 180ms forwards;
   }
   @keyframes loading-placeholder-reveal {
     to {
@@ -21,9 +21,21 @@
     inline-size: 36%;
     block-size: 1.25rem;
   }
+  .loading-placeholder.is-article .loading-placeholder-title {
+    inline-size: 58%;
+    block-size: 2rem;
+    margin-block-end: 1.5rem;
+  }
+  .loading-placeholder.is-list .loading-placeholder-lines {
+    gap: 1.5rem;
+  }
+  .loading-placeholder.is-list .loading-placeholder-lines > span {
+    block-size: 2.5rem;
+    inline-size: 100%;
+  }
   .loading-placeholder-caption {
     opacity: 0;
-    animation: loading-placeholder-reveal 160ms ease-out 300ms forwards;
+    animation: loading-placeholder-reveal var(--motion-fast) var(--ease-out) 300ms forwards;
   }
   @media (prefers-reduced-motion: reduce) {
     .loading-placeholder-lines {
@@ -40,7 +52,7 @@
     opacity: 0;
   }
   .document-load-progress.is-pending {
-    animation: loading-placeholder-reveal 160ms ease-out 200ms forwards;
+    animation: loading-placeholder-reveal var(--motion-fast) var(--ease-out) 200ms forwards;
   }
   .document-load-progress span {
     display: block;

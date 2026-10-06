@@ -1,33 +1,11 @@
 import type { components } from '@dontskb/api-client';
 import { Button } from '../../ui/button';
+import { executionStepLabels as names, executionStatusLabels as statuses } from './agent-execution-progress';
 import { executionSteps } from './agent-execution-steps';
 import { AgentStepSummary } from './agent-step-summary';
 import { safeAgentUrl } from './agent-stream';
 import type { AgentEvent } from './agent-types';
 
-const names: Record<string, string> = {
-  cite_document_block: '核对内容引用',
-  read_document_relations: '查看文章关联',
-  read_proposal: '阅读修改提案',
-  search_knowledge: '搜索知识库',
-  read_attached_context: '读取附加上下文',
-  read_document: '读取文章',
-  read_tree: '读取页面目录',
-  read_change_receipts: '查看写入回执',
-  read_trash: '查看回收站',
-  prepare_change: '生成内容提案',
-  prepare_page_operation: '生成页面操作提案',
-  web_search: '搜索网页',
-  read_web_page: '读取网页',
-};
-const statuses: Record<string, string> = {
-  running: '正在执行',
-  completed: '已完成',
-  failed: '失败',
-  started: '已开始',
-  success: '已完成',
-  cancelled: '已停止',
-};
 const decisions: Record<string, string> = {
   confirm: '确认',
   reject: '拒绝',
@@ -178,7 +156,7 @@ export function AgentExecutionDetails({
       </div>
       {run.errorCode ? (
         <p className="my-2 text-danger" role="alert">
-          {runErrors[run.errorCode] ?? run.errorCode}
+          {runErrors[run.errorCode] ?? '运行未完成，请检查连接或继续运行。'}
         </p>
       ) : null}
       {turns.map(turn => (
@@ -191,45 +169,47 @@ export function AgentExecutionDetails({
                 <li key={String(step.spanId ?? index)}>
                   <details>
                     <summary className="cursor-pointer rounded py-2 leading-relaxed [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
-                      {step.type === 'model_status'
-                        ? '模型调用'
-                        : (names[String(step.name)] ?? String(step.name ?? '工具调用'))}{' '}
-                      · {statuses[String(step.status)] ?? String(step.status ?? '')}
+                      {step.type === 'model_status' ? '模型调用' : (names[String(step.name)] ?? '工具操作')} ·{' '}
+                      {statuses[String(step.status)] ?? String(step.status ?? '')}
                       {typeof step.durationMs === 'number' ? ` · ${(step.durationMs / 1000).toFixed(1)} 秒` : ''}
                     </summary>
-                    <AgentStepSummary title="输入" value={step.inputSummary} />
-                    <AgentStepSummary title="结果" value={step.resultSummary} />
-                    {!step.inputSummary && !step.resultSummary && step.type !== 'model_status' ? (
-                      <p className="my-2">此步骤未记录输入与结果摘要。</p>
-                    ) : null}
-                    {step.type === 'model_status' ? (
-                      <>
-                        <p className="my-2">
-                          输入 Token：{String(record(step.usage)?.inputTokens ?? '未提供')} · 输出 Token：
-                          {String(record(step.usage)?.outputTokens ?? '未提供')} · 缓存命中 Token：
-                          {String(record(step.usage)?.cacheReadTokens ?? '未提供')}
-                        </p>
-                        {typeof step.timeToFirstTokenMs === 'number' ? (
-                          <p className="my-2">首字耗时：{(step.timeToFirstTokenMs / 1000).toFixed(2)} 秒</p>
-                        ) : null}
-                      </>
-                    ) : null}
-                    {typeof step.retryable === 'boolean' && step.errorCode ? (
-                      <p className="my-2">{step.retryable ? '可以重试此操作。' : '需要调整请求后再试。'}</p>
-                    ) : null}
-                    {typeof step.resultCharacters === 'number' ? (
-                      <p className="my-2">返回 {step.resultCharacters} 字符</p>
-                    ) : null}
-                    {typeof step.modelCallIndex === 'number' ? (
-                      <p className="my-2">模型调用序号：{step.modelCallIndex}</p>
-                    ) : null}
-                    {typeof step.toolCallId === 'string' ? (
-                      <p className="my-2">工具调用 ID：{step.toolCallId}</p>
-                    ) : null}
-                    {typeof step.proposalId === 'string' ? <p className="my-2">提案 ID：{step.proposalId}</p> : null}
-                    {typeof step.errorCode === 'string' ? (
-                      <AgentStepFailure code={step.errorCode} detail={record(step.failureDetail)} />
-                    ) : null}
+                    {step.status === 'failed' && <p className="text-danger">此步骤失败；后续尝试会单独显示。</p>}
+                    <details className="agent-technical-details">
+                      <summary>技术详情</summary>
+                      <AgentStepSummary title="输入" value={step.inputSummary} />
+                      <AgentStepSummary title="结果" value={step.resultSummary} />
+                      {!step.inputSummary && !step.resultSummary && step.type !== 'model_status' ? (
+                        <p className="my-2">此步骤未记录输入与结果摘要。</p>
+                      ) : null}
+                      {step.type === 'model_status' ? (
+                        <>
+                          <p className="my-2">
+                            输入 Token：{String(record(step.usage)?.inputTokens ?? '未提供')} · 输出 Token：
+                            {String(record(step.usage)?.outputTokens ?? '未提供')} · 缓存命中 Token：
+                            {String(record(step.usage)?.cacheReadTokens ?? '未提供')}
+                          </p>
+                          {typeof step.timeToFirstTokenMs === 'number' ? (
+                            <p className="my-2">首字耗时：{(step.timeToFirstTokenMs / 1000).toFixed(2)} 秒</p>
+                          ) : null}
+                        </>
+                      ) : null}
+                      {typeof step.retryable === 'boolean' && step.errorCode ? (
+                        <p className="my-2">{step.retryable ? '可以重试此操作。' : '需要调整请求后再试。'}</p>
+                      ) : null}
+                      {typeof step.resultCharacters === 'number' ? (
+                        <p className="my-2">返回 {step.resultCharacters} 字符</p>
+                      ) : null}
+                      {typeof step.modelCallIndex === 'number' ? (
+                        <p className="my-2">模型调用序号：{step.modelCallIndex}</p>
+                      ) : null}
+                      {typeof step.toolCallId === 'string' ? (
+                        <p className="my-2">工具调用 ID：{step.toolCallId}</p>
+                      ) : null}
+                      {typeof step.proposalId === 'string' ? <p className="my-2">提案 ID：{step.proposalId}</p> : null}
+                      {typeof step.errorCode === 'string' ? (
+                        <AgentStepFailure code={step.errorCode} detail={record(step.failureDetail)} />
+                      ) : null}
+                    </details>
                     {Array.isArray(step.sources) && step.sources.length ? (
                       <ul className="agent-sources m-0 list-none space-y-3 p-0">
                         {step.sources.map((raw, sourceIndex) => {

@@ -78,6 +78,17 @@ export class CaptureDocumentReceiptDto {
   @ApiProperty({ type: Number }) captureRevision!: number;
   @ApiProperty({ type: String }) webPath!: string;
 }
+export class CaptureOrganizationDto {
+  @ApiProperty({ type: Number, minimum: 0, description: 'Currently active linked pages.' })
+  linkedDocumentCount!: number;
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    description: 'Active linked pages with a matching persisted successful generation receipt.',
+  })
+  generatedDocumentCount!: number;
+  @ApiProperty({ type: Number, minimum: 0 }) trashedDocumentCount!: number;
+}
 export class CaptureDetailDto extends OmitType(CreateCaptureDto, [
   'browserPreview',
   'userTitle',
@@ -85,6 +96,11 @@ export class CaptureDetailDto extends OmitType(CreateCaptureDto, [
   'sourceUrl',
   'assetIds',
 ] as const) {
+  @ApiPropertyOptional({
+    type: CaptureOrganizationDto,
+    description: 'Present on list and detail results. Trashed linked pages do not count as organized.',
+  })
+  organization?: CaptureOrganizationDto;
   @ApiPropertyOptional({ type: [CaptureDocumentLinkDto] }) documentLinks?: CaptureDocumentLinkDto[];
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'uuid' }) workspaceId!: string;

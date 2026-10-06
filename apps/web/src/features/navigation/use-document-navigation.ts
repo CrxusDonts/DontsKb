@@ -3,10 +3,12 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useMemo } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
+import { changeFavorite } from './favorite-undo';
 
 export interface NavigationDocument {
   documentId: string;
   title: string;
+  previewText?: string;
   updatedAt: string;
 }
 export interface DocumentNavigation {
@@ -50,9 +52,18 @@ export function useDocumentNavigation(workspaceId: string | undefined, enabled =
     retry: false,
   });
   const mutation = useMutation({
-    mutationFn: ({ documentId, favorite }: { documentId: string; favorite: boolean }) =>
-      api.favorite(documentId, favorite),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentNavigationKey }),
+    mutationFn: ({
+      documentId,
+      favorite,
+      workspaceId: targetWorkspace,
+    }: {
+      documentId: string;
+      favorite: boolean;
+      workspaceId: string | undefined;
+    }) =>
+      targetWorkspace === undefined
+        ? Promise.reject(new Error('无法确定页面所属工作区，请重试。'))
+        : changeFavorite(queryClient, api, targetWorkspace, documentId, favorite),
   });
   return {
     favorites: query.data?.favorites ?? [],
@@ -60,9 +71,13 @@ export function useDocumentNavigation(workspaceId: string | undefined, enabled =
     isLoading: query.isLoading,
     error: query.error,
     retry: () => void query.refetch(),
-    favorite: mutation.mutate,
-    favoritePending: mutation.isPending,
-    favoriteError: mutation.error,
+    favorite: (intent: { documentId: string; favorite: boolean }) => mutation.mutate({ ...intent, workspaceId }),
+    favoritePending: mutation.isPending && mutation.variables?.workspaceId === workspaceId,
+    favoriteError: mutation.variables?.workspaceId === workspaceId ? mutation.error : null,
+    favoriteErrorDocumentId: mutation.variables?.documentId,
+    retryFavorite: () => {
+      if (mutation.variables && mutation.variables.workspaceId === workspaceId) mutation.mutate(mutation.variables);
+    },
   };
 }
 

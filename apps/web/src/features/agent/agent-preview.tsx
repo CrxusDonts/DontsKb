@@ -9,6 +9,8 @@ export interface PreviewPosition {
   scrollTop: number;
   view: 'changes' | 'result';
   originalOpen?: boolean;
+  highlighted?: boolean;
+  lastHighlightToken?: number | undefined;
 }
 
 import type { AgentProposal } from './agent-types';

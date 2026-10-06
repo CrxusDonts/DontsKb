@@ -163,3 +163,12 @@ it('offers the submitted diagnostic ID without claiming cloud receipt', async ()
   fireEvent.click(screen.getByRole('checkbox', { name: '记录输入输出' }));
   expect(screen.queryByRole('button', { name: '复制诊断 ID' })).not.toBeInTheDocument();
 });
+
+it('keeps the reading font on this device without submitting server settings', async () => {
+  renderPage();
+  await screen.findByLabelText('正文宽度预览：标准');
+  fireEvent.click(screen.getByRole('button', { name: '衬线' }));
+  expect(localStorage.getItem('dontskb:reading-font')).toBe('serif');
+  expect(screen.getByLabelText('正文字体预览')).toHaveAttribute('data-reading-font', 'serif');
+  expect(api.PUT).not.toHaveBeenCalled();
+});

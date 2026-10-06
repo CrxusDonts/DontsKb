@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApiClient } from '../../app/providers';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { authSession } from '../auth/auth-client';
 import './page-preview.css';
 
@@ -204,7 +205,7 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
             </button>
           </>
         ) : (
-          <p>正在加载页面…</p>
+          <LoadingPlaceholder compact label="正在加载页面…" />
         )}
       </div>
       <div className="page-preview-actions">

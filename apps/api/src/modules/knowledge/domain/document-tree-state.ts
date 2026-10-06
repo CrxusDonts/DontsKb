@@ -1,7 +1,9 @@
 import type { DocumentSnapshot } from './document';
 import { RevisionConflictError } from './document';
 
-export type DocumentTreeSnapshot = Omit<DocumentSnapshot, 'content' | 'contentSchemaVersion'>;
+export type DocumentTreeSnapshot = Omit<DocumentSnapshot, 'content' | 'contentSchemaVersion'> & {
+  previewText?: string;
+};
 export function changeDocumentTree(
   current: DocumentTreeSnapshot,
   patch: Partial<

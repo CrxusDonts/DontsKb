@@ -13,6 +13,7 @@ import { ExportDialog } from '../../../src/features/exports/export-dialog';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/workspace/workspace-content';
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
+import { editorTypographyContent } from './editor-typography-content';
 import { mermaidContent } from './mermaid-content';
 import { syntaxContent } from './syntax-content';
 import '../../../src/styles/tailwind.css';
@@ -170,26 +171,28 @@ function Fixture() {
   const [targetBlockId, setTargetBlockId] = useState<string>();
   const [navigationToken, setNavigationToken] = useState(0);
   const [content, setContent] = useState(
-    parameters.has('columns')
-      ? columnsContent
-      : parameters.has('code-reading')
-        ? codeReadingContent
-        : parameters.has('writing')
-          ? writingContent
-          : parameters.has('outline')
-            ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20))
-                .content
-            : parameters.has('table')
-              ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content
-              : parameters.has('syntax')
-                ? syntaxContent
-                : parameters.has('mermaid')
-                  ? mermaidContent
-                  : parameters.has('blocks')
-                    ? blockStatesContent
-                    : parameters.has('empty')
-                      ? emptyContent
-                      : initialContent,
+    parameters.has('typography')
+      ? editorTypographyContent
+      : parameters.has('columns')
+        ? columnsContent
+        : parameters.has('code-reading')
+          ? codeReadingContent
+          : parameters.has('writing')
+            ? writingContent
+            : parameters.has('outline')
+              ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20))
+                  .content
+              : parameters.has('table')
+                ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content
+                : parameters.has('syntax')
+                  ? syntaxContent
+                  : parameters.has('mermaid')
+                    ? mermaidContent
+                    : parameters.has('blocks')
+                      ? blockStatesContent
+                      : parameters.has('empty')
+                        ? emptyContent
+                        : initialContent,
   );
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);

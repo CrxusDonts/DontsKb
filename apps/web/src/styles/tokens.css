@@ -1,11 +1,12 @@
 /* 设计 Token —— 浅色为默认主题，[data-theme="dark"] 覆写暗色。
    所有组件只引用变量，不写死颜色，保证双主题一致。 */
 :root {
+  --font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   color-scheme: light;
 
   /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
   --surface-base: #fbfaf7;
-  --surface-panel: #f1efeb;
+  --surface-panel: #eae8e2;
   --surface-raised: #ffffff;
   --surface-hover: #e9e7e1;
   --surface-selected: #e7ede6;
@@ -13,7 +14,7 @@
   /* 文字层级 */
   --text-primary: #242622;
   --text-secondary: #60645c;
-  --text-muted: #6e7269;
+  --text-muted: #63685f;
 
   /* 状态色 */
   --status-warning: #8a5a1e;
@@ -46,7 +47,9 @@
   --border-strong: #b5b9ad;
 
   /* 品牌 accent：沉静绿 */
+  --accent-border: color-mix(in srgb, var(--accent) 70%, var(--text-primary));
   --accent: #35624d;
+  --accent-border: transparent;
   --accent-hover: #2a503e;
   --accent-surface: #e7ede6;
   --accent-contrast: #ffffff;
@@ -83,7 +86,10 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
-  /* 动效：快(微交互) / 标准(面板) / 慢(布局) + 缓动曲线 */
+  /* 动效规格：微交互 140ms 颜色/透明度；菜单与 Toast 180ms opacity/4px transform；
+     面板/对话框 200ms opacity/transform；切页 140ms opacity；定位提示 <=1500ms。
+     大表面用 ease-out；spring 只用于小控件。不对正文宽高/网格列做过渡。
+     所有动效服从 prefers-reduced-motion，全局兜底见 tailwind.css。 */
   --motion-fast: 140ms;
   --motion-standard: 200ms;
   --motion-slow: 320ms;
@@ -102,8 +108,8 @@
   --surface-base: #1b1c1a;
   --surface-panel: #232420;
   --surface-raised: #2b2d28;
-  --surface-hover: #353831;
-  --surface-selected: #344536;
+  --surface-hover: #323b32;
+  --surface-selected: #354a39;
 
   --text-primary: #eeefe9;
   --text-secondary: #b0b4a9;
@@ -138,7 +144,7 @@
 
   --accent: #a4c9ae;
   --accent-hover: #bdddc5;
-  --accent-surface: #344536;
+  --accent-surface: #354a39;
   --accent-contrast: #18251d;
   --focus-ring: #a4c9ae;
 

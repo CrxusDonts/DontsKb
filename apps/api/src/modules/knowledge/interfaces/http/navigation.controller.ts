@@ -1,6 +1,14 @@
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, UseFilters } from '@nestjs/common';
-import { ApiBody, ApiNoContentResponse, ApiOkResponse, ApiParam, ApiProperty, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { NavigationService } from '../../application/navigation-service';
@@ -8,6 +16,7 @@ import { documentIdSchema, parseHttpInput } from './document.dto';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
 class NavigationDocumentDto {
+  @ApiPropertyOptional({ type: String, maxLength: 512 }) declare previewText?: string;
   @ApiProperty({ type: String, format: 'uuid' }) declare documentId: string;
   @ApiProperty({ type: String }) declare title: string;
   @ApiProperty({ type: String, format: 'date-time' }) declare updatedAt: string;

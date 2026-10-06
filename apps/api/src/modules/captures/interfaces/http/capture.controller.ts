@@ -63,6 +63,10 @@ const listQuery = captureListSchema.extend({
     .enum(['true', 'false'])
     .transform(value => value === 'true')
     .optional(),
+  unorganized: z
+    .enum(['true', 'false'])
+    .transform(value => value === 'true')
+    .optional(),
   limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(50)).optional(),
 });
 @ApiTags('captures')
@@ -96,6 +100,12 @@ export class CaptureController {
     return result.receipt;
   }
   @Get()
+  @ApiQuery({
+    name: 'unorganized',
+    type: Boolean,
+    required: false,
+    description: 'Filter the entire matching collection to captures without active linked pages.',
+  })
   @ApiQuery({ name: 'trashed', type: Boolean, required: false })
   @ApiQuery({ name: 'kind', enum: ['note', 'link', 'quote', 'image'], required: false })
   @ApiQuery({ name: 'source', enum: ['web', 'cli', 'extension'], required: false })

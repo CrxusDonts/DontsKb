@@ -1,8 +1,22 @@
 import type { ActorContext } from '@dontskb/shared';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
-import { assets, captureAssetReferences, capturePreviewJobs, captures, workspaceMembers } from '../../../db/schema';
-import type { CaptureListQuery, CaptureMutation, CaptureStore } from '../application/capture-ports';
+import {
+  assets,
+  captureAssetReferences,
+  captureDocumentLinks,
+  captureDocumentPreviews,
+  capturePreviewJobs,
+  captures,
+  documents,
+  workspaceMembers,
+} from '../../../db/schema';
+import type {
+  CaptureListQuery,
+  CaptureMutation,
+  CaptureOrganization,
+  CaptureStore,
+} from '../application/capture-ports';
 import {
   CAPTURE_SOURCE_REVISION,
   type ParsedPreview,
@@ -34,6 +48,29 @@ function toCapture(row: typeof captures.$inferSelect): Capture {
     previewStatus: capture.previewStatus as Capture['previewStatus'],
   };
 }
+// Explicit identifiers prevent Drizzle from unqualifying correlated SELECT columns.
+const organization = sql<CaptureOrganization>`(select jsonb_build_object(
+      'linkedDocumentCount', count(*) filter (where "documents"."status" = 'active'),
+      'trashedDocumentCount', count(*) filter (where "documents"."status" = 'trashed'),
+      'generatedDocumentCount', count(*) filter (where "documents"."status" = 'active' and exists (
+        select 1 from ${captureDocumentPreviews}
+        where "capture_document_previews"."workspace_id" = "captures"."workspace_id"
+          and "capture_document_previews"."actor_id" = "captures"."actor_id"
+          and "capture_document_previews"."capture_id" = "captures"."id"
+          and "capture_document_previews"."receipt"->>'documentId' = "documents"."id"::text
+          and "capture_document_previews"."receipt"->>'captureId' = "captures"."id"::text
+      ))) from ${captureDocumentLinks}
+      inner join ${documents} on "documents"."id" = "capture_document_links"."document_id"
+        and "documents"."workspace_id" = "capture_document_links"."workspace_id"
+      where "capture_document_links"."capture_id" = "captures"."id"
+        and "capture_document_links"."workspace_id" = "captures"."workspace_id")`.as('organization');
+const assetIds = sql<string[]>`array(select "capture_asset_references"."asset_id" from ${captureAssetReferences}
+      where "capture_asset_references"."workspace_id" = "captures"."workspace_id"
+        and "capture_asset_references"."capture_id" = "captures"."id"
+      order by "capture_asset_references"."asset_id")`.as('asset_ids');
+
+const captureListingColumns = { ...getTableColumns(captures), organization, assetIds };
+
 export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   constructor(private readonly db: DatabaseClient) {}
   async isMember(actor: ActorContext) {
@@ -52,11 +89,11 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   }
   async findById(workspaceId: string, id: string) {
     const [row] = await this.db
-      .select()
+      .select(captureListingColumns)
       .from(captures)
       .where(and(eq(captures.workspaceId, workspaceId), eq(captures.id, id)))
       .limit(1);
-    return row ? toCapture(row) : null;
+    return row ? { ...toCapture(row), organization: row.organization, assetIds: row.assetIds } : null;
   }
   async findByClientOperationId(workspaceId: string, actorId: string, operationId: string) {
     const [row] = await this.db
@@ -183,14 +220,20 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   }
   async list(actor: ActorContext, query: CaptureListQuery) {
     const term = `%${query.query.replace(/[\\%_]/g, '\\$&')}%`;
+    const activeLinks = sql`select 1 from ${captureDocumentLinks}
+      inner join ${documents} on ${documents.id} = ${captureDocumentLinks.documentId}
+        and ${documents.workspaceId} = ${captureDocumentLinks.workspaceId}
+      where ${captureDocumentLinks.captureId} = ${captures.id}
+        and ${captureDocumentLinks.workspaceId} = ${captures.workspaceId} and ${documents.status} = 'active'`;
     const rows = await this.db
-      .select()
+      .select(captureListingColumns)
       .from(captures)
       .where(
         and(
           eq(captures.workspaceId, actor.workspaceId),
           eq(captures.actorId, actor.userId),
           query.trashed ? isNotNull(captures.trashedAt) : isNull(captures.trashedAt),
+          query.unorganized ? sql`not exists (${activeLinks})` : undefined,
           query.kind ? eq(captures.kind, query.kind) : undefined,
           query.source ? eq(captures.source, query.source) : undefined,
           query.query
@@ -206,7 +249,7 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
       )
       .orderBy(desc(captures.createdAt), desc(captures.id))
       .limit(query.limit);
-    return rows.map(toCapture);
+    return rows.map(row => ({ ...toCapture(row), organization: row.organization, assetIds: row.assetIds }));
   }
   async update(actor: ActorContext, id: string, baseRevision: number, mutation: CaptureMutation) {
     return this.db.transaction(async tx => {

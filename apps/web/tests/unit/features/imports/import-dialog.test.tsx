@@ -1,24 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
 import { useState } from 'react';
-
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   ImportDialog,
   ImportOutcomeUnknownError,
   type WorkspaceImportApi,
 } from '../../../../src/features/imports/import-dialog';
+import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
 import { deferred } from '../../../support/deferred';
+
+afterEach(() => act(clearNotifications));
 
 function renderDialog(api: WorkspaceImportApi, onClose = vi.fn(), onImported = vi.fn()) {
   const queryClient = new QueryClient();
-  render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ImportDialog open api={api} onClose={onClose} onImported={onImported} />
     </QueryClientProvider>,
   );
-  return { onClose, onImported, queryClient };
+  return { onClose, onImported, queryClient, unmount: view.unmount };
 }
 
 function choose(files: File[]) {
@@ -251,4 +253,123 @@ it('starts with an empty selection after a successful import closes and the dial
 
   expect(screen.queryByText('已选择 1 个文件')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
+});
+
+it('retries only local finalization after a confirmed import and reports the receipt count', async () => {
+  const api = {
+    preview: vi.fn(async () => ({
+      documents: [{ path: 'one.md', title: 'One', parentPath: null, tags: [] }],
+      assetCount: 0,
+      warnings: [],
+    })),
+    importWorkspace: vi.fn(async () => ({ documents: [{ id: 'new', title: 'One', path: 'one.md' }], warnings: [] })),
+  };
+  const { queryClient, onImported } = renderDialog(api);
+  render(<NotificationViewport />);
+  choose([new File(['# One'], 'one.md')]);
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await screen.findByRole('tree', { name: '导入页面预览' });
+  vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(new Error('refresh failed'));
+  await userEvent.click(screen.getByRole('button', { name: '确认导入' }));
+  await screen.findByRole('button', { name: '重试刷新' });
+  expect(api.importWorkspace).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('button', { name: '重试刷新' }));
+  await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+  expect(api.importWorkspace).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('已导入 1 个页面。')).toBeVisible();
+});
+it('keeps an unknown import outcome persistent without offering another write', async () => {
+  const api = {
+    preview: vi.fn(async () => ({ documents: [], assetCount: 0, warnings: [] })),
+    importWorkspace: vi.fn(async () => {
+      throw new ImportOutcomeUnknownError();
+    }),
+  };
+  renderDialog(api);
+  render(<NotificationViewport />);
+  choose([new File(['# One'], 'one.md')]);
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await screen.findByRole('button', { name: '确认导入' });
+  await userEvent.click(screen.getByRole('button', { name: '确认导入' }));
+  await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+  expect(screen.queryByRole('button', { name: '重试导入' })).not.toBeInTheDocument();
+  expect(api.importWorkspace).toHaveBeenCalledTimes(1);
+});
+
+it('clears the preview error after safe read-only retry without importing any pages', async () => {
+  const preview = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('预览暂时不可用。'))
+    .mockResolvedValueOnce({
+      documents: [{ path: 'note.md', title: 'Note', parentPath: null, tags: [] }],
+      assetCount: 0,
+      warnings: [],
+    });
+  const importWorkspace = vi.fn();
+  renderDialog({ preview, importWorkspace });
+  render(<NotificationViewport />);
+  choose([new File(['# Note'], 'note.md')]);
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await userEvent.click(await screen.findByRole('button', { name: '重试预览' }));
+  expect(await screen.findByRole('button', { name: '确认导入' })).toBeEnabled();
+  expect(screen.queryByText('预览暂时不可用。')).not.toBeInTheDocument();
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(importWorkspace).not.toHaveBeenCalled();
+});
+
+it('does not recreate cleared notifications when an import completes after its session UI unmounts', async () => {
+  const gate = deferred<{ documents: []; warnings: [] }>();
+  const { unmount, onImported } = renderDialog({
+    preview: async () => ({ documents: [], assetCount: 0, warnings: [] }),
+    importWorkspace: () => gate.promise,
+  });
+  render(<NotificationViewport />);
+  choose([new File(['# One'], 'one.md')]);
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
+  unmount();
+  act(clearNotifications);
+  await act(async () => gate.resolve({ documents: [], warnings: [] }));
+  expect(screen.queryByText('已导入 0 个页面。')).not.toBeInTheDocument();
+  expect(onImported).not.toHaveBeenCalled();
+});
+
+it('does not publish an uncertain import error when the session unmounts during cache inspection', async () => {
+  const inspection = deferred<void>();
+  const { unmount, queryClient } = renderDialog({
+    preview: async () => ({ documents: [], assetCount: 0, warnings: [] }),
+    importWorkspace: async () => {
+      throw new ImportOutcomeUnknownError();
+    },
+  });
+  render(<NotificationViewport />);
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(() => inspection.promise);
+  choose([new File(['# One'], 'one.md')]);
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(5));
+  unmount();
+  act(clearNotifications);
+  await act(async () => inspection.resolve());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('aborts an unmounted preview and ignores its late failure without restoring notifications', async () => {
+  const gate = deferred<{ documents: []; assetCount: number; warnings: [] }>();
+  let signal: AbortSignal | undefined;
+  const { unmount } = renderDialog({
+    preview: async (_files, previewSignal) => {
+      signal = previewSignal;
+      return gate.promise;
+    },
+    importWorkspace: vi.fn(),
+  });
+  render(<NotificationViewport />);
+  choose([new File(['# One'], 'one.md')]);
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  unmount();
+  expect(signal?.aborted).toBe(true);
+  act(clearNotifications);
+  await act(async () => gate.reject(new Error('迟到的预览失败。')));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

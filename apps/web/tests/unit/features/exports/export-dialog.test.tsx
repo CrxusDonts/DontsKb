@@ -6,6 +6,7 @@ import type { WorkspaceExportApi } from '../../../../src/features/exports/export
 import { ExportDialog } from '../../../../src/features/exports/export-dialog';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
 import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
+import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
 import { deferred } from '../../../support/deferred';
 
 const nativeSave = vi.hoisted(() => vi.fn());
@@ -40,6 +41,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearNotifications();
   configurePlatform(browserPlatform);
   nativeSave.mockReset();
   cleanup();
@@ -278,4 +280,22 @@ describe('ExportDialog', () => {
     await act(async () => gate.resolve({ filename: 'late.zip', blob: new Blob(['late']) }));
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
+});
+
+it('keeps export errors persistent and retries the native save from the confirmed archive', async () => {
+  configurePlatform({ ...browserPlatform, kind: 'desktop' });
+  const blob = new Blob(['confirmed archive']);
+  const download = vi.fn(async () => ({ blob, filename: 'export.zip' }));
+  nativeSave.mockRejectedValueOnce(new Error('Native save failed')).mockResolvedValueOnce(true);
+  const { onClose } = renderDialog({ exportApi: { download } });
+  render(<NotificationViewport />);
+  await userEvent.click(await screen.findByRole('checkbox', { name: '项目' }));
+  await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
+  await screen.findByRole('button', { name: '重试保存' });
+  expect(screen.getByRole('checkbox', { name: '项目' })).toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: '重试保存' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(download).toHaveBeenCalledTimes(1);
+  expect(nativeSave).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('已保存 1 个页面的 ZIP。')).toBeVisible();
 });

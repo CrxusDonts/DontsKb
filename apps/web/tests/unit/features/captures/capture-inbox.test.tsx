@@ -132,7 +132,7 @@ it('keeps the collection update region mounted before and after external arrival
   setup({ list: async () => ({ items: [captureFixture()], nextCursor: null }) });
   await screen.findByRole('link', { name: '打开卡片：站点标题' });
   const updateRegion = screen.getByRole('status', { name: '收集更新' });
-  expect(screen.getByText('最近收集')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '最近收集' })).not.toBeInTheDocument();
   act(() => notifyCaptureCreated());
   expect(screen.getByRole('status', { name: '收集更新' })).toBe(updateRegion);
   expect(updateRegion).toContainElement(screen.getByRole('button', { name: '有新内容，点击刷新' }));
@@ -231,4 +231,42 @@ it('keeps the filter controls open while choosing a portalled type option', asyn
   expect(screen.getByLabelText('收集筛选')).toBeInTheDocument();
   fireEvent.click(option);
   expect(view.onFiltersChange).toHaveBeenCalledWith({ source: 'extension', kind: 'link' });
+});
+
+it('requests unorganized membership from the server and never supplements cards with detail reads', async () => {
+  const get = vi.fn().mockRejectedValue(new Error('No N+1 detail reads'));
+  const list = vi.fn<CaptureApi['list']>().mockResolvedValue({
+    items: [
+      captureFixture({
+        organization: { linkedDocumentCount: 0, generatedDocumentCount: 0, trashedDocumentCount: 1 },
+      }),
+    ],
+    nextCursor: 'next',
+  });
+  const api = { list, get };
+  const view = setup(api, { unorganized: true });
+  await screen.findByText('关联页面已回收');
+  expect(list.mock.calls[0]?.[0]).toEqual({ unorganized: true, limit: 20 });
+  fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  expect(list.mock.calls[1]?.[0]).toMatchObject({ unorganized: true, cursor: 'next' });
+  expect(get).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '只看未整理' }));
+  expect(view.onFiltersChange).toHaveBeenCalledWith({ unorganized: false });
+});
+
+it('keeps unorganized in independent cache keys and identifies the server-filtered empty state', async () => {
+  expect(captureKeys.list({ unorganized: true })).not.toEqual(captureKeys.list({}));
+  const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, { unorganized: true });
+  await screen.findByText('没有未整理的卡片');
+  fireEvent.click(screen.getByRole('button', { name: '查看全部卡片' }));
+  expect(view.onFiltersChange).toHaveBeenCalledWith({ unorganized: false });
+});
+
+it('preserves unknown legacy status without issuing a detail request', async () => {
+  const get = vi.fn().mockRejectedValue(new Error('No detail reads'));
+  const api = { list: async () => ({ items: [captureFixture()], nextCursor: null }), get };
+  setup(api);
+  await screen.findByText('整理状态待确认');
+  expect(get).not.toHaveBeenCalled();
 });

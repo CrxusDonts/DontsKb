@@ -1,20 +1,19 @@
-import { CURRENT_CONTENT_SCHEMA_VERSION, type ContentSchemaVersion, type EditorDocument } from '@dontskb/editor';
+import { createHash, randomUUID } from 'node:crypto';
+import { type ContentSchemaVersion, CURRENT_CONTENT_SCHEMA_VERSION, type EditorDocument } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
-import { createHash, randomUUID } from 'node:crypto';
-
-import { changeDocumentTree, type DocumentTreeSnapshot } from '../domain/document-tree-state';
-import { Document, RevisionConflictError, type DocumentSnapshot } from '../domain/document';
+import { Document, type DocumentSnapshot, RevisionConflictError } from '../domain/document';
 import type { DocumentRepository } from '../domain/document-repository';
 import {
   assertValidTreeMove,
+  type DocumentTreeItem,
   hasManualSiblingOrder,
   normalizeSiblingOrder,
   orderDocumentSiblings,
-  type DocumentTreeItem,
 } from '../domain/document-tree';
+import { changeDocumentTree, type DocumentTreeSnapshot } from '../domain/document-tree-state';
+import type { DocumentTreeWrite, DocumentWrite, DocumentWritePort } from './document-write-port';
 import { DocumentNotFoundError, InvalidDocumentMoveError } from './knowledge-errors';
-import type { DocumentWrite, DocumentWritePort, DocumentTreeWrite } from './document-write-port';
 
 export type CreateDocumentInput = {
   id: DocumentId;
@@ -82,8 +81,20 @@ function prepareSiblingRepairs(
 }
 
 function toTreeItem(snapshot: DocumentTreeSnapshot): DocumentTreeItem {
-  const { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt } = snapshot;
-  return { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt };
+  const { id, workspaceId, title, parentId, sortOrder, manualSortOrder, revision, status, updatedAt, previewText } =
+    snapshot;
+  return {
+    id,
+    workspaceId,
+    title,
+    parentId,
+    sortOrder,
+    manualSortOrder,
+    revision,
+    status,
+    updatedAt,
+    ...(previewText === undefined ? {} : { previewText }),
+  };
 }
 
 export class DocumentService {

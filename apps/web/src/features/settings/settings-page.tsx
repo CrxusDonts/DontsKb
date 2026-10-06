@@ -18,10 +18,11 @@ import { type ThemePreference, useThemePreference } from '../../app/theme';
 import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useDocumentApi } from '../documents/use-document';
 import { ExportDialog } from '../exports/export-dialog';
 import { ImportDialog } from '../imports/import-dialog';
-import { useReadingWidthPreference } from '../workspace/reading-preference';
+import { useReadingFontPreference, useReadingWidthPreference } from '../workspace/reading-preference';
 import { DeviceSessionsSection } from './device-sessions';
 import { DomainField, SecretField, SettingsField } from './settings-controls';
 import {
@@ -60,6 +61,7 @@ export function SettingsPage() {
   const documentApi = useDocumentApi();
   const [theme, setTheme] = useThemePreference();
   const [readingWidth, setReadingWidth] = useReadingWidthPreference();
+  const [readingFont, setReadingFont] = useReadingFontPreference();
   const [section, setSection] = useState<Section>('通用');
   const [aiTab, setAiTab] = useState<AiTab>('模型管理');
   const [importOpen, setImportOpen] = useState(false);
@@ -90,7 +92,8 @@ export function SettingsPage() {
     enableBeforeUnload: dirty,
     shouldBlockFn: async () =>
       !(await confirmAction('设置尚未保存，离开将放弃本次更改。', {
-        title: '放弃设置更改？',
+        title: '设置尚未保存',
+        confirmLabel: '仍然离开',
         cancelLabel: '保留并继续设置',
       })),
   });
@@ -265,7 +268,7 @@ export function SettingsPage() {
           {notice || (dirty ? '有未保存的服务配置更改' : '')}
         </p>
         {query.isPending ? (
-          <p>正在读取设置…</p>
+          <LoadingPlaceholder list label="正在读取设置…" />
         ) : query.isError ? (
           <p role="alert">
             无法读取设置。
@@ -321,6 +324,39 @@ export function SettingsPage() {
                     ))}
                   </div>
                 </section>
+                <section className="border-b border-subtle py-6 last:border-b-0" aria-labelledby="font-heading">
+                  <h3 id="font-heading" className="mt-0 mb-2 text-base font-semibold">
+                    正文字体
+                  </h3>
+                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
+                    选择阅读和写作时的字体，仅保存在本机。衬线使用设备已有字体。
+                  </p>
+                  <div
+                    className="state-switch inline-flex gap-1 rounded-lg border border-subtle bg-panel p-1"
+                    role="group"
+                    aria-label="正文字体"
+                  >
+                    {(['sans', 'serif'] as const).map(value => (
+                      <Button
+                        key={value}
+                        type="button"
+                        variant="ghost"
+                        className="min-h-11 px-4 aria-pressed:bg-raised aria-pressed:text-accent"
+                        aria-pressed={readingFont === value}
+                        onClick={() => setReadingFont(value)}
+                      >
+                        {value === 'sans' ? '无衬线' : '衬线'}
+                      </Button>
+                    ))}
+                  </div>
+                  <p
+                    className="mt-4 rounded-lg bg-panel p-4 text-base leading-7"
+                    aria-label="正文字体预览"
+                    data-reading-font={readingFont}
+                  >
+                    让文字安静地展开，在自己的节奏里记录想法。
+                  </p>
+                </section>
                 <section className="border-b border-subtle py-6 last:border-b-0" aria-labelledby="width-heading">
                   <h3 id="width-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
                     正文宽度
@@ -352,7 +388,7 @@ export function SettingsPage() {
                     aria-label={`正文宽度预览：${readingWidth === 'standard' ? '标准' : '宽版'}`}
                   >
                     <div
-                      className={`mx-auto rounded-md bg-surface px-4 py-3 transition-[max-width] duration-200 ${
+                      className={`mx-auto rounded-md bg-surface px-4 py-3 ${
                         readingWidth === 'standard' ? 'max-w-md' : 'max-w-none'
                       }`}
                     >
@@ -363,7 +399,7 @@ export function SettingsPage() {
                         <span className="h-1.5 w-3/4 rounded-full bg-[var(--border-subtle)]" />
                       </div>
                     </div>
-                    <p className="mt-2 mb-0 text-center text-xs text-subtle">
+                    <p className="mt-2 mb-0 text-center text-[13px] text-subtle">
                       {readingWidth === 'standard' ? '较短行宽，适合连续阅读' : '使用更多可用空间，适合图表与并列内容'}
                     </p>
                   </div>

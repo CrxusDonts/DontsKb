@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CaptureOperationConflictError,
   CaptureService,
@@ -102,11 +102,33 @@ describe('capture validation and lifecycle', () => {
     expect(first.nextCursor).toEqual(expect.any(String));
     const second = await service.list(actor, { cursor: first.nextCursor!, limit: 1 });
     expect(second.items[0]?.id).not.toBe(first.items[0]?.id);
-    for (const filters of [{ trashed: true }, { kind: 'link' }, { source: 'cli' }, { query: 'changed' }]) {
+    for (const filters of [
+      { unorganized: true },
+      { trashed: true },
+      { kind: 'link' },
+      { source: 'cli' },
+      { query: 'changed' },
+    ]) {
       await expect(service.list(actor, { ...filters, cursor: first.nextCursor! } as never)).rejects.toThrow();
     }
     await expect(service.list(actor, { limit: 51 })).rejects.toThrow();
     await expect(service.list(actor, { cursor: 'not-a-cursor' })).rejects.toThrow();
+  });
+  it('passes the whole-collection organization filter to storage and returns authoritative counts', async () => {
+    const receipt = await service.create(actor, input());
+    const capture = repository.records.get(receipt.captureId)!.capture;
+    const list = vi.spyOn(repository, 'list').mockResolvedValue([
+      {
+        ...capture,
+        organization: { linkedDocumentCount: 0, generatedDocumentCount: 0, trashedDocumentCount: 1 },
+        assetIds: [],
+      },
+    ]);
+    const page = await service.list(actor, { unorganized: true, limit: 1 } as never);
+    expect(list).toHaveBeenCalledWith(actor, expect.objectContaining({ unorganized: true, limit: 2 }));
+    expect(page.items[0]).toMatchObject({
+      organization: { linkedDocumentCount: 0, generatedDocumentCount: 0, trashedDocumentCount: 1 },
+    });
   });
   it('denies nonmembers before every operation', async () => {
     const other = { ...actor, userId: randomUUID() as never };

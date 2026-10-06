@@ -4,6 +4,8 @@
 
 /* Existing base/editor styles own document defaults; intentionally omit Preflight. */
 @theme inline {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
   --radius-md: var(--radius-sm);
   --radius-lg: var(--radius-md);
   --radius-xl: var(--radius-lg);

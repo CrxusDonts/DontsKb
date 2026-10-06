@@ -7,22 +7,16 @@ import {
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { type AssetApi, createAssetApi } from '../assets/asset-api';
+import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
+import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { authSession } from '../auth/auth-client';
+import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
 import { HtmlDialog, rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { type HtmlDraft } from '../html/html-draft-store';
 import { decodeHtmlInput } from '../html/html-input';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
-import {
-  captureHtmlInsertionTarget,
-  insertHtmlAtTarget,
-  mapHtmlInsertionTarget,
-  type HtmlInsertionTarget,
-} from './html-insertion-target';
-import { type AssetApi, createAssetApi } from '../assets/asset-api';
-import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
-import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
-import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
 import { BlockControls } from './block-controls';
 import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
@@ -44,6 +38,12 @@ import {
   slashTextInRange,
 } from './editor-menu-commands';
 import { FormatToolbar } from './format-toolbar';
+import {
+  captureHtmlInsertionTarget,
+  type HtmlInsertionTarget,
+  insertHtmlAtTarget,
+  mapHtmlInsertionTarget,
+} from './html-insertion-target';
 import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
 import { InternalLinkMenu } from './internal-link-menu';
 import { PagePreview } from './page-preview';
@@ -52,6 +52,7 @@ import { SelectionToolbar } from './selection-toolbar';
 import { filterSlashItems, type SlashItem } from './slash-items';
 import { SlashMenu } from './slash-menu';
 import { TableToolbar } from './table-toolbar';
+import { useEmptyEditorHint } from './use-empty-editor-hint';
 
 interface DocumentEditorProps {
   documentId?: string | undefined;
@@ -116,7 +117,20 @@ export function DocumentEditor({
       htmlEmbed: createHtmlNodeViewExtension(),
       columns: createColumnsNodeViewExtension(),
       codeBlock: createCodeBlockNodeViewExtension(),
-    }).filter(extension => extension.name !== 'assetImage' && extension.name !== 'attachment'),
+    })
+      .filter(extension => extension.name !== 'assetImage' && extension.name !== 'attachment')
+      .map(extension =>
+        extension.name === 'placeholder'
+          ? extension.configure({
+              placeholder: ({ node, editor: current }: { node: { type: { name: string } }; editor: Editor }) =>
+                node.type.name === 'detailsSummary'
+                  ? '折叠块标题'
+                  : current.isEmpty
+                    ? '开始写作，输入 / 插入内容，输入 [[ 链接页面…'
+                    : '输入 / 打开命令菜单…',
+            })
+          : extension,
+      ),
     ...createAssetNodeViewExtensions(),
     createAssetUploadExtension(uploadController),
     ClipboardExtension.configure({ workspaceId }),
@@ -651,6 +665,8 @@ export function DocumentEditor({
     };
   }, [uploadController]);
 
+  useEmptyEditorHint(editor, editable);
+
   useLayoutEffect(() => {
     const changed = editor.isEditable !== editable;
     const browserSelection = window.getSelection();
@@ -739,6 +755,46 @@ export function DocumentEditor({
       clearTarget();
     };
   }, [editor, targetBlockId, blockNavigationToken]);
+
+  useEffect(() => {
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let highlighted: HTMLElement | undefined;
+    const clear = () => {
+      highlighted?.classList.remove('document-restored-flash');
+      highlighted = undefined;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+    const restored = (event: Event) => {
+      if (!(event instanceof CustomEvent) || event.detail?.documentId !== documentId) return;
+      cancelAnimationFrame(frame);
+      clear();
+      frame = requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        if (editor.view.dom.closest('dialog, [role="dialog"]')) return;
+        const scrollRegion = editor.view.dom.closest('.workspace-main');
+        const bounds = scrollRegion?.getBoundingClientRect();
+        const header = scrollRegion?.querySelector('.workspace-topbar')?.getBoundingClientRect();
+        const top = Math.max(0, bounds?.top ?? 0, header?.bottom ?? 0);
+        const bottom = Math.min(innerHeight, bounds?.bottom ?? innerHeight);
+        highlighted = Array.from(editor.view.dom.querySelectorAll<HTMLElement>(':scope > [data-blockid]')).find(
+          block => {
+            const rect = block.getBoundingClientRect();
+            return rect.bottom > top && rect.top < bottom;
+          },
+        );
+        // Visual feedback only: restoration must retain scroll, focus and editor selection.
+        highlighted?.classList.add('document-restored-flash');
+        timer = setTimeout(clear, 1500);
+      });
+    };
+    window.addEventListener('dontskb:document-restored', restored);
+    return () => {
+      window.removeEventListener('dontskb:document-restored', restored);
+      cancelAnimationFrame(frame);
+      clear();
+    };
+  }, [editor, documentId]);
 
   const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
   const filteredItems = useMemo(() => filterSlashItems(currentSlashQuery ?? ''), [currentSlashQuery]);

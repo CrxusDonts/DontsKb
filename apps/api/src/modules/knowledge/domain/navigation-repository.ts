@@ -3,6 +3,7 @@ import type { ActorContext, DocumentId } from '@dontskb/shared';
 export interface NavigationDocument {
   documentId: string;
   title: string;
+  previewText?: string;
   updatedAt: Date;
 }
 export interface DocumentNavigation {

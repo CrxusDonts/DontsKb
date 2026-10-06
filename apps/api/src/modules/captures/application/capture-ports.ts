@@ -9,7 +9,18 @@ export interface CaptureReceipt {
   duplicateUrl: boolean;
   webPath: string;
 }
+export interface CaptureOrganization {
+  linkedDocumentCount: number;
+  generatedDocumentCount: number;
+  trashedDocumentCount: number;
+}
+export interface CaptureListing extends Capture {
+  organization: CaptureOrganization;
+  assetIds: string[];
+}
 export interface CaptureDetail extends Capture {
+  organization?: CaptureOrganization;
+
   displayTitle: string;
   assetIds: string[];
 }
@@ -19,6 +30,7 @@ export interface CapturePage {
 }
 export interface CaptureListInput {
   trashed?: boolean | undefined;
+  unorganized?: boolean | undefined;
   kind?: CaptureKind | undefined;
   source?: CaptureSource | undefined;
   query?: string | undefined;
@@ -27,6 +39,7 @@ export interface CaptureListInput {
 }
 export interface CaptureListQuery {
   trashed: boolean;
+  unorganized: boolean;
   kind?: CaptureKind;
   source?: CaptureSource;
   query: string;
@@ -47,6 +60,6 @@ export interface CaptureStore extends CaptureRepository {
     assetIds: readonly string[],
   ): Promise<{ receipt: CaptureReceipt; created: boolean }>;
   assetIds(workspaceId: string, captureId: string): Promise<string[]>;
-  list(actor: ActorContext, query: CaptureListQuery): Promise<Capture[]>;
+  list(actor: ActorContext, query: CaptureListQuery): Promise<CaptureListing[]>;
   update(actor: ActorContext, id: string, baseRevision: number, mutation: CaptureMutation): Promise<CaptureReceipt>;
 }

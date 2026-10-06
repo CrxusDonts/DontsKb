@@ -6,6 +6,7 @@ import { useApiClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { Input, inputClassName } from '../../ui/input';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useLogoutDeparture } from '../auth/logout-button';
 import {
   type Capture,
@@ -55,7 +56,7 @@ export function CaptureDetail({
         <ArrowLeftIcon size={18} aria-hidden="true" />
         返回收集箱
       </Button>
-      {detail.isPending ? <p role="status">正在加载卡片…</p> : null}
+      {detail.isPending ? <LoadingPlaceholder article label="正在加载卡片…" /> : null}
       {detail.error ? (
         <div role="alert">
           <p>{detail.error.message}</p>
@@ -99,7 +100,8 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
     return (
       !guard.current.dirty ||
       (await confirmAction('修改尚未保存，离开将放弃本地修改。', {
-        confirmLabel: '放弃修改并离开',
+        title: '卡片修改尚未保存',
+        confirmLabel: '仍然离开',
         cancelLabel: '继续编辑',
       }))
     );
@@ -140,8 +142,8 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
     return () => window.removeEventListener('beforeunload', before);
   }, []);
   function accept(next: Capture) {
-    updateCaptureCaches(client, next);
     if (!alive.current) return;
+    updateCaptureCaches(client, next);
     setCapture(next);
     setTitle(next.userTitle ?? '');
     setNote(next.note ?? '');
@@ -507,17 +509,23 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           capture={capture}
           mode={documentMode}
           onClose={() => setDocumentMode(null)}
-          onLinked={documentLinks => accept({ ...captureRef.current, documentLinks })}
+          onLinked={documentLinks => {
+            const { organization: _organization, ...snapshot } = captureRef.current;
+            accept({ ...snapshot, documentLinks });
+            void reload();
+          }}
           onRefresh={reload}
           onCreated={(receipt, pageTitle) => {
+            const { organization: _organization, ...snapshot } = captureRef.current;
             accept({
-              ...captureRef.current,
+              ...snapshot,
               revision: Math.max(captureRef.current.revision, receipt.captureRevision),
               documentLinks: [
                 ...(captureRef.current.documentLinks ?? []).filter(link => link.documentId !== receipt.documentId),
                 { documentId: receipt.documentId, title: pageTitle, status: 'active' },
               ],
             });
+            void reload();
             void client.invalidateQueries({ queryKey: ['document-tree'] });
           }}
         />

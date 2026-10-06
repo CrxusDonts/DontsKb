@@ -170,11 +170,39 @@ describe('Capture HTTP contract', () => {
       .query({ cursor: body.nextCursor, source: 'cli' })
       .set('Authorization', 'Bearer test-access')
       .expect(400);
-    for (const query of ['limit=51', 'trashed=yes', 'unknown=x', 'kind=unknown'])
+    for (const query of ['limit=51', 'trashed=yes', 'unorganized=yes', 'unknown=x', 'kind=unknown'])
       await request(app.getHttpServer())
         .get(`/api/v1/captures?${query}`)
         .set('Authorization', 'Bearer test-access')
         .expect(400);
+  });
+  it('publishes organization counts and filters unorganized cards before pagination', async () => {
+    const first = await create().expect(201);
+    const linked = await create().expect(201);
+    repository.organizations.set(linked.body.captureId, {
+      linkedDocumentCount: 2,
+      generatedDocumentCount: 1,
+      trashedDocumentCount: 0,
+    });
+    const filtered = await request(app.getHttpServer())
+      .get('/api/v1/captures?unorganized=true&limit=1')
+      .set('Authorization', 'Bearer test-access')
+      .expect(200);
+    expect(filtered.body.items.map((item: { id: string }) => item.id)).toEqual([first.body.captureId]);
+    expect(filtered.body.items[0].organization).toEqual({
+      linkedDocumentCount: 0,
+      generatedDocumentCount: 0,
+      trashedDocumentCount: 0,
+    });
+    expect(filtered.body.nextCursor).toBeNull();
+    const all = await request(app.getHttpServer())
+      .get('/api/v1/captures?unorganized=false')
+      .set('Authorization', 'Bearer test-access')
+      .expect(200);
+    expect(
+      all.body.items.find((item: { id: string }) => item.id === linked.body.captureId).organization
+        .generatedDocumentCount,
+    ).toBe(1);
   });
   it('publishes strict document preview, commit and relation contracts', async () => {
     const id = randomUUID();

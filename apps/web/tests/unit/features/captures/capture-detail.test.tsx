@@ -9,6 +9,7 @@ import {
 } from '../../../../src/features/captures/capture-api';
 import { CaptureDetail } from '../../../../src/features/captures/capture-detail';
 import { confirmAction } from '../../../../src/ui/confirm-action';
+import { deferred } from '../../../support/deferred';
 import { captureFixture } from './capture-fixture';
 
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn().mockResolvedValue(false) }));
@@ -51,7 +52,7 @@ function setup(overrides: Partial<CaptureDetailApi> = {}) {
     </QueryClientProvider>
   );
   const rendered = render(view(capture.id));
-  return { api, client, session, open: (id: string) => rendered.rerender(view(id)) };
+  return { api, client, session, unmount: rendered.unmount, open: (id: string) => rendered.rerender(view(id)) };
 }
 it('shows immutable source and preview separately, focuses h1 and submits only user fields with baseRevision', async () => {
   const { api } = setup();
@@ -233,4 +234,23 @@ it('undo fences an older in-flight list response before restoring list membershi
   expect(client.getQueryData(key)).toMatchObject({
     pages: [{ items: [{ id: 'capture-1', revision: 3, trashedAt: null }] }],
   });
+});
+
+it('does not republish a late detail reload after unmount and clearing session caches', async () => {
+  const pending = deferred<ReturnType<typeof captureFixture>>();
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(captureFixture())
+    .mockImplementationOnce(() => pending.promise);
+  const { client, unmount } = setup({ get, update: vi.fn().mockRejectedValue(new CaptureRevisionConflictError()) });
+  await screen.findByLabelText('我的备注');
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '本地修改' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重新载入服务器版本' }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  unmount();
+  client.clear();
+  await act(async () => pending.resolve(captureFixture({ revision: 3, note: '晚到的服务器版本' })));
+  expect(client.getQueryData(captureKeys.detail('capture-1'))).toBeUndefined();
+  expect(client.getQueryCache().getAll()).toHaveLength(0);
 });

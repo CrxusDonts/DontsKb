@@ -27,6 +27,8 @@ for (const width of [1440, 375]) {
       await expect(create).toBeDisabled();
       await expect(title).toHaveValue('');
       await expect(title).toBeEnabled();
+      await expect(title).toBeFocused();
+      await title.press('Enter');
       await expect(page.getByRole('textbox', { name: '正文编辑器' })).toBeFocused();
       await title.click();
       await expect(title).toBeFocused();
@@ -86,12 +88,14 @@ test('a new article accepts writing immediately and title Enter returns to the b
   await expect(more).toBeFocused();
   await page.getByRole('button', { name: '新建文章', exact: true }).click();
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
+  const title = page.getByRole('textbox', { name: '页面标题' });
+  await expect(title).toBeFocused();
+  await title.press('Enter');
   await expect(editor).toBeFocused();
   await page.keyboard.type('Start writing');
   await expect(editor).toContainText('Start writing');
-  const title = page.getByRole('textbox', { name: '页面标题' });
   await expect(title).toHaveValue('');
-  await expect(title).toHaveAttribute('placeholder', '添加标题');
+  await expect(title).toHaveAttribute('placeholder', '请输入标题');
   await title.fill('我的文章');
   await title.dispatchEvent('compositionstart');
   await title.press('Enter');

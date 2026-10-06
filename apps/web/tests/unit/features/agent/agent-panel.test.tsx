@@ -587,3 +587,53 @@ it('keeps the composer focused when StrictMode replays the open-panel effect', a
   await act(async () => {});
   expect(screen.getByRole('textbox', { name: '给助手的问题' })).toHaveFocus();
 });
+
+it('keeps an already verified preview ready when viewing the same proposal again from split chat', async () => {
+  const content = {
+    type: 'doc',
+    content: [{ type: 'paragraph', attrs: { blockId: 'one' }, content: [{ type: 'text', text: '正文' }] }],
+  };
+  const snapshot = {
+    schemaVersion: 1,
+    sequence: 0,
+    conversation: { id: 'conversation', title: '审阅' },
+    messages: [],
+    runs: [{ id: 'run', status: 'waiting_confirmation', modelId: 'model', networkEnabled: false }],
+    proposals: [
+      {
+        id: 'proposal',
+        documentId: 'article',
+        runId: 'run',
+        status: 'pending',
+        summary: '修改标题',
+        digest: 'digest',
+        preview: {
+          document: { title: '建议标题', content },
+          before: { title: '原始标题', content },
+          changedBlockIds: [],
+        },
+      },
+    ],
+    tasks: [],
+    artifacts: [],
+  };
+  api.GET.mockImplementation((path: string) =>
+    Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+  );
+  function View() {
+    const { setConversationId } = useAgentSessionStore();
+    useEffect(() => setConversationId('conversation'), []);
+    return <AgentPanel open onClose={() => {}} currentDocumentId="article" saveStatus="saved" />;
+  }
+  render(
+    <AgentProvider>
+      <View />
+    </AgentProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '查看修改' }));
+  const approval = await screen.findByRole('button', { name: '确认修改《建议标题》' });
+  await waitFor(() => expect(approval).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '展开对话' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看修改' }));
+  expect(approval).toBeEnabled();
+});
