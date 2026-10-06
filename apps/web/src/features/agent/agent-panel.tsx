@@ -21,7 +21,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { SegmentedControl } from '../../ui/segmented-control';
@@ -188,6 +188,7 @@ export function AgentPanel(props: AgentPanelProps) {
   if (proposal && !reviewPositions.current.has(proposal.id))
     reviewPositions.current.set(proposal.id, { scrollTop: 0, view: 'changes' });
   const models = agent.enabledModels;
+  const modelDescriptionId = useId();
   const selectedModel = agent.selectedModelId;
   const unsupportedImage =
     draft.contexts.some(context => context.mimeType?.startsWith('image/')) &&
@@ -932,174 +933,184 @@ export function AgentPanel(props: AgentPanelProps) {
                 </div>
               </ThreadPrimitive.Viewport>
               <form
-                className="agent-composer mx-3 mb-3 min-w-0 shrink-0 max-md:mb-[max(12px,env(safe-area-inset-bottom))]"
+                className="agent-composer mx-3 mb-3 flex min-h-0 min-w-0 max-h-[60dvh] shrink-0 flex-col max-md:mb-[max(12px,env(safe-area-inset-bottom))]"
                 onSubmit={event => {
                   event.preventDefault();
                   if (!composing.current && canSend) void agent.send();
                 }}
               >
-                {agent.uploads.map(upload => (
-                  <div
-                    className="agent-upload mb-2 rounded-lg border border-subtle p-2 text-xs [overflow-wrap:anywhere]"
-                    key={upload.id}
-                  >
-                    <span>
-                      {upload.file.name} · {upload.status === 'uploading' ? '正在上传…' : '上传失败'}
-                    </span>
-                    {upload.status === 'uploading' ? (
-                      <progress
-                        className="block w-full accent-[var(--accent)]"
-                        aria-label={`上传 ${upload.file.name}`}
-                      />
-                    ) : (
-                      <>
-                        <p role="alert">{upload.error}</p>
-                        <Button variant="ghost" type="button" onClick={() => agent.retryUpload(upload.id)}>
-                          重试上传
-                        </Button>
-                      </>
-                    )}
-                    <Button variant="ghost" type="button" onClick={() => agent.removeUpload(upload.id)}>
-                      {upload.status === 'uploading' ? '取消上传' : '移除附件'}
-                    </Button>
-                  </div>
-                ))}
-                {draft.contexts.length ? (
-                  <div className="agent-context-list mb-2 flex max-h-30 flex-wrap gap-1.5 overflow-auto">
-                    {draft.contexts.map((context, index) => (
-                      <div
-                        key={index}
-                        className="agent-context-chip flex max-w-full items-start gap-1 rounded-md border border-subtle bg-panel/60 pl-2 text-xs [&>details]:min-w-0 [&>details]:flex-1 [&>button]:shrink-0"
-                      >
-                        <ContextItem context={context} onOpen={props.onOpenDocument} />
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-7 min-h-7"
-                          type="button"
-                          aria-label={`移除${context.title ?? '上下文'}`}
-                          onClick={() =>
-                            agent.updateDraft({ contexts: draft.contexts.filter((_, position) => position !== index) })
-                          }
-                        >
-                          <XIcon size={16} />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                {unsupportedImage ? <p role="alert">当前模型不支持图片，请移除图片附件或选择支持图片的模型。</p> : null}
-                {!models.length ? (
-                  <p>
-                    先配置一个模型连接。
-                    <Link
-                      className="text-accent underline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
-                      to="/settings"
+                <div className="agent-composer-content min-h-0 overflow-y-auto">
+                  {agent.uploads.map(upload => (
+                    <div
+                      className="agent-upload mb-2 rounded-lg border border-subtle p-2 text-xs [overflow-wrap:anywhere]"
+                      key={upload.id}
                     >
-                      前往设置
-                    </Link>
-                    ，已输入内容会保留。
-                  </p>
-                ) : null}
-                <div className="agent-prompt-shell rounded-xl border border-control bg-raised p-2 transition-colors focus-within:border-[var(--focus-ring)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--focus-ring)]">
-                  <label className="agent-input-label sr-only" htmlFor="agent-message-input">
-                    给助手的问题
-                  </label>
-                  <Textarea
-                    variant="plain"
-                    className="block max-h-[24dvh] min-h-20 w-full resize-none rounded-lg border-0 bg-transparent p-2 font-[inherit] text-sm leading-relaxed text-foreground outline-none [field-sizing:content] placeholder:text-subtle max-md:text-base"
-                    id="agent-message-input"
-                    ref={input}
-                    value={draft.text}
-                    maxLength={16000}
-                    rows={2}
-                    placeholder="问点什么，或描述你想做的修改…"
-                    onChange={event => agent.updateDraft({ text: event.target.value })}
-                    onCompositionStart={() => {
-                      composing.current = true;
-                    }}
-                    onCompositionEnd={() => {
-                      composing.current = false;
-                    }}
-                    onKeyDown={event => {
-                      if (
-                        event.key === 'Enter' &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing &&
-                        !composing.current &&
-                        window.matchMedia('(pointer: fine)').matches
-                      ) {
-                        event.preventDefault();
-                        if (canSend) void agent.send();
-                      }
-                    }}
-                  />
-                  {draft.refineProposalId ? (
-                    <div className="agent-refinement-context m-1 rounded-lg bg-panel p-2 text-xs text-muted">
                       <span>
-                        继续调整：
-                        {snapshot?.proposals.find(item => item.id === draft.refineProposalId)?.summary ?? '已选提案'}
+                        {upload.file.name} · {upload.status === 'uploading' ? '正在上传…' : '上传失败'}
                       </span>
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => agent.updateDraft({ refineProposalId: undefined })}
-                      >
-                        取消继续调整
+                      {upload.status === 'uploading' ? (
+                        <progress
+                          className="block w-full accent-[var(--accent)]"
+                          aria-label={`上传 ${upload.file.name}`}
+                        />
+                      ) : (
+                        <>
+                          <p role="alert">{upload.error}</p>
+                          <Button variant="ghost" type="button" onClick={() => agent.retryUpload(upload.id)}>
+                            重试上传
+                          </Button>
+                        </>
+                      )}
+                      <Button variant="ghost" type="button" onClick={() => agent.removeUpload(upload.id)}>
+                        {upload.status === 'uploading' ? '取消上传' : '移除附件'}
                       </Button>
-                      <p>保留上一版，新建议仍需确认后才会应用。</p>
                     </div>
-                  ) : pending.length ? (
-                    <p className="agent-muted text-xs leading-relaxed text-muted">
-                      发送其他要求会放弃待确认提案。要保留修改基础，请先选择“继续调整”。
+                  ))}
+                  {draft.contexts.length ? (
+                    <div className="agent-context-list mb-2 flex max-h-30 flex-wrap gap-1.5 overflow-auto">
+                      {draft.contexts.map((context, index) => (
+                        <div
+                          key={index}
+                          className="agent-context-chip flex max-w-full items-start gap-1 rounded-md border border-subtle bg-panel/60 pl-2 text-xs [&>details]:min-w-0 [&>details]:flex-1 [&>button]:shrink-0"
+                        >
+                          <ContextItem context={context} onOpen={props.onOpenDocument} />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 min-h-7"
+                            type="button"
+                            aria-label={`移除${context.title ?? '上下文'}`}
+                            onClick={() =>
+                              agent.updateDraft({
+                                contexts: draft.contexts.filter((_, position) => position !== index),
+                              })
+                            }
+                          >
+                            <XIcon size={16} />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {unsupportedImage ? (
+                    <p role="alert">当前模型不支持图片，请移除图片附件或选择支持图片的模型。</p>
+                  ) : null}
+                  {!models.length ? (
+                    <p>
+                      先配置一个模型连接。
+                      <Link
+                        className="text-accent underline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                        to="/settings"
+                      >
+                        前往设置
+                      </Link>
+                      ，已输入内容会保留。
                     </p>
                   ) : null}
-                  <div className="agent-composer-tools mt-1 flex min-w-0 flex-wrap items-center gap-1 border-t border-subtle/60 pt-2">
-                    <AgentAttachments
-                      canAttachArticle={!!props.currentDocumentId}
-                      disabled={draft.contexts.length + agent.uploads.length >= 12}
-                      onArticle={attachArticle}
-                      onFile={file => {
-                        void agent.uploadFile(file);
+                  <div className="agent-prompt-shell rounded-xl border border-control bg-raised p-2 transition-colors focus-within:border-[var(--focus-ring)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--focus-ring)]">
+                    <label className="agent-input-label sr-only" htmlFor="agent-message-input">
+                      给助手的问题
+                    </label>
+                    <Textarea
+                      variant="plain"
+                      className="block max-h-[24dvh] min-h-20 w-full resize-none rounded-lg border-0 bg-transparent p-2 font-[inherit] text-sm leading-relaxed text-foreground outline-none [field-sizing:content] placeholder:text-subtle max-md:text-base"
+                      id="agent-message-input"
+                      ref={input}
+                      value={draft.text}
+                      maxLength={16000}
+                      rows={2}
+                      placeholder="问点什么，或描述你想做的修改…"
+                      onChange={event => agent.updateDraft({ text: event.target.value })}
+                      onCompositionStart={() => {
+                        composing.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        composing.current = false;
+                      }}
+                      onKeyDown={event => {
+                        if (
+                          event.key === 'Enter' &&
+                          !event.shiftKey &&
+                          !event.nativeEvent.isComposing &&
+                          !composing.current &&
+                          window.matchMedia('(pointer: fine)').matches
+                        ) {
+                          event.preventDefault();
+                          if (canSend) void agent.send();
+                        }
                       }}
                     />
-                    <Combobox
-                      className="agent-model-select w-0 min-w-0 flex-1 text-xs"
-                      variant="ghost"
-                      aria-label="选择助手模型"
-                      value={selectedModel}
-                      disabled={!models.length}
-                      onValueChange={modelId => agent.updateDraft({ modelId })}
-                    >
-                      {!models.length ? (
-                        <option value="">未配置模型</option>
-                      ) : (
-                        models.map(model => (
-                          <option key={`${model.connectionName}:${model.id}`} value={model.id}>
-                            {model.name}
-                          </option>
-                        ))
-                      )}
-                    </Combobox>
-                    {active?.status === 'running' ? (
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        aria-label="停止运行"
-                        disabled={agent.busy}
-                        onClick={() => void agent.cancel(active.id)}
-                      >
-                        <StopIcon size={18} />
-                      </Button>
+                    {draft.refineProposalId ? (
+                      <div className="agent-refinement-context m-1 rounded-lg bg-panel p-2 text-xs text-muted">
+                        <span>
+                          继续调整：
+                          {snapshot?.proposals.find(item => item.id === draft.refineProposalId)?.summary ?? '已选提案'}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          onClick={() => agent.updateDraft({ refineProposalId: undefined })}
+                        >
+                          取消继续调整
+                        </Button>
+                        <p>保留上一版，新建议仍需确认后才会应用。</p>
+                      </div>
+                    ) : pending.length ? (
+                      <p className="agent-muted text-xs leading-relaxed text-muted">
+                        发送其他要求会放弃待确认提案。要保留修改基础，请先选择“继续调整”。
+                      </p>
                     ) : null}
-                    <Button type="submit" variant="primary" className="min-w-18 whitespace-normal" disabled={!canSend}>
-                      <PaperPlaneTiltIcon size={17} />
-                      <span>{agent.busy ? '提交中…' : active?.status === 'running' ? '排队' : '发送'}</span>
-                    </Button>
                   </div>
                 </div>
-                <p className="agent-composer-note m-0 px-2 pt-2 text-[0.8125rem] leading-4 text-subtle">
+                <div className="agent-composer-tools mt-1 flex min-w-0 shrink-0 flex-wrap items-center gap-1 rounded-lg border border-control bg-raised p-2">
+                  <AgentAttachments
+                    canAttachArticle={!!props.currentDocumentId}
+                    disabled={draft.contexts.length + agent.uploads.length >= 12}
+                    onArticle={attachArticle}
+                    onFile={file => {
+                      void agent.uploadFile(file);
+                    }}
+                  />
+                  <span className="sr-only" id={modelDescriptionId}>
+                    {models.find(model => model.id === selectedModel)?.name}
+                  </span>
+                  <Combobox
+                    className="agent-model-select w-0 min-w-0 flex-1 text-xs [&>span:first-child]:line-clamp-2"
+                    variant="ghost"
+                    aria-label="选择助手模型"
+                    aria-describedby={modelDescriptionId}
+                    value={selectedModel}
+                    disabled={!models.length}
+                    onValueChange={modelId => agent.updateDraft({ modelId })}
+                  >
+                    {!models.length ? (
+                      <option value="">未配置模型</option>
+                    ) : (
+                      models.map(model => (
+                        <option key={`${model.connectionName}:${model.id}`} value={model.id}>
+                          {model.name}
+                        </option>
+                      ))
+                    )}
+                  </Combobox>
+                  {active?.status === 'running' ? (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      aria-label="停止运行"
+                      disabled={agent.busy}
+                      onClick={() => void agent.cancel(active.id)}
+                    >
+                      <StopIcon size={18} />
+                    </Button>
+                  ) : null}
+                  <Button type="submit" variant="primary" className="min-w-18 whitespace-normal" disabled={!canSend}>
+                    <PaperPlaneTiltIcon size={17} />
+                    <span>{agent.busy ? '提交中…' : active?.status === 'running' ? '排队' : '发送'}</span>
+                  </Button>
+                </div>
+                <p className="agent-composer-note m-0 shrink-0 px-2 pt-2 text-[0.8125rem] leading-4 text-subtle">
                   修改会先生成提案，由你确认后应用。
                 </p>
               </form>

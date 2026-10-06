@@ -220,7 +220,7 @@ for (const width of [320, 375, 768, 1024, 1440])
     const preview = state.requests.find(row => row.path.endsWith('/merge-preview'))!.body as MergeInput;
     expect(preview.items.map(item => item.id)).toEqual([state.cards[1]!.id, state.cards[0]!.id]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath('workbench-preview.png') });
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('workbench-preview.png') });
     await page.getByRole('button', { name: '确认生成页面', exact: true }).click();
     await expect(page.getByRole('link', { name: '打开整理页面 →' })).toHaveAttribute('href', '/documents/merged-page');
     await page.getByRole('button', { name: '继续整理' }).click();
@@ -383,4 +383,27 @@ for (const width of [1440, 1920]) {
       .poll(() => card.evaluate(node => getComputedStyle(node).backgroundColor))
       .not.toBe('rgb(255, 255, 255)');
   });
+}
+
+for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+  for (const theme of ['light', 'dark']) {
+    test(`Pure visual matrix captures ${width}px ${theme}`, async ({ page }, info) => {
+      await setup(page);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
+      await page.goto('/captures');
+      await expect(page.getByRole('link', { name: '打开卡片：资料 1' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ animations: 'disabled', path: info.outputPath(`captures-${width}-${theme}.png`) });
+      await choose(page);
+      await expect(page.getByRole('heading', { name: '整理 2 张卡片' })).toBeVisible();
+      if (width === 320) {
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await page.screenshot({ animations: 'disabled', path: info.outputPath(`capture-batch-${width}-${theme}.png`) });
+    });
+  }
 }

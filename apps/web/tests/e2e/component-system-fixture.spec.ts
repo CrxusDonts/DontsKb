@@ -31,7 +31,8 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
     const launcher = page.getByRole('button', { name: '打开整理弹窗' });
-    await launcher.click();
+    await launcher.focus();
+    await launcher.press('Enter');
     const nested = page.getByRole('combobox', { name: '弹窗类型' });
     await nested.click();
     await page.keyboard.press('Escape');

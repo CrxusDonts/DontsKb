@@ -277,7 +277,7 @@ export function SearchDialog({
     >
       <DialogSurface
         ref={dialogRef}
-        className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
+        className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-subtle bg-raised text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -401,7 +401,7 @@ export function SearchDialog({
 
         {!filtersOpen ? null : (
           <div
-            className="search-filters grid shrink-0 grid-cols-1 gap-3 border-b border-subtle bg-surface px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-[0.8125rem] sm:[&>button]:col-span-3"
+            className="search-filters grid max-h-[32dvh] shrink-0 grid-cols-1 overflow-y-auto gap-3 border-b border-subtle bg-surface px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-[0.8125rem] sm:[&>button]:col-span-3"
             id={`${titleId}-filters`}
           >
             <label>
@@ -469,7 +469,7 @@ export function SearchDialog({
             ) : null}
           </div>
         )}
-        <div className="search-dialog-body min-h-0 flex-1 overflow-y-auto px-2 py-3">
+        <div className="search-dialog-body min-h-40 flex-1 shrink-0 overflow-y-auto px-2 py-3">
           {!hasQuery && navigation.error !== null ? (
             <div
               className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"

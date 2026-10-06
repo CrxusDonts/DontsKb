@@ -28,7 +28,18 @@ for (const theme of ['light', 'dark']) {
         return { outline: css.outlineColor, width: css.outlineWidth, surface: css.backgroundColor };
       });
       expect(parseFloat(focus.width)).toBeGreaterThanOrEqual(2);
-      expect(contrastRatio(focus.outline, focus.surface), 'visible focus').toBeGreaterThanOrEqual(3);
+      await expect
+        .poll(
+          async () => {
+            const colors = await control.evaluate(node => {
+              const css = getComputedStyle(node);
+              return { outline: css.outlineColor, surface: css.backgroundColor };
+            });
+            return contrastRatio(colors.outline, colors.surface);
+          },
+          { message: 'visible settled focus' },
+        )
+        .toBeGreaterThanOrEqual(3);
     }
     const select = page.getByRole('combobox', { name: '类型', exact: true });
     await select.click();
@@ -110,7 +121,8 @@ test('Pure search remains navigable with 200 percent text at 320px', async ({ pa
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/tests/e2e/fixtures/ui-overlays.html');
   await setTextScale(page, 2);
-  await page.getByRole('button', { name: '打开搜索检查' }).click();
+  await page.getByRole('button', { name: '打开搜索检查' }).focus();
+  await page.getByRole('button', { name: '打开搜索检查' }).press('Enter');
   const dialog = page.getByRole('dialog', { name: '搜索知识库' });
   await expect(dialog.getByRole('option')).toHaveCount(2);
   await expectNoHorizontalOverflow(page);
@@ -208,7 +220,8 @@ test('Pure export keeps page selection and Escape available at 320px and 200 per
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/tests/e2e/fixtures/editor-controls.html?export-dialog');
   await setTextScale(page, 2);
-  await page.getByRole('button', { name: '选择要导出的页面' }).click();
+  await page.getByRole('button', { name: '选择要导出的页面' }).focus();
+  await page.getByRole('button', { name: '选择要导出的页面' }).press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -234,8 +247,58 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
         }, theme);
         await expect(page.locator(view === 'writing' ? '.document-editor-content' : '.agent-panel')).toBeVisible();
         await expectNoHorizontalOverflow(page);
-        await page.screenshot({ path: info.outputPath(`${view}-${width}-${theme}.png`) });
+        if (view === 'writing')
+          await expect
+            .poll(async () => {
+              return page
+                .locator('.document-editor-content p')
+                .first()
+                .evaluate(node => getComputedStyle(node).color);
+            })
+            .toBe(theme === 'dark' ? 'rgb(225, 231, 237)' : 'rgb(36, 43, 51)');
+        await page.screenshot({ animations: 'disabled', path: info.outputPath(`${view}-${width}-${theme}.png`) });
       }
     });
   }
 }
+
+test('Pure long assistant model keeps the entire send button reachable at 320px and 200 percent text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/tests/e2e/fixtures/agent-citation.html?panel&model-name=claude-sonnet-4-20250514');
+  await setTextScale(page, 2);
+  await page.getByRole('textbox', { name: '给助手的问题' }).fill('继续保留草稿并确认操作可达');
+  const send = page.getByRole('button', { name: '发送', exact: true });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  const model = page.getByRole('combobox', { name: '选择助手模型' });
+  await expect(model).toHaveAccessibleDescription('claude-sonnet-4-20250514');
+  await model.click();
+  await expect(page.getByRole('option', { name: 'claude-sonnet-4-20250514', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(model).toBeFocused();
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await expect(send).toBeEnabled();
+  await send.click({ trial: true });
+  await expectNoHorizontalOverflow(page);
+});
+test('Pure search expanded filters keep results and every filter reachable at 320px and 200 percent text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/tests/e2e/fixtures/ui-overlays.html');
+  await setTextScale(page, 2);
+  await page.getByRole('button', { name: '打开搜索检查' }).focus();
+  await page.getByRole('button', { name: '打开搜索检查' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: '搜索知识库' });
+  await dialog.getByRole('button', { name: '筛选', exact: true }).click();
+  await dialog.hover();
+  await page.mouse.wheel(0, 800);
+  await expect(dialog.getByRole('option').first()).toBeInViewport();
+  await dialog.getByRole('combobox', { name: '筛选更新时间' }).scrollIntoViewIfNeeded();
+  await expect(dialog.getByRole('combobox', { name: '筛选更新时间' })).toBeInViewport();
+  await dialog.getByRole('combobox', { name: '搜索页面和卡片' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('option').first()).toBeInViewport();
+  await expectNoHorizontalOverflow(page);
+});

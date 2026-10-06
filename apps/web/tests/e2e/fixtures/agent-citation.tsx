@@ -143,7 +143,12 @@ globalThis.fetch = async (input, init) => {
     return Response.json({
       defaultModelId: 'fixture',
       connections: [
-        { id: 'fixture', name: 'Fixture', enabled: true, models: [{ id: 'fixture', name: 'Fixture', enabled: true }] },
+        {
+          id: 'fixture',
+          name: 'Fixture',
+          enabled: true,
+          models: [{ id: 'fixture', name: query.get('model-name') ?? 'Fixture', enabled: true }],
+        },
       ],
     });
   if (url.pathname.endsWith('/events'))
