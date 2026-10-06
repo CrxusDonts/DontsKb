@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EditorDocument } from '../../src/content-schema';
 import { extractInternalDocumentLinks, extractSearchBlocks } from '../../src/projections';
 
-const targetDocumentId = '00000000-0000-4000-8000-000000000002';
+const targetDocumentId = '00000000-0000-4000-8000-0000000000ab';
 
 const linkedDocument = {
   type: 'doc',
@@ -200,8 +200,12 @@ describe('ordinary internal hyperlinks', () => {
     expect(extractInternalDocumentLinks(document([`${origin}/documents/${targetDocumentId}`]))).toEqual([]);
   });
 
-  it('merges ordinary and structured links in the same paragraph', () => {
+  it('normalizes UUID case and merges ordinary and structured links in the same paragraph', () => {
     const content: EditorDocument = structuredClone(linkedDocument);
+    content.content![0]!.content!.push({
+      type: 'internalLink',
+      attrs: { targetDocumentId: targetDocumentId.toUpperCase(), targetBlockId: null, label: 'uppercase ID' },
+    });
     content.content![0]!.content!.push({
       type: 'text',
       text: 'ordinary',

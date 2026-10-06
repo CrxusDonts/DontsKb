@@ -62,7 +62,8 @@ export function extractInternalDocumentLinks(
               .map(mark => parseDocumentHref(mark.attrs?.href, appOrigin));
       for (const target of targets) {
         if (!target) continue;
-        const { targetDocumentId, targetBlockId } = target;
+        const { targetDocumentId: rawTargetDocumentId, targetBlockId } = target;
+        const targetDocumentId = rawTargetDocumentId.toLowerCase();
         const key = JSON.stringify([targetDocumentId, nextSourceBlockId, targetBlockId]);
         if (seen.has(key)) continue;
         seen.add(key);
