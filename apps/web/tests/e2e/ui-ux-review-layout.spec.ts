@@ -151,9 +151,12 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       });
       // The restore feedback must mark the current reading region without navigating.
       await editor.locator('[data-blockid="section-20"]').scrollIntoViewIfNeeded();
+      await page.evaluate(() => {
+        Object.assign(window, { focusBeforeRestore: document.activeElement });
+      });
       const beforeRestore = await page.evaluate(() => ({
         scrollTop: document.querySelector('.workspace-main')!.scrollTop,
-        active: document.activeElement?.outerHTML,
+        active: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName,
       }));
       await page.evaluate(() =>
         window.dispatchEvent(new CustomEvent('dontskb:document-restored', { detail: { documentId: 'other-page' } })),
@@ -169,9 +172,14 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       expect(
         await page.evaluate(() => ({
           scrollTop: document.querySelector('.workspace-main')!.scrollTop,
-          active: document.activeElement?.outerHTML,
+          active: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName,
         })),
       ).toEqual(beforeRestore);
+      expect(
+        await page.evaluate(
+          () => document.activeElement === (window as unknown as { focusBeforeRestore: Element }).focusBeforeRestore,
+        ),
+      ).toBe(true);
       await expect(editor.locator('.document-restored-flash')).toHaveCount(0);
     });
   });

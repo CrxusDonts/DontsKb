@@ -20,9 +20,9 @@ for (const width of [1440, 833]) {
     await page.mouse.down();
     await page.mouse.move(bounds.x + bounds.width / 2 + 70, 400, { steps: 8 });
     await page.mouse.up();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(358, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(306, 0);
     await page.reload();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(358, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(306, 0);
     await separator.focus();
     await page.keyboard.press('Home');
     await expect(separator).toHaveAttribute('aria-valuenow', '220');
@@ -36,11 +36,11 @@ for (const width of [1440, 833]) {
     await page.mouse.up();
     await expect(separator).toHaveAttribute('aria-valuenow', '230');
     await separator.dblclick();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(288, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(236, 0);
     await page.getByRole('button', { name: '收起页面列表' }).click();
     await expect(separator).toHaveCount(0);
     await page.getByRole('button', { name: '展开页面列表' }).click();
-    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(288, 0);
+    await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(236, 0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
@@ -122,7 +122,7 @@ for (const width of [1440, 375, 667]) {
 }
 
 for (const width of [1440, 833]) {
-  test(`navigation preserves the warm sidebar through loading and failure at ${width}px`, async ({ page }) => {
+  test(`navigation preserves the sidebar through loading and failure at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
     await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('开始使用 DontsKb');
@@ -150,7 +150,7 @@ for (const width of [1440, 833]) {
     const destination = sidebar.getByRole('button', { name: '工程笔记', exact: true });
     const label = destination;
     const labelWidth = (await label.boundingBox())!.width;
-    expect(labelWidth).toBeGreaterThan(200);
+    expect(labelWidth).toBeGreaterThan(140);
     await destination.hover();
     expect((await label.boundingBox())!.width).toBe(labelWidth);
     await expect(destination.locator('..').locator('..').getByRole('button')).toHaveCount(2);

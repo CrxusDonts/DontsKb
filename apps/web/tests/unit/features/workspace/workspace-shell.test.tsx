@@ -34,19 +34,19 @@ afterEach(() => {
 it('adjusts the sidebar with the keyboard and restores its saved width', async () => {
   const { unmount } = render(<WorkspaceShell editor={<div />} />);
   const separator = screen.getByRole('separator', { name: '调整页面列表宽度' });
-  expect(separator).toHaveAttribute('aria-valuenow', '288');
+  expect(separator).toHaveAttribute('aria-valuenow', '236');
   fireEvent.keyDown(separator, { key: 'ArrowRight' });
-  expect(separator).toHaveAttribute('aria-valuenow', '298');
-  expect(localStorage.getItem('dontskb:page-tree-width')).toBe('298');
+  expect(separator).toHaveAttribute('aria-valuenow', '246');
+  expect(localStorage.getItem('dontskb:page-tree-width')).toBe('246');
   unmount();
   render(<WorkspaceShell editor={<div />} />);
   const restored = screen.getByRole('separator', { name: '调整页面列表宽度' });
-  expect(restored).toHaveAttribute('aria-valuenow', '298');
+  expect(restored).toHaveAttribute('aria-valuenow', '246');
   fireEvent.keyDown(restored, { key: 'Home' });
   fireEvent.keyDown(restored, { key: 'ArrowLeft' });
   expect(restored).toHaveAttribute('aria-valuenow', '220');
   fireEvent.doubleClick(restored);
-  expect(restored).toHaveAttribute('aria-valuenow', '288');
+  expect(restored).toHaveAttribute('aria-valuenow', '236');
 });
 
 it('retains an existing narrower sidebar preference', () => {
@@ -58,7 +58,7 @@ it('retains an existing narrower sidebar preference', () => {
 it('ignores invalid saved widths and hides the resize handle on narrow screens', () => {
   localStorage.setItem('dontskb:page-tree-width', '99999');
   const { unmount } = render(<WorkspaceShell editor={<div />} />);
-  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '288');
+  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '236');
   unmount();
   mockViewport(375);
   render(<WorkspaceShell editor={<div />} />);

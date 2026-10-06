@@ -46,3 +46,27 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('请填写标题')).toBeVisible();
   });
 }
+
+for (const preferredWidth of [null, 480]) {
+  test(`Pure writing keeps default and stored navigation usable (${preferredWidth ?? 'default'})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(value => {
+      if (value === null) localStorage.removeItem('dontskb:page-tree-width');
+      else localStorage.setItem('dontskb:page-tree-width', String(value));
+    }, preferredWidth);
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?long-title');
+    const navigation = page.getByRole('navigation', { name: '页面列表' });
+    await expect.poll(async () => (await navigation.boundingBox())!.width).toBe(preferredWidth ?? 236);
+    const editor = page.locator('.document-editor-content');
+    await expect(editor).toBeVisible();
+    expect((await editor.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    expect(
+      await editor.evaluate(
+        node => parseFloat(getComputedStyle(node).lineHeight) / parseFloat(getComputedStyle(node).fontSize),
+      ),
+    ).toBeCloseTo(1.9);
+    await setTextScale(page, 2);
+    await expectNoHorizontalOverflow(page);
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toBeVisible();
+  });
+}

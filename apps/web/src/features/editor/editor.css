@@ -112,7 +112,8 @@
     padding-block-end: 30vh;
     outline: none;
     caret-color: var(--text-primary);
-    line-height: 1.75;
+    font-size: 1rem;
+    line-height: 1.9;
     hanging-punctuation: first allow-end;
   }
 

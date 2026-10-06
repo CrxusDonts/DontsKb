@@ -677,7 +677,12 @@ export function WorkspaceShell({
       <div
         ref={shellRef}
         className={`workspace-shell${pagesCollapsed ? ' pages-collapsed' : ''}${(contextCollapsed || contentLayout === 'collection') && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
-        style={{ '--page-tree-width': `${pageTreeResize.width}px` } as CSSProperties}
+        style={
+          {
+            '--page-tree-width': `${pageTreeResize.width}px`,
+            '--context-panel-width': selectedContextTab === 'Outline' ? '220px' : '320px',
+          } as CSSProperties
+        }
       >
         {overlayPanel ? (
           <div
@@ -692,8 +697,14 @@ export function WorkspaceShell({
         <div className="navigation-slot" data-open={pagesOpen}>
           {collectionNavigation ? (
             <div className="page-tree h-full" hidden={!pagesOpen}>
-              <Button variant="ghost" size="sm" className="mx-4 mt-3 min-h-11 justify-start" onClick={collapsePages}>
-                收起整理筛选
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="收起整理筛选"
+                className="absolute top-3 right-3 z-1"
+                onClick={collapsePages}
+              >
+                <SidebarSimpleIcon size={18} aria-hidden="true" />
               </Button>
               {collectionNavigation}
               <div className="shrink-0 border-0 border-t border-solid border-subtle px-4 py-3">
@@ -812,7 +823,7 @@ export function WorkspaceShell({
             </p>
           ) : null}
           <header
-            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-3"
+            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2.5"
             data-view-mode={viewMode}
           >
             <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
@@ -820,7 +831,7 @@ export function WorkspaceShell({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="icon-button pages-reveal"
+                  className="icon-button p-0 pages-reveal"
                   type="button"
                   aria-label={collectionNavigation ? '展开整理筛选' : '展开页面列表'}
                   onClick={expandPages}
@@ -911,7 +922,7 @@ export function WorkspaceShell({
                   <summary
                     aria-label="更多页面操作"
                     title="页面操作"
-                    className="icon-button"
+                    className="icon-button p-0"
                     onMouseDown={event => event.preventDefault()}
                   >
                     <DotsThreeIcon size={22} aria-hidden="true" />
@@ -1007,7 +1018,7 @@ export function WorkspaceShell({
                     variant="ghost"
                     size="sm"
                     ref={agentTrigger}
-                    className="icon-button agent-reveal"
+                    className="icon-button p-0 agent-reveal"
                     type="button"
                     aria-label="助手"
                     title={agentOpen ? '关闭助手' : '打开助手'}
@@ -1020,7 +1031,7 @@ export function WorkspaceShell({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="icon-button context-reveal"
+                      className="icon-button p-0 context-reveal"
                       type="button"
                       aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
                       title="页面详情"
@@ -1035,7 +1046,7 @@ export function WorkspaceShell({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="icon-button"
+                        className="icon-button p-0"
                         type="button"
                         aria-label="页面操作"
                         disabled
@@ -1080,21 +1091,16 @@ export function WorkspaceShell({
             className={
               contentLayout === 'collection'
                 ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px]'
-                : `writing-canvas mx-auto mt-[clamp(2rem,6vh,4rem)] mb-12 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[892px]'}`
+                : `writing-canvas mx-auto mt-[clamp(1.5rem,4vh,2.5rem)] mb-12 w-full min-w-0 pl-18 max-[720px]:mt-6 max-[720px]:pl-12 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[832px]'}`
             }
             data-reading-width={readingWidth}
             data-reading-font={readingFont}
             data-document-id={currentDocumentId}
             tabIndex={-1}
           >
-            {!documentLoading && (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
-              <h1
-                className={
-                  contentLayout === 'collection'
-                    ? 'mt-0 mb-6 text-2xl font-semibold tracking-tight'
-                    : 'mt-0 mb-6 py-[2px] text-[clamp(1.625rem,2.5vw,2rem)] font-semibold leading-[1.3] tracking-normal'
-                }
-              >
+            {contentLayout === 'collection' ? null : !documentLoading &&
+              (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
+              <h1 className="mt-0 mb-6 py-[2px] text-[clamp(1.625rem,2.5vw,2rem)] font-semibold leading-[1.3] tracking-normal">
                 {documentTitle}
               </h1>
             ) : (

@@ -10,6 +10,24 @@ for (const width of [375, 768, 1024, 1440])
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto('/tests/e2e/fixtures/editor-controls.html?view-mode&code-reading');
       await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      if (width < 720) {
+        const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+        await expect(editor).toHaveAttribute('contenteditable', 'true');
+        await page.getByLabel('更多页面操作').click();
+        await page.getByRole('button', { name: '完成编辑，返回浏览', exact: true }).click();
+        await expect(editor).toHaveAttribute('contenteditable', 'false');
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await page.getByLabel('更多页面操作').click();
+        const edit = page.getByRole('button', { name: '编辑页面', exact: true });
+        await expect(edit).toBeInViewport();
+        await edit.click();
+        await expect(editor).toHaveAttribute('contenteditable', 'true');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`mode-${width}-${theme}-text200.png`) });
+        return;
+      }
       const group = page.getByRole('group', { name: '页面模式', exact: true });
       const browse = group.getByRole('button', { name: '浏览', exact: true });
       const edit = group.getByRole('button', { name: '编辑', exact: true });

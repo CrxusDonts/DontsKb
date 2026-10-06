@@ -58,7 +58,11 @@ for (const viewport of [
           )
           .toBe(true);
       }
-      await expect(header.getByRole('button', { name: /页面详情/ })).toBeInViewport();
+      if (viewport.width < 720) {
+        await header.getByLabel('更多页面操作').click();
+        await expect(header.getByRole('button', { name: /页面详情/ })).toBeInViewport();
+        await page.keyboard.press('Escape');
+      } else await expect(header.getByRole('button', { name: /页面详情/ })).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
   });

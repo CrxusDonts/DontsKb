@@ -195,18 +195,18 @@
 
   .workspace-shell {
     display: grid;
-    grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr) 320px;
+    grid-template-columns: var(--page-tree-width, 236px) minmax(0, 1fr) var(--context-panel-width, 320px);
     min-block-size: 100vh;
     overflow: clip;
     /* Panel geometry changes immediately to keep editor input and anchors stable. */
   }
 
   .workspace-shell.pages-collapsed {
-    grid-template-columns: 0px minmax(0, 1fr) 320px;
+    grid-template-columns: 0px minmax(0, 1fr) var(--context-panel-width, 320px);
   }
 
   .workspace-shell.context-collapsed {
-    grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr);
+    grid-template-columns: var(--page-tree-width, 236px) minmax(0, 1fr);
   }
 
   .workspace-shell.pages-collapsed.context-collapsed {
@@ -559,17 +559,12 @@
   }
 
   .workspace-topbar-inner {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .document-title-input {
     margin: 0 0 var(--space-6);
-    font-size: clamp(1.625rem, 2.5vw, 2rem);
-    line-height: 1.1;
     letter-spacing: 0;
-  }
-
-  .document-title-input {
     display: block;
     inline-size: 100%;
     min-inline-size: 0;
@@ -705,7 +700,7 @@
   @media (max-width: 1439px) {
     .workspace-shell,
     .workspace-shell.context-collapsed {
-      grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr);
+      grid-template-columns: var(--page-tree-width, 236px) minmax(0, 1fr);
     }
 
     .workspace-shell.pages-collapsed,
@@ -856,7 +851,7 @@
 
   /* The assistant shares the detail column without remounting the editor. */
   .workspace-shell.agent-open {
-    grid-template-columns: var(--page-tree-width, 288px) minmax(0, 1fr) auto;
+    grid-template-columns: var(--page-tree-width, 236px) minmax(0, 1fr) auto;
     transition: none;
   }
   .workspace-shell.agent-open.pages-collapsed {
@@ -960,7 +955,7 @@
     position: relative;
   }
   .navigation-slot > .page-tree {
-    inline-size: var(--page-tree-width, 288px);
+    inline-size: var(--page-tree-width, 236px);
     transition:
       transform var(--motion-standard) var(--ease-out),
       opacity var(--motion-standard) var(--ease-out),

@@ -10,7 +10,7 @@ export function contrastRatio(foreground: string, background: string): number {
     return values
       .map(value => value / 255)
       .map(value => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+      .reduce((sum, value, index) => sum + value * ([0.2126, 0.7152, 0.0722][index] ?? 0), 0);
   };
   const a = luminance(foreground);
   const b = luminance(background);
