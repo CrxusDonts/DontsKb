@@ -14,7 +14,7 @@
     border-left: 1px solid var(--border-subtle);
     background: var(--surface-base);
     color: var(--text-primary);
-    font-size: 14px;
+    font-size: 0.875rem;
     z-index: 50;
   }
   .agent-panel * {
@@ -96,7 +96,7 @@
   .agent-send-feedback .agent-send-feedback-stage {
     margin-bottom: 8px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-context-chip > details {
     min-width: 0;
@@ -123,7 +123,7 @@
     gap: 12px;
     padding-block: 24px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-conversation-loading span,
   .agent-history-loading span {
@@ -146,7 +146,7 @@
   .agent-history-empty {
     padding-block: 24px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-history-item + .agent-history-item {
     border-top: 1px solid var(--border-subtle);
@@ -204,15 +204,15 @@
   .agent-markdown h3,
   .agent-markdown h4 {
     margin: 24px 0 10px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
     line-height: 1.5;
   }
   .agent-markdown h1 {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
   .agent-markdown h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
   }
   .agent-markdown ul,
   .agent-markdown ol {
@@ -237,7 +237,7 @@
     line-height: 1.65;
   }
   .agent-markdown code {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-markdown :not(pre) > code {
     padding: 1px 4px;
@@ -314,7 +314,7 @@
   .agent-review-heading > .agent-review-eyebrow {
     margin-top: 16px;
     color: var(--accent);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
   }
   .agent-review-title {
@@ -322,7 +322,7 @@
   }
   .agent-review-title h2 {
     margin: 6px 0 8px;
-    font-size: 24px;
+    font-size: 1.5rem;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
@@ -336,7 +336,7 @@
     border-radius: 6px;
     background: var(--surface-panel);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-review-title > span[data-status="applied"],
   .agent-review-title > span[data-status="pending"] {
@@ -348,7 +348,7 @@
     max-height: 72px;
     overflow: auto;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
     line-height: 1.6;
   }
   .agent-preview-scroll {
@@ -380,7 +380,7 @@
     overflow: hidden;
   }
   .agent-preview-columns .tiptap {
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1.75;
     overflow-wrap: anywhere;
   }
@@ -389,7 +389,7 @@
     margin: 32px auto;
   }
   .agent-result-document > h3 {
-    font-size: 28px;
+    font-size: 1.75rem;
     line-height: 1.4;
     margin: 16px 0 28px;
     overflow-wrap: anywhere;
@@ -424,7 +424,7 @@
     flex: 1 1 180px;
     margin: 0;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
     line-height: 1.6;
   }
   .agent-review-buttons {
@@ -434,7 +434,7 @@
   }
   .agent-compact-diff {
     margin-bottom: 10px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-compact-diff .agent-text-diff {
     max-height: 240px;
@@ -457,11 +457,11 @@
     align-items: center;
     gap: 8px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-change-navigation h3 {
     margin: 0;
-    font-size: 14px;
+    font-size: 0.875rem;
     line-height: 20px;
     font-weight: 600;
   }
@@ -477,7 +477,7 @@
     flex-wrap: wrap;
     gap: 8px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .agent-change-card {
     padding: 20px;
@@ -493,14 +493,14 @@
   .agent-change-card h4 {
     margin: 0 0 12px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
   }
   .agent-inline-diff {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     line-height: 1.9;
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .agent-text-diff del,
   .agent-text-diff ins {
@@ -547,7 +547,7 @@
     padding: 8px;
   }
   .agent-media-thumbnail figcaption {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
     margin-top: 8px;
@@ -565,7 +565,7 @@
     white-space: pre-wrap;
   }
   .agent-citation p {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
   }
   .agent-previous-proposal {
@@ -617,7 +617,7 @@
       gap: 2px 8px;
     }
     .agent-review-title h2 {
-      font-size: 20px;
+      font-size: 1.25rem;
     }
     .agent-review-title > span {
       margin: 0 0 8px;
@@ -638,7 +638,7 @@
       grid-template-columns: 1fr;
     }
     .agent-result-document > h3 {
-      font-size: 24px;
+      font-size: 1.5rem;
     }
     .agent-workspace-review .agent-thread {
       min-height: 0;
@@ -705,7 +705,7 @@
     list-style: none;
     max-block-size: 220px;
     overflow-y: auto;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
   }
   .agent-execution-progress li {
@@ -735,7 +735,7 @@
     padding: 12px 16px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
   }
@@ -744,7 +744,7 @@
   }
   .agent-technical-details {
     margin-block: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-muted);
   }
   .agent-technical-details > summary {
@@ -756,7 +756,7 @@
     overflow: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .agent-change-flash {
     outline: 2px solid var(--accent);

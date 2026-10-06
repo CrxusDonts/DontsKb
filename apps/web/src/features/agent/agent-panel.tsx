@@ -97,7 +97,7 @@ function Message() {
   const extras = useContext(MessageExtras);
   return (
     <MessagePrimitive.Root
-      className="agent-message group mb-7 min-w-0 text-sm leading-relaxed [overflow-wrap:anywhere]"
+      className="agent-message group mb-8 min-w-0 text-sm leading-relaxed [overflow-wrap:anywhere]"
       data-message-id={id}
       data-role={role}
       data-live={id.startsWith('live-') || undefined}
@@ -114,7 +114,7 @@ function Message() {
           </>
         )}
       </div>
-      <div className="agent-message-body min-w-0 leading-[1.8] group-data-[role=user]:rounded-xl group-data-[role=user]:bg-panel group-data-[role=user]:px-4 group-data-[role=user]:py-3">
+      <div className="agent-message-body min-w-0 leading-[1.85] group-data-[role=user]:rounded-xl group-data-[role=user]:bg-panel group-data-[role=user]:px-4 group-data-[role=user]:py-3">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
       {extras(id)}
@@ -630,13 +630,13 @@ export function AgentPanel(props: AgentPanelProps) {
             }}
           />
         ) : null}
-        <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-16 shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
-          <div className="agent-title flex min-w-0 flex-1 items-center gap-2.5 pr-2">
+        <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-14 flex-wrap shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
+          <div className="agent-title flex min-w-0 flex-[1_1_120px] items-center gap-2.5 pr-2">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-selected text-accent">
               <SparkleIcon size={18} />
             </span>
             <div className="min-w-0">
-              <span className="block text-[13px] leading-4 text-subtle">知识助手</span>
+              <span className="block text-[0.8125rem] leading-4 text-subtle">知识助手</span>
               <h2
                 className="m-0 truncate text-sm leading-5 font-semibold"
                 title={snapshot?.conversation.title ?? '新对话'}
@@ -702,7 +702,7 @@ export function AgentPanel(props: AgentPanelProps) {
           </div>
         )}
         <div
-          className="agent-status shrink-0 border-b border-subtle bg-panel/50 px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
+          className="agent-status shrink-0 border-b border-subtle bg-surface px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
           role="status"
           aria-live="polite"
         >
@@ -718,7 +718,7 @@ export function AgentPanel(props: AgentPanelProps) {
         ) : null}
         {unknownResult ? (
           <div
-            className="agent-status shrink-0 border-b border-subtle bg-panel/50 px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
+            className="agent-status shrink-0 border-b border-subtle bg-surface px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
             role="status"
           >
             修改结果待核实。
@@ -1002,7 +1002,7 @@ export function AgentPanel(props: AgentPanelProps) {
                     ，已输入内容会保留。
                   </p>
                 ) : null}
-                <div className="agent-prompt-shell rounded-xl border border-strong bg-raised p-2 transition-colors focus-within:border-[var(--focus-ring)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--focus-ring)]">
+                <div className="agent-prompt-shell rounded-xl border border-control bg-raised p-2 transition-colors focus-within:border-[var(--focus-ring)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--focus-ring)]">
                   <label className="agent-input-label sr-only" htmlFor="agent-message-input">
                     给助手的问题
                   </label>
@@ -1055,7 +1055,7 @@ export function AgentPanel(props: AgentPanelProps) {
                       发送其他要求会放弃待确认提案。要保留修改基础，请先选择“继续调整”。
                     </p>
                   ) : null}
-                  <div className="agent-composer-tools mt-1 flex min-w-0 items-center gap-1 border-t border-subtle/60 pt-2">
+                  <div className="agent-composer-tools mt-1 flex min-w-0 flex-wrap items-center gap-1 border-t border-subtle/60 pt-2">
                     <AgentAttachments
                       canAttachArticle={!!props.currentDocumentId}
                       disabled={draft.contexts.length + agent.uploads.length >= 12}
@@ -1099,7 +1099,7 @@ export function AgentPanel(props: AgentPanelProps) {
                     </Button>
                   </div>
                 </div>
-                <p className="agent-composer-note m-0 px-2 pt-2 text-[13px] leading-4 text-subtle">
+                <p className="agent-composer-note m-0 px-2 pt-2 text-[0.8125rem] leading-4 text-subtle">
                   修改会先生成提案，由你确认后应用。
                 </p>
               </form>

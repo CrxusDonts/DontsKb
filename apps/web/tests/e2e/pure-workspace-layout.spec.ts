@@ -70,3 +70,23 @@ for (const preferredWidth of [null, 480]) {
     await expect(page.getByRole('textbox', { name: '页面标题' })).toBeVisible();
   });
 }
+
+for (const theme of ['light', 'dark']) {
+  test(`Pure ${theme} assistant supports 200 percent text without hiding the composer`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto('/tests/e2e/fixtures/agent-citation.html?panel');
+    await page.evaluate(value => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    const panel = page.locator('.agent-panel');
+    await expect(panel).toBeVisible();
+    await setTextScale(page, 2);
+    expect(await panel.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(28);
+    const composer = page.getByRole('textbox', { name: '给助手的问题' });
+    await composer.fill('保持我的补充要求');
+    await expect(composer).toBeInViewport();
+    await expect(page.getByRole('button', { name: '发送', exact: true })).toBeInViewport();
+    await expectNoHorizontalOverflow(page);
+    await expect(composer).toHaveValue('保持我的补充要求');
+  });
+}
