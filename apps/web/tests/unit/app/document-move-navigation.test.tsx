@@ -217,14 +217,14 @@ async function enterEditMode() {
 
 async function moveB() {
   await enterEditMode();
-  const handle = await screen.findByRole('button', { name: '移动页面：Page B' });
+  const handle = await screen.findByRole('treeitem', { name: 'Page B' });
   const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) =>
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32)),
   );
   handle.focus();
   fireEvent.keyDown(handle, { code: 'Space' });
-  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => expect(handle).toHaveAttribute('data-dragging', 'true'));
   fireEvent.keyDown(handle, { code: 'ArrowUp' });
   fireEvent.keyDown(handle, { code: 'Space' });
 }

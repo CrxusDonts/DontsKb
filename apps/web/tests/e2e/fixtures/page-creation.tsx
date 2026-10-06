@@ -1,11 +1,16 @@
-import { createRoot } from 'react-dom/client';
+import {
+  createEmptyDocument,
+  type EditorDocument,
+  extractInternalDocumentLinks,
+  extractSearchBlocks,
+} from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
+import { createRoot } from 'react-dom/client';
 import { createAppRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
+import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
@@ -13,6 +18,7 @@ import '../../../src/styles/workspace.css';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const sidebarMode = new URLSearchParams(location.search).has('sidebar');
+const referencesMode = new URLSearchParams(location.search).has('references');
 const outlineMode = new URLSearchParams(location.search).has('outline');
 const outlineContent: EditorDocument = {
   type: 'doc',
@@ -68,6 +74,48 @@ if (sidebarMode) {
     tree.push({ ...document, parentId: parentId ?? null, sortOrder: String(tree.length).padStart(3, '0') });
   }
 }
+if (referencesMode) {
+  const targetId = '11111111-1111-4111-8111-111111111111';
+  const incomingId = '22222222-2222-4222-8222-222222222222';
+  parent.title = '知识架构';
+  parent.content = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'first-reference' },
+        content: [
+          {
+            type: 'text',
+            text: '普通链接的引用上下文',
+            marks: [{ type: 'link', attrs: { href: `${location.origin}/documents/${targetId}` } }],
+          },
+        ],
+      },
+      ...Array.from({ length: 32 }, (_, index) => ({
+        type: 'paragraph' as const,
+        attrs: { blockId: `spacer-${index}` },
+        content: [{ type: 'text' as const, text: `正文段落 ${index + 1}：页面引用与反向链接应当分别展示。` }],
+      })),
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'second-reference' },
+        content: [
+          { type: 'internalLink', attrs: { targetDocumentId: targetId, targetBlockId: null, label: '工具协议' } },
+        ],
+      },
+    ],
+  };
+  tree[0]!.title = parent.title;
+  for (const [id, title] of [
+    [targetId, '工具协议'],
+    [incomingId, '设计笔记'],
+  ] as const) {
+    const item = { ...parent, id, title, content: createEmptyDocument(`${id}-body`) };
+    documents.set(id, item);
+    tree.push({ ...item, parentId: null, sortOrder: String(tree.length) });
+  }
+}
 let failCreate = new URLSearchParams(location.search).has('fail-create');
 const api: DocumentApi = {
   getDocument: async id => {
@@ -92,7 +140,38 @@ const api: DocumentApi = {
     );
     return [...tree];
   },
-  listBacklinks: async () => [],
+  listBacklinks: async id => {
+    if (!referencesMode) return [];
+    if (id === parent.id)
+      return [
+        {
+          sourceDocumentId: '22222222-2222-4222-8222-222222222222',
+          sourceTitle: '设计笔记',
+          sourceBlockId: 'incoming-one',
+          targetBlockId: null,
+          sourceExcerpt: '这份设计引用了知识架构。',
+        },
+        {
+          sourceDocumentId: '22222222-2222-4222-8222-222222222222',
+          sourceTitle: '设计笔记',
+          sourceBlockId: 'incoming-two',
+          targetBlockId: null,
+          sourceExcerpt: '同一页面还有第二处引用。',
+        },
+      ];
+    return [...documents.values()].flatMap(source => {
+      const excerpts = new Map(extractSearchBlocks(source.content).map(block => [block.blockId, block.text]));
+      return extractInternalDocumentLinks(source.content, { appOrigin: location.origin })
+        .filter(link => link.targetDocumentId === id)
+        .map(link => ({
+          sourceDocumentId: source.id,
+          sourceTitle: source.title,
+          sourceBlockId: link.sourceBlockId,
+          targetBlockId: link.targetBlockId,
+          sourceExcerpt: excerpts.get(link.sourceBlockId) ?? '',
+        }));
+    });
+  },
   updateDocument: async input => {
     const document = documents.get(input.documentId)!;
     documents.set(document.id, {

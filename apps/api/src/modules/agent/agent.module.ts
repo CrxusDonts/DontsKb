@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../db/database.module';
 import { DatabaseConnection } from '../../db/database-connection';
+import { resolveAuthOrigin } from '../../platform/configuration/app-origin';
 import { AssetService } from '../assets/application/asset-service';
 import { AssetsModule } from '../assets/assets.module';
 import { IdentityModule } from '../identity/identity.module';
@@ -109,7 +110,12 @@ import { AgentController } from './interfaces/http/agent.controller';
           new TavilyAgentNetwork(),
           new AgentAttachments(assets),
           pageOperations,
-          new AgentRelations(documents, tags, backlinks),
+          new AgentRelations(
+            documents,
+            tags,
+            backlinks,
+            resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
+          ),
         ),
     },
   ],

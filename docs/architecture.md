@@ -197,7 +197,7 @@ erDiagram
     }
 ```
 
-页面的父子关系使用 `(workspace_id, parent_id)` 复合外键，限定父页面位于同一工作区。`documents.workspace_id` 本身没有指向 `workspaces` 的外键。内部链接保留来源内容块与目标位置，反向链接从同一张 `document_links` 表查询；搜索数据由正文派生。
+页面的父子关系使用 `(workspace_id, parent_id)` 复合外键，限定父页面位于同一工作区。`documents.workspace_id` 本身没有指向 `workspaces` 的外键。内部链接与本站普通超链接统一保留来源内容块与目标位置，反向链接从同一张 `document_links` 表查询；搜索数据由正文派生。绝对链接的站点归属由组合根注入 `APP_ORIGIN`，不硬编码生产域名。Web 的“引用”列表从当前正文草稿和当前工作区页面树派生，反向链接从已提交的索引读取；两者分别展示、按页面分组。
 
 ### 数据模型：附件与版本历史
 

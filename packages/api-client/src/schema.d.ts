@@ -1808,6 +1808,7 @@ export interface components {
             /** Format: uuid */
             sourceDocumentId: string;
             sourceTitle: string;
+            sourceExcerpt?: string;
             sourceBlockId: string;
             targetBlockId: string | null;
         };

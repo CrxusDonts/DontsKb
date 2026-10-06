@@ -1,3 +1,4 @@
+import { extractSearchBlocks, parseVersionedDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
 
@@ -13,6 +14,8 @@ export class DrizzleDocumentLinkRepository implements DocumentLinkRepository {
       .select({
         sourceDocumentId: documentLinks.sourceDocumentId,
         sourceTitle: documents.title,
+        sourceContent: documents.content,
+        contentSchemaVersion: documents.contentSchemaVersion,
         sourceBlockId: documentLinks.sourceBlockId,
         targetBlockId: documentLinks.targetBlockId,
       })
@@ -31,9 +34,23 @@ export class DrizzleDocumentLinkRepository implements DocumentLinkRepository {
       )
       .orderBy(desc(documents.updatedAt), asc(documents.id));
 
-    return rows.map(row => ({
-      ...row,
-      sourceDocumentId: row.sourceDocumentId as DocumentId,
-    }));
+    const excerpts = new Map<string, Map<string, string>>();
+    return rows.map(({ sourceContent, contentSchemaVersion, ...row }) => {
+      let blocks = excerpts.get(row.sourceDocumentId);
+      if (!blocks) {
+        blocks = new Map(
+          extractSearchBlocks(parseVersionedDocument(sourceContent, contentSchemaVersion)).map(block => [
+            block.blockId,
+            block.text,
+          ]),
+        );
+        excerpts.set(row.sourceDocumentId, blocks);
+      }
+      return {
+        ...row,
+        sourceDocumentId: row.sourceDocumentId as DocumentId,
+        sourceExcerpt: blocks.get(row.sourceBlockId)?.slice(0, 240) ?? '',
+      };
+    });
   }
 }

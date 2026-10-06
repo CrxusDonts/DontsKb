@@ -1,22 +1,23 @@
+import { randomUUID } from 'node:crypto';
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import type { DocumentId, UserId, WorkspaceId } from '@dontskb/shared';
 import { and, eq } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
-
 import { createDatabaseClient } from '../../../../../src/db/client';
 import {
   assets,
   documentAssetReferences,
   documentLinks,
-  documentSearch,
   documents as documentRows,
+  documentSearch,
+  documentVersions,
   user,
   workspaces,
 } from '../../../../../src/db/schema';
 import { AssetNotFoundError } from '../../../../../src/modules/assets/domain/asset';
 import { createAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
 import { Document, RevisionConflictError } from '../../../../../src/modules/knowledge/domain/document';
+import { rebuildDocumentLinks } from '../../../../../src/modules/knowledge/infrastructure/document-link-projection';
 import { DrizzleDocumentLinkRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-link-repository';
 import { DrizzleDocumentRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
@@ -233,6 +234,7 @@ describe('DrizzleDocumentWriteAdapter', () => {
         sourceDocumentId: id,
         sourceTitle: 'Updated title',
         sourceBlockId: 'source-b',
+        sourceExcerpt: 'Projected body B',
         targetBlockId: 'target-b',
       },
     ]);
@@ -359,6 +361,7 @@ describe('DrizzleDocumentWriteAdapter', () => {
         sourceDocumentId: id,
         sourceTitle: 'Original title',
         sourceBlockId: 'original-source',
+        sourceExcerpt: 'Link',
         targetBlockId: null,
       },
     ]);
@@ -429,20 +432,83 @@ describe('DrizzleDocumentWriteAdapter', () => {
         sourceDocumentId: newestLowId,
         sourceTitle: 'Newest low id',
         sourceBlockId: `source-${newestLowId}`,
+        sourceExcerpt: 'Link',
         targetBlockId: null,
       },
       {
         sourceDocumentId: newestHighId,
         sourceTitle: 'Newest high id',
         sourceBlockId: `source-${newestHighId}`,
+        sourceExcerpt: 'Link',
         targetBlockId: null,
       },
       {
         sourceDocumentId: olderId,
         sourceTitle: 'Older',
         sourceBlockId: `source-${olderId}`,
+        sourceExcerpt: 'Link',
         targetBlockId: null,
       },
     ]);
+  });
+});
+
+describe('ordinary link projection and backfill', () => {
+  it('indexes plain links atomically, rebuilds legacy indexes without document/history writes and stays idempotent', async () => {
+    const origin = 'https://kb.example.com';
+    const workspaceId = randomUUID() as WorkspaceId;
+    const sourceId = randomUUID() as DocumentId;
+    const targetId = randomUUID() as DocumentId;
+    const scopedWriter = new DrizzleDocumentWriteAdapter(client.db, origin);
+    const content: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'plain-link-block' },
+          content: [
+            {
+              type: 'text',
+              text: 'Read the design',
+              marks: [{ type: 'link', attrs: { href: `${origin}/documents/${targetId}?block=target-section` } }],
+            },
+            {
+              type: 'text',
+              text: ' outside',
+              marks: [{ type: 'link', attrs: { href: `https://external.test/documents/${targetId}` } }],
+            },
+          ],
+        },
+      ],
+    };
+    const source = Document.create({ id: sourceId, workspaceId, title: 'Plain-link source', content, now: new Date() });
+    await scopedWriter.persist({ document: source, expectedRevision: null });
+    expect(await links.listBacklinks(workspaceId, targetId)).toEqual([
+      {
+        sourceDocumentId: sourceId,
+        sourceTitle: 'Plain-link source',
+        sourceBlockId: 'plain-link-block',
+        targetBlockId: 'target-section',
+        sourceExcerpt: 'Read the design outside',
+      },
+    ]);
+    const before = await client.db.select().from(documentRows).where(eq(documentRows.id, sourceId));
+    const historyBefore = await client.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, sourceId));
+    await client.db.delete(documentLinks).where(eq(documentLinks.sourceDocumentId, sourceId));
+    await rebuildDocumentLinks(client.db, origin);
+    await rebuildDocumentLinks(client.db, origin);
+    expect(await client.db.select().from(documentRows).where(eq(documentRows.id, sourceId))).toEqual(before);
+    expect(await client.db.select().from(documentVersions).where(eq(documentVersions.documentId, sourceId))).toEqual(
+      historyBefore,
+    );
+    expect(await links.listBacklinks(workspaceId, targetId)).toHaveLength(1);
+    expect(await links.listBacklinks(randomUUID() as WorkspaceId, targetId)).toEqual([]);
+    const updated = Document.hydrate(source.snapshot());
+    updated.update({ content: createEmptyDocument('removed-link'), baseRevision: 1, now: new Date() });
+    await scopedWriter.persist({ document: updated, expectedRevision: 1 });
+    expect(await links.listBacklinks(workspaceId, targetId)).toEqual([]);
   });
 });

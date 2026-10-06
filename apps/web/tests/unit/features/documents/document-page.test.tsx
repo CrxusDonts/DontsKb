@@ -361,14 +361,14 @@ class TestVersionApi implements DocumentVersionApi {
 }
 
 async function moveCurrentPageUp(title = 'Today') {
-  const handle = await screen.findByRole('button', { name: `移动页面：${title}` });
+  const handle = await screen.findByRole('treeitem', { name: title });
   const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
   rows.forEach((row, index) => {
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 200, 32));
   });
   handle.focus();
   fireEvent.keyDown(handle, { code: 'Space' });
-  await waitFor(() => expect(handle).toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => expect(handle).toHaveAttribute('data-dragging', 'true'));
   fireEvent.keyDown(handle, { code: 'ArrowUp' });
   fireEvent.keyDown(handle, { code: 'Space' });
 }
@@ -1049,7 +1049,8 @@ describe('DocumentPage', () => {
           trigger: async () => {
             await openPageDetails();
             await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
-            await userEvent.click(await screen.findByRole('button', { name: 'Architecture notes' }));
+            await screen.findByRole('button', { name: 'Architecture notes' });
+            await userEvent.click(await screen.findByRole('button', { name: '定位引用 1' }));
           },
         };
       },

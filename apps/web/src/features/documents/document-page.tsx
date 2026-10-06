@@ -401,6 +401,7 @@ function LoadedDocumentPage({
         onViewModeChange={changeViewMode}
         viewModeChangeDisabledReason={viewModeLockedReason}
         backlinks={backlinks}
+        referenceTargets={documentTree}
         tagsApi={tagsApi}
         searchQuery={searchQuery}
         onSearchQueryChange={onSearchQueryChange}
@@ -510,7 +511,7 @@ function DocumentPageEntry({
   const api = useDocumentApi(providedApi);
   const versionApi = useDocumentVersionApi(providedVersionApi);
   const mutationPending = useDocumentMutationPending(documentId);
-  const [activeContextTab, setActiveContextTab] = useState<ContextTab>('Backlinks');
+  const [activeContextTab, setActiveContextTab] = useState<ContextTab>('References');
   const controllerMounted = useRef(false);
   const onControllerMounted = useCallback(() => {
     controllerMounted.current = true;

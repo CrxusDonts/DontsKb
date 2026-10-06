@@ -24,6 +24,8 @@ services:
       target: migrate
     command: ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
     environment:
+      NODE_ENV: production
+      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       POSTGRES_MAJOR_VERSION: ${POSTGRES_MAJOR_VERSION:-17}
     depends_on:

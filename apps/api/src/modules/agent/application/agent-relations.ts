@@ -1,8 +1,8 @@
 import { extractInternalDocumentLinks } from '@dontskb/editor';
 import type { ActorContext, DocumentId } from '@dontskb/shared';
+import type { BacklinkService } from '../../knowledge/application/backlink-service';
 import type { DocumentService } from '../../knowledge/application/document-service';
 import type { TagService } from '../../knowledge/application/tag-service';
-import type { BacklinkService } from '../../knowledge/application/backlink-service';
 
 const pageSize = 30;
 export class AgentRelations {
@@ -10,6 +10,7 @@ export class AgentRelations {
     private readonly documents: DocumentService,
     private readonly tags: TagService,
     private readonly backlinks: BacklinkService,
+    private readonly appOrigin?: string,
   ) {}
 
   async read(actor: ActorContext, documentId: DocumentId, offset = 0) {
@@ -20,7 +21,7 @@ export class AgentRelations {
       this.documents.listTree(actor),
     ]);
     const active = new Map(tree.map(item => [item.id, item]));
-    const outgoing = extractInternalDocumentLinks(document.content).flatMap(link => {
+    const outgoing = extractInternalDocumentLinks(document.content, { appOrigin: this.appOrigin }).flatMap(link => {
       const target = active.get(link.targetDocumentId as DocumentId);
       return target
         ? [

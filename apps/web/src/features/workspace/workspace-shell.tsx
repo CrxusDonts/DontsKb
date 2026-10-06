@@ -25,18 +25,20 @@ import {
   useState,
 } from 'react';
 import { useApiClient } from '../../app/providers';
-import { useDocumentApi } from '../documents/use-document';
-import { HtmlPageDialog } from '../html/html-page-dialog';
-import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { AccountMenu } from '../auth/logout-button';
+import type { ReferenceTargets } from '../documents/document-references';
+import { ReferencesSummary } from '../documents/references-summary';
 import type { SaveStatus } from '../documents/save-controller';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
+import { useDocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding } from '../editor/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
+import { rememberHtmlDialogTrigger } from '../html/html-dialog';
+import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
 import { SearchDialog } from '../search/search-dialog';
@@ -73,6 +75,7 @@ export interface WorkspaceShellProps {
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   onMoveDocument?: DocumentApi['moveDocument'] | undefined;
   backlinks?: BacklinksState | undefined;
+  referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
@@ -156,6 +159,7 @@ export function WorkspaceShell({
   onOpenDocument,
   onMoveDocument,
   backlinks,
+  referenceTargets,
   tagsApi,
   onCreatePage,
   createPageBusy = false,
@@ -497,6 +501,12 @@ export function WorkspaceShell({
     setContextCollapsed(true);
   };
 
+  const [localContextTab, setLocalContextTab] = useState<ContextTab>('References');
+  const selectedContextTab = activeContextTab ?? localContextTab;
+  const selectContextTab = (tab: ContextTab) => {
+    setLocalContextTab(tab);
+    onActiveContextTabChange?.(tab);
+  };
   const expandContext = () => {
     dispatchPanels({ type: 'context/open', viewport });
     if (!isNarrowViewport && !isMediumViewport) setContextCollapsed(false);
@@ -938,6 +948,18 @@ export function WorkspaceShell({
                 }}
               />
             )}
+            {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
+              <ReferencesSummary
+                documentId={currentDocumentId}
+                content={documentContent}
+                targets={referenceTargets}
+                backlinks={backlinks}
+                onOpen={tab => {
+                  selectContextTab(tab);
+                  expandContext();
+                }}
+              />
+            )}
             <div
               aria-busy={documentLoading || documentPreparing}
               className="editor-slot min-h-64 text-base leading-[1.75] text-foreground"
@@ -972,12 +994,13 @@ export function WorkspaceShell({
             editorRoot={shellRef}
             documentId={documentLoading ? undefined : currentDocumentId}
             backlinks={backlinks}
+            referenceTargets={referenceTargets}
             tagsApi={tagsApi}
             onOpenDocument={openFromPanel}
             content={documentContent}
             history={history}
-            activeTab={activeContextTab}
-            onActiveTabChange={onActiveContextTabChange}
+            activeTab={selectedContextTab}
+            onActiveTabChange={selectContextTab}
           />
         ) : null}
 

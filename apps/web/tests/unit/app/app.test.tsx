@@ -979,7 +979,8 @@ it.each(['search result', 'backlink'] as const)(
         if (reveal) await user.click(reveal);
         await user.click(screen.getByRole('tab', { name: '反向链接' }));
         scrollTo.mockClear();
-        const backlink = await screen.findByRole('button', { name: 'Architecture backlink' });
+        await screen.findByRole('button', { name: 'Architecture backlink' });
+        const backlink = await screen.findByRole('button', { name: '定位引用 1' });
         await act(async () => {
           fireEvent.click(backlink);
         });

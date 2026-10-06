@@ -120,6 +120,7 @@ export function useDocumentEditingSession({
     snapshot: Pick<DocumentSnapshot, 'content' | 'revision'> & { title?: string },
     fallback?: DocumentSnapshot,
   ) => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot });
     updateNavigationTitle(queryClient, document.id, snapshot.title);
     queryClient.setQueryData<DocumentSnapshot>(['document', document.id], cached => {
       // A late autosave must not recreate a cache removed after this page left.

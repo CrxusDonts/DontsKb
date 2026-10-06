@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import test from 'node:test';
-import path from 'node:path';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 const cwd = new URL('../..', import.meta.url);
@@ -80,6 +80,8 @@ test('one stack exposes only the chosen HTTP entry and isolates test and product
   assert.equal(production.services.caddy.ports[0].published, '80');
   assert.equal(local.services.caddy.ports[0].host_ip, '127.0.0.1');
   assert.equal(production.services.api.environment.APP_ORIGIN, 'https://kb.example.test');
+  assert.equal(production.services.migrate.environment.APP_ORIGIN, production.services.api.environment.APP_ORIGIN);
+  assert.equal(production.services.migrate.environment.NODE_ENV, 'production');
   assert.notEqual(local.volumes['postgres-data'].name, production.volumes['postgres-data'].name);
   assert.notEqual(local.volumes['asset-data'].name, production.volumes['asset-data'].name);
 });

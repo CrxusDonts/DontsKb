@@ -8039,6 +8039,9 @@
           "sourceTitle": {
             "type": "string"
           },
+          "sourceExcerpt": {
+            "type": "string"
+          },
           "sourceBlockId": {
             "type": "string"
           },

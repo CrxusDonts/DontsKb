@@ -1,11 +1,10 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-
 import { createRef } from 'react';
-import { DocumentOutlinePanel } from '../../../../src/features/workspace/document-outline-panel';
+import { describe, expect, it, vi } from 'vitest';
 import { ContextPanel } from '../../../../src/features/workspace/context-panel';
+import { DocumentOutlinePanel } from '../../../../src/features/workspace/document-outline-panel';
 
 const content: EditorDocument = {
   type: 'doc',
@@ -22,6 +21,7 @@ describe('ContextPanel outline and history', () => {
   it('uses one tab stop, arrow/Home/End navigation, and connects the selected tab to its panel', async () => {
     const user = userEvent.setup();
     render(<ContextPanel onCollapse={() => undefined} />);
+    const first = screen.getByRole('tab', { name: '引用' });
     const outline = screen.getByRole('tab', { name: '反向链接' });
     await user.click(outline);
     await user.keyboard('{ArrowRight}');
@@ -35,11 +35,11 @@ describe('ContextPanel outline and history', () => {
     await user.keyboard('{End}');
     expect(screen.getByRole('tab', { name: '历史' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
-    expect(outline).toHaveFocus();
+    expect(first).toHaveFocus();
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: '历史' })).toHaveFocus();
     await user.keyboard('{Home}{Tab}');
-    expect(screen.getByRole('tabpanel', { name: '反向链接' })).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: '引用' })).toHaveFocus();
   });
   it('navigates to a live heading by its stable block identity', async () => {
     const open = vi.fn();

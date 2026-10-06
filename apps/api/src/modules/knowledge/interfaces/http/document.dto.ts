@@ -1,14 +1,14 @@
-import { normalizeDocumentTitle } from '../../domain/document-title';
 import {
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
-  migrateEditorDocument,
   type ContentSchemaVersion,
+  CURRENT_CONTENT_SCHEMA_VERSION,
   type EditorDocument,
+  migrateEditorDocument,
+  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
 } from '@dontskb/editor';
-import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { BadRequestException } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { z } from 'zod';
+import { normalizeDocumentTitle } from '../../domain/document-title';
 
 function normalizeVersionedContent(
   value: unknown,
@@ -284,6 +284,9 @@ export class BacklinkDto {
 
   @ApiProperty({ type: String })
   sourceTitle!: string;
+
+  @ApiPropertyOptional({ type: String })
+  sourceExcerpt?: string;
 
   @ApiProperty({ type: String })
   sourceBlockId!: string;

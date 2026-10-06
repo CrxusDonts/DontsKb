@@ -155,3 +155,61 @@ describe('editor document projections', () => {
     expect(extractSearchBlocks(document)).toEqual([{ blockId: 'callout-paragraph', text: 'Read this' }]);
   });
 });
+
+describe('ordinary internal hyperlinks', () => {
+  const origin = 'https://kb.example.com';
+  const document = (hrefs: string[]): EditorDocument => ({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'linked-paragraph' },
+        content: hrefs.map(href => ({ type: 'text', text: 'Link', marks: [{ type: 'link', attrs: { href } }] })),
+      },
+    ],
+  });
+
+  it('indexes same-origin and relative links, preserves block targets, and deduplicates formatted text', () => {
+    const content = document([
+      `${origin}/documents/${targetDocumentId}`,
+      `/documents/${targetDocumentId}`,
+      `${origin}/documents/${targetDocumentId}?block=section%20two`,
+    ]);
+    const before = structuredClone(content);
+    expect(extractInternalDocumentLinks(content, { appOrigin: origin })).toEqual([
+      { targetDocumentId, targetBlockId: null, sourceBlockId: 'linked-paragraph' },
+      { targetDocumentId, targetBlockId: 'section two', sourceBlockId: 'linked-paragraph' },
+    ]);
+    expect(content).toEqual(before);
+  });
+
+  it('rejects other origins, credentials, malformed IDs and non-document routes', () => {
+    expect(
+      extractInternalDocumentLinks(
+        document([
+          `https://other.example.com/documents/${targetDocumentId}`,
+          `https://kb.example.com.evil.test/documents/${targetDocumentId}`,
+          `https://user@kb.example.com/documents/${targetDocumentId}`,
+          `${origin}/documents/not-a-uuid`,
+          `${origin}/captures/${targetDocumentId}`,
+          `javascript:alert(1)`,
+        ]),
+        { appOrigin: origin },
+      ),
+    ).toEqual([]);
+    expect(extractInternalDocumentLinks(document([`${origin}/documents/${targetDocumentId}`]))).toEqual([]);
+  });
+
+  it('merges ordinary and structured links in the same paragraph', () => {
+    const content: EditorDocument = structuredClone(linkedDocument);
+    content.content![0]!.content!.push({
+      type: 'text',
+      text: 'ordinary',
+      marks: [{ type: 'link', attrs: { href: `/documents/${targetDocumentId}` } }],
+    });
+    expect(extractInternalDocumentLinks(document([`/documents/${targetDocumentId}`]))).toEqual([
+      { targetDocumentId, targetBlockId: null, sourceBlockId: 'linked-paragraph' },
+    ]);
+    expect(extractInternalDocumentLinks(content)).toHaveLength(1);
+  });
+});

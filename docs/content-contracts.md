@@ -52,3 +52,10 @@
 资源投影引用 `assetId`，服务器事务校验资产 active、工作区归属及 filename/MIME/size 一致性；历史和成功回执继续保护旧资产。全文/搜索只索引标题、说明、文件名，不执行或索引 HTML 脚本。
 
 Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资源映射路径）、`title`、`caption`、`height`、`externalResources`。普通 `html` fence 保持代码块。源资源无法映射时保留指令代码并返回转换告警，ZIP 导入在缺源或错误 MIME 时拒绝该导入。版本 1–7 不接受 HTML 块。
+
+
+## 页面链接投影
+
+`extractInternalDocumentLinks(document, { appOrigin })` 同时提取 `internalLink` 节点和普通 `link` mark。普通链接支持 `/documents/<uuid>` 相对路径，以及与 `appOrigin` 同源的绝对 HTTP(S) 地址；`?block=` 保留目标段落。带 URL 用户凭据、不同源、无效 UUID 或其他路由的地址不会计入。没有配置 origin 时只识别相对链接及结构化节点，不猜测绝对链接的归属。
+
+引用按目标页面、最近来源文本块、目标段落去重；链接 label、文本样式和正文 JSON 原样保留。保存、导入、恢复历史、Agent 与收集整理写入共用事务投影。反向链接 API 可返回 `sourceExcerpt`，提供来源段落的简短上下文；授权仍限定当前工作区的正常页面。

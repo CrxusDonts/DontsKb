@@ -1,31 +1,23 @@
-import {
-  markDocumentAssetReferencesProjected,
-  persistVersionAssetReferences,
-  persistChangeAssetReferences,
-} from './snapshot-asset-references';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   applyContentOperations,
+  type EditorBlock,
+  type EditorDocument,
   extractAssetReferences,
-  extractInternalDocumentLinks,
   extractSearchBlocks,
   migrateEditorDocument,
   parseVersionedDocument,
   requireSupportedContentSchemaVersion,
   summarizeContentChanges,
-  type EditorDocument,
-  type EditorBlock,
 } from '@dontskb/editor';
 import type { UserId, WorkspaceId } from '@dontskb/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-
 import type { DatabaseClient } from '../../../db/client';
 import {
   assets,
   documentAssetReferences,
   documentChanges,
   documentCreationOperations,
-  documentLinks,
   documentSearch,
   documents,
   documentTags,
@@ -60,8 +52,14 @@ import {
   type DocumentVersionSource,
   hasSameVersionContent,
 } from '../domain/document-version';
-import { documentTreeColumns, toDocumentTree } from './document-tree-mapper';
+import { replaceDocumentLinks } from './document-link-projection';
 import { toDocument, toNewDocumentRow } from './document-mapper';
+import { documentTreeColumns, toDocumentTree } from './document-tree-mapper';
+import {
+  markDocumentAssetReferencesProjected,
+  persistChangeAssetReferences,
+  persistVersionAssetReferences,
+} from './snapshot-asset-references';
 
 type HtmlAssetMetadata = Pick<typeof assets.$inferSelect, 'id' | 'filename' | 'mimeType' | 'size'>;
 
@@ -119,7 +117,10 @@ function toVersionSnapshot(row: typeof documentVersions.$inferSelect): DocumentV
 }
 
 export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentVersionWritePort, DocumentChangesPort {
-  constructor(private readonly db: Pick<DatabaseClient, 'transaction'>) {}
+  constructor(
+    private readonly db: Pick<DatabaseClient, 'transaction'>,
+    private readonly appOrigin?: string,
+  ) {}
 
   async change(input: Parameters<DocumentChangesPort['change']>[0]): Promise<DocumentChangeResult> {
     // Object key order has no semantic meaning; operation array order does.
@@ -426,7 +427,6 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
     }
 
     const assetReferences = extractAssetReferences(snapshot.content);
-    const links = extractInternalDocumentLinks(snapshot.content);
     const searchBlocks = extractSearchBlocks(snapshot.content);
     await this.validateAssetReferences(transaction, snapshot);
 
@@ -453,22 +453,7 @@ export class DrizzleDocumentWriteAdapter implements DocumentWritePort, DocumentV
 
     await markDocumentAssetReferencesProjected(transaction, snapshot);
 
-    await transaction
-      .delete(documentLinks)
-      .where(and(eq(documentLinks.sourceDocumentId, snapshot.id), eq(documentLinks.workspaceId, snapshot.workspaceId)));
-
-    if (links.length > 0) {
-      await transaction.insert(documentLinks).values(
-        links.map(link => ({
-          workspaceId: snapshot.workspaceId,
-          sourceDocumentId: snapshot.id,
-          sourceBlockId: link.sourceBlockId,
-          targetDocumentId: link.targetDocumentId,
-          targetBlockId: link.targetBlockId,
-          createdAt,
-        })),
-      );
-    }
+    await replaceDocumentLinks(transaction, snapshot, this.appOrigin, createdAt);
 
     await transaction
       .insert(documentSearch)

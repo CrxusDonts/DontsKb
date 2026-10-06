@@ -1,19 +1,24 @@
+import type { WorkspaceId } from '@dontskb/shared';
 /** Explicit composition boundary for workflows sharing the caller's PostgreSQL transaction.
  * Callers acquire the workspace advisory lock before direct persist operations.
  * Content validation, projections and history remain owned by knowledge.
  */
 import { and, eq, isNull } from 'drizzle-orm';
-import type { WorkspaceId } from '@dontskb/shared';
 import type { DatabaseClient } from '../../../db/client';
 import { documents } from '../../../db/schema';
+import { resolveAuthOrigin } from '../../../platform/configuration/app-origin';
 import { DocumentService } from '../application/document-service';
-import type { DocumentWrite, DocumentTreeWrite } from '../application/document-write-port';
+import type { DocumentTreeWrite, DocumentWrite } from '../application/document-write-port';
 import { documentTreeColumns, toDocumentTree } from '../infrastructure/document-tree-mapper';
 import { DrizzleDocumentRepository } from '../infrastructure/drizzle-document-repository';
 import { DrizzleDocumentWriteAdapter } from '../infrastructure/drizzle-document-write-adapter';
+
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 export function knowledgeTransaction(transaction: Transaction) {
-  const writer = new DrizzleDocumentWriteAdapter(transaction);
+  const writer = new DrizzleDocumentWriteAdapter(
+    transaction,
+    resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
+  );
   return {
     documents: new DocumentService(new DrizzleDocumentRepository(transaction), writer),
     persist: (input: DocumentWrite) => writer.persistInTransaction(transaction, input),

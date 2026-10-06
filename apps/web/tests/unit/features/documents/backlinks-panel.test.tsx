@@ -23,24 +23,36 @@ function backlinksState(overrides: Partial<BacklinksState> = {}): BacklinksState
 }
 
 describe('BacklinksPanel', () => {
-  it('renders API titles and source-block context, then opens the source block', async () => {
+  it('groups source pages and separates opening the page from locating each reference', async () => {
     const onOpenDocument = vi.fn();
-    render(<BacklinksPanel backlinks={backlinksState({ items: [backlink] })} onOpenDocument={onOpenDocument} />);
-
-    expect(screen.getByText('来自块 source-block')).toBeVisible();
+    render(
+      <BacklinksPanel
+        backlinks={backlinksState({
+          items: [
+            { ...backlink, sourceExcerpt: 'First contextual paragraph' },
+            { ...backlink, sourceBlockId: 'second-block', sourceExcerpt: 'Second contextual paragraph' },
+          ],
+        })}
+        onOpenDocument={onOpenDocument}
+      />,
+    );
+    expect(screen.getAllByRole('button', { name: 'Architecture notes' })).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Architecture notes' }));
-
-    expect(onOpenDocument).toHaveBeenCalledWith(backlink.sourceDocumentId, 'source-block');
+    expect(onOpenDocument).toHaveBeenLastCalledWith(backlink.sourceDocumentId);
+    await userEvent.click(screen.getByRole('button', { name: '展开 2 处引用' }));
+    expect(screen.getByText('Second contextual paragraph')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '定位引用 2' }));
+    expect(onOpenDocument).toHaveBeenLastCalledWith(backlink.sourceDocumentId, 'second-block');
   });
 
   it('shows an accurate empty state only after the query completes', () => {
     const { rerender } = render(<BacklinksPanel backlinks={backlinksState({ isPending: true })} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('正在加载反向链接');
-    expect(screen.queryByText('暂无反向链接。')).not.toBeInTheDocument();
+    expect(screen.queryByText('还没有其他页面引用此页。')).not.toBeInTheDocument();
 
     rerender(<BacklinksPanel backlinks={backlinksState()} />);
-    expect(screen.getByText('暂无反向链接。')).toBeVisible();
+    expect(screen.getByText('还没有其他页面引用此页。')).toBeVisible();
   });
 
   it('offers a real query retry after a failure', async () => {

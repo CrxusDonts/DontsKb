@@ -3,7 +3,7 @@ import type { WorkspaceShellProps } from './workspace-shell';
 
 export type WorkspaceLiveContent = Pick<
   WorkspaceShellProps,
-  'currentDocumentId' | 'documentContent' | 'history' | 'currentPageAction'
+  'currentDocumentId' | 'documentContent' | 'history' | 'currentPageAction' | 'referenceTargets' | 'backlinks'
 >;
 export function createWorkspaceLiveContent() {
   let snapshot: WorkspaceLiveContent = {};

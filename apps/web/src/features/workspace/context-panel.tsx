@@ -1,19 +1,15 @@
 import type { EditorDocument } from '@dontskb/editor';
-import {
-  CaretRightIcon,
-  ClockCounterClockwiseIcon,
-  LinkSimpleIcon,
-  SlidersHorizontalIcon,
-} from '@phosphor-icons/react';
+import { CaretRightIcon } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
-
 import { Button } from '../../ui/button';
 import { BacklinksPanel } from '../documents/backlinks-panel';
+import type { ReferenceTargets } from '../documents/document-references';
+import { ReferencesPanel } from '../documents/references-panel';
 import { TagEditor } from '../documents/tag-editor';
 import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 
-export type ContextTab = 'Backlinks' | 'Properties' | 'History';
+export type ContextTab = 'References' | 'Backlinks' | 'Properties' | 'History';
 
 interface ContextPanelProps {
   onCollapse: () => void;
@@ -21,6 +17,7 @@ interface ContextPanelProps {
   activeBlockId?: string | undefined;
   documentId?: string | undefined;
   backlinks?: BacklinksState | undefined;
+  referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   content?: EditorDocument | undefined;
@@ -29,13 +26,13 @@ interface ContextPanelProps {
   onActiveTabChange?: ((tab: ContextTab) => void) | undefined;
 }
 
-const tabIcons = {
-  Backlinks: LinkSimpleIcon,
-  Properties: SlidersHorizontalIcon,
-  History: ClockCounterClockwiseIcon,
-} as const;
-const tabLabels: Record<ContextTab, string> = { Backlinks: '反向链接', Properties: '属性', History: '历史' };
-const contextTabs = Object.keys(tabIcons) as ContextTab[];
+const tabLabels: Record<ContextTab, string> = {
+  References: '引用',
+  Backlinks: '反向链接',
+  Properties: '属性',
+  History: '历史',
+};
+const contextTabs = Object.keys(tabLabels) as ContextTab[];
 
 const emptyBacklinks: BacklinksState = {
   items: [],
@@ -47,6 +44,8 @@ const emptyBacklinks: BacklinksState = {
 export function ContextPanel({
   onCollapse,
   documentId,
+  content,
+  referenceTargets,
   backlinks = emptyBacklinks,
   tagsApi,
   onOpenDocument,
@@ -54,7 +53,7 @@ export function ContextPanel({
   activeTab: controlledActiveTab,
   onActiveTabChange,
 }: ContextPanelProps) {
-  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Backlinks');
+  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('References');
   const activeTab = controlledActiveTab ?? localActiveTab;
   const tabsId = useId();
   const tabRefs = useRef<Partial<Record<ContextTab, HTMLButtonElement | null>>>({});
@@ -83,12 +82,11 @@ export function ContextPanel({
       </div>
 
       <div
-        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-lg border border-solid border-subtle bg-surface p-1"
+        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-[0.8fr_1.4fr_0.8fr_0.8fr] gap-1 rounded-lg border border-solid border-subtle bg-surface p-1"
         role="tablist"
         aria-label="页面详情分类"
       >
         {contextTabs.map((tab, index) => {
-          const Icon = tabIcons[tab];
           const isActive = activeTab === tab;
 
           return (
@@ -125,7 +123,6 @@ export function ContextPanel({
                 tabRefs.current[target]?.focus();
               }}
             >
-              <Icon aria-hidden="true" size={14} />
               <span>{tabLabels[tab]}</span>
             </Button>
           );
@@ -139,6 +136,15 @@ export function ContextPanel({
         aria-labelledby={`${tabsId}-${activeTab}`}
         tabIndex={0}
       >
+        {activeTab === 'References' && (
+          <ReferencesPanel
+            key={documentId ?? 'no-document'}
+            documentId={documentId}
+            content={content}
+            targets={referenceTargets}
+            onOpenDocument={onOpenDocument}
+          />
+        )}
         {activeTab === 'Backlinks' && (
           <BacklinksPanel key={documentId ?? 'no-document'} backlinks={backlinks} onOpenDocument={onOpenDocument} />
         )}

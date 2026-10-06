@@ -1,6 +1,6 @@
-import { ArrowSquareOutIcon } from '@phosphor-icons/react';
-
 import { Button } from '../../ui/button';
+import { groupBacklinks } from './document-references';
+import { ReferenceList } from './reference-list';
 import type { BacklinksState } from './use-backlinks';
 
 interface BacklinksPanelProps {
@@ -30,32 +30,8 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
     );
   }
   if (backlinks.items.length === 0) {
-    return <p className="backlinks-empty m-0 py-6 text-sm leading-7 text-muted">暂无反向链接。</p>;
+    return <p className="backlinks-empty m-0 py-6 text-sm leading-7 text-muted">还没有其他页面引用此页。</p>;
   }
 
-  return (
-    <ul
-      className="backlinks-list m-0 grid list-none gap-0 p-0 [&>li]:min-w-0 [&>li]:border-b [&>li]:border-subtle [&>li:last-child]:border-b-0"
-      aria-label="反向链接"
-    >
-      {backlinks.items.map(backlink => (
-        <li key={`${backlink.sourceDocumentId}:${backlink.sourceBlockId}:${backlink.targetBlockId ?? ''}`}>
-          <Button
-            type="button"
-            className="backlink-item grid min-h-14 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-md border-0 bg-transparent px-2 py-3 text-left font-normal hover:bg-hover [&>svg]:col-start-2 [&>svg]:row-span-2 [&>svg]:row-start-1 [&>svg]:self-center [&>svg]:text-muted"
-            aria-label={backlink.sourceTitle}
-            onClick={() => onOpenDocument?.(backlink.sourceDocumentId, backlink.sourceBlockId)}
-          >
-            <span className="backlink-title col-start-1 break-words text-sm font-medium leading-6 text-foreground">
-              {backlink.sourceTitle}
-            </span>
-            <span className="backlink-snippet col-start-1 truncate text-xs leading-5 text-muted">
-              来自块 {backlink.sourceBlockId}
-            </span>
-            <ArrowSquareOutIcon aria-hidden="true" size={15} />
-          </Button>
-        </li>
-      ))}
-    </ul>
-  );
+  return <ReferenceList pages={groupBacklinks(backlinks.items)} label="反向链接" onOpenDocument={onOpenDocument} />;
 }

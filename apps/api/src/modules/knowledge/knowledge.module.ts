@@ -1,22 +1,17 @@
-import { NavigationService } from './application/navigation-service';
-import { DrizzleNavigationRepository } from './infrastructure/drizzle-navigation-repository';
-import { NavigationController } from './interfaces/http/navigation.controller';
 import { Module } from '@nestjs/common';
-
-import { IdentityModule } from '../identity/identity.module';
-import { DatabaseConnection } from '../../db/database-connection';
 import { DatabaseModule } from '../../db/database.module';
+import { DatabaseConnection } from '../../db/database-connection';
+import { resolveAuthOrigin } from '../../platform/configuration/app-origin';
+import { IdentityModule } from '../identity/identity.module';
 import { BacklinkService } from './application/backlink-service';
-import { DocumentChangesService } from './application/document-changes-service';
 import type { DocumentChangesPort } from './application/document-changes-port';
-import { DocumentChangesController } from './interfaces/http/document-changes.controller';
-import { DocumentContentController } from './interfaces/http/document-content.controller';
-import { DocumentChangesFilter } from './interfaces/http/document-changes.filter';
-import { DocumentService } from './application/document-service';
+import { DocumentChangesService } from './application/document-changes-service';
 import { DocumentContentService } from './application/document-content-service';
+import { DocumentService } from './application/document-service';
 import type { DocumentVersionWritePort, DocumentWritePort } from './application/document-write-port';
-import { VersionService } from './application/version-service';
+import { NavigationService } from './application/navigation-service';
 import { TagService } from './application/tag-service';
+import { VersionService } from './application/version-service';
 import type { DocumentLinkRepository } from './domain/document-link-repository';
 import type { DocumentRepository } from './domain/document-repository';
 import type { DocumentVersionRepository } from './domain/document-version-repository';
@@ -25,8 +20,13 @@ import { DrizzleDocumentLinkRepository } from './infrastructure/drizzle-document
 import { DrizzleDocumentRepository } from './infrastructure/drizzle-document-repository';
 import { DrizzleDocumentVersionRepository } from './infrastructure/drizzle-document-version-repository';
 import { DrizzleDocumentWriteAdapter } from './infrastructure/drizzle-document-write-adapter';
+import { DrizzleNavigationRepository } from './infrastructure/drizzle-navigation-repository';
 import { DrizzleTagRepository } from './infrastructure/drizzle-tag-repository';
 import { DocumentController } from './interfaces/http/document.controller';
+import { DocumentChangesController } from './interfaces/http/document-changes.controller';
+import { DocumentChangesFilter } from './interfaces/http/document-changes.filter';
+import { DocumentContentController } from './interfaces/http/document-content.controller';
+import { NavigationController } from './interfaces/http/navigation.controller';
 import { ProblemDetailsFilter } from './interfaces/http/problem-details.filter';
 import { TagController } from './interfaces/http/tag.controller';
 import { VersionController } from './interfaces/http/version.controller';
@@ -84,7 +84,10 @@ export {
       provide: DOCUMENT_WRITE_PORT,
       inject: [DatabaseConnection],
       useFactory: (databaseConnection: DatabaseConnection): DocumentWritePort =>
-        new DrizzleDocumentWriteAdapter(databaseConnection.db),
+        new DrizzleDocumentWriteAdapter(
+          databaseConnection.db,
+          resolveAuthOrigin({ nodeEnv: process.env.NODE_ENV, appOrigin: process.env.APP_ORIGIN }),
+        ),
     },
     {
       provide: DOCUMENT_LINK_REPOSITORY,

@@ -37,8 +37,15 @@ export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
     // Publish callbacks only after commit; stable wrappers must not expose an
     // abandoned concurrent render's closures to navigation or save guards.
     latest.current = chrome;
-    const { documentContent, history, currentPageAction, ...shell } = chrome;
-    live?.publish({ currentDocumentId: chrome.currentDocumentId, documentContent, history, currentPageAction });
+    const { documentContent, history, currentPageAction, referenceTargets, backlinks, ...shell } = chrome;
+    live?.publish({
+      currentDocumentId: chrome.currentDocumentId,
+      documentContent,
+      history,
+      currentPageAction,
+      referenceTargets,
+      backlinks,
+    });
     const stable: Record<string, unknown> = { ...shell, hasDocumentContent: documentContent !== undefined };
     for (const [key, value] of Object.entries(shell)) {
       if (typeof value !== 'function') continue;

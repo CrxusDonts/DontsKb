@@ -12,6 +12,8 @@ export function WorkspaceContextPanel(props: ComponentProps<typeof ContextPanel>
   return (
     <ContextPanel
       {...props}
+      backlinks={live ? live.backlinks : props.backlinks}
+      referenceTargets={live ? live.referenceTargets : props.referenceTargets}
       content={live ? live.documentContent : props.content}
       history={live ? live.history : props.history}
     />

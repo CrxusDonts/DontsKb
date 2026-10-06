@@ -507,3 +507,10 @@ node scripts/cleanup-assets.mjs --dry-run
 预览 runner 随 API 启停，无 Redis 或独立爬虫服务。API 需要到公开 HTTP(S)/DNS 的出站能力；出站被阻止时卡片保存仍成功，预览最终 unavailable。租约 60 秒，网络总超时 15 秒，重启后由持久 job 恢复；错误只记录稳定码，勿额外打印完整 URL 或授权头。尚未提交整理预览 30 天过期，机会清理每次至多 50 行，已提交回执不清理。不要通过删卡片/回执来修复预览。
 
 部署完成后分别核对登录、卡片创建/回执重试、列表/搜索、图片读取、回收恢复和整理页面；正文预览覆盖率不是健康检查条件。沿用 deployed-commit、Compose health 和公网 readiness 的交付证明。本计划的本地验收不表示已经部署或发布浏览器商店。
+
+
+### 页面链接索引重建
+
+`corepack pnpm --filter @dontskb/api db:migrate` 在 Drizzle 增量迁移成功后自动运行 `links:rebuild`，让已有正文中的本站普通超链接进入反向链接索引。Compose 的 migrate 服务与 API 使用同一 `APP_ORIGIN`；独立运行须显式传入目标 `DATABASE_URL` 和 `APP_ORIGIN`（命令不自动加载根 `.env`）。生产部署继续遵循停止写入、备份、迁移与健康验证的既有流程。
+
+需要修复派生索引时可单独运行 `corepack pnpm --filter @dontskb/api links:rebuild`。程序按 100 个页面的游标批次读取，在每页的工作区事务锁内重读正文并替换该页索引；重复执行安全，正常及回收站正文都保留关系，查询仅展示正常来源页面。不修改正文、修订号、更新时间、历史或草稿，只输出处理数量。失败会返回非零状态，修复原因后可重跑；本文档不代表手动执行生产重建的授权。

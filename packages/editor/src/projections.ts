@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { getContentTypeDefinition, projectNodeText } from './content-definitions';
 import type { EditorBlock, EditorDocument } from './content-schema';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
@@ -13,7 +15,36 @@ export interface SearchBlock {
   text: string;
 }
 
-export function extractInternalDocumentLinks(document: EditorDocument): InternalDocumentLink[] {
+export interface DocumentLinkOptions {
+  /** Absolute hyperlinks count only when they belong to this application origin. */
+  appOrigin?: string | undefined;
+}
+
+function parseDocumentHref(
+  href: unknown,
+  appOrigin?: string,
+): Pick<InternalDocumentLink, 'targetDocumentId' | 'targetBlockId'> | null {
+  if (typeof href !== 'string') return null;
+  const relative = /^\/documents\//.test(href);
+  if (!relative && !appOrigin) return null;
+  try {
+    const origin = new URL(appOrigin ?? 'https://relative.invalid').origin;
+    const url = new URL(href, origin);
+    if (url.origin !== origin || url.username || url.password || !['http:', 'https:'].includes(url.protocol))
+      return null;
+    const match = /^\/documents\/([^/]+)\/?$/.exec(url.pathname);
+    const id = match?.[1];
+    if (!z.uuid().safeParse(id).success) return null;
+    return { targetDocumentId: id!.toLowerCase(), targetBlockId: url.searchParams.get('block') || null };
+  } catch {
+    return null;
+  }
+}
+
+export function extractInternalDocumentLinks(
+  document: EditorDocument,
+  { appOrigin }: DocumentLinkOptions = {},
+): InternalDocumentLink[] {
   const links: InternalDocumentLink[] = [];
   const seen = new Set<string>();
 
@@ -22,12 +53,20 @@ export function extractInternalDocumentLinks(document: EditorDocument): Internal
     const nextSourceBlockId =
       getContentTypeDefinition(node.type)?.linkSource && typeof blockId === 'string' ? blockId : sourceBlockId;
 
-    if (node.type === 'internalLink' && typeof sourceBlockId === 'string') {
-      const { targetDocumentId, targetBlockId } = parseInternalLinkAttributes(node.attrs);
-      const key = JSON.stringify([targetDocumentId, sourceBlockId, targetBlockId]);
-      if (!seen.has(key)) {
+    if (typeof nextSourceBlockId === 'string') {
+      const targets =
+        node.type === 'internalLink'
+          ? [parseInternalLinkAttributes(node.attrs)]
+          : (node.marks ?? [])
+              .filter(mark => mark.type === 'link')
+              .map(mark => parseDocumentHref(mark.attrs?.href, appOrigin));
+      for (const target of targets) {
+        if (!target) continue;
+        const { targetDocumentId, targetBlockId } = target;
+        const key = JSON.stringify([targetDocumentId, nextSourceBlockId, targetBlockId]);
+        if (seen.has(key)) continue;
         seen.add(key);
-        links.push({ targetDocumentId, targetBlockId, sourceBlockId });
+        links.push({ targetDocumentId, targetBlockId, sourceBlockId: nextSourceBlockId });
       }
     }
 

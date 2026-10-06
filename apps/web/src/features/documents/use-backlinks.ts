@@ -4,6 +4,7 @@ import { queryKeys } from '../../app/query-keys';
 export interface Backlink {
   sourceDocumentId: string;
   sourceTitle: string;
+  sourceExcerpt?: string;
   sourceBlockId: string;
   targetBlockId: string | null;
 }
