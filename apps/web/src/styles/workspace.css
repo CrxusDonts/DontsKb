@@ -15,26 +15,86 @@
     box-shadow: var(--shadow-overlay);
     color: var(--text-primary);
   }
-  .sortable-page-row-content {
+  .page-tree-scroll .page-list {
+    width: max-content;
+    min-width: 100%;
+  }
+  .sortable-page-row {
+    --page-row-background: var(--surface-panel);
+    background: var(--page-row-background);
+  }
+  .sortable-page-row:is(:hover, :focus-within) {
+    --page-row-background: var(--surface-hover);
+  }
+  .sortable-page-row[aria-selected="true"] {
+    --page-row-background: var(--surface-selected);
+  }
+  .page-row-edge,
+  .page-row-actions {
+    position: sticky;
+    z-index: 2;
+    align-self: stretch;
+    flex-shrink: 0;
+    background: var(--page-row-background);
+  }
+  .page-row-edge {
+    left: 0;
+    width: 3px;
+    z-index: 3;
+  }
+  .sortable-page-row[aria-selected="true"] .page-row-edge {
+    box-shadow: inset 2px 0 var(--accent);
+  }
+  .page-row-actions {
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    margin-left: auto;
+  }
+  .page-row-edge::after,
+  .page-row-actions::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset-block: 0;
+    width: 14px;
+  }
+  .page-row-edge::after {
+    left: 100%;
+    opacity: 0;
+    background: linear-gradient(to right, var(--page-row-background), transparent);
+  }
+  .page-tree-scroll[data-scrolled="true"] .page-row-edge::after {
+    opacity: 1;
+  }
+  .page-row-actions::before {
+    right: 100%;
+    background: linear-gradient(to right, transparent, var(--page-row-background));
+  }
+  .page-row-title {
     --page-indent: 12px;
     position: relative;
   }
-  .sortable-page-row-content::before {
+  .page-row-title::before {
     content: "";
     position: absolute;
     pointer-events: none;
     inset-block: -1px;
-    left: 12px;
+    left: 9px;
     width: calc(var(--page-depth, 0) * var(--page-indent));
     background-image: linear-gradient(to right, var(--border-subtle) 1px, transparent 1px);
     background-size: var(--page-indent) 100%;
   }
   @media (pointer: coarse) {
-    .sortable-page-row-content {
+    .page-row-title {
       --page-indent: 10px;
     }
-    .sortable-page-row-content::before {
-      left: 14px;
+    .page-row-title::before {
+      left: 11px;
+    }
+    .page-row-actions {
+      width: 44px;
     }
   }
   .state-switch {

@@ -1,5 +1,5 @@
-import { CaretDownIcon, CaretLeftIcon, MagnifyingGlassIcon, NotePencilIcon, FileHtmlIcon } from '@phosphor-icons/react';
-import { type ReactNode, useId, useState, useRef, useEffect } from 'react';
+import { CaretDownIcon, CaretLeftIcon, FileHtmlIcon, MagnifyingGlassIcon, NotePencilIcon } from '@phosphor-icons/react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '../../ui/button';
 import type { DocumentApi } from '../documents/use-document';
@@ -112,6 +112,19 @@ export function PageTree({
   const [expanded, setExpanded] = useState(true);
   const listId = useId();
   const creationMenu = useRef<HTMLDetailsElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.shiftKey || event.ctrlKey || event.deltaX !== 0 || scroll.scrollWidth <= scroll.clientWidth) return;
+      event.preventDefault();
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroll.clientWidth : 1;
+      scroll.scrollLeft += event.deltaY * scale;
+    };
+    scroll.addEventListener('wheel', onWheel, { passive: false });
+    return () => scroll.removeEventListener('wheel', onWheel);
+  }, []);
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (creationMenu.current && !creationMenu.current.contains(event.target as Node))
@@ -254,12 +267,23 @@ export function PageTree({
             </span>
           </button>
           <div
+            ref={scrollRef}
             id={listId}
             hidden={!expanded}
-            className="page-tree-scroll [@media(max-height:600px)]:min-h-24 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-offset-[-2px]"
+            className="page-tree-scroll [@media(max-height:600px)]:min-h-24 min-h-0 overflow-auto overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-offset-[-2px]"
             role="region"
             aria-label="页面树滚动区域"
+            aria-description="可左右滑动查看完整标题；Shift 加滚轮或聚焦此区域后按 Alt 加左右方向键也可横向滚动。"
             tabIndex={0}
+            onScroll={event => {
+              event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollLeft > 0);
+            }}
+            onKeyDown={event => {
+              if (event.target !== event.currentTarget || !event.altKey) return;
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              event.preventDefault();
+              event.currentTarget.scrollLeft += event.key === 'ArrowRight' ? 80 : -80;
+            }}
           >
             {api === undefined ? (
               <ul className="page-list mt-1 mb-0 list-none p-0" role="tree" aria-label="工作区页面" />

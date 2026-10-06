@@ -327,55 +327,60 @@ function SortablePageRow({
       }}
       data-page-id={item.id}
       data-drop-target={dropTarget}
-      className={`sortable-page-row my-px min-w-0 rounded-md hover:bg-hover focus-within:bg-hover aria-selected:bg-selected aria-selected:shadow-[inset_2px_0_var(--accent)] focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:outline data-[drop-target=inside]:outline-accent data-[drop-target=before]:shadow-[0_-2px_var(--accent)]${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      className={`sortable-page-row my-px min-w-0 rounded-md focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:outline data-[drop-target=inside]:outline-accent data-[drop-target=before]:shadow-[0_-2px_var(--accent)]${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={
         {
           transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }),
           transition,
-          '--page-depth': Math.min(item.depth, 6),
+          '--page-depth': item.depth,
         } as CSSProperties
       }
     >
-      <div className="sortable-page-row-content group flex min-w-0 min-h-9 items-center pr-1 pl-[calc(3px+var(--page-depth,0)*12px)] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pl-[calc(2px+var(--page-depth,0)*10px)]">
-        {hasChildren ? (
+      <div className="sortable-page-row-content group flex min-w-0 min-h-9 items-center [@media(pointer:coarse)]:min-h-11">
+        <span className="page-row-edge" aria-hidden="true" />
+        <div className="page-row-title flex flex-1 items-center pl-[calc(var(--page-depth,0)*12px)] [@media(pointer:coarse)]:pl-[calc(var(--page-depth,0)*10px)]">
+          {hasChildren ? (
+            <button
+              type="button"
+              className="page-collapse-button inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-9 w-[18px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-6"
+              aria-label={`${collapsed ? '展开' : '折叠'}页面：${title}`}
+              aria-expanded={!collapsed}
+              onClick={() => onToggle(item.id)}
+            >
+              {collapsed ? (
+                <CaretRightIcon aria-hidden="true" size={12} weight="bold" />
+              ) : (
+                <CaretDownIcon aria-hidden="true" size={12} weight="bold" />
+              )}
+            </button>
+          ) : (
+            <span className="page-collapse-spacer w-[18px] shrink-0 [@media(pointer:coarse)]:w-6" aria-hidden="true" />
+          )}
+          <PageNameButton
+            title={title}
+            path={path}
+            depth={item.depth}
+            current={item.id === currentDocumentId}
+            onOpen={() => {
+              void onOpenDocument?.(item.id);
+            }}
+          />
+        </div>
+        <span className="page-row-actions">
           <button
             type="button"
-            className="page-collapse-button inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-9 w-[18px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-6"
-            aria-label={`${collapsed ? '展开' : '折叠'}页面：${title}`}
-            aria-expanded={!collapsed}
-            onClick={() => onToggle(item.id)}
+            className="page-more-actions inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover h-8 w-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
+            aria-label={`页面操作：${title}`}
+            aria-haspopup="menu"
+            onClick={event => {
+              event.stopPropagation();
+              const bounds = event.currentTarget.getBoundingClientRect();
+              onOpenMenu(item, event.currentTarget, bounds.right, bounds.bottom);
+            }}
           >
-            {collapsed ? (
-              <CaretRightIcon aria-hidden="true" size={12} weight="bold" />
-            ) : (
-              <CaretDownIcon aria-hidden="true" size={12} weight="bold" />
-            )}
+            <DotsThreeIcon aria-hidden="true" size={17} weight="bold" />
           </button>
-        ) : (
-          <span className="page-collapse-spacer w-[18px] shrink-0 [@media(pointer:coarse)]:w-6" aria-hidden="true" />
-        )}
-        <PageNameButton
-          title={title}
-          path={path}
-          depth={item.depth}
-          current={item.id === currentDocumentId}
-          onOpen={() => {
-            void onOpenDocument?.(item.id);
-          }}
-        />
-        <button
-          type="button"
-          className="page-more-actions inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover h-8 w-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-8 [@media(pointer:coarse)]:opacity-100"
-          aria-label={`页面操作：${title}`}
-          aria-haspopup="menu"
-          onClick={event => {
-            event.stopPropagation();
-            const bounds = event.currentTarget.getBoundingClientRect();
-            onOpenMenu(item, event.currentTarget, bounds.right, bounds.bottom);
-          }}
-        >
-          <DotsThreeIcon aria-hidden="true" size={17} weight="bold" />
-        </button>
+        </span>
       </div>
     </li>
   );

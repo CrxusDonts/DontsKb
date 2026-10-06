@@ -29,7 +29,15 @@ export function PageNameButton({
   const show = () => {
     cancelTimer();
     const label = labelRef.current;
-    setOpen(label !== null && label.scrollWidth > label.clientWidth);
+    if (!label) return;
+    const scroll = label.closest('.page-tree-scroll');
+    const actions = label.closest('.sortable-page-row')?.querySelector('.page-row-actions');
+    const bounds = label.getBoundingClientRect();
+    setOpen(
+      scroll !== null &&
+        (bounds.left < scroll.getBoundingClientRect().left ||
+          bounds.right > (actions?.getBoundingClientRect().left ?? scroll.getBoundingClientRect().right)),
+    );
   };
   const leave = () => {
     cancelTimer();
@@ -83,7 +91,7 @@ export function PageNameButton({
       <button
         ref={buttonRef}
         type="button"
-        className="page-link flex min-w-0 min-h-9 flex-1 items-center gap-2 rounded-md border-0 bg-transparent px-1 text-left text-[13px] text-foreground cursor-pointer aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle aria-[current=page]:[&_svg]:text-accent [&_span]:min-w-0 [&_span]:truncate"
+        className="page-link flex min-w-max min-h-9 flex-1 items-center gap-2 rounded-md border-0 bg-transparent px-1 text-left text-[13px] text-foreground cursor-pointer aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle aria-[current=page]:[&_svg]:text-accent [&_span]:whitespace-nowrap"
         aria-current={current ? 'page' : undefined}
         aria-describedby={open ? tooltipId : undefined}
         onPointerEnter={event => {
