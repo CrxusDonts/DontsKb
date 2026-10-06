@@ -1,4 +1,3 @@
-import { Textarea } from '../../ui/textarea';
 import { ArrowLeftIcon, ArrowUpRightIcon, DotsThreeIcon, FileTextIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -8,6 +7,7 @@ import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { Input, inputClassName } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { Textarea } from '../../ui/textarea';
 import { useLogoutDeparture } from '../auth/logout-button';
 import {
   type Capture,
@@ -463,7 +463,7 @@ function CaptureDetailForm({
           </div>
         ) : null}
         <div role="status" aria-live="polite">
-          {status}
+          {dirty && !busy && (!status || status === '修改已保存') ? '有修改尚未保存' : status}
         </div>
         <CaptureUndoNotice
           api={api}

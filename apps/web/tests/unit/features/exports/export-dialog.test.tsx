@@ -193,11 +193,15 @@ describe('ExportDialog', () => {
 
   it('blocks export when the active page tree cannot be loaded', async () => {
     const download = vi.fn();
-    renderDialog({ exportApi: { download }, listError: new Error('offline') });
+    const { treeApi } = renderDialog({ exportApi: { download }, listError: new Error('offline') });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('无法加载页面列表，请重试');
     expect(screen.getByRole('button', { name: '下载 ZIP' })).toBeDisabled();
     expect(download).not.toHaveBeenCalled();
+    treeApi.listDocumentTree.mockResolvedValueOnce(tree);
+    await userEvent.click(screen.getByRole('button', { name: '重试加载页面' }));
+    expect(await screen.findByRole('checkbox', { name: '项目' })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('flushes before one request, submits direct IDs and reports the effective count', async () => {

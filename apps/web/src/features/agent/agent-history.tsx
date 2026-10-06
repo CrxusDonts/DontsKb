@@ -1,5 +1,7 @@
 import { Checkbox } from '../../ui/checkbox';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { InlineNotice } from '../../ui/inline-notice';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import type { AgentConversation } from './agent-types';
@@ -22,35 +24,59 @@ export function AgentHistory({
   const [archived, setArchived] = useState(false);
   const [items, setItems] = useState<AgentConversation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<'list' | 'more' | null>(null);
+  const generation = useRef(0);
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
   useEffect(() => {
-    let active = true;
+    const request = ++generation.current;
+    setLoading(true);
+    setLoadingMore(false);
+    setLoadError(null);
+    setItems([]);
+    setCursor(null);
     const timer = setTimeout(() => {
-      setLoading(true);
       void agent
         .list(query, archived)
         .then(value => {
-          if (active) {
+          if (request === generation.current) {
             setItems(value.items);
             setCursor(value.nextCursor);
           }
         })
         .catch(() => {
-          if (active) agent.setError('无法加载会话历史');
+          if (request === generation.current) setLoadError('list');
         })
         .finally(() => {
-          if (active) setLoading(false);
+          if (request === generation.current) setLoading(false);
         });
     }, 200);
     return () => {
-      active = false;
+      generation.current += 1;
       clearTimeout(timer);
     };
   }, [query, archived, revision]);
+  const loadMore = async () => {
+    if (!cursor || loading || loadingMore) return;
+    const request = generation.current;
+    setLoadingMore(true);
+    setLoadError(null);
+    try {
+      const next = await agent.list(query, archived, cursor);
+      if (request === generation.current) {
+        setItems(previous => [...new Map([...previous, ...next.items].map(item => [item.id, item])).values()]);
+        setCursor(next.nextCursor);
+      }
+    } catch {
+      if (request === generation.current) setLoadError('more');
+    } finally {
+      if (request === generation.current) setLoadingMore(false);
+    }
+  };
   return (
     <section className="agent-history flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="agent-history-controls shrink-0 border-b border-subtle px-5 pt-5 pb-3">
@@ -71,14 +97,30 @@ export function AgentHistory({
         </label>
       </div>
       <div className="agent-history-results min-h-0 flex-1 overflow-auto px-4 pb-4">
-        {loading ? (
-          <div className="agent-history-loading" role="status">
-            <span />
-            <span />
-            <p>正在读取会话…</p>
-          </div>
-        ) : !items.length ? (
-          <p className="agent-history-empty">没有找到会话。</p>
+        {loading ? <LoadingPlaceholder label="正在读取会话…" list compact /> : null}
+        {loadError ? (
+          <InlineNotice
+            tone="error"
+            className="my-4"
+            action={
+              <Button
+                size="sm"
+                onClick={() => (loadError === 'list' ? setRevision(value => value + 1) : void loadMore())}
+              >
+                {loadError === 'list' ? '重试读取会话' : '重试加载更多'}
+              </Button>
+            }
+          >
+            {loadError === 'list' ? '会话历史暂时无法读取，请重试。' : '更多会话暂时无法读取，已有会话仍可打开。'}
+          </InlineNotice>
+        ) : !loading && !items.length ? (
+          <p className="agent-history-empty">
+            {query.trim()
+              ? '没有找到匹配的会话，试试其他关键词。'
+              : archived
+                ? '还没有归档的会话。'
+                : '还没有会话，开始一次新的对话吧。'}
+          </p>
         ) : null}
         <ul className="m-0 list-none p-0" aria-busy={loading || undefined}>
           {items.map((item, index) => (
@@ -91,6 +133,7 @@ export function AgentHistory({
               <li className="agent-history-item mb-1 rounded-lg px-1 py-2 transition-colors hover:bg-panel">
                 <Button
                   variant="ghost"
+                  disabled={agent.busy}
                   className="agent-history-open flex w-full flex-col items-start gap-1.5 px-2 text-left [&>strong]:text-sm [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere]"
                   onClick={() => {
                     agent.setConversationId(item.id);
@@ -180,18 +223,9 @@ export function AgentHistory({
             </Fragment>
           ))}
         </ul>
-        {cursor ? (
-          <Button
-            variant="ghost"
-            onClick={() =>
-              void agent.act(async () => {
-                const next = await agent.list(query, archived, cursor);
-                setItems(previous => [...previous, ...next.items]);
-                setCursor(next.nextCursor);
-              })
-            }
-          >
-            加载更多
+        {cursor && loadError !== 'more' ? (
+          <Button variant="ghost" busy={loadingMore} onClick={() => void loadMore()}>
+            {loadingMore ? '正在加载更多…' : '加载更多'}
           </Button>
         ) : null}
       </div>

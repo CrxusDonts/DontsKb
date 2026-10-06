@@ -208,6 +208,11 @@ export function SettingsPage() {
   const models = form?.connections.filter(c => c.enabled).flatMap(c => c.models.filter(m => m.enabled)) ?? [];
   const diagnosticsDisabled = Boolean(busy || dirty || !query.data?.encryptionAvailable);
   const showSave = section === 'AI 与助手' || dirty;
+  const diagnosticReason = dirty
+    ? '先保存更改，再测试诊断导出。'
+    : !query.data?.langfuse.publicKeyConfigured || !query.data.langfuse.secretKeyConfigured
+      ? '请填写 Public Key 和 Secret Key 并保存，再发送诊断。'
+      : null;
   return (
     <main className="grid h-dvh grid-cols-1 overflow-y-auto bg-surface text-foreground md:grid-cols-[216px_minmax(0,1fr)] lg:grid-cols-[236px_minmax(0,1fr)]">
       <aside className="min-w-0 self-start border-b border-subtle bg-panel px-4 py-4 md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0 md:px-4 md:py-4">
@@ -551,6 +556,12 @@ export function SettingsPage() {
                     const connectionPrefix = `connections.${connectionIndex}`;
                     const saved = query.data?.connections.find(item => item.id === connection.id);
                     const connectionHasError = Object.keys(errors).some(key => key.startsWith(`${connectionPrefix}.`));
+                    const connectionReason = dirty
+                      ? '先保存服务配置，再读取目录或运行测试。'
+                      : !saved?.apiKeyConfigured
+                        ? '请在连接配置中填写 API Key 并保存，再读取目录或测试模型。'
+                        : null;
+                    const connectionReasonId = `connection-action-help-${connection.id}`;
                     return (
                       <section className="mb-5 min-w-0 border-t border-subtle py-5" key={connection.id}>
                         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -651,11 +662,17 @@ export function SettingsPage() {
                               type="button"
                               size="sm"
                               disabled={diagnosticsDisabled || !saved?.apiKeyConfigured}
+                              aria-describedby={connectionReason ? connectionReasonId : undefined}
                               onClick={() => void catalog(connection.id)}
                             >
                               {busy === `catalog:${connection.id}` ? '读取目录…' : '读取模型目录'}
                             </Button>
                           </div>
+                          {connectionReason && (
+                            <p id={connectionReasonId} className="my-3 text-xs leading-6 text-muted">
+                              {connectionReason}
+                            </p>
+                          )}
                           {catalogs[connection.id] ? (
                             <label className="mt-4 grid gap-2 text-sm">
                               从目录添加
@@ -785,10 +802,22 @@ export function SettingsPage() {
                                   <p className="my-3 text-xs leading-6 text-muted">
                                     测试会发起两次可能计费的请求，仅发送诊断文本。
                                   </p>
+                                  {!model.id && !connectionReason && (
+                                    <p id={`${probeId}-help`} className="my-3 text-xs leading-6 text-muted">
+                                      填写模型 ID 并保存，再测试模型。
+                                    </p>
+                                  )}
                                   <div className="flex flex-wrap gap-2">
                                     <Button
                                       type="button"
                                       disabled={diagnosticsDisabled || !model.id || !saved?.apiKeyConfigured}
+                                      aria-describedby={
+                                        connectionReason
+                                          ? connectionReasonId
+                                          : !model.id
+                                            ? `${probeId}-help`
+                                            : undefined
+                                      }
                                       onClick={() => void testModel(connection.id, model.id)}
                                     >
                                       {busy === probeId ? '测试中…' : '测试模型（2 次请求）'}
@@ -972,7 +1001,11 @@ export function SettingsPage() {
                 <p className="my-3 break-words text-xs leading-6 text-muted">
                   删除知识库会话不会删除云端 traces；云端保留与删除请在 Langfuse 项目中管理。
                 </p>
-                {dirty && <p className="my-3 break-words text-xs leading-6 text-muted">先保存更改，再测试诊断导出。</p>}
+                {diagnosticReason && (
+                  <p id="diagnostic-action-help" className="my-3 break-words text-xs leading-6 text-muted">
+                    {diagnosticReason}
+                  </p>
+                )}
                 <Button
                   type="button"
                   disabled={
@@ -980,6 +1013,7 @@ export function SettingsPage() {
                     !query.data?.langfuse.publicKeyConfigured ||
                     !query.data.langfuse.secretKeyConfigured
                   }
+                  aria-describedby={diagnosticReason ? 'diagnostic-action-help' : undefined}
                   onClick={() => void testLangfuse()}
                 >
                   {busy === 'langfuse' ? '发送诊断…' : '发送无正文诊断'}

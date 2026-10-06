@@ -1,11 +1,11 @@
 import { FunnelSimpleIcon, MagnifyingGlassIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
-import { Checkbox } from '../../ui/checkbox';
-import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
+import { Checkbox } from '../../ui/checkbox';
 import { Input } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { Select } from '../../ui/select';
 import {
   type Capture,
   type CaptureApi,
@@ -91,6 +91,11 @@ export function CaptureInbox({
       document.removeEventListener('keydown', escape);
     };
   }, [filtersOpen]);
+  const hasContentFilters = Boolean(filters.query?.trim() || filters.kind || filters.source);
+  const clearContentFilters = () => {
+    const { query: _query, kind: _kind, source: _source, ...rest } = filters;
+    onFiltersChange(rest);
+  };
   const hasFilters = Boolean(
     (filters.organizationState && filters.organizationState !== 'pending') ||
       filters.query?.trim() ||
@@ -356,7 +361,7 @@ export function CaptureInbox({
           ) : null}
         </div>
         <div
-          className={`capture-new-content flex min-h-11 w-32 shrink-0 items-center justify-end max-[599px]:order-3 max-[599px]:w-full max-[599px]:justify-start`}
+          className={`capture-new-content flex min-h-11 w-32 shrink-0 items-center justify-end max-[599px]:order-3 max-[599px]:w-full max-[599px]:justify-start ${noticeKey === filterKey ? '' : 'max-[599px]:min-h-0 max-[599px]:h-0 max-[599px]:overflow-hidden'}`}
           role="status"
           aria-label="收集更新"
         >
@@ -473,27 +478,47 @@ export function CaptureInbox({
         <div className="capture-empty flex flex-col items-center gap-4 rounded-xl px-4 py-14 text-center">
           <TrayIcon size={32} aria-hidden="true" className="text-muted" />
           <p className="m-0 text-base font-medium text-foreground">
-            {onlyUnorganized
-              ? '没有未整理的卡片'
+            {hasContentFilters
+              ? '没有找到匹配的卡片'
               : filters.trashed
                 ? '收集回收站为空'
-                : hasFilters
-                  ? '没有找到匹配的卡片'
-                  : '把值得留下的内容放在这里'}
+                : onlyUnorganized
+                  ? '没有未整理的卡片'
+                  : workbench && filters.organizationState === 'organized'
+                    ? '还没有已整理的卡片'
+                    : workbench && filters.organizationState === 'archived'
+                      ? '还没有已归档的卡片'
+                      : '把值得留下的内容放在这里'}
           </p>
-          {onlyUnorganized || hasFilters ? (
+          {hasContentFilters || onlyUnorganized || (!workbench && hasFilters) ? (
             <Button
               className="min-h-11 leading-normal"
               type="button"
               onClick={
-                onlyUnorganized
-                  ? workbench
-                    ? () => onFiltersChange({ ...filters, organizationState: 'organized' })
-                    : toggleOrganization
-                  : () => onFiltersChange({})
+                hasContentFilters
+                  ? clearContentFilters
+                  : onlyUnorganized
+                    ? workbench
+                      ? () => onFiltersChange({ ...filters, organizationState: 'organized' })
+                      : toggleOrganization
+                    : () => onFiltersChange({})
               }
             >
-              {onlyUnorganized ? (workbench ? '查看已整理' : '查看全部卡片') : '清除筛选'}
+              {hasContentFilters
+                ? '清除筛选'
+                : onlyUnorganized
+                  ? workbench
+                    ? '查看已整理'
+                    : '查看全部卡片'
+                  : '清除筛选'}
+            </Button>
+          ) : workbench && !filters.trashed && filters.organizationState && filters.organizationState !== 'pending' ? (
+            <Button
+              className="min-h-11 leading-normal"
+              type="button"
+              onClick={() => onFiltersChange({ ...filters, organizationState: 'pending' })}
+            >
+              查看未整理
             </Button>
           ) : (
             <Button className="min-h-11 leading-normal" type="button" onClick={collect}>

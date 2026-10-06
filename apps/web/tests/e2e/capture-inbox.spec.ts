@@ -724,7 +724,7 @@ for (const recovery of ['reupload', 'text-only'])
     await page.goto('/captures');
     await page.getByRole('button', { name: '新建收集', exact: true }).click();
     await page.getByLabel('收集内容').fill('附件恢复记录');
-    await page.getByRole('button', { name: '更多', exact: true }).click();
+    await page.getByRole('button', { name: '标题、备注与图片', exact: true }).click();
     await page
       .getByLabel('添加图片')
       .setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: Buffer.from('fixture-image-bytes') });
@@ -960,4 +960,24 @@ test('server organization filter spans collection pages without per-card detail 
   expect(detailReads).toHaveLength(0);
   await inbox.getByRole('link', { name: '整理卡片：设计参考 1', exact: true }).click();
   await expect(page.locator('.capture-detail').getByRole('button', { name: '整理成页面', exact: true })).toBeVisible();
+});
+
+test('mobile capture detail replaces stale saved feedback when the user edits again', async ({ page }) => {
+  const state = await fixture(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/captures/capture-0');
+  const note = page.getByLabel('我的备注');
+  await note.fill('第一次修改');
+  await expect(page.getByText('有修改尚未保存')).toBeVisible();
+  await page.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(page.getByText('修改已保存')).toBeVisible();
+  expect(state.captures[0]!.note).toBe('第一次修改');
+  await note.fill('继续编辑尚未保存');
+  await expect(page.getByText('有修改尚未保存')).toBeVisible();
+  await expect(page.getByText('修改已保存')).toHaveCount(0);
+  await page.getByRole('button', { name: '取消修改', exact: true }).click();
+  await expect(note).toHaveValue('第一次修改');
+  await expect(page.getByText('修改已保存')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '../../.data/ux-captures/mobile-detail.png', fullPage: true });
 });

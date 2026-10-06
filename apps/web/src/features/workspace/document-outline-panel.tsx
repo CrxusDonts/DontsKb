@@ -36,7 +36,7 @@ export function DocumentOutlinePanel({
                 size="sm"
                 type="button"
                 aria-current={active === entry.blockId ? 'location' : undefined}
-                className="min-h-9 w-full cursor-pointer break-words rounded-md border-0 bg-transparent py-2 pr-2 text-left text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
+                className="min-h-9 w-full justify-start cursor-pointer break-words rounded-md border-0 bg-transparent py-2 pr-2 text-left text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
                 style={{ paddingLeft: `${8 + (entry.level - 1) * 12}px` }}
                 onClick={() => {
                   if (documentId) void onOpen?.(documentId, entry.blockId);
@@ -76,7 +76,7 @@ export function DocumentOutlineToggle({
       size="sm"
       className="outline-reveal icon-button"
       type="button"
-      aria-label="展开本文目录"
+      aria-label={expanded ? '收起本文目录' : '展开本文目录'}
       aria-expanded={expanded}
       onClick={onToggle}
     >

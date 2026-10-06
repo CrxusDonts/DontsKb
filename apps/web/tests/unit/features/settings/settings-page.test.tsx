@@ -172,3 +172,27 @@ it('keeps the reading font on this device without submitting server settings', a
   expect(screen.getByLabelText('正文字体预览')).toHaveAttribute('data-reading-font', 'serif');
   expect(api.PUT).not.toHaveBeenCalled();
 });
+
+it('explains missing saved credentials beside disabled catalog, model and diagnostic actions', async () => {
+  api.GET.mockResolvedValue({
+    data: {
+      ...saved,
+      connections: [{ ...saved.connections[0], apiKeyConfigured: false }],
+      langfuse: { ...saved.langfuse, secretKeyConfigured: false },
+    },
+  });
+  renderPage();
+  await screen.findByLabelText('正文宽度预览：标准');
+  fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
+  const catalog = screen.getByRole('button', { name: '读取模型目录' });
+  expect(catalog).toBeDisabled();
+  expect(catalog).toHaveAccessibleDescription('请在连接配置中填写 API Key 并保存，再读取目录或测试模型。');
+  fireEvent.click(screen.getByText('示例模型', { selector: 'summary span' }));
+  expect(screen.getByRole('button', { name: '测试模型（2 次请求）' })).toHaveAccessibleDescription(
+    '请在连接配置中填写 API Key 并保存，再读取目录或测试模型。',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '运行诊断' }));
+  const diagnostic = screen.getByRole('button', { name: '发送无正文诊断' });
+  expect(diagnostic).toBeDisabled();
+  expect(diagnostic).toHaveAccessibleDescription('请填写 Public Key 和 Secret Key 并保存，再发送诊断。');
+});

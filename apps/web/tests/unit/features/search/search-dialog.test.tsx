@@ -444,14 +444,17 @@ it('switches scopes, labels capture results and opens the capture detail callbac
   expect(onOpenCapture).toHaveBeenCalledWith('capture-1');
 });
 
-it('keeps recent documents for a blank query even in capture scope', async () => {
+it('keeps blank-query recent documents within document scopes only', async () => {
   navigation.recent = [{ documentId: 'recent-1', title: '最近页面', updatedAt: '2026-09-05T00:00:00Z' }];
   try {
     const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
     renderDialog({ api: { searchDocuments }, initiallyOpen: true });
     fireEvent.click(screen.getByRole('button', { name: '卡片' }));
-    expect(screen.getByRole('option', { name: /最近页面/ })).toBeVisible();
+    expect(screen.queryByRole('option', { name: /最近页面/ })).not.toBeInTheDocument();
+    expect(screen.getByText('输入关键词搜索卡片。')).toBeVisible();
     expect(searchDocuments).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^页面$/ }));
+    expect(screen.getByRole('option', { name: /最近页面/ })).toBeVisible();
   } finally {
     navigation.recent = [];
   }

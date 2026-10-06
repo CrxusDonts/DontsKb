@@ -138,6 +138,9 @@ it('keeps acknowledged edits when a follow-up detail read fails', async () => {
   await screen.findByText('修改已保存');
   expect(screen.getByLabelText('我的备注')).toHaveValue('已确认内容');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '继续编辑' } });
+  expect(screen.getByText('有修改尚未保存')).toBeInTheDocument();
+  expect(screen.queryByText('修改已保存')).not.toBeInTheDocument();
 });
 
 it('restoring A while editing B never changes B identity, title, input or save target', async () => {

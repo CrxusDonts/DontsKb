@@ -1,0 +1,101 @@
+import { createApiClient } from '@dontskb/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
+import { useApiClient } from '../../src/app/providers';
+import { SettingsPage } from '../../src/features/settings/settings-page';
+import '../../src/styles/tokens.css';
+import '../../src/styles/tailwind.css';
+import '../../src/styles/workspace.css';
+import '../../src/styles/html.css';
+
+// Synthetic transport only. This fixture never reads or writes an actual workspace.
+let treeAttempts = 0;
+let importCommits = 0;
+Object.defineProperty(window, 'settingsUxAudit', { get: () => ({ treeAttempts, importCommits }) });
+const fixtureApi = createApiClient(location.origin, async (input, init) => {
+  const request = input instanceof Request ? input : new Request(input, init);
+  const path = new URL(request.url).pathname;
+  if (path === '/api/v1/settings')
+    return Response.json({
+      encryptionAvailable: true,
+      updatedAt: null,
+      defaultModelId: 'example-model',
+      connections: [
+        {
+          id: 'example-connection',
+          name: '示例连接',
+          baseUrl: 'https://example.com',
+          protocol: 'responses',
+          enabled: true,
+          apiKeyConfigured: false,
+          models: [
+            {
+              id: 'example-model',
+              name: '示例模型',
+              enabled: true,
+              supportsImages: true,
+              supportsReasoning: false,
+              contextWindow: 32768,
+              maxOutputTokens: 4096,
+            },
+          ],
+        },
+      ],
+      tavily: {
+        enabled: false,
+        apiKeyConfigured: false,
+        searchDepth: 'basic',
+        maxResults: 5,
+        includeDomains: [],
+        excludeDomains: [],
+      },
+      langfuse: {
+        enabled: false,
+        baseUrl: 'https://jp.cloud.langfuse.com',
+        publicKeyConfigured: false,
+        secretKeyConfigured: false,
+        captureContent: false,
+      },
+    });
+  if (path === '/api/v1/documents/tree') {
+    treeAttempts++;
+    if (treeAttempts === 1) return Response.json({ detail: '模拟页面列表读取失败' }, { status: 500 });
+    return Response.json({
+      items: [
+        {
+          id: 'example-page',
+          workspaceId: 'example-workspace',
+          title: '示例页面',
+          parentId: null,
+          sortOrder: 'a',
+          revision: 1,
+        },
+      ],
+    });
+  }
+  if (path === '/api/v1/imports/preview')
+    return Response.json({
+      documents: [{ path: 'note.md', title: '导入示例', parentPath: null, tags: [] }],
+      assetCount: 0,
+      warnings: [],
+    });
+  if (path === '/api/v1/imports/workspace') {
+    importCommits++;
+    return Response.json({ detail: '模拟结果未知' }, { status: 500 });
+  }
+  return Response.json({ detail: 'fixture endpoint unavailable' }, { status: 404 });
+});
+function Fixture() {
+  const api = useApiClient();
+  useMemo(() => Object.assign(api, { GET: fixtureApi.GET, PUT: fixtureApi.PUT, POST: fixtureApi.POST }), [api]);
+  return <SettingsPage />;
+}
+const route = createRootRoute({ component: Fixture });
+const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) });
+createRoot(document.getElementById('root')!).render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <RouterProvider router={router} />
+  </QueryClientProvider>,
+);

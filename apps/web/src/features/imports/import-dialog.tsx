@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
-import { inputClassName } from '../../ui/input';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import { containModalFocus } from '../workspace/modal-focus';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
@@ -51,6 +50,7 @@ export function ImportDialog({
   const importApi = useMemo(() => api ?? createWorkspaceImportApi(apiClient), [api, apiClient]);
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const previewAbort = useRef<AbortController | null>(null);
   const previewGeneration = useRef(0);
@@ -91,7 +91,7 @@ export function ImportDialog({
       setError(null);
       return;
     }
-    input.current?.focus({ preventScroll: true });
+    chooseButton.current?.focus({ preventScroll: true });
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing || busyRef.current === 'import') return;
       event.preventDefault();
@@ -232,19 +232,51 @@ export function ImportDialog({
         <div className="document-dialog-kicker text-xs font-medium text-subtle">Markdown 交换格式</div>
         <h2 id="import-dialog-title">导入 Markdown</h2>
         <p>选择多份 .md 文件，或一份包含 Markdown 与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。</p>
-        <label className="import-file-field my-6 grid gap-2 rounded-xl border border-dashed border-strong bg-panel p-4 text-sm font-medium">
-          <span>文件</span>
+        <div className="import-file-field my-6 grid gap-3 rounded-xl border border-dashed border-strong bg-panel p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="m-0 text-sm font-medium">选择导入文件</p>
+              <p id="import-file-help" className="mt-1 mb-0 text-xs leading-6 text-muted">
+                多份 .md 或一份 ZIP，总计不超过 20 MiB
+              </p>
+            </div>
+            <Button
+              ref={chooseButton}
+              type="button"
+              disabled={busy !== null}
+              aria-describedby="import-file-help"
+              onClick={() => input.current?.click()}
+            >
+              {files.length === 0 ? '选择文件' : '重新选择'}
+            </Button>
+          </div>
           <input
             ref={input}
-            className={`${inputClassName} border-0 bg-transparent px-0 file:mr-3 file:rounded-md file:border-0 file:bg-raised file:px-3 file:py-2 file:text-xs file:font-medium file:text-foreground`}
+            hidden
             type="file"
             accept=".md,.zip,text/markdown,application/zip"
             multiple
             disabled={busy !== null}
             aria-label="选择 Markdown 或 ZIP 文件"
-            onChange={event => select(Array.from(event.currentTarget.files ?? []))}
+            onChange={event => {
+              const selected = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = '';
+              if (selected.length > 0) select(selected);
+            }}
           />
-        </label>
+          {files.length > 0 && (
+            <ul
+              aria-label="已选择的导入文件"
+              className="m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0 text-xs leading-6 text-muted"
+            >
+              {files.map((file, index) => (
+                <li key={`${file.name}:${index}`} className="truncate" title={file.name}>
+                  {file.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {files.length === 0 ? null : (
           <p className="import-selection my-3 text-xs text-muted" role="status">
             已选择 {files.length} 个文件

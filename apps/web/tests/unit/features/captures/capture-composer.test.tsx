@@ -75,7 +75,7 @@ it('focuses input, persists before request and retries an unknown result with ex
   await screen.findByRole('button', { name: '重试保存' });
   expect((await view.store.latest())?.submission).toEqual(create.mock.calls[0]?.[0]);
   fireEvent.click(screen.getByRole('button', { name: '重试保存' }));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect(create.mock.calls[1]?.[0]).toEqual(create.mock.calls[0]?.[0]);
   expect(await view.store.latest()).toBeUndefined();
 });
@@ -87,7 +87,7 @@ it('retains failed attachments and only saves text after explicit removal', asyn
   });
   const input = await screen.findByRole('textbox', { name: '收集内容' });
   fireEvent.change(input, { target: { value: '保留文字' } });
-  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
   fireEvent.change(screen.getByLabelText('添加图片'), {
     target: { files: [new File(['a'], 'a.png', { type: 'image/png' })] },
   });
@@ -95,7 +95,7 @@ it('retains failed attachments and only saves text after explicit removal', asyn
   expect(view.create).not.toHaveBeenCalled();
   expect(input).toHaveValue('保留文字');
   fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect(view.create.mock.calls[0]?.[0]).toMatchObject({ rawText: '保留文字', assetIds: [] });
 });
 it('waits for complete and retains the draft when closing is declined', async () => {
@@ -108,18 +108,19 @@ it('waits for complete and retains the draft when closing is declined', async ()
   });
   const input = await screen.findByRole('textbox', { name: '收集内容' });
   fireEvent.change(input, { target: { value: '图片' } });
-  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
   fireEvent.change(screen.getByLabelText('添加图片'), {
     target: { files: [new File(['a'], 'a.png', { type: 'image/png' })] },
   });
   await screen.findByText('上传中…');
+  await screen.findByText('图片上传完成后即可保存，也可以仅保存文字和链接。');
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
   await waitFor(() => expect(view.confirmLeave).toHaveBeenCalled());
   expect(view.onClose).not.toHaveBeenCalled();
   await act(async () => finish?.({ id: 'asset' } as never));
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect(view.create.mock.calls[0]?.[0]?.assetIds).toEqual(['asset']);
 });
 it('restores draft content and refuses to edit an unsupported future draft', async () => {
@@ -202,7 +203,7 @@ it('keeps locally newer content when an acknowledged older submission is cleaned
   const submitted = (await store.latest())!;
   await store.save({ ...submitted, rawText: '另一个标签页的新内容' });
   await act(async () => resolveReceipt?.(receipt));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect((await view.store.latest())?.rawText).toBe('另一个标签页的新内容');
 });
 
@@ -235,7 +236,7 @@ it('retries while the closed session POST remains pending and ignores its later 
   expect(screen.getByRole('button', { name: '保存中…' })).toBeDisabled();
   expect(await store.latest()).toBeDefined();
   await act(async () => releases[1]?.(receipt));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect(await store.latest()).toBeUndefined();
 });
 
@@ -326,7 +327,7 @@ it('retires a rejected frozen request so successful correction never restores th
   await waitFor(() => expect(screen.getByRole('textbox', { name: '收集内容' })).not.toHaveAttribute('readonly'));
   fireEvent.change(screen.getByRole('textbox', { name: '收集内容' }), { target: { value: '修正后的输入' } });
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect(create.mock.calls[1]![0].clientOperationId).not.toBe(create.mock.calls[0]![0].clientOperationId);
   expect(await view.store.latest()).toBeUndefined();
   view.unmount();
@@ -387,7 +388,7 @@ it.each(['reupload', 'text-only'])(
       .mockResolvedValueOnce({ id: 'fresh' } as Awaited<ReturnType<AssetApi['upload']>>);
     const view = setup({ create: writer.create, upload });
     fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: '保留我的想法' } });
-    fireEvent.click(screen.getByRole('button', { name: '更多' }));
+    fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
     const file = new File(['original pixels'], 'idea.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('添加图片'), { target: { files: [file] } });
     await screen.findByText('已上传 1 张图片');
@@ -404,7 +405,7 @@ it.each(['reupload', 'text-only'])(
       expect(upload.mock.calls[1]?.[0]).toBe(file);
       fireEvent.click(screen.getByRole('button', { name: '保存' }));
     } else fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
-    await screen.findByRole('button', { name: '已保存' });
+    await screen.findByText('内容已放进收集箱');
     const [first, next] = requests as { clientOperationId: string; assetIds: string[] }[];
     expect(next?.clientOperationId).not.toBe(first?.clientOperationId);
     expect(next?.assetIds).toEqual(recovery === 'reupload' ? ['fresh'] : []);
@@ -438,7 +439,7 @@ it('requires explicit text-only recovery for a legacy expired upload whose File 
   await screen.findByText(/附件已失效/);
   expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
-  await screen.findByRole('button', { name: '已保存' });
+  await screen.findByText('内容已放进收集箱');
   expect(view.create.mock.calls[1]?.[0].assetIds).toEqual([]);
 });
 
@@ -500,7 +501,7 @@ it.each([
       }
       fireEvent.click(screen.getByRole('button', { name: /^保存$/ }));
     }
-    await screen.findByRole('button', { name: '已保存' });
+    await screen.findByText('内容已放进收集箱');
     expect(calls).toBe(2);
     const body = next.create.mock.calls[0]![0];
     expect(body.clientOperationId).not.toBe(oldOperation);
@@ -525,7 +526,7 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
     await within(first.container).findByRole('button', { name: '重试保存' });
     await within(second.container).findByRole('button', { name: '重试保存' });
     fireEvent.click(within(first.container).getByRole('button', { name: '重试保存' }));
-    await within(first.container).findByRole('button', { name: '已保存' });
+    await within(first.container).findByText('内容已放进收集箱');
     expect(await storeA.latest()).toBeUndefined();
     second.confirmLeave.mockResolvedValue(true);
     fireEvent.click(within(second.container).getByRole('button', { name: '关闭收集' }));
@@ -606,7 +607,7 @@ it('ignores a late detail fetch after account replacement instead of repopulatin
     );
     fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private A' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    await screen.findByRole('button', { name: '已保存' });
+    await screen.findByText('内容已放进收集箱');
     await act(async () => {
       await replace();
       session.handleStorageChange();
@@ -644,7 +645,7 @@ it('keeps upload bytes with the original owner and ignores upload completion aft
     />,
   );
   fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private upload' } });
-  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
   fireEvent.change(screen.getByLabelText('添加图片'), {
     target: { files: [new File(['private'], 'private.png', { type: 'image/png' })] },
   });

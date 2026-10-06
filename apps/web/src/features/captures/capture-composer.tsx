@@ -1,6 +1,4 @@
-import { DialogFrame } from '../../ui/dialog';
-import { Textarea } from '../../ui/textarea';
-import { CheckCircleIcon, LinkIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, CheckCircleIcon, LinkIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -8,7 +6,9 @@ import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { platformStorageName } from '../../platform/storage-scope';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { DialogFrame } from '../../ui/dialog';
 import { Input, inputClassName } from '../../ui/input';
+import { Textarea } from '../../ui/textarea';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
 import type { AuthSession } from '../auth/auth-session';
@@ -615,7 +615,8 @@ function OwnedCaptureComposer({
               aria-expanded={more}
               onClick={() => setMore(!more)}
             >
-              更多
+              标题、备注与图片
+              <CaretDownIcon size={14} className={more ? 'rotate-180' : ''} aria-hidden="true" />
             </Button>
             {more ? (
               <div className="capture-composer-more mt-4 grid gap-4 border-0 border-t border-solid border-subtle pt-4 [&>label]:grid [&>label]:gap-2 [&>label]:text-sm">
@@ -727,6 +728,11 @@ function OwnedCaptureComposer({
               ))}
             </ul>
           ) : null}
+          {draft.uploads.some(item => item.status === 'uploading') ? (
+            <p role="status" className="mb-0 mt-4 text-sm leading-6 text-muted">
+              {draft.rawText.trim() ? '图片上传完成后即可保存，也可以仅保存文字和链接。' : '图片上传完成后即可保存。'}
+            </p>
+          ) : null}
           <footer className="mt-6 flex flex-wrap justify-end gap-3 border-0 border-t border-solid border-subtle pt-4">
             {draft.uploads.length || draft.assetRecoveryRequired || draft.unresolvedAssetIds?.length ? (
               <Button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
@@ -753,9 +759,6 @@ function OwnedCaptureComposer({
         <div className="capture-composer-success flex flex-wrap items-center gap-3 py-8 [&>p]:w-full [&>p]:text-lg [&>p]:font-medium">
           <CheckCircleIcon size={36} aria-hidden="true" className="text-accent" />
           <p className="my-2">内容已放进收集箱</p>
-          <Button type="button" disabled>
-            已保存
-          </Button>
           <Button
             type="button"
             onClick={() => {

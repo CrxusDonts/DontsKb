@@ -2,16 +2,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { type CaptureApi, captureKeys, notifyCaptureCreated } from '../../../../src/features/captures/capture-api';
-import { CaptureInbox } from '../../../../src/features/captures/capture-inbox';
+import { CaptureInbox, type CaptureInboxProps } from '../../../../src/features/captures/capture-inbox';
 import { captureFixture } from './capture-fixture';
 
-function setup(api: CaptureApi, filters = {}) {
+function setup(api: CaptureApi, filters = {}, workbench?: CaptureInboxProps['workbench']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onFiltersChange = vi.fn();
   const onCollect = vi.fn();
   const result = render(
     <QueryClientProvider client={client}>
-      <CaptureInbox api={api} filters={filters} onFiltersChange={onFiltersChange} onCollect={onCollect} />
+      <CaptureInbox
+        api={api}
+        filters={filters}
+        workbench={workbench}
+        onFiltersChange={onFiltersChange}
+        onCollect={onCollect}
+      />
     </QueryClientProvider>,
   );
   return { ...result, client, onFiltersChange, onCollect };
@@ -270,3 +276,44 @@ it('preserves unknown legacy status without issuing a detail request', async () 
   await screen.findByText('整理状态待确认');
   expect(get).not.toHaveBeenCalled();
 });
+
+it('explains unmatched workbench filters and clears them without leaving the current organization state', async () => {
+  const filters = {
+    query: '找不到',
+    kind: 'image' as const,
+    source: 'cli' as const,
+    organizationState: 'pending' as const,
+  };
+  const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, filters, {
+    disabled: false,
+    checked: [],
+    activeId: null,
+    toggle: vi.fn(),
+    inspect: vi.fn(),
+    onItems: vi.fn(),
+  });
+  await screen.findByText('没有找到匹配的卡片');
+  expect(screen.queryByText('没有未整理的卡片')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+  expect(view.onFiltersChange).toHaveBeenCalledWith({ organizationState: 'pending' });
+});
+
+it.each(['organized', 'archived'] as const)(
+  'returns from an empty %s workbench to unorganized cards',
+  async organizationState => {
+    const view = setup(
+      { list: async () => ({ items: [], nextCursor: null }) },
+      { organizationState },
+      {
+        disabled: false,
+        checked: [],
+        activeId: null,
+        toggle: vi.fn(),
+        inspect: vi.fn(),
+        onItems: vi.fn(),
+      },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '查看未整理' }));
+    expect(view.onFiltersChange).toHaveBeenCalledWith({ organizationState: 'pending' });
+  },
+);

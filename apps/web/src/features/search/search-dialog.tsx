@@ -109,7 +109,7 @@ export function SearchDialog({
     queryFn: () => tags.listWorkspaceTags(),
     enabled: open && workspaceId !== undefined,
   });
-  const navigation = useDocumentNavigation(workspaceId, open && query.trim().length === 0);
+  const navigation = useDocumentNavigation(workspaceId, open && query.trim().length === 0 && scope !== 'captures');
   const recentItems: readonly DocumentSearchResult[] = navigation.recent.map(item => ({
     ...item,
     type: 'document',
@@ -119,7 +119,7 @@ export function SearchDialog({
     score: 0,
   }));
   const showingRecent = query.trim().length === 0;
-  const visibleItems = showingRecent ? recentItems : search.items;
+  const visibleItems = showingRecent ? (scope === 'captures' ? [] : recentItems) : search.items;
   const treeOptions = flattenDocumentTree(
     (tree.data ?? [])
       .filter(item => workspaceId === undefined || item.workspaceId === workspaceId)
@@ -277,7 +277,7 @@ export function SearchDialog({
     >
       <DialogSurface
         ref={dialogRef}
-        className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-subtle bg-raised text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
+        className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised p-0 text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -323,299 +323,301 @@ export function SearchDialog({
           </Button>
         </div>
 
-        <div
-          className="search-scope flex shrink-0 gap-1 border-b border-subtle px-4 py-2 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-muted [&>button[aria-pressed=true]]:bg-selected [&>button[aria-pressed=true]]:text-accent"
-          role="group"
-          aria-label="搜索范围"
-        >
-          {(
-            [
-              ['all', '全部'],
-              ['documents', '页面'],
-              ['captures', '卡片'],
-            ] as const
-          ).map(([value, label]) => (
-            <Button
-              key={value}
-              type="button"
-              aria-pressed={scope === value}
-              onClick={() => {
-                setScope(value);
-                if (value === 'captures') {
-                  setTag('');
-                  setRootDocumentId('');
-                }
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        <div className="search-filter-summary flex min-h-12 shrink-0 items-center gap-2 border-b border-subtle px-4 py-2 text-[0.8125rem] text-muted [&>span]:min-w-0 [&>span]:truncate max-sm:[&>span]:hidden">
-          <Button
-            className="search-filter-toggle min-h-8 border-transparent bg-transparent px-2 text-[0.8125rem] aria-expanded:bg-selected aria-expanded:text-accent"
-            type="button"
-            aria-expanded={filtersOpen}
-            aria-controls={`${titleId}-filters`}
-            onClick={() => setFiltersOpen(value => !value)}
+        <div className="search-dialog-scroll min-h-0 flex-1 overflow-y-auto">
+          <div
+            className="search-scope flex shrink-0 gap-1 border-b border-subtle px-4 py-2 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-muted [&>button[aria-pressed=true]]:bg-selected [&>button[aria-pressed=true]]:text-accent"
+            role="group"
+            aria-label="搜索范围"
           >
-            <FunnelSimpleIcon aria-hidden="true" size={16} />
-            筛选{activeFilterCount ? `（${activeFilterCount}）` : ''}
-          </Button>
-          {activeFilterCount ? (
-            <div
-              className="search-active-filters flex min-w-0 flex-1 gap-1 overflow-x-auto [&>button]:min-h-8 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-56 [&>button]:shrink-0 [&>button]:truncate [&>button]:bg-selected [&>button]:px-2 [&>button]:text-[0.8125rem] [&>button]:text-accent"
-              aria-label="已启用筛选"
+            {(
+              [
+                ['all', '全部'],
+                ['documents', '页面'],
+                ['captures', '卡片'],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                type="button"
+                aria-pressed={scope === value}
+                onClick={() => {
+                  setScope(value);
+                  if (value === 'captures') {
+                    setTag('');
+                    setRootDocumentId('');
+                  }
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <div className="search-filter-summary flex min-h-12 shrink-0 items-center gap-2 border-b border-subtle px-4 py-2 text-[0.8125rem] text-muted [&>span]:min-w-0 [&>span]:truncate max-sm:[&>span]:hidden">
+            <Button
+              className="search-filter-toggle min-h-8 border-transparent bg-transparent px-2 text-[0.8125rem] aria-expanded:bg-selected aria-expanded:text-accent"
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls={`${titleId}-filters`}
+              onClick={() => setFiltersOpen(value => !value)}
             >
-              {tag ? (
-                <Button type="button" aria-label={`移除标签筛选：${selectedTagName}`} onClick={() => setTag('')}>
-                  标签：{selectedTagName} <XIcon aria-hidden="true" size={12} />
-                </Button>
-              ) : null}
-              {rootDocumentId ? (
-                <Button
-                  type="button"
-                  aria-label={`移除页面范围：${selectedRootTitle}`}
-                  onClick={() => setRootDocumentId('')}
+              <FunnelSimpleIcon aria-hidden="true" size={16} />
+              筛选{activeFilterCount ? `（${activeFilterCount}）` : ''}
+            </Button>
+            {activeFilterCount ? (
+              <div
+                className="search-active-filters flex min-w-0 flex-1 gap-1 overflow-x-auto [&>button]:min-h-8 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-56 [&>button]:shrink-0 [&>button]:truncate [&>button]:bg-selected [&>button]:px-2 [&>button]:text-[0.8125rem] [&>button]:text-accent"
+                aria-label="已启用筛选"
+              >
+                {tag ? (
+                  <Button type="button" aria-label={`移除标签筛选：${selectedTagName}`} onClick={() => setTag('')}>
+                    标签：{selectedTagName} <XIcon aria-hidden="true" size={12} />
+                  </Button>
+                ) : null}
+                {rootDocumentId ? (
+                  <Button
+                    type="button"
+                    aria-label={`移除页面范围：${selectedRootTitle}`}
+                    onClick={() => setRootDocumentId('')}
+                  >
+                    范围：{selectedRootTitle} <XIcon aria-hidden="true" size={12} />
+                  </Button>
+                ) : null}
+                {updatedAfter ? (
+                  <Button
+                    type="button"
+                    aria-label="移除更新时间筛选"
+                    onClick={() => {
+                      setUpdatedRange('all');
+                      setUpdatedAfter(undefined);
+                    }}
+                  >
+                    {updatedRange === '7' ? '最近 7 天' : '最近 30 天'} <XIcon aria-hidden="true" size={12} />
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <span>标签和页面范围仅筛选页面 · 更新时间适用全部</span>
+            )}
+          </div>
+
+          {!filtersOpen ? null : (
+            <div
+              className="search-filters grid max-h-[32dvh] shrink-0 grid-cols-1 overflow-y-auto gap-3 border-b border-subtle bg-surface px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-[0.8125rem] sm:[&>button]:col-span-3"
+              id={`${titleId}-filters`}
+            >
+              <label>
+                标签
+                <Combobox disabled={scope === 'captures'} aria-label="筛选标签" value={tag} onValueChange={setTag}>
+                  <option value="">全部标签</option>
+                  {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
+                    <option value={tag}>所选标签已不可用（{tag}）</option>
+                  ) : null}
+                  {(tagOptions.data ?? []).map(item => (
+                    <option key={item.normalizedName} value={item.normalizedName}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Combobox>
+              </label>
+              <label>
+                页面范围
+                <PagePicker
+                  disabled={scope === 'captures'}
+                  aria-label="筛选页面子树"
+                  value={rootDocumentId}
+                  onValueChange={setRootDocumentId}
                 >
-                  范围：{selectedRootTitle} <XIcon aria-hidden="true" size={12} />
-                </Button>
-              ) : null}
-              {updatedAfter ? (
+                  <option value="">整个知识库</option>
+                  {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) ? (
+                    <option value={rootDocumentId}>所选页面已不可用</option>
+                  ) : null}
+                  {treeOptions.map(item => (
+                    <option key={item.id} value={item.id}>
+                      {pagePaths(treeOptions).find(page => page.id === item.id)?.title ?? item.title}（含子页面）
+                    </option>
+                  ))}
+                </PagePicker>
+              </label>
+              <label>
+                更新时间
+                <Select
+                  aria-label="筛选更新时间"
+                  value={updatedRange}
+                  onValueChange={value => {
+                    setUpdatedRange(value);
+                    setUpdatedAfter(
+                      value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString(),
+                    );
+                  }}
+                >
+                  <option value="all">全部时间</option>
+                  <option value="7">最近 7 天</option>
+                  <option value="30">最近 30 天</option>
+                </Select>
+              </label>
+              {tag || rootDocumentId || updatedAfter ? (
                 <Button
                   type="button"
-                  aria-label="移除更新时间筛选"
                   onClick={() => {
+                    setTag('');
+                    setRootDocumentId('');
                     setUpdatedRange('all');
                     setUpdatedAfter(undefined);
                   }}
                 >
-                  {updatedRange === '7' ? '最近 7 天' : '最近 30 天'} <XIcon aria-hidden="true" size={12} />
+                  清除筛选
                 </Button>
               ) : null}
             </div>
-          ) : (
-            <span>标签和页面范围仅筛选页面 · 更新时间适用全部</span>
           )}
-        </div>
-
-        {!filtersOpen ? null : (
-          <div
-            className="search-filters grid max-h-[32dvh] shrink-0 grid-cols-1 overflow-y-auto gap-3 border-b border-subtle bg-surface px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-[0.8125rem] sm:[&>button]:col-span-3"
-            id={`${titleId}-filters`}
-          >
-            <label>
-              标签
-              <Combobox disabled={scope === 'captures'} aria-label="筛选标签" value={tag} onValueChange={setTag}>
-                <option value="">全部标签</option>
-                {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
-                  <option value={tag}>所选标签已不可用（{tag}）</option>
-                ) : null}
-                {(tagOptions.data ?? []).map(item => (
-                  <option key={item.normalizedName} value={item.normalizedName}>
-                    {item.name}
-                  </option>
-                ))}
-              </Combobox>
-            </label>
-            <label>
-              页面范围
-              <PagePicker
-                disabled={scope === 'captures'}
-                aria-label="筛选页面子树"
-                value={rootDocumentId}
-                onValueChange={setRootDocumentId}
-              >
-                <option value="">整个知识库</option>
-                {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) ? (
-                  <option value={rootDocumentId}>所选页面已不可用</option>
-                ) : null}
-                {treeOptions.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {pagePaths(treeOptions).find(page => page.id === item.id)?.title ?? item.title}（含子页面）
-                  </option>
-                ))}
-              </PagePicker>
-            </label>
-            <label>
-              更新时间
-              <Select
-                aria-label="筛选更新时间"
-                value={updatedRange}
-                onValueChange={value => {
-                  setUpdatedRange(value);
-                  setUpdatedAfter(
-                    value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString(),
-                  );
-                }}
-              >
-                <option value="all">全部时间</option>
-                <option value="7">最近 7 天</option>
-                <option value="30">最近 30 天</option>
-              </Select>
-            </label>
-            {tag || rootDocumentId || updatedAfter ? (
-              <Button
-                type="button"
-                onClick={() => {
-                  setTag('');
-                  setRootDocumentId('');
-                  setUpdatedRange('all');
-                  setUpdatedAfter(undefined);
-                }}
-              >
-                清除筛选
-              </Button>
-            ) : null}
-          </div>
-        )}
-        <div className="search-dialog-body min-h-40 flex-1 shrink-0 overflow-y-auto px-2 py-3">
-          {!hasQuery && navigation.error !== null ? (
-            <div
-              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
-              role="alert"
-            >
-              <p>最近访问暂时不可用。</p>
-              <Button type="button" onClick={() => navigation.retry()}>
-                重试最近访问
-              </Button>
-            </div>
-          ) : !hasQuery && navigation.isLoading ? (
-            <LoadingPlaceholder label="正在加载最近访问" list compact />
-          ) : !hasQuery && visibleItems.length === 0 ? (
-            <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted">
-              输入标题、标签或正文关键词。暂无最近访问页面。
-            </p>
-          ) : hasQuery && search.isPending ? (
-            <LoadingPlaceholder label="正在搜索" list compact />
-          ) : search.error !== null && visibleItems.length === 0 ? (
-            <div
-              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
-              role="alert"
-            >
-              <p>搜索暂时不可用。</p>
-              <Button
-                type="button"
-                aria-label="重试搜索"
-                onClick={() => {
-                  inputRef.current?.focus();
-                  search.retry();
-                }}
-              >
-                重试
-              </Button>
-            </div>
-          ) : visibleItems.length === 0 ? (
-            <EmptyState icon={<MagnifyingGlassIcon size={24} />}>没有找到相关内容。</EmptyState>
-          ) : (
-            <>
-              {!hasQuery ? (
-                <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted">
-                  最近访问{activeFilterCount ? ' · 当前筛选将在输入关键词后生效' : ' · 输入关键词后可应用筛选'}
-                </p>
-              ) : null}
-              {hasQuery && search.isUpdating ? (
-                <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted" role="status">
-                  {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
-                </p>
-              ) : null}
+          <div className="search-dialog-body min-h-32 px-2 py-3">
+            {!hasQuery && scope !== 'captures' && navigation.error !== null ? (
               <div
-                aria-busy={hasQuery && search.isUpdating}
-                className="search-results grid gap-1"
-                id={listboxId}
-                role="listbox"
-                aria-label={hasQuery ? '搜索结果' : '最近访问'}
+                className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
+                role="alert"
               >
-                {visibleItems.map((item, index) => (
-                  <Button
-                    ref={element => {
-                      optionRefs.current[index] = element;
-                    }}
-                    className="search-result w-full min-w-0 justify-start gap-3 rounded-lg border-transparent bg-transparent px-3 py-3 text-left font-normal hover:bg-hover aria-selected:bg-selected aria-selected:text-foreground pointer-coarse:min-h-14"
-                    id={`${listboxId}-option-${index}`}
-                    key={searchResultKey(item)}
-                    type="button"
-                    role="option"
-                    disabled={hasQuery && search.isUpdating}
-                    tabIndex={-1}
-                    aria-selected={index === activeIndex}
-                    onPointerDown={event => event.preventDefault()}
-                    onPointerMove={() => setActiveIndex(index)}
-                    onClick={() => openResult(item)}
-                  >
-                    <span className="search-result-icon mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-panel text-muted">
-                      {item.type === 'capture' ? (
-                        <CardsIcon aria-hidden="true" size={18} />
-                      ) : (
-                        <FileTextIcon aria-hidden="true" size={18} />
-                      )}
-                    </span>
-                    <span className="search-result-copy grid min-w-0 flex-1 gap-1">
-                      <span className="search-result-title truncate text-sm font-medium leading-6 text-foreground">
-                        <SearchSnippet
-                          text={
-                            item.type === 'document'
-                              ? displayTitle(item.documentId, item.title, item.snippet, workspaceId)
-                              : item.title
-                          }
-                          query={search.normalizedQuery}
-                        />
-                        {item.type === 'document' && isUnnamedDocument(item.title) ? (
-                          <span className="ml-2 text-[0.8125rem] font-normal text-muted">未命名</span>
-                        ) : null}
-                      </span>
-                      <span className="search-result-snippet line-clamp-2 break-words text-[0.8125rem] leading-5 text-muted empty:hidden">
-                        <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
-                      </span>
-                      {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
-                        <span className="search-result-path truncate text-[0.8125rem] leading-5 text-subtle">
-                          {pathsByDocumentId.get(item.documentId)}
-                        </span>
-                      ) : null}
-                    </span>
-                    {hasQuery ? (
-                      <span className="search-result-match self-start whitespace-nowrap pt-1 text-[0.8125rem] text-subtle">
-                        {hasQuery
-                          ? `${item.type === 'capture' ? '卡片' : '页面'} · ${matchLabels[item.matchedBy]}`
-                          : '最近访问'}
-                      </span>
-                    ) : null}
-                  </Button>
-                ))}
+                <p>最近访问暂时不可用。</p>
+                <Button type="button" onClick={() => navigation.retry()}>
+                  重试最近访问
+                </Button>
               </div>
-              {search.error === null ? null : (
-                <div
-                  className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
-                  role="alert"
-                >
-                  <p>{search.isUpdating ? '搜索暂时不可用。' : '无法加载更多结果。'}</p>
-                  <Button
-                    type="button"
-                    aria-label="重试搜索"
-                    onClick={() => {
-                      inputRef.current?.focus();
-                      search.retry();
-                    }}
-                  >
-                    重试
-                  </Button>
-                </div>
-              )}
-              {!search.hasMore ? null : (
+            ) : !hasQuery && scope !== 'captures' && navigation.isLoading ? (
+              <LoadingPlaceholder label="正在加载最近访问" list compact />
+            ) : !hasQuery && visibleItems.length === 0 ? (
+              <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted">
+                {scope === 'captures' ? '输入关键词搜索卡片。' : '输入标题、标签或正文关键词。暂无最近访问页面。'}
+              </p>
+            ) : hasQuery && search.isPending ? (
+              <LoadingPlaceholder label="正在搜索" list compact />
+            ) : search.error !== null && visibleItems.length === 0 ? (
+              <div
+                className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
+                role="alert"
+              >
+                <p>搜索暂时不可用。</p>
                 <Button
-                  className="search-load-more mx-auto mt-3 flex min-h-9 border-transparent bg-transparent text-[0.8125rem] text-muted"
                   type="button"
-                  disabled={search.isLoadingMore}
+                  aria-label="重试搜索"
                   onClick={() => {
                     inputRef.current?.focus();
-                    search.loadMore();
+                    search.retry();
                   }}
                 >
-                  {search.isLoadingMore ? '正在加载…' : '更多结果'}
+                  重试
                 </Button>
-              )}
-            </>
-          )}
+              </div>
+            ) : visibleItems.length === 0 ? (
+              <EmptyState icon={<MagnifyingGlassIcon size={24} />}>没有找到相关内容。</EmptyState>
+            ) : (
+              <>
+                {!hasQuery ? (
+                  <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted">
+                    最近访问{activeFilterCount ? ' · 当前筛选将在输入关键词后生效' : ' · 输入关键词后可应用筛选'}
+                  </p>
+                ) : null}
+                {hasQuery && search.isUpdating ? (
+                  <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted" role="status">
+                    {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
+                  </p>
+                ) : null}
+                <div
+                  aria-busy={hasQuery && search.isUpdating}
+                  className="search-results grid gap-1"
+                  id={listboxId}
+                  role="listbox"
+                  aria-label={hasQuery ? '搜索结果' : '最近访问'}
+                >
+                  {visibleItems.map((item, index) => (
+                    <Button
+                      ref={element => {
+                        optionRefs.current[index] = element;
+                      }}
+                      className="search-result scroll-my-2 w-full min-w-0 justify-start gap-3 rounded-lg border-transparent bg-transparent px-3 py-3 text-left font-normal hover:bg-hover aria-selected:bg-selected aria-selected:text-foreground pointer-coarse:min-h-14"
+                      id={`${listboxId}-option-${index}`}
+                      key={searchResultKey(item)}
+                      type="button"
+                      role="option"
+                      disabled={hasQuery && search.isUpdating}
+                      tabIndex={-1}
+                      aria-selected={index === activeIndex}
+                      onPointerDown={event => event.preventDefault()}
+                      onPointerMove={() => setActiveIndex(index)}
+                      onClick={() => openResult(item)}
+                    >
+                      <span className="search-result-icon mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-panel text-muted">
+                        {item.type === 'capture' ? (
+                          <CardsIcon aria-hidden="true" size={18} />
+                        ) : (
+                          <FileTextIcon aria-hidden="true" size={18} />
+                        )}
+                      </span>
+                      <span className="search-result-copy grid min-w-0 flex-1 gap-1">
+                        <span className="search-result-title truncate text-sm font-medium leading-6 text-foreground">
+                          <SearchSnippet
+                            text={
+                              item.type === 'document'
+                                ? displayTitle(item.documentId, item.title, item.snippet, workspaceId)
+                                : item.title
+                            }
+                            query={search.normalizedQuery}
+                          />
+                          {item.type === 'document' && isUnnamedDocument(item.title) ? (
+                            <span className="ml-2 text-[0.8125rem] font-normal text-muted">未命名</span>
+                          ) : null}
+                        </span>
+                        <span className="search-result-snippet line-clamp-2 break-words text-[0.8125rem] leading-5 text-muted empty:hidden">
+                          <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
+                        </span>
+                        {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
+                          <span className="search-result-path truncate text-[0.8125rem] leading-5 text-subtle">
+                            {pathsByDocumentId.get(item.documentId)}
+                          </span>
+                        ) : null}
+                      </span>
+                      {hasQuery ? (
+                        <span className="search-result-match self-start whitespace-nowrap pt-1 text-[0.8125rem] text-subtle">
+                          {hasQuery
+                            ? `${item.type === 'capture' ? '卡片' : '页面'} · ${matchLabels[item.matchedBy]}`
+                            : '最近访问'}
+                        </span>
+                      ) : null}
+                    </Button>
+                  ))}
+                </div>
+                {search.error === null ? null : (
+                  <div
+                    className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
+                    role="alert"
+                  >
+                    <p>{search.isUpdating ? '搜索暂时不可用。' : '无法加载更多结果。'}</p>
+                    <Button
+                      type="button"
+                      aria-label="重试搜索"
+                      onClick={() => {
+                        inputRef.current?.focus();
+                        search.retry();
+                      }}
+                    >
+                      重试
+                    </Button>
+                  </div>
+                )}
+                {!search.hasMore ? null : (
+                  <Button
+                    className="search-load-more mx-auto mt-3 flex min-h-9 border-transparent bg-transparent text-[0.8125rem] text-muted"
+                    type="button"
+                    disabled={search.isLoadingMore}
+                    onClick={() => {
+                      inputRef.current?.focus();
+                      search.loadMore();
+                    }}
+                  >
+                    {search.isLoadingMore ? '正在加载…' : '更多结果'}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         </div>
         <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-subtle bg-surface px-5 py-3 text-[0.8125rem] text-muted">
           <span>↑ ↓ 选择</span>

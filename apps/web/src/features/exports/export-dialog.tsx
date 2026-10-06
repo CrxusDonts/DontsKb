@@ -363,9 +363,12 @@ export function ExportDialog({
         >
           {treeQuery.isPending ? <LoadingPlaceholder compact label="正在加载页面列表…" /> : null}
           {treeQuery.error !== null ? (
-            <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
-              无法加载页面列表，请重试。
-            </p>
+            <div className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 text-danger" role="alert">
+              <p className="mt-0 mb-2">无法加载页面列表，请重试。</p>
+              <Button type="button" disabled={treeQuery.isFetching} onClick={() => void treeQuery.refetch()}>
+                {treeQuery.isFetching ? '正在重新加载…' : '重试加载页面'}
+              </Button>
+            </div>
           ) : null}
           {!treeQuery.isPending && treeQuery.error === null && rows.length === 0 ? (
             <EmptyState icon={<FileArrowDownIcon size={24} />}>写下第一页后，即可把内容与附件打包带走。</EmptyState>

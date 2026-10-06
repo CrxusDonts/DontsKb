@@ -154,8 +154,9 @@ it('keeps focus inside the dialog while an import commit is pending', async () =
 
 it('focuses file selection and contains reverse tab navigation inside the dialog', async () => {
   renderDialog({ preview: vi.fn(), importWorkspace: vi.fn() });
-  const input = screen.getByLabelText('选择 Markdown 或 ZIP 文件');
-  expect(input).toHaveFocus();
+  const picker = screen.getByRole('button', { name: '选择文件' });
+  expect(picker).toHaveFocus();
+  expect(screen.getByLabelText('选择 Markdown 或 ZIP 文件')).not.toBeVisible();
 
   await userEvent.tab({ shift: true });
 
@@ -372,4 +373,20 @@ it('aborts an unmounted preview and ignores its late failure without restoring n
   act(clearNotifications);
   await act(async () => gate.reject(new Error('迟到的预览失败。')));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('shows the chosen filenames and allows choosing the same file again to invalidate a stale preview', async () => {
+  const file = new File(['# Note'], 'note.md', { type: 'text/markdown' });
+  const preview = vi.fn(async () => ({ documents: [], assetCount: 0, warnings: [] }));
+  renderDialog({ preview, importWorkspace: vi.fn() });
+  const input = screen.getByLabelText('选择 Markdown 或 ZIP 文件') as HTMLInputElement;
+  await userEvent.upload(input, file);
+  expect(screen.getByText('note.md')).toBeVisible();
+  expect(input.value).toBe('');
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  expect(await screen.findByRole('button', { name: '确认导入' })).toBeEnabled();
+  await userEvent.upload(input, file);
+  expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
 });
