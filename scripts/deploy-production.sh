@@ -72,8 +72,12 @@ trap finish EXIT
 
 git -C "$app" merge --ff-only "$revision"
 export COMPOSE_PARALLEL_LIMIT=1
+# Older Compose versions do not apply COMPOSE_PROFILES from --env-file.
+configured_profiles=$(awk -F= '$1 == "COMPOSE_PROFILES" { print substr($0, index($0, "=") + 1); exit }' "$root/.env.prod" | tr -d "\"'")
+export COMPOSE_PROFILES="${COMPOSE_PROFILES:-$configured_profiles}"
+configured_services=$("$compose" config --services)
 blog_enabled=false
-if "$compose" config --services | grep -q '^blog$'; then
+if grep -q '^blog$' <<< "$configured_services"; then
   blog_enabled=true
 fi
 build_services=(migrate api web caddy)

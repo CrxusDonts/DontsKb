@@ -25,7 +25,8 @@ async function runDeploy(t, failure = '', sha = revision, options = {}) {
   await mkdir(join(root, 'app'));
   await writeFile(
     join(root, '.env.prod'),
-    '# private configuration\nAPP_ORIGIN=https://kb.example.test\nBLOG_ORIGIN=https://blog.example.test\nBLOG_HOST=blog.example.test\n',
+    '# private configuration\nAPP_ORIGIN=https://kb.example.test\nBLOG_ORIGIN=https://blog.example.test\nBLOG_HOST=blog.example.test\n' +
+      (options.BLOG_ENABLED === '1' ? 'COMPOSE_PROFILES=blog\n' : ''),
   );
   const executable = async (path, content) => writeFile(path, `#!/bin/bash\nset -eu\n${content}\n`, { mode: 0o755 });
   await executable(
@@ -63,7 +64,7 @@ if [[ " $* " == *" run "* && " $* " == *" --no-build "* ]]; then
   exit 2
 fi
 case "$*" in
-  "config --services") if [[ "\${BLOG_ENABLED:-0}" == 1 ]]; then printf 'api\\nweb\\ncaddy\\nblog\\n'; fi ;;
+  "config --services") [ "$FAIL_STAGE" != compose-config ] || exit 1; if [[ "\${COMPOSE_PROFILES:-}" == blog ]]; then printf 'api\\nweb\\ncaddy\\nblog\\n'; fi ;;
   "ps -q api") if [ "$FAIL_STAGE" != stopped-api ]; then printf 'previous-api-container\\n'; fi ;;
   "build migrate api web caddy") [ "$FAIL_STAGE" != build ] ;;
   "run --rm --no-deps migrate corepack pnpm --filter @dontskb/api exec drizzle-kit --version") [ "$FAIL_STAGE" != migration-tools ] ;;
@@ -83,6 +84,7 @@ esac
       COMMAND_LOG: log,
       FAIL_STAGE: failure,
       MIGRATION_CHANGE: '1',
+      COMPOSE_PROFILES: '',
       ...options,
     },
   });
@@ -160,6 +162,13 @@ test('a failed backup restarts the previous API container and prevents migration
   assert.notEqual(result.status, 0);
   assert.ok(result.commands.includes('docker start previous-api-container'));
   assert.ok(!result.commands.includes('compose run --rm --no-deps migrate\n'));
+});
+
+test('invalid Compose configuration stops before building or stopping writers', async t => {
+  const result = await runDeploy(t, 'compose-config');
+  assert.notEqual(result.status, 0);
+  assert.ok(!result.commands.includes('compose build'));
+  assert.ok(!result.commands.includes('stop api'));
 });
 
 test('an inaccessible or unprepared database leaves the previous API running', async t => {

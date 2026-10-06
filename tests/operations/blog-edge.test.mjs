@@ -149,3 +149,34 @@ test('ingress ignores spoofed client IP and visitor headers', async t => {
   assert.notEqual(first.body, 'health');
   assert.equal((await untrusted('', { 'X-Forwarded-For': '203.0.113.9, 198.51.100.30' })).body, first.body);
 });
+
+test('production Caddy image can read config copied from a private checkout', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'dontskb-caddy-private-checkout-'));
+  let imageId;
+  let containerId;
+  t.after(async () => {
+    if (containerId) await execute('docker', ['rm', '-f', containerId]);
+    if (imageId) await execute('docker', ['image', 'rm', imageId]);
+    await rm(directory, { recursive: true, force: true });
+  });
+  await execute('mkdir', ['-p', join(directory, 'ops')]);
+  for (const name of ['Caddyfile', 'caddy-entrypoint.sh']) {
+    await writeFile(join(directory, 'ops', name), await readFile(`${root}ops/${name}`), { mode: 0o600 });
+  }
+  await writeFile(join(directory, 'Dockerfile'), await readFile(`${root}ops/Dockerfile`));
+  imageId = (await execute('docker', ['build', '--quiet', directory])).stdout.trim();
+  containerId = (
+    await execute('docker', ['run', '--rm', '-d', '-e', 'APP_ORIGIN=https://kb.example.test', imageId])
+  ).stdout.trim();
+  let ready = false;
+  for (let count = 0; count < 40; count++) {
+    try {
+      await execute('docker', ['exec', containerId, 'wget', '-qO-', 'http://127.0.0.1:2019/config/']);
+      ready = true;
+      break;
+    } catch {}
+    await delay(100);
+  }
+  const logs = (await execute('docker', ['logs', containerId])).stderr;
+  assert.ok(ready, `non-root Caddy could not read the configuration: ${logs}`);
+});

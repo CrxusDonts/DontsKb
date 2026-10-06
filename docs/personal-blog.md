@@ -46,7 +46,7 @@ BLOG_HOST=blog.example.com
 COMPOSE_PROFILES=blog
 ```
 
-生产博客必须使用 HTTPS、独立 hostname，且 `BLOG_HOST` 与 `BLOG_ORIGIN` 一致。现有 `APP_ORIGIN` 保持知识库地址。未开启 blog profile 时无需博客域名，现有 API / Web 栈照常工作。开启时部署脚本构建 blog 镜像，Caddy 等待其健康；部署主机需有 Python 3；部署脚本通过内部入口及公网 `/health` 核对 API、投影版本与本次发布 SHA，站点尚未发布的 404 不视为服务故障。
+生产博客必须使用 HTTPS、独立 hostname，且 `BLOG_HOST` 与 `BLOG_ORIGIN` 一致。现有 `APP_ORIGIN` 保持知识库地址。未开启 blog profile 时无需博客域名，现有 API / Web 栈照常工作。部署脚本会从同一环境文件显式导出 COMPOSE_PROFILES，以兼容旧版 Compose。开启时部署脚本构建 blog 镜像，Caddy 等待其健康；部署主机需有 Python 3；部署脚本通过内部入口及公网 `/health` 核对 API、投影版本与本次发布 SHA，站点尚未发布的 404 不视为服务故障。
 
 将博客域名的 DNS 和 HTTPS 入口指向现有 Caddy 的 HTTP 转发端口，保留 Host。博客 Host 拒绝写请求和 `/api/*`，其余请求只到 Astro。不要把知识库管理接口暴露在博客 Host。Caddy 从 APP_ORIGIN 自动推导知识库 hostname，未知 Host 返回 421。入口使用连接来源做基础限流，不读取 Cloudflare / X-Forwarded-For 中的真实访客 IP，也不需要配置可信代理或识别 Docker 网关。Caddy 覆盖访客标识，Astro 通过请求级 AsyncLocalStorage 转发；同一 Tunnel 入口共享限流额度，健康探针使用独立通道。API 和 Astro 容器端口不得直接暴露到公网。
 
