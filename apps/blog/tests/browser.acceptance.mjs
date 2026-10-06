@@ -8,6 +8,7 @@ import { chromium } from '@playwright/test';
 import { article, site, summary } from './public-fixture.mjs';
 
 let mode = 'normal';
+let searchQuery = null;
 const api = createServer((request, response) => {
   response.setHeader('Content-Type', 'application/json');
   if (mode === 'unavailable') {
@@ -16,6 +17,7 @@ const api = createServer((request, response) => {
   }
   const url = new URL(request.url, 'http://fixture');
   const path = url.pathname.replace('/api/v1/public/blog/', '');
+  if (path === 'search') searchQuery = url.searchParams.get('q');
   if (path === 'site') response.end(JSON.stringify(site));
   else if (path === 'posts' || path === 'search')
     response.end(
@@ -101,13 +103,23 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
-  for (const width of [390, 768, 1440]) {
+  for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     const response = await page.goto(base);
     assert.equal(response.status(), 200);
     assert.equal(response.headers()['cache-control'], 'no-store');
     assert.equal(await page.locator('.home-section h2').first().textContent(), 'About');
     assert.ok((await page.locator('.post-row').count()) > 0);
+    const searchLink = page.getByRole('link', { name: '搜索文章', exact: true });
+    const target = await searchLink.boundingBox();
+    assert.ok(target.width >= 44 && target.height >= 44, 'Search needs a clear, usable navigation target');
+    const icon = await searchLink.locator('svg').boundingBox();
+    assert.ok(icon.width >= 20 && icon.height >= 20, 'Search icon must not depend on a tiny font glyph');
+    const themeTarget = await page.getByRole('button', { name: '切换主题' }).boundingBox();
+    assert.ok(themeTarget.width >= 44 && themeTarget.height >= 44);
+    assert.ok(await page.locator('.theme-moon').isVisible());
+    assert.ok(!(await page.locator('.theme-sun').isVisible()));
+
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: new URL(`home-${width}.png`, output).pathname, fullPage: true });
     await page.goto(`${base}/blog/quiet-writing`);
@@ -117,7 +129,17 @@ try {
   }
   await page.getByRole('button', { name: '切换主题' }).click();
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  assert.ok(await page.locator('.theme-sun').isVisible());
+  assert.ok(!(await page.locator('.theme-moon').isVisible()));
   await page.screenshot({ path: new URL('article-dark.png', output).pathname, fullPage: true });
+  await page.getByRole('link', { name: '搜索文章', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('寻找一段文字').fill('中文 思考');
+  await page.getByRole('button', { name: '搜索 →', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('q') === '中文 思考');
+  await page.getByText('找到 2 篇文章').waitFor();
+  assert.equal(searchQuery, '中文 思考');
+  await page.screenshot({ path: new URL('search-dark.png', output).pathname, fullPage: true });
   for (const path of ['/about', '/archive', '/tags', '/tags/writing', '/search?q=中文'])
     assert.equal((await page.goto(`${base}${path}`)).status(), 200);
   assert.equal((await page.goto(`${base}/blog/missing`)).status(), 404);
@@ -241,7 +263,7 @@ try {
     'Web publishing browser acceptance passed: Chinese input → durable draft → confirmed save → exact preview; offline/conflict block preparation; unknown result retries the same operation.',
   );
   console.log(
-    'Blog browser acceptance passed: 390 / 768 / 1440px, light / dark, reading routes, empty, 404, 503, RSS and sitemap.',
+    'Blog browser acceptance passed: 320 / 390 / 768 / 1440px, light / dark, accessible navigation icons and keyboard search, reading routes, empty, 404, 503, RSS and sitemap.',
   );
   console.log(`Screenshots: ${output.pathname}`);
 } finally {

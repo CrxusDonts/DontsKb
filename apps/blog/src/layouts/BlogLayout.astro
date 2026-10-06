@@ -24,7 +24,25 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
-    <header class="site-header"><a class="brand" href="/">{site.name}</a><nav aria-label="主导航"><a href="/blog">Blog</a><a href="/archive">归档</a><a href="/tags">标签</a><a href="/about">About</a><a href="/search" aria-label="搜索文章">⌕</a><button id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">◐</button></nav></header>
+    <header class="site-header">
+      <a class="brand" href="/">{site.name}</a>
+      <nav aria-label="主导航">
+        <a href="/blog">Blog</a><a href="/archive">归档</a><a href="/tags">标签</a><a href="/about">About</a>
+        <a class="header-icon" href="/search" aria-label="搜索文章" title="搜索文章">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
+          </svg>
+        </a>
+        <button class="header-icon theme-toggle" id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">
+          <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20.7 13A9 9 0 0 1 11 3.3 9 9 0 1 0 20.7 13Z" />
+          </svg>
+          <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+          </svg>
+        </button>
+      </nav>
+    </header>
     <main id="main"><slot /></main>
     <footer><span>© {new Date().getFullYear()} {site.name}</span><a href="/rss.xml">RSS ↗</a></footer>
     <script>
