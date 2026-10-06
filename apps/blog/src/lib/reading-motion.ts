@@ -1,4 +1,5 @@
 import { revealHeading } from './disclosure';
+
 let disposeReading: (() => void) | undefined;
 let readingNode: HTMLElement | undefined;
 

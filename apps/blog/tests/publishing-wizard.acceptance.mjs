@@ -12,6 +12,9 @@ async function visibleInViewport(locator, height) {
   return box;
 }
 async function assertFixedControls(page, actionName, height) {
+  await page.locator('dialog[open]').evaluate(async element => {
+    await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+  });
   const close = page.getByRole('button', { name: '关闭', exact: true });
   const action = page.getByRole('button', { name: actionName, exact: true });
   const closeBefore = await visibleInViewport(close, height);

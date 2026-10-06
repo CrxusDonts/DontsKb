@@ -1,6 +1,6 @@
-import { enhanceMotion } from './motion';
-import { readerTheme, renderDiagram, type ReaderTheme } from './mermaid';
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
+import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
+import { enhanceMotion } from './motion';
 
 type Diagram = {
   figure: HTMLElement;
