@@ -19,7 +19,7 @@ export function CaptureFiltersPanel({
         <a href="/" className="text-sm text-muted no-underline hover:text-accent">
           ← 返回知识库
         </a>
-        <p className="mb-0 mt-5 px-3 text-[12px] font-medium text-subtle">收集箱</p>
+        <p className="mb-0 mt-5 px-3 text-[0.75rem] font-medium text-subtle">收集箱</p>
       </div>
       <div className="flex flex-col gap-1" aria-label="整理状态">
         {Object.entries(captureStateLabels).map(([state, label]) => (

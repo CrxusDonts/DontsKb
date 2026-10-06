@@ -337,7 +337,7 @@ function CaptureDetailForm({
     <div className="capture-detail-body flex min-w-0 flex-col gap-6">
       <header className="capture-detail-header flex items-start justify-between gap-4 border-0 border-b border-solid border-subtle pb-5 [&>div]:min-w-0">
         <div>
-          <h1 className="m-0 text-[26px] font-semibold leading-snug sm:text-[30px]" ref={heading} tabIndex={-1}>
+          <h1 className="m-0 text-[1.625rem] font-semibold leading-snug sm:text-[1.875rem]" ref={heading} tabIndex={-1}>
             {capture.displayTitle}
           </h1>
           <p className="capture-detail-meta mb-0 mt-3 text-xs leading-6 text-muted">

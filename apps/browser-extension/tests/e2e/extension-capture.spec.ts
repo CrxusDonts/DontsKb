@@ -207,7 +207,7 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   expect(await note.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
   await popup.screenshot({ path: join(tmpdir(), 'dontskb-extension-light.png'), animations: 'disabled' });
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  expect(await button.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
+  expect(await button.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.00001);
   await popup.screenshot({ path: join(tmpdir(), 'dontskb-extension-dark.png'), animations: 'disabled' });
   await button.click();
   await expect(popup.getByRole('button', { name: '已收藏', exact: true })).toBeVisible();
@@ -419,4 +419,21 @@ test('local/sync and webpage isolation hold, remote revocation preserves pending
       return job.input.sourceUrl?.endsWith('/revoked') && job.state === 'queued' && job.errorCode === 'LOGIN_REQUIRED';
     }),
   ).toBe(true);
+});
+
+test('Pure popup follows system theme and keeps scaled text inside its viewport', async () => {
+  await popup.setViewportSize({ width: 380, height: 900 });
+  await popup.emulateMedia({ colorScheme: 'dark' });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/index.html`);
+  await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await popup.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  expect(
+    await popup.locator('h1').evaluate(node => parseFloat(getComputedStyle(node).fontSize)),
+  ).toBeGreaterThanOrEqual(40);
+  expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(380);
+  await popup.screenshot({ path: test.info().outputPath('pure-popup-dark-200.png') });
+  await popup.emulateMedia({ colorScheme: 'light' });
+  await expect(popup.locator('html')).toHaveAttribute('data-theme', 'light');
 });

@@ -138,7 +138,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
       title={label}
       aria-pressed={active}
       disabled={disabled || !editor?.isEditable}
-      className={`min-h-9 min-w-9 rounded-md px-2 text-[13px] aria-pressed:bg-selected aria-pressed:text-accent ${className ?? ''}`}
+      className={`min-h-9 min-w-9 rounded-md px-2 text-[0.8125rem] aria-pressed:bg-selected aria-pressed:text-accent ${className ?? ''}`}
       onMouseDown={event => event.preventDefault()}
       onClick={event => run(() => action(event.currentTarget))}
     >
@@ -161,7 +161,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   if (!commandEditor) return null;
   const toolbar = (
     <div
-      className={`format-toolbar flex flex-nowrap items-center gap-1 text-[13px] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed justify-end' : ''}`}
+      className={`format-toolbar flex flex-nowrap items-center gap-1 text-[0.8125rem] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed justify-end' : ''}`}
       role="group"
       aria-label="编辑工具栏"
     >

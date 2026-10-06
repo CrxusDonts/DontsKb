@@ -1,6 +1,6 @@
 # Pure 风格全站样式迁移 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 将已确认的 Pure 风格落实到全站公共主题、工作区和各业务界面，并以真实应用验证视觉与既有交互。
 
@@ -49,11 +49,11 @@
 
 **Interfaces:** 消费现有原生事件、ref、string Select value 与公共组件 props，不改变签名。提供全站语义 Token、新增 `--border-control` 与 `border-control` 语义类；现有 `--surface-*`、`--text-*`、`--accent*`、`--focus-ring` 名称继续可用。测试辅助提供 `contrastRatio(foreground: string, background: string): number`、`expectNoHorizontalOverflow(page: Page): Promise<void>`、`setTextScale(page: Page, factor: 1 | 2): Promise<void>`。
 
-- [ ] 在真实 `component-system.html` 夹具增加「浅色/暗色控件与选中辅助文字有足够对比度」浏览器用例：从计算样式和实际表面取得颜色，文字 >=4.5、必要边界/焦点 >=3；标准控件 >=40px，触摸 >=44px；200% 下选项与错误可读。断言用户结果，不逐个断言 Token 字面量。
-- [ ] 对当前版本运行新用例，保存实际失败项和截图；若某条件原本通过，作为回归保留，不故意制造失败。
-- [ ] 按设计稿替换公共候选配色、阴影与 6/8/12/16px 圆角。将表单必要边界从装饰性 subtle border 改为 control；校准状态色和语法色。核对 Tailwind 生成来源、CSS layer 与圆角别名，消除无效/自引用映射，公共外观不依赖全局补丁。
-- [ ] 运行 `corepack pnpm --filter @dontskb/web exec vitest run tests/unit/ui --reporter=verbose`、`corepack pnpm --filter @dontskb/ui check` 及新浏览器用例；复跑 `component-system-fixture.spec.ts` 的键盘、嵌套焦点和触摸契约，预期全部通过。
-- [ ] 仅暂存本任务差异，提交 `refactor(ui): 统一 Pure 主题与公共控件外观`。
+- [x] 在真实 `component-system.html` 夹具增加「浅色/暗色控件与选中辅助文字有足够对比度」浏览器用例：从计算样式和实际表面取得颜色，文字 >=4.5、必要边界/焦点 >=3；标准控件 >=40px，触摸 >=44px；200% 下选项与错误可读。断言用户结果，不逐个断言 Token 字面量。
+- [x] 对当前版本运行新用例，保存实际失败项和截图；若某条件原本通过，作为回归保留，不故意制造失败。
+- [x] 按设计稿替换公共候选配色、阴影与 6/8/12/16px 圆角。将表单必要边界从装饰性 subtle border 改为 control；校准状态色和语法色。核对 Tailwind 生成来源、CSS layer 与圆角别名，消除无效/自引用映射，公共外观不依赖全局补丁。
+- [x] 运行 `corepack pnpm --filter @dontskb/web exec vitest run tests/unit/ui --reporter=verbose`、`corepack pnpm --filter @dontskb/ui check` 及新浏览器用例；复跑 `component-system-fixture.spec.ts` 的键盘、嵌套焦点和触摸契约，预期全部通过。
+- [x] 仅暂存本任务差异，提交 `refactor(ui): 统一 Pure 主题与公共控件外观`。
 
 ## Task 2: 工作区 Shell、导航与正文
 
@@ -61,12 +61,12 @@
 
 **Interfaces:** 使用 Task 1 语义 Token。保留 `WorkspaceShellProps`、`ContextTab`、`usePageTreeResize(enabled: boolean)` 返回值、Headless Tree 与编辑控制器。导航默认 236px，保留原 `dontskb:page-tree-width` 220–480px 偏好；顶部控制区目标约 56px，拥挤/放大文字允许增高。目录宽约 220px；引用/属性/历史等详细内容按需 320px，使用 Shell 几何变量协调，不用视口级强制覆盖。
 
-- [ ] 新增「236px 默认导航与已保存 480px 导航都保持正文可用」「200% 长中文标题与顶栏可换行」「标准/宽版/字体切换不重建正文并保持锚点」真实浏览器用例；使用至少 500 块文档记录正文节点身份、草稿值及可见 blockId 位置，切换后仍相同/在一行误差内。
-- [ ] 运行定向用例，记录当前顶栏/目录/阅读布局不符合设计的实际证据。
-- [ ] 调整 Shell 与页面树的间距、轻导航、账户区域、图标收起入口和顶栏；移除重复标题及 `document-title-input` 重复外观声明。阅读画布直接使用 base，保持块控件 gutter；目录透明表面，其余详情使用轻分隔，实际宽度随内容区适配。
-- [ ] 同步标题、段落、引用、代码、表格、附件、图表、媒体及 HTML Dialog 的语义颜色和排版，清除硬编码阴影。宽版仍使用完整正文列；保存与本地草稿逻辑不迁入 UI。
-- [ ] 运行 workspace/editor 受影响单元测试及 `editor-controls-layout.spec.ts`、`sidebar-layout.spec.ts`、`workspace-mode-controls.spec.ts`、`header-syntax-layout.spec.ts`、`code-reading-layout.spec.ts`、`editor-selection-layout.spec.ts`、`ui-ux-review-layout.spec.ts`；对布局变动的相关用例定向重跑，预期无焦点/选区/阅读回归。
-- [ ] 仅暂存本任务差异，提交 `refactor(web): 重设工作区布局与正文阅读层次`。
+- [x] 新增「236px 默认导航与已保存 480px 导航都保持正文可用」「200% 长中文标题与顶栏可换行」「标准/宽版/字体切换不重建正文并保持锚点」真实浏览器用例；使用至少 500 块文档记录正文节点身份、草稿值及可见 blockId 位置，切换后仍相同/在一行误差内。
+- [x] 运行定向用例，记录当前顶栏/目录/阅读布局不符合设计的实际证据。
+- [x] 调整 Shell 与页面树的间距、轻导航、账户区域、图标收起入口和顶栏；移除重复标题及 `document-title-input` 重复外观声明。阅读画布直接使用 base，保持块控件 gutter；目录透明表面，其余详情使用轻分隔，实际宽度随内容区适配。
+- [x] 同步标题、段落、引用、代码、表格、附件、图表、媒体及 HTML Dialog 的语义颜色和排版，清除硬编码阴影。宽版仍使用完整正文列；保存与本地草稿逻辑不迁入 UI。
+- [x] 运行 workspace/editor 受影响单元测试及 `editor-controls-layout.spec.ts`、`sidebar-layout.spec.ts`、`workspace-mode-controls.spec.ts`、`header-syntax-layout.spec.ts`、`code-reading-layout.spec.ts`、`editor-selection-layout.spec.ts`、`ui-ux-review-layout.spec.ts`；对布局变动的相关用例定向重跑，预期无焦点/选区/阅读回归。
+- [x] 仅暂存本任务差异，提交 `refactor(web): 重设工作区布局与正文阅读层次`。
 
 ## Task 3: 整理工作台完整迁移
 
@@ -74,12 +74,12 @@
 
 **Interfaces:** 消费 Task 1/2 控件与 Shell，保留 CaptureFilters、workbench 回调、批量/AI API 与 command/preview/receipt 状态。右栏宽 320–380px；根据 workbench 容器宽度切换单区域，保留现有 720px 容器界限作为起点，在 480px 导航和 200% 文字组合下验证后调整。列表查看与勾选分别呈现 active border 与 selected surface。
 
-- [ ] 新增「1920px 空态不超过 380px 右栏且不形成灰色大框」「480px 导航下可进入并返回详情」「200% 长标题/来源/错误仍有可达整理入口」用例；复用已有 `setup(page)` 与真实路由，断言 inspector 宽上限、卡片/空态层次和实际操作。
-- [ ] 运行新增用例，记录 RED 或已通过的回归基线。
-- [ ] 以已确认预览重做筛选分组、搜索/收集入口、卡片密度、轻空态、详情原文/备注/结果、批量材料清单、预览和 AI 建议区。详情表单和 `Checkbox` 仍消费公共组件；不用新的 DOM 事件模拟业务选择。
-- [ ] 保留 dirty detail 离开守护、跨查看的多选、冻结状态 disabled、未知结果重试和相同 operationId。归档与回收站保持不同入口；确认按钮与错误恢复信息不能被折叠或省略。
-- [ ] 运行 captures 单元目录以及 `capture-workbench.spec.ts`、`capture-inbox.spec.ts`、`capture-composer-modal.spec.ts`；真实浏览器验证多选→查看→返回、AI 采用→调整、未知结果→重试、dirty→取消离开，预期现有行为断言继续通过。
-- [ ] 仅暂存本任务差异，提交 `refactor(captures): 迁移整理工作台的视觉与响应式布局`。
+- [x] 新增「1920px 空态不超过 380px 右栏且不形成灰色大框」「480px 导航下可进入并返回详情」「200% 长标题/来源/错误仍有可达整理入口」用例；复用已有 `setup(page)` 与真实路由，断言 inspector 宽上限、卡片/空态层次和实际操作。
+- [x] 运行新增用例，记录 RED 或已通过的回归基线。
+- [x] 以已确认预览重做筛选分组、搜索/收集入口、卡片密度、轻空态、详情原文/备注/结果、批量材料清单、预览和 AI 建议区。详情表单和 `Checkbox` 仍消费公共组件；不用新的 DOM 事件模拟业务选择。
+- [x] 保留 dirty detail 离开守护、跨查看的多选、冻结状态 disabled、未知结果重试和相同 operationId。归档与回收站保持不同入口；确认按钮与错误恢复信息不能被折叠或省略。
+- [x] 运行 captures 单元目录以及 `capture-workbench.spec.ts`、`capture-inbox.spec.ts`、`capture-composer-modal.spec.ts`；真实浏览器验证多选→查看→返回、AI 采用→调整、未知结果→重试、dirty→取消离开，预期现有行为断言继续通过。
+- [x] 仅暂存本任务差异，提交 `refactor(captures): 迁移整理工作台的视觉与响应式布局`。
 
 ## Task 4: AI 对话、任务与提案表面
 
@@ -87,12 +87,12 @@
 
 **Interfaces:** 使用 Task 1/2 主题与 Shell，保留 `AgentPanelProps`、`AgentSnapshot`、assistant-ui 消息/输入协议、任务状态、现有宽度调整与提案模态焦点边界。桌面常规助手仍为可调右栏，展开模式保持「展开宽阅读模式」语义；不新增独立 AI 路由。
 
-- [ ] 新增「320px/200% 长对话下输入区和模型选择可达」「打开/关闭/重新查看提案保留补充输入与滚动」「浅色/暗色 user/assistant/proposal 层次清楚且状态可读」用例，确认对正式内容的按钮仍受原提案资格控制。
-- [ ] 运行新用例并记录失败项，和真实 `agent-citation.html?panel` 夹具基线截图比较。
-- [ ] 用轻 panel 区分用户消息，助手正文保持连续阅读；材料、执行阶段、提案和回执只在需要时形成边界。调整 header/context/composer 的尺寸与换行，保留发送/准备/等待/确认的真实文案。
-- [ ] 协调 AgentPanel 的常规并行宽度、展开/审阅 overlay 和移动布局，沿用现有焦点约束、书签和后台 Task。候选预览不能自动应用，点击关闭不丢弃输入或停止未授权取消的任务。
-- [ ] 运行 agent/workspace 受影响单元测试及 `agent-ux-activity.spec.ts`、`document-hyperlinks-fixture.spec.ts`、相关纯样式浏览器用例，预期提案确认、来源链接和反复查看继续通过；不调用付费模型作视觉验证。
-- [ ] 仅暂存本任务差异，提交 `refactor(agent): 统一助手对话与提案审阅外观`。
+- [x] 新增「320px/200% 长对话下输入区和模型选择可达」「打开/关闭/重新查看提案保留补充输入与滚动」「浅色/暗色 user/assistant/proposal 层次清楚且状态可读」用例，确认对正式内容的按钮仍受原提案资格控制。
+- [x] 运行新用例并记录失败项，和真实 `agent-citation.html?panel` 夹具基线截图比较。
+- [x] 用轻 panel 区分用户消息，助手正文保持连续阅读；材料、执行阶段、提案和回执只在需要时形成边界。调整 header/context/composer 的尺寸与换行，保留发送/准备/等待/确认的真实文案。
+- [x] 协调 AgentPanel 的常规并行宽度、展开/审阅 overlay 和移动布局，沿用现有焦点约束、书签和后台 Task。候选预览不能自动应用，点击关闭不丢弃输入或停止未授权取消的任务。
+- [x] 运行 agent/workspace 受影响单元测试及 `agent-ux-activity.spec.ts`、`document-hyperlinks-fixture.spec.ts`、相关纯样式浏览器用例，预期提案确认、来源链接和反复查看继续通过；不调用付费模型作视觉验证。
+- [x] 仅暂存本任务差异，提交 `refactor(agent): 统一助手对话与提案审阅外观`。
 
 ## Task 5: 其余全站表单、反馈与业务浮层
 
@@ -100,12 +100,12 @@
 
 **Interfaces:** 消费公共控件与 Dialog/Menu/Notice；保留各 feature 的 onSubmit、异步 busy、draft、撤销回执和错误分支。登录保持现有统一鉴权客户端，设置保持已存在的保存/即时应用区别。只调整样式与必要布局 wrapper。
 
-- [ ] 扩展 `pure-workspace-layout.spec.ts`：真实登录页字段错误、搜索 Dialog 长路径、导出目的地 Select 与嵌套 Escape、设置长模型名在 320px/200% 下均可操作。使用内存夹具与受控 API 响应，不对真实账户改设置。
-- [ ] 运行新增视觉场景并保存需修正的具体控件/布局基线。
-- [ ] 统一设置分组、认证、搜索结果、历史/冲突/恢复/引用、导入导出和回收站表面；把无用途的 panel 层和重复卡片容器消减为间距/细线。公共按钮不逐页覆写主题色、焦点或圆角。
-- [ ] 统一空态、loading、持久错误、普通通知与撤销通知外观，保持真实错误信息、恢复按钮及原有通知寿命/撤销所有权。
-- [ ] 运行受影响 settings/auth/search/documents/exports/imports/trash 单元目录与 `ui-ux-review-layout.spec.ts`、`departure-fixture.spec.ts`、`references-layout.spec.ts`、`brand-select-layout.spec.ts` 及新增夹具，预期可达性和保存/撤销行为全部通过。
-- [ ] 仅暂存本任务差异，提交 `refactor(web): 统一全站表单反馈与业务浮层`。
+- [x] 扩展 `pure-workspace-layout.spec.ts`：真实登录页字段错误、搜索 Dialog 长路径、导出页面选择与 Escape、公共 Select 的嵌套 Escape、设置长模型名在 320px/200% 下均可操作。使用内存夹具与受控 API 响应，不对真实账户改设置。
+- [x] 运行新增视觉场景并保存需修正的具体控件/布局基线。
+- [x] 统一设置分组、认证、搜索结果、历史/冲突/恢复/引用、导入导出和回收站表面；把无用途的 panel 层和重复卡片容器消减为间距/细线。公共按钮不逐页覆写主题色、焦点或圆角。
+- [x] 统一空态、loading、持久错误、普通通知与撤销通知外观，保持真实错误信息、恢复按钮及原有通知寿命/撤销所有权。
+- [x] 运行受影响 settings/auth/search/documents/exports/imports/trash 单元目录与 `ui-ux-review-layout.spec.ts`、`departure-fixture.spec.ts`、`references-layout.spec.ts`、`brand-select-layout.spec.ts` 及新增夹具，预期可达性和保存/撤销行为全部通过。
+- [x] 仅暂存本任务差异，提交 `refactor(web): 统一全站表单反馈与业务浮层`。
 
 ## Task 6: 平台适配、旧样式清理与文档
 
@@ -113,11 +113,11 @@
 
 **Interfaces:** 桌面沿用 Web 同一 Token，扩展继续直接消费 `@dontskb/ui`；Tauri 窗口拖动、私有资源、登录、扩展收集队列与发布协议保持不变。新增验收报告 `docs/superpowers/reports/2026-10-06-pure-workspace-style-acceptance.md` 汇总范围与实际证据。
 
-- [ ] 记录桌面 CSS 与 popup 的当前主题/固定宽度；扩展验证长网址、预览失败、离线队列提示和字段错误在既有 popup 宽度可读。
-- [ ] 完成 popup 与桌面 chrome 的同源视觉适配；核查控件仍为 BeUI 公共入口、主题无外部请求、资源显示不依赖真实鉴权数据。
-- [ ] 用 `rg` 盘点目标 CSS/TSX 中硬编码颜色、阴影、过时圆角与多余表面。逐个确认用途并迁移语义，删除本任务已替代规则；代码画布、媒体数学或第三方内容的必要色值记录例外，不机械替换。
-- [ ] 运行扩展 `test`、`check`、`build`、`test:artifact`，Web desktop 模式打包与 `desktop-csp.spec.ts`；不重新发布客户端或扩展版本。未进行真机输入/安装烟测的项目明确报告。
-- [ ] 更新组件规范、产品视觉方向、实施计划与验收报告，核对本地链接；只暂存本任务文档，不纳入他人博客设计修改。提交 `refactor(ui): 完成平台适配与全站样式清理`。
+- [x] 记录桌面 CSS 与 popup 的当前主题/固定宽度；扩展验证长网址、预览失败、离线队列提示和字段错误在既有 popup 宽度可读。
+- [x] 完成 popup 与桌面 chrome 的同源视觉适配；核查控件仍为 BeUI 公共入口、主题无外部请求、资源显示不依赖真实鉴权数据。
+- [x] 用 `rg` 盘点目标 CSS/TSX 中硬编码颜色、阴影、过时圆角与多余表面。逐个确认用途并迁移语义，删除本任务已替代规则；代码画布、媒体数学或第三方内容的必要色值记录例外，不机械替换。
+- [x] 运行扩展 `test`、`check`、`build`、`test:artifact`，Web desktop 模式打包与 `desktop-csp.spec.ts`；不重新发布客户端或扩展版本。未进行真机输入/安装烟测的项目明确报告。
+- [x] 更新组件规范、产品视觉方向、实施计划与验收报告，核对本地链接；只暂存本任务文档，不纳入他人博客设计修改。提交 `refactor(ui): 完成平台适配与全站样式清理`。
 
 ## Task 7: 最终全站验收与交付
 
@@ -137,4 +137,4 @@
 
 备选 Subagent-driven：每项由新子代理实现并独立审查，再继续下一项；上下文开销和交接更多，适合用户希望逐项独立审核时选择。
 
-计划状态：已完成当前代码与测试入口盘点、设计覆盖和类型/文件名自检；等待用户审阅计划并选择执行方式。未修改生产源码。
+计划状态：用户已确认设计、计划与 Native 执行；Task 1–6 已实现，Task 7 正在进行最终验收。实际结果见验收报告。

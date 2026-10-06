@@ -66,7 +66,7 @@ function ConnectedPageTree({
       />
       {tree.error !== null ? (
         <p
-          className="page-tree-error m-2 text-[13px] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
+          className="page-tree-error m-2 text-[0.8125rem] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
           role="alert"
         >
           目录暂时无法更新。
@@ -76,11 +76,11 @@ function ConnectedPageTree({
         </p>
       ) : null}
       {tree.items.length === 0 && tree.error === null ? (
-        <p className="page-tree-status m-2 text-[13px] leading-relaxed text-subtle">还没有页面，从新建开始。</p>
+        <p className="page-tree-status m-2 text-[0.8125rem] leading-relaxed text-subtle">还没有页面，从新建开始。</p>
       ) : null}
       {tree.moveError === null ? null : (
         <p
-          className="page-tree-error m-2 text-[13px] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
+          className="page-tree-error m-2 text-[0.8125rem] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
           role="alert"
         >
           {tree.moveError}
@@ -162,7 +162,7 @@ export function PageTree({
 
       <div className="panel-actions flex shrink-0 items-center gap-2 mt-6 mb-2">
         <Button
-          className="utility-button flex min-h-9 flex-1 items-center gap-2.5 rounded-md border border-solid border-subtle bg-surface px-2.5 text-left text-[13px] text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
+          className="utility-button flex min-h-9 flex-1 items-center gap-2.5 rounded-md border border-solid border-subtle bg-surface px-2.5 text-left text-[0.8125rem] text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
           type="button"
           aria-label="搜索页面"
           onClick={onSearch}
@@ -170,7 +170,7 @@ export function PageTree({
           <MagnifyingGlassIcon aria-hidden="true" size={16} />
           <span>搜索页面</span>
           <kbd
-            className="sidebar-shortcut ml-auto text-[13px] text-subtle [font:inherit] [@media(pointer:coarse)]:hidden"
+            className="sidebar-shortcut ml-auto text-[0.8125rem] text-subtle [font:inherit] [@media(pointer:coarse)]:hidden"
             aria-hidden="true"
           >
             ⌘ K
@@ -181,7 +181,7 @@ export function PageTree({
         <Button
           variant="ghost"
           size="sm"
-          className="min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[13px] hover:text-accent"
+          className="min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[0.8125rem] hover:text-accent"
           type="button"
           aria-label="新建文章"
           busy={createPageBusy}
@@ -236,7 +236,7 @@ export function PageTree({
         ) : null}
         {createPageError ? (
           <p
-            className="page-tree-error m-2 text-[13px] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
+            className="page-tree-error m-2 text-[0.8125rem] leading-relaxed text-danger [&_button]:ml-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-accent [&_button]:underline [&_button]:cursor-pointer"
             role="alert"
           >
             {createPageError}
@@ -252,7 +252,7 @@ export function PageTree({
         {favorites}
         <div className="tree-section flex min-h-0 flex-1 flex-col">
           <Button
-            className="tree-section-label flex w-full min-h-8 shrink-0 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-left text-[13px] font-medium text-subtle cursor-pointer hover:bg-hover hover:text-foreground"
+            className="tree-section-label flex w-full min-h-8 shrink-0 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-left text-[0.8125rem] font-medium text-subtle cursor-pointer hover:bg-hover hover:text-foreground"
             type="button"
             aria-label={expanded ? '折叠工作区页面' : '展开工作区页面'}
             aria-expanded={expanded}
@@ -266,7 +266,7 @@ export function PageTree({
               style={{ transform: expanded ? undefined : 'rotate(-90deg)' }}
             />
             <span>页面</span>
-            <span className="tree-section-caption ml-auto text-[13px] font-normal" aria-hidden="true">
+            <span className="tree-section-caption ml-auto text-[0.8125rem] font-normal" aria-hidden="true">
               个人工作区
             </span>
           </Button>

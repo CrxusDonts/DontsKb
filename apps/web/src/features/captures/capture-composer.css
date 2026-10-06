@@ -1,6 +1,6 @@
 /* Native dialog backdrop and viewport docking cannot be shared with page surfaces. */
 .capture-composer::backdrop {
-  background: var(--overlay-backdrop, rgb(0 0 0 / 42%));
+  background: var(--overlay-scrim);
 }
 @media (max-width: 599px) {
   .capture-composer {

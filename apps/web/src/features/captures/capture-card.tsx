@@ -179,7 +179,7 @@ export function CaptureCard({
           </div>
         </div>
       </a>
-      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 text-[12px] text-muted">
+      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 text-[0.75rem] text-muted">
         {capture.trashedAt ? (
           <span className="rounded bg-hover px-2 py-1">回收站</span>
         ) : (

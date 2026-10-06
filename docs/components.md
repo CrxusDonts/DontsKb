@@ -10,6 +10,10 @@ BeUI 源码适配、MIT 许可证和获取摘要见 [来源记录](../packages/u
 
 唯一颜色来源为 [tokens.css](../packages/ui/src/tokens.css)，[Tailwind 映射](../packages/ui/src/tailwind.css)提供语义类；Web 的同名文件只转发。保持不启用 Preflight。标准控件最小 40px，工具栏紧凑控件 32px，触摸命中至少 44px。暗色通过 `data-theme`，动效服从 reduced-motion。
 
+采用 Pure 参考中的浅冷灰画布、蓝灰强调色和克制分隔；不引入 Astro 或另一套组件库。画布用 base，卡片/浮层用 raised，选择集合用 selected；查看中的条目保留轻边界，与勾选状态区分。普通文字对比度至少 4.5:1，必要控件边界和焦点至少 3:1；装饰分隔使用 subtle，Input/Select/Checkbox 使用 control。圆角采用 6/8/12/16px，阴影只用于浮层。
+
+界面文字通常 13–14px，辅助文字 12px，元数据至少 11px，使用 rem 支持 200% 文字放大。正文默认 16px / 1.9，标准正文约 680–760px，宽版和字体偏好继续保留。图标按钮使用公共 IconButton；已有固定尺寸的图标按钮需去除文字按钮 padding，避免 SVG 被挤压。
+
 ## 使用规则
 
 | 用途 | 公共入口 | 业务责任 |
@@ -41,4 +45,4 @@ Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。Dia
 
 ## 验证
 
-公共契约测试位于 Web `tests/unit/ui/`；设置、搜索、导出、收集和编辑器保留业务回归。隔离浏览器夹具 `component-system-fixture.spec.ts` 使用真实公共组件，覆盖 320/375/768/1024/1440px、暗色、reduced-motion、200% 文字、搜索选择及嵌套焦点；编辑器布局测试补充书签、正文焦点和菜单。测试只使用内存夹具，不连接日常数据库。
+公共契约测试位于 Web `tests/unit/ui/`；设置、搜索、导出、收集和编辑器保留业务回归。隔离浏览器夹具 `component-system-fixture.spec.ts` 使用真实公共组件，覆盖 320/375/768/1024/1440px、暗色、reduced-motion、200% 文字、搜索选择及嵌套焦点；编辑器布局测试补充书签、正文焦点和菜单。测试只使用内存夹具，不连接日常数据库。Pure 全站验收补充 1920px、200% 长标题/模型名称、控件对比度及扩展真实产物测试；实际范围和限制见[迁移验收报告](superpowers/reports/2026-10-06-pure-workspace-style-acceptance.md)。

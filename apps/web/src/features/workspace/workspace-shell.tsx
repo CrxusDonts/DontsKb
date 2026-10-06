@@ -747,7 +747,7 @@ export function WorkspaceShell({
                     size="sm"
                     ref={trashTrigger}
                     type="button"
-                    className="flex min-h-9 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-muted hover:bg-hover hover:text-foreground pointer-coarse:min-h-11"
+                    className="flex min-h-9 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[0.8125rem] text-muted hover:bg-hover hover:text-foreground pointer-coarse:min-h-11"
                     onClick={() => setTrashOpen(true)}
                   >
                     <TrashIcon size={17} aria-hidden="true" />
@@ -826,7 +826,7 @@ export function WorkspaceShell({
             className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2.5"
             data-view-mode={viewMode}
           >
-            <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
+            <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[0.8125rem] text-muted max-[720px]:gap-2">
               {!pagesOpen && (
                 <Button
                   variant="ghost"

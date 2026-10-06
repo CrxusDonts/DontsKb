@@ -11,25 +11,26 @@
 }
 body {
   font: inherit;
+  font-size: 0.875rem;
   margin: 0;
-  width: 380px;
+  width: min(380px, 100vw);
 }
 main {
-  padding: 24px;
+  padding: 20px;
 }
 header {
   display: flex;
   gap: 12px;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
 }
 h2 {
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.4;
   margin: 8px 0;
   overflow-wrap: anywhere;
@@ -53,7 +54,7 @@ header p {
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 20px;
-  min-height: 140px;
+  min-height: 112px;
 }
 .source-url {
   max-height: 72px;

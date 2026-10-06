@@ -829,7 +829,7 @@ export function AgentPanel(props: AgentPanelProps) {
                       <div className="agent-empty-mark mb-6 grid size-10 place-items-center rounded-xl bg-selected text-accent">
                         <SparkleIcon size={28} weight="light" />
                       </div>
-                      <h2 className="my-3 text-[22px] leading-snug font-semibold tracking-tight">一起理清思路</h2>
+                      <h2 className="my-3 text-[1.375rem] leading-snug font-semibold tracking-tight">一起理清思路</h2>
                       <p className="mb-6 text-sm leading-relaxed text-muted">
                         从一个问题、一个想法，或眼前这篇文章开始。
                       </p>

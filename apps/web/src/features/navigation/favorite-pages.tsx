@@ -41,7 +41,7 @@ export function FavoritePages({
             <Button
               variant="ghost"
               size="sm"
-              className="min-h-8 w-full truncate rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground cursor-pointer hover:bg-hover aria-[current=page]:bg-selected aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11"
+              className="min-h-8 w-full truncate rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[0.8125rem] text-foreground cursor-pointer hover:bg-hover aria-[current=page]:bg-selected aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11"
               type="button"
               aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
               onClick={() => void onOpenDocument?.(item.documentId)}
