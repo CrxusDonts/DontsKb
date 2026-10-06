@@ -3,6 +3,8 @@ import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useApiClient } from '../../src/app/providers';
+import { AssetContentProvider, createAssetContent } from '../../src/features/assets/asset-content';
 import { createBlogApi } from '../../src/features/blog/blog-api';
 import { PublishAction } from '../../src/features/blog/publish-dialog';
 import { requireServerSaved } from '../../src/features/documents/document-operation-policy';
@@ -10,6 +12,9 @@ import { DocumentConflictError, SaveController } from '../../src/features/docume
 import { MemoryDraftRepository } from '../support/memory-draft-repository';
 import '../../src/styles/tailwind.css';
 import '../../src/styles/tokens.css';
+import '../../src/styles/workspace.css';
+import '../../src/styles/desktop.css';
+import '../../src/styles/html.css';
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const postId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -25,21 +30,80 @@ let content: EditorDocument = {
 };
 let post: Record<string, unknown> | null = null;
 let attempts = 0;
+let uploadAttempts = 0;
+let aiContent = '';
+let aiStarted = 0;
+let aiStopped = false;
+const aiRunId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const operations: string[] = [];
 Object.assign(window, { blogAudit: audit, blogOperations: operations });
 const client = createApiClient(location.origin, async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
-  const body = request.method === 'GET' ? {} : await request.json();
-  if (path.includes('/sources/'))
+  const body = request.method === 'GET' || path.startsWith('/api/v1/assets') ? {} : await request.json();
+  if (path.includes('/sources/')) {
+    if (mode === 'load-failed') return Response.json({ detail: '模拟发布信息读取失败' }, { status: 503 });
     return Response.json({
       post,
       sourceRevision: savedRevision,
       sourceStatus: 'active',
       sourceTitle: '私人标题',
       publishedSourceRevision: null,
-      origin,
+      origin: mode === 'origin-missing' ? null : origin,
     });
+  }
+  if (path === '/api/v1/settings')
+    return Response.json({
+      defaultModelId: 'fixture-model',
+      connections: [{ enabled: true, apiKeyConfigured: true, models: [{ id: 'fixture-model', enabled: true }] }],
+    });
+  if (path === '/api/v1/agent/conversations') {
+    audit.push('ai:create');
+    return Response.json({ id: body.clientOperationId });
+  }
+  if (path.endsWith('/messages')) {
+    audit.push('ai:send');
+    if (mode === 'ai-unavailable') return Response.json({ detail: '模拟 AI 暂时不可用' }, { status: 503 });
+    aiContent = extractPlainText(body.contexts[0].content);
+    aiStarted = Date.now();
+    return Response.json({ id: aiRunId });
+  }
+  if (path.endsWith('/cancel')) {
+    audit.push('ai:cancel');
+    aiStopped = true;
+    return Response.json({});
+  }
+  if (path.startsWith('/api/v1/agent/conversations/'))
+    return Response.json({
+      runs: [
+        {
+          id: aiRunId,
+          status: aiStopped
+            ? 'cancelled'
+            : mode === 'ai-slow' && Date.now() - aiStarted < 2000
+              ? 'running'
+              : 'completed',
+        },
+      ],
+      messages: [
+        {
+          runId: aiRunId,
+          role: 'assistant',
+          text: JSON.stringify({
+            title: '让知识成为思考的花园',
+            summary: `AI 整理：${aiContent}`,
+            slug: 'thinking-garden',
+            tags: ['写作', '知识管理'],
+          }),
+        },
+      ],
+    });
+  if (path === '/api/v1/assets/config') return Response.json({ directUpload: false });
+  if (path === '/api/v1/assets') {
+    audit.push('cover:upload');
+    if (uploadAttempts++ === 0) return Response.json({ detail: '模拟封面上传失败' }, { status: 500 });
+    return Response.json({ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' });
+  }
   if (path.endsWith('/posts/drafts')) {
     audit.push('metadata-save');
     post = {
@@ -101,7 +165,19 @@ const client = createApiClient(location.origin, async (input, init) => {
   }
   throw new Error(`Unexpected fixture request ${request.method} ${path}`);
 });
+const pixels = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0d8AAAAASUVORK5CYII='),
+  c => c.charCodeAt(0),
+);
+const assets = createAssetContent({
+  fetch: async () => new Response(new Blob([pixels], { type: 'image/png' })),
+  createObjectURL: blob => URL.createObjectURL(blob),
+  revokeObjectURL: url => URL.revokeObjectURL(url),
+  subscribe: () => () => {},
+});
 function Fixture() {
+  const defaultClient = useApiClient();
+  useMemo(() => Object.assign(defaultClient, { GET: client.GET, POST: client.POST, PUT: client.PUT }), [defaultClient]);
   const [value, setValue] = useState(content);
   const api = useMemo(() => createBlogApi(client), []);
   const controller = useMemo(
@@ -159,4 +235,8 @@ function Fixture() {
 }
 const route = createRootRoute({ component: Fixture });
 const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) });
-createRoot(document.getElementById('root')!).render(<RouterProvider router={router} />);
+createRoot(document.getElementById('root')!).render(
+  <AssetContentProvider value={assets}>
+    <RouterProvider router={router} />
+  </AssetContentProvider>,
+);
