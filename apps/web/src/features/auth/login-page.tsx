@@ -82,11 +82,11 @@ export function LoginPage({
   return (
     <main className="login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground">
       <section className="login-panel w-full max-w-sm" aria-labelledby="login-title">
-        <p className="login-wordmark m-0 mb-10 text-sm font-semibold tracking-wide text-accent">DontsKb</p>
+        <p className="login-wordmark m-0 mb-8 text-sm font-semibold tracking-wide text-accent">DontsKb</p>
         {getPlatform().kind === 'desktop' ? (
           <p className="login-server mb-4 break-all text-xs text-muted">连接 {getPlatform().apiOrigin}</p>
         ) : null}
-        <h1 id="login-title" className="m-0 text-[30px] font-semibold tracking-tight">
+        <h1 id="login-title" className="m-0 text-[clamp(1.625rem,2.5vw,2rem)] font-semibold tracking-tight">
           欢迎回来
         </h1>
         <p className="login-intro mt-3 mb-8 text-sm leading-7 text-muted">登录以继续使用你的私人知识库。</p>

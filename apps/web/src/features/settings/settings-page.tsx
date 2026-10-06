@@ -204,8 +204,8 @@ export function SettingsPage() {
   const diagnosticsDisabled = Boolean(busy || dirty || !query.data?.encryptionAvailable);
   const showSave = section === 'AI 与助手' || dirty;
   return (
-    <main className="grid h-dvh grid-cols-1 overflow-y-auto bg-surface text-foreground md:grid-cols-[216px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="min-w-0 self-start border-b border-subtle bg-panel px-4 py-4 md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0 md:px-5 md:py-7">
+    <main className="grid h-dvh grid-cols-1 overflow-y-auto bg-surface text-foreground md:grid-cols-[216px_minmax(0,1fr)] lg:grid-cols-[236px_minmax(0,1fr)]">
+      <aside className="min-w-0 self-start border-b border-subtle bg-panel px-4 py-4 md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0 md:px-4 md:py-4">
         <Link
           className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-muted no-underline transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           to="/"
@@ -234,7 +234,7 @@ export function SettingsPage() {
         </nav>
       </aside>
       <section className="min-w-0 px-4 pb-12 md:px-8 lg:px-12">
-        <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-4 border-b border-subtle bg-surface px-4 py-4 md:-mx-8 md:px-8 md:py-6 lg:-mx-12 lg:px-12">
+        <header className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-4 border-b border-subtle bg-surface px-4 py-4 md:-mx-8 md:px-8 md:py-4 lg:-mx-12 lg:px-12">
           <div className="min-w-0">
             <p className="m-0 text-xs font-medium text-subtle">个人工作区</p>
             <h2 className="mt-1 mb-0 text-xl font-semibold tracking-tight md:text-2xl">{section}</h2>
@@ -317,7 +317,7 @@ export function SettingsPage() {
                         key={value}
                         type="button"
                         variant="ghost"
-                        className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent aria-pressed:shadow-sm"
+                        className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent "
                         aria-pressed={theme === value}
                         onClick={() => setTheme(value as ThemePreference)}
                       >
@@ -377,7 +377,7 @@ export function SettingsPage() {
                         key={value}
                         type="button"
                         variant="ghost"
-                        className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent aria-pressed:shadow-sm"
+                        className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent "
                         aria-pressed={readingWidth === value}
                         onClick={() => setReadingWidth(value)}
                       >
@@ -402,7 +402,7 @@ export function SettingsPage() {
                         <span className="h-1.5 w-3/4 rounded-full bg-[var(--border-subtle)]" />
                       </div>
                     </div>
-                    <p className="mt-2 mb-0 text-center text-[13px] text-subtle">
+                    <p className="mt-2 mb-0 text-center text-[0.8125rem] text-subtle">
                       {readingWidth === 'standard' ? '较短行宽，适合连续阅读' : '使用更多可用空间，适合图表与并列内容'}
                     </p>
                   </div>
@@ -520,17 +520,14 @@ export function SettingsPage() {
                     const saved = query.data?.connections.find(item => item.id === connection.id);
                     const connectionHasError = Object.keys(errors).some(key => key.startsWith(`${connectionPrefix}.`));
                     return (
-                      <section
-                        className="mb-5 min-w-0 rounded-xl border border-subtle bg-raised p-4 sm:p-6"
-                        key={connection.id}
-                      >
+                      <section className="mb-5 min-w-0 border-t border-subtle py-5" key={connection.id}>
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0">
                             <h4 className="m-0 text-base font-semibold">{connection.name || '新连接'}</h4>
                             <p className="mt-1 mb-0 break-all text-xs leading-6 text-muted">{connection.baseUrl}</p>
                           </div>
                           <span
-                            className={`rounded-full px-2.5 py-1 text-xs ${connection.enabled ? 'bg-selected text-accent' : 'bg-panel text-muted'}`}
+                            className={`rounded-md px-2.5 py-1 text-xs ${connection.enabled ? 'bg-selected text-accent' : 'bg-panel text-muted'}`}
                           >
                             {connection.enabled ? '已启用' : '未启用'}
                           </span>

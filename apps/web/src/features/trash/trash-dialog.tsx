@@ -302,7 +302,7 @@ export function TrashDialog({
           </Button>
         </div>
         <div
-          className="mt-5 inline-flex max-w-full shrink-0 gap-1 rounded-xl border border-subtle bg-panel p-1"
+          className="mt-5 inline-flex max-w-full shrink-0 gap-1 rounded-lg border border-subtle bg-surface p-1"
           role="group"
           aria-label="回收站内容"
         >

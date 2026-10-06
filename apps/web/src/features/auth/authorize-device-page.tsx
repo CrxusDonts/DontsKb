@@ -152,7 +152,7 @@ function DevicePanel({ title, children }: { title: string; children: React.React
         aria-labelledby="device-title"
       >
         <p className="login-wordmark m-0 mb-8 text-sm font-semibold tracking-wide !text-accent">DontsKb</p>
-        <h1 id="device-title" className="m-0 mb-5 text-[26px] font-semibold tracking-tight sm:text-[30px]">
+        <h1 id="device-title" className="m-0 mb-5 text-[1.625rem] font-semibold tracking-tight sm:text-[1.875rem]">
           {title}
         </h1>
         {children}

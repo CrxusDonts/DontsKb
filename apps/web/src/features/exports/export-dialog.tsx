@@ -357,7 +357,7 @@ export function ExportDialog({
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
         <div
-          className="export-page-list max-h-[36dvh] min-h-28 overflow-y-auto rounded-xl border border-subtle bg-panel p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-muted"
+          className="export-page-list max-h-[36dvh] min-h-28 overflow-y-auto rounded-lg border border-subtle bg-surface p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-muted"
           role="group"
           aria-label="可导出页面"
         >

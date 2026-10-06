@@ -90,3 +90,152 @@ for (const theme of ['light', 'dark']) {
     await expect(composer).toHaveValue('保持我的补充要求');
   });
 }
+
+test('Pure login errors and scaled title stay readable at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/tests/e2e/fixtures/pure-login.html');
+  await setTextScale(page, 2);
+  expect(await page.locator('h1').evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(
+    52,
+  );
+  await page.getByLabel('邮箱', { exact: true }).fill('fixture@example.invalid');
+  await page.getByLabel('密码', { exact: true }).fill('fixture-only');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByLabel('密码', { exact: true })).toBeFocused();
+  await expectNoHorizontalOverflow(page);
+});
+
+test('Pure search remains navigable with 200 percent text at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/tests/e2e/fixtures/ui-overlays.html');
+  await setTextScale(page, 2);
+  await page.getByRole('button', { name: '打开搜索检查' }).click();
+  const dialog = page.getByRole('dialog', { name: '搜索知识库' });
+  await expect(dialog.getByRole('option')).toHaveCount(2);
+  await expectNoHorizontalOverflow(page);
+  const input = dialog.getByRole('combobox', { name: '搜索页面和卡片' });
+  await input.focus();
+  await input.press('ArrowDown');
+  await expect(dialog.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await input.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: '打开搜索检查' })).toBeFocused();
+});
+
+test('Pure settings keep long model names and save reachable at 320px and 200 percent text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'dontskb:auth:refresh:v1',
+      JSON.stringify({ refreshToken: 'fixture-only', refreshExpiresAt: '2099-01-01T00:00:00Z' }),
+    );
+  });
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth/refresh'))
+      return route.fulfill({
+        json: {
+          tokenType: 'Bearer',
+          accessToken: 'fixture-only',
+          expiresIn: 900,
+          refreshToken: 'fixture-only',
+          refreshExpiresAt: '2099-01-01T00:00:00Z',
+        },
+      });
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { userId: 'fixture', workspaceId: 'fixture' } });
+    if (path.endsWith('/settings') && route.request().method() === 'GET')
+      return route.fulfill({
+        json: {
+          encryptionAvailable: true,
+          updatedAt: null,
+          connections: [
+            {
+              id: 'fixture',
+              name: '测试模型服务',
+              baseUrl: 'https://example.invalid',
+              protocol: 'responses',
+              enabled: true,
+              apiKeyConfigured: true,
+              models: [
+                {
+                  id: 'fixture-model',
+                  name: '很长的模型名称用于验证文字放大与选择器换行'.repeat(3),
+                  enabled: true,
+                  supportsImages: true,
+                  supportsReasoning: false,
+                  contextWindow: 32768,
+                  maxOutputTokens: 4096,
+                },
+              ],
+            },
+          ],
+          defaultModelId: 'fixture-model',
+          tavily: {
+            enabled: false,
+            apiKeyConfigured: false,
+            searchDepth: 'basic',
+            maxResults: 5,
+            includeDomains: [],
+            excludeDomains: [],
+          },
+          langfuse: {
+            enabled: false,
+            baseUrl: 'https://example.invalid',
+            publicKeyConfigured: false,
+            secretKeyConfigured: false,
+            captureContent: false,
+          },
+        },
+      });
+    return route.fulfill({ status: 400, json: { message: 'Fixture forbids business writes' } });
+  });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'AI 与助手', exact: true }).click();
+  const model = page.getByRole('combobox', { name: '默认模型', exact: true });
+  await expect(model).toContainText('很长的模型名称');
+  await setTextScale(page, 2);
+  await model.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(model).toBeFocused();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: '保存更改', exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport();
+});
+
+test('Pure export keeps page selection and Escape available at 320px and 200 percent text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?export-dialog');
+  await setTextScale(page, 2);
+  await page.getByRole('button', { name: '选择要导出的页面' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await dialog.getByRole('checkbox').first().check();
+  await expect(dialog.getByRole('checkbox').first()).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: '选择要导出的页面' })).toBeFocused();
+});
+
+for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+  for (const theme of ['light', 'dark']) {
+    test(`Pure visual matrix writing and assistant ${width}px ${theme}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
+      for (const [view, url] of [
+        ['writing', '/tests/e2e/fixtures/editor-controls.html?typography'],
+        ['assistant', '/tests/e2e/fixtures/agent-citation.html?panel'],
+      ]) {
+        await page.goto(url!);
+        await page.evaluate(value => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        await expect(page.locator(view === 'writing' ? '.document-editor-content' : '.agent-panel')).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await page.screenshot({ path: info.outputPath(`${view}-${width}-${theme}.png`) });
+      }
+    });
+  }
+}

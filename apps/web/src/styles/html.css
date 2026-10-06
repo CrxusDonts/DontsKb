@@ -9,10 +9,10 @@
     background: var(--surface-raised);
     border: 1px solid var(--border-subtle);
     border-radius: 16px;
-    box-shadow: 0 24px 80px #0003;
+    box-shadow: var(--shadow-overlay);
   }
   .html-dialog::backdrop {
-    background: #0005;
+    background: var(--overlay-scrim);
   }
   .html-dialog-header,
   .html-dialog-actions {
@@ -80,7 +80,7 @@
     }
     .html-dialog textarea,
     .html-dialog input {
-      font-size: 16px;
+      font-size: 1rem;
     }
     .html-dialog-preview-pane {
       border-left: 0;

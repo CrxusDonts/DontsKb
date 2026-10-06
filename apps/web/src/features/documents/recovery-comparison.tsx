@@ -23,7 +23,7 @@ function VersionSummary({ label, version }: { label: string; version: RecoveryVe
   return (
     <article className="min-w-0 rounded-xl border border-subtle bg-surface p-3">
       <h3 className="m-0 text-sm font-semibold">{label}</h3>
-      <p className="my-1 text-[13px] text-muted">
+      <p className="my-1 text-[0.8125rem] text-muted">
         <time {...(Number.isNaN(date.getTime()) ? {} : { dateTime: date.toISOString() })}>{timestamp}</time> ·{' '}
         {Array.from(text.replace(/\s/g, '')).length} 字
       </p>
@@ -32,7 +32,7 @@ function VersionSummary({ label, version }: { label: string; version: RecoveryVe
         {text.slice(0, 180) || '正文为空'}
       </p>
       <details onToggle={event => setExpanded(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-[13px] text-accent focus-visible:outline-2 focus-visible:outline-focus">
+        <summary className="cursor-pointer text-[0.8125rem] text-accent focus-visible:outline-2 focus-visible:outline-focus">
           查看完整版本
         </summary>
         {expanded ? (

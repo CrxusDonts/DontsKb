@@ -11,7 +11,7 @@ for (const width of [1600, 390]) {
     await expect(summary.getByRole('button', { name: '反向链接 1' })).toBeVisible();
     await summary.getByRole('button', { name: '引用 1', exact: true }).click();
     const details = page.getByRole(width < 720 ? 'dialog' : 'complementary', { name: '页面详情' });
-    await expect(details.getByRole('tab')).toHaveCount(4);
+    await expect(details.getByRole('tab')).toHaveCount(5);
     await expect(details.getByRole('tab', { name: '引用', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(details.getByText('普通链接的引用上下文')).toBeVisible();
     await expect(details.getByRole('button', { name: '工具协议', exact: true })).toHaveCount(1);

@@ -41,6 +41,8 @@
   --syntax-comment: #606d79;
   --syntax-added: #e2f0de;
   --syntax-deleted: #f9e7e3;
+  --find-result-surface: #f9ecd4;
+  --find-result-current-surface: #f2d985;
 
   /* 边框 */
   --border-subtle: #e3e7eb;
@@ -138,6 +140,8 @@
   --syntax-comment: #96a3b1;
   --syntax-added: #26392a;
   --syntax-deleted: #402723;
+  --find-result-surface: #3b3120;
+  --find-result-current-surface: #5e4820;
 
   --border-subtle: #303944;
   --border-strong: #6b8194;

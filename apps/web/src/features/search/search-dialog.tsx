@@ -319,7 +319,7 @@ export function SearchDialog({
             onClick={() => onClose()}
           >
             <XIcon aria-hidden="true" size={18} />
-            <span className="search-close-hint text-[13px] text-subtle max-sm:hidden">Esc</span>
+            <span className="search-close-hint text-[0.8125rem] text-subtle max-sm:hidden">Esc</span>
           </Button>
         </div>
 
@@ -351,9 +351,9 @@ export function SearchDialog({
             </Button>
           ))}
         </div>
-        <div className="search-filter-summary flex min-h-12 shrink-0 items-center gap-2 border-b border-subtle px-4 py-2 text-[13px] text-muted [&>span]:min-w-0 [&>span]:truncate max-sm:[&>span]:hidden">
+        <div className="search-filter-summary flex min-h-12 shrink-0 items-center gap-2 border-b border-subtle px-4 py-2 text-[0.8125rem] text-muted [&>span]:min-w-0 [&>span]:truncate max-sm:[&>span]:hidden">
           <Button
-            className="search-filter-toggle min-h-8 border-transparent bg-transparent px-2 text-[13px] aria-expanded:bg-selected aria-expanded:text-accent"
+            className="search-filter-toggle min-h-8 border-transparent bg-transparent px-2 text-[0.8125rem] aria-expanded:bg-selected aria-expanded:text-accent"
             type="button"
             aria-expanded={filtersOpen}
             aria-controls={`${titleId}-filters`}
@@ -364,7 +364,7 @@ export function SearchDialog({
           </Button>
           {activeFilterCount ? (
             <div
-              className="search-active-filters flex min-w-0 flex-1 gap-1 overflow-x-auto [&>button]:min-h-8 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-56 [&>button]:shrink-0 [&>button]:truncate [&>button]:bg-selected [&>button]:px-2 [&>button]:text-[13px] [&>button]:text-accent"
+              className="search-active-filters flex min-w-0 flex-1 gap-1 overflow-x-auto [&>button]:min-h-8 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-56 [&>button]:shrink-0 [&>button]:truncate [&>button]:bg-selected [&>button]:px-2 [&>button]:text-[0.8125rem] [&>button]:text-accent"
               aria-label="已启用筛选"
             >
               {tag ? (
@@ -401,7 +401,7 @@ export function SearchDialog({
 
         {!filtersOpen ? null : (
           <div
-            className="search-filters grid shrink-0 grid-cols-1 gap-3 border-b border-subtle bg-panel px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-[13px] [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-[13px] sm:[&>button]:col-span-3"
+            className="search-filters grid shrink-0 grid-cols-1 gap-3 border-b border-subtle bg-surface px-5 py-4 sm:grid-cols-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-medium [&>label]:text-muted [&>button]:justify-self-start [&>button]:text-[0.8125rem] sm:[&>button]:col-span-3"
             id={`${titleId}-filters`}
           >
             <label>
@@ -472,7 +472,7 @@ export function SearchDialog({
         <div className="search-dialog-body min-h-0 flex-1 overflow-y-auto px-2 py-3">
           {!hasQuery && navigation.error !== null ? (
             <div
-              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[13px]"
+              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
               role="alert"
             >
               <p>最近访问暂时不可用。</p>
@@ -483,14 +483,14 @@ export function SearchDialog({
           ) : !hasQuery && navigation.isLoading ? (
             <LoadingPlaceholder label="正在加载最近访问" list compact />
           ) : !hasQuery && visibleItems.length === 0 ? (
-            <p className="search-dialog-hint m-0 px-3 py-3 text-[13px] leading-6 text-muted">
+            <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted">
               输入标题、标签或正文关键词。暂无最近访问页面。
             </p>
           ) : hasQuery && search.isPending ? (
             <LoadingPlaceholder label="正在搜索" list compact />
           ) : search.error !== null && visibleItems.length === 0 ? (
             <div
-              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[13px]"
+              className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
               role="alert"
             >
               <p>搜索暂时不可用。</p>
@@ -510,12 +510,12 @@ export function SearchDialog({
           ) : (
             <>
               {!hasQuery ? (
-                <p className="search-dialog-hint m-0 px-3 py-3 text-[13px] leading-6 text-muted">
+                <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted">
                   最近访问{activeFilterCount ? ' · 当前筛选将在输入关键词后生效' : ' · 输入关键词后可应用筛选'}
                 </p>
               ) : null}
               {hasQuery && search.isUpdating ? (
-                <p className="search-dialog-hint m-0 px-3 py-3 text-[13px] leading-6 text-muted" role="status">
+                <p className="search-dialog-hint m-0 px-3 py-3 text-[0.8125rem] leading-6 text-muted" role="status">
                   {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
                 </p>
               ) : null}
@@ -561,20 +561,20 @@ export function SearchDialog({
                           query={search.normalizedQuery}
                         />
                         {item.type === 'document' && isUnnamedDocument(item.title) ? (
-                          <span className="ml-2 text-[13px] font-normal text-muted">未命名</span>
+                          <span className="ml-2 text-[0.8125rem] font-normal text-muted">未命名</span>
                         ) : null}
                       </span>
-                      <span className="search-result-snippet line-clamp-2 break-words text-[13px] leading-5 text-muted empty:hidden">
+                      <span className="search-result-snippet line-clamp-2 break-words text-[0.8125rem] leading-5 text-muted empty:hidden">
                         <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
                       </span>
                       {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
-                        <span className="search-result-path truncate text-[13px] leading-5 text-subtle">
+                        <span className="search-result-path truncate text-[0.8125rem] leading-5 text-subtle">
                           {pathsByDocumentId.get(item.documentId)}
                         </span>
                       ) : null}
                     </span>
                     {hasQuery ? (
-                      <span className="search-result-match self-start whitespace-nowrap pt-1 text-[13px] text-subtle">
+                      <span className="search-result-match self-start whitespace-nowrap pt-1 text-[0.8125rem] text-subtle">
                         {hasQuery
                           ? `${item.type === 'capture' ? '卡片' : '页面'} · ${matchLabels[item.matchedBy]}`
                           : '最近访问'}
@@ -585,7 +585,7 @@ export function SearchDialog({
               </div>
               {search.error === null ? null : (
                 <div
-                  className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[13px]"
+                  className="search-dialog-error mx-2 my-2 rounded-xl border border-subtle bg-panel p-4 text-sm text-danger [&>p]:mt-0 [&>p]:mb-3 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:text-[0.8125rem]"
                   role="alert"
                 >
                   <p>{search.isUpdating ? '搜索暂时不可用。' : '无法加载更多结果。'}</p>
@@ -603,7 +603,7 @@ export function SearchDialog({
               )}
               {!search.hasMore ? null : (
                 <Button
-                  className="search-load-more mx-auto mt-3 flex min-h-9 border-transparent bg-transparent text-[13px] text-muted"
+                  className="search-load-more mx-auto mt-3 flex min-h-9 border-transparent bg-transparent text-[0.8125rem] text-muted"
                   type="button"
                   disabled={search.isLoadingMore}
                   onClick={() => {
@@ -617,7 +617,7 @@ export function SearchDialog({
             </>
           )}
         </div>
-        <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-subtle bg-panel px-5 py-3 text-[13px] text-muted">
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-subtle bg-surface px-5 py-3 text-[0.8125rem] text-muted">
           <span>↑ ↓ 选择</span>
           <span>Enter 打开</span>
           <span className="ml-auto">Esc 关闭</span>

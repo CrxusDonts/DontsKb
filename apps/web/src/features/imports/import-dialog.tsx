@@ -262,7 +262,7 @@ export function ImportDialog({
               <span>{preview.assetCount} 个附件</span>
             </div>
             <ul
-              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-xl border border-subtle bg-panel px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-subtle [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-muted"
+              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-lg border border-subtle bg-surface px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-subtle [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-muted"
               role="tree"
               aria-label="导入页面预览"
             >
@@ -283,7 +283,7 @@ export function ImportDialog({
             </ul>
             {preview.warnings.length === 0 ? null : (
               <section
-                className="import-warnings mt-4 rounded-xl border border-subtle bg-panel p-4 text-xs leading-6 text-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
+                className="import-warnings mt-4 rounded-lg border border-subtle bg-surface p-4 text-xs leading-6 text-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
                 aria-labelledby="import-warning-title"
               >
                 <h3 id="import-warning-title">导入提醒</h3>

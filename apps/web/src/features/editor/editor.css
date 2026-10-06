@@ -782,7 +782,7 @@
 
   .document-editor-content .ProseMirror-selectednoderange {
     border-radius: 4px;
-    background-color: var(--selection-background, #e8eef5);
+    background-color: var(--selection-background, var(--surface-selected));
   }
 
   .document-editor-content.ProseMirror-noderangeselection ::selection {
@@ -792,13 +792,13 @@
   .block-drop-indicator {
     position: fixed;
     z-index: 100;
-    border-top: 2px solid #6581a0;
-    color: #47637e;
+    border-top: 2px solid var(--accent);
+    color: var(--accent);
     pointer-events: none;
-    font-size: 13px;
+    font-size: 0.8125rem;
     line-height: 18px;
     text-align: right;
-    background: color-mix(in srgb, var(--color-surface, white) 90%, transparent);
+    background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
   }
 
   .block-action-status {
@@ -808,10 +808,10 @@
     width: max-content;
     max-width: 220px;
     padding: 5px 8px;
-    background: var(--color-surface, white);
-    border: 1px solid #e5e5e5;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-subtle);
     border-radius: 5px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .block-menu {
@@ -1072,7 +1072,7 @@
   .document-editor-content [data-type="details"] > button::before {
     content: "›";
     display: inline-block;
-    font-size: 24px;
+    font-size: 1.5rem;
     line-height: 1;
   }
   .document-editor-content [data-type="details"].is-open > button::before {
@@ -1103,11 +1103,11 @@
     margin-block-start: 0;
   }
   .find-and-replace-result {
-    background: #fae8cf;
-    color: #262622;
+    background: var(--find-result-surface);
+    color: var(--text-primary);
   }
   .find-and-replace-result-current {
-    background: #eed581;
+    background: var(--find-result-current-surface);
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
@@ -1153,7 +1153,7 @@
   .code-block-toolbar button[aria-pressed="true"] {
     background: var(--surface-raised);
     color: var(--text-primary);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+    box-shadow: var(--shadow-sm);
   }
   .code-block-toolbar .code-block-copy {
     min-inline-size: 5.5rem;
