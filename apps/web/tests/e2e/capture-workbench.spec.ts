@@ -364,3 +364,23 @@ test('discarding an AI draft releases the selection and permits ordinary merge p
   await page.getByRole('button', { name: '预览原文合并' }).click();
   await expect(page.getByRole('heading', { name: '确认整理页' })).toBeVisible();
 });
+
+for (const width of [1440, 1920]) {
+  test(`Pure workbench keeps an unframed inspector bounded at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await setup(page);
+    await page.goto('/captures');
+    await expect(page.getByText('把收集变成知识', { exact: true })).toBeVisible();
+    const inspector = page.locator('.capture-workbench-inspector');
+    expect((await inspector.boundingBox())!.width).toBeLessThanOrEqual(380);
+    expect(await inspector.evaluate(node => parseFloat(getComputedStyle(node).borderTopWidth))).toBe(0);
+    expect(await page.locator('.collection-canvas h1').count()).toBe(0);
+    const card = page.locator('.capture-card').first();
+    expect(await card.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 255, 255)');
+    await page.getByRole('checkbox', { name: '选择卡片：资料 1' }).check();
+    await expect(page.getByText('1 张已选择', { exact: true })).toBeVisible();
+    await expect
+      .poll(() => card.evaluate(node => getComputedStyle(node).backgroundColor))
+      .not.toBe('rgb(255, 255, 255)');
+  });
+}

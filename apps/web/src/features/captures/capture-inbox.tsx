@@ -436,7 +436,7 @@ export function CaptureInbox({
             {visibleItems.map(capture => (
               <div
                 key={capture.id}
-                className={`capture-workbench-row relative min-w-0 ${workbench?.activeId === capture.id ? 'rounded-xl ring-2 ring-accent' : ''}`}
+                className={`capture-workbench-row relative min-w-0 ${workbench?.activeId === capture.id ? 'rounded-xl ring-1 ring-accent' : ''}`}
               >
                 {workbench ? (
                   <div className="absolute left-3 top-3 z-1 flex items-center gap-2 text-xs text-muted">

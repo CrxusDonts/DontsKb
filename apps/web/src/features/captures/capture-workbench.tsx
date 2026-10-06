@@ -403,7 +403,7 @@ export function CaptureWorkbench({
           ) : null}
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="m-0 text-xl font-semibold">
+              <h2 className="m-0 text-[clamp(1.5rem,2vw,1.875rem)] font-semibold leading-tight">
                 {filters.trashed ? '收集回收站' : captureStateLabels[filters.organizationState ?? 'pending']}
               </h2>
               <p className="mb-0 mt-1 text-xs text-muted">
@@ -465,10 +465,7 @@ export function CaptureWorkbench({
             }}
           />
         </section>
-        <aside
-          className="capture-workbench-inspector min-w-0 rounded-xl border border-solid border-subtle bg-panel p-5"
-          aria-label="整理操作与详情"
-        >
+        <aside className="capture-workbench-inspector min-w-0" aria-label="整理操作与详情">
           {error ? (
             <InlineNotice
               tone="error"
@@ -804,7 +801,7 @@ export function CaptureWorkbench({
               />
             </div>
           ) : (
-            <div className="py-10">
+            <div className="py-4">
               <h2 className="text-lg">把收集变成知识</h2>
               <p className="text-sm leading-7 text-muted">
                 点击卡片查看原文、编辑备注和整理结果。勾选多张卡片后，可以一起关联、合并或归档。

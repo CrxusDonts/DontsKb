@@ -12,15 +12,14 @@ export function CaptureFiltersPanel({
 }) {
   return (
     <nav
-      className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto bg-panel px-4 py-5 text-foreground"
+      className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto bg-panel px-3 py-4 text-foreground"
       aria-label="收集整理筛选"
     >
-      <div>
+      <div className="pr-12">
         <a href="/" className="text-sm text-muted no-underline hover:text-accent">
           ← 返回知识库
         </a>
-        <h2 className="mb-1 mt-6 text-lg">整理工作台</h2>
-        <p className="m-0 text-xs leading-5 text-muted">让留下的内容成为可用的知识。</p>
+        <p className="mb-0 mt-5 px-3 text-[12px] font-medium text-subtle">收集箱</p>
       </div>
       <div className="flex flex-col gap-1" aria-label="整理状态">
         {Object.entries(captureStateLabels).map(([state, label]) => (

@@ -140,7 +140,7 @@ export function CaptureCard({
   };
   return (
     <article
-      className="capture-card group flex min-w-0 flex-col overflow-hidden rounded-xl border border-solid border-subtle bg-panel transition-colors duration-[140ms] hover:border-strong focus-within:border-strong"
+      className="capture-card group flex min-w-0 flex-col overflow-hidden rounded-xl border border-solid border-subtle bg-raised transition-colors duration-[140ms] hover:border-strong focus-within:border-strong"
       data-capture-id={capture.id}
       data-has-preview={Boolean(imageId)}
     >
@@ -179,7 +179,7 @@ export function CaptureCard({
           </div>
         </div>
       </a>
-      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-0 border-t border-solid border-subtle px-4 text-xs text-muted">
+      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 text-[12px] text-muted">
         {capture.trashedAt ? (
           <span className="rounded bg-hover px-2 py-1">回收站</span>
         ) : (

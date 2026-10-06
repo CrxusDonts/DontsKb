@@ -228,8 +228,9 @@ for (const width of [375, 1024, 1440])
     await expect(page.getByRole('heading', { level: 1, name: '设计参考 25' })).toBeFocused();
     await expect(page).toHaveURL(/\/captures\/capture-25/);
     expect(new URL(page.url()).searchParams.get('kind')).toBe('link');
+    const workbenchWidth = (await page.locator('.capture-workbench-container').boundingBox())!.width;
     await expect(page.locator('.capture-workbench-stream > .capture-inbox'))[
-      width < 1440 ? 'toBeHidden' : 'toBeVisible'
+      workbenchWidth <= 720 ? 'toBeHidden' : 'toBeVisible'
     ]();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.locator('.capture-detail').evaluate(async node => {
