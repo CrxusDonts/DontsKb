@@ -1,3 +1,4 @@
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { CellSelection } from '@tiptap/pm/tables';
 import { type Editor, useEditorState } from '@tiptap/react';
@@ -54,7 +55,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     ['删除表格', '删除表格', 'deleteTable'],
   ] as const;
   const button = ([label, text, command]: (typeof actions)[number]) => (
-    <button
+    <ToolbarButton
       key={label}
       type="button"
       aria-label={label}
@@ -70,7 +71,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
       }}
     >
       {text}
-    </button>
+    </ToolbarButton>
   );
   return (
     <BubbleMenu

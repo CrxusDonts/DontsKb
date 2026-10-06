@@ -1,3 +1,9 @@
+import { AgentModule } from '../agent/agent.module';
+import { AgentService } from '../agent/application/agent-service';
+import { AgentConversationService } from '../agent/application/agent-conversation-service';
+import { CaptureWorkflowService } from './application/capture-workflow-service';
+import { CaptureSuggestionService } from './application/capture-suggestion-service';
+import { CaptureWorkflowController } from './interfaces/http/capture-workflow.controller';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../db/database.module';
 import { DatabaseConnection } from '../../db/database-connection';
@@ -15,10 +21,22 @@ import { SafeWebFetcher } from './infrastructure/safe-web-fetcher';
 import { CaptureController } from './interfaces/http/capture.controller';
 import { CaptureProblemDetailsFilter } from './interfaces/http/capture-problem-details.filter';
 @Module({
-  imports: [DatabaseModule, IdentityModule],
-  controllers: [CaptureController],
+  imports: [DatabaseModule, IdentityModule, AgentModule],
+  controllers: [CaptureWorkflowController, CaptureController],
   providers: [
     CaptureProblemDetailsFilter,
+    {
+      provide: CaptureWorkflowService,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) =>
+        new CaptureWorkflowService(new DrizzleCaptureDocumentWriter(connection.db)),
+    },
+    {
+      provide: CaptureSuggestionService,
+      inject: [CaptureWorkflowService, AgentService, AgentConversationService],
+      useFactory: (workflow: CaptureWorkflowService, agent: AgentService, conversations: AgentConversationService) =>
+        new CaptureSuggestionService(workflow.port, agent, conversations),
+    },
     {
       provide: CaptureDocumentService,
       inject: [DatabaseConnection],

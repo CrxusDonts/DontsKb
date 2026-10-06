@@ -28,12 +28,14 @@
 | [内容定义与分层校验](content-contracts.md) | 共享节点规则、局部校验、结构化错误与投影边界 |
 | [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
 | [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
-| [收集卡片 API](captures-api.md) | 卡片创建、稳定回执、分页、修订与回收站 |
+| [收集卡片 API](captures-api.md) | 卡片创建、状态流水线、原子批量与合并、AI 建议、回执及回收站 |
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
 | [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
 
 ## 设计背景与历史验收
+
+- [组件体系统一设计（2026-10-06）](superpowers/specs/2026-10-06-component-system-design.md)：本轮全站盘点、BeUI 来源与适配边界、组件规范和预览；仍处于设计阶段。
 
 [早期产品与架构设计](superpowers/specs/2026-09-05-dontskb-product-architecture-design.md)记录项目起点；[设计目录](superpowers/specs/)与[实施计划](superpowers/plans/)保留各阶段决策。设计和计划可能包含未实现目标，当前行为以代码、公开契约和上方专题文档为准。重新使用旧计划时只提取仍有效的目标和技术约束，不继承当次授权、强制工具安排或停止点。新计划按复杂度记录目标、依赖、验收结果和真正需要用户决定的边界，无需为每个小改动编排固定步骤。
 
@@ -68,3 +70,5 @@
 
 - [收集卡片](capture-cards.md)：Web、外部 AI + CLI/Skill、浏览器扩展入口，预览、恢复与整理。
 - [收集卡片首轮验收](superpowers/reports/2026-09-13-capture-cards-acceptance.md)：本地验证证据及未验证边界。
+
+- [公共组件与主题](components.md)：BeUI 来源、公共 UI 接口、原生例外与验证。

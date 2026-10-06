@@ -17,6 +17,8 @@ export function captureFixture(overrides: Partial<Capture> = {}): Capture {
     previewSiteName: 'Example',
     previewImageAssetId: null,
     previewStatus: 'ready',
+    organizationState: 'pending',
+    archivedFrom: null,
     previewSourceRevision: 1,
     revision: 1,
     trashedAt: null,

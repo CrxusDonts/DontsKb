@@ -1,4 +1,7 @@
-import { type ReactNode, useId, useState } from 'react';
+import { Field } from '../../ui/field';
+import { Input } from '../../ui/input';
+import { Textarea } from '../../ui/textarea';
+import { type ReactNode, useState } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { Button } from '../../ui/button';
 import { inputClassName } from '../../ui/input';
@@ -19,26 +22,10 @@ export function SettingsField({
   error?: string | undefined;
   children: (props: SettingsControlProps) => ReactNode;
 }) {
-  const id = useId();
   return (
-    <div className="grid min-w-0 gap-2 border-b border-subtle py-5 last:border-b-0 sm:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1fr)] sm:gap-x-6">
-      <label className="text-sm font-medium leading-6 text-foreground sm:pt-2" htmlFor={id}>
-        {label}
-      </label>
-      <div className="min-w-0">
-        {children({
-          id,
-          className: inputClassName,
-          'aria-invalid': Boolean(error),
-          'aria-describedby': error ? `${id}-error` : undefined,
-        })}
-        {error && (
-          <p className="mt-2 mb-0 text-xs leading-5 text-danger" id={`${id}-error`}>
-            {error}
-          </p>
-        )}
-      </div>
-    </div>
+    <Field label={label} error={error} layout="row">
+      {props => children({ ...props, className: inputClassName })}
+    </Field>
   );
 }
 
@@ -60,7 +47,7 @@ export function SecretField({
     <div className="min-w-0 [&>div]:border-b-0">
       <SettingsField label={`${label} · ${state}`} error={error}>
         {props => (
-          <input
+          <Input
             {...props}
             type="password"
             autoComplete="new-password"
@@ -104,7 +91,7 @@ export function DomainField({
   return (
     <SettingsField label={label} error={error}>
       {props => (
-        <textarea
+        <Textarea
           {...props}
           className={twMerge(props.className, 'min-h-24 resize-y leading-6')}
           rows={3}

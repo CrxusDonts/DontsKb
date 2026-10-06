@@ -1,3 +1,5 @@
+import { Textarea } from '../../ui/textarea';
+import { Combobox } from '../../ui/combobox';
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -20,7 +22,7 @@ import {
 } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BrandSelect } from '../../ui/brand-select';
+import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { DraftStore } from '../documents/draft-store';
@@ -67,7 +69,7 @@ function Markdown() {
       components={{
         img: ({ alt }) => <span>[图片：{alt || '未加载外部图片'}]</span>,
         a: ({ href, children }) => {
-          const target = href ? agentDocumentTarget(href) : null;
+          const target = href ? agentDocumentTarget(href, getPlatform().apiOrigin) : null;
           return target ? (
             <Link
               to="/documents/$documentId"
@@ -553,7 +555,9 @@ export function AgentPanel(props: AgentPanelProps) {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       {modal ? (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           className={`agent-backdrop${closing ? ' agent-backdrop-closing' : ''}`}
           aria-label="关闭助手覆盖层"
           onClick={closeTop}
@@ -1002,7 +1006,8 @@ export function AgentPanel(props: AgentPanelProps) {
                   <label className="agent-input-label sr-only" htmlFor="agent-message-input">
                     给助手的问题
                   </label>
-                  <textarea
+                  <Textarea
+                    variant="plain"
                     className="block max-h-[24dvh] min-h-20 w-full resize-none rounded-lg border-0 bg-transparent p-2 font-[inherit] text-sm leading-relaxed text-foreground outline-none [field-sizing:content] placeholder:text-subtle max-md:text-base"
                     id="agent-message-input"
                     ref={input}
@@ -1059,7 +1064,7 @@ export function AgentPanel(props: AgentPanelProps) {
                         void agent.uploadFile(file);
                       }}
                     />
-                    <BrandSelect
+                    <Combobox
                       className="agent-model-select w-0 min-w-0 flex-1 text-xs"
                       variant="ghost"
                       aria-label="选择助手模型"
@@ -1076,7 +1081,7 @@ export function AgentPanel(props: AgentPanelProps) {
                           </option>
                         ))
                       )}
-                    </BrandSelect>
+                    </Combobox>
                     {active?.status === 'running' ? (
                       <Button
                         variant="ghost"

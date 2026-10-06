@@ -13,7 +13,8 @@
   "dependencies": {
     "@dontskb/sdk": "workspace:*",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "@dontskb/ui": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
@@ -26,6 +27,8 @@
     "@vitejs/plugin-react": "6.1.1",
     "fflate": "0.8.3",
     "jsdom": "30.0.1",
-    "vite": "8.2.2"
+    "vite": "8.2.2",
+    "@tailwindcss/vite": "^4.3.3",
+    "tailwindcss": "^4.3.3"
   }
 }

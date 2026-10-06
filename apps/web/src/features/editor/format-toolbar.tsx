@@ -1,3 +1,4 @@
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { EDITOR_COLORS } from '@dontskb/editor';
 import {
   ArrowClockwiseIcon,
@@ -165,7 +166,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
       aria-label="编辑工具栏"
     >
       {collapsed ? (
-        <button
+        <ToolbarButton
           type="button"
           aria-label="展开编辑工具栏"
           aria-expanded={false}
@@ -175,7 +176,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
         >
           <TextAaIcon size={18} />
           编辑工具栏
-        </button>
+        </ToolbarButton>
       ) : (
         <>
           <div className="format-group flex items-center gap-0.5 border-0 border-r border-solid border-subtle pr-1.5">

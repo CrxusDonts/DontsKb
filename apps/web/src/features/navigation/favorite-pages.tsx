@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { StarIcon } from '@phosphor-icons/react';
 import { useDocumentDisplayTitle } from './document-display-title';
 import { type NavigationApi, useDocumentNavigation } from './use-document-navigation';
@@ -23,19 +24,23 @@ export function FavoritePages({
       {navigation.error ? (
         <p className="my-1 text-xs leading-relaxed text-danger" role="alert">
           收藏暂时无法加载。
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             className="ml-2 border-0 bg-transparent text-accent underline cursor-pointer"
             type="button"
             onClick={navigation.retry}
           >
             重试
-          </button>
+          </Button>
         </p>
       ) : null}
       <ul className="m-0 list-none p-0">
         {navigation.favorites.map(item => (
           <li key={item.documentId}>
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               className="min-h-8 w-full truncate rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground cursor-pointer hover:bg-hover aria-[current=page]:bg-selected aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11"
               type="button"
               aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
@@ -43,7 +48,7 @@ export function FavoritePages({
               title={displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
             >
               {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -65,7 +70,9 @@ export function FavoriteButton({
   const favorite = navigation.favorites.some(item => item.documentId === documentId);
   return (
     <div className="favorite-action relative flex shrink-0">
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
         className="icon-button aria-pressed:text-accent"
         type="button"
         aria-label={favorite ? '取消收藏页面' : '收藏页面'}
@@ -75,21 +82,23 @@ export function FavoriteButton({
         onClick={() => navigation.favorite({ documentId, favorite: !favorite })}
       >
         <StarIcon size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
-      </button>
+      </Button>
       {navigation.favoriteError && navigation.favoriteErrorDocumentId === documentId ? (
         <span
           className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-subtle bg-raised p-2 text-xs shadow-lg"
           role="alert"
         >
           收藏未能更新。
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             className="ml-2 border-0 bg-transparent text-accent underline cursor-pointer"
             type="button"
             disabled={navigation.favoritePending}
             onClick={navigation.retryFavorite}
           >
             重试
-          </button>
+          </Button>
         </span>
       ) : null}
     </div>

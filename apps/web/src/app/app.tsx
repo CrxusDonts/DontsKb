@@ -14,8 +14,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentProvider } from '../features/agent/agent-provider';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
-import { CaptureDetail } from '../features/captures/capture-detail';
-import { CaptureInbox } from '../features/captures/capture-inbox';
+import { CaptureWorkbench } from '../features/captures/capture-workbench';
+import { CaptureFiltersPanel } from '../features/captures/capture-filters';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
 import { ImportDialog } from '../features/imports/import-dialog';
@@ -278,6 +278,11 @@ function captureSearch(search: Record<string, unknown>): CaptureFilters {
       ? { source: search.source }
       : {}),
     ...(search.trashed === true || search.trashed === 'true' ? { trashed: true } : {}),
+    ...(search.organizationState === 'pending' ||
+    search.organizationState === 'organized' ||
+    search.organizationState === 'archived'
+      ? { organizationState: search.organizationState }
+      : {}),
     ...(search.unorganized === true || search.unorganized === 'true' ? { unorganized: true } : {}),
   };
 }
@@ -303,18 +308,23 @@ function CapturesRoute() {
   return (
     <WorkspaceShell
       contentLayout="collection"
-      documentTitle="收集箱"
+      documentTitle="整理工作台"
+      collectionNavigation={
+        <CaptureFiltersPanel
+          filters={filters}
+          onChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
+        />
+      }
       api={api}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
       createPageError={error}
       onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
       editor={
-        <CaptureInbox
+        <CaptureWorkbench
           api={captureApi}
           filters={filters}
           onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-          onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
         />
       }
     />
@@ -329,29 +339,25 @@ function CaptureDetailRoute() {
   return (
     <WorkspaceShell
       contentLayout="collection"
-      documentTitle="收集卡片"
+      documentTitle="整理工作台"
+      collectionNavigation={
+        <CaptureFiltersPanel
+          filters={filters}
+          onChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
+        />
+      }
       api={api}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
       createPageError={error}
       onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
       editor={
-        <div className="capture-workspace-container">
-          <div className="capture-workspace has-detail">
-            <CaptureInbox
-              api={captureApi}
-              filters={filters}
-              restorePosition={false}
-              onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-              onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
-            />
-            <CaptureDetail
-              key={captureId}
-              id={captureId}
-              onBack={() => void navigate({ to: '/captures', search: filters, resetScroll: false })}
-            />
-          </div>
-        </div>
+        <CaptureWorkbench
+          api={captureApi}
+          filters={filters}
+          initialId={captureId}
+          onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
+        />
       }
     />
   );

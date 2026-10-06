@@ -14,6 +14,7 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/ui/package.json packages/ui/package.json
 RUN corepack pnpm install --frozen-lockfile
 
 FROM dependencies AS build

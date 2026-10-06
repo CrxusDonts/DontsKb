@@ -209,14 +209,18 @@ describe('capture document transaction', () => {
     try {
       await expect(writer.createDocumentFromCapture(actor, id, commit(p))).rejects.toThrow();
       expect(await workspaceDocuments()).toEqual(before);
-      expect((await capturesService.get(actor, id)).revision).toBe(1);
+      expect(await capturesService.get(actor, id)).toMatchObject({
+        organizationState: 'pending',
+        revision: 1,
+        rawText: '# 摘录\n![bad](https://remote.test/image)',
+      });
     } finally {
       await client.db.execute(sql.raw('DROP TRIGGER capture_task13_fail ON capture_document_links'));
       await client.db.execute(sql.raw('DROP FUNCTION capture_task13_fail()'));
     }
     expect((await writer.createDocumentFromCapture(actor, id, commit(p))).captureRevision).toBe(2);
   });
-  it('links as an idempotent atomic batch and unlink never edits page or capture', async () => {
+  it('links as an atomic batch and unlink updates organization without editing page or raw capture', async () => {
     const id = await capture();
     const a = await page();
     const b = await page();
@@ -228,11 +232,14 @@ describe('capture document transaction', () => {
     await writer.unlink(actor, id, a);
     await writer.unlink(actor, id, a);
     expect(await writer.links(actor, id)).toHaveLength(1);
-    expect((await capturesService.get(actor, id)).revision).toBe(1);
+    expect(await capturesService.get(actor, id)).toMatchObject({
+      organizationState: 'organized',
+      rawText: '# 摘录\n![bad](https://remote.test/image)',
+    });
     expect((await client.db.select().from(documents).where(eq(documents.id, a)))[0]!.revision).toBe(1);
     await expect(writer.links(other, id)).rejects.toThrow(CaptureNotFoundError);
     await expect(writer.links(outsider, id)).rejects.toThrow(CaptureAccessDeniedError);
-    await capturesService.trash(actor, id, 1);
+    await capturesService.trash(actor, id, (await capturesService.get(actor, id)).revision);
     await expect(writer.link(actor, id, [a])).rejects.toThrow(CaptureRevisionConflictError);
   });
   it('derives a valid title from long indented and supplementary Unicode input', async () => {
@@ -345,7 +352,11 @@ describe('capture document transaction', () => {
           ),
         ),
     ).toHaveLength(0);
-    expect((await capturesService.get(actor, id)).revision).toBe(1);
+    expect(await capturesService.get(actor, id)).toMatchObject({
+      organizationState: 'pending',
+      revision: 1,
+      rawText: '# 摘录\n![bad](https://remote.test/image)',
+    });
   });
 
   it('persists the literal preview text and line breaks unchanged in the final document snapshot', async () => {

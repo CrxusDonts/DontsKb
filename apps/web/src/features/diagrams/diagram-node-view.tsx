@@ -1,3 +1,4 @@
+import { DialogFrame } from '../../ui/dialog';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { GraphIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
@@ -338,7 +339,7 @@ export function DiagramDialog({
     };
   }, [attempt, api, assets, blockId, sourceAssetId, origin, url]);
   return createPortal(
-    <dialog
+    <DialogFrame
       ref={dialog}
       className="diagram-dialog fixed inset-0 m-0 h-dvh max-h-dvh w-screen max-w-full border-0 bg-surface p-0 font-ui text-foreground open:flex open:flex-col"
       aria-label="图表编辑器"
@@ -376,7 +377,7 @@ export function DiagramDialog({
         sandbox="allow-scripts allow-same-origin allow-downloads"
         referrerPolicy="no-referrer"
       />
-    </dialog>,
+    </DialogFrame>,
     document.body,
   );
 }

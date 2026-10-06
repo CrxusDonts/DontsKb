@@ -1,3 +1,4 @@
+import { DialogSurface } from '../../ui/dialog';
 import type { ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { containModalFocus } from '../workspace/modal-focus';
@@ -25,7 +26,7 @@ export function ConflictDialog({
 }: ConflictDialogProps) {
   return (
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <section
+      <DialogSurface
         className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
         role="dialog"
         aria-modal="true"
@@ -54,7 +55,7 @@ export function ConflictDialog({
             稍后处理
           </Button>
         </div>
-      </section>
+      </DialogSurface>
     </div>
   );
 }

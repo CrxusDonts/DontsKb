@@ -1,3 +1,4 @@
+import { DialogSurface } from '../../ui/dialog';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -110,7 +111,7 @@ function RecoveryDialog({
 }) {
   return (
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <section
+      <DialogSurface
         className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
         role="dialog"
         aria-modal="true"
@@ -138,7 +139,7 @@ function RecoveryDialog({
             放弃本机草稿，使用服务器版本
           </Button>
         </div>
-      </section>
+      </DialogSurface>
     </div>
   );
 }
@@ -314,9 +315,9 @@ function LoadedDocumentPage({
         {applicationReadError ? (
           <p role="alert">
             助手修改已应用，暂时无法读取最新文章。
-            <button type="button" onClick={retryExternalWrite}>
+            <Button type="button" onClick={retryExternalWrite}>
               重试读取修改结果
-            </button>
+            </Button>
           </p>
         ) : null}
         <DocumentEditor
@@ -357,9 +358,9 @@ function LoadedDocumentPage({
         {saveState.status !== 'storage-error' ? null : (
           <div className="document-local-error" role="alert">
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>
-            <button type="button" onClick={() => void retryDraftStorage()}>
+            <Button type="button" onClick={() => void retryDraftStorage()}>
               重试保存草稿
-            </button>
+            </Button>
           </div>
         )}
       </>

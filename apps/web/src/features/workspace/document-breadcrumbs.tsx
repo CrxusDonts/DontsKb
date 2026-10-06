@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { useQuery } from '@tanstack/react-query';
 import type { DocumentApi } from '../documents/use-document';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
@@ -48,7 +49,9 @@ function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeI
               <ol>
                 {ancestors.slice(0, -1).map(item => (
                   <li key={item.id}>
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       type="button"
                       title={item.displayTitle ?? item.title}
                       disabled={!onOpen}
@@ -59,7 +62,7 @@ function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeI
                       }}
                     >
                       {item.displayTitle ?? item.title}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ol>
@@ -68,14 +71,16 @@ function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeI
         )}
         {(ancestors.length > 2 ? ancestors.slice(-1) : ancestors).map(item => (
           <li key={item.id}>
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               type="button"
               title={item.displayTitle ?? item.title}
               disabled={!onOpen}
               onClick={() => void onOpen?.(item.id)}
             >
               {item.displayTitle ?? item.title}
-            </button>
+            </Button>
           </li>
         ))}
       </ol>

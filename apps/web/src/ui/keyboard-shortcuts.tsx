@@ -1,3 +1,4 @@
+import { DialogFrame } from './dialog';
 import { XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef } from 'react';
 import { Button } from './button';
@@ -63,7 +64,7 @@ export function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
     };
   }, []);
   return (
-    <dialog
+    <DialogFrame
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
@@ -122,6 +123,6 @@ export function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
           </section>
         ))}
       </div>
-    </dialog>
+    </DialogFrame>
   );
 }

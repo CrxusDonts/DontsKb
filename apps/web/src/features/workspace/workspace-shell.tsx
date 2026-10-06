@@ -1,3 +1,5 @@
+import { Button } from '../../ui/button';
+import { Textarea } from '../../ui/textarea';
 import type { EditorDocument } from '@dontskb/editor';
 import {
   CheckIcon,
@@ -62,6 +64,7 @@ import { createWorkspacePanelState, workspacePanelReducer } from './workspace-pa
 export interface WorkspaceShellProps {
   editor: ReactNode;
   contentLayout?: 'document' | 'collection';
+  collectionNavigation?: ReactNode | undefined;
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
   documentRevision?: number | undefined;
@@ -146,6 +149,7 @@ const saveStatusDetails = {
 export function WorkspaceShell({
   editor,
   contentLayout = 'document',
+  collectionNavigation,
   beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
   documentRevision,
@@ -551,7 +555,9 @@ export function WorkspaceShell({
           dispatchPanels({ type: 'overlay/dismiss' });
         };
   const accountActions = (
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       className="save-status-trigger account-tool-button"
       type="button"
       onClick={() => {
@@ -574,7 +580,7 @@ export function WorkspaceShell({
       }}
     >
       设置
-    </button>
+    </Button>
   );
 
   const focusedCreation = useRef<string | undefined>(undefined);
@@ -684,96 +690,110 @@ export function WorkspaceShell({
           />
         ) : null}
         <div className="navigation-slot" data-open={pagesOpen}>
-          <PageTree
-            navigation={
-              <>
-                <a
-                  href="/captures"
-                  aria-current={contentLayout === 'collection' ? 'page' : undefined}
-                  className="my-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-muted no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-selected aria-[current=page]:text-accent"
-                  onClick={event => {
-                    if (
-                      !router ||
-                      event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    event.preventDefault();
-                    void openCaptures();
-                  }}
-                >
-                  <TrayIcon size={18} aria-hidden="true" />
-                  收集箱
-                </a>
-              </>
-            }
-            hidden={!pagesOpen}
-            resizeHandle={pageTreeResize.handle}
-            footer={
-              <div className="mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-2">
-                <button
-                  ref={trashTrigger}
-                  type="button"
-                  className="flex min-h-9 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-muted hover:bg-hover hover:text-foreground pointer-coarse:min-h-11"
-                  onClick={() => setTrashOpen(true)}
-                >
-                  <TrashIcon size={17} aria-hidden="true" />
-                  回收站
-                </button>
-                <button type="button" className="sidebar-help" onClick={openShortcuts}>
-                  键盘快捷键 <kbd>⌘ /</kbd>
-                </button>
+          {collectionNavigation ? (
+            <div className="page-tree h-full" hidden={!pagesOpen}>
+              <Button variant="ghost" size="sm" className="mx-4 mt-3 min-h-11 justify-start" onClick={collapsePages}>
+                收起整理筛选
+              </Button>
+              {collectionNavigation}
+              <div className="shrink-0 border-0 border-t border-solid border-subtle px-4 py-3">
                 <AccountMenu actions={accountActions} />
               </div>
-            }
-            favorites={
-              workspaceId ? (
-                <FavoritePages
-                  workspaceId={workspaceId}
-                  currentDocumentId={currentDocumentId}
-                  onOpenDocument={openFromPanel}
-                />
-              ) : undefined
-            }
-            onCollapse={collapsePages}
-            onSearch={() => {
-              // Pointer clicks do not focus buttons in Safari; preserve the actual opener.
-              shellRef.current
-                ?.querySelector<HTMLButtonElement>('.page-tree button[aria-label="搜索页面"]')
-                ?.focus({ preventScroll: true });
-              dispatchPanels({ type: 'search/open' });
-            }}
-            api={api}
-            workspaceId={workspaceId}
-            currentDocumentId={currentDocumentId}
-            onOpenDocument={openFromPanel}
-            onMoveDocument={onMoveDocument}
-            onCreatePage={onCreatePage}
-            onCreateHtml={
-              router && queryClient
-                ? () => {
-                    if (document.activeElement instanceof HTMLElement)
-                      rememberHtmlDialogTrigger(document.activeElement);
-                    void (async () => {
-                      try {
-                        if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-                        const { data } = await apiClient.GET('/api/v1/auth/me');
-                        if (!data) throw new Error();
-                        setHtmlOpenError(null);
-                        setHtmlWorkspace(data.workspaceId);
-                      } catch {
-                        setHtmlOpenError('无法打开 HTML，请重试。');
-                      }
-                    })();
-                  }
-                : undefined
-            }
-            createPageBusy={createPageBusy}
-            createPageError={createPageError}
-          />
+            </div>
+          ) : (
+            <PageTree
+              navigation={
+                <>
+                  <a
+                    href="/captures"
+                    aria-current={contentLayout === 'collection' ? 'page' : undefined}
+                    className="my-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-muted no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-selected aria-[current=page]:text-accent"
+                    onClick={event => {
+                      if (
+                        !router ||
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      void openCaptures();
+                    }}
+                  >
+                    <TrayIcon size={18} aria-hidden="true" />
+                    收集箱
+                  </a>
+                </>
+              }
+              hidden={!pagesOpen}
+              resizeHandle={pageTreeResize.handle}
+              footer={
+                <div className="mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    ref={trashTrigger}
+                    type="button"
+                    className="flex min-h-9 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-muted hover:bg-hover hover:text-foreground pointer-coarse:min-h-11"
+                    onClick={() => setTrashOpen(true)}
+                  >
+                    <TrashIcon size={17} aria-hidden="true" />
+                    回收站
+                  </Button>
+                  <Button variant="ghost" size="sm" type="button" className="sidebar-help" onClick={openShortcuts}>
+                    键盘快捷键 <kbd>⌘ /</kbd>
+                  </Button>
+                  <AccountMenu actions={accountActions} />
+                </div>
+              }
+              favorites={
+                workspaceId ? (
+                  <FavoritePages
+                    workspaceId={workspaceId}
+                    currentDocumentId={currentDocumentId}
+                    onOpenDocument={openFromPanel}
+                  />
+                ) : undefined
+              }
+              onCollapse={collapsePages}
+              onSearch={() => {
+                // Pointer clicks do not focus buttons in Safari; preserve the actual opener.
+                shellRef.current
+                  ?.querySelector<HTMLButtonElement>('.page-tree button[aria-label="搜索页面"]')
+                  ?.focus({ preventScroll: true });
+                dispatchPanels({ type: 'search/open' });
+              }}
+              api={api}
+              workspaceId={workspaceId}
+              currentDocumentId={currentDocumentId}
+              onOpenDocument={openFromPanel}
+              onMoveDocument={onMoveDocument}
+              onCreatePage={onCreatePage}
+              onCreateHtml={
+                router && queryClient
+                  ? () => {
+                      if (document.activeElement instanceof HTMLElement)
+                        rememberHtmlDialogTrigger(document.activeElement);
+                      void (async () => {
+                        try {
+                          if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+                          const { data } = await apiClient.GET('/api/v1/auth/me');
+                          if (!data) throw new Error();
+                          setHtmlOpenError(null);
+                          setHtmlWorkspace(data.workspaceId);
+                        } catch {
+                          setHtmlOpenError('无法打开 HTML，请重试。');
+                        }
+                      })();
+                    }
+                  : undefined
+              }
+              createPageBusy={createPageBusy}
+              createPageError={createPageError}
+            />
+          )}
         </div>
         {htmlWorkspace && queryClient && router ? (
           <HtmlPageDialog
@@ -797,14 +817,16 @@ export function WorkspaceShell({
           >
             <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[13px] text-muted max-[720px]:gap-2">
               {!pagesOpen && (
-                <button
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className="icon-button pages-reveal"
                   type="button"
-                  aria-label="展开页面列表"
+                  aria-label={collectionNavigation ? '展开整理筛选' : '展开页面列表'}
                   onClick={expandPages}
                 >
                   <SidebarSimpleIcon aria-hidden="true" size={18} />
-                </button>
+                </Button>
               )}
               <div className="workspace-location">
                 <DocumentBreadcrumbs
@@ -853,7 +875,9 @@ export function WorkspaceShell({
                     <span className={saveStatus === 'saved' ? 'sr-only' : undefined}>{saveLabel}</span>
                   </>
                 ) : (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     className="save-status-trigger"
                     type="button"
                     aria-label={saveLabel}
@@ -861,7 +885,7 @@ export function WorkspaceShell({
                   >
                     <SaveIcon aria-hidden="true" size={15} weight="bold" />
                     <span>{saveLabel}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
               {isNarrowViewport ? (
@@ -894,7 +918,9 @@ export function WorkspaceShell({
                   </summary>
                   <div className="mobile-page-actions-menu">
                     {viewMode !== undefined && onViewModeChange && !documentLoading && (
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         type="button"
                         disabled={!!viewModeSwitchLockedReason}
                         title={viewModeSwitchLockedReason}
@@ -905,7 +931,7 @@ export function WorkspaceShell({
                         }}
                       >
                         {viewMode === 'browse' ? '编辑页面' : '完成编辑，返回浏览'}
-                      </button>
+                      </Button>
                     )}
                     {workspaceId && currentDocumentId && (
                       <div className="mobile-favorite-action">
@@ -917,7 +943,9 @@ export function WorkspaceShell({
                         <span>收藏页面</span>
                       </div>
                     )}
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       ref={agentTrigger}
                       type="button"
                       aria-label="助手"
@@ -930,9 +958,11 @@ export function WorkspaceShell({
                     >
                       <SparkleIcon size={18} aria-hidden="true" />
                       {agentOpen ? '关闭助手' : '打开助手'}
-                    </button>
+                    </Button>
                     {contentLayout === 'document' && (
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         className="context-reveal"
                         type="button"
                         aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
@@ -944,9 +974,11 @@ export function WorkspaceShell({
                       >
                         <ListBulletsIcon size={18} aria-hidden="true" />
                         页面详情
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       type="button"
                       onClick={() => {
                         closeMobileActions();
@@ -954,7 +986,7 @@ export function WorkspaceShell({
                       }}
                     >
                       键盘快捷键
-                    </button>
+                    </Button>
                     <div className="mobile-document-operation">
                       <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
                     </div>
@@ -971,7 +1003,9 @@ export function WorkspaceShell({
                         disabled={documentLoading}
                       />
                     )}
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     ref={agentTrigger}
                     className="icon-button agent-reveal"
                     type="button"
@@ -981,9 +1015,11 @@ export function WorkspaceShell({
                     onClick={agentOpen ? closeAgent : openAgent}
                   >
                     <SparkleIcon size={19} weight={agentOpen ? 'fill' : 'regular'} aria-hidden="true" />
-                  </button>
+                  </Button>
                   {contentLayout === 'document' && (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       className="icon-button context-reveal"
                       type="button"
                       aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
@@ -992,13 +1028,20 @@ export function WorkspaceShell({
                       onClick={contextOpen ? collapseContext : expandContext}
                     >
                       <ListBulletsIcon size={19} aria-hidden="true" />
-                    </button>
+                    </Button>
                   )}
                   <div className="flex shrink-0">
                     {documentLoading ? (
-                      <button className="icon-button" type="button" aria-label="页面操作" disabled>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="icon-button"
+                        type="button"
+                        aria-label="页面操作"
+                        disabled
+                      >
                         <DotsThreeIcon size={20} aria-hidden="true" />
-                      </button>
+                      </Button>
                     ) : (
                       <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
                     )}
@@ -1027,9 +1070,9 @@ export function WorkspaceShell({
               <div className={`save-notice save-notice-${saveStatus}`} role="status">
                 <span>{saveStatusDescription}</span>
                 {onSaveStatusClick && (
-                  <button type="button" onClick={onSaveStatusClick}>
+                  <Button variant="ghost" size="sm" type="button" onClick={onSaveStatusClick}>
                     {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -1055,7 +1098,8 @@ export function WorkspaceShell({
                 {documentTitle}
               </h1>
             ) : (
-              <textarea
+              <Textarea
+                variant="plain"
                 className="document-title-input"
                 aria-label="页面标题"
                 rows={1}

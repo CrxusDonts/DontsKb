@@ -33,3 +33,49 @@
     flex-basis: 100%;
   }
 }
+
+.capture-workbench-container {
+  container: capture-workbench / inline-size;
+}
+.capture-workbench {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.85fr);
+  align-items: start;
+}
+.capture-workbench-inspector {
+  position: sticky;
+  top: 80px;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.capture-workbench .capture-document-content {
+  max-height: 45dvh;
+}
+@container capture-workbench (max-width: 720px) {
+  .capture-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .capture-workbench[data-inspector-open="true"] > .capture-workbench-stream {
+    display: none;
+  }
+  .capture-workbench-inspector {
+    position: static;
+    max-height: none;
+  }
+  .capture-workbench[data-inspector-open="false"] > .capture-workbench-inspector {
+    display: none;
+  }
+}
+
+.capture-open-inspector {
+  display: none;
+}
+@container capture-workbench (max-width: 720px) {
+  .capture-open-inspector {
+    display: inline-flex;
+  }
+}
+
+.capture-workbench-row:has(input[type="checkbox"]) .capture-card-detail {
+  padding-left: 3rem;
+}

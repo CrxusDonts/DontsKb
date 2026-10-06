@@ -13,12 +13,14 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/ui/package.json packages/ui/package.json
 RUN corepack pnpm install --frozen-lockfile
 
 COPY apps/web apps/web
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
 COPY packages/api-client packages/api-client
+COPY packages/ui packages/ui
 RUN corepack pnpm --filter @dontskb/web build
 
 FROM caddy:2.10.2-alpine

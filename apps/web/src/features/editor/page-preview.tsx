@@ -1,3 +1,5 @@
+import { Button } from '../../ui/button';
+import { PopoverSurface } from '../../ui/popover';
 import type { Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -173,7 +175,7 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
   if (!anchor) return null;
   const rect = anchor.getBoundingClientRect();
   return createPortal(
-    <div
+    <PopoverSurface
       ref={card}
       className="page-preview"
       role="dialog"
@@ -200,9 +202,9 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
         ) : failed ? (
           <>
             <p>无法预览此页面，可能已删除、无访问权限或网络不可用。</p>
-            <button type="button" onClick={() => setAttempt(value => value + 1)}>
+            <Button type="button" onClick={() => setAttempt(value => value + 1)}>
               重试
-            </button>
+            </Button>
           </>
         ) : (
           <LoadingPlaceholder compact label="正在加载页面…" />
@@ -210,7 +212,7 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
       </div>
       <div className="page-preview-actions">
         {onOpenDocument && (
-          <button
+          <Button
             type="button"
             onClick={() => {
               onOpenDocument?.(anchor.dataset.targetDocumentId ?? '', anchor.dataset.targetBlockId || undefined);
@@ -218,9 +220,9 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
             }}
           >
             打开页面
-          </button>
+          </Button>
         )}
-        <button
+        <Button
           type="button"
           onClick={() => {
             suppressed.current = anchor;
@@ -229,9 +231,9 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
           }}
         >
           关闭预览
-        </button>
+        </Button>
       </div>
-    </div>,
+    </PopoverSurface>,
     document.body,
   );
 }

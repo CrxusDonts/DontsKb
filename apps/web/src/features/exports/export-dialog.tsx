@@ -1,3 +1,6 @@
+import { Input } from '../../ui/input';
+import { DialogSurface } from '../../ui/dialog';
+import { Checkbox } from '../../ui/checkbox';
 import { FileArrowDownIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
@@ -292,7 +295,7 @@ export function ExportDialog({
 
   return (
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <section
+      <DialogSurface
         ref={dialog}
         className="document-dialog w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:m-0 [&_h2]:mt-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted export-dialog"
         role="dialog"
@@ -325,7 +328,7 @@ export function ExportDialog({
         <p>选择要打包的页面。归档只包含所选范围引用的附件，最多 100 个页面，最终 ZIP 不超过 20 MiB。</p>
         <label className="export-search-field mt-5 mb-4 grid gap-2 text-sm font-medium">
           <span>搜索页面</span>
-          <input
+          <Input
             ref={search}
             className={inputClassName}
             type="search"
@@ -336,8 +339,7 @@ export function ExportDialog({
           />
         </label>
         <label className="export-descendants-option my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-panel p-4 [&>input]:mt-1 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-[var(--accent)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label="包含子页面"
             checked={includeDescendants}
             disabled={busy}
@@ -374,8 +376,7 @@ export function ExportDialog({
               className="export-page-option flex min-h-12 cursor-pointer items-start gap-3 rounded-md py-2 pr-3 pl-[calc(0.75rem+min(var(--export-depth),5)*0.75rem)] hover:bg-hover focus-within:bg-hover [&>input]:mt-1 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-[var(--accent)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&_strong]:break-words [&_strong]:text-sm [&_small]:break-words [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted"
               style={{ '--export-depth': row.depth } as CSSProperties}
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label={row.path}
                 checked={selected.has(row.id)}
                 disabled={busy}
@@ -434,7 +435,7 @@ export function ExportDialog({
             {busy ? '正在导出…' : '下载 ZIP'}
           </Button>
         </div>
-      </section>
+      </DialogSurface>
     </div>
   );
 }

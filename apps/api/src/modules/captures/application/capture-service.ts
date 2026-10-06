@@ -66,6 +66,7 @@ export const updateCaptureRequestSchema = z
 export const captureRevisionSchema = z.object({ baseRevision: z.number().int().positive().max(2147483646) }).strict();
 export const captureListSchema = z
   .object({
+    organizationState: z.enum(['pending', 'organized', 'archived']).optional(),
     trashed: z.boolean().optional(),
     unorganized: z.boolean().optional(),
     kind: z.enum(['note', 'link', 'quote', 'image']).optional(),
@@ -170,6 +171,7 @@ export class CaptureService {
     const scope = {
       workspaceId: actor.workspaceId,
       actorId: actor.userId,
+      organizationState: input.organizationState ?? null,
       trashed: input.trashed ?? false,
       unorganized: input.unorganized ?? false,
       kind: input.kind ?? null,
@@ -192,6 +194,7 @@ export class CaptureService {
     }
     const limit = input.limit ?? 20;
     const rows = await this.repository.list(actor, {
+      ...(input.organizationState ? { organizationState: input.organizationState } : {}),
       trashed: scope.trashed,
       unorganized: scope.unorganized,
       query: scope.query,

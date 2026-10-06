@@ -1,8 +1,8 @@
+import { Combobox } from '../../ui/combobox';
 import { ArrowElbowDownLeftIcon, CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
 import { SegmentedControl } from '../../ui/segmented-control';
 
@@ -115,7 +115,8 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         {editable ? (
           <label>
             <span className="sr-only">代码语言</span>
-            <BrandSelect
+            <Combobox
+              size="sm"
               aria-label="代码语言"
               value={language}
               onValueChange={language => updateAttributes({ language: language || null })}
@@ -126,7 +127,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   {item.label}
                 </option>
               ))}
-            </BrandSelect>
+            </Combobox>
           </label>
         ) : (
           <span className="code-block-language">{syntaxLanguageLabel(language)}</span>

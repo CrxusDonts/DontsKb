@@ -1,0 +1,45 @@
+{
+  "name": "@dontskb/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./button": "./src/button.tsx",
+    "./input": "./src/input.tsx",
+    "./textarea": "./src/textarea.tsx",
+    "./checkbox": "./src/checkbox.tsx",
+    "./switch": "./src/switch.tsx",
+    "./field": "./src/field.tsx",
+    "./select": "./src/select.tsx",
+    "./combobox": "./src/combobox.tsx",
+    "./page-picker": "./src/page-picker.tsx",
+    "./page-paths": "./src/page-paths.ts",
+    "./dialog": "./src/dialog.tsx",
+    "./menu": "./src/menu.tsx",
+    "./popover": "./src/popover.tsx",
+    "./tooltip": "./src/tooltip.tsx",
+    "./inline-notice": "./src/inline-notice.tsx",
+    "./tokens.css": "./src/tokens.css",
+    "./tailwind.css": "./src/tailwind.css",
+    "./toolbar-button": "./src/toolbar-button.tsx",
+    "./status": "./src/status.tsx",
+    "./tabs": "./src/tabs.tsx"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.0",
+    "@phosphor-icons/react": "2.1.10",
+    "motion": "14.0.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3"
+  }
+}

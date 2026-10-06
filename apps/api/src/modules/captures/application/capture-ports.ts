@@ -1,5 +1,11 @@
 import type { ActorContext } from '@dontskb/shared';
-import type { Capture, CaptureKind, CapturePreviewStatus, CaptureSource } from '../domain/capture';
+import type {
+  Capture,
+  CaptureKind,
+  CapturePreviewStatus,
+  CaptureSource,
+  CaptureOrganizationState,
+} from '../domain/capture';
 import type { CaptureRepository } from '../domain/capture-repository';
 
 export interface CaptureReceipt {
@@ -29,6 +35,7 @@ export interface CapturePage {
   nextCursor: string | null;
 }
 export interface CaptureListInput {
+  organizationState?: CaptureOrganizationState | undefined;
   trashed?: boolean | undefined;
   unorganized?: boolean | undefined;
   kind?: CaptureKind | undefined;
@@ -38,6 +45,7 @@ export interface CaptureListInput {
   limit?: number | undefined;
 }
 export interface CaptureListQuery {
+  organizationState?: CaptureOrganizationState;
   trashed: boolean;
   unorganized: boolean;
   kind?: CaptureKind;

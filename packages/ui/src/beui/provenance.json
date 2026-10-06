@@ -1,0 +1,120 @@
+{
+  "select": {
+    "source": "https://beui.dev/r/select",
+    "retrieved": "2026-10-06",
+    "upstream_files": [
+      {
+        "path": "components/motion/select.tsx",
+        "sha256": "66c7a2a69096c90ce939027a0805be343a512c2b47724e502b32dce7df6f309a"
+      },
+      {
+        "path": "lib/ease.ts",
+        "sha256": "bdfa2814cffaa4d974a5fc8614868ddb89e0310a0ead9e7105f2e8132b219ff3"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      }
+    ],
+    "adaptations": [
+      "project semantic tokens and stable dimensions",
+      "native DOM event/ref/form contracts",
+      "Phosphor icons and reduced motion",
+      "public UI with feature-owned business state"
+    ]
+  },
+  "input": {
+    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/input.tsx",
+    "retrieved": "2026-10-06",
+    "sha256": "4dd774bbada7f1c9ec283905586a4306593792ea570ae81caa71874d5bdb0b3d",
+    "adaptations": [
+      "surface and keyboard pattern only",
+      "platform native dialog or feature-owned lifecycle",
+      "Floating UI placement, no shape unfolding or rubber-band bridge"
+    ]
+  },
+  "checkbox": {
+    "source": "https://beui.dev/r/checkbox",
+    "retrieved": "2026-10-06",
+    "upstream_files": [
+      {
+        "path": "components/motion/checkbox.tsx",
+        "sha256": "47747102783dcb9d5e8132b9fe5432c51ef48a7d573558f0d3372b139e68fba6"
+      },
+      {
+        "path": "lib/ease.ts",
+        "sha256": "bdfa2814cffaa4d974a5fc8614868ddb89e0310a0ead9e7105f2e8132b219ff3"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      }
+    ],
+    "adaptations": [
+      "project semantic tokens and stable dimensions",
+      "native DOM event/ref/form contracts",
+      "Phosphor icons and reduced motion",
+      "public UI with feature-owned business state"
+    ]
+  },
+  "switch": {
+    "source": "https://beui.dev/r/switch",
+    "retrieved": "2026-10-06",
+    "upstream_files": [
+      {
+        "path": "components/motion/switch.tsx",
+        "sha256": "932a3db6cd4b867a4a6e5c3d90574b9c58f0c4ac953aa808ab04c8647e3f3dac"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      }
+    ],
+    "adaptations": [
+      "project semantic tokens and stable dimensions",
+      "native DOM event/ref/form contracts",
+      "Phosphor icons and reduced motion",
+      "public UI with feature-owned business state"
+    ]
+  },
+  "popover": {
+    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/popover.tsx",
+    "retrieved": "2026-10-06",
+    "sha256": "79ec5103702ab4c5d4802b6533b8b73219cf1695c4461ac63a60a4a8e60ae8ef",
+    "adaptations": [
+      "surface and keyboard pattern only",
+      "platform native dialog or feature-owned lifecycle",
+      "Floating UI placement, no shape unfolding or rubber-band bridge"
+    ]
+  },
+  "tooltip": {
+    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/tooltip.tsx",
+    "retrieved": "2026-10-06",
+    "sha256": "215d22a74b7647b6e2e7b2626b2bcce5fa57dca6f5ce66fbcba49b7052c9dd01",
+    "adaptations": [
+      "surface and keyboard pattern only",
+      "platform native dialog or feature-owned lifecycle",
+      "Floating UI placement, no shape unfolding or rubber-band bridge"
+    ]
+  },
+  "center-morph-modal": {
+    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/center-morph-modal.tsx",
+    "retrieved": "2026-10-06",
+    "sha256": "5e56c1bdc90c30c4ffa422217cf17d20837cefcfb782c13631675cc5d12b2cba",
+    "adaptations": [
+      "surface and keyboard pattern only",
+      "platform native dialog or feature-owned lifecycle",
+      "Floating UI placement, no shape unfolding or rubber-band bridge"
+    ]
+  },
+  "context-menu": {
+    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/context-menu.tsx",
+    "retrieved": "2026-10-06",
+    "sha256": "5d5f57cf5994803215344285ef8447669870c9bc1017e502d490de4309b28789",
+    "adaptations": [
+      "surface and keyboard pattern only",
+      "platform native dialog or feature-owned lifecycle",
+      "Floating UI placement, no shape unfolding or rubber-band bridge"
+    ]
+  }
+}

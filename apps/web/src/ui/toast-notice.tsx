@@ -27,8 +27,12 @@ export function ToastNotice({
   tone?: 'info' | 'error';
 }) {
   return createPortal(
-    <div className="toast-notice" data-tone={tone} role={tone === 'error' ? 'alert' : 'status'}>
-      <div className="toast-notice-content">{children}</div>
+    <div
+      className="toast-notice flex shrink-0 max-w-full items-center gap-3 rounded-xl border border-solid border-subtle bg-raised px-4 py-3 text-xs leading-relaxed text-foreground shadow-[var(--shadow-float)] pointer-events-auto data-[tone=error]:border-[var(--status-danger-border)] data-[tone=error]:bg-[var(--status-danger-surface)] data-[tone=error]:text-danger"
+      data-tone={tone}
+      role={tone === 'error' ? 'alert' : 'status'}
+    >
+      <div className="toast-notice-content min-w-0 [overflow-wrap:anywhere]">{children}</div>
       {action}
       {onDismiss === undefined ? null : (
         <Button type="button" variant="ghost" size="icon" aria-label="关闭通知" onClick={onDismiss}>

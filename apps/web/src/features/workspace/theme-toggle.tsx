@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import { MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 
 import { type ThemePreference, useThemePreference } from '../../app/theme';
@@ -20,7 +21,9 @@ export function ThemeToggle({ menu = false }: { menu?: boolean }) {
   };
 
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       className={menu ? 'save-status-trigger account-tool-button theme-toggle' : 'icon-button theme-toggle'}
       type="button"
       aria-label={`切换主题（当前：${label}）`}
@@ -29,6 +32,6 @@ export function ThemeToggle({ menu = false }: { menu?: boolean }) {
     >
       <Icon size={19} aria-hidden="true" />
       {menu ? <span>主题：{label}</span> : null}
-    </button>
+    </Button>
   );
 }

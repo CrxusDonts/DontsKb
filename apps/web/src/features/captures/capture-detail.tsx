@@ -1,3 +1,4 @@
+import { Textarea } from '../../ui/textarea';
 import { ArrowLeftIcon, ArrowUpRightIcon, DotsThreeIcon, FileTextIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -32,10 +33,16 @@ export function CaptureDetail({
   id,
   api: override,
   onBack,
+  registerDeparture,
+  preserveScroll = false,
+  workflowDisabled = false,
 }: {
   id: string;
   api?: CaptureDetailApi;
   onBack: () => void;
+  preserveScroll?: boolean | undefined;
+  workflowDisabled?: boolean | undefined;
+  registerDeparture?: ((guard: () => Promise<boolean>) => () => void) | undefined;
 }) {
   const api = useCaptureDetailApi(override);
   const detail = useQuery({
@@ -51,6 +58,7 @@ export function CaptureDetail({
         type="button"
         aria-label="返回收集箱"
         title="返回收集箱"
+        disabled={workflowDisabled}
         onClick={onBack}
       >
         <ArrowLeftIcon size={18} aria-hidden="true" />
@@ -65,11 +73,32 @@ export function CaptureDetail({
           </Button>
         </div>
       ) : null}
-      {detail.data ? <CaptureDetailForm key={id} initial={detail.data} api={api} /> : null}
+      {detail.data ? (
+        <CaptureDetailForm
+          key={id}
+          initial={detail.data}
+          api={api}
+          registerDeparture={registerDeparture}
+          preserveScroll={preserveScroll}
+          workflowDisabled={workflowDisabled}
+        />
+      ) : null}
     </section>
   );
 }
-function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDetailApi }) {
+function CaptureDetailForm({
+  initial,
+  api,
+  registerDeparture,
+  preserveScroll,
+  workflowDisabled,
+}: {
+  initial: Capture;
+  api: CaptureDetailApi;
+  preserveScroll?: boolean | undefined;
+  workflowDisabled: boolean;
+  registerDeparture?: ((guard: () => Promise<boolean>) => () => void) | undefined;
+}) {
   const client = useQueryClient();
   const apiClient = useApiClient();
   const [documentMode, setDocumentMode] = useState<'create' | 'link' | null>(null);
@@ -79,7 +108,8 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
   captureRef.current = capture;
   const [title, setTitle] = useState(initial.userTitle ?? '');
   const [note, setNote] = useState(initial.note ?? '');
-  const [busy, setBusy] = useState(false);
+  const [formBusy, setBusy] = useState(false);
+  const busy = formBusy || workflowDisabled;
   const [undoBusy, setUndoBusy] = useState(false);
   const registerLogoutDeparture = useLogoutDeparture();
   const [error, setError] = useState<string | null>(null);
@@ -97,22 +127,27 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
       setStatus('正在处理修改，请稍后再离开。');
       return false;
     }
-    return (
-      !guard.current.dirty ||
-      (await confirmAction('修改尚未保存，离开将放弃本地修改。', {
-        title: '卡片修改尚未保存',
-        confirmLabel: '仍然离开',
-        cancelLabel: '继续编辑',
-      }))
-    );
+    if (!guard.current.dirty) return true;
+    const accepted = await confirmAction('修改尚未保存，离开将放弃本地修改。', {
+      title: '卡片修改尚未保存',
+      confirmLabel: '仍然离开',
+      cancelLabel: '继续编辑',
+    });
+    if (accepted) {
+      guard.current.dirty = false;
+      setTitle(captureRef.current.userTitle ?? '');
+      setNote(captureRef.current.note ?? '');
+    }
+    return accepted;
   };
+  useEffect(() => registerDeparture?.(() => mayLeave.current()), [registerDeparture]);
   useEffect(
     () => registerLogoutDeparture(() => mayLeave.current(), { isBusy: () => guard.current.busy }),
     [registerLogoutDeparture],
   );
   useEffect(() => {
     alive.current = true;
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (!preserveScroll) window.scrollTo({ top: 0, behavior: 'instant' });
     heading.current?.focus({ preventScroll: true });
     return () => {
       alive.current = false;
@@ -354,7 +389,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
         </label>
         <label>
           我的备注
-          <textarea
+          <Textarea
             className={`${inputClassName} resize-y text-base leading-7 sm:text-sm`}
             rows={5}
             value={note}
@@ -461,7 +496,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             ) : (
               <span>{link.title}（回收站）</span>
             )}
-            {!capture.trashedAt ? (
+            {!capture.trashedAt && capture.organizationState !== 'archived' ? (
               <Button
                 className="min-h-11 leading-normal"
                 type="button"
@@ -470,7 +505,9 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
                   setBusy(true);
                   void createCaptureDocumentApi(apiClient)
                     .unlink(capture.id, link.documentId)
-                    .then(documentLinks => accept({ ...captureRef.current, documentLinks }))
+                    .then(async () => {
+                      await reload();
+                    })
                     .catch(failed)
                     .finally(() => setBusy(false));
                 }}
@@ -480,7 +517,7 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
             ) : null}
           </div>
         ))}
-        {!capture.trashedAt ? (
+        {!capture.trashedAt && capture.organizationState !== 'archived' ? (
           <div className="capture-detail-actions flex flex-wrap items-center gap-2">
             <Button
               className="min-h-11 leading-normal"
@@ -509,16 +546,16 @@ function CaptureDetailForm({ initial, api }: { initial: Capture; api: CaptureDet
           capture={capture}
           mode={documentMode}
           onClose={() => setDocumentMode(null)}
-          onLinked={documentLinks => {
-            const { organization: _organization, ...snapshot } = captureRef.current;
-            accept({ ...snapshot, documentLinks });
-            void reload();
+          onLinked={() => {
+            setBusy(true);
+            void reload().finally(() => setBusy(false));
           }}
           onRefresh={reload}
           onCreated={(receipt, pageTitle) => {
             const { organization: _organization, ...snapshot } = captureRef.current;
             accept({
               ...snapshot,
+              organizationState: 'organized',
               revision: Math.max(captureRef.current.revision, receipt.captureRevision),
               documentLinks: [
                 ...(captureRef.current.documentLinks ?? []).filter(link => link.documentId !== receipt.documentId),

@@ -1,0 +1,44 @@
+# 公共组件与主题
+
+[文档导航](README.md) · [开发指南](development.md)
+
+Web 与 Tauri 桌面使用同一 Web UI。扩展 popup 直接消费公共工作区包 `@dontskb/ui`，不导入 Web 内部源码。Web `src/ui/` 是稳定的转发入口，业务状态仍留在 feature。
+
+## 来源与样式
+
+BeUI 源码适配、MIT 许可证和获取摘要见 [来源记录](../packages/ui/src/beui/README.md)。普通 Select 已替代 Radix Select；定位复用 Floating UI，表单、键盘、空值、IME、disabled 与嵌套弹层由项目适配补齐。
+
+唯一颜色来源为 [tokens.css](../packages/ui/src/tokens.css)，[Tailwind 映射](../packages/ui/src/tailwind.css)提供语义类；Web 的同名文件只转发。保持不启用 Preflight。标准控件最小 40px，工具栏紧凑控件 32px，触摸命中至少 44px。暗色通过 `data-theme`，动效服从 reduced-motion。
+
+## 使用规则
+
+| 用途 | 公共入口 | 业务责任 |
+| --- | --- | --- |
+| 操作 | Button、IconButton、ToolbarButton | 异步 busy、权限、编辑器选区 |
+| 文本字段 | Field、Input、Textarea | 草稿、校验、自动填充、保存 |
+| 少量固定选项 | Select | string value、option 声明、空值含义 |
+| 模型、标签、语言 | Combobox | 加载目录、未知当前值保留 |
+| 页面目标 | PagePicker、pagePaths | 页面 ID、完整层级路径、根目录选项 |
+| 提交选项/集合 | Checkbox | checked、mixed、业务集合；保留 native name/value |
+| 即时偏好 | Switch | 即时写入与失败恢复；待保存设置继续 Checkbox |
+| 内容面板 | Tabs | 关联 panel ID；自动选择、方向键与 Home/End |
+| 值/模式切换 | SegmentedControl | pressed 选择组，与 Tabs 分开 |
+| 浮层 | Dialog、DialogFrame、DialogSurface、PopoverSurface、MenuSurface、TooltipSurface | 守护草稿、编辑书签、树定位和关闭策略 |
+| 反馈 | InlineNotice、Badge、Status、ToastNotice、LoadingPlaceholder、EmptyState | 真实阶段、错误恢复、通知时效及撤销回执 |
+
+Field 用 render props 给控件关联 label、description 和 error。Input/Textarea 保留 DOM onChange/ref；不可转换成丢失原生事件的字符串回调。Textarea 的 `plain` 仅用于自动高度页面标题和助手 composer，保留专用排版。
+
+Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。DialogFrame 为媒体、HTML、图表及收集草稿提供公共原生表面，由已有业务控制器管理生命周期。DialogSurface 为现有原位 modal 保留已有关闭与焦点控制；不把丢弃草稿、取消任务放入公共 UI。菜单/选择器的 Escape 优先关闭最内层；组合输入不触发方向键或确认命令。
+
+普通通知按 topic 替换；持久错误等待用户处理。撤销通知继续由删除/导入等回执持有，不进入普通通知 store，也不因新通知丢失恢复能力。
+
+## 引擎与原生例外
+
+- 文件上传与隐藏表单值保持 native input；编辑器的 contenteditable、色值输入、Tiptap 节点控件及媒体画布保留专用事件。
+- Headless Tree/dnd-kit 的树行、折叠与拖动句柄保留引擎 DOM 契约；普通菜单项消费 MenuItem。
+- slash/internal-link 搜索项保留 editor command/listbox 协议；assistant-ui 保留消息/输入协议。
+- 图片预览触发器、缩放画布与 Tauri 系统窗口保留专用布局。专用 CSS只管理正文、几何、媒体、滚动和复杂引擎；公共外观使用 Tailwind。
+
+## 验证
+
+公共契约测试位于 Web `tests/unit/ui/`；设置、搜索、导出、收集和编辑器保留业务回归。隔离浏览器夹具 `component-system-fixture.spec.ts` 使用真实公共组件，覆盖 320/375/768/1024/1440px、暗色、reduced-motion、200% 文字、搜索选择及嵌套焦点；编辑器布局测试补充书签、正文焦点和菜单。测试只使用内存夹具，不连接日常数据库。

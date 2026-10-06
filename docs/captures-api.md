@@ -21,11 +21,11 @@
 
 规范化请求按固定字段顺序计算 SHA-256，附件 ID 去重并排序；省略的可选字段采用固定空值。同一工作区、用户和 `clientOperationId` 的相同请求始终返回数据库保存的原始创建回执，包括后续已编辑、回收或预览状态改变的卡片。不同内容复用操作 ID 返回 409 `CAPTURE_OPERATION_CONFLICT`。修改、回收与恢复的回执反映新修订和当前预览状态，同时保留创建时的重复 URL 提示。
 
-列表支持 `trashed`（默认 false）、`unorganized`（默认 false）、`kind`、`source`、`query`、`cursor`、`limit`（默认 20，最大 50）。`query` 最多 200 码点，仅去除两端空白，保留原始中文标点和 Unicode 字符，对标题、预览标题、备注及原始文字做不区分大小写的字面子串匹配；这不是正式全局搜索接口。返回 `{ items, nextCursor }`，游标绑定用户、工作区及全部筛选条件，修改筛选后须从第一页开始，否则返回 400。详情和列表均不公开请求散列或保存的内部回执。
+列表支持 `organizationState`（`pending` / `organized` / `archived`，省略时不限制整理状态）、`trashed`（默认 false）、`unorganized`（默认 false）、`kind`、`source`、`query`、`cursor`、`limit`（默认 20，最大 50）。`query` 最多 200 码点，仅去除两端空白，保留原始中文标点和 Unicode 字符，对标题、预览标题、备注及原始文字做不区分大小写的字面子串匹配；这不是正式全局搜索接口。返回 `{ items, nextCursor }`，游标绑定用户、工作区及全部筛选条件，修改筛选后须从第一页开始，否则返回 400。详情和列表均不公开请求散列或保存的内部回执。
 
 列表和详情每张卡片返回 `organization`：`linkedDocumentCount` 为当前 active 关联页面数，`generatedDocumentCount` 为这些 active 关联中有匹配成功整理回执的页面数，`trashedDocumentCount` 为已回收但仍保留关联的页面数。生成计数匹配当前卡片、工作区、所有者及文档 ID 的持久化成功回执；手工关联不能推断为已生成。Web 直接使用这些计数，不逐张请求详情补状态。`documentLinks` 仍在详情和关联接口返回，保留 active/trashed 摘要语义。
 
-`unorganized=true` 在服务端对全部符合其他条件的卡片筛选无 active 关联的项，再按原游标分页。只有已回收页面关联的卡片仍属于未整理，界面同时标明“关联页面已回收”；解绑不删除页面。列表、计数和筛选保留当前所有者/工作区、卡片回收站与关键词范围。预览元数据补齐状态与整理状态独立。
+`unorganized=true` 在服务端对全部符合其他条件的卡片筛选无 active 关联的项，再按原游标分页。此兼容条件按当前关联数量计算。流水线界面使用显式 `organizationState`；页面被回收不会撤销已完成的整理状态，界面仍展示回收结果，解绑不删除页面。列表、计数和筛选保留当前所有者/工作区、卡片回收站与关键词范围。预览元数据补齐状态与整理状态独立。
 
 修改至少传入标题或备注，可用 null 清空。所有变更使用 SQL CAS：仅当前修订匹配时写入并加一；过期修订返回 409 `CAPTURE_REVISION_CONFLICT`。回收和恢复保留附件关系及预览任务，不删除内容。未知或他人卡片均返回 404 `CAPTURE_NOT_FOUND`；附件不可用返回 404 `ASSET_NOT_FOUND`；无会话返回 401。错误采用 `application/problem+json`。
 
@@ -66,6 +66,32 @@
 | `POST /api/v1/captures/:id/document-preview` | `baseRevision`、可选 title/parentId；返回冻结正文、来源、digest 和服务端 operation ID |
 | `POST /api/v1/captures/:id/create-document` | 提交原 preview 字段、digest 与 operation ID；同事务创建页面及关系，重复请求返回原回执 |
 
-详情返回关联页面摘要与 active/trashed 状态。link/unlink 不改正文和 capture revision；整理成功递增一次。整理预览正文由共享 Markdown codec 从字面原文及明确附件块生成，正文最大 250,000 字符以容纳转义膨胀，原始输入配额不变。提交拒绝改动 preview、过期、修订冲突、失效附件或不属于当前工作区的目标；失败回滚整个页面/投影/历史/关联事务。
+详情返回关联页面摘要与 active/trashed 状态。link/unlink 不改任何页面正文；关系实际改变时递增 capture revision。关联将卡片置为 organized，移除最后一个正常关联后回到 pending；重复关联或重复解绑不产生额外修订。归档卡片先恢复再进行关联或生成。整理成功递增一次。整理预览正文由共享 Markdown codec 从字面原文及明确附件块生成，正文最大 250,000 字符以容纳转义膨胀，原始输入配额不变。提交拒绝改动 preview、过期、修订冲突、失效附件或不属于当前工作区的目标；失败回滚整个页面/投影/历史/关联事务。
 
 未提交 preview 30 天失效；新建 preview 时按当前 actor/workspace 清理至多 50 条过期且 receipt 为空的行，已提交回执长期保留。未知结果必须原 preview 重试；内容后续被编辑或回收不改变已提交请求的原始回执。
+
+
+## 整理流水线与批量操作
+
+卡片始终返回 `organizationState` 与 `archivedFrom`。新卡片是 pending；关联或生成进入 organized；archive 从 pending/organized 进入 archived 并保存原状态；restore 回到 archivedFrom 后清空它。整理状态、预览状态和回收站独立。0017 增量迁移按已有正常关联回填 organized，并回填生成关系的来源；保留原始材料、历史与回执。
+
+| 接口 | 请求与结果 |
+| --- | --- |
+| `POST /api/v1/captures/batch` | `{ clientOperationId, items: [{ id, baseRevision }], action: 'archive' \| 'restore' \| 'link', documentId? }`；link 必须提供目标，其他动作不接受目标 |
+| `POST /api/v1/captures/merge-preview` | `{ clientOperationId, items, title, parentId }`，返回冻结的相同字段及 markdown/digest |
+| `POST /api/v1/captures/merge-confirm` | `{ clientOperationId, digest }`；仅确认持久化的预览，返回 documentId/webPath 及各卡片的新修订与状态 |
+
+items 保留用户排列顺序，1–50 项、不允许重复 ID，修订须在 1–2147483646。批量校验当前用户、工作区、修订、整理状态与正常目标，任一失败则整批回滚。目标链接不改页面正文；合并只创建一个页面，所有卡片关联它并进入 organized。正文、附件/搜索/链接投影、初始不可变版本、卡片关系/状态和成功回执同事务提交。
+
+批量操作的相同 ID 与相同请求恢复原回执，不同请求复用 ID 返回 409。合并预览是服务端冻结的权威载荷，确认不能替换标题、位置、顺序或正文；调整需新预览。未提交预览 30 天失效，已提交回执长期保留。确认结果未知时保留并重试同一 ID/digest；成功后页面或卡片被修改不改变回执。
+
+## AI 整理建议
+
+| 接口 | 行为 |
+| --- | --- |
+| `POST /api/v1/captures/organization-suggestions` | `{ clientOperationId }` 引用已冻结的合并预览，启动现有 Agent 会话/任务，返回 conversationId/runId/status/markdown |
+| `GET /api/v1/captures/organization-suggestions/:id` | 读取绑定任务的状态；完成后返回该任务的 draft 产物，其他任务的草稿不会被采用 |
+| `POST /api/v1/captures/organization-suggestions/:id/adopt` | 从已完成任务的草稿生成新合并预览；相同草稿的采用重试得到相同预览 ID |
+| `POST /api/v1/captures/organization-suggestions/:id/cancel` | 停止绑定的 Agent 运行，保留已有任务记录 |
+
+AI 复用 Pi Harness、模型设置、持久任务及 `save_task_artifact`，建议阶段没有页面或卡片整理写入。材料按服务器冻结快照提供，限制为 13,000 UTF-16 单元以适配现有 16,000 消息契约；过长时明确要求减少选择，原文合并仍采用页面上限。仅完成且存在本任务 draft 时可采用；采用后的预览追加所有原始资料，再通过同一 merge-confirm 事务写入。任务失败、停止或未产出草稿可在界面重试，不能将模型结束当成整理成功。

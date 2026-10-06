@@ -1,5 +1,5 @@
 import '../../../src/styles/tailwind.css';
-import { createEmptyDocument } from '@dontskb/editor';
+import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
@@ -102,6 +102,19 @@ const parent: DocumentSnapshot = {
   content: createEmptyDocument('fixture-parent-block'),
 };
 const other = { ...parent, id: 'fixture-other', title: '另一页面', content: createEmptyDocument('other-block') };
+if (new URLSearchParams(location.search).has('hyperlinks')) {
+  const href = `${location.origin}/documents/fixture-other?block=other-block`;
+  parent.content = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'fixture-parent-block' },
+        content: [{ type: 'text', text: '普通超链接到另一页面', marks: [{ type: 'link', attrs: { href } }] }],
+      },
+    ],
+  } satisfies EditorDocument;
+}
 const documents = new Map([
   [parent.id, parent],
   [other.id, other],

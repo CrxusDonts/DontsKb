@@ -1,3 +1,4 @@
+import { Checkbox } from '../../ui/checkbox';
 import { Fragment, useEffect, useState } from 'react';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
@@ -65,12 +66,7 @@ export function AgentHistory({
           />
         </label>
         <label className="agent-check inline-flex min-h-11 items-center gap-2 text-xs text-muted">
-          <input
-            className="size-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
-            type="checkbox"
-            checked={archived}
-            onChange={event => setArchived(event.target.checked)}
-          />
+          <Checkbox checked={archived} onChange={event => setArchived(event.target.checked)} />
           已归档
         </label>
       </div>

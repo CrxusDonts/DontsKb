@@ -63,10 +63,12 @@ export function CaptureCard({
   capture,
   filters = {},
   onOpen,
+  onInspect,
 }: {
   capture: Capture;
   filters?: CaptureFilters;
   onOpen?: () => void;
+  onInspect?: ((capture: Capture) => void) | undefined;
 }) {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) if (value !== undefined) search.set(key, String(value));
@@ -114,16 +116,23 @@ export function CaptureCard({
   const copy = captureCardCopy(capture);
   const activeDocuments = activeCaptureDocumentCount(capture);
   const organization =
-    activeDocuments === undefined
-      ? '整理状态待确认'
-      : activeDocuments > 0
-        ? capture.organization?.generatedDocumentCount
-          ? `已生成 ${capture.organization.generatedDocumentCount} 页 · 已关联 ${activeDocuments} 页`
-          : `已关联 ${activeDocuments} 页`
-        : (capture.organization?.trashedDocumentCount ?? capture.documentLinks?.length)
-          ? '关联页面已回收'
-          : '未整理';
+    capture.organizationState === 'archived'
+      ? '已归档'
+      : activeDocuments === undefined
+        ? '整理状态待确认'
+        : activeDocuments > 0
+          ? capture.organization?.generatedDocumentCount
+            ? `已生成 ${capture.organization.generatedDocumentCount} 页 · 已关联 ${activeDocuments} 页`
+            : `已关联 ${activeDocuments} 页`
+          : (capture.organization?.trashedDocumentCount ?? capture.documentLinks?.length)
+            ? '关联页面已回收'
+            : '未整理';
   const openDetail = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (onInspect && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      onInspect(capture);
+      return;
+    }
     if (!router || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onOpen?.();

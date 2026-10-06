@@ -6,7 +6,10 @@ import {
   DocumentCreateUnknown,
   type DocumentPreview,
 } from '../../../../src/features/captures/capture-document-api';
-import { CaptureDocumentDialog } from '../../../../src/features/captures/capture-document-dialog';
+import {
+  CaptureDocumentDialog,
+  CaptureDocumentContent,
+} from '../../../../src/features/captures/capture-document-dialog';
 
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => undefined }));
 vi.mock('../../../../src/features/auth/logout-button', () => ({ useLogoutDeparture: () => () => () => {} }));
@@ -111,4 +114,19 @@ describe('capture document dialog', () => {
     expect(text.querySelectorAll('br')).toHaveLength(3);
     expect(screen.getAllByRole('heading', { name: '原始输入' })).toHaveLength(1);
   });
+});
+
+it('reviews structured AI drafts without flattening lists or loading remote media', () => {
+  render(
+    <CaptureDocumentContent
+      markdown={
+        '## 主题\n\n- **第一条**\n- 第二条\n\n1. 第一步\n2. 第二步\n\n```ts\nconst value = 1;\n```\n\n![远程图片](https://remote.test/private.png)\n\n[有效来源](https://source.test/a)'
+      }
+    />,
+  );
+  expect(screen.getAllByRole('list')).toHaveLength(2);
+  expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  expect(screen.getByText('const value = 1;')).toBeVisible();
+  expect(screen.getByRole('link', { name: '有效来源' })).toHaveAttribute('href', 'https://source.test/a');
+  expect(screen.queryByRole('img')).toBeNull();
 });

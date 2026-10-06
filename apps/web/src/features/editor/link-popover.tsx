@@ -1,3 +1,4 @@
+import { PopoverSurface } from '../../ui/popover';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { normalizeSafeLink } from '@dontskb/editor';
@@ -90,7 +91,7 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
   };
 
   return (
-    <div
+    <PopoverSurface
       className="link-popover absolute top-[calc(100%+0.5rem)] right-0 z-40 w-[min(22rem,calc(var(--selection-toolbar-available-width,100vw)-1.5rem))] max-w-[calc(100vw-2rem)] rounded-xl border border-solid border-subtle bg-raised p-4 text-sm text-foreground shadow-[var(--shadow-overlay)] [&_label]:mb-2 [&_label]:block [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted [&_p]:text-danger max-[700px]:[.format-toolbar_&]:fixed max-[700px]:[.format-toolbar_&]:inset-x-2 max-[700px]:[.format-toolbar_&]:top-[150px] max-[700px]:[.format-toolbar_&]:w-auto"
       role="dialog"
       aria-label="编辑链接"
@@ -147,6 +148,6 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
           </Button>
         </div>
       </form>
-    </div>
+    </PopoverSurface>
   );
 }

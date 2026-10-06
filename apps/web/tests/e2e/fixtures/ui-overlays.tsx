@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SearchDialog } from '../../../src/features/search/search-dialog';
 import type { DocumentSearchApi } from '../../../src/features/search/use-document-search';
-import { BrandSelect } from '../../../src/ui/brand-select';
+import { Select } from '../../../src/ui/select';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -72,10 +72,10 @@ function Fixture() {
       <div className="editor-toolbar-host is-loading" aria-label="加载中的编辑工具栏" />
       <button onClick={() => dialog.current?.showModal()}>打开筛选弹窗</button>
       <dialog ref={dialog} aria-label="筛选检查" style={{ padding: 32, background: 'var(--surface-raised)' }}>
-        <BrandSelect aria-label="筛选范围" value={value} onValueChange={setValue}>
+        <Select aria-label="筛选范围" value={value} onValueChange={setValue}>
           <option value="">全部</option>
           <option value="recent">最近访问</option>
-        </BrandSelect>
+        </Select>
         <output>{value || '全部'}</output>
         <button onClick={() => dialog.current?.close()}>关闭</button>
       </dialog>

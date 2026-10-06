@@ -4,7 +4,11 @@ export type CaptureSource = 'web' | 'cli' | 'extension';
 
 export type CapturePreviewStatus = 'pending' | 'ready' | 'unavailable';
 
+export type CaptureOrganizationState = 'pending' | 'organized' | 'archived';
+
 export interface Capture {
+  organizationState: CaptureOrganizationState;
+  archivedFrom: 'pending' | 'organized' | null;
   id: string;
   workspaceId: string;
   actorId: string;
@@ -102,6 +106,8 @@ export function createCapture(input: CreateCaptureInput): Capture {
     previewImageAssetId: null,
     previewStatus: 'pending',
     previewSourceRevision: null,
+    organizationState: 'pending',
+    archivedFrom: null,
     revision: 1,
     trashedAt: null,
     createdAt: new Date(input.now),

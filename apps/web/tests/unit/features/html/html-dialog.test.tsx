@@ -490,7 +490,8 @@ it('saves typed HTML with a fallback title and keeps the chosen destination thro
   );
   fireEvent.click(await screen.findByRole('button', { name: '粘贴代码' }));
   fireEvent.change(screen.getByLabelText('HTML 代码'), { target: { value: '<h1>报告</h1>' } });
-  fireEvent.change(screen.getByLabelText('保存到'), { target: { value: 'parent' } });
+  fireEvent.click(screen.getByRole('combobox', { name: '保存到' }));
+  fireEvent.click(await screen.findByRole('option', { name: '项目笔记' }));
   fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
   expect(await screen.findByText('响应待确认')).toBeVisible();
   expect(screen.getByLabelText('保存到')).toBeDisabled();

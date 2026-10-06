@@ -1,7 +1,8 @@
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { Callout, type CalloutKind } from '@dontskb/editor';
 import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
-import { BrandSelect } from '../../ui/brand-select';
+import { Select } from '../../ui/select';
 import { useEditorEditable } from './editability-context';
 
 const calloutLabels: Record<CalloutKind, string> = {
@@ -40,7 +41,8 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
         {editable ? (
           <label>
             <span className="sr-only">提示类型</span>
-            <BrandSelect
+            <Select
+              size="sm"
               aria-label="提示类型"
               value={kind}
               renderIcon={value => {
@@ -54,15 +56,15 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
                   {label}
                 </option>
               ))}
-            </BrandSelect>
+            </Select>
           </label>
         ) : (
           <span className="callout-kind-label">{calloutLabels[kind]}</span>
         )}
         {editable ? (
-          <button type="button" onClick={unwrap} aria-label="移除提示框">
+          <ToolbarButton type="button" onClick={unwrap} aria-label="移除提示框">
             移除提示框
-          </button>
+          </ToolbarButton>
         ) : null}
       </div>
       <NodeViewContent className="callout-content" />

@@ -1,3 +1,4 @@
+import { Checkbox } from '../../ui/checkbox';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { closeHistory } from '@tiptap/pm/history';
@@ -131,8 +132,7 @@ export function FindReplacePanel({
           下一处
         </Button>
         <label className="find-case inline-flex shrink-0 items-center gap-1.5 [&>input]:accent-accent">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={state.caseSensitive}
             onChange={event => {
               editor.commands.setCaseSensitive(event.target.checked);

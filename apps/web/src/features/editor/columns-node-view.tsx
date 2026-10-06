@@ -1,9 +1,10 @@
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
 import { ColumnsIcon, RowsIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useRef, useState } from 'react';
-import { BrandSelect } from '../../ui/brand-select';
+import { Select } from '../../ui/select';
 import { useEditorEditable } from './editability-context';
 import './columns-node-view.css';
 
@@ -42,7 +43,8 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
             <ColumnsIcon size={16} aria-hidden="true" />
             {count === 2 ? '双列排版' : '三列排版'}
           </span>
-          <BrandSelect
+          <Select
+            size="sm"
             aria-label="分栏比例"
             value={ratios.join(':')}
             onValueChange={value => commit(value.split(':').map(Number))}
@@ -55,8 +57,8 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                   {value.join(' : ')}
                 </option>
               ))}
-          </BrandSelect>
-          <button
+          </Select>
+          <ToolbarButton
             className="columns-unwrap"
             type="button"
             aria-label="取消分栏"
@@ -84,7 +86,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
           >
             <RowsIcon size={16} aria-hidden="true" />
             <span>取消分栏</span>
-          </button>
+          </ToolbarButton>
         </div>
       )}
       <div ref={container} className="columns-layout">

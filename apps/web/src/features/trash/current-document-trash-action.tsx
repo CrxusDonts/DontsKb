@@ -1,3 +1,5 @@
+import { MenuSurface, MenuItem } from '../../ui/menu';
+import { DialogSurface } from '../../ui/dialog';
 import { DotsThreeIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
@@ -95,7 +97,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
         <DotsThreeIcon aria-hidden="true" size={20} weight="bold" />
       </Button>
       {!menuOpen ? null : (
-        <div
+        <MenuSurface
           id={menuId}
           className="page-action-popover absolute right-0 top-[calc(100%+0.5rem)] z-30 grid min-w-44 rounded-xl border border-solid border-subtle bg-raised p-1.5 shadow-[var(--shadow-float)] [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-sm"
           role="menu"
@@ -110,7 +112,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
             button.focus({ preventScroll: true });
           }}
         >
-          <Button
+          <MenuItem
             ref={menuItem}
             type="button"
             role="menuitem"
@@ -122,12 +124,12 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
           >
             <TrashIcon aria-hidden="true" size={16} />
             移入回收站
-          </Button>
-        </div>
+          </MenuItem>
+        </MenuSurface>
       )}
       {!confirmOpen ? null : (
         <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-          <section
+          <DialogSurface
             ref={dialog}
             className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:p-5"
             role="dialog"
@@ -163,7 +165,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
                 {busy ? '正在移入…' : '确认移入回收站'}
               </Button>
             </div>
-          </section>
+          </DialogSurface>
         </div>
       )}
     </div>

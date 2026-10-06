@@ -1,3 +1,4 @@
+import { DialogFrame } from '../../ui/dialog';
 import { ArrowsOutIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -173,7 +174,7 @@ function ImageViewer({
     finishClose();
   };
   return createPortal(
-    <dialog
+    <DialogFrame
       ref={dialog}
       className="image-viewer fixed inset-0 m-auto box-border h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none overflow-hidden rounded-2xl border border-solid border-subtle bg-surface p-0 text-foreground shadow-[var(--shadow-overlay)] open:flex open:flex-col max-[719px]:h-dvh max-[719px]:w-screen max-[719px]:rounded-none"
       aria-labelledby={titleId}
@@ -281,7 +282,7 @@ function ImageViewer({
           />
         </div>
       </div>
-    </dialog>,
+    </DialogFrame>,
     document.body,
   );
 }

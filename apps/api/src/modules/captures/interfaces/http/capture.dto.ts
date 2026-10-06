@@ -96,6 +96,8 @@ export class CaptureDetailDto extends OmitType(CreateCaptureDto, [
   'sourceUrl',
   'assetIds',
 ] as const) {
+  @ApiProperty({ enum: ['pending', 'organized', 'archived'] }) organizationState!: CaptureDetail['organizationState'];
+  @ApiProperty({ enum: ['pending', 'organized'], nullable: true }) archivedFrom!: CaptureDetail['archivedFrom'];
   @ApiPropertyOptional({
     type: CaptureOrganizationDto,
     description: 'Present on list and detail results. Trashed linked pages do not count as organized.',

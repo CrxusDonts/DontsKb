@@ -7,11 +7,13 @@ import {
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
+import { getPlatform } from '../../platform/runtime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { authSession } from '../auth/auth-client';
 import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
+import { documentLinkTarget } from '../documents/document-link-target';
 import { HtmlDialog, rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { type HtmlDraft } from '../html/html-draft-store';
 import { decodeHtmlInput } from '../html/html-input';
@@ -502,18 +504,29 @@ export function DocumentEditor({
           return false;
         },
         click: (_view, event) => {
-          const target =
-            event.target instanceof Element ? event.target.closest<HTMLElement>('[data-internal-link]') : null;
-          const targetDocumentId = target?.dataset.targetDocumentId;
-          if (target === null || targetDocumentId === undefined) {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            composingRef.current ||
+            !onOpenInternalLinkRef.current
+          )
             return false;
-          }
+          const target = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+          if (!target || !_view.dom.contains(target)) return false;
+          const referenceId = target.dataset.targetDocumentId;
+          // Normal hyperlink text remains editable; the atomic [[page]] reference
+          // keeps its existing click-to-open behavior in either mode.
+          if (!referenceId && _view.editable) return false;
+          const destination = referenceId
+            ? { documentId: referenceId, block: target.dataset.targetBlockId || undefined }
+            : documentLinkTarget(target.getAttribute('href') ?? '', getPlatform().apiOrigin);
+          if (!destination) return false;
           event.preventDefault();
-          const targetBlockId = target.dataset.targetBlockId;
-          onOpenInternalLinkRef.current?.(
-            targetDocumentId,
-            targetBlockId === undefined || targetBlockId.length === 0 ? undefined : targetBlockId,
-          );
+          onOpenInternalLinkRef.current?.(destination.documentId, destination.block);
           return true;
         },
       },

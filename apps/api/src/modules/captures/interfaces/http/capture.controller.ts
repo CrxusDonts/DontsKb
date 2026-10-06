@@ -106,6 +106,7 @@ export class CaptureController {
     required: false,
     description: 'Filter the entire matching collection to captures without active linked pages.',
   })
+  @ApiQuery({ name: 'organizationState', enum: ['pending', 'organized', 'archived'], required: false })
   @ApiQuery({ name: 'trashed', type: Boolean, required: false })
   @ApiQuery({ name: 'kind', enum: ['note', 'link', 'quote', 'image'], required: false })
   @ApiQuery({ name: 'source', enum: ['web', 'cli', 'extension'], required: false })

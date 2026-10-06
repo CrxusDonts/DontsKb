@@ -5,6 +5,7 @@ import { useApiClient } from '../../app/providers';
 export type Capture = components['schemas']['CaptureDetailDto'];
 export type CapturePage = components['schemas']['CapturePageDto'];
 export interface CaptureFilters {
+  organizationState?: Capture['organizationState'];
   query?: string;
   kind?: Capture['kind'];
   source?: Capture['source'];
@@ -21,6 +22,7 @@ export const captureKeys = {
       'captures',
       'list',
       {
+        organizationState: filters.organizationState ?? null,
         query: filters.query?.trim() ?? '',
         kind: filters.kind ?? null,
         source: filters.source ?? null,

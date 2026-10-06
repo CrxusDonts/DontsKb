@@ -4275,6 +4275,232 @@
         ]
       }
     },
+    "/api/v1/captures/batch": {
+      "post": {
+        "operationId": "CaptureWorkflowController_batch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureBatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureBatchReceiptDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/merge-preview": {
+      "post": {
+        "operationId": "CaptureWorkflowController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureMergeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureMergePreviewDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/merge-confirm": {
+      "post": {
+        "operationId": "CaptureWorkflowController_confirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureMergeCommitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureMergeReceiptDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/organization-suggestions": {
+      "post": {
+        "operationId": "CaptureWorkflowController_suggest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureSuggestionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureSuggestionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/organization-suggestions/{id}": {
+      "get": {
+        "operationId": "CaptureWorkflowController_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureSuggestionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/organization-suggestions/{id}/adopt": {
+      "post": {
+        "operationId": "CaptureWorkflowController_adopt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureMergePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/organization-suggestions/{id}/cancel": {
+      "post": {
+        "operationId": "CaptureWorkflowController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureSuggestionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
     "/api/v1/captures": {
       "post": {
         "operationId": "CaptureController_create",
@@ -4428,6 +4654,19 @@
             "in": "query",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "organizationState",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending",
+                "organized",
+                "archived"
+              ],
+              "type": "string"
             }
           },
           {
@@ -8714,6 +8953,274 @@
           "warnings"
         ]
       },
+      "CaptureSelectionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "additionalProperties": false,
+        "description": "Unknown properties are rejected.",
+        "required": [
+          "id",
+          "baseRevision"
+        ]
+      },
+      "CaptureBatchDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaptureSelectionDto"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "archive",
+              "restore",
+              "link"
+            ]
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Unknown properties are rejected.",
+        "required": [
+          "clientOperationId",
+          "items",
+          "action"
+        ]
+      },
+      "CaptureBatchResultItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "organizationState": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "organized",
+              "archived"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "organizationState"
+        ]
+      },
+      "CaptureBatchReceiptDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaptureBatchResultItemDto"
+            }
+          }
+        },
+        "required": [
+          "clientOperationId",
+          "items"
+        ]
+      },
+      "CaptureMergeDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaptureSelectionDto"
+            }
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Unknown properties are rejected.",
+        "required": [
+          "clientOperationId",
+          "items",
+          "title",
+          "parentId"
+        ]
+      },
+      "CaptureMergePreviewDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaptureSelectionDto"
+            }
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientOperationId",
+          "items",
+          "title",
+          "parentId",
+          "markdown",
+          "digest"
+        ]
+      },
+      "CaptureMergeCommitDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Unknown properties are rejected.",
+        "required": [
+          "clientOperationId",
+          "digest"
+        ]
+      },
+      "CaptureMergeReceiptDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaptureBatchResultItemDto"
+            }
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "webPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientOperationId",
+          "items",
+          "documentId",
+          "webPath"
+        ]
+      },
+      "CaptureSuggestionRequestDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Unknown properties are rejected.",
+        "required": [
+          "clientOperationId"
+        ]
+      },
+      "CaptureSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "clientOperationId",
+          "conversationId",
+          "runId",
+          "status",
+          "markdown"
+        ]
+      },
       "BrowserCapturePreviewDto": {
         "type": "object",
         "properties": {
@@ -8886,6 +9393,22 @@
               "extension"
             ]
           },
+          "organizationState": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "organized",
+              "archived"
+            ]
+          },
+          "archivedFrom": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "organized"
+            ],
+            "nullable": true
+          },
           "organization": {
             "description": "Present on list and detail results. Trashed linked pages do not count as organized.",
             "allOf": [
@@ -8993,6 +9516,8 @@
           "clientOperationId",
           "rawText",
           "source",
+          "organizationState",
+          "archivedFrom",
           "id",
           "workspaceId",
           "actorId",

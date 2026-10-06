@@ -1,3 +1,4 @@
+import { ToolbarButton as UiToolbarButton } from '../../ui/toolbar-button';
 import { Button } from '../../ui/button';
 import {
   CodeIcon,
@@ -190,7 +191,7 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
       options={selectionToolbarOptions(workspaceMain, coarsePointer)}
     >
       {documentId ? (
-        <button
+        <UiToolbarButton
           className="selection-agent-action"
           type="button"
           aria-describedby={shortcutHintId}
@@ -203,7 +204,7 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
           <kbd className="selection-agent-shortcut" aria-hidden="true">
             ⌘/Ctrl ⇧ A
           </kbd>
-        </button>
+        </UiToolbarButton>
       ) : null}
       <span className="sr-only" id={shortcutHintId}>
         快捷键：Command 或 Control、Shift、A；Escape 关闭选区浮层。
@@ -262,7 +263,7 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
             <EraserIcon aria-hidden size={17} />
           </ToolbarButton>
           <div className="selection-toolbar-link">
-            <button
+            <UiToolbarButton
               className="editor-toolbar-button"
               type="button"
               aria-label={active.link ? '编辑链接' : '添加链接'}
@@ -275,7 +276,7 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
               }}
             >
               <LinkSimpleIcon aria-hidden size={17} />
-            </button>
+            </UiToolbarButton>
             <LinkPopover editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
           </div>
         </>

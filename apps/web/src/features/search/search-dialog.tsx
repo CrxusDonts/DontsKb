@@ -1,3 +1,8 @@
+import { Input } from '../../ui/input';
+import { pagePaths } from '../../ui/page-paths';
+import { DialogSurface } from '../../ui/dialog';
+import { PagePicker } from '../../ui/page-picker';
+import { Combobox } from '../../ui/combobox';
 import { CardsIcon, FileTextIcon, FunnelSimpleIcon, MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,7 +15,7 @@ import {
   useState,
 } from 'react';
 import { useApiClient } from '../../app/providers';
-import { BrandSelect } from '../../ui/brand-select';
+import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -270,7 +275,7 @@ export function SearchDialog({
         }
       }}
     >
-      <section
+      <DialogSurface
         ref={dialogRef}
         className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
         role="dialog"
@@ -283,7 +288,7 @@ export function SearchDialog({
             搜索知识库
           </h2>
           <MagnifyingGlassIcon aria-hidden="true" size={18} />
-          <input
+          <Input
             ref={inputRef}
             type="text"
             role="combobox"
@@ -401,7 +406,7 @@ export function SearchDialog({
           >
             <label>
               标签
-              <BrandSelect disabled={scope === 'captures'} aria-label="筛选标签" value={tag} onValueChange={setTag}>
+              <Combobox disabled={scope === 'captures'} aria-label="筛选标签" value={tag} onValueChange={setTag}>
                 <option value="">全部标签</option>
                 {tag && !(tagOptions.data ?? []).some(item => item.normalizedName === tag) ? (
                   <option value={tag}>所选标签已不可用（{tag}）</option>
@@ -411,11 +416,11 @@ export function SearchDialog({
                     {item.name}
                   </option>
                 ))}
-              </BrandSelect>
+              </Combobox>
             </label>
             <label>
               页面范围
-              <BrandSelect
+              <PagePicker
                 disabled={scope === 'captures'}
                 aria-label="筛选页面子树"
                 value={rootDocumentId}
@@ -427,15 +432,14 @@ export function SearchDialog({
                 ) : null}
                 {treeOptions.map(item => (
                   <option key={item.id} value={item.id}>
-                    {'　'.repeat(item.depth)}
-                    {item.displayTitle ?? item.title}（含子页面）
+                    {pagePaths(treeOptions).find(page => page.id === item.id)?.title ?? item.title}（含子页面）
                   </option>
                 ))}
-              </BrandSelect>
+              </PagePicker>
             </label>
             <label>
               更新时间
-              <BrandSelect
+              <Select
                 aria-label="筛选更新时间"
                 value={updatedRange}
                 onValueChange={value => {
@@ -448,7 +452,7 @@ export function SearchDialog({
                 <option value="all">全部时间</option>
                 <option value="7">最近 7 天</option>
                 <option value="30">最近 30 天</option>
-              </BrandSelect>
+              </Select>
             </label>
             {tag || rootDocumentId || updatedAfter ? (
               <Button
@@ -618,7 +622,7 @@ export function SearchDialog({
           <span>Enter 打开</span>
           <span className="ml-auto">Esc 关闭</span>
         </footer>
-      </section>
+      </DialogSurface>
     </div>
   );
 }

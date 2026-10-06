@@ -1,3 +1,7 @@
+import { PagePicker } from '../../ui/page-picker';
+import { DialogFrame } from '../../ui/dialog';
+import { Checkbox } from '../../ui/checkbox';
+import { Textarea } from '../../ui/textarea';
 import { createBlockId, parseHtmlEmbedAttributes, type HtmlEmbedAttributes } from '@dontskb/editor';
 import { CodeIcon, FileHtmlIcon, UploadSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -133,7 +137,7 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
   if (closed) return null;
   if (accountKey) return <HtmlDialogSession key={accountKey} {...props} draftKey={accountKey} />;
   return createPortal(
-    <dialog
+    <DialogFrame
       ref={dialog}
       className="html-dialog"
       aria-label="HTML 草稿"
@@ -148,7 +152,7 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
           取消
         </Button>
       </div>
-    </dialog>,
+    </DialogFrame>,
     document.body,
   );
 }
@@ -598,7 +602,7 @@ function HtmlDialogSession({
               ? '保存修改'
               : '插入文章';
   return createPortal(
-    <dialog
+    <DialogFrame
       ref={dialog}
       className="html-dialog fixed inset-0 m-auto box-border w-[min(960px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] overflow-hidden rounded-2xl border border-solid border-subtle bg-raised p-0 text-foreground shadow-[var(--shadow-overlay)] open:flex open:flex-col max-md:h-dvh max-md:max-h-none max-md:w-screen max-md:rounded-none"
       aria-labelledby={`${id}-title`}
@@ -722,7 +726,7 @@ function HtmlDialogSession({
                 选择文件
               </Button>
             </div>
-            <textarea
+            <Textarea
               ref={sourceInput}
               id={`${id}-source`}
               className={`${inputClassName} min-h-56 resize-y font-mono text-xs max-md:text-base`}
@@ -836,13 +840,13 @@ function HtmlDialogSession({
                   htmlFor={`${id}-parent`}
                 >
                   保存到
-                  <select
+                  <PagePicker
                     id={`${id}-parent`}
                     className={`${inputClassName} w-auto flex-1`}
                     aria-label="保存到"
                     value={draft.parentId ?? ''}
                     disabled={disabled}
-                    onChange={event => update({ parentId: event.currentTarget.value || null })}
+                    onValueChange={value => update({ parentId: value || null })}
                   >
                     <option value="">个人工作区</option>
                     {draft.parentId && !destinations.some(item => item.id === draft.parentId) ? (
@@ -853,7 +857,7 @@ function HtmlDialogSession({
                         {item.title}
                       </option>
                     ))}
-                  </select>
+                  </PagePicker>
                 </label>
               ) : (
                 <p className="m-0 text-xs text-muted">
@@ -867,7 +871,7 @@ function HtmlDialogSession({
                 <div className="grid gap-4 pt-3 pb-2">
                   <label className="grid gap-2 text-sm" htmlFor={`${id}-caption`}>
                     说明
-                    <textarea
+                    <Textarea
                       id={`${id}-caption`}
                       className={`${inputClassName} min-h-20 resize-y`}
                       value={draft.caption}
@@ -877,10 +881,8 @@ function HtmlDialogSession({
                     />
                   </label>
                   <label className="flex min-h-11 items-start gap-3 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label="加载外部资源"
-                      className="mt-1 size-4 accent-accent"
                       checked={draft.externalResources}
                       disabled={disabled}
                       onChange={event => update({ externalResources: event.currentTarget.checked })}
@@ -957,7 +959,7 @@ function HtmlDialogSession({
           </Button>
         </div>
       </footer>
-    </dialog>,
+    </DialogFrame>,
     document.body,
   );
 }

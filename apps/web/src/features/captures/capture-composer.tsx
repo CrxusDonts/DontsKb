@@ -1,3 +1,5 @@
+import { DialogFrame } from '../../ui/dialog';
+import { Textarea } from '../../ui/textarea';
 import { CheckCircleIcon, LinkIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -103,7 +105,7 @@ export function CaptureComposer(props: CaptureComposerProps) {
   // The modal and trigger focus belong to the whole interaction, including identity
   // loading/errors. Owned content may mount/unmount without replacing the dialog.
   return (
-    <dialog
+    <DialogFrame
       ref={dialog}
       className="capture-composer box-border w-[min(600px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-y-auto rounded-2xl border border-solid border-subtle bg-panel p-6 text-foreground shadow-[var(--shadow-float)] max-[599px]:m-0 max-[599px]:mt-auto max-[599px]:w-full max-[599px]:max-w-full max-[599px]:rounded-b-none max-[599px]:px-4 max-[599px]:pb-[calc(20px+env(safe-area-inset-bottom))]"
       aria-labelledby={titleId}
@@ -128,7 +130,7 @@ export function CaptureComposer(props: CaptureComposerProps) {
       ) : props.open ? (
         <AuthenticatedCaptureComposer {...props} dialog={dialog} requestClose={requestClose} />
       ) : null}
-    </dialog>
+    </DialogFrame>
   );
 }
 
@@ -588,7 +590,7 @@ function OwnedCaptureComposer({
             <label htmlFor="capture-input" className="sr-only">
               收集内容
             </label>
-            <textarea
+            <Textarea
               className={`${inputClassName} min-h-44 resize-y text-base leading-7`}
               id="capture-input"
               ref={input}
@@ -628,7 +630,7 @@ function OwnedCaptureComposer({
                 </label>
                 <label>
                   备注
-                  <textarea
+                  <Textarea
                     className={`${inputClassName} resize-y text-base leading-6`}
                     readOnly={locked}
                     rows={2}

@@ -1,0 +1,155 @@
+/* 设计 Token —— 浅色为默认主题，[data-theme="dark"] 覆写暗色。
+   所有组件只引用变量，不写死颜色，保证双主题一致。 */
+:root {
+  --font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  color-scheme: light;
+
+  /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
+  --surface-base: #fbfaf7;
+  --surface-panel: #eae8e2;
+  --surface-raised: #ffffff;
+  --surface-hover: #e9e7e1;
+  --surface-selected: #e7ede6;
+
+  /* 文字层级 */
+  --text-primary: #242622;
+  --text-secondary: #60645c;
+  --text-muted: #63685f;
+
+  /* 状态色 */
+  --status-warning: #8a5a1e;
+  --status-danger: #a03d32;
+  --status-success: #37714f;
+  --status-danger-surface: #fdf0ec;
+  --status-danger-border: #efc8bf;
+  --notice-info: #2f6288;
+  --notice-info-surface: #eef4fa;
+  --notice-info-border: #c4d8ea;
+  --notice-tip-surface: #eef5ee;
+  --notice-tip-border: #c6dcc9;
+
+  /* 代码与语法高亮 */
+  --code-surface: #f2f1ec;
+  --code-header: #e9e7e0;
+  --code-border: #d8d5cc;
+  --syntax-keyword: #8b4d9a;
+  --syntax-string: #2c7040;
+  --syntax-number: #9a5218;
+  --syntax-function: #2260a8;
+  --syntax-type: #826515;
+  --syntax-property: #94405a;
+  --syntax-comment: #686d67;
+  --syntax-added: #e2f0de;
+  --syntax-deleted: #f9e7e3;
+
+  /* 边框 */
+  --border-subtle: #dedcd5;
+  --border-strong: #b5b9ad;
+
+  /* 品牌 accent：沉静绿 */
+  --accent: #35624d;
+  --accent-border: transparent;
+  --accent-hover: #2a503e;
+  --accent-surface: #e7ede6;
+  --accent-contrast: #ffffff;
+  --focus-ring: #35624d;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px rgb(40 37 30 / 6%), 0 1px 3px rgb(40 37 30 / 5%);
+  --shadow-overlay: 0 24px 56px -12px rgb(40 37 30 / 22%), 0 8px 20px -8px rgb(40 37 30 / 12%);
+  --shadow-float: 0 4px 14px -2px rgb(40 37 30 / 12%), 0 2px 5px -1px rgb(40 37 30 / 8%);
+  --overlay-scrim: rgb(36 43 39 / 42%);
+  --overlay-scrim-strong: rgb(29 28 25 / 65%);
+
+  /* 字体：Inter 若本机已装则优先，否则回退系统中文字体栈 */
+  --font-sans:
+    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Segoe UI", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* 圆角 */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* 间距 */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* 动效规格：微交互 140ms 颜色/透明度；菜单与 Toast 180ms opacity/4px transform；
+     面板/对话框 200ms opacity/transform；切页 140ms opacity；定位提示 <=1500ms。
+     大表面用 ease-out；spring 只用于小控件。不对正文宽高/网格列做过渡。
+     所有动效服从 prefers-reduced-motion，全局兜底见 tailwind.css。 */
+  --motion-fast: 140ms;
+  --motion-standard: 200ms;
+  --motion-slow: 320ms;
+  --motion-enter: 180ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --motion-ease-out: var(--ease-out);
+
+  --block-control-height: 2rem;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-base: #1b1c1a;
+  --surface-panel: #232420;
+  --surface-raised: #2b2d28;
+  --surface-hover: #323b32;
+  --surface-selected: #354a39;
+
+  --text-primary: #eeefe9;
+  --text-secondary: #b0b4a9;
+  --text-muted: #a0a698;
+
+  --status-warning: #d9a05b;
+  --status-danger: #e08073;
+  --status-success: #7fbf96;
+  --status-danger-surface: #3a241f;
+  --status-danger-border: #6b4239;
+  --notice-info: #8fbddd;
+  --notice-info-surface: #1f2c38;
+  --notice-info-border: #37536b;
+  --notice-tip-surface: #23301f;
+  --notice-tip-border: #3d5738;
+
+  --code-surface: #22211b;
+  --code-header: #2c2b23;
+  --code-border: #3d3b31;
+  --syntax-keyword: #c792d8;
+  --syntax-string: #8fce9e;
+  --syntax-number: #e0a06a;
+  --syntax-function: #7ab3e8;
+  --syntax-type: #d8bd6a;
+  --syntax-property: #e08ba0;
+  --syntax-comment: #a0a59d;
+  --syntax-added: #26392a;
+  --syntax-deleted: #402723;
+
+  --border-subtle: #44483e;
+  --border-strong: #68715f;
+
+  --accent: #a4c9ae;
+  --accent-hover: #bdddc5;
+  --accent-surface: #354a39;
+  --accent-contrast: #18251d;
+  --focus-ring: #a4c9ae;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-overlay: 0 24px 56px -12px rgb(0 0 0 / 55%), 0 8px 20px -8px rgb(0 0 0 / 40%);
+  --shadow-float: 0 4px 14px -2px rgb(0 0 0 / 45%), 0 2px 5px -1px rgb(0 0 0 / 35%);
+  --overlay-scrim: rgb(4 8 6 / 62%);
+  --overlay-scrim-strong: rgb(0 0 0 / 76%);
+}

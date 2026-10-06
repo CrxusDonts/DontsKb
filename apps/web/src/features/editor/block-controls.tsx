@@ -1,3 +1,4 @@
+import { MenuItem } from '../../ui/menu';
 import {
   type BlockConversion,
   type BlockDirection,
@@ -189,66 +190,66 @@ export function BlockActionsMenu({
         }
       }}
     >
-      <button type="button" role="menuitem" onClick={() => onInsert('before')}>
+      <MenuItem type="button" role="menuitem" onClick={() => onInsert('before')}>
         在上方插入块
-      </button>
-      <button type="button" role="menuitem" onClick={() => onInsert('after')}>
+      </MenuItem>
+      <MenuItem type="button" role="menuitem" onClick={() => onInsert('after')}>
         在下方插入块
-      </button>
+      </MenuItem>
       {onCopyLink ? (
-        <button type="button" role="menuitem" onClick={onCopyLink}>
+        <MenuItem type="button" role="menuitem" onClick={onCopyLink}>
           复制块链接
-        </button>
+        </MenuItem>
       ) : null}
-      <button type="button" role="menuitem" onClick={() => onMove('up')}>
+      <MenuItem type="button" role="menuitem" onClick={() => onMove('up')}>
         上移块
-      </button>
-      <button type="button" role="menuitem" onClick={() => onMove('down')}>
+      </MenuItem>
+      <MenuItem type="button" role="menuitem" onClick={() => onMove('down')}>
         下移块
-      </button>
-      <button type="button" role="menuitem" onClick={onIndent}>
+      </MenuItem>
+      <MenuItem type="button" role="menuitem" onClick={onIndent}>
         增加缩进
-      </button>
-      <button type="button" role="menuitem" onClick={onOutdent}>
+      </MenuItem>
+      <MenuItem type="button" role="menuitem" onClick={onOutdent}>
         减少缩进
-      </button>
+      </MenuItem>
       {canConvert ? (
         <>
           <div className="block-menu-label">转换为</div>
-          <button type="button" role="menuitem" onClick={() => onConvert('paragraph')}>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('paragraph')}>
             正文
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('heading', 1)}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('heading', 1)}>
             一级标题
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('heading', 2)}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('heading', 2)}>
             二级标题
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('heading', 3)}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('heading', 3)}>
             三级标题
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('bulletList')}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('bulletList')}>
             无序列表
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('orderedList')}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('orderedList')}>
             有序列表
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('taskList')}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('taskList')}>
             待办列表
-          </button>
-          <button type="button" role="menuitem" onClick={() => onConvert('blockquote')}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onConvert('blockquote')}>
             引用
-          </button>
+          </MenuItem>
           <div className="block-menu-separator" role="separator" />
         </>
       ) : null}
-      <button type="button" role="menuitem" onClick={onDuplicate}>
+      <MenuItem type="button" role="menuitem" onClick={onDuplicate}>
         复制块
-      </button>
-      <button className="block-menu-danger" type="button" role="menuitem" onClick={onDelete}>
+      </MenuItem>
+      <MenuItem className="block-menu-danger" type="button" role="menuitem" onClick={onDelete}>
         <TrashIcon aria-hidden size={15} />
         删除块
-      </button>
+      </MenuItem>
     </div>
   );
 }

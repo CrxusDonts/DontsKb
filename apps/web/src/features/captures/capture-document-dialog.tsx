@@ -1,11 +1,13 @@
+import { DialogFrame } from '../../ui/dialog';
+import { Checkbox } from '../../ui/checkbox';
+import { PagePicker } from '../../ui/page-picker';
 import type { EditorBlock } from '@dontskb/editor';
 import { fromMarkdown } from '@dontskb/editor/markdown';
 import { CheckCircleIcon, FileTextIcon, XIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, Fragment, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
-import { BrandSelect } from '../../ui/brand-select';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { Input } from '../../ui/input';
@@ -197,7 +199,7 @@ export function CaptureDocumentDialog({
     if (await closeGuard.current()) onClose();
   }
   return (
-    <dialog
+    <DialogFrame
       ref={dialog}
       className="capture-document-dialog box-border w-[min(720px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-2xl border border-solid border-subtle bg-panel p-6 text-foreground shadow-[var(--shadow-float)] max-[599px]:px-4"
       aria-labelledby="capture-document-heading"
@@ -244,7 +246,7 @@ export function CaptureDocumentDialog({
           </label>
           <label className="my-4 grid gap-2 text-sm font-medium">
             目标父页面
-            <BrandSelect
+            <PagePicker
               aria-label="目标父页面"
               value={parentId ?? ''}
               disabled={busy || unknown || !loaded}
@@ -256,7 +258,7 @@ export function CaptureDocumentDialog({
                   {page.title}
                 </option>
               ))}
-            </BrandSelect>
+            </PagePicker>
           </label>
           <section className="mt-6" aria-label="生成内容预览">
             <div className="mb-3 flex items-center gap-2 text-muted">
@@ -315,9 +317,7 @@ export function CaptureDocumentDialog({
                   key={page.id}
                   className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-hover has-[:checked]:bg-accent-soft"
                 >
-                  <input
-                    className="size-4 shrink-0 accent-[var(--accent)]"
-                    type="checkbox"
+                  <Checkbox
                     checked={selected.includes(page.id)}
                     disabled={busy}
                     onChange={event =>
@@ -356,35 +356,82 @@ export function CaptureDocumentDialog({
           {error}
         </p>
       ) : null}
-    </dialog>
+    </DialogFrame>
   );
 }
 
-// The server emits only literal paragraphs, section headings, attachment labels and a source link.
+// Originals are literal; AI drafts may contain lists, code and tables. Review stays static.
 // Parse through the same Markdown codec; never inject source HTML or load remote media in this review.
-function CaptureDocumentContent({ markdown }: { markdown: string }) {
+export function CaptureDocumentContent({ markdown }: { markdown: string }) {
   const content = useMemo(() => fromMarkdown(markdown).content, [markdown]);
   function inline(node: EditorBlock, key: number): ReactNode {
     if (node.type === 'hardBreak') return <br key={key} />;
     if (node.type !== 'text') return node.content?.map(inline) ?? null;
-    const href = node.marks?.find(mark => mark.type === 'link')?.attrs?.href;
-    return typeof href === 'string' && /^https?:/.test(href) && !href.startsWith('https://capture-assets.invalid/') ? (
-      <a key={key} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-        {node.text}
-      </a>
-    ) : (
-      node.text
-    );
+    let value: ReactNode = node.text;
+    for (const mark of node.marks ?? []) {
+      if (mark.type === 'bold') value = <strong>{value}</strong>;
+      if (mark.type === 'italic') value = <em>{value}</em>;
+      if (mark.type === 'strike') value = <s>{value}</s>;
+      if (mark.type === 'code') value = <code>{value}</code>;
+      if (mark.type === 'link' && typeof mark.attrs?.href === 'string') {
+        try {
+          const url = new URL(mark.attrs.href);
+          if (
+            /^https?:$/.test(url.protocol) &&
+            !url.username &&
+            !url.password &&
+            url.hostname !== 'capture-assets.invalid'
+          )
+            value = (
+              <a href={url.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+                {value}
+              </a>
+            );
+        } catch {
+          /* Keep malformed and private asset links as readable labels. */
+        }
+      }
+    }
+    return <Fragment key={key}>{value}</Fragment>;
+  }
+  function block(node: EditorBlock, key: number): ReactNode {
+    const children = node.content?.map(block);
+    if (node.type === 'text' || node.type === 'hardBreak') return inline(node, key);
+    if (node.type === 'heading') return <h4 key={key}>{node.content?.map(inline)}</h4>;
+    if (node.type === 'paragraph') return <p key={key}>{node.content?.map(inline)}</p>;
+    if (node.type === 'bulletList') return <ul key={key}>{children}</ul>;
+    if (node.type === 'orderedList')
+      return (
+        <ol key={key} start={typeof node.attrs?.start === 'number' ? node.attrs.start : 1}>
+          {children}
+        </ol>
+      );
+    if (node.type === 'listItem') return <li key={key}>{children}</li>;
+    if (node.type === 'blockquote') return <blockquote key={key}>{children}</blockquote>;
+    if (node.type === 'codeBlock')
+      return (
+        <pre key={key} className="max-w-full overflow-x-auto rounded bg-hover p-3">
+          <code>{node.content?.map(inline)}</code>
+        </pre>
+      );
+    if (node.type === 'horizontalRule') return <hr key={key} />;
+    if (node.type === 'table')
+      return (
+        <div key={key} className="max-w-full overflow-x-auto">
+          <table>
+            <tbody>{children}</tbody>
+          </table>
+        </div>
+      );
+    if (node.type === 'tableRow') return <tr key={key}>{children}</tr>;
+    if (node.type === 'tableCell') return <td key={key}>{children}</td>;
+    if (node.type === 'tableHeader') return <th key={key}>{children}</th>;
+    if (node.type === 'image') return <p key={key}>[图片：{String(node.attrs?.alt ?? '预览中不加载外部图片')}]</p>;
+    return <div key={key}>{children}</div>;
   }
   return (
-    <div className="capture-document-content max-h-[40dvh] overflow-y-auto rounded-xl border border-solid border-subtle bg-surface p-5 text-sm leading-7 [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap [&_p]:my-3 [&_h4]:mb-2 [&_h4]:mt-5 [&_h4]:text-base [&_h4:first-child]:mt-0 [&_a]:text-accent">
-      {content.content?.map((block, index) =>
-        block.type === 'heading' ? (
-          <h4 key={index}>{block.content?.map(inline)}</h4>
-        ) : (
-          <p key={index}>{block.content?.map(inline)}</p>
-        ),
-      )}
+    <div className="capture-document-content max-h-[40dvh] overflow-y-auto rounded-xl border border-solid border-subtle bg-surface p-5 text-sm leading-7 [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap [&_p]:my-3 [&_h4]:mb-2 [&_h4]:mt-5 [&_h4]:text-base [&_h4:first-child]:mt-0 [&_a]:text-accent [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:border-subtle [&_blockquote]:pl-3 [&_td]:border [&_td]:border-subtle [&_td]:p-2 [&_th]:border [&_th]:border-subtle [&_th]:p-2">
+      {content.content?.map(block)}
     </div>
   );
 }

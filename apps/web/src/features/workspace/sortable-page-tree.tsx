@@ -1,3 +1,5 @@
+import { MenuItem } from '../../ui/menu';
+import { MenuSurface } from '../../ui/menu';
 import {
   closestCenter,
   DndContext,
@@ -165,7 +167,7 @@ function PageTreeMenu({
   const buttons = () =>
     Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
   return createPortal(
-    <div
+    <MenuSurface
       ref={root}
       className="page-tree-menu"
       role="menu"
@@ -194,14 +196,14 @@ function PageTreeMenu({
       <p className="page-tree-menu-title">{pageLabel(state.item)}</p>
       {choosingDestination ? (
         <>
-          <button type="button" role="menuitem" onClick={() => setChoosingDestination(false)}>
+          <MenuItem type="button" role="menuitem" onClick={() => setChoosingDestination(false)}>
             返回页面操作
-          </button>
-          <button type="button" role="menuitem" disabled={state.item.parentId === null} onClick={() => onMove(null)}>
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" disabled={state.item.parentId === null} onClick={() => onMove(null)}>
             工作区顶层
-          </button>
+          </MenuItem>
           {moveTargets.map(target => (
-            <button
+            <MenuItem
               key={target.id}
               type="button"
               role="menuitem"
@@ -212,12 +214,12 @@ function PageTreeMenu({
               style={{ paddingInlineStart: 9 + Math.min(target.depth, 6) * 12 }}
             >
               {pageLabel(target)}
-            </button>
+            </MenuItem>
           ))}
         </>
       ) : (
         <>
-          <button
+          <MenuItem
             type="button"
             role="menuitem"
             onClick={() => {
@@ -226,9 +228,9 @@ function PageTreeMenu({
             }}
           >
             打开页面
-          </button>
+          </MenuItem>
           {onCreate ? (
-            <button
+            <MenuItem
               type="button"
               role="menuitem"
               disabled={createPageBusy}
@@ -238,12 +240,12 @@ function PageTreeMenu({
               }}
             >
               新建子页面
-            </button>
+            </MenuItem>
           ) : null}
-          <button type="button" role="menuitem" onClick={() => setChoosingDestination(true)}>
+          <MenuItem type="button" role="menuitem" onClick={() => setChoosingDestination(true)}>
             移动页面
-          </button>
-          <button
+          </MenuItem>
+          <MenuItem
             type="button"
             role="menuitem"
             onClick={() => {
@@ -254,7 +256,7 @@ function PageTreeMenu({
             }}
           >
             复制页面链接
-          </button>
+          </MenuItem>
         </>
       )}
       {copyStatus ? (
@@ -262,7 +264,7 @@ function PageTreeMenu({
           {copyStatus}
         </p>
       ) : null}
-    </div>,
+    </MenuSurface>,
     document.body,
   );
 }

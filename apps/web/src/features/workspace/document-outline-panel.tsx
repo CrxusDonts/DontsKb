@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button';
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBulletsIcon } from '@phosphor-icons/react';
 import { type RefObject, useMemo } from 'react';
@@ -30,7 +31,9 @@ export function DocumentOutlinePanel({
         <ol className="m-0 grid list-none gap-1 p-0">
           {entries.map(entry => (
             <li key={entry.blockId}>
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 type="button"
                 aria-current={active === entry.blockId ? 'location' : undefined}
                 className="min-h-9 w-full cursor-pointer break-words rounded-md border-0 bg-transparent py-2 pr-2 text-left text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
@@ -40,7 +43,7 @@ export function DocumentOutlinePanel({
                 }}
               >
                 {entry.title}
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
@@ -68,7 +71,9 @@ export function DocumentOutlineToggle({
   const snapshot = live ? live.documentContent : content;
   const available = useMemo(() => snapshot && deriveDocumentOutline(snapshot).length > 0, [snapshot]);
   return available ? (
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       className="outline-reveal icon-button"
       type="button"
       aria-label="展开本文目录"
@@ -76,6 +81,6 @@ export function DocumentOutlineToggle({
       onClick={onToggle}
     >
       <ListBulletsIcon size={18} />
-    </button>
+    </Button>
   ) : null;
 }

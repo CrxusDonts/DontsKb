@@ -1,7 +1,8 @@
 import { FunnelSimpleIcon, MagnifyingGlassIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
-import { BrandSelect } from '../../ui/brand-select';
+import { Checkbox } from '../../ui/checkbox';
+import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -20,6 +21,16 @@ import { CaptureUndoNotice } from './capture-undo';
 import { useCaptureListMotion } from './use-capture-list-motion';
 
 export interface CaptureInboxProps {
+  workbench?:
+    | {
+        disabled: boolean;
+        checked: readonly string[];
+        activeId: string | null;
+        toggle: (id: string) => void;
+        inspect: (capture: Capture) => void;
+        onItems: (items: Capture[]) => void;
+      }
+    | undefined;
   api?: CaptureApi | undefined;
   filters: CaptureFilters;
   onFiltersChange: (filters: CaptureFilters) => void;
@@ -28,6 +39,7 @@ export interface CaptureInboxProps {
 }
 export function CaptureInbox({
   api: override,
+  workbench,
   filters,
   onFiltersChange,
   onCollect,
@@ -47,7 +59,9 @@ export function CaptureInbox({
   };
   const api = useCaptureApi(override);
   const client = useQueryClient();
-  const onlyUnorganized = filters.unorganized ?? false;
+  const onlyUnorganized = workbench
+    ? !filters.trashed && (filters.organizationState ?? 'pending') === 'pending'
+    : (filters.unorganized ?? false);
   const toggleOrganization = () => onFiltersChange({ ...filters, unorganized: !onlyUnorganized });
   const key = captureKeys.list(filters);
   const filterKey = JSON.stringify(key);
@@ -78,7 +92,12 @@ export function CaptureInbox({
     };
   }, [filtersOpen]);
   const hasFilters = Boolean(
-    filters.query?.trim() || filters.kind || filters.source || filters.trashed || filters.unorganized,
+    (filters.organizationState && filters.organizationState !== 'pending') ||
+      filters.query?.trim() ||
+      filters.kind ||
+      filters.source ||
+      filters.trashed ||
+      filters.unorganized,
   );
   const listing = useInfiniteQuery({
     queryKey: key,
@@ -220,6 +239,10 @@ export function CaptureInbox({
     ...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values(),
   ];
   const visibleItems = items;
+  const itemVersionKey = items.map(item => `${item.id}:${item.revision}:${item.organizationState}`).join('|');
+  useEffect(() => {
+    workbench?.onItems(items);
+  }, [itemVersionKey, workbench?.onItems]);
   const listRoot = useRef<HTMLDivElement>(null);
   useCaptureListMotion(listRoot, items.map(item => item.id).join('|'));
   const clearFilter = (key: keyof CaptureFilters) => {
@@ -233,7 +256,9 @@ export function CaptureInbox({
       <CaptureComposer open={composing} onClose={() => setComposing(false)} />
       <div className="capture-list-heading mb-5 flex min-h-11 flex-wrap items-center gap-3">
         {filters.trashed ? <p className="m-0 flex-1 text-sm font-medium text-muted">收集回收站</p> : null}
-        <div className="capture-inbox-toolbar flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-3">
+        <div
+          className={`capture-inbox-toolbar flex min-w-0 ${workbench ? 'flex-[1_1_180px]' : 'flex-[1_1_320px]'} flex-wrap items-center gap-3`}
+        >
           <label className="capture-search relative min-w-0 flex-[1_1_220px]">
             <span className="sr-only">搜索收集</span>
             <MagnifyingGlassIcon
@@ -249,91 +274,95 @@ export function CaptureInbox({
               placeholder="搜索链接、文字、想法"
             />
           </label>
-          <Button
-            className="min-h-11 leading-normal"
-            type="button"
-            aria-pressed={onlyUnorganized}
-            onClick={toggleOrganization}
-          >
-            只看未整理
-          </Button>
-          <div className="capture-filter-control relative" ref={filterControl}>
-            <Button
-              className="min-h-11 leading-normal"
-              ref={filterTrigger}
-              type="button"
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen(value => !value)}
-            >
-              <FunnelSimpleIcon size={18} aria-hidden="true" />
-              筛选{hasFilters ? '（已启用）' : ''}
-            </Button>
-            {filtersOpen ? (
-              <div
-                className="capture-filter-popover absolute box-border right-0 top-[calc(100%+8px)] z-30 grid w-[min(280px,calc(100vw-32px))] gap-4 rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
-                role="group"
-                aria-label="收集筛选"
+          {!workbench ? (
+            <>
+              <Button
+                className="min-h-11 leading-normal"
+                type="button"
+                aria-pressed={onlyUnorganized}
+                onClick={toggleOrganization}
               >
-                <label className="grid gap-2 text-sm text-muted">
-                  <span>内容类型</span>
-                  <BrandSelect
-                    aria-label="内容类型"
-                    value={filters.kind ?? ''}
-                    onValueChange={value => {
-                      const next = { ...filters };
-                      if (value) next.kind = value as Capture['kind'];
-                      else delete next.kind;
-                      onFiltersChange(next);
-                    }}
-                  >
-                    <option value="">全部类型</option>
-                    {Object.entries(captureKindLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </BrandSelect>
-                </label>
-                <label className="grid gap-2 text-sm text-muted">
-                  <span>来源入口</span>
-                  <BrandSelect
-                    aria-label="来源入口"
-                    value={filters.source ?? ''}
-                    onValueChange={value => {
-                      const next = { ...filters };
-                      if (value) next.source = value as Capture['source'];
-                      else delete next.source;
-                      onFiltersChange(next);
-                    }}
-                  >
-                    <option value="">全部来源</option>
-                    {Object.entries(captureSourceLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </BrandSelect>
-                </label>
+                只看未整理
+              </Button>
+              <div className="capture-filter-control relative" ref={filterControl}>
                 <Button
                   className="min-h-11 leading-normal"
+                  ref={filterTrigger}
                   type="button"
-                  aria-pressed={Boolean(filters.trashed)}
-                  onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen(value => !value)}
                 >
-                  {filters.trashed ? '查看正常收集' : '查看收集回收站'}
+                  <FunnelSimpleIcon size={18} aria-hidden="true" />
+                  筛选{hasFilters ? '（已启用）' : ''}
                 </Button>
+                {filtersOpen ? (
+                  <div
+                    className="capture-filter-popover absolute box-border right-0 top-[calc(100%+8px)] z-30 grid w-[min(280px,calc(100vw-32px))] gap-4 rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
+                    role="group"
+                    aria-label="收集筛选"
+                  >
+                    <label className="grid gap-2 text-sm text-muted">
+                      <span>内容类型</span>
+                      <Select
+                        aria-label="内容类型"
+                        value={filters.kind ?? ''}
+                        onValueChange={value => {
+                          const next = { ...filters };
+                          if (value) next.kind = value as Capture['kind'];
+                          else delete next.kind;
+                          onFiltersChange(next);
+                        }}
+                      >
+                        <option value="">全部类型</option>
+                        {Object.entries(captureKindLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <label className="grid gap-2 text-sm text-muted">
+                      <span>来源入口</span>
+                      <Select
+                        aria-label="来源入口"
+                        value={filters.source ?? ''}
+                        onValueChange={value => {
+                          const next = { ...filters };
+                          if (value) next.source = value as Capture['source'];
+                          else delete next.source;
+                          onFiltersChange(next);
+                        }}
+                      >
+                        <option value="">全部来源</option>
+                        {Object.entries(captureSourceLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <Button
+                      className="min-h-11 leading-normal"
+                      type="button"
+                      aria-pressed={Boolean(filters.trashed)}
+                      onClick={() => onFiltersChange({ ...filters, trashed: !filters.trashed })}
+                    >
+                      {filters.trashed ? '查看正常收集' : '查看收集回收站'}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            </>
+          ) : null}
         </div>
         <div
-          className="capture-new-content flex min-h-11 w-32 shrink-0 items-center justify-end max-[599px]:order-3 max-[599px]:w-full max-[599px]:justify-start"
+          className={`capture-new-content flex min-h-11 w-32 shrink-0 items-center justify-end max-[599px]:order-3 max-[599px]:w-full max-[599px]:justify-start`}
           role="status"
           aria-label="收集更新"
         >
           {noticeKey === filterKey ? (
             <Button
-              className="box-border min-h-11 leading-normal"
+              className="box-border min-h-11 whitespace-nowrap leading-normal"
               type="button"
               onClick={() => void refresh()}
               disabled={listing.isFetching}
@@ -348,7 +377,7 @@ export function CaptureInbox({
           新建收集
         </Button>
       </div>
-      {hasFilters ? (
+      {hasFilters && !workbench ? (
         <div
           className="capture-filter-chips mb-5 flex flex-wrap gap-2 [&>button]:min-h-9 pointer-coarse:[&>button]:min-h-11 [&>button]:max-w-full [&>button]:bg-accent-soft [&>button]:text-accent"
           aria-label="当前筛选"
@@ -400,23 +429,43 @@ export function CaptureInbox({
       {visibleItems.length > 0 ? (
         <div
           ref={listRoot}
-          className="capture-grid grid grid-cols-1 gap-4 min-[768px]:grid-cols-2"
+          className={`capture-grid grid grid-cols-1 gap-4 ${workbench ? '' : 'min-[768px]:grid-cols-2'}`}
           aria-busy={listing.isFetching}
         >
           <>
             {visibleItems.map(capture => (
-              <CaptureCard
+              <div
                 key={capture.id}
-                capture={capture}
-                filters={filters}
-                onOpen={() => {
-                  client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
-                  client.setQueryData(['captures', 'position', filterKey], {
-                    scrollTop: window.scrollY,
-                    activeCaptureId: capture.id,
-                  });
-                }}
-              />
+                className={`capture-workbench-row relative min-w-0 ${workbench?.activeId === capture.id ? 'rounded-xl ring-2 ring-accent' : ''}`}
+              >
+                {workbench ? (
+                  <div className="absolute left-3 top-3 z-1 flex items-center gap-2 text-xs text-muted">
+                    <Checkbox
+                      aria-label={`选择卡片：${capture.displayTitle}`}
+                      checked={workbench.checked.includes(capture.id)}
+                      disabled={
+                        workbench.disabled ||
+                        (workbench.checked.length >= 50 && !workbench.checked.includes(capture.id))
+                      }
+                      onChange={() => workbench.toggle(capture.id)}
+                    />
+                    <span className="sr-only">选择</span>
+                  </div>
+                ) : null}
+                <CaptureCard
+                  key={capture.id}
+                  capture={capture}
+                  onInspect={workbench?.inspect}
+                  filters={filters}
+                  onOpen={() => {
+                    client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
+                    client.setQueryData(['captures', 'position', filterKey], {
+                      scrollTop: window.scrollY,
+                      activeCaptureId: capture.id,
+                    });
+                  }}
+                />
+              </div>
             ))}
           </>
         </div>
@@ -436,9 +485,15 @@ export function CaptureInbox({
             <Button
               className="min-h-11 leading-normal"
               type="button"
-              onClick={onlyUnorganized ? toggleOrganization : () => onFiltersChange({})}
+              onClick={
+                onlyUnorganized
+                  ? workbench
+                    ? () => onFiltersChange({ ...filters, organizationState: 'organized' })
+                    : toggleOrganization
+                  : () => onFiltersChange({})
+              }
             >
-              {onlyUnorganized ? '查看全部卡片' : '清除筛选'}
+              {onlyUnorganized ? (workbench ? '查看已整理' : '查看全部卡片') : '清除筛选'}
             </Button>
           ) : (
             <Button className="min-h-11 leading-normal" type="button" onClick={collect}>

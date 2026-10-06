@@ -1,3 +1,4 @@
+import { Tabs } from '../../ui/tabs';
 import type { EditorDocument } from '@dontskb/editor';
 import { CaretRightIcon, ClockCounterClockwiseIcon, InfoIcon } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
@@ -65,7 +66,6 @@ export function ContextPanel({
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('References');
   const activeTab = controlledActiveTab ?? localActiveTab;
   const tabsId = useId();
-  const tabRefs = useRef<Partial<Record<ContextTab, HTMLButtonElement | null>>>({});
   const selectTab = (tab: ContextTab) => {
     setLocalActiveTab(tab);
     onActiveTabChange?.(tab);
@@ -95,53 +95,14 @@ export function ContextPanel({
         </Button>
       </div>
 
-      <div
-        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-[1fr_1fr_1.6fr_1fr_1fr] gap-1 rounded-lg border border-solid border-subtle bg-surface p-1"
-        role="tablist"
-        aria-label="页面详情分类"
-      >
-        {contextTabs.map((tab, index) => {
-          const isActive = activeTab === tab;
-
-          return (
-            <Button
-              variant="ghost"
-              key={tab}
-              className="context-tab state-switch-option min-h-11 w-full gap-1 rounded-md border-0 px-1 text-[13px] whitespace-nowrap text-muted hover:bg-hover hover:text-foreground aria-selected:bg-selected aria-selected:text-accent aria-selected:font-medium"
-              type="button"
-              role="tab"
-              id={`${tabsId}-${tab}`}
-              ref={element => {
-                tabRefs.current[tab] = element;
-              }}
-              aria-selected={isActive}
-              aria-controls={isActive ? `${tabsId}-panel` : undefined}
-              tabIndex={isActive ? 0 : -1}
-              onClick={() => selectTab(tab)}
-              onKeyDown={event => {
-                if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-                const next =
-                  event.key === 'ArrowRight'
-                    ? (index + 1) % contextTabs.length
-                    : event.key === 'ArrowLeft'
-                      ? (index - 1 + contextTabs.length) % contextTabs.length
-                      : event.key === 'Home'
-                        ? 0
-                        : event.key === 'End'
-                          ? contextTabs.length - 1
-                          : null;
-                if (next === null) return;
-                event.preventDefault();
-                const target = contextTabs[next]!;
-                selectTab(target);
-                tabRefs.current[target]?.focus();
-              }}
-            >
-              <span>{tabLabels[tab]}</span>
-            </Button>
-          );
-        })}
-      </div>
+      <Tabs
+        id={tabsId}
+        label="页面详情分类"
+        value={activeTab}
+        onValueChange={selectTab}
+        items={contextTabs.map(tab => ({ value: tab, label: tabLabels[tab] }))}
+        className="context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-[1fr_1fr_1.6fr_1fr_1fr]"
+      />
 
       <div
         className={`context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${activeTab === 'Outline' ? 'flex flex-col' : ''}`}

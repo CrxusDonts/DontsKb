@@ -1,3 +1,4 @@
+import { DialogSurface } from '../../ui/dialog';
 import { ClockCounterClockwiseIcon, PlusIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -297,7 +298,7 @@ export function VersionHistory({
 
       {!confirmRestore ? null : (
         <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-          <section
+          <DialogSurface
             ref={dialogRef}
             className="document-dialog w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none [&>h2]:mt-2 [&>h2]:mb-3 [&>h2]:text-xl [&>h2]:font-semibold [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted"
             role="dialog"
@@ -347,7 +348,7 @@ export function VersionHistory({
                 取消
               </Button>
             </div>
-          </section>
+          </DialogSurface>
         </div>
       )}
     </section>

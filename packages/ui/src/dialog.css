@@ -1,0 +1,22 @@
+@layer theme, base, components, utilities;
+@layer components {
+  .ui-dialog::backdrop {
+    background: var(--overlay-scrim);
+  }
+  @keyframes ui-surface-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-dialog[open],
+    .ui-dialog-surface {
+      animation: ui-surface-enter var(--motion-standard) var(--ease-out);
+    }
+  }
+}

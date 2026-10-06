@@ -1,33 +1,10 @@
+@import "@dontskb/ui/tokens.css";
+@import "@dontskb/ui/tailwind.css";
 :root {
-  color-scheme: light dark;
-  --surface: #f7f6f0;
-  --panel: #fffefa;
-  --text: #283c30;
-  --muted: #5c6c61;
-  --line: #c9d1c9;
-  --accent: #355d47;
-  --accent-hover: #294d39;
-  --on-accent: #ffffff;
-  --error: #923d34;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 16px;
-  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--surface-base);
+  font: 16px / 1.5 var(--font-sans);
   font-synthesis: none;
-  color: var(--text);
-  background: var(--surface);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #1b231e;
-    --panel: #252f28;
-    --text: #e6eee7;
-    --muted: #bac8bd;
-    --line: #526658;
-    --accent: #b4d7bd;
-    --accent-hover: #d0e8d5;
-    --on-accent: #1b3021;
-    --error: #ffb3a7;
-  }
 }
 * {
   box-sizing: border-box;
@@ -65,14 +42,14 @@ header p,
 .eyebrow,
 .source-url,
 .connected {
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 header p {
   margin: 3px 0 0;
 }
 .page-preview {
-  border: 1px solid var(--line);
-  background: var(--panel);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 20px;
@@ -86,77 +63,22 @@ label {
   display: block;
   margin-bottom: 8px;
 }
-input,
-textarea {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 11px;
-  font: inherit;
-  color: var(--text);
-  background: var(--panel);
-  min-height: 44px;
-}
-textarea {
-  resize: vertical;
-}
-button {
-  width: 100%;
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font: inherit;
-  padding: 10px 12px;
-  margin-top: 12px;
-  cursor: pointer;
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease,
-    background-color 160ms ease;
-}
-button:hover {
-  background: var(--accent-hover);
-}
-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-button:disabled {
-  opacity: 0.65;
-  cursor: default;
-}
-button.secondary {
-  background: transparent;
-  border-color: var(--line);
-  color: var(--text);
-}
-button.secondary:hover {
-  background: var(--panel);
-}
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
 .save-result {
   min-height: 72px;
 }
 .status {
   min-height: 24px;
   margin: 8px 0;
-  color: var(--error);
+  color: var(--status-danger);
 }
 summary {
   min-height: 44px;
   padding: 10px 0;
   cursor: pointer;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 .recent {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border-subtle);
   margin-top: 16px;
   padding-top: 16px;
 }
@@ -171,7 +93,7 @@ ul {
 }
 li {
   padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .job-title {
   font-weight: 600;

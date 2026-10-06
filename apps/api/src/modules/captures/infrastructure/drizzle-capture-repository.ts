@@ -5,7 +5,6 @@ import {
   assets,
   captureAssetReferences,
   captureDocumentLinks,
-  captureDocumentPreviews,
   capturePreviewJobs,
   captures,
   documents,
@@ -52,14 +51,7 @@ function toCapture(row: typeof captures.$inferSelect): Capture {
 const organization = sql<CaptureOrganization>`(select jsonb_build_object(
       'linkedDocumentCount', count(*) filter (where "documents"."status" = 'active'),
       'trashedDocumentCount', count(*) filter (where "documents"."status" = 'trashed'),
-      'generatedDocumentCount', count(*) filter (where "documents"."status" = 'active' and exists (
-        select 1 from ${captureDocumentPreviews}
-        where "capture_document_previews"."workspace_id" = "captures"."workspace_id"
-          and "capture_document_previews"."actor_id" = "captures"."actor_id"
-          and "capture_document_previews"."capture_id" = "captures"."id"
-          and "capture_document_previews"."receipt"->>'documentId' = "documents"."id"::text
-          and "capture_document_previews"."receipt"->>'captureId' = "captures"."id"::text
-      ))) from ${captureDocumentLinks}
+      'generatedDocumentCount', count(*) filter (where "documents"."status" = 'active' and "capture_document_links"."generated")) from ${captureDocumentLinks}
       inner join ${documents} on "documents"."id" = "capture_document_links"."document_id"
         and "documents"."workspace_id" = "capture_document_links"."workspace_id"
       where "capture_document_links"."capture_id" = "captures"."id"
@@ -234,6 +226,7 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
           eq(captures.actorId, actor.userId),
           query.trashed ? isNotNull(captures.trashedAt) : isNull(captures.trashedAt),
           query.unorganized ? sql`not exists (${activeLinks})` : undefined,
+          query.organizationState ? eq(captures.organizationState, query.organizationState) : undefined,
           query.kind ? eq(captures.kind, query.kind) : undefined,
           query.source ? eq(captures.source, query.source) : undefined,
           query.query

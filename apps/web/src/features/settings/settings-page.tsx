@@ -1,3 +1,6 @@
+import { Input } from '../../ui/input';
+import { Checkbox } from '../../ui/checkbox';
+import { Combobox } from '../../ui/combobox';
 import {
   ArrowLeftIcon,
   ArrowsOutLineHorizontalIcon,
@@ -15,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
-import { BrandSelect } from '../../ui/brand-select';
+import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -461,7 +464,7 @@ export function SettingsPage() {
                   </p>
                   <SettingsField label="默认模型">
                     {props => (
-                      <BrandSelect
+                      <Combobox
                         {...props}
                         aria-label="默认模型"
                         className="w-full"
@@ -474,7 +477,7 @@ export function SettingsPage() {
                             {model.name}
                           </option>
                         ))}
-                      </BrandSelect>
+                      </Combobox>
                     )}
                   </SettingsField>
                 </section>
@@ -540,9 +543,7 @@ export function SettingsPage() {
                             连接配置
                           </summary>
                           <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                            <input
-                              className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                              type="checkbox"
+                            <Checkbox
                               checked={connection.enabled}
                               onChange={event =>
                                 connectionChange(connectionIndex, current => ({
@@ -555,7 +556,7 @@ export function SettingsPage() {
                           </label>
                           <SettingsField label="连接名称" error={errors[`${connectionPrefix}.name`]}>
                             {props => (
-                              <input
+                              <Input
                                 {...props}
                                 value={connection.name}
                                 onChange={event =>
@@ -569,7 +570,7 @@ export function SettingsPage() {
                           </SettingsField>
                           <SettingsField label="Base URL" error={errors[`${connectionPrefix}.baseUrl`]}>
                             {props => (
-                              <input
+                              <Input
                                 {...props}
                                 type="url"
                                 value={connection.baseUrl}
@@ -629,7 +630,7 @@ export function SettingsPage() {
                           {catalogs[connection.id] ? (
                             <label className="mt-4 grid gap-2 text-sm">
                               从目录添加
-                              <BrandSelect
+                              <Combobox
                                 className="w-full"
                                 aria-label={`从${connection.name}目录添加模型`}
                                 value=""
@@ -652,7 +653,7 @@ export function SettingsPage() {
                                     {id}
                                   </option>
                                 ))}
-                              </BrandSelect>
+                              </Combobox>
                             </label>
                           ) : null}
                           {connection.models.map((model, modelIndex) => {
@@ -689,7 +690,7 @@ export function SettingsPage() {
                                 <div className="border-t border-subtle py-3">
                                   <SettingsField label="模型 ID" error={errors[`${modelPrefix}.id`]}>
                                     {props => (
-                                      <input
+                                      <Input
                                         {...props}
                                         value={model.id}
                                         onChange={event => changeModel({ id: event.target.value })}
@@ -698,7 +699,7 @@ export function SettingsPage() {
                                   </SettingsField>
                                   <SettingsField label="显示名称" error={errors[`${modelPrefix}.name`]}>
                                     {props => (
-                                      <input
+                                      <Input
                                         {...props}
                                         value={model.name}
                                         onChange={event => changeModel({ name: event.target.value })}
@@ -706,9 +707,7 @@ export function SettingsPage() {
                                     )}
                                   </SettingsField>
                                   <label className="my-3 flex min-h-11 items-center gap-3 text-sm">
-                                    <input
-                                      className="size-4 accent-[var(--accent)]"
-                                      type="checkbox"
+                                    <Checkbox
                                       checked={model.enabled}
                                       onChange={event => changeModel({ enabled: event.target.checked })}
                                     />
@@ -716,7 +715,7 @@ export function SettingsPage() {
                                   </label>
                                   <SettingsField label="上下文窗口" error={errors[`${modelPrefix}.contextWindow`]}>
                                     {props => (
-                                      <input
+                                      <Input
                                         {...props}
                                         type="number"
                                         min={1024}
@@ -728,7 +727,7 @@ export function SettingsPage() {
                                   </SettingsField>
                                   <SettingsField label="最大输出" error={errors[`${modelPrefix}.maxOutputTokens`]}>
                                     {props => (
-                                      <input
+                                      <Input
                                         {...props}
                                         type="number"
                                         min={1}
@@ -740,18 +739,14 @@ export function SettingsPage() {
                                   </SettingsField>
                                   <div className="grid gap-1 sm:grid-cols-2">
                                     <label className="flex min-h-11 items-center gap-3 text-sm">
-                                      <input
-                                        className="size-4 accent-[var(--accent)]"
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={model.supportsImages}
                                         onChange={event => changeModel({ supportsImages: event.target.checked })}
                                       />
                                       图片输入
                                     </label>
                                     <label className="flex min-h-11 items-center gap-3 text-sm">
-                                      <input
-                                        className="size-4 accent-[var(--accent)]"
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={model.supportsReasoning}
                                         onChange={event => changeModel({ supportsReasoning: event.target.checked })}
                                       />
@@ -823,9 +818,7 @@ export function SettingsPage() {
               <div className="mb-6 min-w-0 py-4">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Tavily</h3>
                 <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                  <input
-                    className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                    type="checkbox"
+                  <Checkbox
                     checked={form.tavily.enabled}
                     onChange={e => update(v => ({ ...v, tavily: { ...v.tavily, enabled: e.target.checked } }))}
                   />
@@ -840,7 +833,7 @@ export function SettingsPage() {
                 />
                 <SettingsField label="搜索深度">
                   {props => (
-                    <BrandSelect
+                    <Select
                       {...props}
                       aria-label="搜索深度"
                       className="w-full"
@@ -854,12 +847,12 @@ export function SettingsPage() {
                     >
                       <option value="basic">基础</option>
                       <option value="advanced">深入</option>
-                    </BrandSelect>
+                    </Select>
                   )}
                 </SettingsField>
                 <SettingsField label="最多结果数" error={errors['tavily.maxResults']}>
                   {props => (
-                    <input
+                    <Input
                       {...props}
                       type="number"
                       min={1}
@@ -892,9 +885,7 @@ export function SettingsPage() {
                   诊断运行耗时、模型用量和工具状态。历史对话仍由知识库存储。
                 </p>
                 <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                  <input
-                    className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                    type="checkbox"
+                  <Checkbox
                     checked={form.langfuse.enabled}
                     onChange={e => update(v => ({ ...v, langfuse: { ...v.langfuse, enabled: e.target.checked } }))}
                   />
@@ -902,7 +893,7 @@ export function SettingsPage() {
                 </label>
                 <SettingsField label="数据区域">
                   {props => (
-                    <BrandSelect
+                    <Select
                       {...props}
                       aria-label="数据区域"
                       className="w-full"
@@ -917,7 +908,7 @@ export function SettingsPage() {
                       <option value="https://jp.cloud.langfuse.com">日本</option>
                       <option value="https://cloud.langfuse.com">欧盟</option>
                       <option value="https://us.cloud.langfuse.com">美国</option>
-                    </BrandSelect>
+                    </Select>
                   )}
                 </SettingsField>
                 <p className="my-3 break-words text-xs leading-6 text-muted">
@@ -936,9 +927,7 @@ export function SettingsPage() {
                   />
                 ))}
                 <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
-                  <input
-                    className="size-4 shrink-0 accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-                    type="checkbox"
+                  <Checkbox
                     aria-describedby="capture-content-description"
                     checked={form.langfuse.captureContent}
                     onChange={e =>

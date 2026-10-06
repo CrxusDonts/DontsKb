@@ -1,3 +1,4 @@
+import { pagePaths } from '../../ui/page-paths';
 import type { components, createApiClient } from '@dontskb/api-client';
 export type DocumentPreview = components['schemas']['CaptureDocumentPreviewDto'];
 export type DocumentReceipt = components['schemas']['CaptureDocumentReceiptDto'];
@@ -20,7 +21,7 @@ function unwrap<T>(result: { data?: T; response: Response }): T {
 export function createCaptureDocumentApi(client: ReturnType<typeof createApiClient>): CaptureDocumentApi {
   return {
     async pages() {
-      return unwrap(await client.GET('/api/v1/documents/tree')).items;
+      return pagePaths(unwrap(await client.GET('/api/v1/documents/tree')).items);
     },
     async preview(id, body) {
       return unwrap(await client.POST('/api/v1/captures/{id}/document-preview', { params: { path: { id } }, body }));

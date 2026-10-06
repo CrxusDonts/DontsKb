@@ -918,6 +918,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/captures/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureWorkflowController_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/merge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureWorkflowController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/merge-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureWorkflowController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/organization-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureWorkflowController_suggest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/organization-suggestions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureWorkflowController_suggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/organization-suggestions/{id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureWorkflowController_adopt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/organization-suggestions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureWorkflowController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/captures": {
         parameters: {
             query?: never;
@@ -1989,6 +2101,82 @@ export interface components {
             warnings: components["schemas"]["ImportWarningDto"][];
         };
         /** @description Unknown properties are rejected. */
+        CaptureSelectionDto: {
+            /** Format: uuid */
+            id: string;
+            baseRevision: number;
+        };
+        /** @description Unknown properties are rejected. */
+        CaptureBatchDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            items: components["schemas"]["CaptureSelectionDto"][];
+            /** @enum {string} */
+            action: "archive" | "restore" | "link";
+            /** Format: uuid */
+            documentId?: string;
+        };
+        CaptureBatchResultItemDto: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** @enum {string} */
+            organizationState: "pending" | "organized" | "archived";
+        };
+        CaptureBatchReceiptDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            items: components["schemas"]["CaptureBatchResultItemDto"][];
+        };
+        /** @description Unknown properties are rejected. */
+        CaptureMergeDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            items: components["schemas"]["CaptureSelectionDto"][];
+            title: string;
+            /** Format: uuid */
+            parentId: string | null;
+        };
+        CaptureMergePreviewDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            items: components["schemas"]["CaptureSelectionDto"][];
+            title: string;
+            /** Format: uuid */
+            parentId: string | null;
+            markdown: string;
+            digest: string;
+        };
+        /** @description Unknown properties are rejected. */
+        CaptureMergeCommitDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            digest: string;
+        };
+        CaptureMergeReceiptDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            items: components["schemas"]["CaptureBatchResultItemDto"][];
+            /** Format: uuid */
+            documentId: string;
+            webPath: string;
+        };
+        /** @description Unknown properties are rejected. */
+        CaptureSuggestionRequestDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+        };
+        CaptureSuggestionDto: {
+            /** Format: uuid */
+            clientOperationId: string;
+            /** Format: uuid */
+            conversationId: string;
+            /** Format: uuid */
+            runId: string;
+            status: string;
+            markdown: string | null;
+        };
+        /** @description Unknown properties are rejected. */
         BrowserCapturePreviewDto: {
             title?: string;
             description?: string;
@@ -2038,6 +2226,10 @@ export interface components {
             rawText: string;
             /** @enum {string} */
             source: "web" | "cli" | "extension";
+            /** @enum {string} */
+            organizationState: "pending" | "organized" | "archived";
+            /** @enum {string|null} */
+            archivedFrom: "pending" | "organized" | null;
             /** @description Present on list and detail results. Trashed linked pages do not count as organized. */
             organization?: components["schemas"]["CaptureOrganizationDto"];
             documentLinks?: components["schemas"]["CaptureDocumentLinkDto"][];
@@ -4814,6 +5006,179 @@ export interface operations {
             };
         };
     };
+    CaptureWorkflowController_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureBatchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureBatchReceiptDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureWorkflowController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureMergeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureMergePreviewDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureWorkflowController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureMergeCommitDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureMergeReceiptDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureWorkflowController_suggest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureSuggestionRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureSuggestionDto"];
+                };
+            };
+        };
+    };
+    CaptureWorkflowController_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureSuggestionDto"];
+                };
+            };
+        };
+    };
+    CaptureWorkflowController_adopt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureMergePreviewDto"];
+                };
+            };
+        };
+    };
+    CaptureWorkflowController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureSuggestionDto"];
+                };
+            };
+        };
+    };
     CaptureController_list: {
         parameters: {
             query?: {
@@ -4823,6 +5188,7 @@ export interface operations {
                 source?: "web" | "cli" | "extension";
                 kind?: "note" | "link" | "quote" | "image";
                 trashed?: boolean;
+                organizationState?: "pending" | "organized" | "archived";
                 /** @description Filter the entire matching collection to captures without active linked pages. */
                 unorganized?: boolean;
             };

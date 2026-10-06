@@ -1,4 +1,5 @@
-import './confirm-action.css';
+import { buttonClassName } from './button';
+import { dialogClassName } from './dialog';
 
 let pending: HTMLDialogElement | undefined;
 
@@ -22,8 +23,7 @@ export function confirmAction(
     const previous = document.activeElement;
     const dialog = document.createElement('dialog');
     pending = dialog;
-    dialog.className =
-      'brand-confirm box-border m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-auto rounded-2xl border border-solid border-subtle bg-raised p-6 font-ui text-foreground shadow-[var(--shadow-overlay)]';
+    dialog.className = dialogClassName + ' brand-confirm w-[min(28rem,calc(100vw-2rem))]';
     dialog.setAttribute('aria-labelledby', 'brand-confirm-title');
     dialog.setAttribute('aria-describedby', 'brand-confirm-message');
     const heading = document.createElement('h2');
@@ -39,14 +39,12 @@ export function confirmAction(
       'brand-confirm-actions mt-6 flex flex-wrap justify-end gap-2 border-0 border-t border-solid border-subtle pt-4';
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className =
-      'box-border min-h-11 rounded-lg border border-solid border-transparent bg-accent px-4 py-2 text-sm font-medium text-accent-contrast transition-colors hover:bg-accent-hover';
+    cancel.className = buttonClassName({ variant: 'primary', className: 'min-h-11' });
     cancel.textContent = cancelLabel;
     const accept = document.createElement('button');
     accept.type = 'button';
     accept.textContent = confirmLabel;
-    accept.className =
-      'brand-confirm-danger box-border min-h-11 rounded-lg border border-solid border-[var(--status-danger-border)] bg-[var(--status-danger-surface)] px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-hover';
+    accept.className = buttonClassName({ variant: 'danger', className: 'min-h-11' });
     let finished = false;
     const finish = (accepted: boolean) => {
       if (finished) return;

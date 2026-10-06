@@ -1,3 +1,5 @@
+import { DialogFrame } from '../../ui/dialog';
+import { Textarea } from '../../ui/textarea';
 import { HtmlEmbed, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
 import {
   ArrowsOutIcon,
@@ -343,7 +345,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   const content =
     ready && current.source !== undefined ? (
       mode === 'source' ? (
-        <textarea
+        <Textarea
           readOnly
           aria-label="HTML 源码"
           spellCheck={false}
@@ -426,7 +428,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
       </div>
       {expanded &&
         createPortal(
-          <dialog
+          <DialogFrame
             ref={dialog}
             aria-label={`${attrs.title} · 展开 HTML`}
             className="fixed inset-0 m-0 h-dvh max-h-dvh w-screen max-w-full border-0 bg-surface p-0 text-foreground open:flex open:flex-col"
@@ -438,7 +440,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
             {toolbar}
             <div className="min-h-0 flex-1 overflow-auto">{content}</div>
             <p className="m-0 p-3 text-xs leading-5 text-muted">暂停、重启或退出画布后，临时交互状态会重置。</p>
-          </dialog>,
+          </DialogFrame>,
           document.body,
         )}
       {editTarget && services && (

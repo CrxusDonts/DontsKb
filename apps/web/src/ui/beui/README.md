@@ -1,8 +1,5 @@
-# beUI adaptations
+# Web UI adapters
 
-Source: <https://beui.dev/> / <https://github.com/starc007/ui-components>, retrieved 2026-10-05.
+Shared controls and BeUI source records now live in [`packages/ui`](../../../../../packages/ui/src/beui/README.md). Web `ui/` modules re-export the public workspace package to keep existing feature imports stable.
 
-- `press-feedback.ts` adapts `button-base` press feedback and spring constants. Native DOM buttons preserve React pointer handlers, refs, form semantics and editor focus prevention. Hover scaling, ripple, magnetic and metallic variants are omitted.
-- `../segmented-control.tsx` adapts `tabs` shared-layout selection. It uses an accessible button group for application choices, skips disabled choices during keyboard navigation and keeps each control's dimensions stable.
-
-The public registry source is MIT licensed; its copyright and license are preserved in `LICENSE`. Application colors come only from `styles/tokens.css`; Tailwind maps them to the shadcn semantic names. Phosphor is the application's icon family. Motion respects reduced-motion. Business state, search, drafts and confirmations remain owned by each feature.
+`segmented-control.tsx` retains the BeUI tabs indicator adapted to an accessible choice group, distinct from content Tabs. Its upstream MIT copyright remains in `LICENSE`. Web-specific editor Select colors stay in `brand-select.css`; notification/undo lifecycles stay in the Web UI.

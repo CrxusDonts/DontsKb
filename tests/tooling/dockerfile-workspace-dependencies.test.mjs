@@ -22,6 +22,24 @@ async function workspacePackageDirectories() {
 }
 
 for (const appDirectory of ['apps/api', 'apps/web']) {
+  test(`${appDirectory} Dockerfile supplies workspace manifests required by every copied manifest`, async () => {
+    const dockerfile = await readFile(join(repositoryRoot, appDirectory, 'Dockerfile'), 'utf8');
+    const beforeInstall = dockerfile.split('RUN corepack pnpm install')[0];
+    const copied = [...beforeInstall.matchAll(/^COPY (\S+)\/package\.json \S+\/package\.json$/gm)].map(
+      match => match[1],
+    );
+    const workspaceDirectories = await workspacePackageDirectories();
+    for (const directory of copied) {
+      const manifest = JSON.parse(await readFile(join(repositoryRoot, directory, 'package.json'), 'utf8'));
+      for (const [name, version] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) {
+        if (typeof version !== 'string' || !version.startsWith('workspace:')) continue;
+        assert.ok(
+          copied.includes(workspaceDirectories.get(name)),
+          `${appDirectory}/Dockerfile install requires ${name} because it includes ${directory}/package.json`,
+        );
+      }
+    }
+  });
   test(`${appDirectory} Dockerfile copies every direct workspace dependency before building`, async () => {
     const [manifestText, dockerfile, workspaceDirectories] = await Promise.all([
       readFile(join(repositoryRoot, appDirectory, 'package.json'), 'utf8'),

@@ -354,6 +354,11 @@ export const captures = pgTable(
     previewImageAssetId: uuid('preview_image_asset_id'),
     previewStatus: text('preview_status').notNull(),
     previewSourceRevision: integer('preview_source_revision'),
+    organizationState: text('organization_state')
+      .$type<'pending' | 'organized' | 'archived'>()
+      .notNull()
+      .default('pending'),
+    archivedFrom: text('archived_from').$type<'pending' | 'organized'>(),
     revision: integer('revision').notNull(),
     trashedAt: timestamp('trashed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
@@ -374,6 +379,18 @@ export const captures = pgTable(
     check('captures_kind_check', sql`${table.kind} IN ('note', 'link', 'quote', 'image')`),
     check('captures_source_check', sql`${table.source} IN ('web', 'cli', 'extension')`),
     check('captures_preview_status_check', sql`${table.previewStatus} IN ('pending', 'ready', 'unavailable')`),
+    check('captures_organization_state_check', sql`${table.organizationState} IN ('pending', 'organized', 'archived')`),
+    check(
+      'captures_archived_from_check',
+      sql`(${table.organizationState} = 'archived' AND ${table.archivedFrom} IS NOT NULL AND ${table.archivedFrom} IN ('pending', 'organized')) OR (${table.organizationState} <> 'archived' AND ${table.archivedFrom} IS NULL)`,
+    ),
+    index('captures_organization_listing_idx').on(
+      table.workspaceId,
+      table.actorId,
+      table.organizationState,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
     check('captures_revision_check', sql`${table.revision} > 0`),
     index('captures_workspace_actor_trashed_created_id_idx').on(
       table.workspaceId,
@@ -423,6 +440,7 @@ export const captureDocumentLinks = pgTable(
     captureId: uuid('capture_id').notNull(),
     workspaceId: uuid('workspace_id').notNull(),
     documentId: uuid('document_id').notNull(),
+    generated: boolean('generated').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   table => [
@@ -1143,4 +1161,24 @@ export const captureDocumentPreviews = pgTable(
       .on(table.workspaceId, table.actorId, table.createdAt, table.clientOperationId)
       .where(sql`${table.receipt} IS NULL`),
   ],
+);
+
+// Frozen reviewed batches and immutable receipts make unknown outcomes recoverable.
+export const captureWorkflowOperations = pgTable(
+  'capture_workflow_operations',
+  {
+    clientOperationId: uuid('client_operation_id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    kind: text('kind').notNull(),
+    digest: text('digest').notNull(),
+    payload: jsonb('payload').notNull(),
+    receipt: jsonb('receipt'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  table => [index('capture_workflow_operations_owner_idx').on(table.workspaceId, table.actorId, table.createdAt)],
 );

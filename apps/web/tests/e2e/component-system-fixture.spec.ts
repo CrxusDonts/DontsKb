@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
+
+for (const width of [320, 375, 768, 1024, 1440]) {
+  test(`shared controls retain keyboard, search and nested focus at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+    await page.goto('/tests/e2e/fixtures/component-system.html');
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    await expect(page.getByRole('textbox', { name: '标题' })).toHaveAccessibleDescription('保存后可以修改 请填写标题');
+    const select = page.getByRole('combobox', { name: '类型', exact: true });
+    await select.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(select).toHaveText('摘录');
+    await expect(select).toBeFocused();
+    await page.getByRole('combobox', { name: '模型', exact: true }).click();
+    await page.getByRole('searchbox', { name: '搜索模型' }).fill('模型 49');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox', { name: '模型', exact: true })).toHaveText('模型 49');
+    await page.getByRole('combobox', { name: '目标页面', exact: true }).click();
+    await page.getByRole('searchbox', { name: '搜索目标页面' }).fill('工作 /');
+    await page.getByRole('option', { name: '工作 / 资料' }).click();
+    const checkbox = page.getByRole('checkbox', { name: '选择本页' });
+    await expect(checkbox).toHaveAttribute('aria-checked', 'mixed');
+    await checkbox.press('Space');
+    await expect(checkbox).toBeChecked();
+    const toggle = page.getByRole('switch', { name: '即时开关' });
+    await toggle.press('Space');
+    await expect(toggle).toBeChecked();
+    const launcher = page.getByRole('button', { name: '打开整理弹窗' });
+    await launcher.click();
+    const nested = page.getByRole('combobox', { name: '弹窗类型' });
+    await nested.click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: '整理弹窗' })).toBeVisible();
+    await expect(nested).toBeFocused();
+    await page.getByRole('button', { name: '完成整理' }).click();
+    await expect(launcher).toBeFocused();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test.describe('touch hit areas', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+  test('keeps native checkbox and switch targets at least 44px', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/component-system.html');
+    for (const control of [
+      page.getByRole('checkbox', { name: '选择本页' }),
+      page.getByRole('switch', { name: '即时开关' }),
+    ]) {
+      const bounds = (await control.boundingBox())!;
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+});

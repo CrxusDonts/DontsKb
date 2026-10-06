@@ -1,3 +1,4 @@
+import { DialogSurface } from '../../ui/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -219,7 +220,7 @@ export function ImportDialog({
 
   return (
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <section
+      <DialogSurface
         ref={dialog}
         className="document-dialog w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:m-0 [&_h2]:mt-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted import-dialog"
         role="dialog"
@@ -316,7 +317,7 @@ export function ImportDialog({
             </Button>
           )}
         </div>
-      </section>
+      </DialogSurface>
     </div>
   );
 }

@@ -41,7 +41,7 @@ export class CaptureProblemDetailsFilter implements ExceptionFilter<Error> {
         status,
         code,
         title,
-        detail: title,
+        detail: error instanceof InvalidCaptureRequestError && error.message ? error.message : title,
       });
   }
 }

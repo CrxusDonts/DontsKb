@@ -1,3 +1,6 @@
+import { Button } from '@dontskb/ui/button';
+import { Input } from '@dontskb/ui/input';
+import { Textarea } from '@dontskb/ui/textarea';
 import type { CreateCaptureInput } from '@dontskb/sdk/browser';
 import { useEffect, useRef, useState } from 'react';
 import type { ExtensionAuth } from '../auth';
@@ -199,7 +202,7 @@ export function App() {
             {pageError && <p role="status">{pageError}</p>}
           </div>
           <label htmlFor="note">备注（可选）</label>
-          <textarea
+          <Textarea
             id="note"
             ref={noteRef}
             value={note}
@@ -209,20 +212,38 @@ export function App() {
             disabled={saving || !!frozen.current}
             placeholder="为什么想留下它？"
           />
-          <button type="button" disabled={!page || saving || !!job} onClick={() => void save()}>
+          <Button
+            variant="primary"
+            className="mt-3 min-h-11 w-full"
+            type="button"
+            disabled={!page || saving || !!job}
+            onClick={() => void save()}
+          >
             {saving ? '正在保存…' : job ? jobLabel(job) : frozen.current ? '重试收藏' : '收藏'}
-          </button>
+          </Button>
           <div className="save-result" role="status" aria-live="polite">
             <span className="sr-only">{job ? jobLabel(job) : saving ? '正在保存…' : ''}</span>
             {job?.state === 'succeeded' && (
-              <button ref={openRef} className="secondary" type="button" onClick={() => openCard(job)}>
+              <Button
+                className="mt-3 min-h-11 w-full"
+                ref={openRef}
+                variant="secondary"
+                type="button"
+                onClick={() => openCard(job)}
+              >
                 打开卡片
-              </button>
+              </Button>
             )}
             {job && ['unknown', 'failed'].includes(job.state) && (
-              <button className="secondary" type="button" disabled={busy} onClick={() => void retry(job)}>
+              <Button
+                className="mt-3 min-h-11 w-full"
+                variant="secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => void retry(job)}
+              >
                 重试保存
-              </button>
+              </Button>
             )}
             {job?.state === 'queued' && <p>内容已加入队列，关闭弹窗后仍会继续保存。</p>}
           </div>
@@ -233,15 +254,21 @@ export function App() {
           <p>服务器访问权限已关闭</p>
           <p className="server">{status.server}</p>
           <p>重新允许后会继续保存，原来的连接和队列会保留。</p>
-          <button type="button" disabled={busy} onClick={() => void restorePermission()}>
+          <Button
+            variant="primary"
+            className="mt-3 min-h-11 w-full"
+            type="button"
+            disabled={busy}
+            onClick={() => void restorePermission()}
+          >
             重新允许访问
-          </button>
+          </Button>
         </section>
       ) : (
         !available && (
           <section>
             <label htmlFor="server">你的 DontsKb 服务器</label>
-            <input
+            <Input
               id="server"
               type="url"
               placeholder="https://kb.example.com"
@@ -250,9 +277,15 @@ export function App() {
               autoComplete="url"
               disabled={busy}
             />
-            <button type="button" onClick={() => void login()} disabled={busy}>
+            <Button
+              variant="primary"
+              className="mt-3 min-h-11 w-full"
+              type="button"
+              onClick={() => void login()}
+              disabled={busy}
+            >
               {busy ? '正在连接…' : status?.state === 'recovery_required' || status?.login ? '重新连接' : '连接收集箱'}
-            </button>
+            </Button>
             {status?.login && (
               <p role="status">
                 请在打开的页面确认授权。确认码 <strong>{status.login.userCode}</strong>
@@ -275,18 +308,24 @@ export function App() {
                   </p>
                   <p>{jobLabel(item)}</p>
                   {item.state === 'succeeded' ? (
-                    <button className="secondary" type="button" onClick={() => openCard(item)}>
+                    <Button
+                      className="mt-3 min-h-11 w-full"
+                      variant="secondary"
+                      type="button"
+                      onClick={() => openCard(item)}
+                    >
                       打开卡片
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      className="secondary"
+                    <Button
+                      className="mt-3 min-h-11 w-full"
+                      variant="secondary"
                       type="button"
                       disabled={busy || !available || item.state === 'sending'}
                       onClick={() => void retry(item)}
                     >
                       重试
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -300,9 +339,15 @@ export function App() {
         <details>
           <summary>连接设置</summary>
           <p className="connected">已连接 · {status.server}</p>
-          <button className="secondary" type="button" onClick={() => void logout()} disabled={busy}>
+          <Button
+            className="mt-3 min-h-11 w-full"
+            variant="secondary"
+            type="button"
+            onClick={() => void logout()}
+            disabled={busy}
+          >
             退出连接
-          </button>
+          </Button>
         </details>
       )}
     </main>

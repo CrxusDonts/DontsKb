@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig(({ mode }) => ({
   define: { __DESKTOP__: mode === 'desktop' },
   ...(mode === 'desktop' ? { build: { target: 'safari17.4' } } : {}),
+  optimizeDeps: { exclude: ['@dontskb/ui'] },
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {

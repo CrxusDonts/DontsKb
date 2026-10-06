@@ -1,3 +1,4 @@
+import { TooltipSurface } from '../../ui/tooltip';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { FileTextIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -114,7 +115,7 @@ export function PageNameButton({
       </button>
       {open
         ? createPortal(
-            <div
+            <TooltipSurface
               ref={tooltipRef}
               id={tooltipId}
               role="tooltip"
@@ -125,7 +126,7 @@ export function PageNameButton({
             >
               <strong>{title}</strong>
               {path ? <span>{path}</span> : null}
-            </div>,
+            </TooltipSurface>,
             document.body,
           )
         : null}

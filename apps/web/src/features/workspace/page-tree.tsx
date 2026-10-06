@@ -70,9 +70,9 @@ function ConnectedPageTree({
           role="alert"
         >
           目录暂时无法更新。
-          <button type="button" onClick={tree.retry}>
+          <Button type="button" onClick={tree.retry}>
             重试
-          </button>
+          </Button>
         </p>
       ) : null}
       {tree.items.length === 0 && tree.error === null ? (
@@ -155,13 +155,13 @@ export function PageTree({
           </span>
           <span className="workspace-name text-base font-semibold tracking-tight">DontsKb</span>
         </span>
-        <button className="icon-button" type="button" aria-label="收起页面列表" onClick={onCollapse}>
+        <Button className="icon-button" type="button" aria-label="收起页面列表" onClick={onCollapse}>
           <CaretLeftIcon aria-hidden="true" size={18} weight="bold" />
-        </button>
+        </Button>
       </div>
 
       <div className="panel-actions flex shrink-0 items-center gap-2 mt-6 mb-2">
-        <button
+        <Button
           className="utility-button flex min-h-9 flex-1 items-center gap-2.5 rounded-md border border-solid border-subtle bg-surface px-2.5 text-left text-[13px] text-muted cursor-pointer transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
           type="button"
           aria-label="搜索页面"
@@ -175,7 +175,7 @@ export function PageTree({
           >
             ⌘ K
           </kbd>
-        </button>
+        </Button>
       </div>
       <div className="page-create-actions relative flex flex-wrap shrink-0 gap-1 mb-4" aria-label="创建内容">
         <Button
@@ -214,7 +214,7 @@ export function PageTree({
               <CaretDownIcon size={16} aria-hidden="true" />
             </summary>
             <div className="absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border border-solid border-subtle bg-raised p-1.5 shadow-[var(--shadow-overlay)]">
-              <button
+              <Button
                 type="button"
                 disabled={createPageBusy}
                 className="flex min-h-11 w-full items-center gap-2 rounded-lg border-0 bg-transparent px-3 text-left text-sm text-foreground hover:bg-hover disabled:opacity-50"
@@ -225,7 +225,7 @@ export function PageTree({
               >
                 <FileHtmlIcon size={18} aria-hidden="true" />
                 导入 HTML
-              </button>
+              </Button>
             </div>
           </details>
         ) : null}
@@ -251,7 +251,7 @@ export function PageTree({
       >
         {favorites}
         <div className="tree-section flex min-h-0 flex-1 flex-col">
-          <button
+          <Button
             className="tree-section-label flex w-full min-h-8 shrink-0 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-left text-[13px] font-medium text-subtle cursor-pointer hover:bg-hover hover:text-foreground"
             type="button"
             aria-label={expanded ? '折叠工作区页面' : '展开工作区页面'}
@@ -269,7 +269,7 @@ export function PageTree({
             <span className="tree-section-caption ml-auto text-[13px] font-normal" aria-hidden="true">
               个人工作区
             </span>
-          </button>
+          </Button>
           <div
             ref={scrollRef}
             id={listId}

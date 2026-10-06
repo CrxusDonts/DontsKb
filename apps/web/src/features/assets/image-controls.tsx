@@ -1,6 +1,7 @@
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { SlidersHorizontalIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { BrandSelect } from '../../ui/brand-select';
+import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import './image-controls.css';
@@ -66,7 +67,7 @@ export function ImagePresentationFrame({
           </output>
         )}
         {editable && (
-          <button
+          <ToolbarButton
             type="button"
             className="image-resize-handle"
             aria-label="拖动调整图片宽度"
@@ -171,7 +172,8 @@ export function ImagePresentationFrame({
             ))}
             <label className="mt-2 flex w-full items-center gap-2 text-sm">
               对齐{' '}
-              <BrandSelect
+              <Select
+                size="sm"
                 className="ml-auto min-w-0 flex-1"
                 aria-label={`${label}对齐`}
                 value={alignment}
@@ -180,7 +182,7 @@ export function ImagePresentationFrame({
                 <option value="left">左对齐</option>
                 <option value="center">居中</option>
                 <option value="right">右对齐</option>
-              </BrandSelect>
+              </Select>
             </label>
             {actions}
           </div>
