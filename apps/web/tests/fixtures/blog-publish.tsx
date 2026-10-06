@@ -28,7 +28,41 @@ let content: EditorDocument = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '初始正文' }] }],
 };
-let post: Record<string, unknown> | null = null;
+if (params.get('attachments') === '1') {
+  for (let index = 1; index <= 16; index++)
+    content.content?.push({
+      type: 'attachment',
+      attrs: {
+        blockId: `attachment-${index}`,
+        assetId: `eeeeeeee-eeee-4eee-8eee-${String(index).padStart(12, '0')}`,
+        filename: `附件-${index}.pdf`,
+        mimeType: 'application/pdf',
+        size: 100,
+      },
+    });
+}
+let post: Record<string, unknown> | null =
+  mode === 'updated'
+    ? {
+        id: postId,
+        sourceDocumentId: id,
+        revision: 4,
+        slug: 'fixed-address',
+        status: 'published',
+        currentVersion: 1,
+        publishedAt: '2026-10-06T00:00:00.000Z',
+        updatedAt: null,
+        metadata: {
+          title: '已公开的文章',
+          slug: 'fixed-address',
+          summary: '已公开的摘要',
+          tags: [],
+          pinned: false,
+          coverAssetId: null,
+          downloadAssetIds: [],
+        },
+      }
+    : null;
 let attempts = 0;
 let uploadAttempts = 0;
 let aiContent = '';
@@ -42,6 +76,8 @@ const client = createApiClient(location.origin, async (input, init) => {
   const path = new URL(request.url).pathname;
   const body = request.method === 'GET' || path.startsWith('/api/v1/assets') ? {} : await request.json();
   if (path.includes('/sources/')) {
+    if (mode === 'source-refresh-failed' && post?.status === 'published')
+      return Response.json({ detail: '模拟发布后刷新失败' }, { status: 503 });
     if (mode === 'load-failed') return Response.json({ detail: '模拟发布信息读取失败' }, { status: 503 });
     return Response.json({
       post,
@@ -144,16 +180,25 @@ const client = createApiClient(location.origin, async (input, init) => {
         rendererVersion: 1,
       },
       site: null,
-      previousHtml: null,
-      warnings: [],
+      previousHtml: mode === 'updated' ? '<p>上一版公开正文</p>' : null,
+      warnings: [{ blockId: 'private', code: 'private-attachment', message: '这份附件不会公开' }],
       resources: [],
     });
   }
   if (path.endsWith('/publications')) {
     operations.push(body.operationId);
     audit.push('publish');
-    if (attempts++ === 0) throw new Error('模拟响应丢失，请重试');
-    post = { ...post, revision: 3, status: 'published' };
+    const attempt = attempts++;
+    if (mode === 'known-rejection' && attempt === 0)
+      return Response.json({ detail: '正文已变化，请重新预览' }, { status: 409 });
+    if (!['success', 'source-refresh-failed', 'updated', 'known-rejection'].includes(mode ?? '') && attempt === 0)
+      throw new Error('模拟响应丢失，请重试');
+    post = {
+      ...post,
+      revision: 3,
+      slug: (post?.metadata as { slug: string } | undefined)?.slug ?? 'thinking-garden',
+      status: 'published',
+    };
     return Response.json({
       ownerId: postId,
       revision: 3,

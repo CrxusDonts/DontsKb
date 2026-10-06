@@ -1,7 +1,9 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { BlogApiError } from '../../../../src/features/blog/blog-api';
 import { PublishAction } from '../../../../src/features/blog/publish-dialog';
+
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), GET: vi.fn() }));
 vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => mocks }));
 vi.mock('../../../../src/features/blog/blog-metadata-assistant', () => ({
@@ -12,6 +14,11 @@ vi.mock('../../../../src/features/blog/blog-metadata-assistant', () => ({
 }));
 vi.mock('../../../../src/features/assets/asset-content', () => ({
   useProtectedImage: () => ({ url: undefined, onError: vi.fn() }),
+}));
+vi.mock('../../../../src/features/blog/preview-frame', () => ({
+  PreviewFrame: ({ onReady }: { onReady: (ready: boolean) => void }) => (
+    <button onClick={() => onReady(true)}>模拟博客预览加载完成</button>
+  ),
 }));
 vi.mock('@tanstack/react-router', () => ({ useBlocker: () => undefined }));
 vi.mock('../../../../src/ui/dialog', () => ({
@@ -25,15 +32,25 @@ const content: EditorDocument = {
     { type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '这是正在编辑的最新正文。' }] },
   ],
 };
-function fixture(post: unknown = null) {
+function fixture(post: unknown = null, sourceError?: Error) {
   const api = {
-    source: vi.fn(async () => ({ origin: 'https://blog.example.test', post, sourceRevision: 2 })),
+    source: vi.fn(async () => {
+      if (sourceError) throw sourceError;
+      return { origin: 'https://blog.example.test', post, sourceRevision: 2 };
+    }),
     savePost: vi.fn(async (_documentId: string, _baseRevision: number, _metadata: unknown) => ({
       id: 'post',
       revision: 1,
     })),
-    prepare: vi.fn(async () => ({ id: 'preview', warnings: [] })),
-    publish: vi.fn(),
+    prepare: vi.fn(async () => ({ id: 'preview', warnings: [], previousHtml: null as string | null })),
+    publish: vi.fn(async (_request: { previewId: string; operationId: string }) => ({
+      ownerId: 'post',
+      revision: 2,
+      version: 1,
+      status: 'published',
+      url: 'https://blog.example.test/blog/confirmed',
+      publishedAt: '2026-10-07T00:00:00.000Z',
+    })),
   };
   const beforePublish = vi.fn(async () => 3);
   render(
@@ -57,6 +74,7 @@ beforeEach(() => {
 it('prefills metadata and permits preview without typing an address, summary or tags', async () => {
   const { api, beforePublish } = fixture();
   await screen.findByDisplayValue('这是正在编辑的最新正文。');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await waitFor(() => expect(api.savePost).toHaveBeenCalled());
   expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({
@@ -74,7 +92,7 @@ it('explains an empty title on click instead of silently disabling the preview b
   const { api } = fixture();
   await screen.findByDisplayValue('这是正在编辑的最新正文。');
   fireEvent.change(screen.getByLabelText('公开标题'), { target: { value: '' } });
-  const button = screen.getByRole('button', { name: '保存文章并预览' });
+  const button = screen.getByRole('button', { name: '下一步' });
   expect(button).toBeEnabled();
   fireEvent.click(button);
   await screen.findByText('请填写公开标题。');
@@ -110,6 +128,7 @@ it('keeps edits typed while AI is running and preserves an already published add
   finish({ title: 'AI 标题', summary: 'AI 摘要', slug: 'changed', tags: [{ name: '架构', slug: 'architecture' }] });
   await screen.findByDisplayValue('AI 标题');
   expect(screen.getByLabelText('摘要')).toHaveValue('我的手动修改');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await waitFor(() => expect(api.savePost).toHaveBeenCalled());
   expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ slug: 'fixed-address', summary: '我的手动修改' });
@@ -119,6 +138,7 @@ it('retains usable defaults and reports AI failure without blocking preview', as
   await screen.findByDisplayValue('这是正在编辑的最新正文。');
   fireEvent.click(screen.getByRole('button', { name: 'AI 整理' }));
   await screen.findByText('AI 暂时不可用');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await waitFor(() => expect(api.savePost).toHaveBeenCalled());
 });
@@ -129,4 +149,138 @@ it('cancels a possibly accepted AI request when closing after a network failure'
   mocks.cancel.mockClear();
   fireEvent.click(screen.getByRole('button', { name: '关闭' }));
   await waitFor(() => expect(mocks.cancel).toHaveBeenCalledOnce());
+});
+
+async function toPreview() {
+  await screen.findByLabelText('公开标题');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await screen.findByRole('button', { name: '确认发布这个版本' });
+}
+async function readyPreview() {
+  await toPreview();
+  expect(screen.getByRole('button', { name: '确认发布这个版本' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '模拟博客预览加载完成' }));
+}
+it('step navigation preserves edits and never saves or publishes before preview', async () => {
+  const { api, beforePublish } = fixture();
+  await screen.findByLabelText('公开标题');
+  expect(screen.queryByRole('button', { name: '上传封面' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('公开标题'), { target: { value: '我检查过的标题' } });
+  fireEvent.change(screen.getByLabelText('摘要'), { target: { value: '我检查过的摘要' } });
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  expect(screen.getByRole('button', { name: '上传封面' })).toBeInTheDocument();
+  expect(screen.getByLabelText('公开标题')).not.toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+  expect(screen.getByLabelText('公开标题')).toHaveValue('我检查过的标题');
+  expect(screen.getByLabelText('摘要')).toHaveValue('我检查过的摘要');
+  expect(beforePublish).not.toHaveBeenCalled();
+  expect(api.savePost).not.toHaveBeenCalled();
+  expect(api.prepare).not.toHaveBeenCalled();
+  expect(api.publish).not.toHaveBeenCalled();
+});
+it('returning from preview preserves metadata and requires a new preview before publishing', async () => {
+  const { api } = fixture();
+  await toPreview();
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+  fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+  expect(screen.getByLabelText('公开标题')).toHaveValue('中文文章');
+  fireEvent.change(screen.getByLabelText('公开标题'), { target: { value: '修改后的标题' } });
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.prepare).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('button', { name: '确认发布这个版本' })).toBeDisabled();
+  expect(api.savePost.mock.calls[1]?.[2]).toMatchObject({ title: '修改后的标题' });
+  expect(api.publish).not.toHaveBeenCalled();
+});
+it('shows a separate success receipt with the authoritative article URL and a focused done action', async () => {
+  const { api } = fixture();
+  await readyPreview();
+  fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
+  await screen.findByRole('heading', { name: '文章已发布' });
+  expect(screen.getByRole('link', { name: /查看博客文章/ })).toHaveAttribute(
+    'href',
+    'https://blog.example.test/blog/confirmed',
+  );
+  expect(screen.queryByLabelText('公开标题')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认发布这个版本' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '完成' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: '完成' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(api.publish).toHaveBeenCalledOnce();
+});
+it('does not mask an accepted publication if reading source information afterward fails', async () => {
+  const { api } = fixture();
+  await readyPreview();
+  api.source.mockRejectedValueOnce(new Error('刷新失败'));
+  fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
+  await screen.findByRole('heading', { name: '文章已发布' });
+  expect(screen.getByRole('link', { name: /查看博客文章/ })).toHaveAttribute(
+    'href',
+    'https://blog.example.test/blog/confirmed',
+  );
+  expect(screen.queryByText('刷新失败')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '完成' })).toBeEnabled();
+});
+it('keeps an unknown result guarded and retries the same publication operation', async () => {
+  const { api } = fixture();
+  api.publish.mockRejectedValueOnce(new Error('模拟响应丢失'));
+  await readyPreview();
+  fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('模拟响应丢失');
+  expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '重试并确认发布结果' }));
+  await screen.findByRole('heading', { name: '文章已发布' });
+  expect(api.publish.mock.calls).toHaveLength(2);
+  expect(api.publish.mock.calls[1]?.[0]).toEqual(api.publish.mock.calls[0]?.[0]);
+  expect(api.prepare).toHaveBeenCalledOnce();
+});
+it('a known rejection explains the error and allows metadata correction instead of replaying the operation', async () => {
+  const { api } = fixture();
+  api.publish.mockRejectedValueOnce(new BlogApiError(409, '正文已变化，请重新预览'));
+  await readyPreview();
+  fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('正文已变化，请重新预览');
+  expect(screen.queryByRole('button', { name: '重试并确认发布结果' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '关闭' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '保存文章并预览' })).toBeEnabled();
+});
+it('displays publication warnings and the previous public version before confirmation', async () => {
+  const { api } = fixture();
+  api.prepare.mockResolvedValueOnce({
+    id: 'preview',
+    warnings: [{ blockId: 'p', message: '这份附件不会公开', code: 'private-asset' }] as never,
+    previousHtml: '<p>上一版正文</p>',
+  });
+  await toPreview();
+  expect(screen.getByText('这份附件不会公开')).toBeInTheDocument();
+  expect(screen.getByText('查看当前公开版本')).toBeInTheDocument();
+  expect(screen.getByText('上一版正文')).toBeInTheDocument();
+  expect(api.publish).not.toHaveBeenCalled();
+});
+
+it('cannot advance or save after source loading is rejected', async () => {
+  const { api, beforePublish } = fixture(null, new BlogApiError(401, '请重新登录'));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('请重新登录');
+  expect(screen.getByRole('button', { name: '下一步' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '重新读取发布信息' })).toBeEnabled();
+  expect(beforePublish).not.toHaveBeenCalled();
+  expect(api.savePost).not.toHaveBeenCalled();
+  expect(api.prepare).not.toHaveBeenCalled();
+});
+it('keeps scope editable when preparing the preview fails', async () => {
+  const { api } = fixture();
+  api.prepare.mockRejectedValueOnce(new BlogApiError(409, '保存版本已过期'));
+  await screen.findByLabelText('公开标题');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('保存版本已过期');
+  expect(screen.getByRole('button', { name: '上传封面' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '保存文章并预览' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '确认发布这个版本' })).not.toBeInTheDocument();
+  expect(api.publish).not.toHaveBeenCalled();
 });

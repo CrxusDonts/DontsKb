@@ -1,0 +1,17 @@
+@layer components {
+  .publish-dialog {
+    height: min(48rem, calc(100dvh - 2rem));
+  }
+  .publish-dialog [data-publish-scroll] {
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  @media (max-width: 30rem) {
+    .publish-dialog {
+      width: calc(100vw - 1rem);
+      max-height: calc(100dvh - 1rem);
+      height: calc(100dvh - 1rem);
+    }
+  }
+}

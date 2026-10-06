@@ -4,8 +4,8 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
-
 import { article, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
+import { publishingWizardAcceptance } from './publishing-wizard.acceptance.mjs';
 import {
   richPreviewAcceptance,
   richPreviewRaceAcceptance,
@@ -181,105 +181,7 @@ try {
   await richPreviewAcceptance(page, webBase, base, output);
   await richPreviewRaceAcceptance(page, webBase);
   await richPreviewThemeRaceAcceptance(page, webBase);
-  const fixture = `${webBase}/tests/fixtures/blog-publish.html?blog=${encodeURIComponent(base)}`;
-  mode = 'normal';
-  await page.goto(fixture);
-  await page.getByLabel('文章正文').fill('刚刚输入的中文正文');
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
-  await page.getByText('AI 已整理发布信息。你在等待期间修改的字段已保留，请检查后预览。').waitFor();
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: 1000 });
-    await page.waitForTimeout(300);
-    await page.locator('dialog').evaluate(element => {
-      element.scrollTop = 0;
-    });
-    assert.ok(await page.getByLabel('公开标题', { exact: true }).inputValue());
-    assert.ok(await page.getByLabel('摘要', { exact: true }).inputValue());
-    assert.ok(await page.getByRole('button', { name: '保存文章并预览' }).isEnabled());
-    assert.ok(!(await page.getByLabel('文章网址', { exact: true }).isVisible()));
-    assert.ok(!(await page.locator('dialog input[type=file]').isVisible()));
-    assert.ok(
-      await page.evaluate(() => {
-        const dialog = document.querySelector('dialog');
-        return dialog.scrollWidth <= dialog.clientWidth;
-      }),
-    );
-    await page.screenshot({ path: new URL(`publish-dialog-${width}.png`, output).pathname, fullPage: true });
-    const previewButton = page.getByRole('button', { name: '保存文章并预览' });
-    await previewButton.scrollIntoViewIfNeeded();
-    const bounds = await previewButton.boundingBox();
-    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 1000);
-    if (width < 500)
-      await page.screenshot({ path: new URL(`publish-dialog-${width}-actions.png`, output).pathname, fullPage: true });
-  }
-  await page.getByLabel('标签', { exact: true }).fill('产品');
-  await page.getByLabel('标签', { exact: true }).press('Enter');
-  await page.getByRole('button', { name: '移除标签 产品' }).waitFor();
-  const coverFile = {
-    name: 'cover.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0d8AAAAASUVORK5CYII=',
-      'base64',
-    ),
-  };
-  await page.locator('dialog input[type=file]').setInputFiles(coverFile);
-  await page.getByText('模拟封面上传失败').waitFor();
-  await page.locator('dialog input[type=file]').setInputFiles(coverFile);
-  await page.getByAltText('当前封面').waitFor();
-  await page.waitForFunction(() => document.querySelector('img[alt="当前封面"]')?.naturalWidth > 0);
-  await page.getByRole('button', { name: '移除封面' }).click();
-  await page.getByRole('button', { name: '保存文章并预览' }).click();
-  await page.frameLocator('iframe[title="博客发布预览"]').locator('.prose').getByText('刚刚输入的中文正文').waitFor();
-  const order = await page.evaluate(() => window.blogAudit);
-  assert.ok(order.indexOf('source-save') < order.indexOf('metadata-save'));
-  assert.ok(order.includes('prepare:2'));
-  await page.getByRole('button', { name: '确认发布这个版本' }).click();
-  await page.getByRole('button', { name: '重试并确认发布结果' }).click();
-  await page.getByText('已发布。后续修改需要再次预览并确认更新。').waitFor();
-  const operationIds = await page.evaluate(() => window.blogOperations);
-  assert.equal(operationIds.length, 2);
-  assert.equal(operationIds[0], operationIds[1]);
-  for (const failure of ['offline', 'conflict']) {
-    await page.goto(`${fixture}&mode=${failure}`);
-    await page.getByLabel('文章正文').fill('不能直接发布的本机修改');
-    await page.getByRole('button', { name: '发布为博客', exact: true }).click();
-    await page.getByRole('button', { name: '保存文章并预览' }).click();
-    await page.locator('[data-blog-notice]').waitFor();
-    assert.ok(!(await page.evaluate(() => window.blogAudit)).some(value => value.startsWith('prepare:')));
-  }
-  await page.goto(`${fixture}&mode=ai-unavailable`);
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
-  await page.getByText('模拟 AI 暂时不可用').waitFor();
-  assert.ok(await page.getByRole('button', { name: '保存文章并预览' }).isEnabled());
-  await page.getByLabel('公开标题', { exact: true }).fill('');
-  await page.getByRole('button', { name: '保存文章并预览' }).click();
-  await page.getByText('请填写公开标题。').waitFor();
-  assert.equal(
-    await page.getByLabel('公开标题', { exact: true }).evaluate(element => element === document.activeElement),
-    true,
-  );
-  await page.getByLabel('公开标题', { exact: true }).fill('可继续发布的文章');
-  await page.getByRole('button', { name: '保存文章并预览' }).click();
-  await page.frameLocator('iframe[title="博客发布预览"]').locator('.prose').getByText('初始正文').waitFor();
-  await page.goto(`${fixture}&mode=ai-slow`);
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
-  await page.getByLabel('摘要', { exact: true }).fill('等待 AI 期间自己的修改');
-  await page.getByText('AI 已整理发布信息。你在等待期间修改的字段已保留，请检查后预览。').waitFor();
-  assert.equal(await page.getByLabel('摘要', { exact: true }).inputValue(), '等待 AI 期间自己的修改');
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = 'dark';
-  });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: new URL('publish-dialog-dark.png', output).pathname, fullPage: true });
-  await page.goto(`${fixture}&mode=load-failed`);
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
-  await page.getByText('模拟发布信息读取失败').waitFor();
-  await page.getByRole('button', { name: '重新读取发布信息' }).waitFor();
-  await page.goto(`${fixture}&mode=origin-missing`);
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
-  await page.getByRole('button', { name: '保存文章并预览' }).click();
-  await page.locator('[data-blog-notice]').getByText('博客地址尚未配置，请先到设置 → 博客中完成站点设置。').waitFor();
+  await publishingWizardAcceptance(page, webBase, base, output);
   await page.goto(`${webBase}/tests/fixtures/blog-settings.html?blog=${encodeURIComponent(base)}`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('heading', { name: '通用', exact: true }).waitFor();
