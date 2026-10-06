@@ -182,7 +182,7 @@ it('shows the current document and save status without adding dashboard chrome',
   expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
 });
 
-it('opens the unified trash from navigation and keeps account utilities in settings', async () => {
+it('consolidates workspace utilities and returns focus to their persistent trigger', async () => {
   const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
   const guardDeparture = vi.fn(async () => true);
   render(
@@ -193,19 +193,24 @@ it('opens the unified trash from navigation and keeps account utilities in setti
     </QueryClientProvider>,
   );
 
-  const trashTrigger = screen.getByRole('button', { name: '回收站' });
-  await userEvent.click(trashTrigger);
+  const trigger = screen.getByRole('button', { name: '设置与帮助' });
+  expect(screen.queryByRole('button', { name: '回收站' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /键盘快捷键/ })).not.toBeInTheDocument();
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('menuitem', { name: '回收站' }));
+  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
   expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: '关闭回收站' }));
-  await waitFor(() => expect(trashTrigger).toHaveFocus());
+  await waitFor(() => expect(trigger).toHaveFocus());
 
-  await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-  const settings = screen.getByRole('button', { name: '设置' });
+  await userEvent.click(trigger);
+  const settings = screen.getByRole('menuitem', { name: '设置' });
   expect(settings).toBeVisible();
   expect(screen.queryByRole('button', { name: '导入 Markdown' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
   await userEvent.click(settings);
   await waitFor(() => expect(guardDeparture).toHaveBeenCalledOnce());
+  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {

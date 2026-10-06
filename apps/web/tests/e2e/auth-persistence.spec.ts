@@ -62,8 +62,8 @@ test('restores from refresh-only storage and remains logged out after reopening'
         response.request().method() === 'POST' &&
         response.status() === 204,
     );
-    await reopenedPage.getByRole('button', { name: '账号菜单' }).click();
-    await reopenedPage.getByRole('button', { name: '退出登录', exact: true }).click();
+    await reopenedPage.getByRole('button', { name: '设置与帮助' }).click();
+    await reopenedPage.getByRole('menuitem', { name: '退出登录', exact: true }).click();
     const logoutResponse = await loggedOut;
     expectBearerWithoutCookie(logoutResponse.request().headers());
     await expect(reopenedPage.getByRole('heading', { name: '欢迎回来', exact: true })).toBeVisible();

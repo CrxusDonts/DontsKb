@@ -14,7 +14,6 @@ for (const width of [1600, 375]) {
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-    await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
     await editor.locator('p').first().click();
     await toolbar.locator('summary').filter({ hasText: '更多' }).click();
     await toolbar.getByRole('button', { name: '居中对齐', exact: true }).click();
@@ -70,7 +69,6 @@ test('header table tools merge and split selected cells without losing text', as
   await page.goto('/tests/e2e/fixtures/editor-controls.html?table');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   const cells = editor.locator('th');
   await cells.first().click();
   await cells.nth(1).click({ modifiers: ['Shift'] });

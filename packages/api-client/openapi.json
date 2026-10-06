@@ -4047,6 +4047,184 @@
         ]
       }
     },
+    "/api/v1/settings/preferences": {
+      "get": {
+        "operationId": "PreferencesController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "theme": {
+                      "type": "string",
+                      "enum": [
+                        "system",
+                        "light",
+                        "dark"
+                      ]
+                    },
+                    "readingFont": {
+                      "type": "string",
+                      "enum": [
+                        "sans",
+                        "serif"
+                      ]
+                    },
+                    "readingWidth": {
+                      "type": "string",
+                      "enum": [
+                        "standard",
+                        "wide"
+                      ]
+                    },
+                    "userId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "theme",
+                    "readingFont",
+                    "readingWidth",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "operationId": "PreferencesController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "readingFont": {
+                    "type": "string",
+                    "enum": [
+                      "sans",
+                      "serif"
+                    ]
+                  },
+                  "readingWidth": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "wide"
+                    ]
+                  },
+                  "initializeOnly": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "minProperties": 1,
+                "anyOf": [
+                  {
+                    "required": [
+                      "theme"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "readingFont"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "readingWidth"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "theme": {
+                      "type": "string",
+                      "enum": [
+                        "system",
+                        "light",
+                        "dark"
+                      ]
+                    },
+                    "readingFont": {
+                      "type": "string",
+                      "enum": [
+                        "sans",
+                        "serif"
+                      ]
+                    },
+                    "readingWidth": {
+                      "type": "string",
+                      "enum": [
+                        "standard",
+                        "wide"
+                      ]
+                    },
+                    "userId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "theme",
+                    "readingFont",
+                    "readingWidth",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/v1/exports/documents": {
       "post": {
         "operationId": "WorkspaceExportController_documents",

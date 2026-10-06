@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
+import { useAccountPreferences } from '../../app/preference-context';
 import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
@@ -63,6 +64,7 @@ export function SettingsPage() {
   const [form, setForm] = useState<SettingsInput | null>(null);
   const documentApi = useDocumentApi();
   const [theme, setTheme] = useThemePreference();
+  const accountPreferences = useAccountPreferences();
   const [readingWidth, setReadingWidth] = useReadingWidthPreference();
   const [readingFont, setReadingFont] = useReadingFontPreference();
   const [section, setSection] = useState<Section>('通用');
@@ -270,9 +272,9 @@ export function SettingsPage() {
         <p className="my-3 min-h-6 max-w-3xl text-sm leading-relaxed text-muted" role="status">
           {notice || (dirty ? '有未保存的服务配置更改' : '')}
         </p>
-        {query.isPending ? (
+        {section === 'AI 与助手' && query.isPending ? (
           <LoadingPlaceholder list label="正在读取设置…" />
-        ) : query.isError ? (
+        ) : section === 'AI 与助手' && query.isError ? (
           <p role="alert">
             无法读取设置。
             <Button type="button" onClick={() => void query.refetch()}>
@@ -280,26 +282,47 @@ export function SettingsPage() {
             </Button>
           </p>
         ) : null}
-        {form && (
+        {(form || section === '通用') && (
           <fieldset
             ref={settingsForm}
             className="m-0 min-w-0 max-w-3xl border-0 p-0 disabled:opacity-80"
-            disabled={Boolean(busy)}
-            aria-busy={Boolean(busy)}
+            disabled={section === 'AI 与助手' && Boolean(busy)}
+            aria-busy={section === 'AI 与助手' && Boolean(busy)}
           >
-            {!query.data?.encryptionAvailable && (
+            {section === 'AI 与助手' && !query.data?.encryptionAvailable && (
               <p className="mb-5 rounded-lg border border-subtle bg-panel px-4 py-3 text-sm leading-relaxed text-muted">
                 服务器尚未设置配置加密密钥，暂时无法保存或测试服务配置。
               </p>
             )}
             {section === '通用' && (
               <div className="grid gap-0">
+                {accountPreferences && (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle py-3 text-sm text-muted"
+                    role={accountPreferences.error ? 'alert' : 'status'}
+                    aria-label="账号偏好保存状态"
+                  >
+                    <span>
+                      {accountPreferences.error ??
+                        (accountPreferences.status === 'loading'
+                          ? '正在读取账号偏好…'
+                          : accountPreferences.status === 'saving'
+                            ? '正在保存到账号…'
+                            : '偏好已保存到账号，登录其他设备后会同步。')}
+                    </span>
+                    {accountPreferences.error && (
+                      <Button variant="ghost" size="sm" onClick={accountPreferences.retry}>
+                        {accountPreferences.ready ? '重试保存偏好' : '重新读取偏好'}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <section className="border-b border-subtle py-6 last:border-b-0" aria-labelledby="theme-heading">
                   <h3 id="theme-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
                     主题
                   </h3>
                   <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                    选择舒适的界面明暗；跟随系统会随设备设置自动切换。
+                    选择后自动保存到账号；跟随系统会随当前设备设置自动切换。
                   </p>
                   <div
                     className="state-switch inline-flex flex-wrap gap-1 rounded-lg border border-subtle bg-panel p-1"
@@ -319,6 +342,7 @@ export function SettingsPage() {
                         variant="ghost"
                         className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent "
                         aria-pressed={theme === value}
+                        disabled={accountPreferences !== null && !accountPreferences.ready}
                         onClick={() => setTheme(value as ThemePreference)}
                       >
                         <Icon size={18} aria-hidden="true" />
@@ -332,7 +356,7 @@ export function SettingsPage() {
                     正文字体
                   </h3>
                   <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                    选择阅读和写作时的字体，仅保存在本机。衬线使用设备已有字体。
+                    阅读和写作的字体偏好自动保存到账号。衬线使用当前设备已有字体。
                   </p>
                   <div
                     className="state-switch inline-flex gap-1 rounded-lg border border-subtle bg-panel p-1"
@@ -346,6 +370,7 @@ export function SettingsPage() {
                         variant="ghost"
                         className="min-h-11 px-4 aria-pressed:bg-raised aria-pressed:text-accent"
                         aria-pressed={readingFont === value}
+                        disabled={accountPreferences !== null && !accountPreferences.ready}
                         onClick={() => setReadingFont(value)}
                       >
                         {value === 'sans' ? '无衬线' : '衬线'}
@@ -365,7 +390,7 @@ export function SettingsPage() {
                     正文宽度
                   </h3>
                   <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                    标准适合连续阅读；宽版让正文、列表、图片、表格与图表共同使用可用空间。
+                    宽度偏好自动保存到账号。标准适合连续阅读；宽版让正文使用更多可用空间。
                   </p>
                   <div
                     className="state-switch inline-flex gap-1 rounded-lg border border-subtle bg-panel p-1"
@@ -379,6 +404,7 @@ export function SettingsPage() {
                         variant="ghost"
                         className="min-h-10 gap-2 px-4 aria-pressed:bg-raised aria-pressed:text-accent "
                         aria-pressed={readingWidth === value}
+                        disabled={accountPreferences !== null && !accountPreferences.ready}
                         onClick={() => setReadingWidth(value)}
                       >
                         <ArrowsOutLineHorizontalIcon size={18} aria-hidden="true" />
@@ -450,7 +476,7 @@ export function SettingsPage() {
                 </p>
               </div>
             )}
-            {section === 'AI 与助手' && aiTab === '模型管理' && (
+            {form && section === 'AI 与助手' && aiTab === '模型管理' && (
               <div className="grid gap-5">
                 <section
                   className="border-b border-subtle py-6 last:border-b-0"
@@ -811,7 +837,7 @@ export function SettingsPage() {
                 </div>
               </div>
             )}
-            {section === 'AI 与助手' && aiTab === '网络搜索' && (
+            {form && section === 'AI 与助手' && aiTab === '网络搜索' && (
               <div className="mb-6 min-w-0 py-4">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Tavily</h3>
                 <label className="my-3 flex min-h-11 items-center gap-3 text-sm text-foreground">
@@ -875,7 +901,7 @@ export function SettingsPage() {
                 />
               </div>
             )}
-            {section === 'AI 与助手' && aiTab === '运行诊断' && (
+            {form && section === 'AI 与助手' && aiTab === '运行诊断' && (
               <div className="mb-6 min-w-0 py-4">
                 <h3 className="mt-0 mb-4 text-base font-semibold">Langfuse Cloud</h3>
                 <p className="text-sm leading-7 text-muted">

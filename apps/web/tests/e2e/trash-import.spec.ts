@@ -93,8 +93,8 @@ test('moves a parent subtree to trash and restores only that deletion batch', as
   expect((await trashResponse).status()).toBe(200);
   await expect(page).toHaveURL(/\/$/);
 
-  await page.getByRole('button', { name: '账号菜单', exact: true }).click();
-  await page.getByRole('button', { name: '回收站', exact: true }).click();
+  await page.getByRole('button', { name: '设置与帮助', exact: true }).click();
+  await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '回收站', exact: true });
   await expect(dialog.getByText(parentTitle, { exact: true })).toBeVisible();
   await expect(dialog.getByText(childTitle, { exact: true })).toBeVisible();
@@ -142,7 +142,7 @@ test('previews and imports an ordinary Markdown ZIP with its relative page link 
   execFileSync('/usr/bin/zip', ['-q', '-r', archive, 'notes'], { cwd: fixtureRoot });
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('button', { name: '账号菜单', exact: true }).click();
+  await page.getByRole('button', { name: '设置与帮助', exact: true }).click();
   await page.getByRole('button', { name: '导入 Markdown', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '导入 Markdown', exact: true });
   const input = dialog.getByLabel('选择 Markdown 或 ZIP 文件', { exact: true });

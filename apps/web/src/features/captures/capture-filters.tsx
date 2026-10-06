@@ -79,14 +79,6 @@ export function CaptureFiltersPanel({
           </Select>
         </label>
       </div>
-      <Button
-        variant="ghost"
-        className="mt-auto min-h-11 justify-start text-muted"
-        aria-pressed={Boolean(filters.trashed)}
-        onClick={() => onChange({ trashed: true })}
-      >
-        收集回收站
-      </Button>
     </nav>
   );
 }

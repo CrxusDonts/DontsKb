@@ -251,8 +251,8 @@ test('direct private assets survive editing, reload, history restore and logout 
   );
   await editor.getByRole('button', { name: `下载 ${attachmentName}`, exact: true }).click();
   await expect.poll(() => pendingDownload).toBe(true);
-  await page.getByRole('button', { name: '账号菜单' }).click();
-  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByRole('button', { name: '设置与帮助' }).click();
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
   releaseDownload();
   await expect(page.locator('figure.asset-image img')).toHaveCount(0);

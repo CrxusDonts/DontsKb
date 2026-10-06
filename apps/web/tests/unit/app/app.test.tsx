@@ -319,13 +319,14 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   );
   await enterEditMode();
   await startPendingImage();
-  await userEvent.click(screen.getByRole('button', { name: '账号菜单' }));
-  await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  await userEvent.click(screen.getByRole('button', { name: '设置与帮助' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '退出登录' }));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBeVisible();
   expect(uploads.signals[0]?.aborted).toBe(false);
   expect(await session.hasSession()).toBe(true);
   confirm.mockResolvedValue(true);
-  await userEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  await userEvent.click(screen.getByRole('button', { name: '设置与帮助' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '退出登录' }));
   expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
   expect(await session.hasSession()).toBe(false);
   expect(uploads.signals[0]?.aborted).toBe(true);

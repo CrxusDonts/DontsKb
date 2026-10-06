@@ -2007,7 +2007,6 @@ it('keeps content when toggling between edit and browse', async () => {
   expect(editor.textContent).toContain('Server content!');
 
   // The editor instance survives the round trip, so undo history is intact.
-  await userEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   const undoButton = screen.getByRole('button', { name: '撤销' });
   expect(undoButton).toBeEnabled();
   await userEvent.click(undoButton);

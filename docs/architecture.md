@@ -102,7 +102,7 @@ apps/
         exports/        选中页面的 Markdown 与附件导出
         imports/        Markdown/ZIP 预览、资源映射与批量新建
         assets/         本地上传、S3 直传授权、完成校验与私有读取
-        settings/       模型、搜索和追踪配置的加密保存与运行时读取
+        settings/       账号阅读偏好、工作区服务配置的加密保存与运行时读取
         agent/          Pi Agent 运行、对话历史、工具、提案与追踪适配
       platform/         共享安全 HTTP、观测与应用 origin 配置
       scripts/          过期上传清理 CLI 入口
@@ -148,6 +148,14 @@ flowchart TB
 ```
 
 Web 通过 HTTP 调用 API；图中的共享包依赖不代表在浏览器中运行后端服务。Markdown 作为交换格式由共享编辑器包转换；当前正文的权威数据源仍是数据库中的结构化 JSON。
+
+### 账号偏好与服务配置
+
+`settings/preferences` 用独立的 `user_preferences` 表保存主题、正文字体和正文宽度，主键为 `user_id`，删除账号时级联删除。GET / PATCH `/api/v1/settings/preferences` 复用 Bearer 认证，以服务端 Actor 的 userId 确定归属；客户端不能指定其他用户。PATCH 只更新提供的字段，PostgreSQL upsert 原子合并不同设备的独立字段；同字段以最后成功写入为准。此表不含凭据，不依赖配置加密密钥。增量迁移为 `0018_user_preferences.sql`，OpenAPI 与客户端类型由 API 生成。
+
+Web 根节点加载账号偏好，设置与正文消费同一状态。选择即时生效，串行保存并保留最新选择；服务器确认后才显示已保存。浏览器仅保留启动缓存及按账号隔离的未确认修改，失败可手动重试，恢复联网或重新登录同一账号时重试；重新聚焦窗口读取其他设备的保存结果。首次未初始化账号可导入旧浏览器阅读偏好，`initializeOnly` 在数据库已有记录时返回现值，避免覆盖另一设备。旧缓存的初始化归属只认领一次，不自动带到其他账号。
+
+模型、网络搜索和追踪连接仍由 `workspace_settings` 按工作区保存，密钥经加密，表单显式提交；它们的加载或加密配置缺失不阻止通用账号偏好保存。侧栏尺寸、面板展开与阅读位置仍是设备布局状态。
 
 ### 数据模型：页面与知识关联
 

@@ -13,12 +13,12 @@ it('keeps logout inside the account menu and restores focus after Escape', async
     </QueryClientProvider>,
   );
   const user = userEvent.setup();
-  const trigger = screen.getByRole('button', { name: '账号菜单' });
-  expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
+  const trigger = screen.getByRole('button', { name: '设置与帮助' });
+  expect(screen.queryByRole('menuitem', { name: '退出登录' })).not.toBeInTheDocument();
   await user.click(trigger);
-  expect(screen.getByRole('button', { name: '退出登录' })).toHaveFocus();
+  expect(screen.getByRole('menuitem', { name: '退出登录' })).toHaveFocus();
   await user.keyboard('{Escape}');
-  expect(screen.queryByRole('dialog', { name: '账号' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
   expect(trigger).toHaveFocus();
   expect(logout).not.toHaveBeenCalled();
 });
@@ -34,11 +34,11 @@ it('still closes the account menu when keyboard focus leaves it', async () => {
     </QueryClientProvider>,
   );
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: '账号菜单' }));
+  await user.click(screen.getByRole('button', { name: '设置与帮助' }));
 
   await user.tab();
 
-  expect(screen.queryByRole('dialog', { name: '账号' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus();
   expect(logout).not.toHaveBeenCalled();
 });

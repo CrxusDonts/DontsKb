@@ -17,7 +17,6 @@ it('formats the retained selection, clears marks and inserts a table from the he
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   editor.commands.setTextSelection({ from: 1, to: 6 });
   render(<FormatToolbar editor={editor} isComposing={() => false} requestAsset={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   fireEvent.click(screen.getByText('更多'));
   fireEvent.click(await screen.findByRole('button', { name: '下划线' }));
   expect(editor.isActive('underline')).toBe(true);
@@ -37,7 +36,6 @@ it('does not apply formatting during composition', () => {
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello</p>' });
   editor.commands.setTextSelection({ from: 1, to: 6 });
   render(<FormatToolbar editor={editor} isComposing={() => true} requestAsset={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   fireEvent.click(screen.getByRole('button', { name: '加粗' }));
   expect(editor.getHTML()).not.toContain('<strong>');
 });
@@ -48,7 +46,6 @@ it('does not evaluate closed menu commands until the menu opens', async () => {
   const insertTable = vi.fn(() => true);
   vi.spyOn(editor, 'can').mockImplementation(() => ({ ...commands(), insertTable }));
   render(<FormatToolbar editor={editor} isComposing={() => false} requestAsset={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   expect(insertTable).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('插入'));
   expect(await screen.findByRole('button', { name: '插入表格' })).toBeEnabled();
@@ -88,7 +85,6 @@ it('hides editing controls while unbinding an old editor and restores them for t
     );
   }
   const { rerender } = render(<Workspace id="first" />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   const bold = screen.getByRole('button', { name: '加粗' });
   await waitFor(() => expect(bold).toBeEnabled());
   fireEvent.click(screen.getByText('插入'));
@@ -100,7 +96,6 @@ it('hides editing controls while unbinding an old editor and restores them for t
   rerender(<Workspace id="second" editable={false} />);
   expect(screen.queryByRole('group', { name: '编辑工具栏' })).toBeNull();
   rerender(<Workspace id="second" />);
-  fireEvent.click(await screen.findByRole('button', { name: '展开编辑工具栏' }));
   const secondBold = await screen.findByRole('button', { name: '加粗' });
   await waitFor(() => expect(secondBold).toBeEnabled());
   expect(screen.getAllByRole('group', { name: '编辑工具栏' })).toHaveLength(1);
@@ -122,7 +117,6 @@ it('only applies commands to the newly bound editor', () => {
   rerender(<FormatToolbarView binding={null} />);
   act(() => first.destroy());
   rerender(<FormatToolbarView binding={{ ...props, editor }} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   fireEvent.click(screen.getByRole('button', { name: '加粗' }));
   expect(editor.getHTML()).toContain('<strong>second</strong>');
 });
@@ -159,7 +153,6 @@ it('closes editing popovers after entering browse mode', () => {
     requestAsset: () => undefined,
   };
   const rendered = render(<FormatToolbarView binding={{ ...binding, enabled: true }} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
 
   fireEvent.click(screen.getByRole('button', { name: '添加或编辑链接' }));
   expect(screen.getByRole('dialog', { name: '编辑链接' })).toBeVisible();
@@ -179,7 +172,6 @@ it('hides a previously collapsed editing toolbar in browse mode', async () => {
     requestAsset: () => undefined,
   };
   const rendered = render(<FormatToolbarView binding={{ ...binding, enabled: true }} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
 
   fireEvent.click(screen.getByText('更多'));
   fireEvent.click(await screen.findByRole('button', { name: '收起编辑工具栏' }));
@@ -195,7 +187,6 @@ it('keeps advanced commands behind More and formats the original selection', asy
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   editor.commands.setTextSelection({ from: 1, to: 6 });
   render(<FormatToolbar editor={editor} isComposing={() => false} requestAsset={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开编辑工具栏' }));
   expect(screen.queryByText('颜色')).not.toBeInTheDocument();
   expect(screen.queryByText('对齐')).not.toBeInTheDocument();
   expect(screen.queryByText('列表')).not.toBeInTheDocument();
@@ -205,10 +196,13 @@ it('keeps advanced commands behind More and formats the original selection', asy
   expect(editor.state.selection).toMatchObject({ from: 1, to: 6 });
 });
 
-it('starts collapsed and protects the retained selection when revealing commands', () => {
+it('offers editing commands immediately and protects selection through manual collapse', async () => {
   editor = new Editor({ extensions: createEditorExtensions(), content: '<p>hello world</p>' });
   editor.commands.setTextSelection({ from: 1, to: 6 });
   render(<FormatToolbar editor={editor} isComposing={() => false} requestAsset={() => {}} />);
+  expect(screen.getByRole('button', { name: '加粗' })).toBeVisible();
+  fireEvent.click(screen.getByText('更多'));
+  fireEvent.click(await screen.findByRole('button', { name: '收起编辑工具栏' }));
   const reveal = screen.getByRole('button', { name: '展开编辑工具栏' });
   expect(reveal).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('button', { name: '加粗' })).not.toBeInTheDocument();

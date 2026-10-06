@@ -1,4 +1,5 @@
 import { Button } from '../../ui/button';
+import { IconButton } from '../../ui/toolbar-button';
 import { StarIcon } from '@phosphor-icons/react';
 import { useDocumentDisplayTitle } from './document-display-title';
 import { type NavigationApi, useDocumentNavigation } from './use-document-navigation';
@@ -70,10 +71,8 @@ export function FavoriteButton({
   const favorite = navigation.favorites.some(item => item.documentId === documentId);
   return (
     <div className="favorite-action relative flex shrink-0">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="icon-button aria-pressed:text-accent"
+      <IconButton
+        className="icon-button size-8 p-0 aria-pressed:text-accent max-[600px]:size-11 pointer-coarse:size-11"
         type="button"
         aria-label={favorite ? '取消收藏页面' : '收藏页面'}
         aria-pressed={favorite}
@@ -81,8 +80,8 @@ export function FavoriteButton({
         disabled={disabled || navigation.isLoading || navigation.error !== null || navigation.favoritePending}
         onClick={() => navigation.favorite({ documentId, favorite: !favorite })}
       >
-        <StarIcon size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
-      </Button>
+        <StarIcon className="shrink-0" size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
+      </IconButton>
       {navigation.favoriteError && navigation.favoriteErrorDocumentId === documentId ? (
         <span
           className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-subtle bg-raised p-2 text-xs shadow-lg"

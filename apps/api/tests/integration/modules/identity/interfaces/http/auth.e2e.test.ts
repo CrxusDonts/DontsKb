@@ -32,6 +32,7 @@ describeWithDatabase('authentication boundary', () => {
   beforeEach(async () => {
     vi.stubEnv('JWT_SECRET', 'http-auth-test-jwt-secret-at-least-32-bytes');
     vi.stubEnv('APP_ORIGIN', 'http://localhost:3000');
+    vi.stubEnv('SETTINGS_ENCRYPTION_KEY', '');
     testDatabase = createDatabaseClient(databaseUrl);
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
@@ -111,6 +112,40 @@ describeWithDatabase('authentication boundary', () => {
 
   it('rejects document access without a session', async () => {
     await request(app.getHttpServer()).get(`/api/v1/documents/${randomUUID()}`).expect(401);
+  });
+
+  it('protects account preferences and persists them across login without requiring service encryption', async () => {
+    const path = '/api/v1/settings/preferences';
+    await request(app.getHttpServer()).get(path).expect(401);
+    await request(app.getHttpServer()).patch(path).send({ theme: 'dark' }).expect(401);
+    const identity = await createBootstrapIdentity();
+    const authorization = await signIn(identity);
+    const changed = await request(app.getHttpServer())
+      .patch(path)
+      .set('Authorization', authorization)
+      .send({ theme: 'dark', readingFont: 'serif', readingWidth: 'wide' })
+      .expect(200);
+    expect(changed.body).toMatchObject({ theme: 'dark', readingFont: 'serif', readingWidth: 'wide' });
+    const newLogin = await signIn(identity);
+    const restored = await request(app.getHttpServer()).get(path).set('Authorization', newLogin).expect(200);
+    expect(restored.body).toEqual(changed.body);
+    const other = await createBootstrapIdentity();
+    const otherAuthorization = await signIn(other);
+    const defaults = await request(app.getHttpServer()).get(path).set('Authorization', otherAuthorization).expect(200);
+    expect(defaults.body).toMatchObject({
+      theme: 'system',
+      readingFont: 'sans',
+      readingWidth: 'standard',
+      updatedAt: null,
+    });
+    await request(app.getHttpServer())
+      .patch(path)
+      .set('Authorization', otherAuthorization)
+      .send({ userId: changed.body.userId, theme: 'light' })
+      .expect(400);
+    expect((await request(app.getHttpServer()).get(path).set('Authorization', newLogin).expect(200)).body.theme).toBe(
+      'dark',
+    );
   });
 
   it('protects every asset grant endpoint and rejects revoked access before signing', async () => {

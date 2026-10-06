@@ -407,27 +407,6 @@
     display: none;
   }
 
-  .sidebar-help {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-block-size: 36px;
-    inline-size: 100%;
-    border: 0;
-    border-radius: var(--radius-md);
-    padding: 8px 10px;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    cursor: pointer;
-  }
-  .sidebar-help:hover {
-    background: var(--surface-hover);
-  }
-  .sidebar-help kbd {
-    font: inherit;
-    color: var(--text-muted);
-  }
   .mobile-page-actions {
     position: relative;
     flex-shrink: 0;

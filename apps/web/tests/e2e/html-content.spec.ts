@@ -75,7 +75,6 @@ test('mobile draft survives Escape and reopening without uploading', async ({ pa
   await dialog.getByRole('textbox', { name: 'HTML 代码', exact: true }).fill('<h1>保留草稿</h1>');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: '展开编辑工具栏' }).click();
   await page.locator('summary').filter({ hasText: '插入' }).click();
   await page.getByRole('button', { name: '插入 HTML', exact: true }).click();
   await expect(dialog).toBeVisible();
@@ -94,7 +93,8 @@ test('standalone page recovers an unknown create acknowledgment with the same as
   await dialog.getByRole('button', { name: '粘贴代码' }).click();
   await dialog.getByRole('textbox', { name: 'HTML 代码', exact: true }).fill('<h1>独立页面</h1>');
   await dialog.getByLabel('标题', { exact: true }).fill('独立 HTML');
-  await dialog.getByLabel('保存到', { exact: true }).selectOption('fixture-parent');
+  await dialog.getByRole('combobox', { name: '保存到', exact: true }).click();
+  await page.getByRole('option', { name: '项目笔记', exact: true }).click();
   await dialog.getByRole('button', { name: '保存并打开' }).click();
   await expect(dialog.getByRole('alert')).toContainText('模拟响应丢失');
   await expect(page.getByLabel('页面数')).toHaveText('1');
@@ -103,7 +103,7 @@ test('standalone page recovers an unknown create acknowledgment with the same as
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: '保存 HTML 页面' }).click();
-  await expect(dialog.getByLabel('保存到', { exact: true })).toHaveValue('fixture-parent');
+  await expect(dialog.getByRole('combobox', { name: '保存到', exact: true })).toHaveText('项目笔记');
   await dialog.getByRole('button', { name: '保存并打开' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('创建页面')).not.toHaveText('');

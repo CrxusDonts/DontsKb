@@ -28,7 +28,6 @@ for (const width of [1600, 375]) {
       });
     // Wait until ProseMirror has observed the browser's selectionchange.
     await expect(page.getByLabel('文字格式', { exact: true })).toBeVisible();
-    await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
     await toolbar.locator('summary').filter({ hasText: '更多' }).click();
     await toolbar.getByRole('button', { name: '下划线', exact: true }).click();
     await expect(editor.locator('u')).toHaveText('First paragraph');
@@ -62,7 +61,6 @@ test('colored rich clipboard survives native copy into a second editor', async (
   await page.goto('/tests/e2e/fixtures/editor-controls.html');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   await editor.locator('p').first().click();
   await editor
     .locator('p')
@@ -89,7 +87,6 @@ test('header stays above long content and insert actions remain available', asyn
   const header = page.locator('.workspace-topbar');
   await expect.poll(() => header.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(0);
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   await toolbar.locator('summary').filter({ hasText: '插入' }).click();
   await expect(toolbar.getByRole('button', { name: '插入 Mermaid' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -118,7 +115,6 @@ test('insert menu creates columns and Draw.io blocks without losing existing tex
   await page.goto('/tests/e2e/fixtures/editor-controls.html');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   await editor.locator('p').first().click();
   await toolbar.locator('summary').filter({ hasText: '插入' }).click();
   await toolbar.getByRole('button', { name: '双列排版', exact: true }).click();
@@ -136,15 +132,19 @@ test('insert menu creates columns and Draw.io blocks without losing existing tex
   await expect(editor.getByRole('button', { name: '创建图表' })).toBeVisible();
 });
 
-for (const width of [1600, 375]) {
-  test(`compact toolbar stays one row and reserves its browse height at ${width}px`, async ({ page }, testInfo) => {
+for (const width of [1600, 1152, 375]) {
+  test(`browse header has no empty row and edit commands appear immediately at ${width}px`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?host&view-mode&readonly');
     const host = page.locator('.editor-toolbar-host');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     await expect(editor).toHaveAttribute('contenteditable', 'false');
-    await expect.poll(() => host.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(44);
-    const before = await editor.boundingBox();
+    await expect(host).not.toBeVisible();
+    await expect.poll(() => host.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`toolbar-${width}-browse.png`) });
     if (width < 720) {
       await page.getByLabel('更多页面操作', { exact: true }).click();
       await page.getByRole('button', { name: '编辑页面', exact: true }).click();
@@ -152,19 +152,16 @@ for (const width of [1600, 375]) {
       await page.getByRole('button', { name: '编辑', exact: true }).click();
     }
     const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-    await expect(toolbar).toBeVisible();
+    await expect(toolbar.getByRole('button', { name: '加粗', exact: true })).toBeVisible();
+    const left = (await toolbar.getByRole('button', { name: '撤销', exact: true }).boundingBox())!.x;
+    await page.screenshot({ path: testInfo.outputPath(`toolbar-${width}-edit.png`) });
+    await toolbar.locator('summary').filter({ hasText: '更多' }).click();
+    await toolbar.getByRole('button', { name: '收起编辑工具栏' }).click();
     const reveal = toolbar.getByRole('button', { name: '展开编辑工具栏' });
-    await expect(reveal).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: '加粗', exact: true })).toHaveCount(0);
-    await expect.poll(async () => (await editor.boundingBox())?.y).toBe(before?.y);
-    await page.screenshot({ path: testInfo.outputPath(`toolbar-${width}-collapsed.png`) });
+    expect((await reveal.boundingBox())!.x).toBeCloseTo(left, 0);
     await reveal.focus();
     await page.keyboard.press('Enter');
     await expect(toolbar.getByRole('button', { name: '加粗', exact: true })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`toolbar-${width}-expanded.png`) });
-    await expect.poll(() => host.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(44);
-    await expect.poll(() => toolbar.evaluate(el => getComputedStyle(el).flexWrap)).toBe('nowrap');
-    await expect.poll(async () => (await editor.boundingBox())?.y).toBe(before?.y);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
@@ -173,7 +170,6 @@ test('advanced formatting remains keyboard reachable and can be undone', async (
   await page.goto('/tests/e2e/fixtures/editor-controls.html');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   await editor.locator('p').first().click();
   await page.keyboard.press('Home');
   await page.keyboard.press('Shift+End');

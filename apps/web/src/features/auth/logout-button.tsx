@@ -1,8 +1,9 @@
-import { CaretUpIcon, UserCircleIcon } from '@phosphor-icons/react';
+import { CaretUpIcon, GearSixIcon, KeyboardIcon, SignOutIcon, TrashIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { Button } from '../../ui/button';
+import { MenuItem, MenuSurface } from '../../ui/menu';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
 
@@ -136,23 +137,51 @@ export function SessionBoundary({
   );
 }
 
-export function LogoutButton() {
+export function LogoutButton({
+  menuItem = false,
+  onBeforeLogout,
+}: {
+  menuItem?: boolean;
+  onBeforeLogout?: () => void;
+} = {}) {
   const context = useContext(LogoutContext);
   if (context === null) return null;
+  const logout = () => {
+    onBeforeLogout?.();
+    void context.logout();
+  };
+  if (menuItem) {
+    return (
+      <MenuItem disabled={context.busy} onClick={logout}>
+        <SignOutIcon size={18} aria-hidden="true" />
+        {context.busy ? '正在退出…' : '退出登录'}
+      </MenuItem>
+    );
+  }
   return (
     <Button
       variant="ghost"
       className="save-status-trigger min-h-10 justify-start text-sm"
       type="button"
       disabled={context.busy}
-      onClick={() => void context.logout()}
+      onClick={logout}
     >
       {context.busy ? '正在退出…' : '退出登录'}
     </Button>
   );
 }
 
-export function AccountMenu({ compact = false, actions }: { compact?: boolean; actions?: ReactNode }) {
+export function AccountMenu({
+  compact = false,
+  onSettings,
+  onOpenTrash,
+  onOpenShortcuts,
+}: {
+  compact?: boolean;
+  onSettings?: () => void;
+  onOpenTrash?: () => void;
+  onOpenShortcuts?: () => void;
+}) {
   const context = useContext(LogoutContext);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -160,16 +189,23 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
   const id = useId();
   useEffect(() => {
     if (!open) return;
-    root.current
-      ?.querySelector<HTMLButtonElement>(':scope > [role="dialog"] button:not(:disabled)')
-      ?.focus({ preventScroll: true });
+    root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
-  if (!context && actions === undefined) return null;
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  const activate = (action: () => void) => {
+    // Child dialogs must capture the persistent trigger, not a menu item that unmounts.
+    close();
+    action();
+  };
+  if (!context && !onSettings && !onOpenTrash && !onOpenShortcuts) return null;
   return (
     <div
       className={`account-menu relative min-w-0 ${compact ? 'account-menu-compact' : 'w-full'}`}
@@ -181,8 +217,7 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
         if (event.key === 'Escape' && !event.nativeEvent.isComposing && open) {
           event.preventDefault();
           event.stopPropagation();
-          setOpen(false);
-          trigger.current?.focus({ preventScroll: true });
+          close();
         }
       }}
     >
@@ -191,27 +226,29 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
         variant="ghost"
         className={`account-trigger min-h-11 w-full min-w-0 gap-3 rounded-lg px-3 text-sm text-muted hover:bg-hover aria-expanded:bg-selected aria-expanded:text-accent ${compact ? 'size-10 min-w-10 justify-center px-2 pointer-coarse:size-11 pointer-coarse:min-w-11' : 'justify-start [&>svg:last-child]:ml-auto'}`}
         type="button"
-        aria-label="账号菜单"
-        title="账号菜单"
-        aria-haspopup="dialog"
+        aria-label="设置与帮助"
+        title="设置与帮助"
+        aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(value => !value)}
       >
-        <UserCircleIcon size={24} aria-hidden="true" />
+        <GearSixIcon size={21} className="shrink-0" aria-hidden="true" />
         {!compact && (
           <>
-            <span>我的账号</span>
-            <CaretUpIcon size={14} aria-hidden="true" />
+            <span className="grid min-w-0 gap-0.5 text-left">
+              <span className="truncate font-medium text-foreground">设置与帮助</span>
+              <span className="truncate text-xs text-muted">个人工作区</span>
+            </span>
+            <CaretUpIcon size={14} className="shrink-0" aria-hidden="true" />
           </>
         )}
       </Button>
       {open && (
-        <div
-          className={`account-popover absolute ${compact ? 'top-[calc(100%+0.5rem)] right-0 bottom-auto left-auto' : 'bottom-[calc(100%+0.5rem)] left-0'} z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-subtle bg-raised p-3 text-foreground shadow-[var(--shadow-overlay)] [&>strong]:block [&>strong]:px-2 [&>strong]:pt-1 [&>strong]:text-sm [&>strong]:font-medium [&>p]:mt-1 [&>p]:mb-3 [&>p]:px-2 [&>p]:text-xs [&>p]:leading-5 [&>p]:text-muted [&>button]:w-full [&>button]:justify-start [&>a]:flex [&>a]:min-h-10 [&>a]:items-center [&>a]:gap-2 [&>a]:rounded-lg [&>a]:px-3 [&>a]:text-sm [&>a]:text-muted [&>a]:no-underline [&>a:hover]:bg-hover`}
+        <MenuSurface
+          className={`account-popover absolute ${compact ? 'top-[calc(100%+0.5rem)] right-0 bottom-auto left-auto w-64' : 'bottom-[calc(100%+0.5rem)] left-0 w-full min-w-0'} max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] p-2 [&_svg]:shrink-0`}
           id={id}
-          role="dialog"
-          aria-label="账号"
+          aria-label="工作区工具"
           onMouseDown={event => {
             if (event.button !== 0) return;
             const button = event.target instanceof Element ? event.target.closest('button') : null;
@@ -220,11 +257,40 @@ export function AccountMenu({ compact = false, actions }: { compact?: boolean; a
             button.focus({ preventScroll: true });
           }}
         >
-          <strong>我的账号</strong>
-          <p>当前已登录 · 私有工作区</p>
-          {actions}
-          {context === null ? null : <LogoutButton />}
-        </div>
+          {(onSettings || onOpenTrash) && (
+            <div role="group" aria-label="工作区">
+              <p className="m-0 px-3 pt-2 pb-1 text-xs text-muted">工作区</p>
+              {onSettings && (
+                <MenuItem onClick={() => activate(onSettings)}>
+                  <GearSixIcon size={18} aria-hidden="true" />
+                  设置
+                </MenuItem>
+              )}
+              {onOpenTrash && (
+                <MenuItem onClick={() => activate(onOpenTrash)}>
+                  <TrashIcon size={18} aria-hidden="true" />
+                  回收站
+                </MenuItem>
+              )}
+            </div>
+          )}
+          {onOpenShortcuts && (
+            <div role="group" aria-label="帮助" className="mt-2 border-0 border-t border-solid border-subtle pt-1">
+              <p className="m-0 px-3 pt-2 pb-1 text-xs text-muted">帮助</p>
+              <MenuItem onClick={() => activate(onOpenShortcuts)}>
+                <KeyboardIcon size={18} aria-hidden="true" />
+                <span>键盘快捷键</span>
+                <kbd className="ml-auto text-xs text-muted">⌘ /</kbd>
+              </MenuItem>
+            </div>
+          )}
+          {context !== null && (
+            <div role="group" aria-label="登录会话" className="mt-2 border-0 border-t border-solid border-subtle pt-1">
+              <p className="m-0 px-3 pt-2 pb-1 text-xs text-muted">已登录 · 私有工作区</p>
+              <LogoutButton menuItem onBeforeLogout={close} />
+            </div>
+          )}
+        </MenuSurface>
       )}
     </div>
   );

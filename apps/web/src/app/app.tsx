@@ -40,6 +40,7 @@ import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { useDocumentTree } from '../features/workspace/use-document-tree';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { Button } from '../ui/button';
+import { PreferencesBoundary } from './preferences-boundary';
 
 interface DocumentWorkspaceProps {
   documentId: string;
@@ -133,11 +134,13 @@ function SessionRoot() {
   );
   return (
     <SessionBoundary session={sessionAuth}>
-      <AgentProvider>
-        <Outlet />
-        <NotificationViewport />
-        <FavoriteUndoNotice />
-      </AgentProvider>
+      <PreferencesBoundary session={sessionAuth}>
+        <AgentProvider>
+          <Outlet />
+          <NotificationViewport />
+          <FavoriteUndoNotice />
+        </AgentProvider>
+      </PreferencesBoundary>
     </SessionBoundary>
   );
 }

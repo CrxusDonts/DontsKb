@@ -35,6 +35,30 @@ export const user = pgTable('user', {
     .notNull(),
 });
 
+export const userPreferences = pgTable(
+  'user_preferences',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    theme: text('theme', { enum: ['system', 'light', 'dark'] })
+      .default('system')
+      .notNull(),
+    readingFont: text('reading_font', { enum: ['sans', 'serif'] })
+      .default('sans')
+      .notNull(),
+    readingWidth: text('reading_width', { enum: ['standard', 'wide'] })
+      .default('standard')
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  table => [
+    check('user_preferences_theme_check', sql`${table.theme} IN ('system', 'light', 'dark')`),
+    check('user_preferences_font_check', sql`${table.readingFont} IN ('sans', 'serif')`),
+    check('user_preferences_width_check', sql`${table.readingWidth} IN ('standard', 'wide')`),
+  ],
+);
+
 export const session = pgTable(
   'session',
   {

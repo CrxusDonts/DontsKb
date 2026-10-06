@@ -32,10 +32,10 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
       if (action === 'back') await page.evaluate(() => history.back());
       if (action === 'forward') await page.evaluate(() => history.forward());
       if (action === 'logout') {
-        if (!(await page.getByRole('button', { name: '退出登录', exact: true }).isVisible())) {
-          await page.getByRole('button', { name: '账号菜单' }).click();
+        if (!(await page.getByRole('menuitem', { name: '退出登录', exact: true }).isVisible())) {
+          await page.getByRole('button', { name: '设置与帮助' }).click();
         }
-        await page.getByRole('button', { name: '退出登录', exact: true }).click();
+        await page.getByRole('menuitem', { name: '退出登录', exact: true }).click();
       }
     };
     await trigger();

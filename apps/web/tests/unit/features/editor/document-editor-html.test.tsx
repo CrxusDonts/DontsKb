@@ -35,9 +35,6 @@ async function fill() {
   fireEvent.change(screen.getByLabelText('标题'), { target: { value: '报告' } });
 }
 async function openToolbar() {
-  const expand = screen.getByRole('button', { name: '展开编辑工具栏' });
-  expect(expand).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(expand);
   fireEvent.click(screen.getByText('插入'));
   fireEvent.click(await screen.findByRole('button', { name: '插入 HTML' }));
 }

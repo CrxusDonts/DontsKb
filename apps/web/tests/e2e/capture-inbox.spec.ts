@@ -212,6 +212,28 @@ async function fixture(page: Page) {
     },
   };
 }
+
+for (const width of [1440, 375]) {
+  test(`${width}px collection keeps its consolidated utilities at the viewport bottom`, async ({ page }) => {
+    await fixture(page);
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/captures');
+    if (width < 720) await page.getByRole('button', { name: '展开整理筛选', exact: true }).click();
+    const trigger = page.getByRole('button', { name: '设置与帮助', exact: true });
+    await expect(trigger).toBeInViewport();
+    const box = await trigger.boundingBox();
+    expect(box!.y + box!.height).toBeGreaterThan(750);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(812);
+    await expect(page.getByRole('button', { name: '收集回收站', exact: true })).toHaveCount(0);
+    await trigger.click();
+    await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '回收站', exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole('menu', { name: '工作区工具' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: '关闭回收站' }).click();
+    await expect(trigger).toBeFocused();
+  });
+}
 for (const width of [375, 1024, 1440])
   test(`${width}px detail deep link preserves query, loaded pages, scroll and focus on return`, async ({
     page,
@@ -298,12 +320,16 @@ test('trash failure rolls back, undo survives returning to list, and recycle res
   await expect(page.getByRole('button', { name: '撤销移入回收站' })).toBeVisible();
   await expect(page.getByRole('button', { name: '撤销移入回收站' })).toBeHidden({ timeout: 7000 });
   await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
-  await page.getByRole('button', { name: '收集回收站', exact: true }).click();
-  expect(new URL(page.url()).searchParams.get('trashed')).toBe('true');
-  await link.click();
-  await expect(page.getByRole('button', { name: /永久删除/ })).toHaveCount(0);
-  await page.getByRole('button', { name: '恢复卡片', exact: true }).click();
-  await expect(page.getByText('已恢复到收集箱')).toBeVisible();
+  await page.getByRole('button', { name: '设置与帮助', exact: true }).click();
+  await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
+  const recycle = page.getByRole('dialog', { name: '回收站', exact: true });
+  await recycle.getByRole('button', { name: '收集', exact: true }).click();
+  await expect(recycle.getByText('设计参考 0', { exact: true })).toBeVisible();
+  await expect(recycle.getByRole('button', { name: /永久删除/ })).toHaveCount(0);
+  await recycle.getByRole('button', { name: '恢复收集设计参考 0', exact: true }).click();
+  await expect(recycle.getByText('设计参考 0', { exact: true })).toHaveCount(0);
+  await recycle.getByRole('button', { name: '关闭回收站', exact: true }).click();
+  await expect(link).toBeVisible();
 });
 test('legacy q/type deep links and reduced motion remain accessible without scroll locks', async ({
   page,
@@ -355,9 +381,9 @@ test('logout keeps dirty and pending detail edits until confirmation or mutation
   await page.goto('/captures/capture-0');
   await page.getByLabel('我的备注').fill('退出前的修改');
   const logout = async () => {
-    if (!(await page.getByRole('button', { name: '退出登录', exact: true }).isVisible()))
-      await page.getByRole('button', { name: '账号菜单' }).click();
-    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    if (!(await page.getByRole('menuitem', { name: '退出登录', exact: true }).isVisible()))
+      await page.getByRole('button', { name: '设置与帮助' }).click();
+    await page.getByRole('menuitem', { name: '退出登录', exact: true }).click();
   };
   await logout();
   await page.getByRole('button', { name: '继续编辑', exact: true }).click();
@@ -603,9 +629,9 @@ for (const action of ['关联已有页面', '整理成页面'])
     await page.getByRole('button', { name: '关闭整理窗口' }).click();
     await page.getByLabel('我的备注').fill('嵌套窗口关闭后的未保存修改');
     const logout = async () => {
-      if (!(await page.getByRole('button', { name: '退出登录', exact: true }).isVisible()))
-        await page.getByRole('button', { name: '账号菜单' }).click();
-      await page.getByRole('button', { name: '退出登录', exact: true }).click();
+      if (!(await page.getByRole('menuitem', { name: '退出登录', exact: true }).isVisible()))
+        await page.getByRole('button', { name: '设置与帮助' }).click();
+      await page.getByRole('menuitem', { name: '退出登录', exact: true }).click();
     };
     await logout();
     await page.getByRole('button', { name: '继续编辑', exact: true }).click();

@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { useAccountPreferences } from '../../app/preference-context';
 
 export type ReadingWidthPreference = 'standard' | 'wide';
 
@@ -7,13 +8,21 @@ export const readingWidthWillChangeEvent = 'dontskb:reading-width-will-change';
 const listeners = new Set<() => void>();
 
 export function readReadingWidthPreference(): ReadingWidthPreference {
-  return globalThis.localStorage?.getItem(readingWidthPreferenceKey) === 'wide' ? 'wide' : 'standard';
+  try {
+    return globalThis.localStorage?.getItem(readingWidthPreferenceKey) === 'wide' ? 'wide' : 'standard';
+  } catch {
+    return 'standard';
+  }
 }
 
 export function setReadingWidthPreference(preference: ReadingWidthPreference) {
   if (readReadingWidthPreference() === preference) return;
   globalThis.dispatchEvent?.(new Event(readingWidthWillChangeEvent));
-  globalThis.localStorage?.setItem(readingWidthPreferenceKey, preference);
+  try {
+    globalThis.localStorage?.setItem(readingWidthPreferenceKey, preference);
+  } catch {
+    /* Browser cache is optional. */
+  }
   for (const listener of listeners) listener();
 }
 
@@ -33,17 +42,29 @@ function subscribe(listener: () => void) {
 }
 
 export function useReadingWidthPreference(): [ReadingWidthPreference, (next: ReadingWidthPreference) => void] {
+  const account = useAccountPreferences();
+  const local = useSyncExternalStore(subscribe, readReadingWidthPreference);
   return [
-    useSyncExternalStore(subscribe, readReadingWidthPreference),
-    useCallback((next: ReadingWidthPreference) => setReadingWidthPreference(next), []),
+    account?.preferences.readingWidth ?? local,
+    useCallback(
+      (next: ReadingWidthPreference) => {
+        if (account) account.update({ readingWidth: next });
+        else setReadingWidthPreference(next);
+      },
+      [account],
+    ),
   ];
 }
 
 export type ReadingFontPreference = 'sans' | 'serif';
 export const readingFontPreferenceKey = 'dontskb:reading-font';
 const fontListeners = new Set<() => void>();
-function readReadingFontPreference(): ReadingFontPreference {
-  return globalThis.localStorage?.getItem(readingFontPreferenceKey) === 'serif' ? 'serif' : 'sans';
+export function readReadingFontPreference(): ReadingFontPreference {
+  try {
+    return globalThis.localStorage?.getItem(readingFontPreferenceKey) === 'serif' ? 'serif' : 'sans';
+  } catch {
+    return 'sans';
+  }
 }
 function subscribeFont(listener: () => void) {
   fontListeners.add(listener);
@@ -60,13 +81,27 @@ function subscribeFont(listener: () => void) {
   };
 }
 export function useReadingFontPreference(): [ReadingFontPreference, (next: ReadingFontPreference) => void] {
+  const account = useAccountPreferences();
+  const local = useSyncExternalStore(subscribeFont, readReadingFontPreference);
   return [
-    useSyncExternalStore(subscribeFont, readReadingFontPreference),
-    useCallback((next: ReadingFontPreference) => {
-      if (readReadingFontPreference() === next) return;
-      globalThis.dispatchEvent?.(new Event(readingWidthWillChangeEvent));
-      globalThis.localStorage?.setItem(readingFontPreferenceKey, next);
-      for (const listener of fontListeners) listener();
-    }, []),
+    account?.preferences.readingFont ?? local,
+    useCallback(
+      (next: ReadingFontPreference) => {
+        if (account) account.update({ readingFont: next });
+        else setReadingFontPreference(next);
+      },
+      [account],
+    ),
   ];
+}
+
+export function setReadingFontPreference(next: ReadingFontPreference) {
+  if (readReadingFontPreference() === next) return;
+  globalThis.dispatchEvent?.(new Event(readingWidthWillChangeEvent));
+  try {
+    globalThis.localStorage?.setItem(readingFontPreferenceKey, next);
+  } catch {
+    /* Browser cache is optional. */
+  }
+  for (const listener of fontListeners) listener();
 }

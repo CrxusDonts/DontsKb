@@ -9,7 +9,6 @@ import {
   SidebarSimpleIcon,
   SparkleIcon,
   SpinnerGapIcon,
-  TrashIcon,
   TrayIcon,
   WarningIcon,
 } from '@phosphor-icons/react';
@@ -285,10 +284,14 @@ export function WorkspaceShell({
   const pendingWidthAnchor = useRef<{ blockId?: string; offset: number; scrollY: number } | null>(null);
   const restorePanelFocus = useRef<'pages' | 'context' | null>(null);
   const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
-  const trashTrigger = useRef<HTMLButtonElement>(null);
+  const trashReturnFocus = useRef<HTMLElement | null>(null);
+  const openTrash = () => {
+    trashReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setTrashOpen(true);
+  };
   const closeTrash = useCallback(() => {
     setTrashOpen(false);
-    requestAnimationFrame(() => trashTrigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => trashReturnFocus.current?.focus({ preventScroll: true }));
   }, []);
 
   const captureReadingAnchor = useCallback(() => {
@@ -540,11 +543,18 @@ export function WorkspaceShell({
       : undefined;
     const anchorId = anchor?.dataset.blockid;
     const anchorOffset = anchor?.getBoundingClientRect().top;
+    const scrollY = window.scrollY;
     change();
     if (anchorId === undefined || anchorOffset === undefined) return;
     requestAnimationFrame(() => {
       const restored = main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchorId)}"]`);
-      if (restored) window.scrollBy(0, restored.getBoundingClientRect().top - anchorOffset);
+      if (scrollY === 0) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } else if (restored) {
+        const nextTop =
+          shellRef.current?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().bottom ?? top;
+        window.scrollBy(0, restored.getBoundingClientRect().top - anchorOffset - (nextTop - top));
+      }
     });
   };
   const openFromPanel =
@@ -554,34 +564,25 @@ export function WorkspaceShell({
           await onOpenDocument(documentId, blockId);
           dispatchPanels({ type: 'overlay/dismiss' });
         };
-  const accountActions = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="save-status-trigger account-tool-button"
-      type="button"
-      onClick={() => {
-        if (workspaceNavigationPending.current) return;
-        workspaceNavigationPending.current = true;
-        void (async () => {
-          try {
-            if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-            if (currentDocumentId) {
-              globalThis.sessionStorage?.setItem(
-                readingReturnAnchorKey,
-                JSON.stringify({ documentId: currentDocumentId, ...captureReadingAnchor() }),
-              );
-            }
-            if (router) await router.navigate({ to: '/settings' });
-          } finally {
-            workspaceNavigationPending.current = false;
-          }
-        })();
-      }}
-    >
-      设置
-    </Button>
-  );
+  const openSettings = () => {
+    if (workspaceNavigationPending.current) return;
+    workspaceNavigationPending.current = true;
+    void (async () => {
+      try {
+        if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+        if (currentDocumentId) {
+          globalThis.sessionStorage?.setItem(
+            readingReturnAnchorKey,
+            JSON.stringify({ documentId: currentDocumentId, ...captureReadingAnchor() }),
+          );
+        }
+        if (router) await router.navigate({ to: '/settings' });
+      } finally {
+        workspaceNavigationPending.current = false;
+      }
+    })();
+  };
+  const utilityActions = { onSettings: openSettings, onOpenTrash: openTrash, onOpenShortcuts: openShortcuts };
 
   const focusedCreation = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
@@ -696,7 +697,10 @@ export function WorkspaceShell({
         ) : null}
         <div className="navigation-slot" data-open={pagesOpen}>
           {collectionNavigation ? (
-            <div className="page-tree h-full" hidden={!pagesOpen}>
+            <div
+              className="page-tree sticky top-0 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle bg-panel text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:shadow-xl"
+              hidden={!pagesOpen}
+            >
               <Button
                 variant="ghost"
                 size="icon"
@@ -708,7 +712,7 @@ export function WorkspaceShell({
               </Button>
               {collectionNavigation}
               <div className="shrink-0 border-0 border-t border-solid border-subtle px-4 py-3">
-                <AccountMenu actions={accountActions} />
+                <AccountMenu {...utilityActions} />
               </div>
             </div>
           ) : (
@@ -741,22 +745,8 @@ export function WorkspaceShell({
               hidden={!pagesOpen}
               resizeHandle={pageTreeResize.handle}
               footer={
-                <div className="mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    ref={trashTrigger}
-                    type="button"
-                    className="flex min-h-9 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[0.8125rem] text-muted hover:bg-hover hover:text-foreground pointer-coarse:min-h-11"
-                    onClick={() => setTrashOpen(true)}
-                  >
-                    <TrashIcon size={17} aria-hidden="true" />
-                    回收站
-                  </Button>
-                  <Button variant="ghost" size="sm" type="button" className="sidebar-help" onClick={openShortcuts}>
-                    键盘快捷键 <kbd>⌘ /</kbd>
-                  </Button>
-                  <AccountMenu actions={accountActions} />
+                <div className="mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-3">
+                  <AccountMenu {...utilityActions} />
                 </div>
               }
               favorites={
@@ -1057,7 +1047,7 @@ export function WorkspaceShell({
                       <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
                     )}
                   </div>
-                  {!pagesOpen && <AccountMenu compact actions={accountActions} />}
+                  {!pagesOpen && <AccountMenu compact {...utilityActions} />}
                 </>
               )}
             </div>
@@ -1192,11 +1182,16 @@ export function WorkspaceShell({
               setShortcutsOpen(false);
               requestAnimationFrame(() => {
                 const target = shortcutReturnFocus.current;
-                if (target?.checkVisibility?.()) target.focus({ preventScroll: true });
-                else
-                  shellRef.current
-                    ?.querySelector<HTMLElement>(isNarrowViewport ? '.mobile-page-actions summary' : '.sidebar-help')
+                if (target?.isConnected && (!target.checkVisibility || target.checkVisibility()))
+                  target.focus({ preventScroll: true });
+                else {
+                  const triggers = shellRef.current?.querySelectorAll<HTMLElement>(
+                    isNarrowViewport ? '.mobile-page-actions summary, .account-trigger' : '.account-trigger',
+                  );
+                  Array.from(triggers ?? [])
+                    .find(element => !element.checkVisibility || element.checkVisibility())
                     ?.focus({ preventScroll: true });
+                }
               });
             }}
           />

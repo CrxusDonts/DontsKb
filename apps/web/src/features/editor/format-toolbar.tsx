@@ -68,11 +68,11 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   const isComposing = binding?.isComposing;
   const requestAsset = binding?.requestAsset;
   const requestHtml = binding?.requestHtml;
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   useLayoutEffect(() => {
-    setCollapsed(true);
+    setCollapsed(false);
     setLinkOpen(false);
     setFindOpen(false);
   }, [editor, commandEditor]);
@@ -161,7 +161,7 @@ export function FormatToolbarView({ binding }: { binding: ToolbarBinding | null 
   if (!commandEditor) return null;
   const toolbar = (
     <div
-      className={`format-toolbar flex flex-nowrap items-center gap-1 text-[0.8125rem] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed justify-end' : ''}`}
+      className={`format-toolbar flex flex-nowrap items-center gap-1 text-[0.8125rem] text-muted max-[700px]:gap-0.5 ${collapsed ? 'is-collapsed' : ''}`}
       role="group"
       aria-label="编辑工具栏"
     >

@@ -870,6 +870,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PreferencesController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PreferencesController_update"];
+        trace?: never;
+    };
     "/api/v1/exports/documents": {
         parameters: {
             query?: never;
@@ -4834,6 +4850,78 @@ export interface operations {
                         traceId?: string;
                         /** Format: date-time */
                         checkedAt: string;
+                    };
+                };
+            };
+        };
+    };
+    PreferencesController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        theme: "system" | "light" | "dark";
+                        /** @enum {string} */
+                        readingFont: "sans" | "serif";
+                        /** @enum {string} */
+                        readingWidth: "standard" | "wide";
+                        /** Format: uuid */
+                        userId: string;
+                        /** Format: date-time */
+                        updatedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    PreferencesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    theme?: "system" | "light" | "dark";
+                    /** @enum {string} */
+                    readingFont?: "sans" | "serif";
+                    /** @enum {string} */
+                    readingWidth?: "standard" | "wide";
+                    initializeOnly?: boolean;
+                } | unknown | unknown | unknown;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        theme: "system" | "light" | "dark";
+                        /** @enum {string} */
+                        readingFont: "sans" | "serif";
+                        /** @enum {string} */
+                        readingWidth: "standard" | "wide";
+                        /** Format: uuid */
+                        userId: string;
+                        /** Format: date-time */
+                        updatedAt: string | null;
                     };
                 };
             };

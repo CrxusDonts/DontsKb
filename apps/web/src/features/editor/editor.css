@@ -938,7 +938,7 @@
     color: var(--status-danger);
   }
 
-  /* Reserve the command row in both modes so writing keeps the same origin. */
+  /* Browse has no command row; editing commands share a stable left origin. */
   .editor-toolbar-host {
     box-sizing: border-box;
     min-block-size: 44px;
@@ -946,6 +946,10 @@
     margin-block-start: 0;
     border: 0;
     padding: 0 var(--workspace-gutter);
+  }
+
+  .editor-toolbar-host:empty {
+    display: none;
   }
 
   .format-toolbar {

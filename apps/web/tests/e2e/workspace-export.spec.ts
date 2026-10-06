@@ -200,8 +200,8 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
   });
 
   const settingsNavigation = page.waitForURL(/\/settings$/);
-  await page.getByRole('button', { name: '账号菜单', exact: true }).click();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '设置与帮助', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/documents/${sourceId}$`));
   await expect(page.getByRole('button', { name: '选择要导出的页面', exact: true })).toHaveCount(0);
   releaseFinalSave();
@@ -278,10 +278,10 @@ test('downloads only the selected hierarchy with newest Markdown and exact attac
 
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.getByRole('button', { name: '展开页面列表', exact: true })).toBeVisible();
-  const narrowAccountTrigger = page.getByRole('button', { name: '账号菜单', exact: true });
+  const narrowAccountTrigger = page.getByRole('button', { name: '设置与帮助', exact: true });
   await expect(narrowAccountTrigger).toBeVisible();
   await narrowAccountTrigger.click();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   const { dialog: narrowDialog, trigger: narrowExportTrigger } = await openExportFromSettings(page);
   await expect(narrowDialog.getByRole('searchbox', { name: '搜索页面', exact: true })).toBeFocused();
   await expect(narrowDialog.getByText('已选择 0 个页面，将导出 0 个页面', { exact: true })).toBeVisible();

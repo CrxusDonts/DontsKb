@@ -9,10 +9,19 @@ import { safeProviderFetch } from '../../platform/http/safe-provider-fetch';
 import { CredentialCipher } from './infrastructure/credential-cipher';
 import { PostgresSettingsStore } from './infrastructure/postgres-settings-store';
 import { SettingsController } from './interfaces/http/settings.controller';
+import { PreferencesController } from './interfaces/http/preferences.controller';
+import { PreferencesService } from './application/preferences-service';
+import { PostgresPreferencesStore } from './infrastructure/postgres-preferences-store';
 @Module({
   imports: [DatabaseModule, IdentityModule],
-  controllers: [SettingsController],
+  controllers: [SettingsController, PreferencesController],
   providers: [
+    {
+      provide: PreferencesService,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) =>
+        new PreferencesService(new PostgresPreferencesStore(connection.db)),
+    },
     {
       provide: SettingsProbeService,
       inject: [SettingsService],

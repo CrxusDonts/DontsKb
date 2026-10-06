@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useAccountPreferences } from './preference-context';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -8,7 +9,12 @@ const darkSchemeQuery = '(prefers-color-scheme: dark)';
 const listeners = new Set<() => void>();
 
 export function readThemePreference(): ThemePreference {
-  const stored = globalThis.localStorage?.getItem(themePreferenceKey);
+  let stored: string | null = null;
+  try {
+    stored = globalThis.localStorage?.getItem(themePreferenceKey) ?? null;
+  } catch {
+    /* Browser cache is optional. */
+  }
   return stored === 'light' || stored === 'dark' ? stored : 'system';
 }
 
@@ -24,10 +30,14 @@ export function applyTheme(preference: ThemePreference = readThemePreference()) 
 }
 
 export function setThemePreference(preference: ThemePreference) {
-  if (preference === 'system') {
-    globalThis.localStorage?.removeItem(themePreferenceKey);
-  } else {
-    globalThis.localStorage?.setItem(themePreferenceKey, preference);
+  try {
+    if (preference === 'system') {
+      globalThis.localStorage?.removeItem(themePreferenceKey);
+    } else {
+      globalThis.localStorage?.setItem(themePreferenceKey, preference);
+    }
+  } catch {
+    /* Account preferences remain authoritative without browser storage. */
   }
   applyTheme(preference);
   for (const listener of listeners) {
@@ -46,6 +56,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useThemePreference(): [ThemePreference, (next: ThemePreference) => void] {
+  const account = useAccountPreferences();
   const preference = useSyncExternalStore(subscribe, readThemePreference);
 
   // 跟随系统偏好时，系统切换需即时重算 data-theme
@@ -59,5 +70,12 @@ export function useThemePreference(): [ThemePreference, (next: ThemePreference) 
     return () => mediaQuery.removeEventListener('change', reapply);
   }, [preference]);
 
-  return [preference, useCallback((next: ThemePreference) => setThemePreference(next), [])];
+  const change = useCallback(
+    (next: ThemePreference) => {
+      if (account) account.update({ theme: next });
+      else setThemePreference(next);
+    },
+    [account],
+  );
+  return [account?.preferences.theme ?? preference, change];
 }

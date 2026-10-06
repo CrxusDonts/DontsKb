@@ -38,3 +38,20 @@ test('empty export explains the next benefit and references has a compact single
   await expect(page.getByRole('button', { name: '下载 ZIP' })).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('export-empty.png') });
 });
+
+for (const narrow of [false, true]) {
+  test(`favorite star remains legible with a usable ${narrow ? 'narrow-screen' : 'desktop'} target`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    if (narrow) await page.setViewportSize({ width: 375, height: 900 });
+    await page.goto('/tests/e2e/fixtures/favorite-feedback.html');
+    const favorite = page.getByRole('button', { name: '取消收藏页面' });
+    const star = await favorite.locator('svg').boundingBox();
+    expect(star!.width).toBeGreaterThanOrEqual(18);
+    expect(star!.height).toBeGreaterThanOrEqual(18);
+    const target = await favorite.boundingBox();
+    expect(target!.width).toBeGreaterThanOrEqual(narrow ? 44 : 32);
+    expect(target!.height).toBeGreaterThanOrEqual(narrow ? 44 : 32);
+  });
+}

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { PreferenceResponse } from '../../src/app/account-preferences';
 import { enterEditMode } from './support/edit-mode';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated in-memory fixtures.');
@@ -22,7 +23,8 @@ test('view mode remains usable without horizontal overflow on a narrow screen', 
   });
   const selectedText = await page.evaluate(() => window.getSelection()?.toString());
   await page.evaluate(() => window.scrollTo(0, 300));
-  const anchorBefore = await firstParagraph.boundingBox();
+  const headerBottom = await page.locator('.workspace-topbar').evaluate(el => el.getBoundingClientRect().bottom);
+  const anchorBefore = (await firstParagraph.boundingBox())!.y - headerBottom;
   const more = page.getByLabel('更多页面操作');
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   await more.click();
@@ -30,7 +32,12 @@ test('view mode remains usable without horizontal overflow on a narrow screen', 
   await expect(editor).toHaveAttribute('contenteditable', 'false');
   await expect(editor).toHaveAttribute('data-mode-identity', 'stable');
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(selectedText);
-  await expect.poll(async () => (await firstParagraph.boundingBox())?.y).toBeCloseTo(anchorBefore!.y, 0);
+  await expect
+    .poll(async () => {
+      const bottom = await page.locator('.workspace-topbar').evaluate(el => el.getBoundingClientRect().bottom);
+      return (await firstParagraph.boundingBox())!.y - bottom;
+    })
+    .toBeCloseTo(anchorBefore, 0);
   await expect(page.getByRole('group', { name: '编辑工具栏' })).toHaveCount(0);
   await expect(page.getByText('插入', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '交互检查' })).toBeVisible();
@@ -39,7 +46,6 @@ test('view mode remains usable without horizontal overflow on a narrow screen', 
 
   await enterEditMode(page);
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
-  await toolbar.getByRole('button', { name: '展开编辑工具栏' }).click();
   await toolbar.locator('summary').filter({ hasText: '插入' }).click();
   await expect(toolbar.getByRole('button', { name: '插入图片', exact: true })).toBeVisible();
   await more.click();
@@ -68,6 +74,13 @@ test('wide reading follows the settings preference across tabs and persists the 
   expect(standard!.width).toBeLessThanOrEqual(900);
 
   const settings = await page.context().newPage();
+  let preferences: PreferenceResponse = {
+    userId: 'fixture-user',
+    theme: 'system',
+    readingFont: 'sans',
+    readingWidth: 'standard',
+    updatedAt: '2026-10-06T00:00:00Z',
+  };
   await settings.addInitScript(() => {
     localStorage.setItem(
       'dontskb:auth:refresh:v1',
@@ -91,6 +104,11 @@ test('wide reading follows the settings preference across tabs and persists the 
       });
     } else if (path.endsWith('/auth/me')) {
       await route.fulfill({ json: { userId: 'fixture-user', workspaceId: 'fixture-workspace' } });
+    } else if (path.endsWith('/settings/preferences')) {
+      if (route.request().method() === 'PATCH') {
+        preferences = { ...preferences, ...route.request().postDataJSON(), updatedAt: new Date().toISOString() };
+      }
+      await route.fulfill({ json: preferences });
     } else if (path.endsWith('/settings')) {
       await route.fulfill({
         json: {
@@ -119,6 +137,7 @@ test('wide reading follows the settings preference across tabs and persists the 
   });
   await settings.setViewportSize({ width: 375, height: 900 });
   await settings.goto('/settings');
+  await expect(settings.getByRole('status', { name: '账号偏好保存状态' })).toContainText('偏好已保存到账号');
   const categories = settings.getByRole('navigation', { name: '设置分类' });
   for (const name of ['通用', 'AI 与助手', '数据管理', '连接与授权']) {
     await expect(categories.getByRole('button', { name, exact: true })).toBeInViewport();
@@ -135,6 +154,8 @@ test('wide reading follows the settings preference across tabs and persists the 
   });
   await settings.getByRole('button', { name: '宽版', exact: true }).click();
   await expect(settings.getByRole('button', { name: '宽版', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByRole('status', { name: '账号偏好保存状态' })).toContainText('偏好已保存到账号');
+  expect(preferences.readingWidth).toBe('wide');
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(1900);
   await expect
     .poll(async () => (await editor.locator(':scope > p').first().boundingBox())?.width ?? 0)
@@ -170,10 +191,10 @@ for (const width of [1600, 390]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
     if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
-    const trigger = page.getByRole('button', { name: '账号菜单' });
-    await expect(page.locator('.workspace-topbar').getByRole('button', { name: '退出登录' })).toHaveCount(0);
+    const trigger = page.getByRole('button', { name: '设置与帮助' });
+    await expect(page.locator('.workspace-topbar').getByRole('menuitem', { name: '退出登录' })).toHaveCount(0);
     await trigger.click();
-    const logout = page.getByRole('button', { name: '退出登录' });
+    const logout = page.getByRole('menuitem', { name: '退出登录' });
     await expect(page.locator('.account-popover')).toContainText('退出登录');
     await expect
       .poll(() => page.locator('.account-popover').evaluate(element => element.contains(document.activeElement)))
@@ -182,7 +203,7 @@ for (const width of [1600, 390]) {
     await expect(trigger).toBeFocused();
     await expect(logout).toHaveCount(0);
     if (width > 719) await page.getByRole('button', { name: '收起页面列表' }).click();
-    await page.getByRole('button', { name: '账号菜单' }).click();
+    await page.getByRole('button', { name: '设置与帮助' }).click();
     await expect(logout).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(logout).toHaveCount(0);
