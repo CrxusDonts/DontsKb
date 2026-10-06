@@ -29,6 +29,7 @@ import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview,
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
+import { canonicalBlogTags, collectBlogTags } from './blog-tags';
 type PublishStep = 'information' | 'scope' | 'preview' | 'complete';
 const publishSteps = [
   { value: 'information', label: '文章信息' },
@@ -70,6 +71,9 @@ export function PublishAction({
   const [post, setPost] = useState<BlogPostRecord | null>(null);
   const [metadata, setMetadata] = useState<BlogMetadata>(() => initialBlogMetadata(title, content));
   const [loaded, setLoaded] = useState(false);
+  const [knownTags, setKnownTags] = useState<BlogMetadata['tags']>([]);
+  const tagCatalog = useRef(knownTags);
+  tagCatalog.current = knownTags;
   const [sourceRevision, setSourceRevision] = useState(1);
   const [generating, setGenerating] = useState(false);
   const [aiNotice, setAiNotice] = useState('');
@@ -219,13 +223,7 @@ export function PublishAction({
         summary: current.summary === baseline.summary ? suggestion.summary : current.summary,
         tags:
           JSON.stringify(current.tags) === JSON.stringify(baseline.tags)
-            ? suggestion.tags.map(
-                tag =>
-                  baseline.tags.find(
-                    existing =>
-                      existing.name.normalize('NFKC').toLowerCase() === tag.name.normalize('NFKC').toLowerCase(),
-                  ) ?? tag,
-              )
+            ? canonicalBlogTags(suggestion.tags, baseline.tags, tagCatalog.current)
             : current.tags,
         slug:
           !fixedAddress && current.slug === baseline.slug
@@ -254,6 +252,7 @@ export function PublishAction({
     setFocusStep(false);
     stopAssistant();
     setLoaded(false);
+    setKnownTags([]);
     setAiNotice('');
     void run(async () => {
       const source = await api.source(documentId);
@@ -264,6 +263,12 @@ export function PublishAction({
       setSourceRevision(source.sourceRevision);
       setMetadata(value);
       setLoaded(true);
+      void api
+        .posts()
+        .then(records => setKnownTags(collectBlogTags(records).map(value => value.tag)))
+        .catch(() => {
+          /* Existing tags are optional; typing a new tag remains available. */
+        });
       if (!source.post) void generateMetadata(value, source.sourceRevision, false);
     });
   };
@@ -523,6 +528,7 @@ export function PublishAction({
                       <PublishTags
                         {...props}
                         tags={metadata.tags}
+                        suggestions={knownTags}
                         onChange={tags => setMetadata({ ...metadata, tags })}
                       />
                     )}
@@ -735,10 +741,12 @@ function PendingPublicationGuard() {
 
 function PublishTags({
   tags,
+  suggestions,
   onChange,
   ...props
 }: {
   tags: BlogMetadata['tags'];
+  suggestions: BlogMetadata['tags'];
   onChange: (tags: BlogMetadata['tags']) => void;
   id: string;
   'aria-invalid': boolean;
@@ -747,7 +755,10 @@ function PublishTags({
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const add = () => {
-    const tag = tagFromName(name);
+    const tag =
+      suggestions.find(
+        value => value.name.normalize('NFKC').toLowerCase() === name.trim().normalize('NFKC').toLowerCase(),
+      ) ?? tagFromName(name);
     if (!tag.name) return;
     if (tags.length >= 20) {
       setError('最多添加 20 个标签。');
@@ -804,6 +815,34 @@ function PublishTags({
           <PlusIcon size={18} aria-hidden="true" />
         </Button>
       </div>
+      {tags.length < 20 && suggestions.some(value => !tags.some(tag => tag.slug === value.slug)) && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="已有标签建议">
+          <span className="mr-1 text-xs text-muted">已有标签</span>
+          {suggestions
+            .filter(
+              value =>
+                !tags.some(tag => tag.slug === value.slug) &&
+                value.name.toLocaleLowerCase().includes(name.trim().toLocaleLowerCase()),
+            )
+            .slice(0, 8)
+            .map(tag => (
+              <Button
+                key={tag.slug}
+                size="sm"
+                variant="ghost"
+                className="border border-subtle"
+                aria-label={`使用已有标签 ${tag.name}`}
+                onClick={() => {
+                  onChange([...tags, tag]);
+                  setName('');
+                  setError('');
+                }}
+              >
+                {tag.name}
+              </Button>
+            ))}
+        </div>
+      )}
       {error && (
         <p role="alert" className="m-0 text-xs text-danger">
           {error}

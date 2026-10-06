@@ -15,6 +15,7 @@ import {
   BlogSiteConfigDto,
   BlogSiteRecordDto,
   BlogSourceDto,
+  BlogTagChangeDto,
   BlogWithdrawalDto,
   toPreviewDto,
 } from './blog.dto';
@@ -61,6 +62,14 @@ export class BlogController {
   @ApiOkResponse({ type: BlogPostRecordDto })
   saveDraft(@Body() raw: unknown): Promise<BlogPostRecordDto> {
     return this.service.savePostDraft(this.actor, raw);
+  }
+  @Post('tags/changes')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiBody({ type: BlogTagChangeDto })
+  @ApiOkResponse({ type: BlogPostRecordDto, isArray: true })
+  changeTags(@Body() raw: unknown): Promise<BlogPostRecordDto[]> {
+    return this.service.changeTags(this.actor, raw);
   }
   @Post('previews')
   @HttpCode(200)

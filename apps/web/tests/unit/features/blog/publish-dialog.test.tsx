@@ -32,8 +32,9 @@ const content: EditorDocument = {
     { type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '这是正在编辑的最新正文。' }] },
   ],
 };
-function fixture(post: unknown = null, sourceError?: Error) {
+function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[] = []) {
   const api = {
+    posts: vi.fn(async () => knownPosts),
     source: vi.fn(async () => {
       if (sourceError) throw sourceError;
       return { origin: 'https://blog.example.test', post, sourceRevision: 2 };
@@ -282,5 +283,61 @@ it('keeps scope editable when preparing the preview fails', async () => {
   expect(screen.getByRole('button', { name: '上传封面' })).toBeVisible();
   expect(screen.getByRole('button', { name: '保存文章并预览' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: '确认发布这个版本' })).not.toBeInTheDocument();
+  expect(api.publish).not.toHaveBeenCalled();
+});
+
+it('reuses the managed tag address after a display-name rename instead of inventing a duplicate', async () => {
+  const { api } = fixture(null, undefined, [
+    { id: 'known', metadata: { tags: [{ name: '智能工具', slug: 'ai-tools' }] } },
+  ]);
+  await screen.findByDisplayValue('这是正在编辑的最新正文。');
+  await screen.findByRole('button', { name: '使用已有标签 智能工具' });
+  fireEvent.change(screen.getByLabelText('标签'), { target: { value: '智能工具' } });
+  fireEvent.keyDown(screen.getByLabelText('标签'), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
+  expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ tags: [{ name: '智能工具', slug: 'ai-tools' }] });
+});
+
+it('deduplicates AI suggestions after baseline and catalog names resolve to the same canonical slug', async () => {
+  mocks.generate.mockResolvedValue({
+    title: 'AI 标题',
+    summary: 'AI 摘要',
+    slug: 'fixed-address',
+    tags: [
+      { name: '人工智能', slug: 'tag-chinese-ai' },
+      { name: 'AI', slug: 'ai' },
+    ],
+  });
+  const { api } = fixture(
+    {
+      id: 'post',
+      revision: 4,
+      status: 'published',
+      slug: 'fixed-address',
+      metadata: {
+        title: '原公开标题',
+        slug: 'fixed-address',
+        summary: '原摘要',
+        tags: [{ name: '人工智能', slug: 'ai' }],
+        pinned: false,
+        coverAssetId: null,
+        downloadAssetIds: [],
+      },
+    },
+    undefined,
+    [{ id: 'known', metadata: { tags: [{ name: 'AI', slug: 'ai' }] } }],
+  );
+  await screen.findByDisplayValue('原摘要');
+  await waitFor(() => expect(api.posts).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole('button', { name: 'AI 整理' }));
+  await screen.findByDisplayValue('AI 标题');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalledOnce());
+  const saved = api.savePost.mock.calls[0]?.[2] as { tags: { name: string; slug: string }[] };
+  expect(saved.tags).toHaveLength(1);
+  expect(saved.tags[0]).toMatchObject({ slug: 'ai' });
   expect(api.publish).not.toHaveBeenCalled();
 });

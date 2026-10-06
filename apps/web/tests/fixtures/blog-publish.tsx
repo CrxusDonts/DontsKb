@@ -75,6 +75,7 @@ const client = createApiClient(location.origin, async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
   const body = request.method === 'GET' || path.startsWith('/api/v1/assets') ? {} : await request.json();
+  if (path === '/api/v1/blog/posts') return Response.json(post ? [post] : []);
   if (path.includes('/sources/')) {
     if (mode === 'source-refresh-failed' && post?.status === 'published')
       return Response.json({ detail: '模拟发布后刷新失败' }, { status: 503 });

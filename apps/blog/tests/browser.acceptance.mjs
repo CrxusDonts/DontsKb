@@ -19,6 +19,8 @@ import {
   richPublicAcceptance,
 } from './rich-content.acceptance.mjs';
 import { pagingFocusAcceptance, searchDialogAcceptance } from './search-dialog.acceptance.mjs';
+import { settingsWizardAcceptance } from './settings-wizard.acceptance.mjs';
+import { tagManagerAcceptance } from './tag-manager.acceptance.mjs';
 
 let mode = 'normal';
 let searchQuery = null;
@@ -215,76 +217,8 @@ try {
   await richPreviewRaceAcceptance(page, webBase);
   await richPreviewThemeRaceAcceptance(page, webBase);
   await publishingWizardAcceptance(page, webBase, base, output);
-  await page.goto(`${webBase}/tests/fixtures/blog-settings.html?blog=${encodeURIComponent(base)}`);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole('heading', { name: '通用', exact: true }).waitFor();
-  await page.screenshot({ path: new URL('settings-general.png', output).pathname, fullPage: true });
-  await page.getByRole('button', { name: '博客', exact: true }).click();
-  await page.getByLabel('站点名称', { exact: true }).waitFor();
-  await page.waitForTimeout(300);
-  for (const width of [1440, 768, 390]) {
-    await page.setViewportSize({ width, height: 1000 });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: new URL(`settings-blog-${width}.png`, output).pathname, fullPage: true });
-    await page.getByRole('heading', { name: '外部链接', exact: true }).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: new URL(`settings-blog-links-${width}.png`, output).pathname, fullPage: true });
-    await page.locator('main').evaluate(element => {
-      element.scrollTop = 0;
-    });
-  }
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = 'dark';
-  });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: new URL('settings-blog-dark.png', output).pathname, fullPage: true });
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = 'light';
-  });
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByLabel('站点名称', { exact: true }).fill('更清晰的博客');
-  await page.getByRole('button', { name: '重新读取', exact: true }).click();
-  await page.getByRole('dialog', { name: '重新读取资料？' }).waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), '继续编辑');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.getByLabel('站点名称', { exact: true }).inputValue(), '更清晰的博客');
-  await page.getByRole('button', { name: '添加链接', exact: true }).click();
-  await page.getByLabel('链接 2 名称', { exact: true }).fill('我的站点');
-  await page.getByLabel('链接 2 网址', { exact: true }).fill('https://example.com');
-  await page.getByRole('button', { name: '保存草稿', exact: true }).click();
-  await page.getByRole('status').getByText('草稿已保存，博客尚未更新。').waitFor();
-  let settingsAudit = await page.evaluate(() => window.settingsAudit);
-  const saved = settingsAudit.find(value => value.method === 'PUT');
-  assert.equal(saved.body.draft.about.content[0].attrs.blockId, 'preserved-about');
-  assert.equal(saved.body.draft.links.length, 2);
-  assert.ok(!settingsAudit.some(value => value.path.endsWith('/publications')));
-  await page.getByRole('button', { name: '撤回', exact: true }).click();
-  await page.getByRole('dialog', { name: '撤回文章？' }).getByRole('button', { name: '保留文章' }).click();
-  assert.ok(!(await page.evaluate(() => window.settingsAudit)).some(value => value.path.endsWith('/withdrawals')));
-  const image = {
-    name: 'avatar.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0d8AAAAASUVORK5CYII=',
-      'base64',
-    ),
-  };
-  await page.locator('input[type=file]').setInputFiles(image);
-  await page.getByRole('status').getByText('模拟上传失败').waitFor();
-  await page.locator('input[type=file]').setInputFiles(image);
-  await page.getByAltText('当前头像').waitFor();
-  await page.waitForFunction(() => document.querySelector('img[alt="当前头像"]')?.naturalWidth > 0);
-  await page.getByRole('button', { name: '预览站点资料', exact: true }).click();
-  await page.frameLocator('iframe[title="博客发布预览"]').getByRole('heading', { name: '更清晰的博客' }).waitFor();
-  const publish = page.getByRole('button', { name: '确认发布站点资料', exact: true });
-  await publish.waitFor();
-  assert.ok(!(await page.evaluate(() => window.settingsAudit)).some(value => value.path.endsWith('/publications')));
-  await publish.click();
-  await page.getByRole('status').getByText('站点资料已发布。').waitFor();
-  settingsAudit = await page.evaluate(() => window.settingsAudit);
-  assert.equal(settingsAudit.filter(value => value.path.endsWith('/publications')).length, 1);
-  console.log(
-    'Blog settings browser acceptance passed: shared settings layout, 390 / 768 / 1440px, draft preservation, confirmation focus and cancellation, same-file avatar retry, explicit site preview and publish.',
-  );
+  await settingsWizardAcceptance(page, webBase, base, output);
+  await tagManagerAcceptance(page, webBase, base, output);
   console.log(
     'Web publishing browser acceptance passed: Chinese input → durable draft → confirmed save → exact preview; offline/conflict block preparation; unknown result retries the same operation.',
   );

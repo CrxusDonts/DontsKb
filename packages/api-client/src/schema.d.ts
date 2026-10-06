@@ -1238,6 +1238,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blog/tags/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BlogController_changeTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/blog/previews": {
         parameters: {
             query?: never;
@@ -2655,6 +2671,16 @@ export interface components {
             sourceDocumentId: string;
             baseRevision: number;
             metadata: components["schemas"]["BlogMetadataDto"];
+        };
+        BlogTagPostRevisionDto: {
+            /** Format: uuid */
+            id: string;
+            baseRevision: number;
+        };
+        BlogTagChangeDto: {
+            slug: string;
+            replacement: components["schemas"]["BlogTagDto"] | null;
+            posts: components["schemas"]["BlogTagPostRevisionDto"][];
         };
         BlogPrepareDto: {
             baseRevision: number;
@@ -6442,6 +6468,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlogPostRecordDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_changeTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogTagChangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostRecordDto"][];
                 };
             };
             401: {

@@ -1,27 +1,18 @@
-import {
-  ArrowSquareOutIcon,
-  ArticleIcon,
-  ArrowsClockwiseIcon,
-  LinkIcon,
-  PlusIcon,
-  TrashIcon,
-  UploadSimpleIcon,
-  UserCircleIcon,
-} from '@phosphor-icons/react';
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { Button, buttonClassName } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
-import { EmptyState } from '../../ui/empty-state';
-import { Field } from '../../ui/field';
+import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { Input } from '../../ui/input';
-import { Textarea } from '../../ui/textarea';
-import { useProtectedImage } from '../assets/asset-content';
+import { Tabs } from '../../ui/tabs';
 import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogPostRecord, type BlogPreview, type BlogSiteDraft, createBlogApi } from './blog-api';
+import { BlogSettingsPosts } from './blog-settings-posts';
+import { BlogSiteFields } from './blog-site-fields';
+import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
@@ -35,10 +26,26 @@ const emptyDraft: BlogSiteDraft = {
   avatarAssetId: null,
   links: [],
 };
+type ManagementTab = 'site' | 'posts' | 'tags';
+type SiteStep = 'basic' | 'about' | 'preview' | 'complete';
+const siteSteps = [
+  { value: 'basic', label: '基本资料' },
+  { value: 'about', label: '关于与链接' },
+  { value: 'preview', label: '预览发布' },
+] as const;
 export function BlogSettings() {
   const client = useApiClient();
   const api = useMemo(() => createBlogApi(client), [client]);
   const assets = useMemo(() => createAssetApi(client), [client]);
+  const [tab, setTab] = useState<ManagementTab>('site');
+  const [step, setStep] = useState<SiteStep>('basic');
+  const [resultUrl, setResultUrl] = useState<string | null>(null);
+  const resultButton = useRef<HTMLButtonElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const focusStep = useRef(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const [noticeTone, setNoticeTone] = useState<'error' | 'success' | 'info'>('info');
+  const [busyLabel, setBusyLabel] = useState('正在处理…');
   const [draft, setDraft] = useState<BlogSiteDraft>(emptyDraft);
   const [revision, setRevision] = useState(0);
   const [origin, setOrigin] = useState<string | null>(null);
@@ -46,11 +53,11 @@ export function BlogSettings() {
   const [about, setAbout] = useState('');
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
-  const avatarInput = useRef<HTMLInputElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
   const [preview, setPreview] = useState<BlogPreview | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tagBusy, setTagBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [unknown, setUnknown] = useState(false);
   const state = useRef({ draft, revision });
@@ -64,14 +71,30 @@ export function BlogSettings() {
   useEffect(() => {
     if (flow.pending) {
       setUnknown(true);
+      setTab('site');
+      setStep('preview');
+      setNoticeTone('error');
       setNotice('上次站点发布结果尚未确认，请重试。');
     }
   }, [flow]);
   useBlocker({
-    disabled: !dirty && !unknown,
-    enableBeforeUnload: dirty || unknown,
-    shouldBlockFn: async () => unknown || (dirty && !(await confirmAction('站点草稿尚未保存，离开后将丢失这些更改。'))),
+    disabled: !dirty && !unknown && !tagBusy,
+    enableBeforeUnload: dirty || unknown || tagBusy,
+    shouldBlockFn: async () =>
+      tagBusy || unknown || (dirty && !(await confirmAction('站点草稿尚未保存，离开后将丢失这些更改。'))),
   });
+  useEffect(() => {
+    if (step === 'complete') resultButton.current?.focus();
+    else if (focusStep.current) {
+      stepHeading.current?.focus();
+      focusStep.current = false;
+    }
+  }, [step]);
+  const moveTo = (value: SiteStep) => {
+    setNotice('');
+    focusStep.current = true;
+    setStep(value);
+  };
   const load = async () => {
     setLoading(true);
     try {
@@ -91,33 +114,42 @@ export function BlogSettings() {
   useEffect(() => {
     let mounted = true;
     void load().catch(() => {
-      if (mounted) setNotice('无法读取博客配置，请重试。');
+      if (mounted) {
+        setNoticeTone('error');
+        setNotice('无法读取博客配置，请重试。');
+      }
     });
     return () => {
       mounted = false;
     };
   }, [api]);
   const change = (value: BlogSiteDraft) => {
+    if (unknown) return;
     flow.invalidate();
     setPreview(null);
     setDraft(value);
+    setNotice('');
     setDirty(true);
   };
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, label = '正在处理…') => {
     if (active.current) return;
     active.current = true;
     setBusy(true);
+    setBusyLabel(label);
     setNotice('');
     try {
       await action();
     } catch (error) {
       if (error instanceof BlogApiError && [400, 401, 404, 409, 422].includes(error.status)) {
+        const wasPublication = Boolean(flow.pending);
         flow.rejected();
+        if (wasPublication) moveTo('about');
         withdrawal.current = null;
         setUnknown(false);
         setPreview(null);
       }
       setUnknown(Boolean(flow.pending || withdrawal.current));
+      setNoticeTone('error');
       setNotice(error instanceof Error ? error.message : '操作失败，请重试。');
     } finally {
       active.current = false;
@@ -133,11 +165,36 @@ export function BlogSettings() {
     setDirty(false);
     return result.revision;
   };
-  const prepare = () =>
+  const next = () => {
+    if (!loaded || busy || unknown) return;
+    if (!draft.name.trim()) {
+      setNoticeTone('error');
+      setNotice('请填写站点名称。');
+      nameInput.current?.focus();
+      return;
+    }
+    moveTo('about');
+  };
+  const prepare = () => {
+    if (!loaded || busy || unknown) return;
+    if (!origin) {
+      setNoticeTone('error');
+      setNotice('博客地址尚未配置，配置独立域名后即可预览和发布。');
+      return;
+    }
+    if (!draft.name.trim()) {
+      moveTo('basic');
+      setNoticeTone('error');
+      setNotice('请填写站点名称。');
+      return;
+    }
+    setPreviewReady(false);
     void run(async () => {
       const result = await flow.prepare(save);
       setPreview(result);
-    });
+      moveTo('preview');
+    }, '正在保存草稿并生成预览…');
+  };
   const confirm = () =>
     void run(async () => {
       setUnknown(true);
@@ -145,8 +202,10 @@ export function BlogSettings() {
       setUnknown(false);
       setRevision(result.revision);
       setPreview(null);
-      setNotice('站点资料已发布。');
-    });
+      setResultUrl(result.url ?? origin);
+      setDirty(false);
+      moveTo('complete');
+    }, '正在确认站点发布…');
   const withdraw = (post: BlogPostRecord) =>
     void run(async () => {
       if (
@@ -161,12 +220,22 @@ export function BlogSettings() {
       withdrawal.current ??= { id: post.id, baseRevision: post.revision, operationId: crypto.randomUUID() };
       setUnknown(true);
       const request = withdrawal.current;
-      await api.withdraw(request.id, { baseRevision: request.baseRevision, operationId: request.operationId });
+      const receipt = await api.withdraw(request.id, {
+        baseRevision: request.baseRevision,
+        operationId: request.operationId,
+      });
       withdrawal.current = null;
       setUnknown(false);
-      setPosts(await api.posts());
+      setPosts(current =>
+        current.map(value =>
+          value.id === receipt.ownerId
+            ? { ...value, revision: receipt.revision, status: receipt.status, currentVersion: receipt.version }
+            : value,
+        ),
+      );
+      setNoticeTone('success');
       setNotice('文章已撤回。');
-    });
+    }, '正在撤回文章…');
   const reload = () =>
     void run(async () => {
       if (
@@ -179,371 +248,230 @@ export function BlogSettings() {
       )
         return;
       await load();
-    });
+      moveTo('basic');
+    }, '正在重新读取…');
   return (
-    <div className="min-w-0 max-w-3xl">
-      <div className="flex flex-wrap items-start justify-between gap-3 pt-2">
-        <p className="m-0 max-w-xl text-sm leading-7 text-muted">
-          管理独立博客的公开资料。保存为草稿，预览并确认后更新网站。
-        </p>
-        {origin && (
-          <a
-            href={origin}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClassName({ variant: 'ghost', size: 'sm', className: 'shrink-0' })}
-          >
-            访问博客 <ArrowSquareOutIcon size={16} aria-hidden="true" />
-          </a>
-        )}
+    <div className="relative min-w-0 max-w-3xl pb-2" data-blog-settings>
+      <div className="py-4">
+        <p className="mt-0 mb-4 text-sm leading-7 text-muted">整理站点资料、文章和标签。草稿需预览并确认后才会公开。</p>
+        <Tabs<ManagementTab>
+          id="blog-management"
+          label="博客管理"
+          value={tab}
+          items={[
+            { value: 'site', label: '站点资料', disabled: busy || unknown || tagBusy },
+            { value: 'posts', label: '文章管理', disabled: busy || unknown || tagBusy },
+            { value: 'tags', label: '标签管理', disabled: busy || unknown || tagBusy },
+          ]}
+          onValueChange={setTab}
+        />
       </div>
-      {loaded && !origin && (
-        <p className="mt-4 rounded-lg border border-subtle bg-panel px-4 py-3 text-sm leading-7 text-muted">
-          博客地址尚未配置，配置独立域名后即可预览和发布。
-        </p>
-      )}
-      {notice && (
-        <p
-          role="status"
-          className="my-4 rounded-lg border border-subtle bg-panel px-4 py-3 text-sm leading-7 text-muted"
-        >
-          {notice}
-        </p>
-      )}
-      {unknown && !preview && flow.pending && (
-        <Button variant="primary" busy={busy} onClick={confirm}>
-          重试并确认站点发布结果
-        </Button>
-      )}
-      {loading ? (
-        <LoadingPlaceholder list label="正在读取博客设置…" />
-      ) : !loaded ? (
-        <Button onClick={reload} disabled={busy}>
-          <ArrowsClockwiseIcon size={16} aria-hidden="true" />
-          重新读取
-        </Button>
-      ) : (
-        <>
-          <fieldset
-            disabled={busy || unknown}
-            aria-busy={busy}
-            className="m-0 min-w-0 border-0 p-0 disabled:opacity-80"
-          >
-            <section className="border-b border-subtle py-6" aria-labelledby="blog-profile-heading">
-              <h3 id="blog-profile-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-                站点资料
-              </h3>
-              <p className="mt-0 mb-1 text-sm leading-7 text-muted">名称、头像和介绍会显示在博客首页。</p>
-              <Field label="头像" layout="row" description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。">
-                {props => (
-                  <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-control bg-panel text-subtle">
-                      {draft.avatarAssetId ? (
-                        <BlogAvatar assetId={draft.avatarAssetId} />
-                      ) : (
-                        <UserCircleIcon size={32} aria-hidden="true" />
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        {...props}
-                        ref={avatarInput}
-                        type="file"
-                        hidden
-                        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                        onChange={e => {
-                          const file = e.currentTarget.files?.[0];
-                          e.currentTarget.value = '';
-                          if (file)
-                            void run(async () => {
-                              const result = await assets.upload(file);
-                              change({ ...state.current.draft, avatarAssetId: result.id });
-                            });
-                        }}
-                      />
-                      <Button onClick={() => avatarInput.current?.click()} aria-describedby={props['aria-describedby']}>
-                        <UploadSimpleIcon size={16} aria-hidden="true" />
-                        {draft.avatarAssetId ? '更换头像' : '上传头像'}
-                      </Button>
-                      {draft.avatarAssetId && (
-                        <Button variant="ghost" onClick={() => change({ ...draft, avatarAssetId: null })}>
-                          移除头像
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </Field>
-              <Field label="站点名称" layout="row">
-                {props => (
-                  <Input
-                    {...props}
-                    value={draft.name}
-                    maxLength={100}
-                    placeholder="你的名字或博客名称"
-                    onChange={e => change({ ...draft, name: e.target.value })}
-                  />
-                )}
-              </Field>
-              <Field label="一句话介绍" layout="row">
-                {props => (
-                  <Input
-                    {...props}
-                    value={draft.tagline}
-                    maxLength={200}
-                    placeholder="用一句话介绍这个博客"
-                    onChange={e => change({ ...draft, tagline: e.target.value })}
-                  />
-                )}
-              </Field>
-              <Field label="身份 / 角色" layout="row">
-                {props => (
-                  <Input
-                    {...props}
-                    value={draft.role}
-                    maxLength={100}
-                    placeholder="例如：开发者 / 写作者"
-                    onChange={e => change({ ...draft, role: e.target.value })}
-                  />
-                )}
-              </Field>
-              <Field label="首页 About 简介" layout="row" description="显示在首页的 About 区域。">
-                {props => (
-                  <Textarea
-                    {...props}
-                    value={draft.introduction}
-                    rows={3}
-                    maxLength={1000}
-                    placeholder="简单介绍你自己，以及你关注的事情"
-                    onChange={e => change({ ...draft, introduction: e.target.value })}
-                  />
-                )}
-              </Field>
-            </section>
-            <section className="border-b border-subtle py-6" aria-labelledby="blog-about-heading">
-              <h3 id="blog-about-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-                关于页
-              </h3>
-              <p className="mt-0 mb-1 text-sm leading-7 text-muted">给愿意继续了解你的读者，多写一些。</p>
-              <Field label="关于页正文" layout="row">
-                {props => (
-                  <Textarea
-                    {...props}
-                    value={about}
-                    rows={6}
-                    placeholder="介绍你的经历、兴趣，或这个博客的由来"
-                    onChange={e => {
-                      setAbout(e.target.value);
-                      change({
-                        ...draft,
-                        about: {
-                          type: 'doc',
-                          content: e.target.value.split('\n').map(text => ({
-                            type: 'paragraph',
-                            attrs: { blockId: crypto.randomUUID() },
-                            content: text ? [{ type: 'text', text }] : [],
-                          })),
-                        },
-                      });
-                    }}
-                  />
-                )}
-              </Field>
-            </section>
-            <section className="border-b border-subtle py-6" aria-labelledby="blog-links-heading">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 id="blog-links-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-                    外部链接
-                  </h3>
-                  <p className="m-0 text-sm leading-7 text-muted">在首页展示你的社交账号、项目或其他站点。</p>
-                </div>
+      <div id="blog-management-panel" role="tabpanel" aria-labelledby={`blog-management-${tab}`}>
+        <section hidden={tab !== 'site'} aria-label="站点资料管理">
+          {step !== 'complete' && (
+            <nav aria-label="站点发布步骤" className="grid grid-cols-3 gap-1 border-b border-subtle pb-3">
+              {siteSteps.map((item, index) => (
                 <Button
-                  disabled={draft.links.length >= 10}
-                  onClick={() => change({ ...draft, links: [...draft.links, { label: '', url: '' }] })}
+                  key={item.value}
+                  variant="ghost"
+                  className="min-w-0 gap-1 px-1 text-xs sm:text-sm"
+                  aria-current={step === item.value ? 'step' : undefined}
+                  disabled={
+                    busy ||
+                    unknown ||
+                    !loaded ||
+                    (item.value === 'about' && step === 'basic') ||
+                    (item.value === 'preview' && !preview)
+                  }
+                  onClick={() => moveTo(item.value)}
                 >
-                  <PlusIcon size={16} aria-hidden="true" />
-                  添加链接
+                  <span aria-hidden="true">{index + 1}.</span>
+                  {item.label}
                 </Button>
-              </div>
-              {draft.links.length ? (
-                <div className="mt-4">
-                  {draft.links.map((link, index) => (
-                    <div
-                      key={index}
-                      className="grid min-w-0 items-end gap-3 border-b border-subtle py-4 last:border-b-0 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_auto]"
-                    >
-                      <Field label={`链接 ${index + 1} 名称`}>
-                        {props => (
-                          <Input
-                            {...props}
-                            maxLength={50}
-                            value={link.label}
-                            placeholder="例如：GitHub"
-                            onChange={e =>
-                              change({
-                                ...draft,
-                                links: draft.links.map((item, position) =>
-                                  position === index ? { ...item, label: e.target.value } : item,
-                                ),
-                              })
-                            }
-                          />
-                        )}
-                      </Field>
-                      <Field label={`链接 ${index + 1} 网址`}>
-                        {props => (
-                          <Input
-                            {...props}
-                            type="url"
-                            autoComplete="url"
-                            value={link.url}
-                            placeholder="https://"
-                            onChange={e =>
-                              change({
-                                ...draft,
-                                links: draft.links.map((item, position) =>
-                                  position === index ? { ...item, url: e.target.value } : item,
-                                ),
-                              })
-                            }
-                          />
-                        )}
-                      </Field>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="justify-self-end"
-                        aria-label={`移除链接 ${index + 1}`}
-                        title="移除链接"
-                        onClick={() =>
-                          change({ ...draft, links: draft.links.filter((_, position) => position !== index) })
-                        }
-                      >
-                        <TrashIcon size={18} aria-hidden="true" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState icon={<LinkIcon size={24} />}>尚未添加链接。</EmptyState>
-              )}
-            </section>
-            <div className="flex flex-wrap items-center gap-2 py-5">
-              <Button variant="primary" disabled={!origin || !draft.name.trim()} onClick={prepare}>
-                预览站点资料
-              </Button>
-              <Button
-                disabled={!dirty || !draft.name.trim()}
-                onClick={() =>
-                  void run(async () => {
-                    await save();
-                    setNotice('草稿已保存，博客尚未更新。');
-                  })
-                }
-              >
-                保存草稿
-              </Button>
-              <Button variant="ghost" onClick={reload}>
-                <ArrowsClockwiseIcon size={16} aria-hidden="true" />
+              ))}
+            </nav>
+          )}
+          {loading ? (
+            <LoadingPlaceholder list label="正在读取博客设置…" />
+          ) : !loaded && step !== 'complete' ? (
+            <div className="py-5">
+              <Button onClick={reload} disabled={busy || unknown}>
                 重新读取
               </Button>
-              <span className="text-xs leading-6 text-muted">
-                {dirty ? '有未保存的更改' : revision > 0 ? '资料已保存为草稿' : '填写资料后可保存草稿'}
-              </span>
             </div>
-          </fieldset>
-          {preview && origin && (
-            <section className="border-t border-subtle py-6" aria-labelledby="blog-preview-heading">
-              <h3 id="blog-preview-heading" className="mt-0 mb-2 text-base font-semibold">
-                发布预览
+          ) : null}
+          {step === 'complete' ? (
+            <section className="grid justify-items-start gap-3 py-8" aria-label="站点发布结果">
+              <h3 className="m-0 text-xl font-semibold">站点资料已发布</h3>
+              <p className="m-0 text-sm leading-7 text-muted" role="status">
+                读者现在可以看到本次确认的站点资料。之后的修改需要再次预览并确认。
+              </p>
+              {resultUrl && (
+                <a
+                  href={resultUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonClassName({ variant: 'primary' })}
+                >
+                  访问博客 <ArrowSquareOutIcon size={16} aria-hidden="true" />
+                </a>
+              )}
+            </section>
+          ) : loaded ? (
+            <>
+              <BlogSiteFields
+                draft={draft}
+                about={about}
+                step={step}
+                disabled={busy || unknown}
+                busy={busy}
+                nameRef={nameInput}
+                headingRef={stepHeading}
+                onChange={change}
+                onAboutChange={value => {
+                  setAbout(value);
+                  change({
+                    ...draft,
+                    about: {
+                      type: 'doc',
+                      content: value.split('\n').map(text => ({
+                        type: 'paragraph',
+                        attrs: { blockId: crypto.randomUUID() },
+                        content: text ? [{ type: 'text', text }] : [],
+                      })),
+                    },
+                  });
+                }}
+                onUpload={file =>
+                  void run(async () => {
+                    const result = await assets.upload(file);
+                    change({ ...state.current.draft, avatarAssetId: result.id });
+                  }, '正在上传头像…')
+                }
+              />
+            </>
+          ) : null}
+          {step === 'preview' && preview && origin && (
+            <section className="grid gap-4 py-5" aria-label="站点发布预览">
+              <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
+                预览发布
               </h3>
-              <p className="mt-0 mb-4 text-sm leading-7 text-muted">检查公开页面后，确认发布站点资料。</p>
+              <p className="m-0 text-sm leading-7 text-muted">核对实际页面。预览加载完成后，确认才会更新公开站点。</p>
+              {preview.warnings.map((warning, index) => (
+                <InlineNotice key={`${warning.blockId}-${index}`}>{warning.message}</InlineNotice>
+              ))}
               <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="primary" busy={busy} disabled={!unknown && !previewReady} onClick={confirm}>
-                  {unknown ? '重试并确认发布结果' : '确认发布站点资料'}
-                </Button>
-              </div>
             </section>
           )}
-          <section className="border-t border-subtle py-6" aria-labelledby="blog-posts-heading">
-            <h3 id="blog-posts-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-              博客文章
-            </h3>
-            <p className="mt-0 mb-4 text-sm leading-7 text-muted">管理已发布的文章，或返回来源继续编辑。</p>
-            {posts.length ? (
-              <ul className="m-0 list-none p-0" aria-label="博客文章">
-                {posts.map(post => (
-                  <li
-                    key={post.id}
-                    className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-subtle py-4 last:border-b-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h4 className="m-0 break-words text-sm font-medium">{post.metadata.title}</h4>
-                      <p className="mt-1 mb-0 text-xs leading-6 text-muted">
-                        <span
-                          className={`mr-2 rounded-md px-2 py-1 ${post.status === 'published' ? 'bg-selected text-accent' : 'bg-panel text-muted'}`}
-                        >
-                          {post.status === 'published' ? '已发布' : post.status === 'withdrawn' ? '已撤回' : '草稿'}
-                        </span>
-                        版本 {post.currentVersion}
-                        {!post.sourceDocumentId && ' · 来源已删除'}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-1">
-                      {post.status === 'published' && origin && (
-                        <a
-                          className={buttonClassName({ variant: 'ghost', size: 'sm' })}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          href={`${origin}/blog/${post.slug}`}
-                        >
-                          阅读 <ArrowSquareOutIcon size={14} aria-hidden="true" />
-                        </a>
-                      )}
-                      {post.sourceDocumentId && (
-                        <a
-                          href={`/documents/${post.sourceDocumentId}`}
-                          className={buttonClassName({ variant: 'ghost', size: 'sm' })}
-                        >
-                          打开来源
-                        </a>
-                      )}
-                      {post.status === 'published' && (
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={busy || (unknown && withdrawal.current?.id !== post.id)}
-                          onClick={() => withdraw(post)}
-                        >
-                          {withdrawal.current?.id === post.id ? '重试撤回' : '撤回'}
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+        </section>
+        <section hidden={tab !== 'posts'} aria-label="文章管理">
+          <BlogSettingsPosts
+            posts={posts}
+            origin={origin}
+            busy={busy || tagBusy}
+            unknown={unknown}
+            withdrawalId={withdrawal.current?.id}
+            onWithdraw={withdraw}
+          />
+        </section>
+        <section hidden={tab !== 'tags'} aria-label="标签管理">
+          <BlogTagManager posts={posts} onPostsChange={setPosts} blocked={busy || unknown} onBusyChange={setTagBusy} />
+        </section>
+      </div>
+      <div
+        className="sticky bottom-0 z-20 -mx-1 border-t border-subtle bg-surface px-1 py-3"
+        data-blog-settings-actions
+      >
+        {notice && (
+          <div className="mb-3" data-blog-settings-notice>
+            <InlineNotice tone={noticeTone}>
+              <span>{notice}</span>
+              {unknown && <p className="mt-1 mb-0">操作结果尚未确认，请沿用原请求重试。</p>}
+            </InlineNotice>
+          </div>
+        )}
+        {tab === 'site' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {step === 'complete' ? (
+              <>
+                <span className="text-xs text-muted">站点发布完成</span>
+                <Button ref={resultButton} onClick={() => moveTo('basic')}>
+                  继续编辑
+                </Button>
+              </>
+            ) : unknown && flow.pending ? (
+              <>
+                <span className="text-xs text-muted">请先确认站点发布结果</span>
+                <Button variant="primary" busy={busy} onClick={confirm}>
+                  {busy ? '正在确认站点发布…' : '重试并确认站点发布结果'}
+                </Button>
+              </>
             ) : (
-              <EmptyState icon={<ArticleIcon size={24} />}>从文章右上角的页面操作中选择“发布为博客”。</EmptyState>
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {step === 'about' && (
+                    <Button variant="ghost" disabled={busy} onClick={() => moveTo('basic')}>
+                      上一步
+                    </Button>
+                  )}
+                  {step === 'preview' && (
+                    <Button variant="ghost" disabled={busy || unknown} onClick={() => moveTo('about')}>
+                      返回修改
+                    </Button>
+                  )}
+                  {step !== 'preview' && (
+                    <Button
+                      disabled={!loaded || busy || unknown || !dirty || !draft.name.trim()}
+                      onClick={() =>
+                        void run(async () => {
+                          await save();
+                          setNoticeTone('success');
+                          setNotice('草稿已保存，博客尚未更新。');
+                        }, '正在保存草稿…')
+                      }
+                    >
+                      {busy && busyLabel === '正在保存草稿…' ? busyLabel : '保存草稿'}
+                    </Button>
+                  )}
+                  {step !== 'preview' && (
+                    <Button variant="ghost" disabled={busy || unknown} onClick={reload}>
+                      <ArrowsClockwiseIcon size={16} aria-hidden="true" />
+                      重新读取
+                    </Button>
+                  )}
+                </div>
+                {step === 'basic' ? (
+                  <Button variant="primary" disabled={!loaded || busy || unknown} onClick={next}>
+                    下一步
+                  </Button>
+                ) : step === 'about' ? (
+                  <Button variant="primary" busy={busy} disabled={!loaded || busy || unknown} onClick={prepare}>
+                    {busy ? busyLabel : '保存草稿并预览'}
+                  </Button>
+                ) : (
+                  <Button variant="primary" busy={busy} disabled={!previewReady || unknown} onClick={confirm}>
+                    {busy ? '正在确认站点发布…' : '确认发布站点资料'}
+                  </Button>
+                )}
+                {step !== 'preview' && (
+                  <p className="m-0 w-full text-xs leading-5 text-muted">
+                    {dirty
+                      ? '有未保存的更改'
+                      : revision > 0
+                        ? '资料已保存为草稿，博客尚未更新'
+                        : '填写资料后可保存草稿'}
+                  </p>
+                )}
+              </>
             )}
-          </section>
-        </>
-      )}
+          </div>
+        )}
+        {busy && tab !== 'site' && (
+          <p role="status" className="m-0 text-xs text-muted">
+            {busyLabel}
+          </p>
+        )}
+      </div>
     </div>
-  );
-}
-
-function BlogAvatar({ assetId }: { assetId: string }) {
-  const image = useProtectedImage(assetId);
-  return image.url ? (
-    <img
-      src={image.url}
-      alt="当前头像"
-      className="size-full object-cover"
-      onError={() => image.onError(image.version)}
-    />
-  ) : (
-    <UserCircleIcon size={32} aria-label={image.error ? '头像暂时无法加载' : '正在加载头像'} />
   );
 }

@@ -5766,6 +5766,43 @@
         ]
       }
     },
+    "/api/v1/blog/tags/changes": {
+      "post": {
+        "operationId": "BlogController_changeTags",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogTagChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogPostRecordDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
     "/api/v1/blog/previews": {
       "post": {
         "operationId": "BlogController_prepare",
@@ -10807,6 +10844,55 @@
           "sourceDocumentId",
           "baseRevision",
           "metadata"
+        ]
+      },
+      "BlogTagPostRevisionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "baseRevision"
+        ]
+      },
+      "BlogTagChangeDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "replacement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlogTagDto"
+              }
+            ]
+          },
+          "posts": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogTagPostRevisionDto"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "replacement",
+          "posts"
         ]
       },
       "BlogPrepareDto": {

@@ -65,6 +65,15 @@ export class BlogPostDraftDto {
   @ApiProperty({ minimum: 0, type: Number }) declare baseRevision: number;
   @ApiProperty({ type: BlogMetadataDto }) declare metadata: BlogMetadataDto;
 }
+export class BlogTagPostRevisionDto {
+  @ApiProperty({ format: 'uuid', type: String }) declare id: string;
+  @ApiProperty({ minimum: 1, type: 'integer' }) declare baseRevision: number;
+}
+export class BlogTagChangeDto {
+  @ApiProperty({ maxLength: 100, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', type: String }) declare slug: string;
+  @ApiProperty({ type: BlogTagDto, nullable: true }) declare replacement: BlogTagDto | null;
+  @ApiProperty({ type: [BlogTagPostRevisionDto], minItems: 1, maxItems: 1000 }) declare posts: BlogTagPostRevisionDto[];
+}
 export class BlogPostRecordDto {
   @ApiProperty({ type: String }) declare id: string;
   @ApiProperty({ type: String, nullable: true }) declare sourceDocumentId: string | null;

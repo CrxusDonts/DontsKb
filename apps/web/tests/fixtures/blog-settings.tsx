@@ -22,6 +22,9 @@ const assets = createAssetContent({
   revokeObjectURL: url => URL.revokeObjectURL(url),
   subscribe: () => () => {},
 });
+const mode = new URLSearchParams(location.search).get('mode');
+let publicationAttempts = 0;
+let withdrew = false;
 let revision = 2;
 const draft = {
   name: 'Donts 的博客',
@@ -46,7 +49,15 @@ const posts = [
   {
     id: '11111111-1111-4111-8111-111111111111',
     sourceDocumentId: '22222222-2222-4222-8222-222222222222',
-    metadata: { title: '让个人知识库成为思考的花园' },
+    metadata: {
+      title: '让个人知识库成为思考的花园',
+      slug: 'thinking-garden',
+      summary: '',
+      tags: [{ name: '写作', slug: 'writing' }],
+      pinned: false,
+      coverAssetId: null,
+      downloadAssetIds: [],
+    },
     revision: 3,
     currentVersion: 1,
     status: 'published',
@@ -55,13 +66,43 @@ const posts = [
   {
     id: '33333333-3333-4333-8333-333333333333',
     sourceDocumentId: null,
-    metadata: { title: '在安静的写作里整理自己的思路' },
+    metadata: {
+      title: '在安静的写作里整理自己的思路',
+      slug: 'quiet-writing',
+      summary: '',
+      tags: [{ name: '写作', slug: 'writing' }],
+      pinned: false,
+      coverAssetId: null,
+      downloadAssetIds: [],
+    },
     revision: 2,
     currentVersion: 2,
     status: 'withdrawn',
     slug: 'quiet-writing',
   },
 ];
+if (mode === 'tags' || mode === 'tag-conflict' || mode === 'tag-refresh-delayed') {
+  posts[1]!.metadata.tags.push({ name: 'AI', slug: 'ai' });
+  posts.push({
+    ...posts[0]!,
+    id: '44444444-4444-4444-8444-444444444444',
+    sourceDocumentId: '55555555-5555-4555-8555-555555555555',
+    metadata: {
+      ...posts[0]!.metadata,
+      title: 'AI 与写作的发布草稿',
+      tags: [
+        { name: 'AI', slug: 'ai' },
+        { name: '写作', slug: 'writing' },
+      ],
+    },
+    status: 'unpublished',
+    slug: 'ai-writing',
+    revision: 1,
+    currentVersion: 0,
+  });
+}
+let tagAttempts = 0;
+let postReads = 0;
 const audit: { path: string; method: string; body?: unknown }[] = [];
 let uploads = 0;
 Object.assign(window, { settingsAudit: audit });
@@ -77,6 +118,8 @@ const fixtureApi = createApiClient(location.origin, async (input, init) => {
       revision++;
       return Response.json({ revision });
     }
+    if (mode === 'publish-refresh-failed' && publicationAttempts > 0)
+      return Response.json({ detail: '模拟发布后读取失败' }, { status: 503 });
     return Response.json({
       origin: new URLSearchParams(location.search).get('blog') ?? 'http://localhost:4321',
       site: { revision, draft: stored },
@@ -97,10 +140,67 @@ const fixtureApi = createApiClient(location.origin, async (input, init) => {
       warnings: [],
       resources: [],
     });
-  if (path === '/api/v1/blog/publications')
-    return Response.json({ revision: ++revision, version: 1, status: 'published' });
-  if (path === '/api/v1/blog/posts') return Response.json(posts);
-  if (path.endsWith('/withdrawals')) return Response.json({});
+  if (path === '/api/v1/blog/publications') {
+    if (mode === 'publish-unknown' && publicationAttempts++ === 0) throw new Error('模拟站点发布响应丢失');
+    publicationAttempts++;
+    return Response.json({
+      ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      revision: ++revision,
+      version: 1,
+      status: 'published',
+      url: new URLSearchParams(location.search).get('blog'),
+      publishedAt: new Date().toISOString(),
+    });
+  }
+  if (path === '/api/v1/blog/posts') {
+    if (mode === 'tag-refresh-delayed' && postReads++ > 0)
+      await new Promise<void>(resolve => Object.assign(window, { releaseTagRead: resolve }));
+    if (mode === 'withdraw-refresh-failed' && withdrew)
+      return Response.json({ detail: '模拟撤回后列表读取失败' }, { status: 503 });
+    return Response.json(posts);
+  }
+  if (path.endsWith('/withdrawals')) {
+    withdrew = true;
+    posts[0]!.status = 'withdrawn';
+    posts[0]!.revision++;
+    return Response.json({
+      ownerId: posts[0]!.id,
+      revision: posts[0]!.revision,
+      version: posts[0]!.currentVersion,
+      status: 'withdrawn',
+      url: null,
+      publishedAt: null,
+    });
+  }
+  if (path === '/api/v1/blog/tags/changes') {
+    if (mode === 'tag-conflict' && tagAttempts++ === 0) {
+      posts[0]!.revision++;
+      return Response.json({ detail: '标签草稿已变化，请重新读取后重试。' }, { status: 409 });
+    }
+    const change = body as {
+      slug: string;
+      replacement: { name: string; slug: string } | null;
+      posts: { id: string; baseRevision: number }[];
+    };
+    const matches = change.posts.map(value =>
+      posts.find(
+        post =>
+          post.id === value.id &&
+          post.revision === value.baseRevision &&
+          post.metadata.tags.some(tag => tag.slug === change.slug),
+      ),
+    );
+    if (matches.some(post => !post)) return Response.json({ detail: '发布草稿修订冲突' }, { status: 409 });
+    for (const post of matches) {
+      if (!post) continue;
+      const updated = post.metadata.tags
+        .map(tag => (tag.slug === change.slug ? change.replacement : tag))
+        .filter((tag): tag is { name: string; slug: string } => tag !== null);
+      post.metadata = { ...post.metadata, tags: [...new Map(updated.map(tag => [tag.slug, tag])).values()] };
+      post.revision++;
+    }
+    return Response.json(matches);
+  }
   if (path === '/api/v1/assets/config') return Response.json({ directUpload: false });
   if (path === '/api/v1/assets' && request.method === 'POST') {
     if (uploads++ === 0) return Response.json({ detail: '模拟上传失败' }, { status: 500 });

@@ -10,7 +10,11 @@ import { AssetService } from '../../../../src/modules/assets/application/asset-s
 import { AuthService } from '../../../../src/modules/identity/application/auth-service';
 import { ACTOR_CONTEXT } from '../../../../src/modules/identity/identity.tokens';
 import { AuthMiddleware } from '../../../../src/modules/identity/interfaces/http/auth.middleware';
-import type { PublishingPort } from '../../../../src/modules/publishing/application/publishing-port';
+import type {
+  PublishingPort,
+  PublishingTransaction,
+} from '../../../../src/modules/publishing/application/publishing-port';
+import type { PostRecord } from '../../../../src/modules/publishing/domain/blog';
 import { PublishingService } from '../../../../src/modules/publishing/application/publishing-service';
 import { BlogController } from '../../../../src/modules/publishing/interfaces/http/blog.controller';
 import { PublicBlogController } from '../../../../src/modules/publishing/interfaces/http/public-blog.controller';
@@ -33,7 +37,38 @@ const post = {
   workspaceId: 'PRIVATE-WORKSPACE',
   sourceDocumentId: 'PRIVATE-DOCUMENT',
 };
+function draftPost(): PostRecord {
+  return {
+    id: post.id,
+    workspaceId: testActor.workspaceId,
+    sourceDocumentId: null,
+    revision: 1,
+    metadata: {
+      title: '草稿文章',
+      slug: 'article',
+      summary: '',
+      tags: [{ name: '旧标签', slug: 'old' }],
+      pinned: false,
+      coverAssetId: null,
+      downloadAssetIds: [],
+    },
+    slug: 'article',
+    status: 'published',
+    currentVersion: 1,
+    publishedAt: post.publishedAt,
+    updatedAt: post.updatedAt,
+  };
+}
+let managementPost = draftPost();
 const port = {
+  transaction: async <T>(workspaceId: string, work: (tx: PublishingTransaction) => Promise<T>): Promise<T> =>
+    work({
+      post: async (id: string) =>
+        id === managementPost.id && workspaceId === managementPost.workspaceId ? managementPost : null,
+      savePost: async (value: PostRecord) => {
+        managementPost = value;
+      },
+    } as PublishingTransaction),
   publicPost: async (slug: string) => (slug === 'article' ? post : null),
   publicPosts: async () => ({ items: [post], page: 1, total: 1 }),
   publicSite: async () => ({
@@ -88,6 +123,7 @@ class ProbeModule implements NestModule {
 describe('blog HTTP privacy boundary', () => {
   let app: INestApplication;
   beforeEach(async () => {
+    managementPost = draftPost();
     const module = await Test.createTestingModule({ imports: [ProbeModule] }).compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -106,8 +142,55 @@ describe('blog HTTP privacy boundary', () => {
     const list = await request(app.getHttpServer()).get('/api/v1/public/blog/posts').expect(200);
     expect(JSON.stringify(list.body)).not.toContain('PRIVATE-');
     await request(app.getHttpServer()).get('/api/v1/blog/site').expect(401);
+    await request(app.getHttpServer()).post('/api/v1/blog/tags/changes').send({}).expect(401);
     await request(app.getHttpServer()).post('/api/v1/public/blog/posts').send({}).expect(401);
     await request(app.getHttpServer()).get('/api/v1/public/blog/private-probe').expect(401);
+  });
+  it('changes only authenticated draft tags and preserves the public article', async () => {
+    const result = await request(app.getHttpServer())
+      .post('/api/v1/blog/tags/changes')
+      .set('Authorization', 'Bearer fixture')
+      .send({ slug: 'old', replacement: { name: '新标签', slug: 'old' }, posts: [{ id: post.id, baseRevision: 1 }] })
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(result.body).toMatchObject([
+      { id: post.id, revision: 2, metadata: { tags: [{ name: '新标签', slug: 'old' }] }, currentVersion: 1 },
+    ]);
+    const publicResult = await request(app.getHttpServer()).get('/api/v1/public/blog/posts/article').expect(200);
+    expect(publicResult.body.tags).toEqual([]);
+    expect(publicResult.body.html).toBe('<p>公开正文</p>');
+  });
+  it.each([
+    { posts: [] },
+    { replacement: { name: '', slug: 'old' } },
+    { posts: [{ id: post.id, baseRevision: 0 }] },
+    { posts: [{ id: post.id, baseRevision: 1.5 }] },
+    {
+      posts: [
+        { id: post.id, baseRevision: 1 },
+        { id: post.id, baseRevision: 1 },
+      ],
+    },
+    { replacement: undefined },
+    { slug: 'invalid slug' },
+    { posts: Array.from({ length: 1001 }, () => ({ id: post.id, baseRevision: 1 })) },
+  ])('rejects malformed tag changes with a 400 problem response %#', async invalid => {
+    const result = await request(app.getHttpServer())
+      .post('/api/v1/blog/tags/changes')
+      .set('Authorization', 'Bearer fixture')
+      .send({ slug: 'old', replacement: null, posts: [{ id: post.id, baseRevision: 1 }], ...invalid })
+      .expect(400);
+    expect(result.body.code).toBe('INVALID_INPUT');
+    expect(managementPost.revision).toBe(1);
+  });
+  it('returns a revision conflict before changing draft tags', async () => {
+    const result = await request(app.getHttpServer())
+      .post('/api/v1/blog/tags/changes')
+      .set('Authorization', 'Bearer fixture')
+      .send({ slug: 'old', replacement: null, posts: [{ id: post.id, baseRevision: 2 }] })
+      .expect(409);
+    expect(result.body.code).toBe('CONFLICT');
+    expect(managementPost.revision).toBe(1);
   });
   it('returns the same 404 for withdrawn articles and guessed or old-version media', async () => {
     await request(app.getHttpServer()).get('/api/v1/public/blog/posts/withdrawn').expect(404);

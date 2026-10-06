@@ -14,6 +14,28 @@ import {
 import { buildPostPreview, buildSitePreview } from './build-blog-preview';
 import type { PublishingPort, PublishingTransaction } from './publishing-port';
 
+const tagSchema = metadataSchema.shape.tags.element;
+const tagChangeInput = z
+  .object({
+    slug: tagSchema.shape.slug,
+    replacement: tagSchema.nullable(),
+    posts: z
+      .array(
+        z
+          .object({
+            id: z.uuid().transform(value => value.toLowerCase()),
+            baseRevision: z.number().int().positive(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(1000),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (new Set(value.posts.map(post => post.id)).size !== value.posts.length)
+      ctx.addIssue({ code: 'custom', message: '文章不能重复。' });
+  });
 const publicationInput = z.object({ previewId: z.uuid(), operationId: z.uuid() }).strict();
 const withdrawalInput = z.object({ baseRevision: z.number().int().positive(), operationId: z.uuid() }).strict();
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
@@ -132,6 +154,32 @@ export class PublishingService {
       };
       await tx.savePost(post);
       return post;
+    });
+  }
+  async changeTags(actor: ActorContext, raw: unknown): Promise<PostRecord[]> {
+    const input = parsePublishingInput(tagChangeInput, raw);
+    return this.port.transaction(actor.workspaceId, async tx => {
+      const posts: PostRecord[] = [];
+      for (const requested of input.posts) {
+        const post = await tx.post(requested.id);
+        if (!post || post.workspaceId !== actor.workspaceId) throw new PublishingError('NOT_FOUND', '博客文章不存在。');
+        if (post.revision !== requested.baseRevision)
+          throw new PublishingError('CONFLICT', '发布资料已变化，请重新读取标签。');
+        if (!post.metadata.tags.some(tag => tag.slug === input.slug))
+          throw new PublishingError('CONFLICT', '文章标签已变化，请重新读取标签。');
+        const tags = new Map<string, PostRecord['metadata']['tags'][number]>();
+        for (const tag of post.metadata.tags) {
+          const replacement = tag.slug === input.slug || tag.slug === input.replacement?.slug ? input.replacement : tag;
+          if (replacement) tags.set(replacement.slug, replacement);
+        }
+        posts.push({
+          ...post,
+          revision: post.revision + 1,
+          metadata: { ...post.metadata, tags: [...tags.values()] },
+        });
+      }
+      for (const post of posts) await tx.savePost(post);
+      return posts;
     });
   }
   async getPreview(actor: ActorContext, id: string): Promise<PreviewRecord> {

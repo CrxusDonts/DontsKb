@@ -29,6 +29,8 @@ export function createBlogApi(api: Client) {
       result(await api.PUT('/api/v1/blog/site', { body: { baseRevision, draft } })),
     savePost: async (sourceDocumentId: string, baseRevision: number, metadata: BlogMetadata) =>
       result(await api.POST('/api/v1/blog/posts/drafts', { body: { sourceDocumentId, baseRevision, metadata } })),
+    changeTags: async (body: components['schemas']['BlogTagChangeDto']) =>
+      result(await api.POST('/api/v1/blog/tags/changes', { body })),
     prepare: async (postId: string, baseRevision: number, sourceRevision: number) =>
       result(await api.POST('/api/v1/blog/previews', { body: { postId, baseRevision, sourceRevision } })),
     prepareSite: async (baseRevision: number) =>

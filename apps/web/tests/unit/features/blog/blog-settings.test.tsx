@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BlogSettings } from '../../../../src/features/blog/blog-settings';
 
@@ -6,6 +6,11 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }));
 const confirmation = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: confirmation }));
+vi.mock('../../../../src/features/blog/preview-frame', () => ({
+  PreviewFrame: ({ onReady }: { onReady: (ready: boolean) => void }) => (
+    <button onClick={() => onReady(true)}>模拟站点预览完成</button>
+  ),
+}));
 vi.mock('@tanstack/react-router', () => ({ useBlocker: () => undefined }));
 vi.mock('../../../../src/features/assets/asset-content', () => ({
   useProtectedImage: () => ({ url: undefined, error: undefined, retry: vi.fn(), onError: vi.fn() }),
@@ -32,7 +37,15 @@ const draft = {
 const post = {
   id: '11111111-1111-4111-8111-111111111111',
   sourceDocumentId: '22222222-2222-4222-8222-222222222222',
-  metadata: { title: '已发布文章' },
+  metadata: {
+    title: '已发布文章',
+    slug: 'published',
+    summary: '',
+    tags: [],
+    pinned: false,
+    coverAssetId: null,
+    downloadAssetIds: [],
+  },
   revision: 3,
   currentVersion: 1,
   status: 'published',
@@ -46,12 +59,24 @@ beforeEach(() => {
     data: path.endsWith('/site') ? { origin: 'https://blog.example.test', site: { revision: 2, draft } } : [post],
   }));
   api.PUT.mockReset().mockResolvedValue({ data: { revision: 3 } });
-  api.POST.mockReset().mockResolvedValue({ data: {} });
+  api.POST.mockReset().mockImplementation(async (path: string) => ({
+    data: path.endsWith('/previews')
+      ? { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', warnings: [], previousHtml: null }
+      : {
+          ownerId: post.id,
+          revision: 4,
+          version: 1,
+          status: path.endsWith('/withdrawals') ? 'withdrawn' : 'published',
+          url: 'https://blog.example.test',
+          publishedAt: null,
+        },
+  }));
 });
 
 it('edits links as fields and saves their values without publishing or rewriting untouched About blocks', async () => {
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.click(screen.getByRole('button', { name: '添加链接' }));
   fireEvent.change(screen.getByLabelText('链接 2 名称'), { target: { value: '我的项目' } });
   fireEvent.change(screen.getByLabelText('链接 2 网址'), { target: { value: 'https://example.test/project' } });
@@ -81,6 +106,8 @@ it('keeps local edits when the shared reload confirmation is cancelled', async (
 
 it('uses the shared withdrawal confirmation and writes only after approval', async () => {
   render(<BlogSettings />);
+  await screen.findByRole('tab', { name: '文章管理' });
+  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
   await screen.findByText('已发布文章');
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await waitFor(() =>
@@ -116,5 +143,178 @@ it('allows an unknown publication to be retried with the same operation even whe
   await screen.findByText('无法读取博客配置，请重试。');
   fireEvent.click(screen.getByRole('button', { name: '重试并确认站点发布结果' }));
   await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/api/v1/blog/publications', { body: pending }));
-  await screen.findByText('站点资料已发布。');
+  await screen.findByRole('heading', { name: '站点资料已发布' });
+});
+
+async function prepareSite() {
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存草稿并预览' }));
+  await screen.findByRole('button', { name: '确认发布站点资料' });
+}
+it('switches management tabs without discarding unsaved site fields or publishing them', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '未保存站点名称' } });
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.change(screen.getByLabelText('链接 1 名称'), { target: { value: '尚未保存的链接' } });
+  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  expect(screen.getByLabelText('搜索博客文章')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
+  fireEvent.click(screen.getByRole('tab', { name: '站点资料' }));
+  expect(screen.getByLabelText('链接 1 名称')).toHaveValue('尚未保存的链接');
+  fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+  expect(screen.getByLabelText('站点名称')).toHaveValue('未保存站点名称');
+  expect(api.PUT).not.toHaveBeenCalled();
+  expect(api.POST).not.toHaveBeenCalled();
+});
+it('requires a rendered site preview before explicit confirmation and can return to editable content', async () => {
+  render(<BlogSettings />);
+  await prepareSite();
+  expect(screen.getByRole('button', { name: '确认发布站点资料' })).toBeDisabled();
+  expect(api.POST.mock.calls.filter(call => call[0] === '/api/v1/blog/publications')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+  expect(screen.getByLabelText('关于页正文')).toHaveValue('保留正文格式');
+  fireEvent.change(screen.getByLabelText('链接 1 名称'), { target: { value: '预览后修改' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存草稿并预览' }));
+  await screen.findByRole('button', { name: '确认发布站点资料' });
+  expect(screen.getByRole('button', { name: '确认发布站点资料' })).toBeDisabled();
+});
+it('shows a separate authoritative site success result and focuses continue editing', async () => {
+  render(<BlogSettings />);
+  await prepareSite();
+  fireEvent.click(screen.getByRole('button', { name: '模拟站点预览完成' }));
+  const readCount = api.GET.mock.calls.length;
+  api.GET.mockRejectedValue(new Error('模拟后续读取失败'));
+  fireEvent.click(screen.getByRole('button', { name: '确认发布站点资料' }));
+  await screen.findByRole('heading', { name: '站点资料已发布' });
+  expect(screen.getByRole('link', { name: '访问博客' })).toHaveAttribute('href', 'https://blog.example.test');
+  expect(screen.queryByRole('button', { name: '确认发布站点资料' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '继续编辑' })).toHaveFocus();
+  expect(api.GET).toHaveBeenCalledTimes(readCount);
+  fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+  expect(screen.getByLabelText('站点名称')).toHaveValue('我的博客');
+});
+it('keeps an unknown publication visible and disables tab changes until retry confirms the same operation', async () => {
+  render(<BlogSettings />);
+  await prepareSite();
+  fireEvent.click(screen.getByRole('button', { name: '模拟站点预览完成' }));
+  api.POST.mockRejectedValueOnce(new Error('模拟响应丢失'));
+  fireEvent.click(screen.getByRole('button', { name: '确认发布站点资料' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('模拟响应丢失');
+  expect(screen.getByRole('tab', { name: '文章管理' })).toBeDisabled();
+  expect(screen.getByRole('tab', { name: '标签管理' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '返回修改' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重试并确认站点发布结果' }));
+  await screen.findByRole('heading', { name: '站点资料已发布' });
+  const attempts = api.POST.mock.calls.filter(call => call[0] === '/api/v1/blog/publications');
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]?.[1]).toEqual(attempts[0]?.[1]);
+});
+it('leaves about and links editable after preview preparation is rejected', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  api.POST.mockResolvedValueOnce({ error: { detail: '模拟预览冲突' }, response: new Response(null, { status: 409 }) });
+  fireEvent.click(screen.getByRole('button', { name: '保存草稿并预览' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('模拟预览冲突');
+  expect(screen.getByLabelText('关于页正文')).toBeVisible();
+  expect(screen.getByRole('button', { name: '保存草稿并预览' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '确认发布站点资料' })).not.toBeInTheDocument();
+});
+it('updates the withdrawn row from its receipt even if list refresh fails afterward', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  confirmation.mockResolvedValueOnce(true);
+  api.GET.mockRejectedValue(new Error('刷新列表失败'));
+  fireEvent.click(screen.getByRole('button', { name: '撤回' }));
+  await screen.findByText('文章已撤回。');
+  expect(screen.getByText('已撤回', { selector: 'span' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '撤回' })).not.toBeInTheDocument();
+  expect(screen.queryByText('刷新列表失败')).not.toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '站点资料' })).toBeEnabled();
+});
+it('filters article drafts by search and status while retaining source and public links', async () => {
+  const pending = {
+    ...post,
+    id: 'draft-post',
+    status: 'unpublished',
+    metadata: { ...post.metadata, title: '新的发布草稿' },
+  };
+  api.GET.mockImplementation(async (path: string) => ({
+    data: path.endsWith('/site')
+      ? { origin: 'https://blog.example.test', site: { revision: 2, draft } }
+      : [post, pending],
+  }));
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  expect(screen.getByRole('link', { name: '阅读' })).toHaveAttribute(
+    'href',
+    'https://blog.example.test/blog/published',
+  );
+  fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新的' } });
+  expect(screen.getByText('新的发布草稿')).toBeVisible();
+  expect(screen.queryByText('已发布文章')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('combobox', { name: '文章状态' }));
+  fireEvent.click(await screen.findByRole('option', { name: '已发布' }));
+  expect(screen.getByText('已发布文章')).toBeVisible();
+  expect(screen.queryByText('新的发布草稿')).not.toBeInTheDocument();
+});
+
+it('explains an empty site name and focuses it before advancing', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('请填写站点名称。');
+  expect(screen.getByLabelText('站点名称')).toHaveFocus();
+  expect(api.PUT).not.toHaveBeenCalled();
+});
+
+it('locks management tabs during tag refresh and restores them after the read finishes', async () => {
+  const records = [
+    {
+      ...post,
+      status: 'published' as const,
+      publishedAt: '2026-10-07T00:00:00.000Z',
+      updatedAt: null,
+      metadata: { ...post.metadata, tags: [{ name: '写作', slug: 'writing' }] },
+    },
+  ];
+  api.GET.mockImplementation(async (path: string) => ({
+    data: path.endsWith('/site') ? { origin: 'https://blog.example.test', site: { revision: 2, draft } } : records,
+  }));
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
+  let finish!: (value: { data: typeof records }) => void;
+  const pending = new Promise<{ data: typeof records }>(resolve => {
+    finish = resolve;
+  });
+  api.GET.mockImplementationOnce(() => pending);
+  fireEvent.click(screen.getByRole('button', { name: '重新读取标签' }));
+  try {
+    expect(screen.getByRole('tab', { name: '文章管理' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: '站点资料' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+    fireEvent.click(screen.getByRole('tab', { name: '站点资料' }));
+    expect(screen.getByRole('tab', { name: '标签管理' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: '撤回' })).not.toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => {
+      finish({ data: records });
+    });
+  }
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已重新读取标签，请核对当前文章后继续。'));
+  expect(screen.getByRole('tab', { name: '文章管理' })).toBeEnabled();
+  expect(screen.getByRole('tab', { name: '站点资料' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  expect(screen.getByRole('button', { name: '撤回' })).toBeVisible();
 });

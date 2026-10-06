@@ -90,17 +90,18 @@ function setup() {
       links: [],
     },
   };
+  const posts = new Map([[post.id, post]]);
   const tx = {
     site: async () => site,
     saveSite: async (value: typeof site) => {
       Object.assign(site, value);
     },
     postForSource: async () => null,
-    post: async () => post,
+    post: async (id: string) => posts.get(id) ?? null,
     source: async () => source,
     preview: async () => preview,
     savePost: async (value: PostRecord) => {
-      Object.assign(post, value);
+      Object.assign(posts.get(value.id)!, value);
     },
     savePreview: async (value: PreviewRecord) => {
       Object.assign(preview, value);
@@ -122,6 +123,7 @@ function setup() {
   return {
     service: new PublishingService(port, 'https://blog.example', 'https://private.example'),
     post,
+    posts,
     source,
     preview,
     versions,
@@ -193,5 +195,101 @@ describe('manual publishing', () => {
     expect(receipt).toMatchObject({ status: 'withdrawn', revision: 3 });
     expect(post.status).toBe('withdrawn');
     expect(post.currentVersion).toBe(1);
+  });
+});
+
+describe('blog tag draft changes', () => {
+  const oldTag = { name: '旧标签', slug: 'old' };
+  const targetTag = { name: '目标标签', slug: 'target' };
+  function tagged() {
+    const fixture = setup();
+    fixture.post.metadata = { ...metadata, summary: '保留摘要', pinned: true, tags: [oldTag] };
+    return fixture;
+  }
+  function request(post: PostRecord, replacement: typeof oldTag | null) {
+    return { slug: 'old', replacement, posts: [{ id: post.id, baseRevision: post.revision }] };
+  }
+  it('renames the draft label while preserving URLs, source, prepared and public snapshots', async () => {
+    const { service, post, source, preview, versions } = tagged();
+    await service.publish(actor, { previewId: preview.id, operationId: '66666666-6666-4666-8666-666666666666' });
+    const before = structuredClone({ post, source, preview, versions });
+    const changed = await service.changeTags(actor, request(post, { name: '新标签', slug: 'old' }));
+    expect(changed).toEqual([
+      { ...before.post, revision: 3, metadata: { ...before.post.metadata, tags: [{ name: '新标签', slug: 'old' }] } },
+    ]);
+    expect(post).toEqual(changed[0]);
+    expect({ source, preview, versions }).toEqual({
+      source: before.source,
+      preview: before.preview,
+      versions: before.versions,
+    });
+  });
+  it('merges at the 20-tag limit, deduplicates the target and uses its canonical name', async () => {
+    const { service, post } = tagged();
+    const others = Array.from({ length: 18 }, (_, index) => ({ name: `保留${index}`, slug: `keep-${index}` }));
+    post.metadata.tags = [{ name: '旧目标名称', slug: 'target' }, ...others, oldTag];
+    const changed = await service.changeTags(actor, request(post, targetTag));
+    expect(changed[0]!.metadata.tags).toEqual([targetTag, ...others]);
+    expect(changed[0]!.revision).toBe(2);
+  });
+  it('replaces a label absent from the other tags and preserves their order', async () => {
+    const { service, post } = tagged();
+    post.metadata.tags = [oldTag, { name: '保留', slug: 'keep' }];
+    const changed = await service.changeTags(actor, request(post, targetTag));
+    expect(changed[0]!.metadata.tags).toEqual([targetTag, { name: '保留', slug: 'keep' }]);
+  });
+  it('removes only the selected draft tag', async () => {
+    const { service, post } = tagged();
+    post.metadata.tags = [targetTag, oldTag];
+    const changed = await service.changeTags(actor, request(post, null));
+    expect(changed[0]!.metadata.tags).toEqual([targetTag]);
+    expect(changed[0]!.revision).toBe(2);
+  });
+  it.each(['revision', 'missing', 'workspace', 'tag'])(
+    'rejects the entire batch before writing when a later post has a %s mismatch',
+    async kind => {
+      const { service, post, posts } = tagged();
+      const second: PostRecord = { ...structuredClone(post), id: '77777777-7777-4777-8777-777777777777' };
+      if (kind === 'revision') second.revision++;
+      if (kind === 'workspace') second.workspaceId = '88888888-8888-4888-8888-888888888888';
+      if (kind === 'tag') second.metadata.tags = [targetTag];
+      if (kind !== 'missing') posts.set(second.id, second);
+      const before = structuredClone([...posts.values()]);
+      await expect(
+        service.changeTags(actor, {
+          ...request(post, null),
+          posts: [
+            { id: post.id, baseRevision: 1 },
+            { id: second.id, baseRevision: 1 },
+          ],
+        }),
+      ).rejects.toMatchObject({ code: ['missing', 'workspace'].includes(kind) ? 'NOT_FOUND' : 'CONFLICT' });
+      expect([...posts.values()]).toEqual(before);
+    },
+  );
+  it('rejects repeated post IDs without changing the draft', async () => {
+    const { service, post } = tagged();
+    const before = structuredClone(post);
+    const input = request(post, null);
+    input.posts.push(input.posts[0]!);
+    await expect(service.changeTags(actor, input)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(post).toEqual(before);
+  });
+  it.each([
+    { slug: 'invalid slug' },
+    { replacement: undefined },
+    { replacement: { name: '', slug: 'valid' } },
+    { replacement: { name: 'valid', slug: 'INVALID' } },
+    { posts: [] },
+    { posts: [{ id: 'bad', baseRevision: 1 }] },
+    { posts: [{ id: '33333333-3333-4333-8333-333333333333', baseRevision: 0 }] },
+    { posts: [{ id: '33333333-3333-4333-8333-333333333333', baseRevision: 1.5 }] },
+    { posts: Array.from({ length: 1001 }, () => ({ id: '33333333-3333-4333-8333-333333333333', baseRevision: 1 })) },
+  ])('rejects malformed batch input %#', async invalid => {
+    const { service, post } = tagged();
+    await expect(service.changeTags(actor, { ...request(post, null), ...invalid })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect(post.revision).toBe(1);
   });
 });

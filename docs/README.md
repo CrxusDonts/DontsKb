@@ -45,6 +45,7 @@
 
 | 验收与复核记录 |
 | --- |
+| [2026-10-07 博客设置与标签管理复核](reviews/2026-10-07-blog-settings-tags.md) |
 | [2026-10-07 博客发布向导复核](reviews/2026-10-07-blog-publishing-wizard.md) |
 | [2026-10-06 博客富内容阅读复核](reviews/2026-10-06-blog-rich-content.md) |
 | [2026-10-06 常用界面 UI / UX 复核](reviews/2026-10-06-ui-ux-polish.md) |
