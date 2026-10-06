@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import type { Editor } from '@tiptap/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import { authSession } from '../../../../src/features/auth/auth-client';
+import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 
 vi.mock('../../../../src/features/html/html-draft-account', () => ({
   getHtmlDraftAccount: async () => 'html-entry-account',
@@ -35,6 +35,9 @@ async function fill() {
   fireEvent.change(screen.getByLabelText('标题'), { target: { value: '报告' } });
 }
 async function openToolbar() {
+  const expand = screen.getByRole('button', { name: '展开编辑工具栏' });
+  expect(expand).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(expand);
   fireEvent.click(screen.getByText('插入'));
   fireEvent.click(await screen.findByRole('button', { name: '插入 HTML' }));
 }

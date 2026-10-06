@@ -60,10 +60,11 @@ it('lists device sessions with status and timestamps', async () => {
   expect(screen.getByRole('button', { name: '撤销授权' })).toBeInTheDocument();
 });
 
-it('shows the empty state and marks unnamed clients as self-reported', async () => {
+it('shows the empty state with guidance for managing CLI access', async () => {
   api.GET.mockResolvedValue({ data: { items: [] } });
   renderSection();
-  expect(await screen.findByText(/当前没有已授权的 CLI/)).toBeInTheDocument();
+  expect(await screen.findByText('尚未授权 CLI，授权后可在这里管理终端的访问权限。')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '撤销授权' })).not.toBeInTheDocument();
 });
 
 it.each(['2026-09-18T01:00:00.000Z', '2030-01-01T00:00:00.000Z'])(
