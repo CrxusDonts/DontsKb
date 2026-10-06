@@ -7,9 +7,6 @@
 @theme inline {
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
-  --radius-md: var(--radius-sm);
-  --radius-lg: var(--radius-md);
-  --radius-xl: var(--radius-lg);
   --color-background: var(--surface-base);
   --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-contrast);
@@ -21,7 +18,7 @@
   --color-secondary-foreground: var(--text-secondary);
   --color-muted-foreground: var(--text-secondary);
   --color-border: var(--border-subtle);
-  --color-input: var(--border-subtle);
+  --color-input: var(--border-control);
   --color-ring: var(--focus-ring);
   --color-destructive: var(--status-danger);
   --color-surface: var(--surface-base);
@@ -50,6 +47,9 @@
 }
 @utility border-subtle {
   border-color: var(--border-subtle);
+}
+@utility border-control {
+  border-color: var(--border-control);
 }
 @utility border-strong {
   border-color: var(--border-strong);

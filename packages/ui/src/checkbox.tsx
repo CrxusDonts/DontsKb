@@ -42,7 +42,7 @@ export function Checkbox({
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute size-5 rounded-md border border-solid border-strong bg-raised peer-checked:border-accent peer-checked:bg-accent peer-indeterminate:border-accent peer-indeterminate:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:opacity-50"
+        className="pointer-events-none absolute size-5 rounded-md border border-solid border-control bg-raised peer-checked:border-accent peer-checked:bg-accent peer-indeterminate:border-accent peer-indeterminate:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:opacity-50"
       />
       <motion.span
         initial={false}

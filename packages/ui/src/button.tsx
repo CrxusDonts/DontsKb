@@ -5,9 +5,9 @@ import { usePressFeedback } from './beui/press-feedback';
 
 const variants = {
   primary: 'ui-button-primary border-[var(--accent-border)] bg-accent text-accent-contrast hover:bg-accent-hover',
-  secondary: 'border-subtle bg-raised text-foreground hover:bg-hover',
+  secondary: 'border-control bg-raised text-foreground hover:bg-hover',
   ghost: 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-foreground',
-  danger: 'border-subtle bg-transparent text-danger hover:bg-hover',
+  danger: 'border-control bg-transparent text-danger hover:bg-hover',
 };
 const sizes = {
   sm: 'min-h-8 px-3 py-1.5 text-xs pointer-coarse:min-h-11',

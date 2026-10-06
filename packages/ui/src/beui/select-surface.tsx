@@ -22,12 +22,12 @@ export function SelectTrigger({
       data-state={open ? 'open' : 'closed'}
       data-variant={variant}
       className={twMerge(
-        'brand-select-trigger inline-flex min-h-10 min-w-0 max-w-full items-center justify-between gap-2 rounded-lg border border-solid border-subtle bg-raised px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-hover data-[state=open]:border-strong disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-11',
+        'brand-select-trigger inline-flex min-h-10 min-w-0 max-w-full items-center justify-between gap-2 rounded-lg border border-solid border-control bg-raised px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-hover data-[state=open]:border-strong disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-11',
         variant === 'ghost' && 'border-transparent bg-transparent text-muted',
         className,
       )}
     >
-      <span className="min-w-0 truncate">{children}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
       <motion.span
         className="flex shrink-0 text-muted"
         animate={{ rotate: open ? 180 : 0 }}

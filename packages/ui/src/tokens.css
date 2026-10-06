@@ -5,16 +5,16 @@
   color-scheme: light;
 
   /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
-  --surface-base: #fbfaf7;
-  --surface-panel: #eae8e2;
+  --surface-base: #fcfcfd;
+  --surface-panel: #f5f6f8;
   --surface-raised: #ffffff;
-  --surface-hover: #e9e7e1;
-  --surface-selected: #e7ede6;
+  --surface-hover: #eef1f4;
+  --surface-selected: #e9f0f4;
 
   /* 文字层级 */
-  --text-primary: #242622;
-  --text-secondary: #60645c;
-  --text-muted: #63685f;
+  --text-primary: #242b33;
+  --text-secondary: #56616d;
+  --text-muted: #606d79;
 
   /* 状态色 */
   --status-warning: #8a5a1e;
@@ -29,37 +29,38 @@
   --notice-tip-border: #c6dcc9;
 
   /* 代码与语法高亮 */
-  --code-surface: #f2f1ec;
-  --code-header: #e9e7e0;
-  --code-border: #d8d5cc;
+  --code-surface: #f5f6f8;
+  --code-header: #eef1f4;
+  --code-border: #e3e7eb;
   --syntax-keyword: #8b4d9a;
   --syntax-string: #2c7040;
   --syntax-number: #9a5218;
   --syntax-function: #2260a8;
   --syntax-type: #826515;
   --syntax-property: #94405a;
-  --syntax-comment: #686d67;
+  --syntax-comment: #606d79;
   --syntax-added: #e2f0de;
   --syntax-deleted: #f9e7e3;
 
   /* 边框 */
-  --border-subtle: #dedcd5;
-  --border-strong: #b5b9ad;
+  --border-subtle: #e3e7eb;
+  --border-strong: #8796a5;
+  --border-control: #8796a5;
 
-  /* 品牌 accent：沉静绿 */
-  --accent: #35624d;
+  /* 品牌 accent：蓝灰 */
+  --accent: #42677e;
   --accent-border: transparent;
-  --accent-hover: #2a503e;
-  --accent-surface: #e7ede6;
+  --accent-hover: #33566c;
+  --accent-surface: #e9f0f4;
   --accent-contrast: #ffffff;
-  --focus-ring: #35624d;
+  --focus-ring: #42677e;
 
   /* 阴影 */
-  --shadow-sm: 0 1px 2px rgb(40 37 30 / 6%), 0 1px 3px rgb(40 37 30 / 5%);
-  --shadow-overlay: 0 24px 56px -12px rgb(40 37 30 / 22%), 0 8px 20px -8px rgb(40 37 30 / 12%);
-  --shadow-float: 0 4px 14px -2px rgb(40 37 30 / 12%), 0 2px 5px -1px rgb(40 37 30 / 8%);
-  --overlay-scrim: rgb(36 43 39 / 42%);
-  --overlay-scrim-strong: rgb(29 28 25 / 65%);
+  --shadow-sm: 0 1px 2px rgb(24 36 48 / 6%), 0 1px 3px rgb(24 36 48 / 5%);
+  --shadow-overlay: 0 24px 56px -12px rgb(24 36 48 / 22%), 0 8px 20px -8px rgb(24 36 48 / 12%);
+  --shadow-float: 0 4px 14px -2px rgb(24 36 48 / 12%), 0 2px 5px -1px rgb(24 36 48 / 8%);
+  --overlay-scrim: rgb(24 36 48 / 42%);
+  --overlay-scrim-strong: rgb(24 36 48 / 65%);
 
   /* 字体：Inter 若本机已装则优先，否则回退系统中文字体栈 */
   --font-sans:
@@ -104,15 +105,15 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --surface-base: #1b1c1a;
-  --surface-panel: #232420;
-  --surface-raised: #2b2d28;
-  --surface-hover: #323b32;
-  --surface-selected: #354a39;
+  --surface-base: #171b20;
+  --surface-panel: #1c2128;
+  --surface-raised: #20262e;
+  --surface-hover: #29323c;
+  --surface-selected: #263745;
 
-  --text-primary: #eeefe9;
-  --text-secondary: #b0b4a9;
-  --text-muted: #a0a698;
+  --text-primary: #e1e7ed;
+  --text-secondary: #adb7c3;
+  --text-muted: #96a3b1;
 
   --status-warning: #d9a05b;
   --status-danger: #e08073;
@@ -125,31 +126,32 @@
   --notice-tip-surface: #23301f;
   --notice-tip-border: #3d5738;
 
-  --code-surface: #22211b;
-  --code-header: #2c2b23;
-  --code-border: #3d3b31;
+  --code-surface: #1c2128;
+  --code-header: #20262e;
+  --code-border: #303944;
   --syntax-keyword: #c792d8;
   --syntax-string: #8fce9e;
   --syntax-number: #e0a06a;
   --syntax-function: #7ab3e8;
   --syntax-type: #d8bd6a;
   --syntax-property: #e08ba0;
-  --syntax-comment: #a0a59d;
+  --syntax-comment: #96a3b1;
   --syntax-added: #26392a;
   --syntax-deleted: #402723;
 
-  --border-subtle: #44483e;
-  --border-strong: #68715f;
+  --border-subtle: #303944;
+  --border-strong: #6b8194;
+  --border-control: #6b8194;
 
-  --accent: #a4c9ae;
-  --accent-hover: #bdddc5;
-  --accent-surface: #354a39;
-  --accent-contrast: #18251d;
-  --focus-ring: #a4c9ae;
+  --accent: #9bc3da;
+  --accent-hover: #b6d7e9;
+  --accent-surface: #263745;
+  --accent-contrast: #192631;
+  --focus-ring: #9bc3da;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-overlay: 0 24px 56px -12px rgb(0 0 0 / 55%), 0 8px 20px -8px rgb(0 0 0 / 40%);
   --shadow-float: 0 4px 14px -2px rgb(0 0 0 / 45%), 0 2px 5px -1px rgb(0 0 0 / 35%);
-  --overlay-scrim: rgb(4 8 6 / 62%);
+  --overlay-scrim: rgb(8 16 24 / 62%);
   --overlay-scrim-strong: rgb(0 0 0 / 76%);
 }
