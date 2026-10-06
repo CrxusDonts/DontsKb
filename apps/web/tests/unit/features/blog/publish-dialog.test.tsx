@@ -66,6 +66,7 @@ it('prefills metadata and permits preview without typing an address, summary or 
     tags: [],
     downloadAssetIds: [],
   });
+  expect((api.savePost.mock.calls[0]?.[2] as { slug: string }).slug).not.toContain(id.replaceAll('-', ''));
   expect(beforePublish).toHaveBeenCalledOnce();
   expect(api.publish).not.toHaveBeenCalled();
 });

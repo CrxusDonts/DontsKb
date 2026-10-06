@@ -41,7 +41,7 @@ export function PublishAction({
   const [notice, setNotice] = useState('');
   const [origin, setOrigin] = useState<string | null>(null);
   const [post, setPost] = useState<BlogPostRecord | null>(null);
-  const [metadata, setMetadata] = useState<BlogMetadata>(() => initialBlogMetadata(documentId, title, content));
+  const [metadata, setMetadata] = useState<BlogMetadata>(() => initialBlogMetadata(title, content));
   const [loaded, setLoaded] = useState(false);
   const [sourceRevision, setSourceRevision] = useState(1);
   const [generating, setGenerating] = useState(false);
@@ -175,7 +175,7 @@ export function PublishAction({
             : current.tags,
         slug:
           !fixedAddress && current.slug === baseline.slug
-            ? automaticPostSlug(suggestion.slug || suggestion.title, documentId)
+            ? automaticPostSlug(suggestion.slug || suggestion.title, current.slug)
             : current.slug,
       }));
       setAiNotice('AI 已整理发布信息。你在等待期间修改的字段已保留，请检查后预览。');
@@ -201,7 +201,7 @@ export function PublishAction({
     setAiNotice('');
     void run(async () => {
       const source = await api.source(documentId);
-      const value = source.post?.metadata ?? initialBlogMetadata(documentId, title, content);
+      const value = source.post?.metadata ?? initialBlogMetadata(title, content);
       setOrigin(source.origin);
       setPost(source.post);
       setSourceRevision(source.sourceRevision);
@@ -447,7 +447,7 @@ export function PublishAction({
                             variant="ghost"
                             className="justify-self-start"
                             onClick={() =>
-                              setMetadata({ ...metadata, slug: automaticPostSlug(metadata.title, documentId) })
+                              setMetadata({ ...metadata, slug: automaticPostSlug(metadata.title, metadata.slug) })
                             }
                           >
                             恢复自动网址

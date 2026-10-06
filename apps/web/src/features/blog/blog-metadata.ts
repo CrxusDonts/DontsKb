@@ -9,9 +9,10 @@ function slugWords(value: string) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
-/** A document ID keeps automatic addresses unique without requiring transliteration. */
-export function automaticPostSlug(title: string, documentId: string) {
-  return `${slugWords(title).slice(0, 60).replace(/-+$/g, '') || 'article'}-${documentId.replaceAll('-', '')}`;
+/** Public addresses use their own identifier and never expose a knowledge document ID. */
+export function automaticPostSlug(title: string, existingSlug?: string) {
+  const suffix = existingSlug?.match(/-([a-f0-9]{32})$/)?.[1] ?? crypto.randomUUID().replaceAll('-', '');
+  return `${slugWords(title).slice(0, 60).replace(/-+$/g, '') || 'article'}-${suffix}`;
 }
 export function tagFromName(value: string): BlogMetadata['tags'][number] {
   const name = value.trim().slice(0, 50);
@@ -27,10 +28,10 @@ export function tagFromName(value: string): BlogMetadata['tags'][number] {
         : words.slice(0, 100).replace(/-+$/g, ''),
   };
 }
-export function initialBlogMetadata(documentId: string, title: string, content: EditorDocument): BlogMetadata {
+export function initialBlogMetadata(title: string, content: EditorDocument): BlogMetadata {
   return {
     title: title.trim().slice(0, 200),
-    slug: automaticPostSlug(title, documentId),
+    slug: automaticPostSlug(title),
     summary: extractPlainText(content).replace(/\s+/g, ' ').trim().slice(0, 180),
     tags: [],
     pinned: false,

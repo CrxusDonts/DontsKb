@@ -7,7 +7,7 @@ import {
 } from '../../../../src/features/blog/blog-metadata';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 it('prefills publishable metadata from a Chinese article without requiring URLs or allowing downloads', () => {
-  const value = initialBlogMetadata(id, '中文文章', {
+  const value = initialBlogMetadata('中文文章', {
     type: 'doc',
     content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '这是文章正文。' }] }],
   });
@@ -19,7 +19,11 @@ it('prefills publishable metadata from a Chinese article without requiring URLs 
     downloadAssetIds: [],
   });
   expect(value.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-  expect(value.slug).not.toBe(automaticPostSlug('中文文章', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'));
+  expect(value.slug).not.toContain(id.replaceAll('-', ''));
+  const changed = automaticPostSlug('Better title', value.slug);
+  expect(changed.split('-').at(-1)).toBe(value.slug.split('-').at(-1));
+  expect(changed).toMatch(/^better-title-/);
+  expect(value.slug).not.toBe(automaticPostSlug('中文文章'));
 });
 it('accepts structured AI suggestions and creates stable URLs for Chinese tags', () => {
   const value = parseMetadataSuggestion(
