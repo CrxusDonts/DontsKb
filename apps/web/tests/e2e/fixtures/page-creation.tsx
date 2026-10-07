@@ -20,13 +20,19 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const sidebarMode = new URLSearchParams(location.search).has('sidebar');
 const referencesMode = new URLSearchParams(location.search).has('references');
 const outlineMode = new URLSearchParams(location.search).has('outline');
+const longOutlineLabels = new URLSearchParams(location.search).has('outline-labels');
+const outlineLabels = [
+  'PiAgent：从最小编码循环到持久 Agent Harness',
+  '一、Pi 的定位：模型、Harness 与终端产品',
+  '1.2 发布版本与运行接口',
+];
 const outlineContent: EditorDocument = {
   type: 'doc',
   content: Array.from({ length: 45 }, (_, index) => [
     {
       type: 'heading' as const,
-      attrs: { blockId: `section-${index}`, level: 2 },
-      content: [{ type: 'text' as const, text: `章节 ${index + 1}` }],
+      attrs: { blockId: `section-${index}`, level: longOutlineLabels && index < 3 ? index + 1 : 2 },
+      content: [{ type: 'text' as const, text: (longOutlineLabels && outlineLabels[index]) || `章节 ${index + 1}` }],
     },
     ...Array.from({ length: new URLSearchParams(location.search).has('long-document') ? 11 : 6 }, (_, paragraph) => ({
       type: 'paragraph' as const,

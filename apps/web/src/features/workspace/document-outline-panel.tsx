@@ -1,7 +1,7 @@
-import { Button } from '../../ui/button';
 import type { EditorDocument } from '@dontskb/editor';
 import { ListBulletsIcon } from '@phosphor-icons/react';
 import { type RefObject, useMemo } from 'react';
+import { Button } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
 import { deriveDocumentOutline } from '../documents/document-outline';
 import { useActiveHeading } from './use-active-heading';
@@ -25,7 +25,7 @@ export function DocumentOutlinePanel({
   return (
     <nav
       aria-label="本文目录"
-      className="min-h-0 [@media(max-height:600px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain p-2 text-sm"
+      className="min-h-0 [@media(max-height:600px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain py-1 text-sm"
     >
       {entries.length ? (
         <ol className="m-0 grid list-none gap-1 p-0">
@@ -36,8 +36,8 @@ export function DocumentOutlinePanel({
                 size="sm"
                 type="button"
                 aria-current={active === entry.blockId ? 'location' : undefined}
-                className="min-h-9 w-full justify-start cursor-pointer break-words rounded-md border-0 bg-transparent py-2 pr-2 text-left text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
-                style={{ paddingLeft: `${8 + (entry.level - 1) * 12}px` }}
+                className="min-h-8 w-full justify-start cursor-pointer break-words rounded-md border-0 bg-transparent py-1.5 pr-2 text-left text-[13px] leading-5 font-normal text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
+                style={{ paddingLeft: `${8 + (entry.level - 1) * 8}px` }}
                 onClick={() => {
                   if (documentId) void onOpen?.(documentId, entry.blockId);
                 }}

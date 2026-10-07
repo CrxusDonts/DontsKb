@@ -1,5 +1,3 @@
-import { Button } from '../../ui/button';
-import { Textarea } from '../../ui/textarea';
 import type { EditorDocument } from '@dontskb/editor';
 import {
   CheckIcon,
@@ -27,8 +25,10 @@ import {
 } from 'react';
 import { useApiClient } from '../../app/providers';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
+import { Button } from '../../ui/button';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { SegmentedControl } from '../../ui/segmented-control';
+import { Textarea } from '../../ui/textarea';
 import { AccountMenu } from '../auth/logout-button';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesSummary } from '../documents/references-summary';
@@ -681,7 +681,7 @@ export function WorkspaceShell({
         style={
           {
             '--page-tree-width': `${pageTreeResize.width}px`,
-            '--context-panel-width': selectedContextTab === 'Outline' ? '220px' : '320px',
+            '--context-panel-width': '320px',
           } as CSSProperties
         }
       >

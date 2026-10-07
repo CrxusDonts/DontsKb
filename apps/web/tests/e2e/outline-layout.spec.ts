@@ -2,6 +2,48 @@ import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memory router fixture.');
 
+for (const width of [1600, 390, 280]) {
+  test(`detail tabs stay on one row without resizing content at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/tests/e2e/fixtures/page-creation.html?outline&outline-labels');
+    await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
+    if (width < 720) await page.getByLabel('更多页面操作').click();
+    await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+    const panel = page.getByRole(width < 1440 ? 'dialog' : 'complementary', { name: '页面详情', exact: true });
+    const tabs = panel.getByRole('tablist', { name: '页面详情分类', exact: true });
+    await panel.getByRole('tab', { name: '引用', exact: true }).click();
+    const originalWidth = (await panel.boundingBox())!.width;
+    const originalTabsHeight = (await tabs.boundingBox())!.height;
+    await panel.getByRole('tab', { name: '目录', exact: true }).click();
+    expect((await panel.boundingBox())!.width).toBeCloseTo(originalWidth, 0);
+    expect((await tabs.boundingBox())!.height).toBeCloseTo(originalTabsHeight, 0);
+    const rows = await tabs
+      .getByRole('tab')
+      .evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().y)));
+    expect(new Set(rows).size).toBe(1);
+    const outline = panel.getByRole('navigation', { name: '本文目录', exact: true });
+    const section = outline.getByRole('button', { name: '1.2 发布版本与运行接口', exact: true });
+    expect(
+      await section.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
+    await panel.getByRole('tab', { name: '目录', exact: true }).focus();
+    await page.keyboard.press('End');
+    const history = panel.getByRole('tab', { name: '历史', exact: true });
+    await expect(history).toBeFocused();
+    const historyBounds = (await history.boundingBox())!;
+    const tabBounds = (await tabs.boundingBox())!;
+    expect(historyBounds.x).toBeGreaterThanOrEqual(tabBounds.x);
+    expect(historyBounds.x + historyBounds.width).toBeLessThanOrEqual(tabBounds.x + tabBounds.width);
+    await page.keyboard.press('Home');
+    await expect(panel.getByRole('tab', { name: '目录', exact: true })).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
 test('desktop navigation remains pinned and the long outline scrolls independently', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/tests/e2e/fixtures/page-creation.html?outline');

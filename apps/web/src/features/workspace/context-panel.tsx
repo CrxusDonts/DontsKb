@@ -1,9 +1,9 @@
-import { Tabs } from '../../ui/tabs';
 import type { EditorDocument } from '@dontskb/editor';
 import { CaretRightIcon, ClockCounterClockwiseIcon, InfoIcon } from '@phosphor-icons/react';
-import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
+import { Tabs } from '../../ui/tabs';
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesPanel } from '../documents/references-panel';
@@ -70,6 +70,12 @@ export function ContextPanel({
     setLocalActiveTab(tab);
     onActiveTabChange?.(tab);
   };
+  useLayoutEffect(() => {
+    if (!open) return;
+    panelRef.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView?.({ behavior: 'instant', block: 'nearest', inline: 'nearest' });
+  }, [activeTab, open]);
 
   if (!present) return null;
   return (
@@ -102,11 +108,11 @@ export function ContextPanel({
         value={activeTab}
         onValueChange={selectTab}
         items={contextTabs.map(tab => ({ value: tab, label: tabLabels[tab] }))}
-        className={`context-tabs state-switch mx-3 mt-4 mb-3 grid shrink-0 grid-cols-[1fr_1fr_1.6fr_1fr_1fr] ${activeTab === 'Outline' ? 'grid-cols-3' : ''}`}
+        className="context-tabs state-switch mx-3 mt-3 mb-2 min-w-0 shrink-0 flex-nowrap overflow-x-auto [scrollbar-width:thin] [&>[role=tab]]:min-w-11 [&>[role=tab]]:flex-none [&>[role=tab]]:px-2"
       />
 
       <div
-        className={`context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${activeTab === 'Outline' ? 'flex flex-col' : ''}`}
+        className={`context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${activeTab === 'Outline' ? 'flex flex-col px-2 pb-3' : 'px-4 pb-6'}`}
         role="tabpanel"
         id={`${tabsId}-panel`}
         aria-labelledby={`${tabsId}-${activeTab}`}
