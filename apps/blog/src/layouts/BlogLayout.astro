@@ -21,6 +21,9 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>{title ? `${title} · ${site.name}` : site.name}</title>
     <meta name="description" content={description ?? site.tagline} />
     {preview ? <meta name="robots" content="noindex,nofollow" /> : <><link rel="canonical" href={canonical} /><link rel="alternate" type="application/rss+xml" title={site.name} href="/rss.xml" /></>}

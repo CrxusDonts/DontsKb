@@ -90,3 +90,5 @@ TEST_DATABASE_URL=专用测试库 corepack pnpm test:integration tests/integrati
 站点资料的“关于与链接 → 外部链接”继续填写名称和网址；首页、About 与发布预览根据 URL hostname 自动显示本地 SVG。支持 GitHub、GitLab、B 站、知乎、微博、YouTube、X/Twitter、Telegram、Discord、Reddit、Facebook、Instagram 及常见网页邮箱，未知域名使用通用链接图标。已保存的链接无需重新填写或增加图标字段；图标和文字跟随当前主题，链接名称保留为可访问名称。
 
 域名匹配接受明确的别名及正规子域名，不根据标题、路径或查询参数推断。此功能不改变现有 HTTP(S) 网址校验或手动发布规则。品牌 SVG 来自 [Simple Icons](https://github.com/simple-icons/simple-icons/tree/98820a4dc8c363ca72fa2c0d294ea4a0a9bba75d)，按其 CC0 许可静态内嵌，不发起 favicon 或第三方图标请求。
+
+博客使用冷蓝色 D 标识作为网站图标，所有页面共用 SVG favicon、16/32/48px ICO 和 180px Apple 触摸图标。资产保存在 `apps/blog/public/`，不依赖站点资料发布或第三方图标服务。
