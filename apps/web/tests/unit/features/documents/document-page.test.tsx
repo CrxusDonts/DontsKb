@@ -384,12 +384,12 @@ class FailingDraftStore extends DraftStore {
   putFailuresRemaining = 0;
   failPut = false;
 
-  override async get(documentId: string): Promise<DocumentDraft | undefined> {
+  override async list(documentId: string): Promise<DocumentDraft[]> {
     if (this.getFailuresRemaining > 0) {
       this.getFailuresRemaining -= 1;
       throw new Error('IndexedDB read failed');
     }
-    return super.get(documentId);
+    return super.list(documentId);
   }
 
   override async put(draft: DocumentDraft): Promise<void> {
@@ -1152,13 +1152,19 @@ describe('DocumentPage', () => {
     });
 
     await waitForEditorText('Server content');
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }));
     const target = document.querySelector<HTMLElement>('[data-blockid="server-block"]');
     if (target === null) {
       throw new Error('Expected the requested block to be rendered');
     }
     expect(cssEscape).toHaveBeenCalledWith('server-block');
-    expect(scrollIntoView.mock.contexts[0]).toBe(target);
+    await waitFor(() =>
+      expect(
+        scrollIntoView.mock.calls.map((args, index) => ({
+          element: scrollIntoView.mock.contexts[index],
+          options: args[0],
+        })),
+      ).toContainEqual({ element: target, options: { block: 'center' } }),
+    );
     expect(target).toHaveClass('block-target-flash');
 
     fireEvent.animationEnd(target);
