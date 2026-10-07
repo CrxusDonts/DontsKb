@@ -1,9 +1,10 @@
 import 'reflect-metadata';
+import { Readable } from 'node:stream';
 import { type INestApplication, type MiddlewareConsumer, Module, type NestModule, Scope } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../../../src/app.module';
 import { DatabaseConnection } from '../../../../src/db/database-connection';
 import { AssetService } from '../../../../src/modules/assets/application/asset-service';
@@ -84,6 +85,18 @@ const port = {
   publicTags: async () => [],
   publicMedia: async () => null,
 } as unknown as PublishingPort;
+const assets = { streamPublicationAsset: vi.fn(async () => Readable.from(Buffer.from('avatar'))) };
+const mediaPath =
+  '/api/v1/public/blog/media/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222';
+const media = {
+  assetId: post.id,
+  workspaceId: testActor.workspaceId,
+  filename: 'avatar.png',
+  mimeType: 'image/png',
+  size: 6,
+  download: false,
+  avatar: true,
+};
 @Module({
   controllers: [BlogController, PublicBlogController],
   providers: [
@@ -91,7 +104,7 @@ const port = {
       provide: PublishingService,
       useFactory: () => new PublishingService(port, 'https://blog.example', 'https://private.example'),
     },
-    { provide: AssetService, useValue: {} },
+    { provide: AssetService, useValue: assets },
     { provide: ACTOR_CONTEXT, scope: Scope.REQUEST, inject: [REQUEST], useFactory: () => testActor },
     AuthMiddleware,
     {
@@ -131,6 +144,8 @@ describe('blog HTTP privacy boundary', () => {
   });
   afterEach(async () => {
     await app?.close();
+    vi.restoreAllMocks();
+    assets.streamPublicationAsset.mockClear();
   });
   it('allows only enumerated anonymous GET routes and emits a public whitelist', async () => {
     const response = await request(app.getHttpServer())
@@ -197,6 +212,33 @@ describe('blog HTTP privacy boundary', () => {
     await request(app.getHttpServer())
       .get('/api/v1/public/blog/media/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222')
       .expect(404);
+  });
+  it('caches avatars and validates their current publication before returning 304', async () => {
+    const lookup = vi.spyOn(port, 'publicMedia').mockResolvedValue(media);
+    const result = await request(app.getHttpServer())
+      .get(mediaPath)
+      .expect(200)
+      .expect('Cache-Control', 'private, max-age=86400');
+    const etag = result.headers.etag;
+    if (!etag) throw new Error('Missing avatar ETag');
+    const cached = await request(app.getHttpServer())
+      .get(mediaPath)
+      .set('If-None-Match', etag)
+      .expect(304)
+      .expect('Cache-Control', 'private, max-age=86400');
+    expect(cached.text).toBe('');
+    expect(assets.streamPublicationAsset).toHaveBeenCalledTimes(1);
+    lookup.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .get(mediaPath)
+      .set('If-None-Match', etag)
+      .expect(404)
+      .expect('Cache-Control', 'no-store');
+  });
+  it('keeps article media uncached', async () => {
+    vi.spyOn(port, 'publicMedia').mockResolvedValue({ ...media, avatar: false });
+    const result = await request(app.getHttpServer()).get(mediaPath).expect(200).expect('Cache-Control', 'no-store');
+    expect(result.headers.etag).toBeUndefined();
   });
   it('bounds anonymous search and pagination inputs', async () => {
     await request(app.getHttpServer())

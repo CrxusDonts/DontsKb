@@ -317,6 +317,7 @@ export class DrizzlePublishingStore implements PublishingPort {
           mimeType: row.mimeType,
           size: row.size,
           download: row.role === 'download',
+          avatar: row.role === 'avatar',
         }
       : null;
   }

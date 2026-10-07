@@ -154,6 +154,7 @@ export interface PublicMedia {
   mimeType: string;
   size: number;
   download: boolean;
+  avatar: boolean;
 }
 export type { BlogPage, BlogPost };
 

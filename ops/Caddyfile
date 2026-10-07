@@ -15,6 +15,11 @@
 					header_up X-DontsKb-Blog-Visitor {remote_host}
 				}
 			}
+			handle /media/* {
+				reverse_proxy blog:4321 {
+					header_up X-DontsKb-Blog-Visitor {remote_host}
+				}
+			}
 			handle {
 				header Cache-Control "no-store"
 				reverse_proxy blog:4321 {

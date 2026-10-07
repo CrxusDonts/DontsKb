@@ -7,7 +7,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const forwarded = context.request.headers.get('X-DontsKb-Blog-Visitor') ?? '';
     const visitor = internalPeer(context.clientAddress) && isIP(forwarded) ? forwarded : context.clientAddress;
     const response = await withVisit(context.url.pathname === '/health' ? 'health' : visitor, next);
-    response.headers.set('Cache-Control', 'no-store');
+    if (
+      !context.url.pathname.startsWith('/media/') ||
+      ![200, 304].includes(response.status) ||
+      response.headers.get('Cache-Control') !== 'private, max-age=86400'
+    )
+      response.headers.set('Cache-Control', 'no-store');
     response.headers.set('X-Content-Type-Options', 'nosniff');
     response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
     return response;

@@ -68,7 +68,7 @@ COMPOSE_PROFILES=blog
 
 将博客域名的 DNS 和 HTTPS 入口指向现有 Caddy 的 HTTP 转发端口，保留 Host。博客 Host 拒绝写请求和 `/api/*`，其余请求只到 Astro。不要把知识库管理接口暴露在博客 Host。Caddy 从 APP_ORIGIN 自动推导知识库 hostname，未知 Host 返回 421。入口使用连接来源做基础限流，不读取 Cloudflare / X-Forwarded-For 中的真实访客 IP，也不需要配置可信代理或识别 Docker 网关。Caddy 覆盖访客标识，Astro 通过请求级 AsyncLocalStorage 转发；同一 Tunnel 入口共享限流额度，健康探针使用独立通道。API 和 Astro 容器端口不得直接暴露到公网。
 
-HTML、JSON、RSS、sitemap、公共媒体均 `Cache-Control: no-store`；CDN 必须绕过这些路径的缓存。只有 `/_astro/` 哈希静态资源允许长期缓存。撤回不能追回读者已下载的字节。首次上线核对站点 origin、文章 canonical、RSS、sitemap、当前媒体、撤回后的 404，以及 API 不可用时的 503。
+HTML、JSON、RSS、sitemap 和文章媒体使用 `Cache-Control: no-store`。站点头像例外：使用 `private, max-age=86400`，仅在浏览器缓存一天，ETag 校验命中返回 304；换头像后发布版本 URL 改变。媒体请求仍校验当前发布状态，撤回后访问原 URL 返回 404，但读者已缓存的头像可能保留至一天期满。CDN 必须绕过上述路径的缓存；只有 `/_astro/` 哈希静态资源允许长期缓存。撤回不能追回读者已下载的字节。首次上线核对站点 origin、文章 canonical、RSS、sitemap、当前媒体、撤回后的 404，以及 API 不可用时的 503。
 
 新增迁移 `0019_personal_blog.sql` 随现有迁移流程执行。博客七张表进入现有 PostgreSQL 联合备份；媒体继续在原附件存储，不添加第二套 Bucket。备份暂停 API 写入与资源清理，联合保存数据库和附件；恢复仍只接受空目标，先恢复再迁移。
 

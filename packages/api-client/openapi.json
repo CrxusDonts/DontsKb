@@ -6249,11 +6249,23 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "Validator for a cached avatar.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Current publication manifest resource bytes. No redirects or private grants."
+          },
+          "304": {
+            "description": "Current avatar has not changed."
           }
         },
         "tags": [

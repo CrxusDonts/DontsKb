@@ -8,11 +8,12 @@ import {
   Param,
   Query,
   Req,
+  Res,
   StreamableFile,
   UseFilters,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import { ApiHeader, ApiOkResponse, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AssetService } from '../../../assets/application/asset-service';
 import { PublishingService } from '../../application/publishing-service';
@@ -126,15 +127,18 @@ export class PublicBlogController {
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiOkResponse({ description: 'Current publication manifest resource bytes. No redirects or private grants.' })
+  @ApiHeader({ name: 'If-None-Match', required: false, description: 'Validator for a cached avatar.' })
+  @ApiResponse({ status: 304, description: 'Current avatar has not changed.' })
   @ApiParam({ name: 'ownerId', type: String, format: 'uuid' })
   @ApiParam({ name: 'version', type: Number })
   @ApiParam({ name: 'key', type: String, format: 'uuid' })
   async media(
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
     @Param('ownerId') ownerId: string,
     @Param('version') version: string,
     @Param('key') key: string,
-  ): Promise<StreamableFile> {
+  ): Promise<StreamableFile | undefined> {
     this.limit(request);
     const parsed = z
       .object({ ownerId: z.uuid(), version: z.coerce.number().int().positive(), key: z.uuid() })
@@ -142,6 +146,14 @@ export class PublicBlogController {
     if (!parsed.success) throw new PublishingError('NOT_FOUND', '资源不存在。');
     const resource = await this.service.port.publicMedia(parsed.data.ownerId, parsed.data.version, parsed.data.key);
     if (!resource) throw new PublishingError('NOT_FOUND', '资源不存在。');
+    if (resource.avatar) {
+      response.setHeader('Cache-Control', 'private, max-age=86400');
+      response.setHeader('ETag', `"${parsed.data.ownerId}/${parsed.data.version}/${parsed.data.key}"`);
+      if (request.fresh) {
+        response.status(304);
+        return;
+      }
+    }
     const stream = await this.assets.streamPublicationAsset(resource.workspaceId, resource.assetId);
     const filename = resource.filename.replace(/[\u0000-\u001f\u007f/\\]/g, '_').slice(0, 200);
     const disposition = resource.download ? `attachment; filename*=UTF-8''${encodeURIComponent(filename)}` : 'inline';

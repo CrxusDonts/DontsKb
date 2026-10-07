@@ -6897,7 +6897,10 @@ export interface operations {
     PublicBlogController_media: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Validator for a cached avatar. */
+                "If-None-Match"?: string;
+            };
             path: {
                 key: string;
                 version: number;
@@ -6909,6 +6912,13 @@ export interface operations {
         responses: {
             /** @description Current publication manifest resource bytes. No redirects or private grants. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Current avatar has not changed. */
+            304: {
                 headers: {
                     [name: string]: unknown;
                 };
