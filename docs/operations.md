@@ -218,7 +218,9 @@ from `origin/main`. A stopped or missing API requires manual inspection instead
 of allowing automation to skip the backup. It builds the
 application images and checks that the non-root migration tools can start, and
 that the configured database is reachable with the expected major, basic migration
-permissions and `pg_trgm` prerequisites while the current API is running. It then stops the API.
+permissions and `pg_trgm` prerequisites while the current API is running.
+For deployments that do not require a backup, it also builds the operations image
+while the existing API is still serving. It then stops the API.
 When database files changed, it creates a coordinated backup with the **existing**
 operations image before building its replacement; ordinary code deployments skip the backup. It then runs migrations and waits for the updated Compose services
 and local HTTP health checks; Actions also checks the public Tunnel endpoint.

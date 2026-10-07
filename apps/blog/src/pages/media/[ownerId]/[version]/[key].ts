@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ params, request }) => {
     const response = await fetch(url, {
       headers: upstreamHeaders,
       redirect: 'error',
-      cache: 'no-store',
+      cache: 'no-cache',
       signal: AbortSignal.timeout(30_000),
     });
     if (response.status === 404) throw new BlogReadError(404);
