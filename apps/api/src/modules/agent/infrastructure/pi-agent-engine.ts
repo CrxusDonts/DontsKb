@@ -454,6 +454,7 @@ export class PiAgentEngine extends AgentEngine {
               status: 'running',
               spanId: observation.spanId,
               modelCallIndex,
+              turnIndex: modelCallIndex,
               inputSummary: { maxOutputTokens: model.maxTokens, toolCount: tools.length },
             });
           } else if (event.type === 'message_end') {
@@ -472,6 +473,13 @@ export class PiAgentEngine extends AgentEngine {
                 status: failed ? 'failed' : 'completed',
                 spanId: step.observation.spanId,
                 modelCallIndex,
+                turnIndex: modelCallIndex,
+                ...(!failed && message.content.some(part => part.type === 'toolCall') && assistantText(message).trim()
+                  ? {
+                      commentary: assistantText(message).slice(0, 16000),
+                      commentaryTruncated: assistantText(message).length > 16000,
+                    }
+                  : {}),
                 durationMs: Date.now() - step.startedAt,
                 usage: modelUsage(message.usage),
                 resultSummary: summarizeToolResult({
@@ -501,6 +509,7 @@ export class PiAgentEngine extends AgentEngine {
               toolCallId: event.toolCallId,
               spanId: observation.spanId,
               status: 'running',
+              turnIndex: modelCallIndex,
               inputSummary: summarizeToolInput(event.args),
             });
           } else if (event.type === 'tool_execution_end') {

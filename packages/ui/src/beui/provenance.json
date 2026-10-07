@@ -300,7 +300,8 @@
       "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
       "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
       "retain live-edge/resize pattern; remove demo PreviewRail; add stable row anchors, paging and per-conversation position",
-      "optional feature-owned position map survives panel close/reopen; scroller remains the sole scroll controller"
+      "optional feature-owned position map survives panel close/reopen; scroller remains the sole scroll controller",
+      "disclosure interaction pauses live-edge following and preserves the reading anchor"
     ]
   },
   "prompt-input": {
@@ -315,7 +316,8 @@
     "adaptations": [
       "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
       "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
-      "retain measurement autosize and form; native onChange/ref, explicit slots; composition and pointer-specific Enter; independent stop; no demo models/actions"
+      "retain measurement autosize and form; native onChange/ref, explicit slots; composition and pointer-specific Enter; independent stop; no demo models/actions",
+      "single submit action switches to stop during active execution; input remains editable"
     ]
   },
   "streaming-response": {
@@ -373,7 +375,8 @@
     "adaptations": [
       "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
       "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
-      "activity and ToolResult from deduplicated observed spans; default fold; no thinking content or guessed duration; separate explicit engineering details"
+      "activity and ToolResult from deduplicated observed spans; default fold; no thinking content or guessed duration; separate explicit engineering details",
+      "controlled disclosure is independent of execution status; optional natural-height tool timeline and explicit accessible label"
     ]
   },
   "todo-list": {
@@ -388,7 +391,8 @@
     "adaptations": [
       "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
       "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
-      "blocked status; no inferred root task completion, no simulated default progress; zero-step count hidden"
+      "blocked status; no inferred root task completion, no simulated default progress; zero-step count hidden",
+      "controlled plan disclosure preserves reader choice across progress updates"
     ]
   },
   "tool-result": {
@@ -403,7 +407,8 @@
     "adaptations": [
       "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
       "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
-      "safe plain AgentCode output instead of Shiki; real observed status only"
+      "safe plain AgentCode output instead of Shiki; real observed status only",
+      "controlled disclosure and natural-height business details; unfinished spans remain interrupted"
     ]
   },
   "approval-card": {
@@ -422,7 +427,8 @@
     "adaptations": [
       "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
       "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
-      "extract upstream controlled status/header/details/action surface; omit unrelated question/radio workflow"
+      "extract upstream controlled status/header/details/action surface; omit unrelated question/radio workflow",
+      "optional action-only presentation when the verified preview already owns the decision header"
     ]
   },
   "code-block": {

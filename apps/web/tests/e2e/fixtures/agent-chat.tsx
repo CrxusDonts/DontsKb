@@ -76,6 +76,12 @@ const send = (type: string, payload: Record<string, unknown> = {}) => {
     type,
     payload,
   };
+  if (['model_status', 'tool_status'].includes(type)) {
+    run.timeline ??= [];
+    const index = run.timeline.findIndex(step => step.spanId === payload.spanId);
+    if (index < 0) run.timeline.push({ type, ...payload });
+    else run.timeline[index] = { ...run.timeline[index], ...payload };
+  }
   events.push(event);
   for (const stream of streams) stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
 };
@@ -91,6 +97,46 @@ const command = (action: string, text = '') => {
   if (['generating', 'checking', 'repairing'].includes(action)) {
     snapshot.responsePhases = { run: action as 'generating' | 'checking' | 'repairing' };
     send('response_phase', { phase: action });
+  }
+  if (action === 'many-tools') {
+    send('model_status', { spanId: 'model-1', modelCallIndex: 1, turnIndex: 1, status: 'completed' });
+    for (let i = 0; i < 15; i++)
+      send('tool_status', {
+        spanId: `search-${i}`,
+        turnIndex: 1,
+        name: 'search_knowledge',
+        status: 'completed',
+        inputSummary: { query: `检索保存机制 ${i + 1}` },
+        resultSummary: { itemCount: 3 },
+      });
+  }
+  if (action === 'tool-round') {
+    send('model_status', {
+      spanId: 'model-1',
+      modelCallIndex: 1,
+      turnIndex: 1,
+      status: 'completed',
+      commentary: snapshot.live?.run ?? '',
+    });
+    send('tool_status', {
+      spanId: 'search-1',
+      turnIndex: 1,
+      name: 'search_knowledge',
+      status: 'running',
+      inputSummary: { query: '保存机制' },
+    });
+  }
+  if (action === 'tool-done') {
+    send('tool_status', {
+      spanId: 'search-1',
+      turnIndex: 1,
+      name: 'search_knowledge',
+      status: 'completed',
+      resultSummary: { itemCount: 3 },
+    });
+    send('model_status', { spanId: 'model-2', modelCallIndex: 2, turnIndex: 2, status: 'running' });
+    snapshot.live = { run: '' };
+    send('text_replace', { text: '' });
   }
   if (action === 'finish') {
     snapshot.messages.push({
@@ -163,7 +209,7 @@ declare global {
 window.agentFixture = { command, posts: 0, pages: 0, after: [] };
 if (new URLSearchParams(location.search).has('history')) command('history');
 const slowSnapshot = new URLSearchParams(location.search).has('slow-snapshot');
-if (slowSnapshot) {
+if (slowSnapshot || new URLSearchParams(location.search).has('empty')) {
   snapshot.messages = [];
   snapshot.runs = [];
   snapshot.tasks = [];
@@ -238,7 +284,7 @@ globalThis.fetch = async (input, init) => {
     window.agentFixture.posts++;
     const body = input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
     await new Promise(resolve => setTimeout(resolve, 250));
-    if (slowSnapshot) {
+    if (slowSnapshot || new URLSearchParams(location.search).has('empty')) {
       snapshot.runs = [run];
       snapshot.tasks = initialTasks;
     }

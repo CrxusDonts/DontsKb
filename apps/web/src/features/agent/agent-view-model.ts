@@ -69,13 +69,14 @@ export function agentMessageViews(
   for (const run of snapshot?.runs ?? [])
     if (
       ['queued', 'running', 'waiting_confirmation', 'interrupted', 'failed', 'cancelled'].includes(run.status) ||
+      snapshot?.tasks?.some(task => task.runId === run.id && task.status === 'blocked') ||
       Object.hasOwn(live, run.id)
     )
       appendRun(run);
   return rows;
 }
 export function answerStage(row: AgentMessageView) {
-  if (row.state === 'final') return '';
+  if (row.state === 'final' || row.run?.status === 'completed') return '';
   if (row.state === 'interrupted') return row.run?.status === 'cancelled' ? '已停止 · 回答未完成' : '回答未完成';
   if (row.phase === 'checking') return '正在核对回答…';
   if (row.phase === 'repairing') return '正在补齐回答…';

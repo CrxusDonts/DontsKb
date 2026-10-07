@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentSnapshot } from '../../../../src/features/agent/agent-types';
-import { agentMessageViews } from '../../../../src/features/agent/agent-view-model';
+import { agentMessageViews, answerStage } from '../../../../src/features/agent/agent-view-model';
 
 const snapshot = {
   messages: [{ id: 'u', role: 'user', runId: 'r', text: '问题', contexts: [], createdAt: '' }],
@@ -34,4 +34,19 @@ describe('agent message projection', () => {
     expect(rows.at(-1)?.state).toBe('interrupted');
     expect(rows.at(-1)?.text).toBe('未完成片段');
   });
+});
+
+it('keeps a completed but blocked continuation visible without claiming generation is still running', () => {
+  const rows = agentMessageViews(
+    {
+      ...snapshot,
+      messages: [],
+      runs: [{ ...snapshot.runs[0]!, status: 'completed' }],
+      tasks: [{ runId: 'r', status: 'blocked' }] as AgentSnapshot['tasks'],
+    },
+    {},
+    {},
+  );
+  expect(rows).toHaveLength(1);
+  expect(answerStage(rows[0]!)).toBe('');
 });

@@ -8,15 +8,14 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: /查看过程/ }).click();
     const stages = page.getByRole('list', { name: '本轮执行阶段' });
     await expect(stages.locator('li')).toHaveCount(3);
-    await expect(stages).toContainText('读取文章 · 已完成');
-    await expect(stages).toContainText('搜索知识库 · 失败');
-    await expect(stages).toContainText('搜索知识库 · 已完成');
+    await expect(stages.locator('li').nth(0)).toContainText('读取文章已完成');
+    await expect(stages.locator('li').nth(1)).toContainText('搜索知识库失败');
+    await expect(stages.locator('li').nth(2)).toContainText('搜索知识库已完成');
     await expect(stages).not.toContainText('目录');
     await page.screenshot({ path: testInfo.outputPath('execution-stages.png') });
-    await page.getByText('高级执行详情', { exact: true }).click();
-    await page.getByText('搜索知识库 · 失败', { exact: true }).last().click();
+    await stages.getByRole('button', { name: /搜索知识库.*失败/ }).click();
     await expect(page.getByText('private-document-id', { exact: true })).toBeHidden();
-    const step = page.locator('.agent-execution-details li').filter({ hasText: '搜索知识库 · 失败' });
+    const step = stages.locator('li').filter({ hasText: '搜索知识库失败' });
     await step.getByText('技术详情', { exact: true }).click();
     await expect(page.getByText('private-document-id', { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('execution-technical-expanded.png') });
@@ -69,7 +68,6 @@ test('repeated view intent keeps verified approval ready and preserves split-cha
   await expect(approval).toBeEnabled();
   await expect(page.locator('.agent-change-flash')).toHaveCount(1);
   await expect(page.locator('.agent-change-flash')).toHaveCount(0);
-  await page.getByRole('button', { name: '展开对话', exact: true }).click();
   await page.getByRole('textbox', { name: '给助手的问题' }).fill('保留我的补充');
   await page.getByRole('button', { name: '查看修改', exact: true }).click();
   await expect(approval).toBeEnabled();
@@ -81,7 +79,6 @@ test('postponing review preserves its proposal and model popup remains usable in
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto('/tests/e2e/fixtures/agent-citation.html?panel');
   await page.getByRole('button', { name: '查看修改', exact: true }).click();
-  await page.getByRole('button', { name: '展开对话', exact: true }).click();
   await page.getByRole('combobox', { name: '选择助手模型' }).click();
   const option = page.getByRole('option').first();
   await expect(option).toBeVisible();

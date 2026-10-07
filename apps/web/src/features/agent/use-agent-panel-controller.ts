@@ -15,7 +15,6 @@ export function useAgentPanelController(props: AgentPanelProps) {
   const { draft, snapshot } = agent;
   const [reviewChatOpen, setReviewChatOpen] = useState(false);
   const previewTrigger = useRef<HTMLElement | null>(null);
-  const focusComposerOnClose = useRef(false);
   const reviewPositions = useRef(new Map<string, PreviewPosition>());
   const messagePositions = useRef(new Map<string, AgentMessagePosition>());
   const [history, setHistory] = useState(false);
@@ -167,10 +166,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
     const previous = previewTrigger.current;
     root.current?.querySelector<HTMLElement>('.agent-review h2')?.focus({ preventScroll: true });
     return () => {
-      if (focusComposerOnClose.current) {
-        focusComposerOnClose.current = false;
-        input.current?.focus({ preventScroll: true });
-      } else if (previous?.isConnected) previous.focus({ preventScroll: true });
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
       else input.current?.focus({ preventScroll: true });
     };
   }, [previewId]);
@@ -179,12 +175,24 @@ export function useAgentPanelController(props: AgentPanelProps) {
     setPreviewFailed(false);
     reviewPositions.current.clear();
   }, [agent.conversationId]);
+  useEffect(() => {
+    if (!history) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    root.current?.querySelector<HTMLInputElement>('.agent-history input')?.focus({ preventScroll: true });
+    return () => {
+      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true });
+      else input.current?.focus({ preventScroll: true });
+    };
+  }, [history]);
   function refineProposal(item: AgentProposal) {
     agent.updateDraft({ refineProposalId: item.id });
-    if (previewId) {
-      focusComposerOnClose.current = true;
-      setPreviewId(null);
-    } else input.current?.focus();
+    if (previewId) setReviewChatOpen(true);
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+  function regenerateProposal(item: AgentProposal) {
+    agent.updateDraft({ text: `请重新读取文章并重新生成提案：${item.summary}` });
+    setReviewChatOpen(true);
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
   function attachArticle() {
     if (!props.currentDocumentId) return;
@@ -318,8 +326,8 @@ export function useAgentPanelController(props: AgentPanelProps) {
     };
   }, [props.open, overlay, expanded, !!proposal]);
   function closeTop() {
-    if (previewId) setPreviewId(null);
-    else if (history) setHistory(false);
+    if (history) setHistory(false);
+    else if (previewId) setPreviewId(null);
     else props.onClose();
   }
 
@@ -331,7 +339,6 @@ export function useAgentPanelController(props: AgentPanelProps) {
     reviewChatOpen,
     setReviewChatOpen,
     previewTrigger,
-    focusComposerOnClose,
     reviewPositions,
     messagePositions,
     history,
@@ -385,6 +392,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
     unsupportedImage,
     canSend,
     refineProposal,
+    regenerateProposal,
     attachArticle,
     terminalProposal,
     releaseApplication,

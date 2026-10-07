@@ -1,7 +1,6 @@
 import { AgentApproval } from '@dontskb/ui/agent-approval';
 import { Button } from '../../ui/button';
 import { AgentTextChanges, readAgentPreview } from './agent-preview';
-import { agentStatusLabels } from './agent-turns';
 import type { AgentProposal } from './agent-types';
 export function AgentProposalCard({
   proposal: item,
@@ -32,7 +31,6 @@ export function AgentProposalCard({
               {preview.changedBlocks ? ` · ${preview.changedBlocks} 个内容块` : ''}
             </div>
           ) : null}
-          <p className="my-2 text-xs text-muted">{agentStatusLabels[item.status]}</p>
           {preview?.before && preview.after ? (
             <details className="agent-compact-diff">
               <summary className="cursor-pointer py-2 text-xs">查看文字差异</summary>
@@ -53,7 +51,7 @@ export function AgentProposalCard({
             </Button>
           ) : null}
           <Button variant={item.status === 'pending' ? 'primary' : 'ghost'} onClick={() => onPreview(item)}>
-            查看修改
+            {item.status === 'pending' ? '查看修改' : '查看修改记录'}
           </Button>
           {item.status === 'applied' ? (
             <Button

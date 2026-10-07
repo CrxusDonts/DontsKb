@@ -203,14 +203,14 @@ export function TodoList({
   );
 
   useEffect(() => {
-    if (previousComplete.current && !allComplete) {
+    if (open === undefined && previousComplete.current && !allComplete) {
       setOpen(true);
     }
-    if (!previousComplete.current && allComplete && collapseOnComplete) {
+    if (open === undefined && !previousComplete.current && allComplete && collapseOnComplete) {
       setOpen(false);
     }
     previousComplete.current = allComplete;
-  }, [allComplete, collapseOnComplete, setOpen]);
+  }, [allComplete, collapseOnComplete, open, setOpen]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;

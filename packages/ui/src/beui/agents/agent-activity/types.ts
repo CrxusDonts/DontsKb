@@ -68,7 +68,7 @@ export interface AgentActivityProps {
   items: AgentActivityItem[];
   /** Expected activity kind before the first streamed item arrives. */
   contentType?: AgentActivityContentType;
-  /** Current run phase. Active runs always stay expanded. */
+  /** Current run phase; disclosure state is independent of execution. */
   status?: AgentActivityStatus;
   /** Elapsed run time, in seconds. Used by the step-only summary. */
   duration?: number;
@@ -89,7 +89,7 @@ export interface AgentActivityProps {
   /** Optional renderer for the contents before the built-in disclosure chevron. */
   renderCompletedStatus?: (context: { summary: ReactNode; duration: number }) => ReactNode;
   /** Maximum visible activity height before the stream begins gliding. */
-  maxHeight?: number;
+  maxHeight?: number | null;
   className?: string;
   contentClassName?: string;
 }

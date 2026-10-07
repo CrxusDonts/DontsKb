@@ -127,10 +127,11 @@ export function AgentActivity({
   const working = status === 'working';
   const expanded = currentOpen;
   const contentType = items.length ? getContentType(items) : (initialContentType ?? 'mixed');
-  const cappedHeight = Math.min(contentHeight, Math.max(0, maxHeight));
-  const viewportHeight = working ? Math.max(0, maxHeight) : cappedHeight;
-  const capped = contentHeight > maxHeight;
-  const streamOffset = working ? Math.min(0, viewportHeight - contentHeight) : 0;
+  const naturalHeight = maxHeight === null;
+  const cappedHeight = naturalHeight ? contentHeight : Math.min(contentHeight, Math.max(0, maxHeight));
+  const viewportHeight = naturalHeight ? 'auto' : working ? Math.max(0, maxHeight) : cappedHeight;
+  const capped = !naturalHeight && contentHeight > maxHeight;
+  const streamOffset = working && typeof viewportHeight === 'number' ? Math.min(0, viewportHeight - contentHeight) : 0;
 
   useLayoutEffect(() => {
     const node = contentRef.current;
@@ -146,16 +147,16 @@ export function AgentActivity({
   }, []);
 
   useEffect(() => {
-    if (previousStatus.current === 'working' && status === 'complete') {
-      setOpen(!collapseOnComplete);
+    if (previousStatus.current === 'working' && status === 'complete' && collapseOnComplete && open === undefined) {
+      setOpen(false);
     }
     previousStatus.current = status;
-  }, [collapseOnComplete, setOpen, status]);
+  }, [collapseOnComplete, open, setOpen, status]);
 
   const toggle = () => {
     const next = !currentOpen;
     setOpen(next);
-    if (next) requestAnimationFrame(() => viewportRef.current?.scrollTo({ top: 0 }));
+    if (next && !naturalHeight) requestAnimationFrame(() => viewportRef.current?.scrollTo?.({ top: 0 }));
   };
 
   const liveLabel = activeLabel ?? getActiveLabel(contentType);
@@ -178,10 +179,13 @@ export function AgentActivity({
         type="button"
         aria-expanded={expanded}
         aria-controls={contentId}
+        aria-labelledby={`${baseId}-label`}
         onClick={toggle}
         className="group flex min-h-10 min-w-0 items-center gap-1.5 rounded-md text-left text-xs font-medium text-muted outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11"
       >
-        <span role={working ? 'status' : undefined}>{working ? liveLabel : completedSummary}</span>
+        <span id={`${baseId}-label`} role={working ? 'status' : undefined}>
+          {working ? liveLabel : completedSummary}
+        </span>
         <ChevronDown aria-hidden className="size-3.5" />
       </button>
 
@@ -194,7 +198,7 @@ export function AgentActivity({
       >
         <div
           ref={viewportRef}
-          className={cn('scrollbar-hide pr-1', capped && expanded && !working ? 'overflow-y-auto' : 'overflow-y-auto')}
+          className={cn('pr-1', naturalHeight ? 'overflow-visible' : 'scrollbar-hide overflow-y-auto')}
           style={{ height: viewportHeight, maskImage, WebkitMaskImage: maskImage }}
         >
           <motion.div

@@ -39,7 +39,7 @@ const artifacts: AgentSnapshot['artifacts'] = [
 createRoot(document.getElementById('root')!).render(
   <main className="mx-auto flex min-h-screen max-w-md items-start bg-canvas pt-6">
     <section className="w-full" aria-label="助手任务协议预览">
-      <AgentTaskPlan task={task} artifacts={artifacts} busy={false} />
+      <AgentTaskPlan task={task} artifacts={artifacts} />
     </section>
   </main>,
 );

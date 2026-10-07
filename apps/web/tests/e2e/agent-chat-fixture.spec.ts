@@ -16,22 +16,28 @@ for (const width of [320, 375, 768, 1024, 1440, 1920])
     const row = page.locator('[data-row-key="assistant-run"]');
     await page.evaluate(() => window.agentFixture.command('append', '真实首段'));
     await expect(row).toContainText('真实首段');
-    const contrast = await row.locator('.agent-message-label').evaluate(node => {
-      const luminance = (value: string) => {
-        const channels = value
-          .match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map(Number)
-          .map(channel => {
+    const contrast = await row
+      .locator('.agent-markdown')
+      .first()
+      .evaluate(node => {
+        const luminance = (value: string) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d')!;
+          context.fillStyle = getComputedStyle(node.closest('.agent-panel')!).backgroundColor;
+          context.fillRect(0, 0, 1, 1);
+          context.fillStyle = value;
+          context.fillRect(0, 0, 1, 1);
+          const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(channel => {
             const value = channel / 255;
             return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
           });
-        return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
-      };
-      const text = luminance(getComputedStyle(node).color);
-      const surface = luminance(getComputedStyle(node.closest('.agent-panel')!).backgroundColor);
-      return (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05);
-    });
+          return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
+        };
+        const text = luminance(getComputedStyle(node).color);
+        const surface = luminance(getComputedStyle(node.closest('.agent-panel')!).backgroundColor);
+        return (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05);
+      });
     expect(contrast).toBeGreaterThanOrEqual(4.5);
     await expect(page.getByRole('button', { name: '复制回答' })).toHaveCount(0);
     await page.evaluate(() => window.agentFixture.command('checking'));
@@ -82,7 +88,7 @@ test('keeps reader position, prepends history once, reconnects from snapshot and
   await expect(page.locator('[data-row-key="assistant-run"]')).toContainText('已停止 · 回答未完成');
 });
 test('composer protects composition, retains newer draft during send, and stops independently', async ({ page }) => {
-  await page.goto('/tests/e2e/fixtures/agent-chat.html');
+  await page.goto('/tests/e2e/fixtures/agent-chat.html?empty');
   const input = page.getByRole('textbox', { name: '给助手的问题' });
   await input.fill('待发送问题');
   await input.dispatchEvent('compositionstart');
@@ -144,7 +150,7 @@ test.describe('touch composer', () => {
   test.use({ hasTouch: true, isMobile: true });
   test('Enter inserts a line break and sending remains explicit in a short viewport', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 480 });
-    await page.goto('/tests/e2e/fixtures/agent-chat.html');
+    await page.goto('/tests/e2e/fixtures/agent-chat.html?empty');
     const input = page.getByRole('textbox', { name: '给助手的问题' });
     await input.fill('触屏上的问题');
     await input.press('Enter');

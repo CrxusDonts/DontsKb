@@ -86,7 +86,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
               root.current?.querySelectorAll<HTMLElement>(
                 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"], summary',
               ) ?? [],
-            ).filter(element => element.getClientRects().length > 0);
+            ).filter(element => element.getClientRects().length > 0 && !element.closest('[inert]'));
             const first = elements[0];
             const last = elements.at(-1);
             if (event.shiftKey && document.activeElement === first) {
@@ -133,7 +133,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             }}
           />
         ) : null}
-        <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-14 flex-wrap shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
+        <header className="agent-header flex min-h-14 flex-wrap shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
           <div className="agent-title flex min-w-0 flex-[1_1_120px] items-center gap-2.5 pr-2">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-selected text-accent">
               <SparkleIcon size={18} />
@@ -158,7 +158,6 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             title="历史对话"
             onClick={() => {
               setHistory(value => !value);
-              setPreviewId(null);
             }}
           >
             <ClockCounterClockwiseIcon size={19} />
@@ -230,52 +229,61 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             </Button>
           </div>
         ) : null}
-        {history ? <AgentHistory agent={agent} onSelect={() => setHistory(false)} /> : null}
-        <div
-          hidden={history}
-          className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}
-        >
-          {proposal ? (
-            <AgentReview
-              key={proposal.id}
-              proposal={proposal}
-              preview={preview}
-              position={reviewPositions.current.get(proposal.id)!}
-              highlightToken={highlightToken}
-              ready={previewReady}
-              failed={previewFailed}
-              applying={!!applying}
-              unsaved={
-                !!props.currentDocumentId &&
-                affectedDocumentIds(proposal).includes(props.currentDocumentId) &&
-                !!props.saveStatus &&
-                props.saveStatus !== 'saved'
-              }
-              chatOpen={reviewChatOpen}
-              onRefine={() => refineProposal(proposal)}
-              onChatToggle={() => setReviewChatOpen(value => !value)}
-              onClose={() => setPreviewId(null)}
-              onReady={setPreviewReady}
-              onFailure={() => setPreviewFailed(true)}
-              onApply={() => void approve(proposal)}
-              onReject={() =>
-                void agent.act(async () => {
-                  await agent.decide(proposal, false);
-                  await agent.refresh();
-                })
-              }
-              onRegenerate={() => {
-                agent.updateDraft({ text: `请重新读取文章并重新生成提案：${proposal.summary}` });
-                setPreviewId(null);
-              }}
-              onOpenDocument={() => {
-                void openAppliedProposal(proposal);
-              }}
-            />
+        <div className="agent-body relative flex min-h-0 flex-1">
+          {history ? (
+            <div className="agent-history-drawer" role="region" aria-label="历史对话">
+              <AgentHistory
+                agent={agent}
+                onSelect={() => {
+                  setHistory(false);
+                  setPreviewId(null);
+                }}
+              />
+            </div>
           ) : null}
-          <div className="agent-thread min-h-0 min-w-0 flex-col">
-            <AgentConversation controller={c} />
-            <AgentComposer controller={c} />
+          <div
+            inert={history || undefined}
+            className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}
+          >
+            <div
+              className={`agent-thread min-h-0 min-w-0 flex-col${!snapshot?.messages.length && !snapshot?.runs.length && !c.sendFeedback && !agent.loadingConversation ? ' agent-thread-empty [&_[data-slot=message-scroller]]:flex-[0_1_auto]' : ''}`}
+            >
+              <AgentConversation controller={c} />
+              <AgentComposer controller={c} />
+            </div>
+            {proposal ? (
+              <AgentReview
+                key={proposal.id}
+                proposal={proposal}
+                preview={preview}
+                position={reviewPositions.current.get(proposal.id)!}
+                highlightToken={highlightToken}
+                ready={previewReady}
+                failed={previewFailed}
+                applying={!!applying}
+                unsaved={
+                  !!props.currentDocumentId &&
+                  affectedDocumentIds(proposal).includes(props.currentDocumentId) &&
+                  !!props.saveStatus &&
+                  props.saveStatus !== 'saved'
+                }
+                onRefine={() => refineProposal(proposal)}
+                onClose={() => setPreviewId(null)}
+                onReady={setPreviewReady}
+                onFailure={() => setPreviewFailed(true)}
+                onApply={() => void approve(proposal)}
+                onReject={() =>
+                  void agent.act(async () => {
+                    await agent.decide(proposal, false);
+                    await agent.refresh();
+                  })
+                }
+                onRegenerate={() => c.regenerateProposal(proposal)}
+                onOpenDocument={() => {
+                  void openAppliedProposal(proposal);
+                }}
+              />
+            ) : null}
           </div>
         </div>
       </aside>

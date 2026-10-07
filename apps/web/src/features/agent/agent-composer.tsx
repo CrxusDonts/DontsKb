@@ -166,11 +166,6 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
           </Combobox>
         </>
       }
-      note={
-        <p className="agent-composer-note m-0 shrink-0 px-2 pt-2 text-xs leading-5 text-subtle">
-          修改会先生成提案，由你确认后应用。
-        </p>
-      }
     />
   );
 }

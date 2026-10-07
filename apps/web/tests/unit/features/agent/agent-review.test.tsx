@@ -39,8 +39,6 @@ it('defaults to changes, preserves the chosen view across reopening, and shows s
         failed={false}
         applying={false}
         unsaved={unsaved}
-        chatOpen={false}
-        onChatToggle={() => {}}
         onClose={() => {}}
         onReady={setReady}
         onFailure={() => {}}
@@ -79,8 +77,6 @@ it('makes the confirmation consequences and title/body/media impact explicit whi
       failed={false}
       applying={false}
       unsaved={false}
-      chatOpen={false}
-      onChatToggle={() => {}}
       onClose={() => {}}
       onReady={() => {}}
       onFailure={() => {}}

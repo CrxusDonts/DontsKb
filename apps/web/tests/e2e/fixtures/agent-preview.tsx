@@ -119,8 +119,6 @@ function View() {
               failed={failed}
               applying={false}
               unsaved={false}
-              chatOpen={chat}
-              onChatToggle={() => setChat(value => !value)}
               onClose={() => setOpen(false)}
               onReady={onReady}
               onFailure={() => setFailed(true)}

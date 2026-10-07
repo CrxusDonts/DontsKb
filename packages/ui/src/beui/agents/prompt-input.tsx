@@ -112,11 +112,12 @@ export function PromptInput({
           <Button type="button" variant="ghost" size="icon" aria-label="停止运行" onClick={onStop}>
             <StopIcon size={18} />
           </Button>
-        ) : null}
-        <Button type="submit" variant="primary" disabled={!canSend} className="min-h-10 shrink-0">
-          <ArrowUpIcon size={17} />
-          <span>{sending ? '提交中…' : '发送'}</span>
-        </Button>
+        ) : (
+          <Button type="submit" variant="primary" disabled={!canSend} className="min-h-10 shrink-0">
+            <ArrowUpIcon size={17} />
+            <span>{sending ? '提交中…' : '发送'}</span>
+          </Button>
+        )}
       </div>
       {note}
     </form>

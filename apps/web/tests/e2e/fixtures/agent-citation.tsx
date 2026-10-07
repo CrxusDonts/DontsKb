@@ -61,7 +61,7 @@ const snapshot = {
           baseRevision: 1,
           digest: 'fixture',
           summary: '精简标题',
-          status: 'pending',
+          status: query.has('conflict') ? 'conflict' : 'pending',
           expiresAt: '2099-01-01T00:00:00Z',
           preview: { before: { title: '原标题', content }, document: { title: '建议标题', content } },
         },

@@ -22,6 +22,10 @@ PostgreSQL 的 `agent_pi_durable_commits` 保存官方 StorageWrite 的原子提
 
 Pi watcher 在 submission 完成前转发真实可见文本；同一 batch 中的增量及 Pi 合并后的 block/message 快照先校准文本，再发 `text_delta: { text }`（追加）或 `text_replace: { text }`（完整替换）。新生成轮重置临时回答，补齐轮替换候选答案；不公开 thinking。`response_phase` 只表示实际 `generating`、最终核对 `checking`、收到反馈后 `repairing`，不代表任务验收完成。`assistant_message` 仅发布 `onYield/checkResult` 通过后的正式结果，结束时不再追加整段正文。
 
+模型轮次和工具步骤携带 `turnIndex`。一次成功的工具调用轮结束时，`model_status` 保存该轮公开 text 为 `commentary`（最多 16,000 字符，超出标记 `commentaryTruncated`）；thinking、失败模型轮和最终候选/修复答案不进入过程说明。该字段沿用步骤持久投影，刷新后仍按轮次展示“可见说明 → 工具 → 最终回答”；候选回答仍可替换，正式消息仍有最终权威。
+
+对话使用 BeUI 消息、输入、Activity、ToolResult、TaskList 与审批组件。工具按对应回复和模型轮次分组，默认折叠；动作、目标及结果优先展示，原始输入、模型诊断等单独折叠。执行状态不改变用户展开选择；主动展开暂停跟随底部，返回最新消息后继续跟随。任务计划只归入 Task 最新 Run 的回复，失败或未完成的恢复入口集中到该回复。桌面修改预览默认左侧对话、右侧预览，窄屏切换；历史抽屉保持对话、草稿及阅读位置。完整预览、媒体就绪、本地草稿保护与权威审批回执仍是应用修改的必要条件。
+
 应用 snapshot 在同一数据库读快照内返回 `sequence`、`live` 和 `responsePhases`；按每 Run 最新替换及其后增量恢复活跃或当前页未落正式消息的正文，正式回答优先。停止/失败片段保留并标明未完成。消息分页附带本页 Run 的同类投影和读序列；客户端只合并非活跃历史正文，保持当前 SSE 游标。重连从 snapshot 的序列开始消费后续事件，过期响应不能覆盖更新正文/阶段。Task 的公开 `runId` 指向最新执行目标；继续仅使用该身份，缺失元数据先刷新。应用租约丢失仍中断旧 Run，手动继续创建新 Run；Pi partial 恢复不等于应用自动宿主接管。
 
 ## 阅读协议

@@ -1,103 +1,159 @@
 import { AgentActivity, type AgentActivityItem } from '@dontskb/ui/agent-activity';
 import { AgentToolResult } from '@dontskb/ui/agent-tool-result';
-import { AgentExecutionDetails } from './agent-execution-details';
-import { executionSteps } from './agent-execution-steps';
-import { agentStatusLabels } from './agent-turns';
+import { useState } from 'react';
+import { activityGroups, toolDescription, toolResultDetails } from './agent-activity-view';
+import { AgentExecutionDetails, AgentStepFailure, stepErrors } from './agent-execution-details';
+import { executionStepLabels } from './agent-execution-labels';
+import { AgentMarkdown } from './agent-markdown';
+import { AgentStepSummary } from './agent-step-summary';
+import { AgentSources } from './agent-sources';
+import { sourcesFrom } from './agent-source-view';
 import type { AgentEvent, AgentSnapshot } from './agent-types';
 
-const toolLabels: Record<string, string> = {
-  cite_document_block: '核对引用',
-  read_document_relations: '查看文章关联',
-  read_proposal: '阅读上一版提案',
-  search_knowledge: '搜索知识库',
-  read_attached_context: '读取附加上下文',
-  read_document: '读取文章',
-  read_tree: '查看文章目录',
-  prepare_change: '准备修改',
-  prepare_page_operation: '准备页面操作',
-  web_search: '搜索网页',
-  web_extract: '阅读网页',
-};
+function ToolStep({
+  step,
+  running,
+  onOpenDocument,
+}: {
+  step: Record<string, unknown>;
+  running: boolean;
+  onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const raw = String(step.status);
+  const status = ['completed', 'success'].includes(raw)
+    ? 'success'
+    : raw === 'failed'
+      ? 'error'
+      : raw === 'cancelled'
+        ? 'cancelled'
+        : running
+          ? 'running'
+          : 'interrupted';
+  const name = executionStepLabels[String(step.name)] ?? '工具操作';
+  const description = toolDescription(step);
+  const result = toolResultDetails(step);
+  return (
+    <div className="agent-tool-step">
+      <AgentToolResult
+        tool=""
+        title={name}
+        status={status}
+        open={open}
+        onOpenChange={setOpen}
+        collapseOnComplete={false}
+        maxHeight={null}
+      >
+        <div role="region" aria-label={`${name}结果`}>
+          {description.target ? <p className="mt-0">{description.target}</p> : null}
+          {description.result ? <p>{description.result}</p> : null}
+          {result.excerpt ? <p className="whitespace-pre-wrap">{result.excerpt}</p> : null}
+          {result.items.map((item, index) => (
+            <div key={index} className="my-2">
+              {item.title ? <strong>{item.title}</strong> : null}
+              {item.excerpt ? <p className="mt-1 whitespace-pre-wrap">{item.excerpt}</p> : null}
+            </div>
+          ))}
+          {result.partial ? <p className="text-xs text-muted">这里只展示部分结果。</p> : null}
+          <AgentSources sources={sourcesFrom([step])} onOpenDocument={onOpenDocument} />
+        </div>
+        {status === 'error' ? (
+          <p className="text-danger">{stepErrors[String(step.failureCode ?? step.errorCode)] ?? '操作未能完成。'}</p>
+        ) : null}
+        <details className="agent-technical-details">
+          <summary>技术详情</summary>
+          <AgentStepSummary title="输入" value={step.inputSummary} />
+          <AgentStepSummary title="结果" value={step.resultSummary} />
+          {typeof step.durationMs === 'number' ? <p>耗时：{(step.durationMs / 1000).toFixed(1)} 秒</p> : null}
+          {typeof step.errorCode === 'string' ? (
+            <AgentStepFailure
+              code={step.errorCode}
+              detail={
+                step.failureDetail && typeof step.failureDetail === 'object'
+                  ? (step.failureDetail as Record<string, unknown>)
+                  : null
+              }
+            />
+          ) : null}
+        </details>
+      </AgentToolResult>
+      {description.target || description.result ? (
+        <p className="agent-tool-summary m-0 pl-6 text-xs leading-5 text-muted">
+          {[description.target, description.result].filter(Boolean).join(' · ')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ToolGroup({
+  group,
+  running,
+  onOpenDocument,
+}: {
+  group: ReturnType<typeof activityGroups>[number];
+  running: boolean;
+  onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const active = [...group.steps].reverse().find(step => ['started', 'running'].includes(String(step.status)));
+  const failures = group.steps.filter(step => step.status === 'failed').length;
+  const label =
+    running && active
+      ? `${executionStepLabels[String(active.name)] ?? '正在处理'}…`
+      : `${group.steps.length} 项操作${failures ? ` · ${failures} 项失败尝试` : ''}`;
+  const items: AgentActivityItem[] = group.steps.map((step, index) => ({
+    id: String(step.spanId ?? index),
+    type: 'text',
+    content: <ToolStep step={step} running={running} onOpenDocument={onOpenDocument} />,
+  }));
+  return (
+    <div className="agent-tool-group my-3" data-activity-group={group.id}>
+      {group.commentary ? (
+        <div className="agent-commentary mb-2 text-sm leading-6">
+          <AgentMarkdown text={group.commentary} />
+          {group.truncated ? <p className="text-xs text-muted">这里只保留部分过程说明。</p> : null}
+        </div>
+      ) : null}
+      {items.length ? (
+        <AgentActivity
+          items={items}
+          status={running && active ? 'working' : 'complete'}
+          activeLabel={`${label} · 查看过程`}
+          summary={`${label} · 查看过程`}
+          open={open}
+          onOpenChange={setOpen}
+          collapseOnComplete={false}
+          maxHeight={null}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function AgentRunActivity({
   run,
   events,
   onOpenDocument,
+  diagnostics = true,
 }: {
   run: AgentSnapshot['runs'][number];
   events: AgentEvent[];
   onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
+  diagnostics?: boolean;
 }) {
-  const steps = executionSteps(run, events);
-  const active = [...steps].reverse().find(step => ['started', 'running'].includes(String(step.status)));
-  const statusLabels: Record<string, string> = {
-    started: '已开始',
-    running: '进行中',
-    completed: '已完成',
-    success: '已完成',
-    failed: '失败',
-    cancelled: '已取消',
-  };
-  const items: AgentActivityItem[] = steps.map((step, index) => {
-    const status = String(step.status);
-    const tool = toolLabels[String(step.name)] ?? String(step.name ?? '模型请求');
-    const resultStatus = ['started', 'running'].includes(status)
-      ? 'running'
-      : ['completed', 'success'].includes(status)
-        ? 'success'
-        : status === 'failed'
-          ? 'error'
-          : status === 'cancelled'
-            ? 'cancelled'
-            : undefined;
-    return {
-      id: String(step.spanId ?? index),
-      type: 'text',
-      content: resultStatus ? (
-        <AgentToolResult
-          tool={tool}
-          title={`${tool} · ${statusLabels[status] ?? status}`}
-          status={resultStatus}
-          collapseOnComplete={false}
-        >
-          <p className="m-0 text-xs text-muted">
-            {typeof step.error === 'string'
-              ? step.error
-              : typeof step.summary === 'string'
-                ? step.summary
-                : resultStatus === 'error'
-                  ? '此项操作失败'
-                  : resultStatus === 'cancelled'
-                    ? '此项操作已取消'
-                    : resultStatus === 'success'
-                      ? '此项操作已完成'
-                      : '此项操作进行中'}
-          </p>
-        </AgentToolResult>
-      ) : (
-        <p className="m-0 text-xs">
-          {tool} · {status || '状态未提供'}
-        </p>
-      ),
-    };
-  });
-  const label =
-    run.status === 'running'
-      ? (toolLabels[String(active?.name)] ?? '正在处理…')
-      : (agentStatusLabels[run.status] ?? run.status);
+  const groups = activityGroups(run, events);
   return (
-    <div className="agent-run my-2 text-xs text-muted">
-      <AgentActivity
-        items={items}
-        status={run.status === 'running' ? 'working' : 'complete'}
-        activeLabel={<>{label} · 查看过程</>}
-        summary={<>{label} · 查看过程</>}
-        collapseOnComplete={false}
-        contentClassName="space-y-2"
-      />
-      <details className="mt-1">
-        <summary className="cursor-pointer py-2">高级执行详情</summary>
-        <AgentExecutionDetails run={run} events={events} onOpenDocument={onOpenDocument} />
-      </details>
+    <div className="agent-run w-full min-w-0 text-xs text-muted">
+      {groups.map(group => (
+        <ToolGroup key={group.id} group={group} running={run.status === 'running'} onOpenDocument={onOpenDocument} />
+      ))}
+      {diagnostics ? (
+        <details className="agent-model-diagnostics mt-2">
+          <summary className="cursor-pointer py-2">运行诊断</summary>
+          <AgentExecutionDetails run={run} events={events} onOpenDocument={onOpenDocument} modelsOnly />
+        </details>
+      ) : null}
     </div>
   );
 }

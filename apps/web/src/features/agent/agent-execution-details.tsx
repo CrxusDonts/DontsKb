@@ -18,7 +18,7 @@ const decisions: Record<string, string> = {
   completed: '已完成',
   success: '已完成',
 };
-const runErrors: Record<string, string> = {
+export const runErrors: Record<string, string> = {
   agent_run_failed: '运行失败，请检查模型连接后继续。',
   worker_interrupted: '服务中断，请确认后继续运行。',
   persistence_failed: '运行记录保存失败，请稍后重试。',
@@ -27,7 +27,7 @@ const runErrors: Record<string, string> = {
   context_budget_exceeded: '附加内容超过限制，请减少内容后重试。',
   model_budget_exceeded: '模型调用次数达到限制，请缩小请求范围后重试。',
 };
-const stepErrors: Record<string, string> = {
+export const stepErrors: Record<string, string> = {
   invalid_arguments: '请求不符合工具协议，助手需要修正后重试。',
   not_found: '目标文章、内容块或提案不存在。',
   revision_conflict: '文章版本已变化，助手需要重新读取当前版本。',
@@ -58,7 +58,7 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
 }
 /** Explains a failed step from the structured failure detail; raw codes and internal payloads are never shown as-is. */
-function AgentStepFailure({ code, detail }: { code: string; detail: Record<string, unknown> | null }) {
+export function AgentStepFailure({ code, detail }: { code: string; detail: Record<string, unknown> | null }) {
   const facts: string[] = [];
   if (typeof detail?.editIndex === 'number') facts.push(`第 ${detail.editIndex + 1} 处修改`);
   if (typeof detail?.issueCount === 'number') facts.push(`内容校验问题 ${detail.issueCount} 处`);
@@ -120,12 +120,14 @@ export function AgentExecutionDetails({
   run,
   events,
   onOpenDocument,
+  modelsOnly = false,
 }: {
   run: components['schemas']['AgentRunDto'];
   events: AgentEvent[];
   onOpenDocument?: ((id: string) => void) | undefined;
+  modelsOnly?: boolean;
 }) {
-  const steps = executionSteps(run, events);
+  const steps = executionSteps(run, events).filter(step => !modelsOnly || step.type === 'model_status');
   const failedSteps = steps.filter(step => step.status === 'failed').length;
   const turns = [...new Set(steps.map(step => (typeof step.turnIndex === 'number' ? step.turnIndex : null)))];
   const approvalByTrace = new Map<string, Record<string, unknown>>();

@@ -27,7 +27,7 @@ import { SPRING_PRESS, SPRING_SWAP } from '../ease';
 import { cn } from '../utils';
 import { AgentDisclosure } from './agent-disclosure';
 
-export type ToolResultStatus = 'running' | 'success' | 'error' | 'cancelled';
+export type ToolResultStatus = 'running' | 'success' | 'error' | 'cancelled' | 'interrupted';
 export type ToolResultKind = 'terminal' | 'request' | 'custom';
 
 export interface ToolResultProps {
@@ -42,7 +42,7 @@ export interface ToolResultProps {
   defaultOpen?: boolean;
   onOpenChange?: ((open: boolean) => void) | undefined;
   collapseOnComplete?: boolean;
-  maxHeight?: number;
+  maxHeight?: number | null;
   copyText?: string;
   onCopy?: () => void | Promise<void>;
   onRetry?: () => void;
@@ -60,6 +60,7 @@ function getStatusLabel(status: ToolResultStatus) {
   if (status === 'running') return '运行中';
   if (status === 'success') return '已完成';
   if (status === 'error') return '失败';
+  if (status === 'interrupted') return '未完成';
   return '已取消';
 }
 
@@ -168,14 +169,14 @@ export function ToolResult({
   );
 
   useEffect(() => {
-    if (previousStatus.current !== 'running' && status === 'running') {
+    if (open === undefined && previousStatus.current !== 'running' && status === 'running') {
       setOpen(true);
     }
-    if (previousStatus.current === 'running' && status !== 'running' && collapseOnComplete) {
+    if (open === undefined && previousStatus.current === 'running' && status !== 'running' && collapseOnComplete) {
       setOpen(false);
     }
     previousStatus.current = status;
-  }, [collapseOnComplete, setOpen, status]);
+  }, [collapseOnComplete, open, setOpen, status]);
 
   useEffect(
     () => () => {
@@ -257,8 +258,8 @@ export function ToolResult({
               ref={viewportRef}
               role="log"
               aria-live="polite"
-              className="scrollbar-hide overflow-y-auto"
-              style={{ maxHeight }}
+              className={maxHeight === null ? 'overflow-visible' : 'scrollbar-hide overflow-y-auto'}
+              style={{ maxHeight: maxHeight ?? undefined }}
             >
               <div className={cn('p-3', contentClassName)}>{children}</div>
             </div>

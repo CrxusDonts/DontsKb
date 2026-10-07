@@ -380,6 +380,44 @@ it('fails the application run when Durable reports a completion-hook error', asy
   expect(f.emit.mock.calls.some(([type]) => type === 'assistant_message')).toBe(false);
 });
 
+it('persists visible tool commentary with its model round while keeping thinking and repair drafts out', async () => {
+  const f = fixture();
+  f.input.tools = [
+    {
+      name: 'read_fact',
+      description: 'Read',
+      properties: {},
+      required: [],
+      replay: 'safe',
+      execute: async () => ({ fact: 'durable' }),
+    },
+  ];
+  const message = await response('').result();
+  message.content = [
+    { type: 'thinking', thinking: 'private reasoning' },
+    { type: 'text', text: '先读取相关资料。' },
+    { type: 'toolCall', id: 'read-call', name: 'read_fact', arguments: {} },
+  ];
+  message.stopReason = 'toolUse';
+  const call = createAssistantMessageEventStream();
+  call.push({ type: 'done', reason: 'toolUse', message });
+  call.end(message);
+  f.input.checkResult = vi.fn().mockResolvedValueOnce('修正答案').mockResolvedValueOnce(undefined);
+  provider.stream
+    .mockImplementationOnce(() => call)
+    .mockImplementationOnce(() => response('候选答案'))
+    .mockImplementationOnce(() => response('最终答案'));
+  await f.engine.execute(f.input);
+  const commentary = f.emit.mock.calls.filter(([type, payload]) => type === 'model_status' && payload.commentary);
+  expect(commentary).toHaveLength(1);
+  expect(commentary[0]![1]).toMatchObject({ commentary: '先读取相关资料。', turnIndex: 1 });
+  expect(JSON.stringify(commentary)).not.toContain('private reasoning');
+  expect(JSON.stringify(commentary)).not.toContain('候选答案');
+  expect(
+    f.emit.mock.calls.find(([type, payload]) => type === 'tool_status' && payload.status === 'running')?.[1],
+  ).toMatchObject({ turnIndex: 1 });
+});
+
 it('does not request the model after trusted task context fails', async () => {
   const f = fixture();
   f.input.taskContext = async () => {

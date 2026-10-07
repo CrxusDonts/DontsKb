@@ -46,6 +46,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('AgentPanel safe composition', () => {
+  it('places the task plan inside its latest related reply and exposes one recovery action', async () => {
+    const snapshot = {
+      schemaVersion: 1,
+      sequence: 0,
+      conversation: { id: 'conversation', title: '整理资料' },
+      messages: [
+        { id: 'u1', runId: 'r1', role: 'user', text: '整理文章', contexts: [] },
+        { id: 'u2', runId: 'r2', role: 'user', text: '其他问题', contexts: [] },
+      ],
+      runs: [
+        { id: 'r1', taskId: 'task', status: 'failed', modelId: 'model' },
+        { id: 'r2', taskId: 'other', status: 'completed', modelId: 'model' },
+      ],
+      tasks: [
+        {
+          id: 'task',
+          runId: 'r1',
+          goal: '整理文章',
+          structured: true,
+          progress: [{ id: 'read', label: '阅读资料', status: 'blocked' }],
+          status: 'blocked',
+        },
+      ],
+      proposals: [],
+      artifacts: [],
+    };
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+    );
+    function Selected() {
+      const session = useAgentSessionStore();
+      useEffect(() => session.setConversationId('conversation'), []);
+      return <AgentPanel open onClose={() => {}} />;
+    }
+    render(
+      <AgentProvider>
+        <Selected />
+      </AgentProvider>,
+    );
+    const plan = await screen.findByRole('button', { name: /任务计划/ });
+    expect(plan.closest('[data-row-key]')).toHaveAttribute('data-row-key', 'assistant-r1');
+    expect(screen.getAllByRole('button', { name: '继续运行' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '继续处理' })).not.toBeInTheDocument();
+  });
   it('does not send on Chinese composition enter and requires explicit article attachment', async () => {
     render(
       <AgentProvider>
@@ -509,7 +553,7 @@ it('continues the task runId even when older runs are paged after it', async () 
       <View />
     </AgentProvider>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '继续处理' }));
+  fireEvent.click(await screen.findByRole('button', { name: '继续运行' }));
   await waitFor(() =>
     expect(api.POST).toHaveBeenCalledWith(
       '/api/v1/agent/runs/{id}/resume',
@@ -633,7 +677,6 @@ it('keeps an already verified preview ready when viewing the same proposal again
   fireEvent.click(await screen.findByRole('button', { name: '查看修改' }));
   const approval = await screen.findByRole('button', { name: '确认修改《建议标题》' });
   await waitFor(() => expect(approval).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: '展开对话' }));
   fireEvent.click(screen.getByRole('button', { name: '查看修改' }));
   expect(approval).toBeEnabled();
 });

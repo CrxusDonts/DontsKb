@@ -44,9 +44,6 @@
   .agent-panel-reviewing {
     width: min(1180px, calc(100vw - 48px));
   }
-  .agent-panel-reviewing > .agent-header {
-    display: none;
-  }
   .agent-resize {
     position: absolute;
     inset: 0 auto 0 -4px;
@@ -57,6 +54,7 @@
     background: var(--surface-base);
   }
   .agent-workspace {
+    position: relative;
     display: flex;
     flex: 1;
     min-height: 0;
@@ -64,6 +62,7 @@
   }
   .agent-thread {
     display: flex;
+    overflow: hidden;
     flex: 1;
   }
   /* The viewport owns its anchor and paging position; CSS never scrolls a turn. */
@@ -235,10 +234,13 @@
   .agent-workspace-review > .agent-thread {
     display: none;
   }
-  .agent-workspace-review.with-chat > .agent-thread {
-    display: flex;
-    flex: 0 0 360px;
-    border-left: 1px solid var(--border-subtle);
+  @media (min-width: 949px) {
+    .agent-workspace-review > .agent-thread,
+    .agent-workspace-review.with-chat > .agent-thread {
+      display: flex;
+      flex: 0 0 42%;
+      border-right: 1px solid var(--border-subtle);
+    }
   }
   .agent-mobile-review-switch {
     display: none;
@@ -556,6 +558,7 @@
       display: none;
     }
     .agent-workspace-review.with-chat > .agent-thread {
+      display: flex;
       flex: 1;
       border: 0;
     }
@@ -588,6 +591,7 @@
       display: none;
     }
     .agent-workspace-review.with-chat > .agent-thread {
+      display: flex;
       flex: 1;
       border: 0;
     }
@@ -727,6 +731,63 @@
     }
     to {
       opacity: 1;
+    }
+  }
+}
+
+@layer components {
+  .agent-history-drawer {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(340px, 100%);
+    display: flex;
+    z-index: 3;
+    border-left: 1px solid var(--border-subtle);
+    background: var(--surface-base);
+    box-shadow: var(--shadow-overlay);
+  }
+  .agent-history-drawer > section {
+    width: 100%;
+  }
+  .agent-thread-empty {
+    justify-content: center;
+  }
+  .agent-thread-empty .agent-composer {
+    margin-bottom: min(14dvh, 100px);
+  }
+  .agent-empty {
+    text-align: center;
+  }
+  .agent-user-bubble {
+    max-width: 85%;
+    border-radius: 16px;
+  }
+  .agent-model-diagnostics {
+    margin-top: 12px;
+  }
+  .agent-run .agent-tool-summary {
+    overflow-wrap: anywhere;
+  }
+  .agent-run .agent-technical-details section {
+    background: transparent;
+    padding: 0;
+  }
+  .agent-response-actions {
+    opacity: 0;
+    transition: opacity 140ms;
+  }
+  .agent-message:hover .agent-response-actions,
+  .agent-message:focus-within .agent-response-actions {
+    opacity: 1;
+  }
+  @media (hover: none), (pointer: coarse) {
+    .agent-response-actions {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .agent-response-actions {
+      transition: none;
     }
   }
 }

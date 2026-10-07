@@ -1,5 +1,5 @@
 import { AgentApproval } from '@dontskb/ui/agent-approval';
-import { ArrowLeftIcon, ChatCircleIcon, CheckCircleIcon } from '@phosphor-icons/react';
+import { XIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { compareDocumentVersions } from '../documents/version-diff';
@@ -16,9 +16,7 @@ interface Props {
   failed: boolean;
   applying: boolean;
   unsaved: boolean;
-  chatOpen: boolean;
   onRefine?: (() => void) | undefined;
-  onChatToggle: () => void;
   onClose: () => void;
   onReady: (ready: boolean) => void;
   onFailure: () => void;
@@ -95,17 +93,8 @@ export function AgentReview(props: Props) {
       <header className="agent-review-heading">
         <div className="agent-review-heading-actions">
           <Button variant="ghost" onClick={props.onClose} aria-label="关闭预览">
-            <ArrowLeftIcon size={17} />
-            返回对话
-          </Button>
-          <Button
-            variant="ghost"
-            className="agent-review-chat-toggle max-md:hidden"
-            aria-pressed={props.chatOpen}
-            onClick={props.onChatToggle}
-          >
-            <ChatCircleIcon size={17} />
-            {props.chatOpen ? '收起对话' : '展开对话'}
+            <XIcon size={17} />
+            关闭预览
           </Button>
         </div>
         <p className="agent-review-eyebrow">{proposal.status === 'pending' ? '审阅并确认' : '修改记录'}</p>
@@ -145,6 +134,7 @@ export function AgentReview(props: Props) {
               : agentStatusLabels[proposal.status]}
         </p>
         <AgentApproval
+          showHeader={false}
           status={proposal.status === 'executing' || props.applying ? 'verifying' : proposal.status}
           summary="确认这份提案"
           className="agent-review-confirmation"

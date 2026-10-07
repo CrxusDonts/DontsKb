@@ -108,6 +108,13 @@ export function MessageScroller({
         className="agent-messages relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pt-5 pb-3 max-md:px-4"
         aria-label="对话消息"
         tabIndex={0}
+        onClickCapture={event => {
+          if (!(event.target instanceof Element) || !event.target.closest('button[aria-expanded], summary')) return;
+          remember();
+          position.current.follow = false;
+          positions.set(currentId.current, { ...position.current });
+          setFollowing(false);
+        }}
         onWheel={event => {
           if (event.deltaY < 0) {
             position.current.follow = false;
@@ -149,7 +156,7 @@ export function MessageScroller({
             remember();
           }}
         >
-          有新内容 ↓
+          回到最新消息 ↓
         </Button>
       ) : null}
     </div>

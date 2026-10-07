@@ -18,12 +18,14 @@ export function ApprovalCard({
   details,
   actions,
   className,
+  showHeader = true,
 }: {
   status: ApprovalStatus;
   summary: ReactNode;
   details?: ReactNode;
   actions?: ReactNode;
   className?: string | undefined;
+  showHeader?: boolean;
 }) {
   const Icon =
     status === 'verifying'
@@ -40,14 +42,16 @@ export function ApprovalCard({
       className={cn('w-full min-w-0 overflow-hidden rounded-xl border border-subtle bg-panel p-3 text-sm', className)}
     >
       <div className="flex items-start gap-2.5">
-        <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
+        {showHeader ? <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" /> : null}
         <div className="min-w-0 flex-1">
-          <div className="mb-2 flex min-w-0 flex-wrap items-start gap-2">
-            <strong className="min-w-0 flex-1 font-medium leading-6 [overflow-wrap:anywhere]">{summary}</strong>
-            <span className="rounded-md border border-subtle px-2 py-1 text-xs text-muted">{labels[status]}</span>
-          </div>
+          {showHeader ? (
+            <div className="mb-2 flex min-w-0 flex-wrap items-start gap-2">
+              <strong className="min-w-0 flex-1 font-medium leading-6 [overflow-wrap:anywhere]">{summary}</strong>
+              <span className="rounded-md border border-subtle px-2 py-1 text-xs text-muted">{labels[status]}</span>
+            </div>
+          ) : null}
           {details}
-          <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>
+          <div className={cn('flex flex-wrap items-center gap-2', showHeader && 'mt-3')}>{actions}</div>
         </div>
       </div>
     </article>
