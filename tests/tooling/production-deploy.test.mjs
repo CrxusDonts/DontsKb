@@ -70,6 +70,7 @@ case "$*" in
   "run --rm --no-deps migrate corepack pnpm --filter @dontskb/api exec drizzle-kit --version") [ "$FAIL_STAGE" != migration-tools ] ;;
   *"scripts/preflight-database.ts"*) [ "$FAIL_STAGE" != database-preflight ] ;;
   *"scripts/backup.mjs"*) [ "$FAIL_STAGE" != backup ] ;;
+  "--profile operations build operations") [ "$FAIL_STAGE" != operations-build ] ;;
   "run --rm --no-deps migrate") [ "$FAIL_STAGE" != migration ] ;;
   "up -d --no-build --wait --wait-timeout 180") [ "$FAIL_STAGE" != startup ] ;;
 esac
@@ -102,6 +103,7 @@ test('production deployment backs up stopped writers before migrating and record
   assert.ok(steps.indexOf('scripts/preflight-database.ts') > steps.indexOf('drizzle-kit --version'));
   assert.ok(steps.indexOf('scripts/preflight-database.ts') < steps.indexOf('stop api'));
   assert.ok(steps.indexOf('stop api') < steps.indexOf('scripts/backup.mjs'));
+  assert.ok(steps.indexOf('scripts/backup.mjs') < steps.indexOf('build operations'));
   assert.ok(steps.indexOf('scripts/backup.mjs') < steps.indexOf('compose run --rm --no-deps migrate\n'));
   assert.ok(steps.indexOf('compose run --rm --no-deps migrate\n') < steps.indexOf('up -d --no-build'));
   assert.ok(steps.indexOf('compose rm --force migrate') > steps.lastIndexOf('http-check'));
@@ -206,6 +208,13 @@ test('ordinary deployment skips backup and retention', async t => {
   assert.equal(result.status, 0, result.stderr);
   assert.ok(!result.commands.includes('scripts/backup.mjs'));
   assert.ok(!result.commands.includes('scripts/prune-backups.mjs'));
+  assert.ok(result.commands.indexOf('build operations') < result.commands.indexOf('stop api'));
+});
+test('a failed ordinary operations build leaves the API running', async t => {
+  const result = await runDeploy(t, 'operations-build', revision, { MIGRATION_CHANGE: '0', DEPLOY_BACKUP: 'auto' });
+  assert.notEqual(result.status, 0);
+  assert.ok(!result.commands.includes('stop api'));
+  assert.ok(!result.commands.includes('docker start'));
 });
 test('explicit backup covers planned bulk data operations even without migration changes', async t => {
   const result = await runDeploy(t, '', revision, { MIGRATION_CHANGE: '0', DEPLOY_BACKUP: 'always' });

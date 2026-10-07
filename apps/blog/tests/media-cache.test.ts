@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import type { APIContext } from 'astro';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '../src/pages/media/[ownerId]/[version]/[key]';
@@ -25,8 +27,35 @@ async function throughMiddleware(context: APIContext, next: () => Promise<Respon
   return response;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 describe('blog media cache', () => {
+  it('allows real Node fetch conditional requests to reach the upstream validator', async () => {
+    const upstream = createServer((request, response) => {
+      response.setHeader('Cache-Control', 'private, no-cache');
+      response.setHeader('ETag', etag);
+      // Express freshness treats an explicit no-cache request as a forced full response.
+      response.statusCode =
+        request.headers['if-none-match'] === etag && request.headers['cache-control'] !== 'no-cache' ? 304 : 200;
+      response.end(response.statusCode === 304 ? undefined : 'image');
+    });
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    try {
+      const address = upstream.address();
+      if (!address || typeof address === 'string') throw new Error('Missing upstream port');
+      vi.stubEnv('BLOG_API_ORIGIN', `http://127.0.0.1:${address.port}`);
+      const response = await throughMiddleware(context(), async () => GET(context()));
+      expect(response.status).toBe(304);
+      expect(response.headers.get('ETag')).toBe(etag);
+      expect(await response.text()).toBe('');
+    } finally {
+      upstream.closeAllConnections();
+      await new Promise<void>((resolve, reject) => upstream.close(error => (error ? reject(error) : resolve())));
+    }
+  });
   it.each([
     { status: 200, cache: 'private, max-age=86400' },
     { status: 304, cache: 'private, max-age=86400' },

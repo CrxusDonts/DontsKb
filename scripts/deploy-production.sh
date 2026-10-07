@@ -89,6 +89,10 @@ if [[ $blog_enabled == true ]]; then build_services+=(blog); fi
 "$compose" run --rm --no-deps migrate \
   corepack pnpm --filter @dontskb/api exec tsx scripts/preflight-database.ts
 
+# Build operations while the API is serving when no backup needs the old image.
+if [[ $backup_required == false ]]; then
+  "$compose" --profile operations build operations
+fi
 # Keep the existing operations image until its backup is complete.
 "$compose" stop api
 api_stopped=true
@@ -96,11 +100,11 @@ if [[ $backup_required == true ]]; then
   backup="before-${previous_revision:0:12}-to-${revision:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
   "$compose" --profile operations run --rm --no-deps operations \
     node scripts/backup.mjs --output "/backups/$backup"
+  "$compose" --profile operations build operations
 else
   echo 'No database changes: deployment backup skipped.'
 fi
 
-"$compose" --profile operations build operations
 # Migration may partially advance the schema. Never restart the previous API
 # automatically or attempt a database rollback after crossing this boundary.
 migration_started=true
