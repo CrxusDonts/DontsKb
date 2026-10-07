@@ -191,6 +191,26 @@ a:hover {
   flex-wrap: wrap;
   font-size: 14px;
 }
+.socials a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 4px;
+}
+.socials svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.socials span {
+  overflow-wrap: anywhere;
+}
+.socials a:hover {
+  color: var(--accent);
+}
 .home-sections {
   max-width: 1080px;
   padding: 0 40px;

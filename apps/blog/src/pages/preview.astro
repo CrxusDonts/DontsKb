@@ -16,6 +16,7 @@ Astro.response.headers.set('Content-Security-Policy', `frame-ancestors ${new URL
 ---
 <BlogLayout site={site} preview><p class="preview-note">预览尚未发布，仅此窗口可见。</p><div id="preview-root" data-app-origin={new URL(appOrigin).origin}></div></BlogLayout>
 <script>
+  import { createSocialLinks } from '../lib/social-icons';
   import { enhanceContent } from '../lib/reader';
   import { resetReadingMotion } from '../lib/reading-motion';
   import { closeMediaViewer } from '../lib/media-viewer';
@@ -43,7 +44,7 @@ Astro.response.headers.set('Content-Security-Policy', `frame-ancestors ${new URL
       } else if (data.site) {
         const hero = element('section', undefined, 'hero');
         if (data.site.avatar && media.has(data.site.avatar)) { const image = document.createElement('img'); image.src = media.get(data.site.avatar)!; image.className = 'avatar'; hero.append(image); }
-        hero.append(element('h1', data.site.name), element('p', data.site.tagline, 'tagline')); content.append(hero, element('h2', 'About'), element('p', data.site.role, 'role'), element('p', data.site.introduction, 'intro'));
+        hero.append(element('h1', data.site.name), element('p', data.site.tagline, 'tagline'), createSocialLinks(data.site.links)); content.append(hero, element('h2', 'About'), element('p', data.site.role, 'role'), element('p', data.site.introduction, 'intro'));
         const prose = element('div', undefined, 'prose'); prose.innerHTML = data.site.aboutHtml; content.append(prose);
       }
       for (const image of content.querySelectorAll('img')) { image.loading = 'eager'; const path = image.getAttribute('src')!; if (path.startsWith('/media/')) { const url = media.get(path); if (url) image.src = url; else image.removeAttribute('src'); } }

@@ -1,0 +1,9 @@
+---
+import { socialIconForUrl } from '../lib/social-icons';
+
+interface Props {
+  links: { label: string; url: string }[];
+}
+const { links } = Astro.props;
+---
+<div class="socials">{links.map(link => { const icon = socialIconForUrl(link.url); return <a href={link.url} rel="noopener noreferrer"><svg viewBox="0 0 24 24" data-social-icon={icon.name} fill={icon.stroke ? 'none' : 'currentColor'} stroke={icon.stroke ? 'currentColor' : undefined} stroke-width={icon.stroke ? '1.8' : undefined} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={icon.path} /></svg><span>{link.label}</span></a>; })}</div>

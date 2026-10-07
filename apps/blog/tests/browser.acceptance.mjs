@@ -20,6 +20,7 @@ import {
 } from './rich-content.acceptance.mjs';
 import { pagingFocusAcceptance, searchDialogAcceptance } from './search-dialog.acceptance.mjs';
 import { settingsWizardAcceptance } from './settings-wizard.acceptance.mjs';
+import { socialLinksAcceptance, socialLinksFixture } from './social-links.acceptance.mjs';
 import { tagManagerAcceptance } from './tag-manager.acceptance.mjs';
 
 let mode = 'normal';
@@ -48,7 +49,12 @@ const api = createServer((request, response) => {
       cookie: request.headers.cookie,
     });
   }
-  if (path === 'site') response.end(JSON.stringify(site));
+  if (path === 'site')
+    response.end(
+      JSON.stringify(
+        mode === 'icons' ? { ...site, links: socialLinksFixture.map(({ label, url }) => ({ label, url })) } : site,
+      ),
+    );
   else if (path === 'posts' || path === 'search')
     response.end(
       JSON.stringify({
@@ -135,6 +141,9 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
+  mode = 'icons';
+  await socialLinksAcceptance(browser, base, output);
+  mode = 'normal';
   await mobilePostRowsAcceptance(browser, base);
   await searchDialogAcceptance(browser, base, output, {
     requests: searchRequests,

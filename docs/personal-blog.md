@@ -84,3 +84,9 @@ TEST_DATABASE_URL=专用测试库 corepack pnpm test:integration tests/integrati
 博客浏览器验收脚本创建本地公共 API 夹具和独立 SSR 进程，覆盖 320 / 390 / 768 / 1440px、浅深色、阅读路由、空站、404、503、RSS / sitemap，以及多图并发、Mermaid 失败与限额降级、主题重绘、恶意图表输入、图片与 Draw.io 放大及焦点、无脚本阅读和发布预览完成时机。示例姓名、头像字母与文章只存在于测试夹具，不会成为生产站点资料。
 
 视觉借鉴 [Astro Theme Pure v4.1.6](https://github.com/cworld1/astro-theme-pure/tree/394834030faf2e707ac9e3c3c79022418c539868)，上游采用 Apache-2.0。本站组件和样式为独立实现，借鉴其居中个人资料、About 分栏和文章行布局。技术依赖固定为 Astro 6.4.8、官方 Node adapter 10.1.4；没有复制上游示例作者资料或文章。
+
+### 外部链接图标
+
+站点资料的“关于与链接 → 外部链接”继续填写名称和网址；首页、About 与发布预览根据 URL hostname 自动显示本地 SVG。支持 GitHub、GitLab、B 站、知乎、微博、YouTube、X/Twitter、Telegram、Discord、Reddit、Facebook、Instagram 及常见网页邮箱，未知域名使用通用链接图标。已保存的链接无需重新填写或增加图标字段；图标和文字跟随当前主题，链接名称保留为可访问名称。
+
+域名匹配接受明确的别名及正规子域名，不根据标题、路径或查询参数推断。此功能不改变现有 HTTP(S) 网址校验或手动发布规则。品牌 SVG 来自 [Simple Icons](https://github.com/simple-icons/simple-icons/tree/98820a4dc8c363ca72fa2c0d294ea4a0a9bba75d)，按其 CC0 许可静态内嵌，不发起 favicon 或第三方图标请求。

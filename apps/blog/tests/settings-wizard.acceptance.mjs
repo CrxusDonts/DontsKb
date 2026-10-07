@@ -26,6 +26,9 @@ async function preview(page, title = 'Donts 的博客') {
   await page.getByRole('button', { name: '下一步', exact: true }).click();
   await page.getByRole('button', { name: '保存草稿并预览', exact: true }).click();
   await page.frameLocator('iframe[title="博客发布预览"]').getByRole('heading', { name: title, exact: true }).waitFor();
+  const github = page.frameLocator('iframe[title="博客发布预览"]').getByRole('link', { name: 'GitHub', exact: true });
+  assert.equal(await github.locator('svg').getAttribute('data-social-icon'), 'github');
+  assert.equal(await github.getAttribute('href'), 'https://github.com/example');
   await page.waitForFunction(
     () =>
       ![...document.querySelectorAll('button')].find(button => button.textContent.includes('确认发布站点资料'))
