@@ -1,0 +1,59 @@
+/** The captured text remains authoritative even after syntax highlighting changes the DOM. */
+export function enhanceCodeBlock(code: HTMLElement, source: string, language?: string) {
+  const pre = code.parentElement!;
+  const block = document.createElement('div');
+  block.className = 'code-block';
+  const toolbar = document.createElement('div');
+  toolbar.className = 'code-block-toolbar';
+  const label = document.createElement('span');
+  label.className = 'code-block-language';
+  label.textContent = language ?? '文本';
+  const button = document.createElement('button');
+  button.className = 'code-copy-button';
+  button.type = 'button';
+  button.setAttribute('aria-label', '复制代码');
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('fill', 'none');
+  icon.setAttribute('stroke', 'currentColor');
+  icon.setAttribute('stroke-width', '1.7');
+  icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M8 8h12v12H8zM16 8V4H4v12h4');
+  icon.append(path);
+  const text = document.createElement('span');
+  text.textContent = '复制';
+  button.append(icon, text);
+  const status = document.createElement('span');
+  status.className = 'code-copy-status';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  toolbar.append(label, button, status);
+  pre.before(block);
+  block.append(toolbar, pre);
+  let reset: number | undefined;
+  button.addEventListener('click', async () => {
+    if (reset !== undefined) window.clearTimeout(reset);
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(source);
+      text.textContent = '已复制';
+      button.setAttribute('aria-label', '已复制代码');
+      status.textContent = '代码已复制。';
+      reset = window.setTimeout(() => {
+        text.textContent = '复制';
+        button.setAttribute('aria-label', '复制代码');
+        status.textContent = '';
+      }, 2000);
+    } catch {
+      text.textContent = '重试复制';
+      button.setAttribute('aria-label', '重试复制代码');
+      status.textContent = '复制失败，请重试或选择代码手动复制。';
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  });
+}

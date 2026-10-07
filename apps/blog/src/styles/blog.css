@@ -829,12 +829,76 @@ footer {
 .prose .diagram-source summary {
   cursor: pointer;
   min-height: 44px;
-  display: list-item;
-  align-content: center;
+  display: flex;
+  align-items: center;
 }
 .prose .diagram-source pre {
   margin: 8px 0 0;
   color: var(--fg);
+}
+.prose .code-block {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  margin: 24px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--code);
+}
+.prose .diagram-source .code-block {
+  margin: 8px 0 0;
+}
+.prose .code-block > pre {
+  margin: 0;
+  border-radius: 0 0 14px 14px;
+}
+.code-block-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 12px;
+}
+.code-block-language {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 100px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.code-copy-button:hover {
+  color: var(--fg);
+  background: var(--surface);
+}
+.code-copy-button:disabled {
+  cursor: wait;
+}
+.code-copy-button svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.code-copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .prose .diagram-status {
   font-size: 14px;

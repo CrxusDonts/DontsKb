@@ -1,3 +1,4 @@
+import { enhanceCodeBlock } from './code-block';
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
@@ -88,6 +89,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
   for (const code of root.querySelectorAll<HTMLElement>('.prose pre > code')) {
     if (code.dataset.readerEnhanced) continue;
     code.dataset.readerEnhanced = 'true';
+    const source = code.textContent ?? '';
     const language = [...code.classList]
       .find(name => /^language-/i.test(name))
       ?.slice(9)
@@ -109,7 +111,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
       details.append(summary, pre);
       figure.append(image, status, details);
       makeZoomable(image, '放大图表');
-      const state: Diagram = { figure, source: code.textContent ?? '', image, details, status, generation: 0 };
+      const state: Diagram = { figure, source, image, details, status, generation: 0 };
       diagrams.add(state);
       tasks.push(render(state));
     } else if (language) {
@@ -119,7 +121,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
             highlighter ??= import('highlight.js/lib/common');
             const { default: hljs } = await highlighter;
             if (hljs.getLanguage(language)) {
-              code.innerHTML = hljs.highlight(code.textContent ?? '', { language, ignoreIllegals: true }).value;
+              code.innerHTML = hljs.highlight(source, { language, ignoreIllegals: true }).value;
               code.classList.add('hljs');
             }
           } catch {
@@ -128,6 +130,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
         })(),
       );
     }
+    enhanceCodeBlock(code, source, language);
   }
   for (const image of root.querySelectorAll<HTMLImageElement>('.prose figure img')) {
     makeZoomable(image);

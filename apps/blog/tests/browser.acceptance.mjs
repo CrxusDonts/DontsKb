@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
+import { codeControlsAcceptance } from './code-controls.acceptance.mjs';
 import {
   mobilePostRowsAcceptance,
   motionDisclosureAcceptance,
@@ -141,6 +142,7 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
+  await codeControlsAcceptance(page, base, output);
   mode = 'icons';
   await socialLinksAcceptance(browser, base, output);
   mode = 'normal';
