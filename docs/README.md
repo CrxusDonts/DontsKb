@@ -19,6 +19,7 @@
 | [使用指南](user-guide.md) | 编辑器、页面组织、浏览/编辑模式、图表、图片布局、导出与登录会话 |
 | [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
 | [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
+| [收集卡片](capture-cards.md) | 多端收集、后台 AI 处理、卡片恢复与整理工作台 |
 | [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
 | [macOS 桌面端](desktop.md) | 本机开发、Keychain、退出保护、打包与签名更新 |
 | [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |
@@ -31,13 +32,17 @@
 | [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
 | [收集卡片 API](captures-api.md) | 卡片创建、状态流水线、原子批量与合并、AI 建议、回执及回收站 |
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
+| [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
+| [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |
+| [公共组件与主题](components.md) | Web、桌面与扩展共用的 UI、BeUI 来源及验证 |
+| [Agent 运行协议](agent-runtime.md) | Pi Durable 会话、任务、材料、验收与提案审批 |
 | [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
 
 ## 设计背景与历史验收
 
-- [个人博客设计（2026-10-06）](superpowers/specs/2026-10-06-personal-blog-design.md)：Pure 独立个人站点、手动发布快照、公共阅读与资源边界；设计稿，尚未实现。
-- [组件体系统一设计（2026-10-06）](superpowers/specs/2026-10-06-component-system-design.md)：本轮全站盘点、BeUI 来源与适配边界、组件规范和预览；仍处于设计阶段。
+- [个人博客设计（2026-10-06）](superpowers/specs/2026-10-06-personal-blog-design.md)：Pure 独立个人站点、手动发布快照、公共阅读与资源边界；保留最初设计背景，当前实现与使用方式见[个人博客](personal-blog.md)。
+- [组件体系统一设计（2026-10-06）](superpowers/specs/2026-10-06-component-system-design.md)：本轮全站盘点、BeUI 来源与适配边界、组件规范和预览；保留盘点与适配方案，当前公共 UI 与主题见[公共组件与主题](components.md)。
 
 [早期产品与架构设计](superpowers/specs/2026-09-05-dontskb-product-architecture-design.md)记录项目起点；[设计目录](superpowers/specs/)与[实施计划](superpowers/plans/)保留各阶段决策。设计和计划可能包含未实现目标，当前行为以代码、公开契约和上方专题文档为准。重新使用旧计划时只提取仍有效的目标和技术约束，不继承当次授权、强制工具安排或停止点。新计划按复杂度记录目标、依赖、验收结果和真正需要用户决定的边界，无需为每个小改动编排固定步骤。
 
@@ -77,7 +82,4 @@
 
 - [内置助手架构审查](internal-agent-architecture-review.md)：状态归属、历史存储与连接绑定的审查修复及规模边界。
 
-- [收集卡片](capture-cards.md)：Web、外部 AI + CLI/Skill、浏览器扩展入口，预览、恢复与整理。
 - [收集卡片首轮验收](superpowers/reports/2026-09-13-capture-cards-acceptance.md)：本地验证证据及未验证边界。
-
-- [公共组件与主题](components.md)：BeUI 来源、公共 UI 接口、原生例外与验证。
