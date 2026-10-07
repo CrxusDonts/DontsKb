@@ -384,12 +384,12 @@ class FailingDraftStore extends DraftStore {
   putFailuresRemaining = 0;
   failPut = false;
 
-  override async list(documentId: string): Promise<DocumentDraft[]> {
+  override async get(documentId: string): Promise<DocumentDraft | undefined> {
     if (this.getFailuresRemaining > 0) {
       this.getFailuresRemaining -= 1;
       throw new Error('IndexedDB read failed');
     }
-    return super.list(documentId);
+    return super.get(documentId);
   }
 
   override async put(draft: DocumentDraft): Promise<void> {
