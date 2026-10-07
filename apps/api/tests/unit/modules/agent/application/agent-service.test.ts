@@ -1307,3 +1307,35 @@ it('rejects proposal decisions after the shutdown fence without persisting inten
   expect(f.store.mutationCount).toBe(mutationCount);
   expect(f.change).not.toHaveBeenCalled();
 });
+
+describe('capture enrichment tool boundary', () => {
+  it('limits background runs and their resumes to attached materials and task artifacts', async () => {
+    const f = fixture();
+    f.store.state.runs = [];
+    f.store.state.proposals = [];
+    f.documents.get.mockRejectedValue(new Error('An external capture has no documentId'));
+    const send = {
+      clientOperationId: randomUUID(),
+      text: '摘要材料',
+      contexts: [{ kind: 'draft' as const, text: '原文' }],
+    };
+    const run = await f.service.sendCaptureEnrichment(actor, randomUUID(), f.store.state.conversation.id, send);
+    await vi.waitFor(() => expect(f.execute).toHaveBeenCalled());
+    const names = f.execute.mock.calls[0]![0].tools.map((tool: { name: string }) => tool.name);
+    expect(f.documents.get).not.toHaveBeenCalled();
+    expect(names).toContain('read_attached_context');
+    expect(names).toContain('save_task_artifact');
+    expect(names).not.toContain('prepare_document_change');
+    expect(names).not.toContain('search_knowledge');
+    expect(names).not.toContain('web_search');
+    expect(names).not.toContain('read_web_page');
+    await vi.waitFor(() => expect(f.store.state.runs.find(r => r.id === run.id)?.status).toBe('completed'));
+    const previous = f.store.state.runs.find(r => r.id === run.id)!;
+    previous.status = 'interrupted';
+    f.store.state.tasks.find(t => t.id === run.taskId)!.status = 'blocked';
+    await f.service.resume(actor, randomUUID(), run.id, randomUUID());
+    await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+    expect(f.execute.mock.calls[1]![0].tools.map((tool: { name: string }) => tool.name)).toEqual(names);
+    await f.service.onModuleDestroy();
+  });
+});

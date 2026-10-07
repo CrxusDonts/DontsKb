@@ -108,7 +108,7 @@ export class CaptureService {
   async create(actor: ActorContext, input: CreateCaptureRequest): Promise<CaptureReceipt> {
     return (await this.createWithOutcome(actor, input)).receipt;
   }
-  async createWithOutcome(actor: ActorContext, raw: CreateCaptureRequest) {
+  async createWithOutcome(actor: ActorContext, raw: CreateCaptureRequest, sessionId?: string) {
     await this.authorize(actor);
     const input = parseCaptureInput(createCaptureRequestSchema, raw);
     const classified = classifyCapture(input.rawText);
@@ -148,12 +148,17 @@ export class CaptureService {
     capture.previewDescription = normalized.browserPreview.description;
     capture.previewSiteName = normalized.browserPreview.siteName;
     capture.previewStatus = kind === 'link' ? 'pending' : 'ready';
-    return this.repository.create(capture, hash(normalized), normalized.assetIds);
+    return this.repository.create(capture, hash(normalized), normalized.assetIds, sessionId);
   }
   private async detail(capture: Capture | CaptureListing): Promise<CaptureDetail> {
     return {
       ...capture,
-      displayTitle: captureDisplayTitle(capture),
+      displayTitle:
+        capture.userTitle ??
+        ('enrichment' in capture
+          ? (capture.enrichment as import('./capture-enrichment-ports').CaptureEnrichmentSummary | null)?.title
+          : null) ??
+        captureDisplayTitle(capture),
       assetIds:
         'assetIds' in capture ? capture.assetIds : await this.repository.assetIds(capture.workspaceId, capture.id),
     };

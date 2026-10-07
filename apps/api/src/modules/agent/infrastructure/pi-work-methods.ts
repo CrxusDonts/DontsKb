@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentHarnessTool, Skill } from '@earendil-works/pi-agent-core';
 import { Type } from '@earendil-works/pi-ai';
+import { defineTool } from '@earendil-works/pi-durable';
 
 const methodNames = ['knowledge-answer', 'content-edit', 'research-synthesis'] as const;
 export type WorkMethodName = (typeof methodNames)[number];
@@ -18,7 +18,15 @@ function skillPath(name: WorkMethodName) {
   return found;
 }
 
-function readSkill(name: WorkMethodName): Skill & { version: string } {
+type WorkMethod = {
+  name: WorkMethodName;
+  version: string;
+  description: string;
+  content: string;
+  filePath: string;
+};
+
+function readSkill(name: WorkMethodName): WorkMethod {
   const filePath = skillPath(name);
   const source = readFileSync(filePath, 'utf8');
   const frontmatter = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -32,18 +40,22 @@ function readSkill(name: WorkMethodName): Skill & { version: string } {
 }
 
 const methods = new Map(methodNames.map(name => [name, readSkill(name)]));
-export const workMethodSkills: Skill[] = [...methods.values()];
+export const workMethodSkills: readonly WorkMethod[] = [...methods.values()];
 
-export function createWorkMethodTool(): AgentHarnessTool<undefined> {
-  return {
+export function createWorkMethodTool() {
+  return defineTool({
     name: 'load_work_method',
-    label: 'Load work method',
     description: 'Read one trusted, versioned DontsKb knowledge-work method when it applies to the current request.',
-    parameters: Type.Object({ name: Type.Union(methodNames.map(name => Type.Literal(name))) }),
+    parameters: Type.Object({
+      name: Type.Union([
+        Type.Literal('knowledge-answer'),
+        Type.Literal('content-edit'),
+        Type.Literal('research-synthesis'),
+      ]),
+    }),
     replay: 'safe',
-    executionMode: 'sequential',
-    execute: async (_toolCallId, input) => {
-      const name = (input as { name: WorkMethodName }).name;
+    execute: async input => {
+      const name = input.name;
       const method = methods.get(name);
       if (!method) throw new Error('Unknown work method');
       return {
@@ -61,5 +73,5 @@ export function createWorkMethodTool(): AgentHarnessTool<undefined> {
         details: { name, version: method.version },
       };
     },
-  };
+  });
 }

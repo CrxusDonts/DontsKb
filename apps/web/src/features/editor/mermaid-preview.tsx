@@ -49,6 +49,7 @@ export function MermaidPreview({ source, active = true }: { source: string; acti
     <div className="mermaid-preview">
       <ZoomableImage
         key={preview.url}
+        previewSizing="intrinsic"
         src={preview.url}
         alt="Mermaid 图表"
         onError={() => setPreview({ source, error: true })}

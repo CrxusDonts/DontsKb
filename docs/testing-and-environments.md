@@ -299,7 +299,9 @@ TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests
 
 已有 Agent 数据的升级回归：`corepack pnpm test:integration tests/integration/agent-harness-upgrade.integration.test.ts`。必须设置专用 `TEST_DATABASE_URL`，其测试账号需要 `CREATEDB` 权限。用例创建独占临时数据库，迁移至 0013、写入旧运行和消息，再运行 0014；核对历史保留、字段回填及非空约束。结束时只删除本用例创建的数据库，不修改传入的测试库。空库迁移通过不能替代这项升级检查。
 
-该目录同时验证 Pi Session commit 的原子写入、恢复序号与宿主 fencing。新引擎不再读取旧 checkpoint；checkpoint 用例只覆盖遗留数据仍可安全保留和展示，不代表 Harness 的恢复来源。
+该目录验证 Pi Durable 1.0.4 的官方 Storage conformance、提交原子性、恢复序号、持久 ID、宿主 fencing、过期投影拒绝和无损 Unicode 日志；引擎测试使用真实 Harness 与模拟模型传输覆盖多轮、重复 Run 和 PostgreSQL 重开。`0020` 状态迁移回归核对旧运行中断、fencing 失效以及业务 Task/待确认建议稿保留。旧 Pi 执行历史不转换，不属于新版恢复来源；遗留应用 checkpoint 用例只覆盖仍存在的业务存储边界。
+
+`pi-agent-engine.test.ts` 使用官方内存 Storage 验证 safe/unsafe 工具恢复、稳定调用身份、单 Run 预算、上下文及图片投影、观察者断开、用户停止和最终回答。故障注入覆盖验收 memo 提交后宿主丢失、恢复答案变化、关键钩子异常以及同 Run 再进入，防止未经验收的持久回答被当成完成结果。
 
 `corepack pnpm --filter @dontskb/api test:agent-eval` 运行 12 场景合成契约集，覆盖简单问答、核验引用、草稿总结、长文分页、局部润色、三文综合、联网冲突、提案调整、版本冲突、参数修复、提前结束和重启恢复的任务边界。无凭据时真实模型用例明确 skip，只执行确定性协议检查，不代表模型质量。设置隔离的 `AGENT_EVAL_BASE_URL`、`AGENT_EVAL_API_KEY`、`AGENT_EVAL_MODEL_ID` 后，同一命令运行有 12/32 请求预算和 300 秒超时的 provider/Harness smoke，默认每个提示三次，输出提交状态、累计 usage、调用数和耗时；可用 `AGENT_EVAL_REPETITIONS` 调整次数。它不模拟真实多文分页、写入冲突或进程重启，不能用于声称复杂任务质量提高。完整 12 类模型质量评估仍需隔离服务与相应合成材料。旧引擎已按授权破坏性移除，因此不为旧/新比较恢复兼容执行路径。
 
@@ -341,3 +343,9 @@ CLI 单元测试覆盖资源缓存、准备变更、替换保留展示、独立�
 ## 博客发布验收
 
 发布集成测试只运行在显式专用 TEST_DATABASE_URL 中。博客浏览器脚本自行启动公共 API 夹具与 SSR 进程，产物在 apps/blog/.data/acceptance；知识库发布入口需核对真实保存确认顺序。执行命令见[个人博客](personal-blog.md#验证与主题来源)。
+
+### 收集卡片 AI 处理验证
+
+`capture-enrichment-service.test.ts` 覆盖文字直达、正文提取/截断、配置缺失、会话撤销、失败保留正文、任务归属与 JSON 交付、丢失绑定恢复和重试续跑；Agent service 用例验证工具范围及续跑边界。`capture-enrichment.integration.test.ts` 创建独立临时库并迁移，验证同事务入队、幂等、过期租约/新操作栅栏、所有者隔离、用户修订保留与正文不进入列表；需要显式 `TEST_DATABASE_URL`。
+
+`capture-enrichment.spec.ts` 使用隔离 HTTP 夹具，在 Chromium/WebKit、375/1440px 验证后台结果刷新保留未保存备注、正文展开与无横向溢出。它不调用真实模型/Tavily，不代表生产提取质量或完整网页存档验收。测试库运行其他 capture integration 前先对该专用库执行 db:migrate，不得使用日常库。

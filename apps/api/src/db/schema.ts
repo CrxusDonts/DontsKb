@@ -517,6 +517,45 @@ export const capturePreviewJobs = pgTable(
   ],
 );
 
+/** Durable capture processing; source material and AI output remain separate. */
+export const captureEnrichments = pgTable(
+  'capture_enrichments',
+  {
+    captureId: uuid('capture_id').primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    operationId: uuid('operation_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    status: text('status')
+      .$type<import('../modules/captures/application/capture-enrichment-ports').CaptureEnrichmentStatus>()
+      .notNull(),
+    body: jsonb('body').$type<
+      import('../modules/captures/application/capture-enrichment-ports').CaptureExtractedBody
+    >(),
+    result: jsonb('result').$type<import('../modules/captures/application/capture-enrichment-ports').CaptureAiResult>(),
+    conversationId: uuid('conversation_id'),
+    runId: uuid('run_id'),
+    taskId: uuid('task_id'),
+    errorCode: text('error_code'),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull(),
+    leaseOwner: uuid('lease_owner'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    foreignKey({
+      columns: [table.workspaceId, table.captureId],
+      foreignColumns: [captures.workspaceId, captures.id],
+      name: 'capture_enrichments_capture_workspace_fk',
+    }).onDelete('cascade'),
+    check(
+      'capture_enrichments_status_check',
+      sql`${table.status} IN ('pending', 'extracting', 'summarizing', 'ready', 'unavailable', 'skipped')`,
+    ),
+    index('capture_enrichments_available_idx').on(table.status, table.availableAt),
+  ],
+);
+
 export const assetUploads = pgTable(
   'asset_uploads',
   {
@@ -800,6 +839,7 @@ export const agentRuns = pgTable(
     status: text('status').$type<import('../modules/agent/domain/agent-state').RunStatus>().notNull(),
     modelId: text('model_id').notNull(),
     modelBinding: jsonb('model_binding').$type<import('../modules/agent/domain/agent-state').AgentModelBinding>(),
+    toolScope: text('tool_scope').$type<'capture_enrichment'>(),
     networkEnabled: boolean('network_enabled').notNull(),
     traceId: text('trace_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
@@ -1071,93 +1111,31 @@ export const agentOperations = pgTable(
   table => [primaryKey({ columns: [table.workspaceId, table.actorId, table.operationKey] })],
 );
 
-// Pi owns the meaning of committed writes. DontsKb stores each atomic Session
-// commit verbatim so a released Pi version can rebuild its own indexed state.
-export const agentPiSessions = pgTable('agent_pi_sessions', {
+// Each application conversation owns one Pi durable Session. Pi's numeric IDs are
+// local to that Session; its official MemoryStorage rebuilds the typed projection.
+export const agentPiDurableSessions = pgTable('agent_pi_durable_sessions', {
   conversationId: uuid('conversation_id')
     .primaryKey()
     .references(() => agentConversations.id, { onDelete: 'cascade' }),
   piVersion: text('pi_version').notNull(),
   storageVersion: integer('storage_version').notNull(),
-  nextSeq: integer('next_seq').notNull().default(1),
-  stats: jsonb('stats').notNull(),
+  lastCommitSeq: integer('last_commit_seq').notNull().default(0),
+  nextId: bigint('next_id', { mode: 'number' }).notNull().default(2),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
 
-export const agentPiEntries = pgTable(
-  'agent_pi_entries',
+export const agentPiDurableCommits = pgTable(
+  'agent_pi_durable_commits',
   {
     conversationId: uuid('conversation_id')
       .notNull()
-      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
-    id: text('id').notNull(),
-    parentId: text('parent_id'),
+      .references(() => agentPiDurableSessions.conversationId, { onDelete: 'cascade' }),
     seq: integer('seq').notNull(),
-    timestamp: bigint('timestamp', { mode: 'number' }).notNull(),
-    type: text('type').notNull(),
-    customType: text('custom_type'),
-    payload: jsonb('payload').notNull(),
+    writes: text('writes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
-  table => [
-    primaryKey({ columns: [table.conversationId, table.id] }),
-    unique('agent_pi_entries_sequence_unique').on(table.conversationId, table.seq),
-    index('agent_pi_entries_parent_idx').on(table.conversationId, table.parentId),
-    index('agent_pi_entries_type_sequence_idx').on(table.conversationId, table.type, table.customType, table.seq),
-  ],
-);
-
-export const agentPiValues = pgTable(
-  'agent_pi_values',
-  {
-    conversationId: uuid('conversation_id')
-      .notNull()
-      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
-    namespace: text('namespace').notNull(),
-    key: text('key').notNull(),
-    seq: integer('seq').notNull(),
-    value: jsonb('value'),
-  },
-  table => [
-    primaryKey({ columns: [table.conversationId, table.namespace, table.key] }),
-    index('agent_pi_values_prefix_idx').on(table.conversationId, table.namespace, table.key),
-  ],
-);
-
-export const agentPiListElements = pgTable(
-  'agent_pi_list_elements',
-  {
-    conversationId: uuid('conversation_id')
-      .notNull()
-      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
-    namespace: text('namespace').notNull(),
-    key: text('key').notNull(),
-    seq: integer('seq').notNull(),
-    value: jsonb('value'),
-  },
-  table => [
-    primaryKey({ columns: [table.conversationId, table.namespace, table.key, table.seq] }),
-    index('agent_pi_list_elements_read_idx').on(table.conversationId, table.namespace, table.key, table.seq),
-  ],
-);
-
-export const agentPiUsage = pgTable(
-  'agent_pi_usage',
-  {
-    conversationId: uuid('conversation_id')
-      .notNull()
-      .references(() => agentPiSessions.conversationId, { onDelete: 'cascade' }),
-    id: text('id').notNull(),
-    seq: integer('seq').notNull(),
-    usage: jsonb('usage').notNull(),
-    entryId: text('entry_id'),
-    adjustment: boolean('adjustment').notNull(),
-    details: jsonb('details'),
-  },
-  table => [
-    primaryKey({ columns: [table.conversationId, table.id] }),
-    unique('agent_pi_usage_sequence_unique').on(table.conversationId, table.seq),
-  ],
+  table => [primaryKey({ columns: [table.conversationId, table.seq] })],
 );
 
 // A reviewed payload and its original commit receipt survive later capture/page edits.

@@ -30,6 +30,7 @@ export type RunStatus =
   | 'interrupted';
 export type AgentModelBinding = { connectionId: string; baseUrl: string; configurationHash: string };
 export type AgentRun = {
+  toolScope?: 'capture_enrichment';
   id: string;
   taskId: string;
   conversationId: string;

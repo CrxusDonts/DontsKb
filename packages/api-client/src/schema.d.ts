@@ -1174,6 +1174,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/captures/{id}/enrichment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CaptureEnrichmentController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/enrichment/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CaptureEnrichmentController_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/blog/site": {
         parameters: {
             query?: never;
@@ -2478,6 +2510,13 @@ export interface components {
             duplicateUrl: boolean;
             webPath: string;
         };
+        CaptureEnrichmentSummaryDto: {
+            /** @enum {string} */
+            status: "pending" | "extracting" | "summarizing" | "ready" | "unavailable" | "skipped";
+            title: string | null;
+            summary: string | null;
+            errorCode: string | null;
+        };
         CaptureOrganizationDto: {
             /** @description Currently active linked pages. */
             linkedDocumentCount: number;
@@ -2498,6 +2537,7 @@ export interface components {
             rawText: string;
             /** @enum {string} */
             source: "web" | "cli" | "extension";
+            enrichment?: components["schemas"]["CaptureEnrichmentSummaryDto"] | null;
             /** @enum {string} */
             organizationState: "pending" | "organized" | "archived";
             /** @enum {string|null} */
@@ -2589,6 +2629,41 @@ export interface components {
             documentId: string;
             captureRevision: number;
             webPath: string;
+        };
+        CaptureExtractedBodyDto: {
+            text: string;
+            /** Format: uri */
+            url: string;
+            /** Format: date-time */
+            fetchedAt: string;
+            /** @enum {string} */
+            provider: "tavily";
+            truncated: boolean;
+        };
+        CaptureAiResultDto: {
+            title: string;
+            summary: string;
+            suggestions: string[];
+            limitations: string | null;
+        };
+        CaptureEnrichmentDto: {
+            /** @enum {string} */
+            status: "pending" | "extracting" | "summarizing" | "ready" | "unavailable" | "skipped";
+            title: string | null;
+            summary: string | null;
+            errorCode: string | null;
+            body: components["schemas"]["CaptureExtractedBodyDto"] | null;
+            result: components["schemas"]["CaptureAiResultDto"] | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CaptureEnrichmentStateDto: {
+            enrichment: components["schemas"]["CaptureEnrichmentDto"] | null;
+        };
+        /** @description Unknown properties are rejected. */
+        CaptureEnrichmentRetryDto: {
+            /** Format: uuid */
+            clientOperationId: string;
         };
         BlogLinkDto: {
             label: string;
@@ -6340,6 +6415,70 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetailsDto"];
                 };
+            };
+        };
+    };
+    CaptureEnrichmentController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureEnrichmentStateDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CaptureEnrichmentController_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureEnrichmentRetryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureEnrichmentDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

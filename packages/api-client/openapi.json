@@ -5615,6 +5615,87 @@
         ]
       }
     },
+    "/api/v1/captures/{id}/enrichment": {
+      "get": {
+        "operationId": "CaptureEnrichmentController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureEnrichmentStateDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
+    "/api/v1/captures/{id}/enrichment/retry": {
+      "post": {
+        "operationId": "CaptureEnrichmentController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureEnrichmentRetryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureEnrichmentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "captures"
+        ]
+      }
+    },
     "/api/v1/blog/site": {
       "get": {
         "operationId": "BlogController_site",
@@ -10070,6 +10151,40 @@
           "webPath"
         ]
       },
+      "CaptureEnrichmentSummaryDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "extracting",
+              "summarizing",
+              "ready",
+              "unavailable",
+              "skipped"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "title",
+          "summary",
+          "errorCode"
+        ]
+      },
       "CaptureOrganizationDto": {
         "type": "object",
         "properties": {
@@ -10135,6 +10250,15 @@
               "web",
               "cli",
               "extension"
+            ]
+          },
+          "enrichment": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaptureEnrichmentSummaryDto"
+              }
             ]
           },
           "organizationState": {
@@ -10494,6 +10618,161 @@
           "documentId",
           "captureRevision",
           "webPath"
+        ]
+      },
+      "CaptureExtractedBodyDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 40000
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "tavily"
+            ]
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "url",
+          "fetchedAt",
+          "provider",
+          "truncated"
+        ]
+      },
+      "CaptureAiResultDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "suggestions": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limitations": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "suggestions",
+          "limitations"
+        ]
+      },
+      "CaptureEnrichmentDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "extracting",
+              "summarizing",
+              "ready",
+              "unavailable",
+              "skipped"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaptureExtractedBodyDto"
+              }
+            ]
+          },
+          "result": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaptureAiResultDto"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "title",
+          "summary",
+          "errorCode",
+          "body",
+          "result",
+          "updatedAt"
+        ]
+      },
+      "CaptureEnrichmentStateDto": {
+        "type": "object",
+        "properties": {
+          "enrichment": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaptureEnrichmentDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "enrichment"
+        ]
+      },
+      "CaptureEnrichmentRetryDto": {
+        "type": "object",
+        "properties": {
+          "clientOperationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Unknown properties are rejected.",
+        "required": [
+          "clientOperationId"
         ]
       },
       "BlogLinkDto": {

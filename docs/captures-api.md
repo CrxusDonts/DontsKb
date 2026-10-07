@@ -57,6 +57,23 @@
 
 投影可以在受控数据操作中把选定工作区的 `source_hostname` 置 NULL 后重建（无来源行除外）。这是派生数据修复，仍应遵循数据库操作的备份要求；无需修改原始来源或幂等记录。回滚应用可保留新增列/索引，旧版会忽略它们；不要重写已有迁移。大规模旧数据的首次搜索可能有额外回填延迟，若规模增长，可复用同一批处理在维护窗口预热。
 
+## 自动正文提取与 AI 处理
+
+公开创建请求由服务端绑定当前认证 session ID，与卡片同事务写入 `capture_enrichments`。session ID 不由客户端提供，也不包含访问 JWT。保存回执格式不变，不等待外部服务；同操作重放返回原回执且不重复排队。旧卡片不自动批量入队。
+
+列表和卡片详情新增 `enrichment: { status, title, summary, errorCode } | null`，不包含网页正文、建议全文、内部 session/lease 或模型凭据。`displayTitle` 优先级是用户标题、AI 标题、元信息标题、原始首行、来源 URL。AI 更新不增加卡片 `revision` 或 `updatedAt`，避免与标题/备注编辑产生无意义冲突。
+
+| 接口 | 契约 |
+| --- | --- |
+| `GET /api/v1/captures/:id/enrichment` | 返回 `{ enrichment }`；尚未入队为 null；存在时含 body/result/updatedAt |
+| `POST /api/v1/captures/:id/enrichment/retry` | 严格请求 `{ clientOperationId: UUID }`；当前会话入队，返回当前处理记录 |
+
+`status` 是 `pending`、`extracting`、`summarizing`、`ready`、`unavailable`、`skipped`，与 `organizationState` 无关。仅处理成功且取得本任务有效 JSON draft 才是 ready。`body` 为 `{ text, url, fetchedAt, provider: "tavily", truncated } | null`，正文最多 40,000 字符。`result` 为 `{ title, summary, suggestions, limitations } | null`；标题 300、摘要 2,000、建议 1–5 条且每条 500、限制 1,000 字符。正文截断必须附限制说明。
+
+仅 unavailable 或未入队可发起新重试；相同当前操作号幂等返回，处理中/已完成/已跳过的新操作返回 409。失败保留已经提取的正文；用户重试中断/失败 Agent 时复用原 Task。旧 worker 必须同时匹配处理操作号、租约所有者、租约到期时间及正常卡片，过期或已回收卡片不能接收结果。权限沿用工作区成员及卡片所有者；跨账号读取/重试返回 404。
+
+常见错误码：`network_unconfigured`、`extraction_failed`、`session_revoked`、`interrupted`、`agent_failed`、`missing_result`、`incomplete_result`、`invalid_result`、`agent_unavailable`、`capture_trashed`；图片仅附件为 `skipped/image_unsupported`。回收中的处理任务停止 Agent 后转为 `unavailable/capture_trashed`，不写入 AI 结果，恢复后可重试。网络未配置时不使用搜索片段替代正文。数据库写入成功不会因这些处理错误变成保存失败。
+
 ## 关联与整理为页面
 
 | 接口 | 契约 |

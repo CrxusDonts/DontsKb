@@ -1,8 +1,8 @@
-import { DialogFrame } from '../../ui/dialog';
 import { ArrowsOutIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../../ui/button';
+import { DialogFrame } from '../../ui/dialog';
 import './image-viewer.css';
 
 type ImageProps = {
@@ -14,14 +14,21 @@ type ImageProps = {
 };
 
 /** The caller owns the URL and its authorization lifecycle; the viewer never stores or fetches grants. */
-export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: (() => void) | undefined }) {
+export function ZoomableImage({
+  onSelect,
+  previewSizing = 'full-width',
+  ...props
+}: ImageProps & {
+  onSelect?: (() => void) | undefined;
+  previewSizing?: 'full-width' | 'intrinsic';
+}) {
   const [open, setOpen] = useState(false);
   const [returnTarget, setReturnTarget] = useState<HTMLButtonElement | null>(null);
   return (
     <>
       <button
         type="button"
-        className="image-preview-trigger group relative mx-auto block w-full max-w-full cursor-zoom-in rounded-xl border-0 bg-transparent p-0"
+        className={`image-preview-trigger group relative mx-auto max-w-full cursor-zoom-in rounded-xl border-0 bg-transparent p-0 ${previewSizing === 'intrinsic' ? 'flex min-h-11 min-w-11 w-fit items-center justify-center' : 'block w-full'}`}
         aria-label={`${onSelect ? '选中图片' : '放大查看'}：${props.alt}`}
         title={onSelect ? '点击选中图片' : '点击放大查看'}
         onClick={event => {
@@ -32,7 +39,11 @@ export function ZoomableImage({ onSelect, ...props }: ImageProps & { onSelect?: 
           }
         }}
       >
-        <img className="block h-auto w-full" {...props} draggable={false} />
+        <img
+          className={`block h-auto ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
+          {...props}
+          draggable={false}
+        />
         {!onSelect && (
           <span
             className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-subtle bg-raised text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"

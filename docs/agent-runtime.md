@@ -2,19 +2,21 @@
 
 正文仍以带版本的编辑器 JSON 为权威数据；Markdown 只是供模型阅读的投影。模型不直接保存 Markdown，也不绕过修订检查和提案审批。
 
-## AgentHarness 会话
+## Pi Durable 会话
 
-内置助手的新请求由 Pi 0.85.1 的 `AgentHarness` 执行。一个 DontsKb 对话对应一个 Pi Session，当前只使用 `main` lane；应用 Run ID 同时作为 Pi operationId，因此 HTTP 响应丢失或进程中断后可以查询同一 operation 并继续驱动。用户停止会请求取消当前 Pi operation，页面断开只停止观察。
+内置助手由固定版本 1.0.4 的 `pi-durable`、`pi-ai` 和 Chord 执行，直接采用官方 `Harness.open()` 与 Conversation/Submission/Task 契约，不保留旧 Harness 接口转换。一个 DontsKb 对话使用独立 Storage 上的 root Conversation；应用 Run ID 作为 Submission requestId，重复调用找回同一持久输入。用户停止显式取消会话；页面断开只停止观察。宿主关闭保留未结束的 Durable 工作，同 Run 在新的 fenced 宿主恢复；新 Run 准入前先终止上一个已被应用取消的残留运行。
 
-Pi Session 通过官方 typed Write 原子写入 `agent_pi_entries`、`agent_pi_values`、`agent_pi_list_elements` 与 `agent_pi_usage`，`agent_pi_sessions` 只保存版本、序号和统计。提交事务同时锁定权威 Run ownership/fencing；分支查询在 PostgreSQL 父链上有界执行，摘要后的常用 newest-first 查询会在最近 compaction 处停止。记录固定 `piVersion` 和 `storageVersion`，版本不匹配时拒绝写入。旧的 Agent checkpoint 不导入、不读取、不双写；旧消息继续用于界面历史，已有提案和确认回执仍由业务表负责。
+PostgreSQL 的 `agent_pi_durable_commits` 保存官方 StorageWrite 的原子提交日志，`agent_pi_durable_sessions` 保存版本、提交序号和持久 ID 分配。提交事务锁定权威 Run ownership/fencing 与存储头，校验租约和预期序号；数据库确认成功后才应用官方 `MemoryStorage.prepareCommit()` 的可见投影。日志保存 JSON 文本以无损保留 JavaScript 字符串，重新打开按顺序重建官方查询状态。恢复时间和内存随完整日志增长；当前未压缩日志或回收旧 checkpoint 字节，类型化查询仍遵守官方当前状态/终态语义。未知提交结果使当前存储失效，必须重新打开。
 
-普通模型请求、重试和原生摘要统一通过 Pi Models 连接，并继续使用 DontsKb 的安全 provider fetch 与动态密钥读取。知识工具通过 Harness 的 invocationId 获得稳定恢复身份；读取类工具允许安全重放，建议稿和材料写入使用该身份生成稳定业务键。正常结束前由 `before_run_end` 按 Task 的当前目标版本、全部验收项、建议稿归属和正式回执检查结果，缺少结果时最多追加两次具体反馈；同一持久边界重入返回同一决定且不重复计数。
+用户已明确允许舍弃历史执行记录，`0020_pi_durable_storage` 删除旧 Pi 五张执行表；不转换旧 Session、lane、operation 或 checkpoint。迁移把旧 running/queued Run 标为 interrupted 并失效所有权，对应 active Task 标为 blocked。正式文档、Task 材料、建议稿和回执保留；waiting_confirmation Run 保留以继续审批。旧应用消息可供界面阅读，不作为新模型执行历史。
 
-每个请求创建 Task；明确继续从该 Task 最新已结束 Run 创建新 Run，保留原目标、材料与累计用量，并获得新的单 Run 预算。`lane.watch` 的官方快照经过公共 DTO 投影为运行进度，复杂任务在助手面板显示清单、材料数量、验收反馈和继续入口。简单回答不显示空任务卡。
+普通模型请求和原生摘要统一通过 Pi Models 连接，继续使用安全 provider fetch、动态密钥读取和预算预留；模型自动重试关闭。知识工具保持顺序执行，以应用 conversationId 和 Durable tool taskId 组成稳定 invocationId；读取类工具允许 safe 重放，写入工具保留稳定业务键和回执。正常结束前由 `GenerationTask.onYield` 检查当前目标版本、全部验收项、建议稿归属和正式回执，缺项最多追加两次具体反馈。固定 generation memo 保持重入决定与计数一致；已通过检查但恢复后的答案内容改变时，转入新 generation 重新检查。关键上下文、验收、预算或事件持久化失败必须使应用执行失败；验收钩子异常显式继续至待恢复边界，不能被 Pi 的报告回调吞掉后保存为未经检查的完成结果。
+
+每个请求创建业务 Task；明确继续从该 Task 最新已结束 Run 创建新 Run，保留原目标、材料与累计用量，并获得新的单 Run 预算。官方 `watchEvents` 的会话快照和模型/工具事件投影为运行进度与步骤，复杂任务在助手面板显示清单、材料数量、验收反馈和继续入口。简单回答不显示空任务卡。
 
 `define_task` 只能扩展既有验收范围和提高交付等级；它向模型发布固定的 delivery 枚举以及进展项 `id`、`label`、`status` 结构，`update_task_progress` 复用同一组状态。`submit_task_result` 绑定当前 goalRevision 和属于该 Task 的建议稿，验收项必须逐字归入 satisfied 或 unmet；修订冲突会返回期望值和提交值，漏项会返回当前验收项及缺失项。确认、拒绝、冲突与过期会重算 Task 状态，正式修改只有在结果列出的每一份必要建议稿都有权威 applied receipt 时完成。
 
-可信工作方法以版本化 `resources/skills/*/SKILL.md` 为单一来源，通过 Harness `resources.skills` 发布，并由 `load_work_method` 按注册名读取。任务材料为 evidence/note/draft 追加版本：每任务最多 100 个版本、每份 64 KiB、总计 1 MiB；公共和控制快照只返回索引与大小，正文通过带会话授权的 task/artifact/revision 接口或 `read_task_artifact` 每页 12,000 字符读取。evidence 必须携带真实读取工具签发的 token。
+可信工作方法以版本化 `resources/skills/*/SKILL.md` 为单一来源，通过扩展提示区段发布名称、描述和版本，并由 `defineTool()` 注册的 `load_work_method` 按名读取正文。任务材料为 evidence/note/draft 追加版本：每任务最多 100 个版本、每份 64 KiB、总计 1 MiB；公共和控制快照只返回索引与大小，正文通过带会话授权的 task/artifact/revision 接口或 `read_task_artifact` 每页 12,000 字符读取。evidence 必须携带真实读取工具签发的 token。
 
 ## 阅读协议
 
@@ -42,7 +44,7 @@ Pi Session 通过官方 typed Write 原子写入 `agent_pi_entries`、`agent_pi_
 
 相同参数再次得到相同错误码时，第二次即标记为不可重试，并要求模型停止重试、如实说明未完成的部分。守卫按运行独立计数，上一次运行的失败不会预先阻止本次相同调用。
 
-历史窗口由 Pi 原生 compaction 管理，完整 entry 仍保存在 Session。`transform_context` 在每次模型请求前重新投影当前 Task 目标、验收、进展和材料索引；模型按需分页读回材料正文，因此摘要不会把业务目标或材料入口变成唯一副本。
+历史窗口由 Pi Durable 原生 compaction 管理，完整 entry 仍保存在执行存储。`GenerationTask.beforeRequest` 在每次模型请求前重新投影当前 Task 目标、验收、进展和材料索引；私有图片只进入本次请求，不写进执行日志。模型按需分页读回材料正文，因此摘要不会把业务目标或材料入口变成唯一副本。已无消费者的旧自定义上下文裁剪实现已移除。
 
 当前运行预算仍为 12 次模型调用、32 次工具调用。策略用于引导模型，不能保证每个模型完全遵循；修订、资源归属和事务一致性由应用写入边界强制保证。
 
@@ -79,3 +81,9 @@ Pi Session 通过官方 typed Write 原子写入 `agent_pi_entries`、`agent_pi_
 会话快照返回最近 30 条消息对应的运行、提案、任务和材料，再合并所有仍待处理工作。更早消息通过游标加载；消息页除 `items,nextCursor` 外同时返回 `runs,proposals,tasks,artifacts`，公开投影隐藏租约、供应商绑定与内部审批请求。Web 保留已加载历史，材料按 taskId、id、revision 合并，不覆盖同一材料的旧版本。
 
 API 关闭时先拒绝新运行、续跑和提案审批，停止队列出队，再取消运行并等待已准入事务、审批及运行收尾；等待上限 10 秒，之后才进入观察器与数据库关闭阶段。不响应取消的提供方可能超时，遗留运行由租约恢复机制处理；关闭期间不会启动下一条排队运行。
+
+## 收集卡片自动处理
+
+收集模块复用 `AgentNetwork.extract`、`AgentConversationService` 和 `AgentService`，没有独立模型循环。服务器内部 `sendCaptureEnrichment` 创建带 `toolScope=capture_enrichment` 的持久 Run；客户端消息契约无法指定范围，续跑保留范围。仅开放附带材料分页读取、Task 定义/进度/产物/结果工具，不开放知识库读取、联网搜索和正式页面写入。每个此类 Run 最多 6 次模型请求、16 次工具调用，仍受原有 5 分钟超时、认证会话和租约栅栏限制。
+
+冻结的原始输入和提取正文采用 draft contexts，长材料使用 `read_attached_context` 分页；AI 交付在本任务的 `kind=draft` 产物中，内容必须符合收集结果 JSON schema。聊天结束、其他任务材料、缺失/无效 draft 都不算处理成功。队列记录持久化 conversation/run/task 绑定与独立处理操作号，丢失绑定时找回原操作；中断经用户重试续跑，完成任务没有有效结果则新建一个受限处理任务。正文独立保存，模型失败不丢正文，结果不直接写正式页面。

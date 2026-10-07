@@ -179,10 +179,38 @@ export class AgentService {
       artifacts: state.artifacts,
     };
   }
+  /** Internal background polling must address its operation, independent of the UI message window. */
+  async captureEnrichmentState(
+    actor: ActorContext,
+    id: string,
+    operationId: string,
+    runId?: string | null,
+    recover = true,
+  ) {
+    if (recover) await this.recover(actor, id);
+    const state = await this.store.readControl(actor, id, {
+      clientOperationId: operationId,
+      ...(runId ? { runId } : {}),
+      includeActive: false,
+      includeProposals: false,
+      includeArtifacts: true,
+    });
+    return { runs: state.runs.map(publicRun), tasks: state.tasks, artifacts: state.artifacts };
+  }
   send(actor: ActorContext, sessionId: string, id: string, input: SendAgentMessage) {
     return this.admit(() => this.sendAccepted(actor, sessionId, id, input));
   }
-  private async sendAccepted(actor: ActorContext, sessionId: string, id: string, input: SendAgentMessage) {
+  /** Internal application capability; HTTP message inputs cannot select this scope. */
+  sendCaptureEnrichment(actor: ActorContext, sessionId: string, id: string, input: SendAgentMessage) {
+    return this.admit(() => this.sendAccepted(actor, sessionId, id, input, 'capture_enrichment'));
+  }
+  private async sendAccepted(
+    actor: ActorContext,
+    sessionId: string,
+    id: string,
+    input: SendAgentMessage,
+    toolScope?: 'capture_enrichment',
+  ) {
     this.assertNotStopping();
     if (!(await this.store.authorize(actor, sessionId))) throw new AgentUnauthorizedError();
     await this.recover(actor, id);
@@ -219,6 +247,12 @@ export class AgentService {
         if (context.kind === 'asset') {
           if (!this.attachments || !context.assetId) throw new InvalidAgentRequestError('Attachment is unavailable');
           return this.attachments.freeze(actor, context.assetId);
+        }
+        // Server-created capture materials are frozen text, independent of formal pages.
+        // Keep ordinary client draft/selection authorization on its existing document path.
+        if (toolScope === 'capture_enrichment' && context.kind === 'draft' && !context.documentId) {
+          if (context.content !== undefined) parseEditorDocument(context.content);
+          return { ...context };
         }
         const document = await this.documents.get(actor, context.documentId as DocumentId);
         if (context.content !== undefined) parseEditorDocument(context.content);
@@ -299,7 +333,8 @@ export class AgentService {
           status: state.runs.some(run => isActive(run.status)) ? 'queued' : 'running',
           modelId: modelId!,
           modelBinding: binding,
-          networkEnabled: Boolean(config.tavily?.enabled && config.tavily.apiKey),
+          ...(toolScope ? { toolScope } : {}),
+          networkEnabled: !toolScope && Boolean(config.tavily?.enabled && config.tavily.apiKey),
           traceId: randomBytes(16).toString('hex'),
           createdAt: now,
           leaseOwner: this.owner,
@@ -516,11 +551,13 @@ export class AgentService {
               const task = state.tasks.find(item => item.id === run.taskId);
               if (!task) throw new AgentExecutionError('model_failed');
               if (kind === 'model') {
-                if ((currentRun.modelRequests ?? 0) >= 12) throw new AgentExecutionError('model_budget_exceeded');
+                if ((currentRun.modelRequests ?? 0) >= (run.toolScope ? 6 : 12))
+                  throw new AgentExecutionError('model_budget_exceeded');
                 currentRun.modelRequests = (currentRun.modelRequests ?? 0) + 1;
                 task.modelRequests++;
               } else {
-                if ((currentRun.toolCalls ?? 0) >= 32) throw new AgentExecutionError('model_budget_exceeded');
+                if ((currentRun.toolCalls ?? 0) >= (run.toolScope ? 16 : 32))
+                  throw new AgentExecutionError('model_budget_exceeded');
                 currentRun.toolCalls = (currentRun.toolCalls ?? 0) + 1;
                 task.toolCalls++;
               }
@@ -860,13 +897,19 @@ export class AgentService {
     const original = state.messages.find(message => message.runId === runId && message.role === 'user');
     // Resend the user's own words verbatim. Resume guidance is prompt scaffolding that turnPrompt
     // derives from resumedFrom, so it never enters the persisted transcript or stacks across retries.
-    return this.send(actor, sessionId, id, {
-      clientOperationId: operationId,
-      text: original?.text ?? '',
-      contexts: original?.contexts ?? [],
-      modelId: previous.modelId,
-      resumedFrom: runId,
-    });
+    return this.sendAccepted(
+      actor,
+      sessionId,
+      id,
+      {
+        clientOperationId: operationId,
+        text: original?.text ?? '',
+        contexts: original?.contexts ?? [],
+        modelId: previous.modelId,
+        resumedFrom: runId,
+      },
+      previous.toolScope,
+    );
   }
   async decide(
     actor: ActorContext,

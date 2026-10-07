@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { MemorySessionRepo, type Session, TODO_CONTEXT } from '@earendil-works/pi-agent-core';
 import { type AssistantMessage, createAssistantMessageEventStream } from '@earendil-works/pi-ai';
+import { MemoryStorage } from '@earendil-works/pi-durable';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
 import type {
   AgentObservationEnd,
   AgentObservationStart,
 } from '../../../../../src/modules/agent/application/agent-observer';
-import { PiAgentEngine, type PiSessionProvider } from '../../../../../src/modules/agent/infrastructure/pi-agent-engine';
+import { PiAgentEngine, type PiStorageProvider } from '../../../../../src/modules/agent/infrastructure/pi-agent-engine';
 
 const provider = vi.hoisted(() => ({ stream: vi.fn() }));
 vi.mock('@earendil-works/pi-ai/api/openai-responses', () => ({ streamSimple: provider.stream }));
@@ -67,19 +67,26 @@ function streamedResponse(text: string) {
   return stream;
 }
 
-class MemorySessions implements PiSessionProvider {
-  private readonly repo = new MemorySessionRepo();
-  private readonly sessions = new Map<string, Session['metadata']>();
+class MemorySessions implements PiStorageProvider {
+  private readonly stores = new Map<string, MemoryStorage>();
   async open(conversationId: string) {
-    const metadata = this.sessions.get(conversationId);
-    if (metadata) return this.repo.open(metadata, TODO_CONTEXT);
-    const session = await this.repo.create({ id: conversationId }, TODO_CONTEXT);
-    this.sessions.set(conversationId, session.metadata);
-    return session;
+    let store = this.stores.get(conversationId);
+    if (!store) {
+      store = new MemoryStorage();
+      // Each open owns a facade; closing it leaves the fixture's persistent backing state.
+      this.stores.set(conversationId, store);
+    }
+    return new Proxy(store, {
+      get(target, key) {
+        if (key === 'close') return async () => {};
+        const value = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
   }
 }
 
-function fixture(sessionProvider = new MemorySessions()) {
+function fixture(sessionProvider: PiStorageProvider = new MemorySessions()) {
   const spans: Array<{ start: AgentObservationStart; end: AgentObservationEnd | undefined }> = [];
   const emit = vi.fn(async (_type: string, _payload: Record<string, unknown>) => {});
   const input: Parameters<AgentEngine['execute']>[0] = {
@@ -126,7 +133,7 @@ function fixture(sessionProvider = new MemorySessions()) {
 
 beforeEach(() => provider.stream.mockReset());
 
-it('runs through AgentHarness and persists the lane transcript for the next run', async () => {
+it('runs through Durable Harness and persists the conversation transcript for the next run', async () => {
   const f = fixture();
   provider.stream.mockImplementationOnce(() => response('First')).mockImplementationOnce(() => response('Second'));
 
@@ -134,14 +141,12 @@ it('runs through AgentHarness and persists the lane transcript for the next run'
   await f.engine.execute({ ...f.input, runId: '00000000-0000-7000-8000-000000000002', prompt: 'Continue' });
 
   expect(provider.stream).toHaveBeenCalledTimes(2);
-  expect(provider.stream.mock.calls[0]![1].tools.map((tool: { name: string }) => tool.name)).toContain(
-    'load_work_method',
-  );
+  expect(JSON.stringify(provider.stream.mock.calls[0]![1].messages)).toContain('load_work_method');
   expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).toContain('First');
   expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Second' });
 });
 
-it('uses before_run_end follow-up to repair an incomplete result in the same durable operation', async () => {
+it('uses onYield continuation to repair an incomplete result in the same durable submission', async () => {
   const f = fixture();
   f.input.checkResult = vi.fn().mockResolvedValueOnce('请补齐引用。').mockResolvedValueOnce(undefined);
   provider.stream.mockImplementationOnce(() => response('Draft')).mockImplementationOnce(() => response('Final'));
@@ -188,7 +193,7 @@ it('refreshes trusted task and artifact metadata for the repair turn after conte
   expect(JSON.stringify(provider.stream.mock.calls[1]![1])).toContain('压缩后材料');
 });
 
-it('continues an operation that Pi already admitted before the caller lost its response', async () => {
+it('recovers an input that Durable already answered before the caller lost its response', async () => {
   const sessions = new MemorySessions();
   const f = fixture(sessions);
   provider.stream.mockImplementationOnce(() => response('Recovered'));
@@ -210,4 +215,344 @@ it('injects image bytes for the current run without persisting them in later tra
 
   expect(JSON.stringify(provider.stream.mock.calls[0]![1].messages)).toContain('private-image-bytes');
   expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).not.toContain('private-image-bytes');
+});
+
+it('reserves budgets and checks ownership before every model and tool execution', async () => {
+  const f = fixture();
+  const budgets: string[] = [];
+  let checks = 0;
+  const invocations: string[] = [];
+  f.input.check = async () => {
+    checks++;
+  };
+  f.input.reserveBudget = async kind => {
+    budgets.push(kind);
+  };
+  f.input.tools = [
+    {
+      name: 'read_fact',
+      description: 'Read fact',
+      properties: {},
+      required: [],
+      replay: 'safe',
+      execute: async (_args, execution) => {
+        invocations.push(execution!.invocationId);
+        return { fact: 'durable' };
+      },
+    },
+  ];
+  const toolStream = response('');
+  const toolMessage = await toolStream.result();
+  toolMessage.content = [{ type: 'toolCall', id: 'read-call', name: 'read_fact', arguments: {} }];
+  toolMessage.stopReason = 'toolUse';
+  const call = createAssistantMessageEventStream();
+  call.push({ type: 'done', reason: 'toolUse', message: toolMessage });
+  call.end(toolMessage);
+  provider.stream.mockImplementationOnce(() => call).mockImplementationOnce(() => response('Read fact'));
+
+  await f.engine.execute(f.input);
+
+  expect(budgets).toEqual(['model', 'tool', 'model']);
+  expect(checks).toBeGreaterThanOrEqual(3);
+  expect(invocations).toHaveLength(1);
+  expect(invocations[0]).toMatch(/^conversation:\d+$/);
+  expect(f.emit).toHaveBeenCalledWith(
+    'tool_status',
+    expect.objectContaining({ name: 'read_fact', status: 'completed' }),
+  );
+});
+
+it('fails the application run when Durable reports a completion-hook error', async () => {
+  const f = fixture();
+  f.input.checkResult = async () => {
+    throw new Error('completion persistence failed');
+  };
+  provider.stream.mockImplementationOnce(() => response('Unchecked'));
+
+  await expect(f.engine.execute(f.input)).rejects.toThrow('completion persistence failed');
+  expect(f.emit.mock.calls.some(([type]) => type === 'assistant_message')).toBe(false);
+});
+
+it('does not request the model after trusted task context fails', async () => {
+  const f = fixture();
+  f.input.taskContext = async () => {
+    throw new Error('trusted state unavailable');
+  };
+  provider.stream.mockImplementationOnce(() => response('Untrusted'));
+
+  await expect(f.engine.execute(f.input)).rejects.toThrow('trusted state unavailable');
+  expect(provider.stream).not.toHaveBeenCalled();
+});
+
+function hangUntilAborted(message: AssistantMessage, signal: AbortSignal) {
+  const stream = createAssistantMessageEventStream();
+  signal.addEventListener(
+    'abort',
+    () => {
+      const aborted = { ...message, stopReason: 'aborted' as const };
+      stream.push({ type: 'error', reason: 'aborted', error: aborted });
+      stream.end(aborted);
+    },
+    { once: true },
+  );
+  return stream;
+}
+
+it('resumes the same admitted input after the host disconnects without appending it twice', async () => {
+  const f = fixture();
+  const host = new AbortController();
+  f.input.signal = host.signal;
+  const message = await response('Interrupted').result();
+  provider.stream.mockImplementationOnce((_model, _context, options) => hangUntilAborted(message, options.signal));
+  const abandoned = f.engine.execute(f.input);
+  const rejected = expect(abandoned).rejects.toBeTruthy();
+  await vi.waitFor(() => expect(provider.stream).toHaveBeenCalledTimes(1));
+  host.abort('host');
+  await rejected;
+  provider.stream.mockImplementationOnce(() => response('Recovered'));
+
+  await f.engine.execute({ ...f.input, signal: new AbortController().signal });
+
+  const messages = provider.stream.mock.calls[1]![1].messages as Array<{ role: string; content: unknown }>;
+  expect(messages.filter(message => message.role === 'user' && message.content === 'Read')).toHaveLength(1);
+  expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Recovered' });
+});
+
+it('settles a user cancellation instead of resuming the cancelled input', async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  f.input.signal = controller.signal;
+  const message = await response('Interrupted').result();
+  provider.stream.mockImplementationOnce((_model, _context, options) => hangUntilAborted(message, options.signal));
+  const execution = f.engine.execute(f.input);
+  const rejected = expect(execution).rejects.toBeTruthy();
+  await vi.waitFor(() => expect(provider.stream).toHaveBeenCalledTimes(1));
+  controller.abort('user');
+  await rejected;
+
+  await expect(f.engine.execute({ ...f.input, signal: new AbortController().signal })).rejects.toThrow();
+
+  expect(provider.stream).toHaveBeenCalledTimes(1);
+  expect(f.emit.mock.calls.some(([type]) => type === 'assistant_message')).toBe(false);
+});
+
+it.each([
+  { replay: 'safe' as const, calls: 2 },
+  { replay: 'never' as const, calls: 1 },
+])('honors $replay replay policy and stable invocation identity after host loss', async ({ replay, calls }) => {
+  const f = fixture();
+  const host = new AbortController();
+  f.input.signal = host.signal;
+  const invocations: string[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  f.input.tools = [
+    {
+      name: 'read_fact',
+      description: 'Read fact',
+      properties: {},
+      required: [],
+      replay,
+      execute: async (_args, execution) => {
+        invocations.push(execution!.invocationId);
+        if (invocations.length === 1) await gate;
+        return { fact: 'durable' };
+      },
+    },
+  ];
+  const toolMessage = await response('').result();
+  toolMessage.content = [{ type: 'toolCall', id: 'read-call', name: 'read_fact', arguments: {} }];
+  toolMessage.stopReason = 'toolUse';
+  const call = createAssistantMessageEventStream();
+  call.push({ type: 'done', reason: 'toolUse', message: toolMessage });
+  call.end(toolMessage);
+  provider.stream.mockImplementationOnce(() => call);
+  const abandoned = f.engine.execute(f.input);
+  const rejected = expect(abandoned).rejects.toBeTruthy();
+  await vi.waitFor(() => expect(invocations).toHaveLength(1));
+  host.abort('host');
+  release();
+  await rejected;
+  provider.stream.mockImplementationOnce(() => response('Recovered tool'));
+
+  await f.engine.execute({ ...f.input, signal: new AbortController().signal });
+
+  expect(invocations).toHaveLength(calls);
+  if (replay === 'safe') expect(invocations[1]).toBe(invocations[0]);
+  expect(invocations[0]).toMatch(/^conversation:\d+$/);
+  expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Recovered tool' });
+});
+
+it('stops immediately when a tool budget reservation fails', async () => {
+  const f = fixture();
+  let executed = false;
+  f.input.reserveBudget = async kind => {
+    if (kind === 'tool') throw new Error('tool budget exhausted');
+  };
+  f.input.tools = [
+    {
+      name: 'read_fact',
+      description: 'Read fact',
+      properties: {},
+      required: [],
+      replay: 'safe',
+      execute: async () => {
+        executed = true;
+        return { fact: 'durable' };
+      },
+    },
+  ];
+  const toolMessage = await response('').result();
+  toolMessage.content = [{ type: 'toolCall', id: 'read-call', name: 'read_fact', arguments: {} }];
+  toolMessage.stopReason = 'toolUse';
+  const call = createAssistantMessageEventStream();
+  call.push({ type: 'done', reason: 'toolUse', message: toolMessage });
+  call.end(toolMessage);
+  provider.stream.mockImplementationOnce(() => call).mockImplementationOnce(() => response('Must not continue'));
+
+  await expect(f.engine.execute(f.input)).rejects.toThrow('tool budget exhausted');
+
+  expect(executed).toBe(false);
+  expect(provider.stream).toHaveBeenCalledTimes(1);
+});
+
+it('keeps safe structured tool failures readable by the model and application events', async () => {
+  const f = fixture();
+  f.input.tools = [
+    {
+      name: 'read_fact',
+      description: 'Read fact',
+      properties: {},
+      required: [],
+      replay: 'safe',
+      execute: async () => {
+        const error = new Error('private backend diagnostic');
+        error.name = 'RevisionConflictError';
+        throw error;
+      },
+    },
+  ];
+  const toolMessage = await response('').result();
+  toolMessage.content = [{ type: 'toolCall', id: 'read-call', name: 'read_fact', arguments: {} }];
+  toolMessage.stopReason = 'toolUse';
+  const call = createAssistantMessageEventStream();
+  call.push({ type: 'done', reason: 'toolUse', message: toolMessage });
+  call.end(toolMessage);
+  provider.stream.mockImplementationOnce(() => call).mockImplementationOnce(() => response('Read again'));
+
+  await f.engine.execute(f.input);
+
+  expect(f.emit).toHaveBeenCalledWith(
+    'tool_status',
+    expect.objectContaining({ status: 'failed', failureCode: 'revision_conflict' }),
+  );
+  const messages = JSON.stringify(provider.stream.mock.calls[1]![1].messages);
+  expect(messages).toContain('revision_conflict');
+  expect(messages).not.toContain('private backend diagnostic');
+});
+
+it.each([{ feedback: '补齐材料。' }, { feedback: undefined }])(
+  'preserves a persisted completion decision and validates changed answers after host loss ($feedback)',
+  async ({ feedback }) => {
+    const host = new AbortController();
+    const memories = new MemorySessions();
+    let interrupt = true;
+    const sessions: PiStorageProvider = {
+      async open(conversationId) {
+        const backing = await memories.open(conversationId);
+        return new Proxy(backing, {
+          get(target, key) {
+            if (key === 'commit')
+              return async (
+                writes: Parameters<MemoryStorage['commit']>[0],
+                context: Parameters<MemoryStorage['commit']>[1],
+              ) => {
+                const seq = await target.commit(writes, context);
+                if (
+                  interrupt &&
+                  writes.some(
+                    write =>
+                      write.type === 'task' &&
+                      Object.keys(write.value.memos ?? {}).some(key => key.startsWith('dontskb.boundary')),
+                  )
+                ) {
+                  interrupt = false;
+                  host.abort('host');
+                  await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                return seq;
+              };
+            const value = Reflect.get(target, key);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+      },
+    };
+    const f = fixture(sessions);
+    f.input.signal = host.signal;
+    f.input.checkResult = vi.fn().mockResolvedValueOnce(feedback).mockResolvedValueOnce(undefined);
+    provider.stream.mockImplementationOnce(() => response('Draft'));
+    await expect(f.engine.execute(f.input)).rejects.toBeTruthy();
+    provider.stream
+      .mockImplementationOnce(() => response('Recovered draft'))
+      .mockImplementationOnce(() => response('Final'));
+
+    await f.engine.execute({ ...f.input, signal: new AbortController().signal });
+
+    expect(f.input.checkResult).toHaveBeenCalledTimes(2);
+    expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Final' });
+    expect(JSON.stringify(provider.stream.mock.calls[2]![1].messages)).toContain(feedback ?? 'answer changed');
+  },
+);
+
+it('aborts an older orphan before using the replacement run budgets and prompt', async () => {
+  const f = fixture();
+  const host = new AbortController();
+  const budgets: string[] = [];
+  f.input.signal = host.signal;
+  f.input.reserveBudget = async kind => {
+    budgets.push(kind);
+  };
+  const message = await response('Interrupted').result();
+  provider.stream.mockImplementationOnce((_model, _context, options) => hangUntilAborted(message, options.signal));
+  const abandoned = f.engine.execute(f.input);
+  const rejected = expect(abandoned).rejects.toBeTruthy();
+  await vi.waitFor(() => expect(provider.stream).toHaveBeenCalledTimes(1));
+  host.abort('host');
+  await rejected;
+  budgets.length = 0;
+  provider.stream.mockImplementationOnce(() => response('Replacement'));
+
+  await f.engine.execute({
+    ...f.input,
+    runId: 'replacement-run',
+    prompt: 'New request',
+    signal: new AbortController().signal,
+  });
+
+  expect(budgets).toEqual(['model']);
+  expect(provider.stream).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).toContain('New request');
+  expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Replacement' });
+});
+
+it('revalidates an input after a completion-hook failure instead of recovering an unchecked answer', async () => {
+  const f = fixture();
+  f.input.checkResult = async () => {
+    throw new Error('completion persistence failed');
+  };
+  provider.stream.mockImplementationOnce(() => response('Unchecked'));
+  await expect(f.engine.execute(f.input)).rejects.toThrow('completion persistence failed');
+  const validate = vi.fn(async () => undefined);
+  provider.stream.mockImplementationOnce(() => response('Validated'));
+
+  await f.engine.execute({ ...f.input, checkResult: validate });
+
+  expect(validate).toHaveBeenCalledTimes(1);
+  expect(f.emit).toHaveBeenCalledWith('assistant_message', { text: 'Validated' });
+  expect(f.emit.mock.calls.filter(([type]) => type === 'assistant_message')).toEqual([
+    ['assistant_message', { text: 'Validated' }],
+  ]);
 });

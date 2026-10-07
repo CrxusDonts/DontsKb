@@ -1,3 +1,11 @@
+import { AgentNetwork } from '../agent/application/network-tools';
+import { SettingsModule } from '../settings/settings.module';
+import { SettingsService } from '../settings/application/settings-service';
+import { CaptureEnrichmentStore } from './application/capture-enrichment-ports';
+import { CaptureEnrichmentService } from './application/capture-enrichment-service';
+import { DrizzleCaptureEnrichmentStore } from './infrastructure/drizzle-capture-enrichment-store';
+import { CaptureEnrichmentRunner } from './infrastructure/capture-enrichment-runner';
+import { CaptureEnrichmentController } from './interfaces/http/capture-enrichment.controller';
 import { AgentModule } from '../agent/agent.module';
 import { AgentService } from '../agent/application/agent-service';
 import { AgentConversationService } from '../agent/application/agent-conversation-service';
@@ -21,10 +29,31 @@ import { SafeWebFetcher } from './infrastructure/safe-web-fetcher';
 import { CaptureController } from './interfaces/http/capture.controller';
 import { CaptureProblemDetailsFilter } from './interfaces/http/capture-problem-details.filter';
 @Module({
-  imports: [DatabaseModule, IdentityModule, AgentModule],
-  controllers: [CaptureWorkflowController, CaptureController],
+  imports: [DatabaseModule, IdentityModule, AgentModule, SettingsModule],
+  controllers: [CaptureWorkflowController, CaptureController, CaptureEnrichmentController],
   providers: [
     CaptureProblemDetailsFilter,
+    {
+      provide: CaptureEnrichmentStore,
+      inject: [DatabaseConnection],
+      useFactory: (connection: DatabaseConnection) => new DrizzleCaptureEnrichmentStore(connection.db),
+    },
+    {
+      provide: CaptureEnrichmentService,
+      inject: [CaptureEnrichmentStore, AgentNetwork, SettingsService, AgentService, AgentConversationService],
+      useFactory: (
+        store: CaptureEnrichmentStore,
+        network: AgentNetwork,
+        settings: SettingsService,
+        agent: AgentService,
+        conversations: AgentConversationService,
+      ) => new CaptureEnrichmentService(store, network, settings, agent, conversations),
+    },
+    {
+      provide: CaptureEnrichmentRunner,
+      inject: [CaptureEnrichmentService],
+      useFactory: (service: CaptureEnrichmentService) => new CaptureEnrichmentRunner(service),
+    },
     {
       provide: CaptureWorkflowService,
       inject: [DatabaseConnection],

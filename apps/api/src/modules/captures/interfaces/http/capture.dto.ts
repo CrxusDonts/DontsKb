@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema, OmitType } from '@nestjs/swagger';
+import { CaptureEnrichmentSummaryDto } from './capture-enrichment.dto';
 import type { CaptureDetail, CaptureReceipt } from '../../application/capture-ports';
 
 const closedSchema = { additionalProperties: false, description: 'Unknown properties are rejected.' };
@@ -96,6 +97,8 @@ export class CaptureDetailDto extends OmitType(CreateCaptureDto, [
   'sourceUrl',
   'assetIds',
 ] as const) {
+  @ApiPropertyOptional({ type: CaptureEnrichmentSummaryDto, nullable: true })
+  enrichment?: CaptureEnrichmentSummaryDto | null;
   @ApiProperty({ enum: ['pending', 'organized', 'archived'] }) organizationState!: CaptureDetail['organizationState'];
   @ApiProperty({ enum: ['pending', 'organized'], nullable: true }) archivedFrom!: CaptureDetail['archivedFrom'];
   @ApiPropertyOptional({

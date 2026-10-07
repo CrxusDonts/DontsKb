@@ -6,6 +6,7 @@ import {
   captureAssetReferences,
   captureDocumentLinks,
   capturePreviewJobs,
+  captureEnrichments,
   captures,
   documents,
   workspaceMembers,
@@ -61,7 +62,12 @@ const assetIds = sql<string[]>`array(select "capture_asset_references"."asset_id
         and "capture_asset_references"."capture_id" = "captures"."id"
       order by "capture_asset_references"."asset_id")`.as('asset_ids');
 
-const captureListingColumns = { ...getTableColumns(captures), organization, assetIds };
+const enrichment = sql<import('../application/capture-enrichment-ports').CaptureEnrichmentSummary | null>`(
+  select jsonb_build_object('status', "capture_enrichments"."status", 'title', "capture_enrichments"."result"->>'title',
+  'summary', "capture_enrichments"."result"->>'summary', 'errorCode', "capture_enrichments"."error_code") from ${captureEnrichments}
+  where "capture_enrichments"."capture_id" = "captures"."id" and "capture_enrichments"."workspace_id" = "captures"."workspace_id"
+)`.as('enrichment');
+const captureListingColumns = { ...getTableColumns(captures), organization, assetIds, enrichment };
 
 export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   constructor(private readonly db: DatabaseClient) {}
@@ -85,7 +91,9 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
       .from(captures)
       .where(and(eq(captures.workspaceId, workspaceId), eq(captures.id, id)))
       .limit(1);
-    return row ? { ...toCapture(row), organization: row.organization, assetIds: row.assetIds } : null;
+    return row
+      ? { ...toCapture(row), organization: row.organization, assetIds: row.assetIds, enrichment: row.enrichment }
+      : null;
   }
   async findByClientOperationId(workspaceId: string, actorId: string, operationId: string) {
     const [row] = await this.db
@@ -104,7 +112,7 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
   async save(capture: Capture, requestHash: string) {
     await this.create(capture, requestHash, []);
   }
-  async create(capture: Capture, requestHash: string, assetIds: readonly string[]) {
+  async create(capture: Capture, requestHash: string, assetIds: readonly string[], sessionId?: string) {
     return this.db.transaction(async tx => {
       // Match document/agent writers and orphan cleanup: workspace first, then
       // membership/owner/capture and asset rows. A committed deleting marker can
@@ -192,6 +200,17 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
           createdAt: capture.createdAt,
           updatedAt: capture.updatedAt,
         });
+      if (sessionId)
+        await tx.insert(captureEnrichments).values({
+          captureId: capture.id,
+          workspaceId: capture.workspaceId,
+          operationId: capture.clientOperationId,
+          sessionId,
+          status: 'pending',
+          availableAt: capture.createdAt,
+          createdAt: capture.createdAt,
+          updatedAt: capture.createdAt,
+        });
       return { receipt, created: true };
     });
   }
@@ -242,7 +261,12 @@ export class DrizzleCaptureRepository implements CaptureStore, PreviewJobStore {
       )
       .orderBy(desc(captures.createdAt), desc(captures.id))
       .limit(query.limit);
-    return rows.map(row => ({ ...toCapture(row), organization: row.organization, assetIds: row.assetIds }));
+    return rows.map(row => ({
+      ...toCapture(row),
+      organization: row.organization,
+      assetIds: row.assetIds,
+      enrichment: row.enrichment,
+    }));
   }
   async update(actor: ActorContext, id: string, baseRevision: number, mutation: CaptureMutation) {
     return this.db.transaction(async tx => {

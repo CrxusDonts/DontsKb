@@ -910,5 +910,16 @@ export function createAgentTools(
       },
     ),
   );
+  if (run.toolScope === 'capture_enrichment') {
+    const allowed = new Set([
+      'read_attached_context',
+      'define_task',
+      'update_task_progress',
+      'read_task_artifact',
+      'save_task_artifact',
+      'submit_task_result',
+    ]);
+    return tools.filter(tool => allowed.has(tool.name));
+  }
   return tools;
 }

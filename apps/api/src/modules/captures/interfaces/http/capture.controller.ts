@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   UseFilters,
 } from '@nestjs/common';
@@ -29,7 +30,10 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger';
 import { z } from 'zod';
-import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
+import {
+  InjectActorContext,
+  type ActorContextRequest,
+} from '../../../identity/interfaces/http/actor-context.decorator';
 import { ProblemDetailsDto } from '../../../knowledge/interfaces/http/document.dto';
 import { CaptureDocumentService } from '../../application/capture-document-service';
 import {
@@ -90,11 +94,13 @@ export class CaptureController {
   @ApiNotFoundResponse(problem)
   async create(
     @Body() raw: unknown,
+    @Req() request: ActorContextRequest,
     @Res({ passthrough: true }) response: { status(code: number): unknown },
   ): Promise<CaptureReceiptDto> {
     const result = await this.captures.createWithOutcome(
       this.actor,
       parseCaptureInput(createCaptureRequestSchema, raw),
+      request.authSessionId,
     );
     response.status(result.created ? 201 : 200);
     return result.receipt;

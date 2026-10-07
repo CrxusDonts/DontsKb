@@ -22,17 +22,19 @@ import { AgentProposalService } from './application/agent-proposal-service';
 import { AgentRelations } from './application/agent-relations';
 import { AgentService } from './application/agent-service';
 import { AgentStore } from './application/agent-store';
+import { AgentNetwork } from './application/network-tools';
 import { AgentObserverRegistry } from './infrastructure/agent-observer-registry';
 import { DrizzleAgentPageOperations } from './infrastructure/drizzle-agent-page-operations';
 import { DrizzleAgentStore } from './infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from './infrastructure/pi-agent-engine';
-import { PiPostgresSessionProvider } from './infrastructure/pi-session-repository';
+import { PiPostgresStorageProvider } from './infrastructure/pi-storage-provider';
 import { TavilyAgentNetwork } from './infrastructure/tavily-agent-network';
 import { AgentController } from './interfaces/http/agent.controller';
 @Module({
   imports: [DatabaseModule, AssetsModule, IdentityModule, KnowledgeModule, SearchModule, SettingsModule],
   controllers: [AgentController],
   providers: [
+    { provide: AgentNetwork, useClass: TavilyAgentNetwork },
     {
       provide: AgentObserverRegistry,
       inject: [SettingsService],
@@ -46,7 +48,7 @@ import { AgentController } from './interfaces/http/agent.controller';
     {
       provide: AgentEngine,
       inject: [DatabaseConnection],
-      useFactory: (db: DatabaseConnection) => new PiAgentEngine(new PiPostgresSessionProvider(db.db)),
+      useFactory: (db: DatabaseConnection) => new PiAgentEngine(new PiPostgresStorageProvider(db.db)),
     },
     {
       provide: AgentPageOperations,
@@ -119,6 +121,6 @@ import { AgentController } from './interfaces/http/agent.controller';
         ),
     },
   ],
-  exports: [AgentService, AgentConversationService],
+  exports: [AgentService, AgentConversationService, AgentNetwork],
 })
 export class AgentModule {}

@@ -61,3 +61,74 @@ test('read-only diagrams fit a narrow viewport and source remains available', as
   await expect(flow.locator('pre code')).toContainText('flowchart TB');
   await expect(editor).toHaveAttribute('contenteditable', 'false');
 });
+
+for (const viewport of [
+  { width: 1280, height: 800, readonly: false },
+  { width: 390, height: 844, readonly: true },
+  { width: 844, height: 390, readonly: true },
+]) {
+  test(`whole diagrams fit the reading preview without enlarging small diagrams (${viewport.width}×${viewport.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`/tests/e2e/fixtures/editor-controls.html?mermaid${viewport.readonly ? '&readonly' : ''}`);
+    for (const id of ['diagram-small', 'diagram-tall', 'diagram-wide']) {
+      const block = page.locator(`[data-blockid="${id}"]`);
+      const image = block.getByRole('img', { name: 'Mermaid 图表' });
+      await expect(image).toBeVisible();
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+        .toBe(true);
+      const size = await image.evaluate(async (img: HTMLImageElement) => {
+        const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+        const viewBox = svg.documentElement
+          .getAttribute('viewBox')!
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
+        const preview = img.closest('.mermaid-preview')!;
+        const box = img.getBoundingClientRect();
+        const container = preview.getBoundingClientRect();
+        return {
+          width: box.width,
+          height: box.height,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          sourceAspectRatio: viewBox[2]! / viewBox[3]!,
+          inside:
+            box.left >= container.left &&
+            box.right <= container.right &&
+            box.top >= container.top &&
+            box.bottom <= container.bottom,
+          scrolls: preview.scrollWidth > preview.clientWidth + 1 || preview.scrollHeight > preview.clientHeight + 1,
+        };
+      });
+      expect(size.height).toBeLessThanOrEqual(Math.min(480, viewport.height * 0.6) + 1);
+      expect(size.width).toBeLessThanOrEqual(size.naturalWidth + 1);
+      expect(size.height).toBeLessThanOrEqual(size.naturalHeight + 1);
+      // Compare against the SVG's exact dimensions, not the browser's rounded intrinsic size.
+      expect(Math.abs(size.height - size.width / size.sourceAspectRatio)).toBeLessThanOrEqual(1);
+      expect(size.inside).toBe(true);
+      expect(size.scrolls).toBe(false);
+    }
+    const tall = page.locator('[data-blockid="diagram-tall"]');
+    await tall.getByRole('button', { name: '查看源码' }).click();
+    const source = await tall.locator('pre code').textContent();
+    await tall.getByRole('button', { name: '查看图表' }).click();
+    await tall.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: 'Mermaid 图表', exact: true });
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole('button', { name: '适应窗口', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await viewer.getByRole('button', { name: '原始大小', exact: true }).click();
+    await expect(viewer.getByRole('button', { name: '原始大小', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect
+      .poll(() => viewer.getByRole('img').evaluate((img: HTMLImageElement) => img.getBoundingClientRect().height))
+      .toBeGreaterThan(viewport.height);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(tall.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true })).toBeFocused();
+    await tall.getByRole('button', { name: '查看源码' }).click();
+    await expect(tall.locator('pre code')).toHaveText(source!);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

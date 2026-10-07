@@ -171,9 +171,23 @@ export function CaptureInbox({
   useEffect(() => {
     const controller = new AbortController();
     let busy = false;
+    let lastProbe = Date.now();
+    let enrichmentOffset = 0;
+    const scheduledProbe = () => {
+      const active = snapshot.current?.pages.some(page =>
+        page.items.some(
+          item =>
+            !item.trashedAt &&
+            item.enrichment &&
+            ['pending', 'extracting', 'summarizing'].includes(item.enrichment.status),
+        ),
+      );
+      if (Date.now() - lastProbe >= (active ? 3000 : 30_000)) void probe();
+    };
     const probe = async () => {
       if (busy || document.visibilityState === 'hidden' || !snapshot.current) return;
       busy = true;
+      lastProbe = Date.now();
       try {
         const latest = await api.list({ ...filters, limit: 20 }, controller.signal);
         if (controller.signal.aborted) return;
@@ -199,6 +213,27 @@ export function CaptureInbox({
         } else if (added.length) setNoticeKey(filterKey);
         // Preview enrichment is allowed in place; item order and membership stay fixed.
         const updates = new Map(latest.items.map(item => [item.id, item]));
+        const pending = current.pages
+          .flatMap(page => page.items)
+          .filter(
+            item =>
+              !updates.has(item.id) &&
+              !item.trashedAt &&
+              item.enrichment &&
+              ['pending', 'extracting', 'summarizing'].includes(item.enrichment.status),
+          );
+        // Later loaded pages are outside the first-page probe. Bound reads to five cards per tick.
+        if (api.get && pending.length) {
+          const selected = Array.from(
+            { length: Math.min(5, pending.length) },
+            (_, index) => pending[(enrichmentOffset + index) % pending.length]!,
+          );
+          enrichmentOffset = (enrichmentOffset + selected.length) % pending.length;
+          const results = await Promise.allSettled(selected.map(item => api.get!(item.id, controller.signal)));
+          if (controller.signal.aborted) return;
+          for (const result of results)
+            if (result.status === 'fulfilled' && !result.value.trashedAt) updates.set(result.value.id, result.value);
+        }
         client.setQueryData<InfiniteData<CapturePage, string | undefined>>(
           key,
           data =>
@@ -219,7 +254,7 @@ export function CaptureInbox({
         busy = false;
       }
     };
-    const timer = window.setInterval(() => void probe(), 30_000);
+    const timer = window.setInterval(scheduledProbe, 3000);
     window.addEventListener('focus', probe);
     return () => {
       controller.abort();
@@ -244,7 +279,12 @@ export function CaptureInbox({
     ...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values(),
   ];
   const visibleItems = items;
-  const itemVersionKey = items.map(item => `${item.id}:${item.revision}:${item.organizationState}`).join('|');
+  const itemVersionKey = items
+    .map(
+      item =>
+        `${item.id}:${item.revision}:${item.organizationState}:${item.enrichment?.status}:${item.enrichment?.title}`,
+    )
+    .join('|');
   useEffect(() => {
     workbench?.onItems(items);
   }, [itemVersionKey, workbench?.onItems]);

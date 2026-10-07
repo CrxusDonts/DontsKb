@@ -27,6 +27,7 @@ import { CaptureImage, captureKindLabels, captureSourceLabels } from './capture-
 import { createCaptureDocumentApi } from './capture-document-api';
 import { CaptureDocumentDialog } from './capture-document-dialog';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
+import { CaptureEnrichmentPanel, enrichmentActive } from './capture-enrichment';
 import './capture-detail.css';
 
 export function CaptureDetail({
@@ -49,6 +50,8 @@ export function CaptureDetail({
     queryKey: captureKeys.detail(id),
     queryFn: ({ signal }) => api.get(id, signal),
     refetchOnWindowFocus: false,
+    refetchInterval: query =>
+      !query.state.data?.trashedAt && enrichmentActive(query.state.data?.enrichment?.status) ? 3000 : false,
   });
   return (
     <section className="capture-detail min-w-0 text-foreground [overflow-wrap:anywhere]" aria-label="卡片详情">
@@ -189,6 +192,7 @@ function CaptureDetailForm({
     const next = { ...capture, ...fields, revision: receipt.revision, previewStatus: receipt.previewStatus };
     next.displayTitle =
       next.userTitle ??
+      next.enrichment?.title ??
       next.previewTitle ??
       next.rawText
         .split(/\r?\n/u)
@@ -368,6 +372,9 @@ function CaptureDetailForm({
         <p className="capture-trash-state m-0 rounded-lg bg-hover px-4 py-3 text-sm text-muted">这张卡片在回收站中</p>
       ) : null}
       {sourcePreview}
+      {capture.enrichment !== undefined ? (
+        <CaptureEnrichmentPanel key={capture.id} id={capture.id} trashed={Boolean(capture.trashedAt)} />
+      ) : null}
       <details
         className="capture-original-section rounded-xl border border-solid border-subtle bg-panel p-5"
         aria-label="原始输入"

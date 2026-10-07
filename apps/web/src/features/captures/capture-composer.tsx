@@ -604,7 +604,7 @@ function OwnedCaptureComposer({
             {pureUrl(draft.rawText) ? (
               <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-3 text-sm leading-6 text-accent [overflow-wrap:anywhere]">
                 <LinkIcon size={18} className="shrink-0" aria-hidden="true" />
-                <span>{pureUrl(draft.rawText)} · 保存后补充链接预览</span>
+                <span>{pureUrl(draft.rawText)} · 保存后提取正文并生成 AI 摘要</span>
               </div>
             ) : null}
             <Button

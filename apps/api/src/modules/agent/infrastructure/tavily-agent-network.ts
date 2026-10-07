@@ -67,7 +67,7 @@ export class TavilyAgentNetwork extends AgentNetwork {
     return {
       sources: parsed.results.map(source => ({
         url: source.url,
-        text: source.raw_content.slice(0, 40000),
+        text: source.raw_content.slice(0, /[\uD800-\uDBFF]/u.test(source.raw_content.charAt(39999)) ? 39999 : 40000),
         truncated: source.raw_content.length > 40000,
         fetchedAt: new Date().toISOString(),
         status: 'extracted',

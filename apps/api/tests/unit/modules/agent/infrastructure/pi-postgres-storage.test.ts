@@ -1,38 +1,48 @@
-import { prepareStorageCommit } from '@earendil-works/pi-agent-core';
+import { TODO_CONTEXT } from '@earendil-works/chord/context';
+import { type EntryId, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable';
 import { expect, it } from 'vitest';
-import { advancePiStats } from '../../../../../src/modules/agent/infrastructure/pi-postgres-storage';
+import { restorePiStorage } from '../../../../../src/modules/agent/infrastructure/pi-postgres-storage';
 
-const zeroUsage = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-
-it('derives durable message and usage statistics from one prepared commit', () => {
-  const prepared = prepareStorageCommit(
+it('restores the official typed projection from committed batches in journal order', async () => {
+  const storage = restorePiStorage(
     [
+      { seq: 1, writes: [{ type: 'conversation', value: { id: ROOT_CONVERSATION_ID } }] },
       {
-        kind: 'entry',
-        entry: {
-          id: 'message-1',
-          parentId: null,
-          type: 'message',
-          message: { role: 'user', content: 'Hi', timestamp: 1 },
-        },
-      },
-      {
-        kind: 'usage',
-        row: { id: 'usage-1', adjustment: false, usage: { ...zeroUsage, input: 3, output: 2, totalTokens: 5 } },
+        seq: 2,
+        writes: [
+          {
+            type: 'entry',
+            value: { id: 2 as EntryId, conversationId: ROOT_CONVERSATION_ID, kind: 'note', data: { text: 'durable' } },
+          },
+        ],
       },
     ],
-    1,
-    10,
+    2,
   );
-  expect(advancePiStats({ messageCount: 0, usage: zeroUsage }, prepared.writes)).toMatchObject({
-    messageCount: 1,
-    usage: { totalTokens: 5 },
+  expect(await storage.entry(ROOT_CONVERSATION_ID, 2 as EntryId, TODO_CONTEXT)).toEqual({
+    entry: { id: 2, conversationId: 1, kind: 'note', data: { text: 'durable' } },
+    commitSeq: 2,
   });
+});
+
+it('rejects missing journal batches even when the final sequence matches metadata', () => {
+  expect(() =>
+    restorePiStorage([{ seq: 2, writes: [{ type: 'conversation', value: { id: ROOT_CONVERSATION_ID } }] }], 2),
+  ).toThrow('incomplete');
+});
+
+it('rejects journal metadata that claims an uncommitted batch', () => {
+  expect(() => restorePiStorage([], 1)).toThrow('does not match metadata');
+});
+
+it('rejects a committed batch that violates Pi global ID uniqueness', () => {
+  expect(() =>
+    restorePiStorage(
+      [
+        { seq: 1, writes: [{ type: 'conversation', value: { id: ROOT_CONVERSATION_ID } }] },
+        { seq: 2, writes: [{ type: 'conversation', value: { id: ROOT_CONVERSATION_ID } }] },
+      ],
+      2,
+    ),
+  ).toThrow('already belongs');
 });

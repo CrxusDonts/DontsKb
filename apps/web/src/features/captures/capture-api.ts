@@ -13,6 +13,7 @@ export interface CaptureFilters {
   unorganized?: boolean;
 }
 export interface CaptureApi {
+  get?(id: string, signal?: AbortSignal): Promise<Capture>;
   list(options: CaptureFilters & { cursor?: string; limit: number }, signal?: AbortSignal): Promise<CapturePage>;
 }
 export const captureKeys = {
@@ -34,6 +35,14 @@ export const captureKeys = {
 };
 export function createCaptureApi(client: ReturnType<typeof createApiClient>): CaptureApi {
   return {
+    async get(id, signal) {
+      const { data } = await client.GET('/api/v1/captures/{id}', {
+        params: { path: { id } },
+        ...(signal ? { signal } : {}),
+      });
+      if (!data) throw new Error('暂时无法读取卡片状态。');
+      return data;
+    },
     async list(options, signal) {
       const { data, error } = await client.GET('/api/v1/captures', {
         params: { query: options },

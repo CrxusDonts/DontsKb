@@ -8,7 +8,7 @@ import { noopAgentObserver } from '../../../../../src/modules/agent/application/
 import type { AgentRun } from '../../../../../src/modules/agent/domain/agent-state';
 import { DrizzleAgentStore } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-store';
 import { PiAgentEngine } from '../../../../../src/modules/agent/infrastructure/pi-agent-engine';
-import { PiPostgresSessionProvider } from '../../../../../src/modules/agent/infrastructure/pi-session-repository';
+import { PiPostgresStorageProvider } from '../../../../../src/modules/agent/infrastructure/pi-storage-provider';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
@@ -46,7 +46,7 @@ const store = new DrizzleAgentStore(client.db);
 afterAll(() => client.close());
 beforeEach(() => provider.stream.mockReset());
 
-it('runs a real Harness tool turn on PostgreSQL and continues after reopening the session', async () => {
+it('runs a real Harness tool turn on PostgreSQL and continues after reopening Durable storage', async () => {
   const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
   await seedWorkspaceOwner(client.db, {
     userId: actor.userId,
@@ -97,7 +97,7 @@ it('runs a real Harness tool turn on PostgreSQL and continues after reopening th
     )
     .mockImplementationOnce(() => response([{ type: 'text', text: 'First durable answer' }], 'stop'))
     .mockImplementationOnce(() => response([{ type: 'text', text: 'Second answer' }], 'stop'));
-  const engine = new PiAgentEngine(new PiPostgresSessionProvider(client.db));
+  const engine = new PiAgentEngine(new PiPostgresStorageProvider(client.db));
   const execute = (run: AgentRun, prompt: string, tools: KnowledgeTool[]): Promise<void> =>
     engine.execute({
       model: {
@@ -134,7 +134,7 @@ it('runs a real Harness tool turn on PostgreSQL and continues after reopening th
   expect(secondContext).toContain('durable');
 });
 
-it('settles an orphaned cancelled operation before admitting a new run after host loss', async () => {
+it('settles an orphaned cancelled submission before admitting a new run after host loss', async () => {
   const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
   await seedWorkspaceOwner(client.db, {
     userId: actor.userId,
@@ -171,7 +171,7 @@ it('settles an orphaned cancelled operation before admitting a new run after hos
     return run;
   };
   const emitted: Array<{ type: string; payload: Record<string, unknown> }> = [];
-  const engine = new PiAgentEngine(new PiPostgresSessionProvider(client.db));
+  const engine = new PiAgentEngine(new PiPostgresStorageProvider(client.db));
   const execute = (run: AgentRun, signal: AbortSignal) =>
     engine.execute({
       model: {
@@ -201,8 +201,28 @@ it('settles an orphaned cancelled operation before admitting a new run after hos
         emitted.push({ type, payload });
       },
     });
-  const hanging = createAssistantMessageEventStream();
-  provider.stream.mockImplementationOnce(() => hanging);
+  provider.stream.mockImplementationOnce((_model, _context, options) => {
+    const hanging = createAssistantMessageEventStream();
+    options.signal.addEventListener(
+      'abort',
+      () => {
+        const message: AssistantMessage = {
+          role: 'assistant',
+          content: [],
+          api: 'openai-responses',
+          provider: 'dontskb',
+          model: 'test',
+          timestamp: Date.now(),
+          stopReason: 'aborted',
+          usage,
+        };
+        hanging.push({ type: 'error', reason: 'aborted', error: message });
+        hanging.end(message);
+      },
+      { once: true },
+    );
+    return hanging;
+  });
   const first = await addRun();
   const lostHost = new AbortController();
   const abandoned = execute(first, lostHost.signal);

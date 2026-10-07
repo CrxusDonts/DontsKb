@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon, ImageIcon, LinkIcon, NoteIcon, QuotesIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
+import { enrichmentLabels } from './capture-enrichment';
 import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { Capture, CaptureFilters } from './capture-api';
@@ -29,7 +30,12 @@ export function captureCardCopy(capture: Capture): { title: string; summary: str
     '无标题卡片';
   const raw = capture.rawText.trim();
   const sourcePath = source ? `${source.pathname}${source.search}` : '';
-  const candidates = [capture.note?.trim(), capture.previewDescription?.trim(), raw];
+  const candidates = [
+    capture.note?.trim(),
+    capture.enrichment?.summary?.trim(),
+    capture.previewDescription?.trim(),
+    raw,
+  ];
   const summary =
     candidates.find(
       value => value && value !== title && value !== capture.sourceUrl && value !== capture.displayTitle,
@@ -156,7 +162,11 @@ export function CaptureCard({
             <span>{captureKindLabels[capture.kind]}</span>
             <span aria-hidden="true">·</span>
             <span>{captureSourceLabels[capture.source]}</span>
-            {capture.previewStatus === 'pending' ? <span className="ml-auto truncate">正在补齐预览</span> : null}
+            {capture.enrichment ? (
+              <span className="ml-auto truncate">{enrichmentLabels[capture.enrichment.status]}</span>
+            ) : capture.previewStatus === 'pending' ? (
+              <span className="ml-auto truncate">正在补齐预览</span>
+            ) : null}
           </div>
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">

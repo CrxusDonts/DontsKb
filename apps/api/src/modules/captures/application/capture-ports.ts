@@ -6,6 +6,7 @@ import type {
   CaptureSource,
   CaptureOrganizationState,
 } from '../domain/capture';
+import type { CaptureEnrichmentSummary } from './capture-enrichment-ports';
 import type { CaptureRepository } from '../domain/capture-repository';
 
 export interface CaptureReceipt {
@@ -21,10 +22,12 @@ export interface CaptureOrganization {
   trashedDocumentCount: number;
 }
 export interface CaptureListing extends Capture {
+  enrichment?: CaptureEnrichmentSummary | null;
   organization: CaptureOrganization;
   assetIds: string[];
 }
 export interface CaptureDetail extends Capture {
+  enrichment?: CaptureEnrichmentSummary | null;
   organization?: CaptureOrganization;
 
   displayTitle: string;
@@ -66,6 +69,7 @@ export interface CaptureStore extends CaptureRepository {
     capture: Capture,
     requestHash: string,
     assetIds: readonly string[],
+    sessionId?: string,
   ): Promise<{ receipt: CaptureReceipt; created: boolean }>;
   assetIds(workspaceId: string, captureId: string): Promise<string[]>;
   list(actor: ActorContext, query: CaptureListQuery): Promise<CaptureListing[]>;

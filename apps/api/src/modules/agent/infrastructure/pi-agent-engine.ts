@@ -1,24 +1,30 @@
-import { randomBytes } from 'node:crypto';
-import {
-  AgentHarness,
-  type AgentHarnessTool,
-  type AgentMessage,
-  MemorySessionRepo,
-  reduceLaneSnapshot,
-  type Session,
-  TODO_CONTEXT,
-  withAbortSignal,
-} from '@earendil-works/pi-agent-core';
+import { createHash, randomBytes } from 'node:crypto';
+import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context';
 import {
   type ApiStreamOptions,
   createModels,
   createProvider,
+  type Message,
   type Model,
   type ProviderStreams,
   type SimpleStreamOptions,
   Type,
 } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-responses';
+import {
+  createRegistry,
+  defineExtension,
+  GenerationTask,
+  Harness,
+  hook,
+  LiveDoc,
+  MemoryStorage,
+  type SnapshotEvent,
+  type Storage,
+  section,
+  type ToolRegistration,
+  watchEvents,
+} from '@earendil-works/pi-durable';
 import { safeProviderFetch } from '../../../platform/http/safe-provider-fetch';
 import { AgentEngine } from '../application/agent-engine';
 import { AgentExecutionError } from '../application/agent-execution-error';
@@ -27,26 +33,41 @@ import { agentPolicyVersion, agentSystemPrompt } from '../application/agent-poli
 import { summarizeToolInput, summarizeToolResult } from '../application/agent-step-summary';
 import { boundedToolResult, createRepeatedFailureGuard, describeToolFailure } from '../application/agent-tool-failure';
 import { modelUsage } from './pi-agent-usage';
-import { createWorkMethodTool, workMethodSkills } from './pi-work-methods';
+import { createWorkMethodTool, type WorkMethodName, workMethodSkills } from './pi-work-methods';
 
-export interface PiSessionProvider {
+export interface PiStorageProvider {
   open(
     conversationId: string,
     owner: { runId: string; leaseOwner: string; fencingToken: number },
     checkOwner: () => Promise<void>,
-  ): Promise<Session>;
+  ): Promise<Storage>;
 }
 
-class MemoryPiSessionProvider implements PiSessionProvider {
-  private readonly repo = new MemorySessionRepo();
-  private readonly metadata = new Map<string, Session['metadata']>();
+class MemoryPiStorageProvider implements PiStorageProvider {
+  private readonly stores = new Map<string, MemoryStorage>();
 
-  async open(conversationId: string) {
-    const existing = this.metadata.get(conversationId);
-    if (existing) return this.repo.open(existing, TODO_CONTEXT);
-    const session = await this.repo.create({ id: conversationId }, TODO_CONTEXT);
-    this.metadata.set(conversationId, session.metadata);
-    return session;
+  async open(conversationId: string): Promise<Storage> {
+    let storage = this.stores.get(conversationId);
+    if (!storage) {
+      storage = new MemoryStorage();
+      this.stores.set(conversationId, storage);
+    }
+    // A Harness owns its open handle, while this provider owns the retained memory backing it.
+    let closed = false;
+    return new Proxy(storage, {
+      get(target, key) {
+        if (key === 'close')
+          return async () => {
+            closed = true;
+          };
+        const value = Reflect.get(target, key);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          if (closed) return Promise.reject(new Error('Storage is closed'));
+          return value.apply(target, args);
+        };
+      },
+    });
   }
 }
 
@@ -114,11 +135,10 @@ function createHarnessModels(
 function createHarnessTools(
   input: Parameters<AgentEngine['execute']>[0],
   beforeTool: () => Promise<void>,
-): AgentHarnessTool<undefined>[] {
+): ToolRegistration[] {
   const failures = createRepeatedFailureGuard();
-  const tools: AgentHarnessTool<undefined>[] = input.tools.map(tool => ({
+  const tools: ToolRegistration[] = input.tools.map(tool => ({
     name: tool.name,
-    label: tool.name,
     description: tool.description,
     parameters: Type.Unsafe({
       type: 'object',
@@ -126,19 +146,20 @@ function createHarnessTools(
       required: tool.required,
       additionalProperties: false,
     }),
-    replay: tool.replay,
+    replay: tool.replay === 'safe' ? 'safe' : 'unsafe',
     executionMode: 'sequential',
-    execute: async (_toolCallId, args, _update, _toolContext, invocation) => {
+    execute: async (args, api) => {
       try {
         await beforeTool();
-        const result = await tool.execute(args as Record<string, unknown>, { invocationId: invocation.invocationId });
+        const invocationId = `${input.conversationId}:${api.taskId}`;
+        const result = await tool.execute(args as Record<string, unknown>, { invocationId });
         return {
           content: [{ type: 'text', text: boundedToolResult(result) }],
-          details: { invocationId: invocation.invocationId },
+          details: { invocationId },
         };
       } catch (error) {
         const failure = failures.record(tool.name, args, describeToolFailure(error));
-        throw new Error(JSON.stringify({ error: failure }));
+        return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: failure }) }] };
       }
     },
   }));
@@ -147,13 +168,13 @@ function createHarnessTools(
     ...workMethod,
     execute: async (...args) => {
       await beforeTool();
-      return workMethod.execute(...args);
+      return workMethod.execute(args[0] as { name: WorkMethodName }, args[1], args[2]);
     },
   });
   return tools;
 }
 
-function assistantText(message: AgentMessage) {
+function assistantText(message: Message) {
   return message.role === 'assistant'
     ? message.content
         .filter(part => part.type === 'text')
@@ -163,49 +184,142 @@ function assistantText(message: AgentMessage) {
 }
 
 export class PiAgentEngine extends AgentEngine {
-  constructor(private readonly sessions: PiSessionProvider = new MemoryPiSessionProvider()) {
+  constructor(private readonly storage: PiStorageProvider = new MemoryPiStorageProvider()) {
     super();
   }
 
   async execute(input: Parameters<AgentEngine['execute']>[0]) {
-    const context = withAbortSignal(input.signal, TODO_CONTEXT);
-    const session = await this.sessions.open(
+    const failureController = new AbortController();
+    const context = withAbortSignal(AbortSignal.any([input.signal, failureController.signal]), BACKGROUND_CONTEXT);
+    const check = async () => {
+      failureController.signal.throwIfAborted();
+      await input.check();
+    };
+    const storage = await this.storage.open(
       input.conversationId,
       { runId: input.runId, leaseOwner: input.leaseOwner, fencingToken: input.fencingToken },
       input.check,
     );
     const model = createHarnessModel(input);
-    const models = createHarnessModels(input, model, async () => {
-      await input.check();
-      await input.reserveBudget('model');
-    });
-    const tools = createHarnessTools(input, async () => {
-      await input.check();
-      await input.reserveBudget('tool');
-    });
-    const { harness } = await AgentHarness.create(
-      {
-        session,
-        models,
-        model,
+    const reserveBudget = async (kind: 'model' | 'tool') => {
+      try {
+        await check();
+        await input.reserveBudget(kind);
+      } catch (error) {
+        // Infrastructure limits are fatal; a tool-error result must not turn them into another model turn.
+        failureController.abort(error);
+        throw error;
+      }
+    };
+    const models = createHarnessModels(input, model, () => reserveBudget('model'));
+    const tools = createHarnessTools(input, () => reserveBudget('tool'));
+    const registry = createRegistry();
+    let conversation: Awaited<ReturnType<Harness['root']>>;
+    registry.install(
+      defineExtension({
+        name: 'dontskb',
         tools,
-        toolExecution: 'sequential',
-        systemPrompt: agentSystemPrompt,
-        resources: { skills: workMethodSkills },
-        streamOptions: { maxRetries: 0, maxRetryDelayMs: 0 },
-        compaction: {
-          enabled: true,
-          reserveTokens: Math.max(2048, model.maxTokens),
-          keepRecentTokens: Math.max(4096, model.maxTokens * 2),
+        sections: [
+          section('dontskb_policy', () => agentSystemPrompt, { tag: false }),
+          section(
+            'dontskb_work_methods',
+            () =>
+              `Trusted work methods available through load_work_method:\n${JSON.stringify(workMethodSkills.map(({ name, description, version }) => ({ name, description, version })))}`,
+          ),
+        ],
+        hooks: [
+          hook(GenerationTask, {
+            beforeRequest: async request => {
+              await check();
+              const messages = structuredClone([...request.messages]);
+              if (input.images?.length) {
+                for (let index = messages.length - 1; index >= 0; index--) {
+                  const user = messages[index];
+                  if (user?.role !== 'user') continue;
+                  const content =
+                    typeof user.content === 'string'
+                      ? [{ type: 'text' as const, text: user.content }]
+                      : [...user.content];
+                  messages[index] = {
+                    ...user,
+                    content: [
+                      ...content,
+                      ...input.images.map(({ data, mimeType }) => ({ type: 'image' as const, data, mimeType })),
+                    ],
+                  };
+                  break;
+                }
+              }
+              // Hook replacements affect this attempt only; private image bytes and changing trusted state stay out of the transcript.
+              messages.push({
+                role: 'system',
+                content: `Current trusted task state and artifact index:\n${JSON.stringify(await input.taskContext())}`,
+                timestamp: Date.now(),
+              });
+              return { messages };
+            },
+            onYield: async (answer, api, hookContext) => {
+              if (!input.checkResult) return undefined;
+              try {
+                await check();
+                // Recovery reuses feedback without consuming another repair. A changed accepted answer needs a fresh boundary.
+                const key = 'dontskb.boundary';
+                const signature = createHash('sha256')
+                  .update(JSON.stringify({ content: answer.content, stopReason: answer.stopReason }))
+                  .digest('hex');
+                let result = await api.memo<{ feedback: string | null; signature: string }>(key, hookContext);
+                if (!result) {
+                  const view = await conversation.context(hookContext);
+                  const feedback = await input.checkResult([...view.messages, answer]);
+                  result = await api.memo(key, { feedback: feedback ?? null, signature }, hookContext);
+                }
+                if (result.feedback) return { continue: result.feedback };
+                if (result.signature !== signature)
+                  return {
+                    continue:
+                      'The final answer changed while resuming. Re-check the current trusted task state and validate the answer before finishing.',
+                  };
+                return undefined;
+              } catch (error) {
+                failureController.abort(error);
+                // Hooks swallow throws. An admitted final-boundary commit must keep this input pending for validation on recovery.
+                return {
+                  continue:
+                    'Completion validation was interrupted. Re-check the current trusted task state and provide a validated final answer.',
+                };
+              }
+            },
+          }),
+        ],
+      }),
+    );
+    const harness = await Harness.open(
+      storage,
+      {
+        models,
+        registry,
+        // Durable reports extension failures and then continues. The application requires trusted context and completion checks.
+        onReport: error => {
+          failureController.abort(error);
+        },
+        settings: {
+          toolExecution: 'sequential',
+          stream: { maxRetries: 0, maxRetryDelayMs: 0 },
+          retry: { enabled: false, maxRetries: 0 },
+          compaction: {
+            enabled: true,
+            reserveTokens: Math.max(2048, model.maxTokens),
+            keepRecentTokens: Math.max(4096, model.maxTokens * 2),
+            backgroundTokens: 0,
+          },
         },
       },
       context,
     );
-    const lane = await harness.lane('main', context);
     let modelCallIndex = 0;
     let persistenceFailure: AgentExecutionError | undefined;
-    const modelSteps = new Map<string, { observation: AgentObservation; startedAt: number }>();
-    const toolSteps = new Map<string, { observation: AgentObservation; startedAt: number; args: unknown }>();
+    let modelStep: { observation: AgentObservation; startedAt: number } | undefined;
+    const toolSteps = new Map<string, { observation: AgentObservation; startedAt: number }>();
     const emit = async (type: string, payload: Record<string, unknown>) => {
       try {
         await input.emit(type, payload);
@@ -214,264 +328,196 @@ export class PiAgentEngine extends AgentEngine {
         throw persistenceFailure;
       }
     };
-    const laneWatch = await lane.watch(context);
-    let laneSnapshot = laneWatch.snapshot;
-    const publishLaneSnapshot = () =>
-      emit('lane_snapshot', {
-        lane: laneSnapshot.lane,
-        tipId: laneSnapshot.tipId,
-        operation: laneSnapshot.operation
-          ? {
-              id: laneSnapshot.operation.id,
-              kind: laneSnapshot.operation.kind,
-              status: laneSnapshot.operation.status,
-              ...(laneSnapshot.operation.retry ? { retry: laneSnapshot.operation.retry } : {}),
-            }
-          : null,
-        queued: laneSnapshot.queues.length,
-        faulted: laneSnapshot.faulted,
-        usage: laneSnapshot.stats.usage,
-      });
-    await publishLaneSnapshot();
-    laneWatch.start(async event => {
-      if (reduceLaneSnapshot(laneSnapshot, event) === 'rebase') laneSnapshot = await laneWatch.resnapshot(context);
-      await publishLaneSnapshot();
+    let resolveDelivery: () => void = () => {};
+    const delivered = new Promise<void>(resolve => {
+      resolveDelivery = resolve;
     });
-    const unsubscribe = [
-      () => laneWatch.unsubscribe(),
-      harness.hooks.on('transform_context', async event => {
-        const taskContext = await input.taskContext();
-        const messages = structuredClone(event.messages);
-        if (input.images?.length) {
-          let userIndex = -1;
-          for (let index = messages.length - 1; index >= 0; index--) {
-            if (messages[index]?.role === 'user') {
-              userIndex = index;
-              break;
-            }
-          }
-          const userMessage = messages[userIndex];
-          if (userMessage?.role === 'user') {
-            const content =
-              typeof userMessage.content === 'string'
-                ? [{ type: 'text' as const, text: userMessage.content }]
-                : [...userMessage.content];
-            messages[userIndex] = {
-              ...userMessage,
-              content: [
-                ...content,
-                ...input.images.map(({ data, mimeType }) => ({ type: 'image' as const, data, mimeType })),
-              ],
-            };
-          }
-        }
-        return {
-          messages,
-          systemPrompt: `${event.systemPrompt}\n\nCurrent trusted task state and artifact index:\n${JSON.stringify(taskContext)}`,
-        };
-      }),
-      harness.hooks.on('before_request', async () => {
-        await input.check();
-        return undefined;
-      }),
-      harness.hooks.on('before_tool', async () => {
-        await input.check();
-        return undefined;
-      }),
-      harness.hooks.on('before_run_end', async event => {
-        if (!input.checkResult) return undefined;
-        const feedback = await input.checkResult(event.messages);
-        if (!feedback) return undefined;
-        return { followUp: feedback };
-      }),
-      harness.events.on('message_start', async event => {
-        if (event.message.role !== 'assistant') return;
-        const spanId = randomBytes(8).toString('hex');
-        const observation = input.observer.begin({
-          kind: 'model',
-          name: 'model_request',
-          traceName: 'agent_run',
-          policyVersion: agentPolicyVersion,
-          sessionId: input.conversationId,
-          runId: input.runId,
-          traceId: input.traceId,
-          spanId,
-          parentSpanId: input.parentSpanId,
-          model: model.id,
-          modelCallIndex: ++modelCallIndex,
-        });
-        modelSteps.set(event.runId ?? input.runId, { observation, startedAt: Date.now() });
-        await emit('model_status', {
-          modelId: model.id,
-          status: 'running',
-          spanId,
-          modelCallIndex,
-          inputSummary: { maxOutputTokens: model.maxTokens, toolCount: tools.length },
-        });
-      }),
-      harness.events.on('message_end', async event => {
-        if (event.message.role !== 'assistant') return;
-        const step = modelSteps.get(event.runId ?? input.runId);
-        const text = assistantText(event.message);
-        const failed = event.message.stopReason === 'error' || event.message.stopReason === 'aborted';
-        step?.observation.end({
-          status: failed ? (event.message.stopReason === 'aborted' ? 'cancelled' : 'failed') : 'success',
-          usage: modelUsage(event.message.usage),
-          output: { stopReason: event.message.stopReason },
-        });
-        if (step)
-          await emit('model_status', {
-            modelId: model.id,
-            status: failed ? 'failed' : 'completed',
-            spanId: step.observation.spanId,
-            modelCallIndex,
-            durationMs: Date.now() - step.startedAt,
-            usage: modelUsage(event.message.usage),
-            resultSummary: summarizeToolResult({ text, toolCallCount: 0, stopReason: event.message.stopReason }),
-          });
-        modelSteps.delete(event.runId ?? input.runId);
-      }),
-      harness.events.on('tool_start', async event => {
-        const observation = input.observer.begin({
-          kind: 'tool',
-          name: event.toolName,
-          traceName: 'agent_run',
-          policyVersion: agentPolicyVersion,
-          sessionId: input.conversationId,
-          runId: input.runId,
-          traceId: input.traceId,
-          spanId: randomBytes(8).toString('hex'),
-          parentSpanId: input.parentSpanId,
-          toolCallId: event.toolCallId,
-          input: event.args,
-        });
-        toolSteps.set(event.toolCallId, { observation, startedAt: Date.now(), args: event.args });
-        await emit('tool_status', {
-          name: event.toolName,
-          toolCallId: event.toolCallId,
-          spanId: observation.spanId,
-          status: 'running',
-          inputSummary: summarizeToolInput(event.args),
-        });
-      }),
-      harness.events.on('tool_end', async event => {
-        const step = toolSteps.get(event.toolCallId);
-        const text = event.result.content
-          .filter(part => part.type === 'text')
-          .map(part => part.text)
-          .join('');
-        const value = (() => {
-          try {
-            return JSON.parse(text);
-          } catch {
-            return text;
-          }
-        })();
-        const failureCode =
-          value &&
-          typeof value === 'object' &&
-          'error' in value &&
-          value.error &&
-          typeof value.error === 'object' &&
-          'code' in value.error
-            ? String(value.error.code)
-            : undefined;
-        const sources =
-          value && typeof value === 'object' && 'sources' in value && Array.isArray(value.sources)
-            ? value.sources.slice(0, 20)
-            : undefined;
-        step?.observation.end({
-          status: event.isError ? 'failed' : 'success',
-          ...(event.isError ? { errorCode: 'tool_failed' } : { output: value }),
-        });
-        if (step)
-          await emit('tool_status', {
-            name: event.toolName,
-            toolCallId: event.toolCallId,
-            spanId: step.observation.spanId,
-            status: event.isError ? 'failed' : 'completed',
-            durationMs: Date.now() - step.startedAt,
-            turnIndex: modelCallIndex,
-            ...(event.isError
-              ? { errorCode: failureCode ?? 'tool_failed', ...(failureCode ? { failureCode } : {}) }
-              : { resultSummary: summarizeToolResult(value), ...(sources ? { sources } : {}) }),
-          });
-        toolSteps.delete(event.toolCallId);
-      }),
-    ];
+    let events: Awaited<ReturnType<typeof watchEvents>> | undefined;
     let abortSettlement: Promise<unknown> | undefined;
     const requestAbort = () => {
       if (input.signal.reason === 'user')
-        abortSettlement = lane.requestAbort(input.runId, TODO_CONTEXT).catch(() => undefined);
+        abortSettlement = conversation.abort(BACKGROUND_CONTEXT).catch(() => undefined);
     };
-    input.signal.addEventListener('abort', requestAbort, { once: true });
     try {
-      const existing = await lane.getResult(input.runId, context);
-      if (existing) {
-        if (existing.status === 'failed') throw new AgentExecutionError('model_failed');
-        if (existing.status === 'completed' && existing.tipId) {
-          const entry = await lane.findEntry(
-            { start: existing.tipId, type: 'message', order: 'newestFirst', limit: 1 },
-            context,
-          );
-          if (entry?.type === 'message') {
-            const text = assistantText(entry.message);
-            if (text) await emit('assistant_message', { text, recovered: true });
-          }
+      conversation = await harness.root(context);
+      const previous = await storage.submissionByRequest(conversation.id, input.runId, context);
+      if (!previous) {
+        const live = await harness.snapshot(LiveDoc, conversation.id, context);
+        // A different application run has already been cancelled after its host disappeared.
+        if (live?.run) await conversation.abort(BACKGROUND_CONTEXT);
+      }
+      await conversation.configure({ model: { provider: model.provider, modelId: model.id }, tools }, context);
+      events = await watchEvents(harness, conversation.id, context);
+      const publishSnapshot = (snapshot: SnapshotEvent) =>
+        emit('conversation_snapshot', {
+          conversationId: input.conversationId,
+          busy: snapshot.run !== undefined,
+          queued: snapshot.inbox.length,
+          usage: snapshot.usage,
+        });
+      await publishSnapshot(events.snapshot);
+      events.start(async batch => {
+        for (const event of batch) {
+          if (event.type === 'snapshot') {
+            await publishSnapshot(event);
+            const current = await storage.submissionByRequest(conversation.id, input.runId, BACKGROUND_CONTEXT);
+            if (current?.status === 'done' || current?.status === 'unanswered') resolveDelivery();
+          } else if (event.type === 'message_start' && event.message.role === 'assistant') {
+            const observation = input.observer.begin({
+              kind: 'model',
+              name: 'model_request',
+              traceName: 'agent_run',
+              policyVersion: agentPolicyVersion,
+              sessionId: input.conversationId,
+              runId: input.runId,
+              traceId: input.traceId,
+              spanId: randomBytes(8).toString('hex'),
+              parentSpanId: input.parentSpanId,
+              model: model.id,
+              modelCallIndex: ++modelCallIndex,
+            });
+            modelStep = { observation, startedAt: Date.now() };
+            await emit('model_status', {
+              modelId: model.id,
+              status: 'running',
+              spanId: observation.spanId,
+              modelCallIndex,
+              inputSummary: { maxOutputTokens: model.maxTokens, toolCount: tools.length },
+            });
+          } else if (event.type === 'message_end') {
+            const message = event.entry.model?.[0];
+            if (message?.role !== 'assistant') continue;
+            const step = modelStep;
+            const failed = message.stopReason === 'error' || message.stopReason === 'aborted';
+            step?.observation.end({
+              status: failed ? (message.stopReason === 'aborted' ? 'cancelled' : 'failed') : 'success',
+              usage: modelUsage(message.usage),
+              output: { stopReason: message.stopReason },
+            });
+            if (step)
+              await emit('model_status', {
+                modelId: model.id,
+                status: failed ? 'failed' : 'completed',
+                spanId: step.observation.spanId,
+                modelCallIndex,
+                durationMs: Date.now() - step.startedAt,
+                usage: modelUsage(message.usage),
+                resultSummary: summarizeToolResult({
+                  text: assistantText(message),
+                  toolCallCount: message.content.filter(part => part.type === 'toolCall').length,
+                  stopReason: message.stopReason,
+                }),
+              });
+            modelStep = undefined;
+          } else if (event.type === 'tool_execution_start') {
+            const observation = input.observer.begin({
+              kind: 'tool',
+              name: event.toolName,
+              traceName: 'agent_run',
+              policyVersion: agentPolicyVersion,
+              sessionId: input.conversationId,
+              runId: input.runId,
+              traceId: input.traceId,
+              spanId: randomBytes(8).toString('hex'),
+              parentSpanId: input.parentSpanId,
+              toolCallId: event.toolCallId,
+              input: event.args,
+            });
+            toolSteps.set(event.toolCallId, { observation, startedAt: Date.now() });
+            await emit('tool_status', {
+              name: event.toolName,
+              toolCallId: event.toolCallId,
+              spanId: observation.spanId,
+              status: 'running',
+              inputSummary: summarizeToolInput(event.args),
+            });
+          } else if (event.type === 'tool_execution_end') {
+            const step = toolSteps.get(event.toolCallId);
+            const result = event.entry?.model?.[0];
+            const failed = result?.role !== 'toolResult' || result.isError;
+            const text =
+              result?.role === 'toolResult'
+                ? result.content
+                    .filter(part => part.type === 'text')
+                    .map(part => part.text)
+                    .join('')
+                : '';
+            let value: unknown;
+            try {
+              value = JSON.parse(text);
+            } catch {
+              value = text;
+            }
+            const failureCode =
+              value &&
+              typeof value === 'object' &&
+              'error' in value &&
+              value.error &&
+              typeof value.error === 'object' &&
+              'code' in value.error
+                ? String(value.error.code)
+                : undefined;
+            const sources =
+              value && typeof value === 'object' && 'sources' in value && Array.isArray(value.sources)
+                ? value.sources.slice(0, 20)
+                : undefined;
+            step?.observation.end({
+              status: failed ? 'failed' : 'success',
+              ...(failed ? { errorCode: 'tool_failed' } : { output: value }),
+            });
+            if (step)
+              await emit('tool_status', {
+                name: event.toolName,
+                toolCallId: event.toolCallId,
+                spanId: step.observation.spanId,
+                status: failed ? 'failed' : 'completed',
+                durationMs: Date.now() - step.startedAt,
+                turnIndex: modelCallIndex,
+                ...(failed
+                  ? { errorCode: failureCode ?? 'tool_failed', ...(failureCode ? { failureCode } : {}) }
+                  : { resultSummary: summarizeToolResult(value), ...(sources ? { sources } : {}) }),
+              });
+            toolSteps.delete(event.toolCallId);
+          } else if (
+            event.type === 'submission' &&
+            event.record.requestId === input.runId &&
+            (event.record.status === 'done' || event.record.status === 'unanswered')
+          )
+            resolveDelivery();
         }
-        return;
-      }
-      let execution = await lane.inspectExecution(context);
-      if (execution.current && execution.current.id !== input.runId) {
-        // A previous host may have persisted the application cancellation after losing the
-        // process that owned Pi's operation. The newly fenced writer settles that orphan
-        // before admitting a new operation on the same lane.
-        await lane.requestAbort(execution.current.id, TODO_CONTEXT);
-        await lane.drive({ operationId: execution.current.id, waitForRetry: true }, TODO_CONTEXT);
-        execution = await lane.inspectExecution(TODO_CONTEXT);
-        if (execution.current) throw new AgentExecutionError('model_failed');
-      }
-      if (!execution.current) {
-        await lane.setModel({ provider: model.provider, modelId: model.id }, context);
-        await lane.setActiveTools(
-          tools.map(tool => tool.name),
-          context,
-        );
-        const admission = await lane.accept(
-          {
-            kind: 'prompt',
-            operationId: input.runId,
-            prompt: input.prompt,
-          },
-          context,
-        );
-        if (!admission.ok) throw new AgentExecutionError('model_failed');
-      }
-      const driven = await lane.drive({ operationId: input.runId, waitForRetry: true }, context);
-      if (!driven.ok || driven.value.kind !== 'settled') throw new AgentExecutionError('model_failed');
-      if (driven.value.outcome.status === 'failed') throw new AgentExecutionError('model_failed');
-      if (driven.value.outcome.status === 'aborted') throw new AgentExecutionError('model_failed');
-      if (driven.value.outcome.tipId) {
-        const entry = await lane.findEntry(
-          { start: driven.value.outcome.tipId, type: 'message', order: 'newestFirst', limit: 1 },
-          context,
-        );
-        if (entry?.type === 'message') {
-          const text = assistantText(entry.message);
-          if (text) {
-            await emit('text_delta', { text });
-            await emit('assistant_message', { text });
-          }
-        }
-      }
+      });
+      input.signal.addEventListener('abort', requestAbort, { once: true });
+      const submission = await conversation.submit(
+        { type: 'input', content: input.prompt, requestId: input.runId, whenBusy: 'reject' },
+        context,
+      );
+      const observerClosed = events.closed.then(end => {
+        if (end.reason === 'listener_error') throw persistenceFailure ?? new AgentExecutionError('persistence_failed');
+        if (end.reason === 'cancelled') throw context.abortSignal?.reason;
+        throw new AgentExecutionError('model_failed');
+      });
+      const settled = await Promise.race([submission.wait(context), observerClosed]);
+      if (previous?.status !== 'done' && previous?.status !== 'unanswered')
+        await Promise.race([delivered, observerClosed]);
       if (persistenceFailure) throw persistenceFailure;
+      if (settled.status !== 'done' || settled.type !== 'input') throw new AgentExecutionError('model_failed');
+      const answer = await conversation.commit(tx => tx.entry(settled.answer), context);
+      const message = answer?.model?.[0];
+      const text = message ? assistantText(message) : '';
+      if (text) {
+        if (previous?.status === 'done') await emit('assistant_message', { text, recovered: true });
+        else {
+          await emit('text_delta', { text });
+          await emit('assistant_message', { text });
+        }
+      }
     } finally {
-      await abortSettlement;
-      for (const stop of unsubscribe) stop();
       input.signal.removeEventListener('abort', requestAbort);
-      for (const step of modelSteps.values()) step.observation.end({ status: 'failed', errorCode: 'model_failed' });
+      await abortSettlement;
+      await events?.stop();
+      modelStep?.observation.end({ status: 'failed', errorCode: 'model_failed' });
       for (const step of toolSteps.values()) step.observation.end({ status: 'failed', errorCode: 'tool_failed' });
-      await harness.close(TODO_CONTEXT).catch(() => {});
+      await harness.close(BACKGROUND_CONTEXT).catch(() => {});
     }
   }
 }
