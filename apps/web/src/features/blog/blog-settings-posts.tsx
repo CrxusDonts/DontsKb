@@ -119,7 +119,7 @@ export function BlogSettingsPosts({
         </ul>
       ) : (
         <EmptyState icon={<ArticleIcon size={24} />}>
-          {posts.length ? '没有符合筛选条件的文章。' : '从文章右上角的页面操作中选择“发布为博客”。'}
+          {posts.length ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
         </EmptyState>
       )}
     </div>

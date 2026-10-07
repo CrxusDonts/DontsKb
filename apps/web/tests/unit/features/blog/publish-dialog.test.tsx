@@ -63,7 +63,7 @@ function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[
       apiOverride={api as never}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: '发布为博客' }));
+  fireEvent.click(screen.getByRole('button', { name: '发布到博客' }));
   return { api, beforePublish };
 }
 beforeEach(() => {

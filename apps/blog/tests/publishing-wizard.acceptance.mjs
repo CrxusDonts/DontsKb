@@ -65,7 +65,7 @@ async function prepare(page, body = '初始正文') {
 }
 async function open(page, fixture, mode = '') {
   await page.goto(`${fixture}&mode=${mode}`);
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
+  await page.getByRole('button', { name: '发布到博客', exact: true }).click();
   await page.getByLabel('公开标题', { exact: true }).waitFor();
 }
 async function assertReceipt(page, origin, heading = '文章已发布') {
@@ -78,7 +78,7 @@ async function assertReceipt(page, origin, heading = '文章已发布') {
   await page.waitForFunction(() => document.activeElement?.textContent === '完成');
   await done.click();
   assert.equal(await page.locator('dialog[open]').count(), 0);
-  await page.waitForFunction(() => document.activeElement?.textContent === '发布为博客');
+  await page.waitForFunction(() => document.activeElement?.textContent === '发布');
 }
 
 export async function publishingWizardAcceptance(page, webBase, origin, output) {
@@ -121,7 +121,7 @@ export async function publishingWizardAcceptance(page, webBase, origin, output) 
     );
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     assert.equal(await page.locator('dialog[open]').count(), 0);
-    await page.waitForFunction(() => document.activeElement?.textContent === '发布为博客');
+    await page.waitForFunction(() => document.activeElement?.textContent === '发布');
   }
   await page.setViewportSize({ width: 390, height: 740 });
   await open(page, fixture);
@@ -129,7 +129,7 @@ export async function publishingWizardAcceptance(page, webBase, origin, output) 
   // Use a fresh edit to exercise the real SaveController confirmation before preview preparation.
   await page.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByLabel('文章正文').fill('刚刚输入的中文正文');
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
+  await page.getByRole('button', { name: '发布到博客', exact: true }).click();
   await toScope(page);
   const coverFile = {
     name: 'cover.png',
@@ -198,7 +198,7 @@ export async function publishingWizardAcceptance(page, webBase, origin, output) 
     await open(page, fixture, failure);
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     await page.getByLabel('文章正文').fill('不能直接发布的本机修改');
-    await page.getByRole('button', { name: '发布为博客', exact: true }).click();
+    await page.getByRole('button', { name: '发布到博客', exact: true }).click();
     await toScope(page);
     await page.getByRole('button', { name: '保存文章并预览', exact: true }).click();
     await page.locator('[data-blog-notice]').getByRole('alert').waitFor();
@@ -246,7 +246,7 @@ export async function publishingWizardAcceptance(page, webBase, origin, output) 
   });
   await screenshot(page, 'publish-wizard-dark-390.png', output);
   await page.goto(`${fixture}&mode=load-failed`);
-  await page.getByRole('button', { name: '发布为博客', exact: true }).click();
+  await page.getByRole('button', { name: '发布到博客', exact: true }).click();
   await assertNotice(page, '模拟发布信息读取失败', 740);
   await page.getByRole('button', { name: '重新读取发布信息', exact: true }).waitFor();
   await open(page, fixture, 'origin-missing');

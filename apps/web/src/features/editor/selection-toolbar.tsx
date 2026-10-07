@@ -1,5 +1,3 @@
-import { ToolbarButton as UiToolbarButton } from '../../ui/toolbar-button';
-import { Button } from '../../ui/button';
 import {
   CodeIcon,
   EraserIcon,
@@ -14,6 +12,8 @@ import {
 import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { useCallback, useEffect, useId, useState } from 'react';
+import { Button } from '../../ui/button';
+import { ToolbarButton as UiToolbarButton } from '../../ui/toolbar-button';
 
 import { LinkPopover } from './link-popover';
 
@@ -264,7 +264,8 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
           </ToolbarButton>
           <div className="selection-toolbar-link">
             <UiToolbarButton
-              className="editor-toolbar-button"
+              size="icon"
+              className="editor-toolbar-button size-8 rounded-md aria-pressed:bg-selected aria-pressed:text-accent"
               type="button"
               aria-label={active.link ? '编辑链接' : '添加链接'}
               aria-pressed={active.link}

@@ -1,14 +1,15 @@
+import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
+  GlobeIcon,
   ImageIcon,
   PlusIcon,
   SparkleIcon,
   UploadSimpleIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -18,18 +19,19 @@ import './publish-dialog.css';
 import { Checkbox } from '../../ui/checkbox';
 import { Dialog } from '../../ui/dialog';
 import { Field } from '../../ui/field';
-import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { Input } from '../../ui/input';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { Textarea } from '../../ui/textarea';
+import { createAssetApi } from '../assets/asset-api';
 import { useProtectedImage } from '../assets/asset-content';
+import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
 import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-metadata';
 import { BlogMetadataAssistant } from './blog-metadata-assistant';
-import { createAssetApi } from '../assets/asset-api';
-import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
+import { canonicalBlogTags, collectBlogTags } from './blog-tags';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
-import { canonicalBlogTags, collectBlogTags } from './blog-tags';
+
 type PublishStep = 'information' | 'scope' | 'preview' | 'complete';
 const publishSteps = [
   { value: 'information', label: '文章信息' },
@@ -322,11 +324,14 @@ export function PublishAction({
       <Button
         ref={triggerButton}
         variant="ghost"
+        className="shrink-0 gap-1.5 border-subtle px-3 font-normal"
         onClick={start}
-        title={disabledReason}
+        aria-label="发布到博客"
+        title={disabledReason ?? '发布到博客'}
         disabled={Boolean(disabledReason)}
       >
-        发布为博客
+        <GlobeIcon size={18} className="shrink-0" aria-hidden="true" />
+        发布
       </Button>
       <Dialog
         open={open}
@@ -344,7 +349,7 @@ export function PublishAction({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 id="publish-title" className="m-0 text-xl font-semibold tracking-tight">
-                {isUpdate ? '更新博客文章' : '发布为博客'}
+                {isUpdate ? '更新博客文章' : '发布到博客'}
               </h2>
               <p id="publish-description" className="mt-1.5 mb-0 text-sm leading-6 text-muted">
                 {step === 'complete' ? '本次确认的版本已公开。' : '整理信息、检查范围，再预览并确认公开。'}
