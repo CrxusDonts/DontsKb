@@ -28,8 +28,19 @@ test('CI selects changes since the successful ancestor, including intervening fa
     await mkdir(path.join(cwd, pkg), { recursive: true });
     await copyFile(path.join(root, pkg, 'package.json'), path.join(cwd, pkg, 'package.json'));
   }
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
-  const commit = () => {
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      // Keep commits in the same second so unrelated history cannot depend on timing.
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: '2026-10-07T00:00:00Z',
+        GIT_COMMITTER_DATE: '2026-10-07T00:00:00Z',
+      },
+    }).trim();
+  const commit = (message = 'fixture') => {
     git('add', '.');
     git(
       '-c',
@@ -40,7 +51,7 @@ test('CI selects changes since the successful ancestor, including intervening fa
       'commit.gpgsign=false',
       'commit',
       '-qm',
-      'fixture',
+      message,
     );
     return git('rev-parse', 'HEAD');
   };
@@ -115,7 +126,8 @@ test('CI selects changes since the successful ancestor, including intervening fa
   assert.equal(planVerification({ ...options, base: 'f'.repeat(40) }).full, true);
   assert.equal(planVerification({ ...options, full: true }).full, true);
   git('checkout', '--orphan', 'unrelated');
-  const unrelated = commit();
+  const unrelated = commit('unrelated history');
+  assert.notEqual(unrelated, base);
   git('checkout', '-q', base);
   assert.equal(planVerification({ ...options, base: unrelated }).full, true);
   assert.equal(
