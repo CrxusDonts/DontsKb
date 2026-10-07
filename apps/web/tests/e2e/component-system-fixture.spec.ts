@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
-for (const width of [320, 375, 768, 1024, 1440]) {
+for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test(`shared controls retain keyboard, search and nested focus at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
@@ -17,11 +18,11 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await expect(select).toHaveText('摘录');
     await expect(select).toBeFocused();
     await page.getByRole('combobox', { name: '模型', exact: true }).click();
-    await page.getByRole('searchbox', { name: '搜索模型' }).fill('模型 49');
+    await page.getByRole('combobox', { name: '模型', exact: true }).fill('模型 49');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('combobox', { name: '模型', exact: true })).toHaveText('模型 49');
+    await expect(page.getByRole('combobox', { name: '模型', exact: true })).toHaveValue('模型 49');
     await page.getByRole('combobox', { name: '目标页面', exact: true }).click();
-    await page.getByRole('searchbox', { name: '搜索目标页面' }).fill('工作 /');
+    await page.getByRole('combobox', { name: '目标页面', exact: true }).fill('工作 /');
     await page.getByRole('option', { name: '工作 / 资料' }).click();
     const checkbox = page.getByRole('checkbox', { name: '选择本页' });
     await expect(checkbox).toHaveAttribute('aria-checked', 'mixed');
@@ -40,6 +41,17 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await expect(nested).toBeFocused();
     await page.getByRole('button', { name: '完成整理' }).click();
     await expect(launcher).toBeFocused();
+    await page.getByRole('button', { name: '操作说明' }).focus();
+    await expect(page.getByRole('tooltip')).toHaveText('完整操作说明');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toBeHidden();
+    await page.getByRole('button', { name: '整理菜单' }).click();
+    await expect(page.getByRole('menuitem', { name: '关联' })).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.getByRole('menuitem', { name: '归档' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: '整理菜单' })).toBeFocused();
+    await expect(page.getByRole('alert')).toContainText('持久错误');
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%';
     });

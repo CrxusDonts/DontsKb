@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { ToastStack } from '@dontskb/ui/toast-stack';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button } from '../../../src/ui/button';
 import { Checkbox } from '../../../src/ui/checkbox';
 import { Combobox } from '../../../src/ui/combobox';
+import { ContextMenu, ContextMenuItem as MenuItem } from '../../../src/ui/context-menu';
 import { Dialog } from '../../../src/ui/dialog';
 import { Field } from '../../../src/ui/field';
 import { Input } from '../../../src/ui/input';
-import { MenuItem, MenuSurface } from '../../../src/ui/menu';
 import { PagePicker } from '../../../src/ui/page-picker';
 import { Select } from '../../../src/ui/select';
 import { Switch } from '../../../src/ui/switch';
 import { Textarea } from '../../../src/ui/textarea';
+import { Tooltip } from '../../../src/ui/tooltip';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 
@@ -21,6 +23,7 @@ function Fixture() {
   const [checked, setChecked] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
   return (
     <main className="mx-auto grid max-w-2xl min-w-0 gap-5 p-4 font-ui text-foreground">
@@ -62,21 +65,28 @@ function Fixture() {
         即时开关
       </label>
       <Button onClick={() => setDialog(true)}>打开整理弹窗</Button>
-      <Button onClick={() => setMenu(value => !value)}>整理菜单</Button>
+      <Button ref={menuTrigger} onClick={() => setMenu(value => !value)}>
+        整理菜单
+      </Button>
+      <Tooltip content="完整操作说明" delay={120}>
+        <Button>操作说明</Button>
+      </Tooltip>
+      <ToastStack items={[{ id: 'persistent', tone: 'error', content: '持久错误，不自动消失' }]} onDismiss={() => {}} />
       {menu && (
-        <MenuSurface
-          aria-label="整理菜单"
-          onKeyDown={event => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              setMenu(false);
-            }
+        <ContextMenu
+          open
+          point={{
+            x: menuTrigger.current?.getBoundingClientRect().left ?? 8,
+            y: menuTrigger.current?.getBoundingClientRect().bottom ?? 8,
           }}
+          returnFocusRef={menuTrigger}
+          onOpenChange={setMenu}
+          aria-label="整理菜单"
         >
           <MenuItem>关联</MenuItem>
           <MenuItem disabled>不可用</MenuItem>
           <MenuItem onClick={() => setMenu(false)}>归档</MenuItem>
-        </MenuSurface>
+        </ContextMenu>
       )}
       <Dialog open={dialog} onOpenChange={setDialog} aria-label="整理弹窗">
         <h2 className="mt-0 text-lg">整理弹窗</h2>

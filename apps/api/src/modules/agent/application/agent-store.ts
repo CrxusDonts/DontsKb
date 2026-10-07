@@ -1,8 +1,8 @@
 import type { ActorContext } from '@dontskb/shared';
 import type {
   AgentEvent,
-  AgentRun,
   AgentProposal,
+  AgentRun,
   AgentState,
   AgentTaskArtifact,
   AgentTaskArtifactContent,
@@ -65,12 +65,21 @@ export abstract class AgentStore {
     AgentHistory & {
       items: AgentState['messages'];
       nextCursor: string | null;
+      live?: Record<string, string>;
+      responsePhases?: Record<string, 'generating' | 'checking' | 'repairing'>;
+      sequence?: number;
     }
   >;
   abstract readSnapshot(
     actor: ActorContext,
     id: string,
-  ): Promise<AgentState & { nextMessageCursor: string | null; live: Record<string, string> }>;
+  ): Promise<
+    AgentState & {
+      nextMessageCursor: string | null;
+      live: Record<string, string>;
+      responsePhases?: Record<string, 'generating' | 'checking' | 'repairing'>;
+    }
+  >;
   abstract create(actor: ActorContext, id: string, title: string): Promise<Conversation>;
   abstract list(
     actor: ActorContext,

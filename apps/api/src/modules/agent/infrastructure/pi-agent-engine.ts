@@ -213,6 +213,17 @@ export class PiAgentEngine extends AgentEngine {
     };
     const models = createHarnessModels(input, model, () => reserveBudget('model'));
     const tools = createHarnessTools(input, () => reserveBudget('tool'));
+    let responsePhase: 'generating' | 'checking' | 'repairing' = 'generating';
+    const textBlocks = new Map<number, string>();
+    let liveText = '';
+    const seedText = (message: Message) => {
+      textBlocks.clear();
+      if (message.role === 'assistant')
+        message.content.forEach((part, index) => {
+          if (part.type === 'text') textBlocks.set(index, part.text);
+        });
+      liveText = assistantText(message);
+    };
     const registry = createRegistry();
     let conversation: Awaited<ReturnType<Harness['root']>>;
     registry.install(
@@ -260,6 +271,8 @@ export class PiAgentEngine extends AgentEngine {
             },
             onYield: async (answer, api, hookContext) => {
               if (!input.checkResult) return undefined;
+              responsePhase = 'checking';
+              await emit('response_phase', { phase: responsePhase });
               try {
                 await check();
                 // Recovery reuses feedback without consuming another repair. A changed accepted answer needs a fresh boundary.
@@ -273,7 +286,11 @@ export class PiAgentEngine extends AgentEngine {
                   const feedback = await input.checkResult([...view.messages, answer]);
                   result = await api.memo(key, { feedback: feedback ?? null, signature }, hookContext);
                 }
-                if (result.feedback) return { continue: result.feedback };
+                if (result.feedback) {
+                  responsePhase = 'repairing';
+                  await emit('response_phase', { phase: responsePhase });
+                  return { continue: result.feedback };
+                }
                 if (result.signature !== signature)
                   return {
                     continue:
@@ -356,13 +373,68 @@ export class PiAgentEngine extends AgentEngine {
           usage: snapshot.usage,
         });
       await publishSnapshot(events.snapshot);
+      const partial = events.snapshot.generation?.message;
+      if (partial && previous?.status !== 'done') {
+        seedText(partial);
+        await emit('text_replace', { text: liveText });
+        await emit('response_phase', { phase: responsePhase });
+      }
       events.start(async batch => {
         for (const event of batch) {
           if (event.type === 'snapshot') {
             await publishSnapshot(event);
             const current = await storage.submissionByRequest(conversation.id, input.runId, BACKGROUND_CONTEXT);
+            // A slow observer can lose an entire batch, including message_start.
+            // Pi replaces those frames with this authoritative committed view.
+            // Restore only this admitted input's generation/candidate; never
+            // borrow an assistant answer from an earlier application run.
+            const ownsGeneration = current?.type === 'input' && event.run?.inputs.includes(current.id);
+            const candidate =
+              ownsGeneration && event.generation?.message
+                ? event.generation.message
+                : current?.type === 'input' && current.status === 'done'
+                  ? event.entries.find(entry => entry.id === current.answer)?.model?.[0]
+                  : current?.entry !== undefined && (ownsGeneration || current.status === 'unanswered')
+                    ? event.entries
+                        .filter(entry => entry.id > current.entry!)
+                        .flatMap(entry => entry.model ?? [])
+                        .filter(message => message.role === 'assistant')
+                        .at(-1)
+                    : undefined;
+            if (candidate) {
+              const previousText = liveText;
+              seedText(candidate);
+              if (liveText !== previousText) await emit('text_replace', { text: liveText });
+              await emit('response_phase', { phase: responsePhase });
+            }
             if (current?.status === 'done' || current?.status === 'unanswered') resolveDelivery();
+          } else if (event.type === 'message_update') {
+            for (const change of event.changes) {
+              if (change.type === 'text_delta')
+                textBlocks.set(change.contentIndex, (textBlocks.get(change.contentIndex) ?? '') + change.delta);
+              else if (change.type === 'text_start' || change.type === 'block') {
+                if (change.block.type === 'text') textBlocks.set(change.contentIndex, change.block.text);
+                else textBlocks.delete(change.contentIndex);
+              } else if (change.type === 'message') {
+                const previousText = liveText;
+                seedText(change.message);
+                liveText = previousText;
+              }
+            }
+            const text = [...textBlocks]
+              .sort(([a], [b]) => a - b)
+              .map(([, part]) => part)
+              .join('');
+            if (text !== liveText) {
+              await emit(text.startsWith(liveText) ? 'text_delta' : 'text_replace', {
+                text: text.startsWith(liveText) ? text.slice(liveText.length) : text,
+              });
+              liveText = text;
+            }
           } else if (event.type === 'message_start' && event.message.role === 'assistant') {
+            seedText(event.message);
+            await emit('text_replace', { text: liveText });
+            await emit('response_phase', { phase: responsePhase });
             const observation = input.observer.begin({
               kind: 'model',
               name: 'model_request',
@@ -507,7 +579,6 @@ export class PiAgentEngine extends AgentEngine {
       if (text) {
         if (previous?.status === 'done') await emit('assistant_message', { text, recovered: true });
         else {
-          await emit('text_delta', { text });
           await emit('assistant_message', { text });
         }
       }

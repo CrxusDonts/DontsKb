@@ -1,18 +1,20 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { authClientStub } from '../../../support/auth-client-stub';
-import { authenticatedFetch } from '../../../../src/features/auth/auth-client';
-import { deferred } from '../../../support/deferred';
 import { AgentProvider } from '../../../../src/features/agent/agent-provider';
 import {
-  requireAgentData,
   mergeAgentSnapshot,
+  requireAgentData,
   useAgentConversation,
 } from '../../../../src/features/agent/use-agent-conversation';
+import { authenticatedFetch } from '../../../../src/features/auth/auth-client';
+import { deferred } from '../../../support/deferred';
+
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({}) }));
-vi.mock('../../../../src/features/auth/auth-client', () => authClientStub());
+vi.mock('../../../../src/features/auth/auth-client', async () =>
+  (await import('../../../support/auth-client-stub')).authClientStub(),
+);
 function message(id: string) {
   return {
     id,
@@ -363,4 +365,96 @@ it('ignores historic SSE deltas and snapshots older than the observed live curso
   await act(() => view.result.current.refresh());
   expect(view.result.current.live).toEqual({ active: '正在回答更多' });
   expect(view.result.current.events.map(event => event.sequence)).toEqual([43]);
+});
+
+it('accepts newer run metadata from a slow snapshot without replacing fresher SSE text or phase', async () => {
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(
+    new Response(
+      `data: ${JSON.stringify({ schemaVersion: 1, conversationId: 'a', runId: 'new-run', sequence: 3, type: 'text_delta', payload: { text: '传输期间的新文本' } })}\n\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: 'a', runId: 'new-run', sequence: 4, type: 'response_phase', payload: { phase: 'checking' } })}\n\n`,
+    ),
+  );
+  const view = await setup();
+  await waitFor(() => expect(view.result.current.live['new-run']).toBe('传输期间的新文本'));
+  api.GET.mockResolvedValueOnce({
+    data: {
+      ...snapshot('a', 2),
+      runs: [{ id: 'new-run', status: 'running' }],
+      live: { 'new-run': '旧文本' },
+      responsePhases: { 'new-run': 'generating' },
+    },
+  });
+  await act(() => view.result.current.refresh());
+  expect(view.result.current.snapshot?.runs).toEqual([{ id: 'new-run', status: 'running' }]);
+  expect(view.result.current.live['new-run']).toBe('传输期间的新文本');
+  expect(view.result.current.responsePhases['new-run']).toBe('checking');
+  api.GET.mockResolvedValueOnce({ data: snapshot('a', 1) });
+  await act(() => view.result.current.refresh());
+  expect(view.result.current.snapshot?.runs).toEqual([{ id: 'new-run', status: 'running' }]);
+});
+
+it('restores checking phase and replaces a repaired draft without replaying its prefix', async () => {
+  api.GET.mockImplementation(async (path: string) => ({
+    data:
+      path === '/api/v1/settings'
+        ? { connections: [] }
+        : { ...snapshot('a', 42), live: { active: '旧草稿' }, responsePhases: { active: 'checking' } },
+  }));
+  const view = await setup();
+  expect(view.result.current.responsePhases).toEqual({ active: 'checking' });
+  const frames = [
+    { sequence: 43, type: 'text_replace', payload: { text: '修正版' } },
+    { sequence: 44, type: 'text_delta', payload: { text: '回答' } },
+    { sequence: 45, type: 'response_phase', payload: { phase: 'repairing' } },
+  ]
+    .map(event => `data: ${JSON.stringify({ schemaVersion: 1, conversationId: 'a', runId: 'active', ...event })}\n\n`)
+    .join('');
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(new Response(frames));
+  view.unmount();
+  const second = await setup();
+  await waitFor(() => expect(second.result.current.live).toEqual({ active: '修正版回答' }));
+  expect(second.result.current.responsePhases).toEqual({ active: 'repairing' });
+});
+
+it('pages interrupted text without overwriting the active stream or its cursor', async () => {
+  api.GET.mockImplementation(async (path: string) => ({
+    data:
+      path === '/api/v1/settings'
+        ? { connections: [] }
+        : {
+            ...snapshot('a', 42),
+            runs: [{ id: 'active', status: 'running' }],
+            live: { active: '当前正文' },
+            responsePhases: { active: 'generating' },
+          },
+  }));
+  const { result } = await setup();
+  api.GET.mockResolvedValueOnce({
+    data: {
+      items: [message('20')],
+      nextCursor: '20',
+      runs: [
+        { id: 'old', status: 'interrupted' },
+        { id: 'active', status: 'running' },
+      ],
+      proposals: [],
+      live: { old: '停止的片段', active: '过时前缀' },
+      responsePhases: { old: 'checking', active: 'repairing' },
+      sequence: 1,
+    },
+  });
+  await act(() => result.current.loadEarlier());
+  expect(result.current.live).toEqual({ old: '停止的片段', active: '当前正文' });
+  expect(result.current.responsePhases).toEqual({ old: 'checking', active: 'generating' });
+  expect(result.current.snapshot?.sequence).toBe(42);
+  api.GET.mockResolvedValueOnce({
+    data: {
+      ...snapshot('a', 43),
+      runs: [{ id: 'active', status: 'running' }],
+      live: { active: '更新正文' },
+      responsePhases: { active: 'checking' },
+    },
+  });
+  await act(() => result.current.refresh());
+  expect(result.current.live).toEqual({ old: '停止的片段', active: '更新正文' });
+  expect(result.current.responsePhases).toEqual({ old: 'checking', active: 'checking' });
 });

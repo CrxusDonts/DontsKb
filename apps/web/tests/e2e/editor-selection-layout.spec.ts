@@ -1,18 +1,19 @@
-import { selectDocumentWithKeyboard } from './support/select-document';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import type { EditorBlock, EditorDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 import { expect, test } from '@playwright/test';
 import type { Editor } from '@tiptap/react';
-import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { signInThroughUi } from './support/auth';
+import { writeNativeClipboard } from './support/clipboard';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 import { enterEditMode } from './support/edit-mode';
-import { writeNativeClipboard } from './support/clipboard';
 import { expectCaretAtParagraphEnd } from './support/editor-selection';
+import { selectDocumentWithKeyboard } from './support/select-document';
 
 const paragraph = (text: string): EditorBlock => ({
   type: 'paragraph',
-  attrs: { blockId: randomUUID() },
+  attrs: { blockId: randomUUID(), textAlign: null },
   content: [{ type: 'text', text }],
 });
 const callout = (): EditorBlock => ({
@@ -28,7 +29,10 @@ for (const kind of ['callout', 'codeBlock'] as const) {
     }, testInfo) => {
       const { accessToken } = await signInThroughUi(page, testInfo);
       const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-      await page.getByRole('button', { name: '新建文章', exact: true }).click();
+      await page
+        .getByRole('navigation', { name: '页面列表' })
+        .getByRole('button', { name: '新建文章', exact: true })
+        .click();
       await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
       const id = new URL(page.url()).pathname.split('/').at(-1)!;
       await page.getByRole('textbox', { name: '页面标题' }).fill(`Selection ${randomUUID()}`);
@@ -47,7 +51,7 @@ for (const kind of ['callout', 'codeBlock'] as const) {
       expect(
         (
           await api.patch(`/api/v1/documents/${id}`, {
-            data: { baseRevision: current.revision, contentSchemaVersion: 2, content },
+            data: { baseRevision: current.revision, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, content },
           })
         ).ok(),
       ).toBe(true);
@@ -97,7 +101,10 @@ test('task item aligns its first line and preserves nested ordinary list and cal
 }, testInfo) => {
   const { accessToken } = await signInThroughUi(page, testInfo);
   const api = createCredentialSafeApiClient(new URL(page.url()).origin, accessToken);
-  await page.getByRole('button', { name: '新建文章', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '页面列表' })
+    .getByRole('button', { name: '新建文章', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('textbox', { name: '页面标题' }).fill(`Task layout ${randomUUID()}`);
@@ -134,7 +141,7 @@ test('task item aligns its first line and preserves nested ordinary list and cal
   expect(
     (
       await api.patch(`/api/v1/documents/${id}`, {
-        data: { baseRevision: current.revision, contentSchemaVersion: 2, content },
+        data: { baseRevision: current.revision, contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, content },
       })
     ).ok(),
   ).toBe(true);

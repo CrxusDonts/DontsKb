@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { type AssistantMessage, createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { MemoryStorage } from '@earendil-works/pi-durable';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -57,8 +58,8 @@ function streamedResponse(text: string) {
   };
   const partial = { ...message, content: [{ type: 'text' as const, text: '' }], stopReason: 'pending' as const };
   const stream = createAssistantMessageEventStream();
-  stream.push({ type: 'start', partial });
-  stream.push({ type: 'text_start', contentIndex: 0, partial });
+  stream.push({ type: 'start', partial: structuredClone(partial) });
+  stream.push({ type: 'text_start', contentIndex: 0, partial: structuredClone(partial) });
   partial.content[0]!.text = text;
   stream.push({ type: 'text_delta', contentIndex: 0, delta: text, partial });
   stream.push({ type: 'text_end', contentIndex: 0, content: text, partial });
@@ -167,13 +168,119 @@ it('publishes only the final answer after an in-run repair turn', async () => {
 
   await f.engine.execute(f.input);
 
-  expect(f.emit.mock.calls.filter(([type]) => type === 'text_delta')).toEqual([
-    ['text_delta', { text: '这是核对后的最终回答。' }],
-  ]);
+  const updates = f.emit.mock.calls.filter(([type]) => ['text_delta', 'text_replace'].includes(type));
+  expect(updates.some(([, payload]) => payload.text === 'I will inspect the draft first.')).toBe(true);
+  expect(updates.some(([, payload]) => payload.text === '这是核对后的最终回答。')).toBe(true);
+  expect(f.emit.mock.calls.some(([type, payload]) => type === 'response_phase' && payload.phase === 'repairing')).toBe(
+    true,
+  );
   expect(f.emit.mock.calls.filter(([type]) => type === 'assistant_message')).toEqual([
     ['assistant_message', { text: '这是核对后的最终回答。' }],
   ]);
 });
+
+it.each(['text_delta', 'text_end'] as const)(
+  'streams real text from %s while the provider has not finished the submission',
+  async updateType => {
+    const f = fixture();
+    const message = await response('真实片段').result();
+    const stream = createAssistantMessageEventStream();
+    const partial = { ...message, content: [{ type: 'text' as const, text: '' }], stopReason: 'pending' as const };
+    provider.stream.mockImplementationOnce(() => stream);
+    const execution = f.engine.execute(f.input);
+    try {
+      await vi.waitFor(() => expect(provider.stream).toHaveBeenCalled());
+      stream.push({ type: 'start', partial: structuredClone(partial) });
+      stream.push({ type: 'text_start', contentIndex: 0, partial: structuredClone(partial) });
+      await vi.waitFor(() => expect(f.emit.mock.calls.some(([type]) => type === 'model_status')).toBe(true));
+      partial.content[0]!.text = '真实片段';
+      if (updateType === 'text_delta') stream.push({ type: 'text_delta', contentIndex: 0, delta: '真实片段', partial });
+      else stream.push({ type: 'text_end', contentIndex: 0, content: '真实片段', partial });
+      await vi.waitFor(() =>
+        expect(f.emit.mock.calls.filter(([type]) => type === 'text_delta')).toEqual([
+          ['text_delta', { text: '真实片段' }],
+        ]),
+      );
+      expect(f.emit.mock.calls.some(([type]) => type === 'assistant_message')).toBe(false);
+    } finally {
+      stream.push({ type: 'done', reason: 'stop', message });
+      stream.end(message);
+      await execution;
+    }
+    expect(f.emit.mock.calls.filter(([type]) => type === 'assistant_message')).toEqual([
+      ['assistant_message', { text: '真实片段' }],
+    ]);
+  },
+);
+
+it('restores the full generation after a slow watcher overflows and keeps it when cancelled', async () => {
+  const sessions = new MemorySessions();
+  const backing = await sessions.open('conversation');
+  const f = fixture(sessions);
+  const controller = new AbortController();
+  f.input.signal = controller.signal;
+  const message = await response('').result();
+  const partial = { ...message, content: [{ type: 'text' as const, text: '' }], stopReason: 'pending' as const };
+  let release = () => {};
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  f.emit.mockImplementation(async type => {
+    if (type === 'model_status') await gate;
+  });
+  let stream!: ReturnType<typeof createAssistantMessageEventStream>;
+  provider.stream.mockImplementationOnce((_model, _context, options) => {
+    stream = hangUntilAborted(message, options.signal);
+    return stream;
+  });
+  const execution = f.engine.execute(f.input);
+  const rejected = expect(execution).rejects.toBeTruthy();
+  try {
+    await vi.waitFor(() => expect(provider.stream).toHaveBeenCalled());
+    stream.push({ type: 'start', partial: structuredClone(partial) });
+    partial.content[0]!.text = '开始';
+    stream.push({ type: 'text_delta', contentIndex: 0, delta: '开始', partial: structuredClone(partial) });
+    await vi.waitFor(() => expect(f.emit.mock.calls.some(([type]) => type === 'model_status')).toBe(true));
+    const conversation = (await backing.scanConversations({}, 10, undefined, BACKGROUND_CONTEXT)).items[0]!;
+    const live = await backing.findDocument(
+      { kind: 'pi.live', scope: { kind: 'conversation', conversationId: conversation.id } },
+      'current',
+      BACKGROUND_CONTEXT,
+    );
+    // Pi retains 100 committed frames behind a blocked listener; observe each
+    // committed partial so these updates really exercise its overflow branch.
+    for (let index = 0; index < 105; index++) {
+      partial.content[0]!.text += '字';
+      const text = partial.content[0]!.text;
+      stream.push({ type: 'text_delta', contentIndex: 0, delta: '字', partial: structuredClone(partial) });
+      await vi.waitFor(
+        async () => {
+          const stored = await backing.document(live!.id, 'current', BACKGROUND_CONTEXT);
+          expect(stored?.value).toMatchObject({ generation: { message: { content: [{ type: 'text', text }] } } });
+        },
+        { interval: 10, timeout: 1000 },
+      );
+    }
+    release();
+    const emittedText = () =>
+      f.emit.mock.calls.reduce(
+        (text, [type, payload]) =>
+          type === 'text_replace' ? String(payload.text) : type === 'text_delta' ? text + String(payload.text) : text,
+        '',
+      );
+    await vi.waitFor(() => expect(emittedText()).toBe(partial.content[0]!.text));
+    expect(f.emit.mock.calls.filter(([type]) => type === 'conversation_snapshot').length).toBeGreaterThan(1);
+    message.content = structuredClone(partial.content);
+    controller.abort('user');
+    await rejected;
+    expect(emittedText()).toBe(partial.content[0]!.text);
+    expect(f.emit.mock.calls.some(([type]) => type === 'assistant_message')).toBe(false);
+  } finally {
+    release();
+    controller.abort('user');
+    await rejected;
+  }
+}, 30000);
 
 it('refreshes trusted task and artifact metadata for the repair turn after context reduction', async () => {
   const f = fixture();

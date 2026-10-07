@@ -1,6 +1,8 @@
+import { ToastStack } from '@dontskb/ui/toast-stack';
 import { useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from './button';
-import { ToastNotice } from './toast-notice';
+import { toastViewport } from './toast-notice';
 
 export interface NotificationInput {
   topic: string;
@@ -89,24 +91,23 @@ const serverSnapshot = () => emptyNotifications;
 /** Mount once beside the root Outlet so settings and dialogs share the same notification surface. */
 export function NotificationViewport() {
   const items = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
-  return (
-    <>
-      {items.map(item => (
-        <ToastNotice
-          key={item.id}
-          tone={item.tone === 'error' ? 'error' : 'info'}
-          onDismiss={() => dismissNotification(item.topic, item.id)}
-          action={
-            item.onRetry ? (
-              <Button type="button" disabled={item.busy} onClick={() => void retry(item)}>
-                {item.busy ? '正在重试…' : (item.retryLabel ?? '重试')}
-              </Button>
-            ) : undefined
-          }
-        >
-          {item.message}
-        </ToastNotice>
-      ))}
-    </>
+  return createPortal(
+    <ToastStack
+      items={items.map(item => ({
+        id: item.id,
+        tone: item.tone,
+        content: item.message,
+        action: item.onRetry ? (
+          <Button type="button" disabled={item.busy} onClick={() => void retry(item)}>
+            {item.busy ? '正在重试…' : (item.retryLabel ?? '重试')}
+          </Button>
+        ) : undefined,
+      }))}
+      onDismiss={id => {
+        const item = items.find(value => value.id === id);
+        if (item) dismissNotification(item.topic, id);
+      }}
+    />,
+    toastViewport(),
   );
 }

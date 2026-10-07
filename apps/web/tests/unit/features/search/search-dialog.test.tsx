@@ -252,10 +252,10 @@ describe('SearchDialog', () => {
       rendered.queryClient.setQueryData(['document-tree'], []);
       rendered.queryClient.setQueryData(['workspace-tags', ''], []);
     });
-    expect(await screen.findByRole('combobox', { name: '筛选页面子树' })).toHaveTextContent('所选页面已不可用');
-    expect(screen.getByLabelText('筛选标签')).toHaveTextContent('所选标签已不可用（api）');
-    expect(screen.getByLabelText('筛选页面子树')).toHaveTextContent('所选页面已不可用');
-    expect(screen.getByLabelText('筛选标签')).toHaveTextContent('所选标签已不可用（api）');
+    expect(await screen.findByRole('combobox', { name: '筛选页面子树' })).toHaveValue('所选页面已不可用');
+    expect(screen.getByLabelText('筛选标签')).toHaveValue('所选标签已不可用（api）');
+    expect(screen.getByLabelText('筛选页面子树')).toHaveValue('所选页面已不可用');
+    expect(screen.getByLabelText('筛选标签')).toHaveValue('所选标签已不可用（api）');
   });
 
   it('shows failed recent visits with a retry instead of an empty history', async () => {

@@ -65,7 +65,7 @@ describe('AgentPanel safe composition', () => {
       </AgentProvider>,
     );
     const input = screen.getByRole('textbox', { name: '给助手的问题' });
-    await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveTextContent('测试模型'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveValue('测试模型'));
     expect(screen.queryByText('未保存草稿 · 文章甲')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '附加上下文' }));
     fireEvent.click(screen.getByRole('button', { name: '＋ 附加当前文章' }));
@@ -112,7 +112,7 @@ describe('AgentPanel safe composition', () => {
         <AgentPanel open onClose={() => {}} />
       </AgentProvider>,
     );
-    await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveTextContent('测试模型'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveValue('测试模型'));
     fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), { target: { value: '请读取附件' } });
     fireEvent.change(screen.getByLabelText('附加文件'), {
       target: { files: [new File(['hello'], 'note.txt', { type: 'text/plain' })] },
@@ -275,7 +275,7 @@ it('keeps the same send operation across panel unmount after an unknown response
       <AgentPanel open onClose={() => {}} />
     </AgentProvider>,
   );
-  await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveTextContent('测试模型'));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveValue('测试模型'));
   fireEvent.change(screen.getByRole('textbox', { name: '给助手的问题' }), {
     target: { value: '这条请求只应接收一次' },
   });
@@ -291,7 +291,7 @@ it('keeps the same send operation across panel unmount after an unknown response
       <AgentPanel open onClose={() => {}} />
     </AgentProvider>,
   );
-  await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveTextContent('测试模型'));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveValue('测试模型'));
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(attempts).toBe(2));
   const creates = api.POST.mock.calls.filter(call => call[0] === '/api/v1/agent/conversations');
@@ -458,22 +458,22 @@ it('returns focus to the composer when continuing from the review, without apply
   expect(api.POST).not.toHaveBeenCalled();
 });
 
-it('continues a blocked task from its latest run', async () => {
+it('continues the task runId even when older runs are paged after it', async () => {
   const snapshot = {
     schemaVersion: 1,
     sequence: 1,
     conversation: { id: 'conversation', title: '任务' },
     messages: [],
     runs: [
-      { id: 'older', taskId: 'task', status: 'failed' },
       { id: 'latest', taskId: 'task', status: 'completed' },
+      { id: 'older', taskId: 'task', status: 'failed' },
     ],
     proposals: [],
     artifacts: [],
     tasks: [
       {
         id: 'task',
-        runId: 'older',
+        runId: 'latest',
         requestMessageId: 'message',
         goal: '完成研究',
         goalRevision: 1,

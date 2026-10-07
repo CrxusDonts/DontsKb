@@ -1655,6 +1655,7 @@ export interface components {
             detail?: string;
         };
         AgentTaskDto: {
+            runId?: string;
             id: string;
             goal: string;
             goalRevision: number;
@@ -1690,6 +1691,9 @@ export interface components {
             createdAt: string;
         };
         AgentSnapshotDto: {
+            responsePhases?: {
+                [key: string]: "generating" | "checking" | "repairing";
+            };
             live: {
                 [key: string]: string;
             };
@@ -1718,6 +1722,13 @@ export interface components {
             content: string;
         };
         AgentMessageListDto: {
+            responsePhases?: {
+                [key: string]: "generating" | "checking" | "repairing";
+            };
+            live?: {
+                [key: string]: string;
+            };
+            sequence?: number;
             items: components["schemas"]["AgentMessageDto"][];
             nextCursor: string | null;
             runs: components["schemas"]["AgentRunDto"][];

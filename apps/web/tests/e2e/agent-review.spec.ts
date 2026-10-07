@@ -6,10 +6,10 @@ for (const width of [1280, 390])
   test(`shows task progress from the public AgentSnapshot protocol at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/tests/e2e/fixtures/agent-task.html');
-    await expect(page.getByText('正在处理', { exact: true })).toBeVisible();
-    await expect(page.getByRole('list', { name: '任务进度' })).toBeHidden();
-    await page.getByText('正在处理', { exact: true }).click();
-    await expect(page.getByRole('list', { name: '任务进度' })).toContainText('比较结论与冲突');
+    await expect(page.getByRole('button', { name: /任务计划/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: /任务计划/ })).toBeHidden();
+    await page.getByRole('button', { name: /任务计划/ }).click();
+    await expect(page.getByRole('region', { name: /任务计划/ })).toContainText('比较结论与冲突');
     await expect(page.getByText('已保存 1 份任务材料', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -24,7 +24,7 @@ test('keeps the task card and composer readable in a narrow expanded panel', asy
   const taskCard = page.locator('.agent-task-progress');
   const composer = panel.locator('.agent-composer');
   await expect(taskCard).toBeVisible();
-  await expect(page.getByRole('list', { name: '任务进度' })).toBeHidden();
+  await expect(page.getByRole('region', { name: /任务计划/ })).toBeHidden();
 
   const [panelBox, threadBox, taskBox, composerBox] = await Promise.all([
     panel.boundingBox(),

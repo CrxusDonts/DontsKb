@@ -88,13 +88,56 @@
     ]
   },
   "tooltip": {
-    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/tooltip.tsx",
-    "retrieved": "2026-10-06",
-    "sha256": "215d22a74b7647b6e2e7b2626b2bcce5fa57dca6f5ce66fbcba49b7052c9dd01",
+    "source": "https://beui.dev/r/tooltip",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/motion/tooltip.tsx",
+        "sha256": "b53f3576f527d83b2e31932310860eafcdc3e30a76f4fde610bd4ccfd9880acc"
+      },
+      {
+        "path": "components/motion/tooltip/positioner.tsx",
+        "sha256": "74f1bb523526f1c8575925f2805ee7f3b21d0855de5a21de12b32b7074be28fc"
+      },
+      {
+        "path": "components/motion/tooltip/use-position.ts",
+        "sha256": "7e879a55956168f9f89bf8dbee57598a2840d75ea969f2936b32e197b8e90d3e"
+      },
+      {
+        "path": "components/motion/tooltip-surface.tsx",
+        "sha256": "d082ccbc58b0ad10a4372245a6254f9a70095a55d869595d6bba778b23aba3f8"
+      },
+      {
+        "path": "lib/hooks/use-dismiss.ts",
+        "sha256": "b3243c39f363c9f9b33b528a2e720d5d48370e964b8c6c80747da423a4269a2a"
+      },
+      {
+        "path": "lib/hooks/use-hover-gesture.ts",
+        "sha256": "d381531c81668faf22cada58671451f4e7b53cf8d8718d6768e485139810755d"
+      },
+      {
+        "path": "lib/hooks/use-tap-gesture.ts",
+        "sha256": "b91954bf9f1cdc1771b2a6eac815d2f4e2493cb2cde5f508b2d96509dd71aeee"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      },
+      {
+        "path": "lib/ease.ts",
+        "sha256": "bdfa2814cffaa4d974a5fc8614868ddb89e0310a0ead9e7105f2e8132b219ff3"
+      },
+      {
+        "path": "lib/touch.ts",
+        "sha256": "f2a15c243c86c8bd1abb6e2e65a423b3a4c45cc1d797ebd83997f21cd1beadb9"
+      }
+    ],
     "adaptations": [
-      "surface and keyboard pattern only",
-      "platform native dialog or feature-owned lifecycle",
-      "Floating UI placement, no shape unfolding or rubber-band bridge"
+      "native refs/events, Floating UI and dialog portals",
+      "semantic tokens, Phosphor, strict TypeScript and 140–200ms reduced-motion-aware transitions",
+      "feature-owned notifications/undo, draft/creation and menu commands; no demo stores",
+      "controlled point menu replaces upstream gesture ownership; real combobox registry and active-option engine retained",
+      "portal belongs to nearest native or ARIA dialog, so modal inert isolation preserves interaction"
     ]
   },
   "center-morph-modal": {
@@ -108,13 +151,294 @@
     ]
   },
   "context-menu": {
-    "source": "https://api.github.com/repos/starc007/ui-components/contents/components/motion/context-menu.tsx",
-    "retrieved": "2026-10-06",
-    "sha256": "5d5f57cf5994803215344285ef8447669870c9bc1017e502d490de4309b28789",
+    "source": "https://beui.dev/r/context-menu",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/motion/context-menu.tsx",
+        "sha256": "c8423221e409b0b61a68c1a22f0c1c19b228fe78f71ff4c78048e9a60b61d59b"
+      },
+      {
+        "path": "lib/ease.ts",
+        "sha256": "bdfa2814cffaa4d974a5fc8614868ddb89e0310a0ead9e7105f2e8132b219ff3"
+      },
+      {
+        "path": "lib/touch.ts",
+        "sha256": "f2a15c243c86c8bd1abb6e2e65a423b3a4c45cc1d797ebd83997f21cd1beadb9"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      }
+    ],
     "adaptations": [
-      "surface and keyboard pattern only",
-      "platform native dialog or feature-owned lifecycle",
-      "Floating UI placement, no shape unfolding or rubber-band bridge"
+      "native refs/events, Floating UI and dialog portals",
+      "semantic tokens, Phosphor, strict TypeScript and 140–200ms reduced-motion-aware transitions",
+      "feature-owned notifications/undo, draft/creation and menu commands; no demo stores",
+      "controlled point menu replaces upstream gesture ownership; real combobox registry and active-option engine retained"
+    ]
+  },
+  "animated-toast-stack": {
+    "source": "https://beui.dev/r/animated-toast-stack",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/motion/animated-toast-stack.tsx",
+        "sha256": "1ae4996089b744fbc480ad710115870b91999f240a38d9029b431775d994cabd"
+      },
+      {
+        "path": "lib/ease.ts",
+        "sha256": "bdfa2814cffaa4d974a5fc8614868ddb89e0310a0ead9e7105f2e8132b219ff3"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      }
+    ],
+    "adaptations": [
+      "native refs/events, Floating UI and dialog portals",
+      "semantic tokens, Phosphor, strict TypeScript and 140–200ms reduced-motion-aware transitions",
+      "feature-owned notifications/undo, draft/creation and menu commands; no demo stores",
+      "controlled point menu replaces upstream gesture ownership; real combobox registry and active-option engine retained"
+    ]
+  },
+  "combobox": {
+    "source": "https://beui.dev/r/combobox",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/motion/combobox.tsx",
+        "sha256": "849497605383e6f8fd084be01f5274f419579586937e411322571a876b7c91cc"
+      },
+      {
+        "path": "components/motion/combobox/content.tsx",
+        "sha256": "ac0ae67f1c1eea7bc88ca429529294bdca2bce24aab7f935d9945b69480ba94c"
+      },
+      {
+        "path": "components/motion/combobox/context.tsx",
+        "sha256": "768d8d9d1ab972306fa6f39685c860b22beef6adaa714288f8cf1d67a64ed5ca"
+      },
+      {
+        "path": "components/motion/combobox/list.tsx",
+        "sha256": "39e866f535ba479c386431f19748651d9da9b8e03e841e16887b11019cd6861c"
+      },
+      {
+        "path": "components/motion/combobox/trigger.tsx",
+        "sha256": "01f30783c177de04df650b29a2f1cf0ea30ed22bc496a93f06b59ed78ae22421"
+      },
+      {
+        "path": "lib/utils.ts",
+        "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+      },
+      {
+        "path": "components/motion/combobox/use-active-option.ts",
+        "sha256": "7e5f6de0842a5eacc359539c44b0884c8c9735d36495107142c1c114dc3b0cc1"
+      },
+      {
+        "path": "lib/ease.ts",
+        "sha256": "bdfa2814cffaa4d974a5fc8614868ddb89e0310a0ead9e7105f2e8132b219ff3"
+      }
+    ],
+    "adaptations": [
+      "native refs/events, Floating UI and dialog portals",
+      "semantic tokens, Phosphor, strict TypeScript and 140–200ms reduced-motion-aware transitions",
+      "feature-owned notifications/undo, draft/creation and menu commands; no demo stores",
+      "controlled point menu replaces upstream gesture ownership; real combobox registry and active-option engine retained",
+      "portal belongs to nearest native or ARIA dialog, so modal inert isolation preserves interaction"
+    ]
+  },
+  "message": {
+    "source": "https://beui.dev/r/message",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/message.tsx",
+        "sha256": "d0515c5065e8d0db0cb871e8321a7b48d3f7cfe893bd10d9848acdd07488d490"
+      },
+      {
+        "path": "components/agents/message-bubble.tsx",
+        "sha256": "0e21cd5a02b5bd98d39b1e4c5415a570f6e0e2b26db82444d691dc97492fc78a"
+      },
+      {
+        "path": "components/agents/message-context.tsx",
+        "sha256": "ae4f2fd5459abcc15535f78b56f2d156cb6e066d4ecc2db3f09e2f9d1f734933"
+      },
+      {
+        "path": "components/agents/message-scroller.tsx",
+        "sha256": "bf6105eecd904be5022d75e9c66be9d3bdb4d439b9097db3b422d9ed5edab0e0"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned"
+    ]
+  },
+  "message-bubble": {
+    "source": "https://beui.dev/r/message-bubble",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/message-bubble.tsx",
+        "sha256": "a577c158b9382ca49c49c9597d9c8e62cf63e25051ea03df4da4080379e9180b"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned"
+    ]
+  },
+  "message-scroller": {
+    "source": "https://beui.dev/r/message-scroller",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/message-scroller.tsx",
+        "sha256": "178039dfd4bac27e3e272709d9ec34b8d056ecaf0f2de947c9b09451293d5f79"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "retain live-edge/resize pattern; remove demo PreviewRail; add stable row anchors, paging and per-conversation position",
+      "optional feature-owned position map survives panel close/reopen; scroller remains the sole scroll controller"
+    ]
+  },
+  "prompt-input": {
+    "source": "https://beui.dev/r/prompt-input",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/prompt-input.tsx",
+        "sha256": "48b4a23b00b33e6d52c89ed8f36a479364c020fc64c2c9ad4b0d02175ab6a21f"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "retain measurement autosize and form; native onChange/ref, explicit slots; composition and pointer-specific Enter; independent stop; no demo models/actions"
+    ]
+  },
+  "streaming-response": {
+    "source": "https://beui.dev/r/streaming-response",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/streaming-response.tsx",
+        "sha256": "ff4619fbda93f6910bbab6b5f980d6bb2bd02a4917f4073c65e7522c283d0a69"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "no per-token live announcement; completion copy only in app; feedback controls require explicit supported callback",
+      "copy success requires a completed clipboard write; unsupported/rejected copy displays truthful failure"
+    ]
+  },
+  "citations": {
+    "source": "https://beui.dev/r/citations",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/citations.tsx",
+        "sha256": "25e6c1d7cf0690a1625d48fb2280131b3424b743920e244521c2169af3360ed0"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "no remote favicon requests; retain authoritative block/version citation in title slots"
+    ]
+  },
+  "agent-activity": {
+    "source": "https://beui.dev/r/agent-activity",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/agent-activity/index.tsx",
+        "sha256": "6bf800ed0c5e2262a8f8ced52bc175e426958b827a559cddb86c9d9ea1382ab7"
+      },
+      {
+        "path": "components/agents/agent-activity/activity-row.tsx",
+        "sha256": "81eca79e4a921ab1862ff930a4177ba9098bb9f83b7356196cc1094dca2fa511"
+      },
+      {
+        "path": "components/agents/agent-activity/types.ts",
+        "sha256": "4e0038a255aead2d9d6aaf9dd9544346570d099928e7d361149ee8ab17ae39d3"
+      },
+      {
+        "path": "components/agents/loading-states/thinking-shimmer.tsx",
+        "sha256": "2879bd5fd406c014610be6f304bb4b71e1aac0ac6eec531de4cd3eba4827b7bf"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "activity and ToolResult from deduplicated observed spans; default fold; no thinking content or guessed duration; separate explicit engineering details"
+    ]
+  },
+  "todo-list": {
+    "source": "https://beui.dev/r/todo-list",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/todo-list.tsx",
+        "sha256": "12231e2c4a0c9c32faac7bd5a8a8ebb48e960a3300e29f51e733b2de15a38c60"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "blocked status; no inferred root task completion, no simulated default progress; zero-step count hidden"
+    ]
+  },
+  "tool-result": {
+    "source": "https://beui.dev/r/tool-result",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/tool-result.tsx",
+        "sha256": "3dfd980e4d57f086aba0df15a349d2f9461856c4c29bdbb2f2a197f0be742461"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "safe plain AgentCode output instead of Shiki; real observed status only"
+    ]
+  },
+  "approval-card": {
+    "source": "https://beui.dev/r/approval-card",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/approval-card/index.tsx",
+        "sha256": "854a38548402c25fe8be54e93348878cffcdfd605211364a6c19927d91ebd489"
+      },
+      {
+        "path": "components/agents/approval-card/types.ts",
+        "sha256": "14bf61158781c2c5029cf34d6c4c1a09cce3222cf24150c3033968168883885b"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "extract upstream controlled status/header/details/action surface; omit unrelated question/radio workflow"
+    ]
+  },
+  "code-block": {
+    "source": "https://beui.dev/r/code-block",
+    "retrieved": "2026-10-07",
+    "upstream_files": [
+      {
+        "path": "components/agents/code-block.tsx",
+        "sha256": "90d33779ed97bf98558b213205aa9499817be7b01f992ca7fd3586638fe7a04d"
+      }
+    ],
+    "adaptations": [
+      "Phosphor, existing semantic tokens, strict native/ref contracts and reduced motion",
+      "controlled presentation only; application tasks, draft policy and proposal decision identity remain feature-owned",
+      "renderCode consumer slot; safe default text, optional Web lazy lowlight; no Shiki",
+      "copy success requires a completed clipboard write; unsupported/rejected copy displays truthful failure"
     ]
   }
 }

@@ -1,6 +1,7 @@
 import { PaperclipIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
+import { PopoverSurface } from '../../ui/popover';
 
 export function AgentAttachments({
   canAttachArticle,
@@ -55,7 +56,7 @@ export function AgentAttachments({
         <PlusIcon size={19} />
       </Button>
       {open ? (
-        <div
+        <PopoverSurface
           className="absolute bottom-full left-0 z-10 mb-2 grid w-52 gap-1 rounded-xl border border-subtle bg-raised p-1.5 shadow-lg"
           role="group"
           aria-label="附加内容"
@@ -85,7 +86,7 @@ export function AgentAttachments({
             <PaperclipIcon size={16} />
             上传文件
           </Button>
-        </div>
+        </PopoverSurface>
       ) : null}
       <input
         ref={picker}

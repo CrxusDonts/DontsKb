@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { AgentTurnResult } from '../../../../src/features/agent/agent-turn-result';
 import type { AgentEvent, AgentSnapshot } from '../../../../src/features/agent/agent-types';
@@ -43,6 +43,7 @@ it('shows only real spans, merges snapshot overlap, and keeps concurrent and ret
       event(4, { spanId: 'old', name: 'read_tree', status: 'running' }, 'older'),
     ]),
   );
+  fireEvent.click(screen.getByRole('button', { name: /查看过程/ }));
   const progress = screen.getByRole('list', { name: '本轮执行阶段' });
   expect(progress.querySelectorAll('li')).toHaveLength(3);
   expect(progress).toHaveTextContent('读取文章 · 已完成');
@@ -55,6 +56,7 @@ it('does not turn an interrupted started span into a completed stage and keeps r
   render(
     view({ ...run, status: 'interrupted' }, [event(1, { spanId: 'read', name: 'read_document', status: 'started' })]),
   );
+  fireEvent.click(screen.getByRole('button', { name: /查看过程/ }));
   expect(screen.getByRole('list', { name: '本轮执行阶段' })).toHaveTextContent('读取文章 · 已开始');
   expect(screen.getByRole('list', { name: '本轮执行阶段' })).not.toHaveTextContent('已完成');
   expect(screen.getByRole('button', { name: '继续运行' })).toBeEnabled();

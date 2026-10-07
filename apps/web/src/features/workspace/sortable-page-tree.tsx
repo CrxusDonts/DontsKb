@@ -1,5 +1,3 @@
-import { MenuItem } from '../../ui/menu';
-import { MenuSurface } from '../../ui/menu';
 import {
   closestCenter,
   DndContext,
@@ -21,9 +19,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
 import { CaretDownIcon, CaretRightIcon, DotsThreeIcon } from '@phosphor-icons/react';
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
+import { ContextMenu, ContextMenuItem as MenuItem } from '../../ui/context-menu';
 import { isUnnamedDocument } from '../navigation/document-display-title';
 import {
   type DocumentTreeItem,
@@ -141,57 +139,18 @@ function PageTreeMenu({
   onOpen?: ((documentId: string) => void | Promise<void>) | undefined;
   onCreate?: ((parentId: string | null) => void) | undefined;
 }) {
-  const root = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(state.anchor);
+  returnFocusRef.current = state.anchor;
   const [copyStatus, setCopyStatus] = useState('');
   const [choosingDestination, setChoosingDestination] = useState(false);
-  useLayoutEffect(() => {
-    const menu = root.current;
-    if (!menu) return;
-    const bounds = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(state.x, window.innerWidth - bounds.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(state.y, window.innerHeight - bounds.height - 8))}px`;
-    menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
-  }, [state, choosingDestination]);
-  useEffect(() => {
-    const closeOutside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) onClose(false);
-    };
-    const closeOnResize = () => onClose(false);
-    document.addEventListener('pointerdown', closeOutside, true);
-    window.addEventListener('resize', closeOnResize);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside, true);
-      window.removeEventListener('resize', closeOnResize);
-    };
-  }, [onClose]);
-  const buttons = () =>
-    Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
-  return createPortal(
-    <MenuSurface
-      ref={root}
+  return (
+    <ContextMenu
+      open
+      point={{ x: state.x, y: state.y }}
+      onOpenChange={() => onClose(false)}
+      returnFocusRef={returnFocusRef}
       className="page-tree-menu"
-      role="menu"
       aria-label={`页面操作：${pageLabel(state.item)}`}
-      style={{ left: state.x, top: state.y }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-          return;
-        }
-        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const items = buttons();
-        const current = items.indexOf(document.activeElement as HTMLButtonElement);
-        const next =
-          event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? items.length - 1
-              : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
-      }}
     >
       <p className="page-tree-menu-title">{pageLabel(state.item)}</p>
       {choosingDestination ? (
@@ -264,8 +223,7 @@ function PageTreeMenu({
           {copyStatus}
         </p>
       ) : null}
-    </MenuSurface>,
-    document.body,
+    </ContextMenu>
   );
 }
 

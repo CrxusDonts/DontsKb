@@ -1,1 +1,1 @@
-export { TooltipSurface } from '@dontskb/ui/tooltip';
+export { Tooltip, TooltipSurface } from '@dontskb/ui/tooltip';

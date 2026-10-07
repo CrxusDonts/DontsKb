@@ -45,7 +45,7 @@ describe('Mermaid code blocks', () => {
     mount();
     const before = editor.getJSON();
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('Mermaid');
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('Mermaid');
     const code = screen.getByRole('group', { name: '代码块' }).querySelector('pre')!;
     expect(code).not.toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: '查看源码' }));

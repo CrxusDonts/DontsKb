@@ -6898,6 +6898,9 @@
       "AgentTaskDto": {
         "type": "object",
         "properties": {
+          "runId": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -7024,6 +7027,17 @@
       "AgentSnapshotDto": {
         "type": "object",
         "properties": {
+          "responsePhases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "generating",
+                "checking",
+                "repairing"
+              ]
+            }
+          },
           "live": {
             "type": "object",
             "additionalProperties": {
@@ -7138,6 +7152,26 @@
       "AgentMessageListDto": {
         "type": "object",
         "properties": {
+          "responsePhases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "generating",
+                "checking",
+                "repairing"
+              ]
+            }
+          },
+          "live": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sequence": {
+            "type": "number"
+          },
           "items": {
             "type": "array",
             "items": {

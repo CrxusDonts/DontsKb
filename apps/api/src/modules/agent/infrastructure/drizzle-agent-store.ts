@@ -3,20 +3,20 @@ import type { ActorContext } from '@dontskb/shared';
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
-  agentConversations as conversations,
   agentEvents,
-  agentMessages,
   agentMessageContexts,
-  agentRuns,
-  agentRunSteps,
+  agentMessages,
   agentProposals,
-  agentTasks,
+  agentRunSteps,
+  agentRuns,
   agentTaskArtifacts,
+  agentTasks,
   authSessions,
+  agentConversations as conversations,
   workspaceMembers,
 } from '../../../db/schema';
-import { AgentStore, type AgentControlScope } from '../application/agent-store';
 import { AgentConflictError, AgentNotFoundError, InvalidAgentRequestError } from '../application/agent-errors';
+import { type AgentControlScope, AgentStore } from '../application/agent-store';
 import type { AgentEvent, AgentRun, AgentState } from '../domain/agent-state';
 import {
   changed,
@@ -27,6 +27,7 @@ import {
   type Transaction,
 } from './agent-relational-state';
 import { syncAgentAssetReferences } from './sync-agent-asset-references';
+
 function referenceInputs(state: AgentState) {
   return {
     contexts: state.messages
@@ -270,6 +271,12 @@ export class DrizzleAgentStore extends AgentStore {
         );
         return {
           ...page,
+          sequence: row.sequence,
+          ...(await this.responseState(
+            tx,
+            id,
+            history.runs.filter(run => !['running', 'waiting_confirmation'].includes(run.status)).map(run => run.id),
+          )),
           runs: history.runs,
           proposals: history.proposals,
           tasks: history.tasks,
@@ -278,6 +285,36 @@ export class DrizzleAgentStore extends AgentStore {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
+  }
+  private async responseState(tx: Transaction, id: string, runIds: readonly string[]) {
+    const live: Record<string, string> = {};
+    const responsePhases: Record<string, 'generating' | 'checking' | 'repairing'> = {};
+    if (!runIds.length) return { live, responsePhases };
+    const texts = await tx.execute<{ run_id: string; text: string | null; phase: string | null }>(sql`
+      with cuts as (
+        select e.run_id,
+          max(e.sequence) filter (where e.type = 'text_replace') as reset_sequence,
+          (array_agg(e.payload->>'phase' order by e.sequence desc) filter (where e.type = 'response_phase'))[1] as phase
+        from agent_events e
+        where e.conversation_id = ${id}::uuid and e.run_id in (${sql.join(
+          runIds.map(runId => sql`${runId}::uuid`),
+          sql`, `,
+        )})
+          and not exists (select 1 from agent_messages m where m.run_id = e.run_id and m.role = 'assistant')
+        group by e.run_id
+      )
+      select c.run_id, c.phase,
+        string_agg(e.payload->>'text', '' order by e.sequence) filter (
+          where e.type in ('text_delta', 'text_replace') and e.sequence >= coalesce(c.reset_sequence, 0)
+        ) as text
+      from cuts c join agent_events e on e.run_id = c.run_id and e.conversation_id = ${id}::uuid
+      group by c.run_id, c.phase, c.reset_sequence`);
+    for (const row of texts.rows) {
+      if (row.text !== null) live[row.run_id] = row.text;
+      if (row.phase === 'generating' || row.phase === 'checking' || row.phase === 'repairing')
+        responsePhases[row.run_id] = row.phase;
+    }
+    return { live, responsePhases };
   }
   async readSnapshot(actor: ActorContext, id: string) {
     return this.db.transaction(
@@ -298,25 +335,13 @@ export class DrizzleAgentStore extends AgentStore {
           },
           true,
         );
-        // Same repeatable-read snapshot as sequence: reconnect never skips or replays a delta.
-        const activeIds = state.runs
-          .filter(run => ['running', 'waiting_confirmation'].includes(run.status))
-          .map(run => run.id);
-        const live: Record<string, string> = {};
-        if (activeIds.length) {
-          const texts = await tx.execute<{ run_id: string; text: string }>(sql`
-            select e.run_id, string_agg(e.payload->>'text', '' order by e.sequence) as text
-            from agent_events e
-            where e.conversation_id = ${id}::uuid and e.run_id in (${sql.join(
-              activeIds.map(runId => sql`${runId}::uuid`),
-              sql`, `,
-            )})
-              and e.type = 'text_delta'
-              and not exists (select 1 from agent_messages m where m.run_id = e.run_id and m.role = 'assistant')
-            group by e.run_id`);
-          for (const row of texts.rows) live[row.run_id] = row.text;
-        }
-        return { ...state, messages: page.items, nextMessageCursor: page.nextCursor, live };
+        // Projection and cursor share the same read snapshot; history stays scoped to this message window.
+        const response = await this.responseState(
+          tx,
+          id,
+          state.runs.map(run => run.id),
+        );
+        return { ...state, messages: page.items, nextMessageCursor: page.nextCursor, ...response };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );

@@ -23,7 +23,19 @@
     "./tailwind.css": "./src/tailwind.css",
     "./toolbar-button": "./src/toolbar-button.tsx",
     "./status": "./src/status.tsx",
-    "./tabs": "./src/tabs.tsx"
+    "./tabs": "./src/tabs.tsx",
+    "./toast-stack": "./src/toast-stack.tsx",
+    "./context-menu": "./src/context-menu.tsx",
+    "./agent-message": "./src/agent-message.tsx",
+    "./agent-scroller": "./src/agent-scroller.tsx",
+    "./agent-prompt": "./src/agent-prompt.tsx",
+    "./agent-response": "./src/agent-response.tsx",
+    "./agent-citations": "./src/agent-citations.tsx",
+    "./agent-activity": "./src/agent-activity.tsx",
+    "./agent-task": "./src/agent-task.tsx",
+    "./agent-tool-result": "./src/agent-tool-result.tsx",
+    "./agent-approval": "./src/agent-approval.tsx",
+    "./agent-code-block": "./src/agent-code-block.tsx"
   },
   "scripts": {
     "build": "tsc --noEmit",

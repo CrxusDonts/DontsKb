@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
+import { expect, type Page, type Request, type TestInfo, test } from '@playwright/test';
 
 const loginPath = '/api/v1/auth/login';
 const loginRateLimitBudgetMs = 125_000;
@@ -22,7 +22,8 @@ function retryAfterMilliseconds(value: string | undefined): number | null {
 }
 
 export async function expectAuthenticatedWorkspace(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: '新建文章', exact: true })).toBeVisible();
+  // The empty welcome page and persistent navigation both offer creation.
+  await expect(page.getByRole('button', { name: '新建文章', exact: true }).first()).toBeVisible();
 }
 
 export async function signInThroughUi(page: Page, testInfo: TestInfo): Promise<{ accessToken: string }> {

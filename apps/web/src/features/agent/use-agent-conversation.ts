@@ -74,6 +74,7 @@ export function useAgentConversation() {
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [live, setLive] = useState<Record<string, string>>({});
+  const [responsePhases, setResponsePhases] = useState<Record<string, 'generating' | 'checking' | 'repairing'>>({});
   const [error, setError] = useState('');
   const [connection, setConnection] = useState('');
   const [busy, setBusy] = useState(false);
@@ -94,11 +95,33 @@ export function useAgentConversation() {
       if (
         selected.current === id &&
         session.selectionVersion.current === version &&
-        value.sequence >= streamSequence.current
+        value.sequence >= (snapshotRef.current?.conversation.id === id ? snapshotRef.current.sequence : 0)
       ) {
-        streamSequence.current = value.sequence;
-        setSnapshot(previous => mergeAgentSnapshot(previous, value));
-        setLive(value.live ?? {});
+        // HTTP structure may lag the current token stream while still introducing
+        // a new run. Its own watermark guards metadata; live text and phases use
+        // the SSE watermark so a slow response never erases newer chunks.
+        const freshProjection = value.sequence >= streamSequence.current;
+        streamSequence.current = Math.max(streamSequence.current, value.sequence);
+        const next = mergeAgentSnapshot(snapshotRef.current, value);
+        snapshotRef.current = next;
+        setSnapshot(next);
+        const scoped = new Set(value.runs.map(run => run.id));
+        const final = new Set(
+          next.messages.filter(message => message.role === 'assistant').map(message => message.runId),
+        );
+        const retained = new Set(next.runs.map(run => run.id));
+        const preserve = <T>(previous: Record<string, T>, fresh: Record<string, T>) => ({
+          ...Object.fromEntries(
+            Object.entries(previous).filter(
+              ([runId]) => (!freshProjection || (retained.has(runId) && !scoped.has(runId))) && !final.has(runId),
+            ),
+          ),
+          ...Object.fromEntries(
+            Object.entries(fresh).filter(([runId]) => !final.has(runId) && (freshProjection || !(runId in previous))),
+          ),
+        });
+        setLive(previous => preserve(previous, value.live ?? {}));
+        setResponsePhases(previous => preserve(previous, value.responsePhases ?? {}));
       }
       return value;
     },
@@ -133,6 +156,26 @@ export function useAgentConversation() {
           nextMessageCursor: page.nextCursor,
         };
       });
+      const historic = new Set(
+        (page.runs ?? [])
+          .filter(
+            run =>
+              !['running', 'queued', 'waiting_confirmation'].includes(run.status) &&
+              !snapshotRef.current?.runs.some(
+                current =>
+                  current.id === run.id && ['running', 'queued', 'waiting_confirmation'].includes(current.status),
+              ),
+          )
+          .map(run => run.id),
+      );
+      setLive(previous => ({
+        ...Object.fromEntries(Object.entries(page.live ?? {}).filter(([runId]) => historic.has(runId))),
+        ...previous,
+      }));
+      setResponsePhases(previous => ({
+        ...Object.fromEntries(Object.entries(page.responsePhases ?? {}).filter(([runId]) => historic.has(runId))),
+        ...previous,
+      }));
       return page.items.some(message => !current.messages.some(existing => existing.id === message.id));
     } catch {
       if (!controller.signal.aborted && selected.current === id && session.selectionVersion.current === version)
@@ -166,6 +209,7 @@ export function useAgentConversation() {
     setSnapshot(null);
     setEvents([]);
     setLive({});
+    setResponsePhases({});
     setError('');
     setLoadingConversation(!!conversationId);
     if (!conversationId) return;
@@ -205,10 +249,25 @@ export function useAgentConversation() {
               return;
             streamSequence.current = event.sequence;
             setEvents(previous => [...previous, event].slice(-2000));
-            if (event.type === 'text_delta' && event.runId && typeof event.payload.text === 'string') {
+            if (
+              (event.type === 'text_delta' || event.type === 'text_replace') &&
+              event.runId &&
+              typeof event.payload.text === 'string'
+            ) {
               const runId = event.runId;
               const text = event.payload.text;
-              setLive(previous => ({ ...previous, [runId]: (previous[runId] ?? '') + text }));
+              setLive(previous => ({
+                ...previous,
+                [runId]: event.type === 'text_replace' ? text : (previous[runId] ?? '') + text,
+              }));
+            } else if (
+              event.type === 'response_phase' &&
+              event.runId &&
+              ['generating', 'checking', 'repairing'].includes(String(event.payload.phase))
+            ) {
+              const runId = event.runId;
+              const phase = event.payload.phase as 'generating' | 'checking' | 'repairing';
+              setResponsePhases(previous => ({ ...previous, [runId]: phase }));
             } else scheduleRefresh();
           },
           controller.signal,
@@ -367,6 +426,7 @@ export function useAgentConversation() {
     selectedModelId,
     events,
     live,
+    responsePhases,
     error,
     setError,
     connection,

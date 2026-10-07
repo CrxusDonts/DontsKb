@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Button } from './button';
 import './toast-notice.css';
 
-function toastViewport(): HTMLElement {
+export function toastViewport(): HTMLElement {
   const existing = document.getElementById('dontskb-toast-viewport');
   if (existing) return existing;
   const viewport = document.createElement('div');

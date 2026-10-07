@@ -20,7 +20,9 @@ PostgreSQL 的 `agent_pi_durable_commits` 保存官方 StorageWrite 的原子提
 
 审批操作身份由不可变 proposalId、digest 和确认/拒绝动作稳定派生，丢响应、刷新、重挂载后仍使用同一身份；已有 intent 通过公开 decisionOperationId 继续核实。服务端继续严格绑定身份、digest 与动作，结果未知时不可用拒绝绕开核实。
 
-应用 snapshot 在同一数据库读快照内返回 sequence 和尚未落助手消息的活跃 Run 文本 live。当前 Pi 适配器在 submission 完成后依次发一次 text_delta 与 assistant_message，因此此恢复覆盖两次事件持久化之间的窗口，不代表逐 token 流式恢复。前端从该 sequence 建立 SSE，重连以新 snapshot 重置正文和游标；已落历史通过消息分页读取，不进入 live 尾部。
+Pi watcher 在 submission 完成前转发真实可见文本；同一 batch 中的增量及 Pi 合并后的 block/message 快照先校准文本，再发 `text_delta: { text }`（追加）或 `text_replace: { text }`（完整替换）。新生成轮重置临时回答，补齐轮替换候选答案；不公开 thinking。`response_phase` 只表示实际 `generating`、最终核对 `checking`、收到反馈后 `repairing`，不代表任务验收完成。`assistant_message` 仅发布 `onYield/checkResult` 通过后的正式结果，结束时不再追加整段正文。
+
+应用 snapshot 在同一数据库读快照内返回 `sequence`、`live` 和 `responsePhases`；按每 Run 最新替换及其后增量恢复活跃或当前页未落正式消息的正文，正式回答优先。停止/失败片段保留并标明未完成。消息分页附带本页 Run 的同类投影和读序列；客户端只合并非活跃历史正文，保持当前 SSE 游标。重连从 snapshot 的序列开始消费后续事件，过期响应不能覆盖更新正文/阶段。Task 的公开 `runId` 指向最新执行目标；继续仅使用该身份，缺失元数据先刷新。应用租约丢失仍中断旧 Run，手动继续创建新 Run；Pi partial 恢复不等于应用自动宿主接管。
 
 ## 阅读协议
 

@@ -1,3 +1,4 @@
+import { AgentApproval } from '@dontskb/ui/agent-approval';
 import { ArrowLeftIcon, ChatCircleIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
@@ -143,53 +144,63 @@ export function AgentReview(props: Props) {
               ? blocked || '确认后将应用整份提案'
               : agentStatusLabels[proposal.status]}
         </p>
-        <div className="agent-review-buttons">
-          {['expired', 'conflict'].includes(proposal.status) && (
-            <Button variant="ghost" onClick={props.onRegenerate}>
-              重新生成提案
-            </Button>
-          )}
-          {pending ? (
-            <>
-              {props.onRefine && (!proposal.action || proposal.action === 'content') && (
-                <Button
-                  variant="ghost"
-                  disabled={props.applying || proposal.status !== 'pending'}
-                  onClick={props.onRefine}
-                >
-                  继续调整
+        <AgentApproval
+          status={proposal.status === 'executing' || props.applying ? 'verifying' : proposal.status}
+          summary="确认这份提案"
+          className="agent-review-confirmation"
+          actions={
+            <div className="agent-review-buttons">
+              {['expired', 'conflict'].includes(proposal.status) && (
+                <Button variant="ghost" onClick={props.onRegenerate}>
+                  重新生成提案
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                disabled={props.applying || proposal.status !== 'pending'}
-                onClick={props.onReject}
-              >
-                放弃修改
-              </Button>
-              <Button
-                variant="primary"
-                className="min-w-20 whitespace-normal"
-                aria-label={props.applying ? '正在应用…' : approvalLabel}
-                disabled={!!blocked || proposal.status !== 'pending'}
-                onClick={props.onApply}
-              >
-                {props.applying ? '正在应用…' : action}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={props.onClose}>
-                返回对话
-              </Button>
-              {proposal.status === 'applied' && (
-                <Button variant="primary" className="min-w-20 whitespace-normal" onClick={props.onOpenDocument}>
-                  查看文章
-                </Button>
+              {pending ? (
+                <>
+                  {props.onRefine && (!proposal.action || proposal.action === 'content') && (
+                    <Button
+                      variant="ghost"
+                      disabled={props.applying || proposal.status !== 'pending'}
+                      onClick={props.onRefine}
+                    >
+                      继续调整
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    disabled={props.applying || proposal.status !== 'pending'}
+                    onClick={props.onReject}
+                  >
+                    拒绝建议
+                  </Button>
+                  <Button variant="ghost" disabled={props.applying} onClick={props.onClose}>
+                    暂不应用
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="min-w-20 whitespace-normal"
+                    aria-label={props.applying ? '正在应用…' : approvalLabel}
+                    disabled={!!blocked || proposal.status !== 'pending'}
+                    onClick={props.onApply}
+                  >
+                    {props.applying ? '正在应用…' : action}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" onClick={props.onClose}>
+                    返回对话
+                  </Button>
+                  {proposal.status === 'applied' && (
+                    <Button variant="primary" className="min-w-20 whitespace-normal" onClick={props.onOpenDocument}>
+                      查看文章
+                    </Button>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </div>
+            </div>
+          }
+        />
       </footer>
     </section>
   );

@@ -91,6 +91,7 @@ export class AgentTaskProgressDto {
   @ApiPropertyOptional({ type: String }) declare detail?: string;
 }
 export class AgentTaskDto {
+  @ApiPropertyOptional({ type: String }) declare runId?: string;
   @ApiProperty({ type: String }) declare id: string;
   @ApiProperty({ type: String }) declare goal: string;
   @ApiProperty({ type: Number }) declare goalRevision: number;
@@ -140,6 +141,12 @@ export class AgentProposalDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare receipt?: unknown;
 }
 export class AgentSnapshotDto {
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string', enum: ['generating', 'checking', 'repairing'] },
+  })
+  declare responsePhases?: Record<string, 'generating' | 'checking' | 'repairing'>;
+
   @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } }) declare live: Record<string, string>;
   @ApiProperty({ type: String, nullable: true }) declare nextMessageCursor: string | null;
   @ApiProperty({ type: Number }) declare schemaVersion: number;
@@ -175,6 +182,16 @@ export class AgentEventDto {
 }
 
 export class AgentMessageListDto {
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string', enum: ['generating', 'checking', 'repairing'] },
+  })
+  declare responsePhases?: Record<string, 'generating' | 'checking' | 'repairing'>;
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' } }) declare live?: Record<
+    string,
+    string
+  >;
+  @ApiPropertyOptional({ type: Number }) declare sequence?: number;
   @ApiProperty({ type: [AgentMessageDto] }) declare items: AgentMessageDto[];
   @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
   @ApiProperty({ type: [AgentRunDto] }) declare runs: AgentRunDto[];

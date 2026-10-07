@@ -1,6 +1,6 @@
 import type { components } from '@dontskb/api-client';
 import { Button } from '../../ui/button';
-import { executionStepLabels as names, executionStatusLabels as statuses } from './agent-execution-progress';
+import { executionStepLabels as names, executionStatusLabels as statuses } from './agent-execution-labels';
 import { executionSteps } from './agent-execution-steps';
 import { AgentStepSummary } from './agent-step-summary';
 import { safeAgentUrl } from './agent-stream';

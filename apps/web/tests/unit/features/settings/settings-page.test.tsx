@@ -82,7 +82,7 @@ it('groups settings into four primary sections and keeps AI drafts while switchi
 
   fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
   expect(screen.getByRole('navigation', { name: 'AI 与助手分类' })).toHaveTextContent('模型管理网络搜索运行诊断');
-  expect(screen.getByRole('combobox', { name: '默认模型' })).toHaveTextContent('示例模型');
+  expect(screen.getByRole('combobox', { name: '默认模型' })).toHaveValue('示例模型');
   expect(screen.getByText('示例服务')).toBeVisible();
   expect(screen.getByText('https://example.com')).toBeVisible();
   expect(screen.getAllByText('已启用').length).toBeGreaterThan(0);

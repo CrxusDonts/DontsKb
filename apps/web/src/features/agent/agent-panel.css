@@ -1,7 +1,7 @@
 @layer theme, base, components, utilities;
 @layer components {
   .agent-panel {
-    --agent-width: 400px;
+    --agent-width: 420px;
     position: sticky;
     top: 0;
     align-self: start;
@@ -56,10 +56,6 @@
   .agent-header {
     background: var(--surface-base);
   }
-  .agent-model-select.brand-select-trigger {
-    justify-content: flex-start;
-    overflow: hidden;
-  }
   .agent-workspace {
     display: flex;
     flex: 1;
@@ -93,11 +89,6 @@
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
-  .agent-send-feedback .agent-send-feedback-stage {
-    margin-bottom: 8px;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
   .agent-context-chip > details {
     min-width: 0;
   }
@@ -117,32 +108,6 @@
     margin: 4px 8px 8px 0;
     line-height: 1.7;
   }
-  .agent-conversation-loading,
-  .agent-history-loading {
-    display: grid;
-    gap: 12px;
-    padding-block: 24px;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-  .agent-conversation-loading span,
-  .agent-history-loading span {
-    display: block;
-    height: 12px;
-    border-radius: 4px;
-    background: var(--surface-panel);
-  }
-  .agent-conversation-loading span:nth-child(2),
-  .agent-history-loading span:nth-child(2) {
-    width: 78%;
-  }
-  .agent-conversation-loading span:nth-child(3) {
-    width: 54%;
-  }
-  .agent-conversation-loading p,
-  .agent-history-loading p {
-    margin: 4px 0 0;
-  }
   .agent-history-empty {
     padding-block: 24px;
     color: var(--text-secondary);
@@ -150,23 +115,6 @@
   }
   .agent-history-item + .agent-history-item {
     border-top: 1px solid var(--border-subtle);
-  }
-  .agent-run-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .agent-run-status-dot {
-    width: 6px;
-    height: 6px;
-    flex: 0 0 auto;
-    border-radius: 50%;
-    background: var(--text-muted);
-  }
-  .agent-turn-result[data-status="running"] .agent-run-status-dot,
-  .agent-turn-result[data-status="queued"] .agent-run-status-dot,
-  .agent-send-feedback .agent-run-status-dot {
-    background: var(--accent);
   }
   .agent-proposal[data-status="pending"] {
     border-color: var(--border-strong);
@@ -187,7 +135,7 @@
   .agent-execution-details details[open] > summary {
     color: var(--text-primary);
   }
-  /* assistant-ui and the read-only editor render descendants, so their typography lives here. */
+  /* Safe Markdown and the read-only editor render descendants, so their typography lives here. */
   .agent-markdown > :first-child {
     margin-top: 0;
   }
@@ -578,6 +526,43 @@
       flex-basis: min(var(--agent-width), 44vw);
     }
   }
+  .agent-workspace[hidden] {
+    display: none;
+  }
+  .agent-markdown pre,
+  .agent-markdown table {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .agent-markdown table {
+    display: block;
+  }
+  .agent-review-confirmation {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .agent-preview-actions {
+    max-height: 40dvh;
+    overflow-y: auto;
+  }
+  @media (min-width: 768px) and (max-width: 948px) {
+    .agent-mobile-review-switch {
+      display: flex;
+      flex-shrink: 0;
+      padding: 8px 16px;
+    }
+    .agent-workspace-review.with-chat > .agent-review {
+      display: none;
+    }
+    .agent-workspace-review.with-chat > .agent-thread {
+      flex: 1;
+      border: 0;
+    }
+    .agent-review .agent-review-chat-toggle {
+      display: none;
+    }
+  }
   @media (max-width: 767px) {
     .agent-panel {
       position: fixed;
@@ -699,37 +684,6 @@
 }
 
 @layer components {
-  .agent-execution-progress {
-    margin: 12px 0;
-    padding: 0;
-    list-style: none;
-    max-block-size: 220px;
-    overflow-y: auto;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-  }
-  .agent-execution-progress li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-block-size: 28px;
-    padding: 3px 0;
-  }
-  .agent-stage-dot {
-    transition: background-color var(--motion-fast) var(--ease-out);
-    inline-size: 6px;
-    block-size: 6px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: var(--text-muted);
-  }
-  .agent-execution-progress [data-status="completed"] .agent-stage-dot,
-  .agent-execution-progress [data-status="success"] .agent-stage-dot {
-    background: var(--accent);
-  }
-  .agent-execution-progress [data-status="failed"] .agent-stage-dot {
-    background: var(--status-danger);
-  }
   .agent-proposal-summary {
     margin-block-end: 16px;
     padding: 12px 16px;

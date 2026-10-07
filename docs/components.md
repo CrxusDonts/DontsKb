@@ -30,7 +30,7 @@ BeUI 源码适配、MIT 许可证和获取摘要见 [来源记录](../packages/u
 | 浮层 | Dialog、DialogFrame、DialogSurface、PopoverSurface、MenuSurface、TooltipSurface | 守护草稿、编辑书签、树定位和关闭策略 |
 | 反馈 | InlineNotice、Badge、Status、ToastNotice、LoadingPlaceholder、EmptyState | 真实阶段、错误恢复、通知时效及撤销回执 |
 
-Field 用 render props 给控件关联 label、description 和 error。Input/Textarea 保留 DOM onChange/ref；不可转换成丢失原生事件的字符串回调。Textarea 的 `plain` 仅用于自动高度页面标题和助手 composer，保留专用排版。
+Field 用 render props 给控件关联 label、description 和 error。Input/Textarea 保留 DOM onChange/ref；不可转换成丢失原生事件的字符串回调。Textarea 的 `plain` 用于自动高度页面标题；助手输入使用 AgentPrompt 的原生 textarea，保留专用排版。
 
 Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。DialogFrame 为媒体、HTML、图表及收集草稿提供公共原生表面，由已有业务控制器管理生命周期。DialogSurface 为现有原位 modal 保留已有关闭与焦点控制；不把丢弃草稿、取消任务放入公共 UI。菜单/选择器的 Escape 优先关闭最内层；组合输入不触发方向键或确认命令。
 
@@ -40,7 +40,7 @@ Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。Dia
 
 - 文件上传与隐藏表单值保持 native input；编辑器的 contenteditable、色值输入、Tiptap 节点控件及媒体画布保留专用事件。
 - Headless Tree/dnd-kit 的树行、折叠与拖动句柄保留引擎 DOM 契约；普通菜单项消费 MenuItem。
-- slash/internal-link 搜索项保留 editor command/listbox 协议；assistant-ui 保留消息/输入协议。
+- slash/internal-link 搜索项保留 editor command/listbox 协议；Agent 会话使用 BeUI Message/Message Scroller/Prompt Input，事实来自单一运行 hook，正文使用独立安全 Markdown。
 - 图片预览触发器、缩放画布与 Tauri 系统窗口保留专用布局。专用 CSS只管理正文、几何、媒体、滚动和复杂引擎；公共外观使用 Tailwind。
 
 ## 验证
@@ -60,3 +60,11 @@ Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。Dia
 ## 账号偏好反馈
 
 设置的主题、正文字体和正文宽度沿用公共分段按钮与 Tailwind，账号偏好加载完成后启用。选择即刻生效并自动保存；保存中仍可继续选择，最新操作顺序进入队列。通用区提供具名的状态区域，分别说明读取、保存、服务器确认和错误；错误显示重试入口，不把本地缓存视为保存成功。模型服务配置继续使用显式“保存更改”，加密密钥提示仅出现在 AI 与助手区。
+
+## Agent 对话组件
+
+公共 `agent-*` 入口适配 BeUI Message/Bubble、Message Scroller、Prompt Input、Streaming Response、Citations、Agent Activity、Todo List、Tool Result、Approval Card 和 Code Block。面板入口只组合 controller 与 shell；生成/核对/补齐/未完成状态来自服务端，同 Run 使用稳定消息行。滚动由单一 Scroller 管理历史锚点和每会话位置，阅读旧消息时不自动跟随。
+
+顶栏下方仅两行任务摘要，详细计划进入 transcript；来源和执行过程默认折叠。审批表面受控，最终预览、完整目标草稿检查、媒体就绪和原提案回执核验仍属业务层；暂不应用关闭预览并保留建议，拒绝建议是独立明确动作。正式助手回答才显示复制动作。代码默认安全纯文本，Web 仅在围栏代码出现时按需加载现有 lowlight；公共 UI 不依赖 Shiki 或业务 API，也不读取远程 favicon。
+
+本次实现证据与未验收项见 [BeUI Agent 验收报告](superpowers/reports/2026-10-07-beui-agent-ui-acceptance.md)。

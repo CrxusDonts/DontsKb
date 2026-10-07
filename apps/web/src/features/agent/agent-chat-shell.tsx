@@ -1,0 +1,284 @@
+import {
+  ArrowsInIcon,
+  ArrowsOutIcon,
+  ClockCounterClockwiseIcon,
+  PlusIcon,
+  SparkleIcon,
+  XIcon,
+} from '@phosphor-icons/react';
+import { Button } from '../../ui/button';
+import { SegmentedControl } from '../../ui/segmented-control';
+import { affectedDocumentIds } from './agent-application-policy';
+import { AgentComposer } from './agent-composer';
+import { AgentConversation } from './agent-conversation';
+import { AgentHistory } from './agent-history';
+import { AgentReview } from './agent-review';
+import type { AgentPanelController } from './use-agent-panel-controller';
+import './agent-panel.css';
+
+export function AgentChatShell({ controller: c }: { controller: AgentPanelController }) {
+  const { props } = c;
+  const {
+    agent,
+    snapshot,
+    reviewChatOpen,
+    setReviewChatOpen,
+    reviewPositions,
+    history,
+    setHistory,
+    expanded,
+    setExpanded,
+    setWidth,
+    setPreviewId,
+    highlightToken,
+    openAppliedProposal,
+    previewFailed,
+    setPreviewFailed,
+    previewReady,
+    setPreviewReady,
+    applying,
+    unknownResult,
+    present,
+    closing,
+    overlay,
+    widthLimit,
+    minimumWidth,
+    visibleWidth,
+    root,
+    verifying,
+    proposal,
+    preview,
+    refineProposal,
+    approve,
+    verifyReceipt,
+    closeTop,
+  } = c;
+  if (!present) return null;
+  const modal = overlay || expanded || !!proposal;
+  return (
+    <>
+      {modal ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`agent-backdrop${closing ? ' agent-backdrop-closing' : ''}`}
+          aria-label="关闭助手覆盖层"
+          onClick={closeTop}
+          disabled={closing}
+        />
+      ) : null}
+      <aside
+        ref={root}
+        className={`agent-panel${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}${closing ? ' agent-panel-closing' : ''}`}
+        style={{ '--agent-width': `${visibleWidth}px` } as React.CSSProperties}
+        role={modal ? 'dialog' : 'complementary'}
+        aria-modal={modal || undefined}
+        aria-label="助手"
+        aria-hidden={closing || undefined}
+        inert={closing || undefined}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            closeTop();
+          }
+          if (modal && event.key === 'Tab') {
+            const elements = Array.from(
+              root.current?.querySelectorAll<HTMLElement>(
+                'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"], summary',
+              ) ?? [],
+            ).filter(element => element.getClientRects().length > 0);
+            const first = elements[0];
+            const last = elements.at(-1);
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first?.focus();
+            }
+          }
+        }}
+      >
+        {!modal ? (
+          <div
+            className="agent-resize focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+            role="separator"
+            tabIndex={0}
+            aria-label="调整助手宽度"
+            aria-orientation="vertical"
+            aria-valuemin={minimumWidth}
+            aria-valuemax={widthLimit}
+            aria-valuenow={visibleWidth}
+            onKeyDown={event => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                setWidth(value =>
+                  Math.max(
+                    minimumWidth,
+                    Math.min(widthLimit, Math.min(value, widthLimit) + (event.key === 'ArrowLeft' ? 20 : -20)),
+                  ),
+                );
+              }
+            }}
+            onPointerDown={event => {
+              const start = event.clientX;
+              const initial = visibleWidth;
+              const handle = event.currentTarget;
+              handle.setPointerCapture(event.pointerId);
+              handle.onpointermove = move =>
+                setWidth(Math.max(minimumWidth, Math.min(widthLimit, initial + start - move.clientX)));
+              handle.onpointerup = () => {
+                handle.onpointermove = null;
+              };
+            }}
+          />
+        ) : null}
+        <header className="agent-header in-[.agent-panel-reviewing]:hidden flex min-h-14 flex-wrap shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
+          <div className="agent-title flex min-w-0 flex-[1_1_120px] items-center gap-2.5 pr-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-selected text-accent">
+              <SparkleIcon size={18} />
+            </span>
+            <div className="min-w-0">
+              <span className="block text-[0.8125rem] leading-4 text-subtle">知识助手</span>
+              <h2
+                className="m-0 truncate text-sm leading-5 font-semibold"
+                title={snapshot?.conversation.title ?? '新对话'}
+              >
+                {snapshot?.conversation.title ?? '新对话'}
+              </h2>
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label={history ? '返回对话' : '历史对话'}
+            aria-pressed={history}
+            disabled={!!applying}
+            title="历史对话"
+            onClick={() => {
+              setHistory(value => !value);
+              setPreviewId(null);
+            }}
+          >
+            <ClockCounterClockwiseIcon size={19} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label="新建会话"
+            disabled={!!applying}
+            title="新建会话"
+            onClick={() => {
+              agent.setConversationId(null);
+              setHistory(false);
+            }}
+          >
+            <PlusIcon size={19} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label={expanded ? '收起宽阅读模式' : '展开宽阅读模式'}
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded ? <ArrowsInIcon size={19} /> : <ArrowsOutIcon size={19} />}
+          </Button>
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label="关闭助手" onClick={props.onClose}>
+            <XIcon size={19} />
+          </Button>
+        </header>
+        {proposal && (
+          <div className="agent-mobile-review-switch">
+            <SegmentedControl
+              label="助手工作区"
+              className="w-full"
+              value={reviewChatOpen ? 'chat' : 'preview'}
+              items={[
+                { value: 'preview', label: '修改预览' },
+                { value: 'chat', label: '对话' },
+              ]}
+              onChange={value => setReviewChatOpen(value === 'chat')}
+            />
+          </div>
+        )}
+        <div
+          className="agent-status shrink-0 border-b border-subtle bg-surface px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
+          role="status"
+          aria-live="polite"
+        >
+          {agent.connection}
+        </div>
+        {agent.error ? (
+          <div
+            className="agent-error shrink-0 bg-[var(--status-danger-surface)] px-4 py-3 text-sm text-danger [overflow-wrap:anywhere]"
+            role="alert"
+          >
+            {agent.error}
+          </div>
+        ) : null}
+        {unknownResult ? (
+          <div
+            className="agent-status shrink-0 border-b border-subtle bg-surface px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
+            role="status"
+          >
+            修改结果待核实。
+            <Button variant="ghost" disabled={verifying} onClick={() => void verifyReceipt()}>
+              {verifying ? '正在核实…' : '核实修改结果'}
+            </Button>
+          </div>
+        ) : null}
+        {history ? <AgentHistory agent={agent} onSelect={() => setHistory(false)} /> : null}
+        <div
+          hidden={history}
+          className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}
+        >
+          {proposal ? (
+            <AgentReview
+              key={proposal.id}
+              proposal={proposal}
+              preview={preview}
+              position={reviewPositions.current.get(proposal.id)!}
+              highlightToken={highlightToken}
+              ready={previewReady}
+              failed={previewFailed}
+              applying={!!applying}
+              unsaved={
+                !!props.currentDocumentId &&
+                affectedDocumentIds(proposal).includes(props.currentDocumentId) &&
+                !!props.saveStatus &&
+                props.saveStatus !== 'saved'
+              }
+              chatOpen={reviewChatOpen}
+              onRefine={() => refineProposal(proposal)}
+              onChatToggle={() => setReviewChatOpen(value => !value)}
+              onClose={() => setPreviewId(null)}
+              onReady={setPreviewReady}
+              onFailure={() => setPreviewFailed(true)}
+              onApply={() => void approve(proposal)}
+              onReject={() =>
+                void agent.act(async () => {
+                  await agent.decide(proposal, false);
+                  await agent.refresh();
+                })
+              }
+              onRegenerate={() => {
+                agent.updateDraft({ text: `请重新读取文章并重新生成提案：${proposal.summary}` });
+                setPreviewId(null);
+              }}
+              onOpenDocument={() => {
+                void openAppliedProposal(proposal);
+              }}
+            />
+          ) : null}
+          <div className="agent-thread min-h-0 min-w-0 flex-col">
+            <AgentConversation controller={c} />
+            <AgentComposer controller={c} />
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}

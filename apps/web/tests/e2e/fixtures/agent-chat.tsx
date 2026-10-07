@@ -1,0 +1,309 @@
+// Actual AgentPanel/session/auth transport. In-memory API/SSE replace only external IO.
+
+import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AgentPanel } from '../../../src/features/agent/agent-panel';
+import { AgentProvider, useAgentSessionStore } from '../../../src/features/agent/agent-provider';
+import type { AgentEvent, AgentSnapshot } from '../../../src/features/agent/agent-types';
+import { authSession } from '../../../src/features/auth/auth-client';
+import '../../../src/styles/tokens.css';
+import '../../../src/styles/tailwind.css';
+import '../../../src/styles/workspace.css';
+
+const now = '2026-10-07T00:00:00Z';
+const run: AgentSnapshot['runs'][number] = {
+  id: 'run',
+  taskId: 'task',
+  conversationId: 'chat',
+  clientOperationId: 'fixture-op',
+  status: 'running',
+  modelId: 'fixture',
+  networkEnabled: false,
+  traceId: 'trace',
+  createdAt: now,
+};
+const snapshot: AgentSnapshot = {
+  schemaVersion: 1,
+  sequence: 1,
+  conversation: { id: 'chat', title: '知识整理', archived: false, createdAt: now, updatedAt: now },
+  messages: [
+    {
+      id: 'user',
+      runId: 'run',
+      role: 'user',
+      text: '请整理这些资料，保留依据和待确认修改。',
+      contexts: [],
+      createdAt: now,
+    },
+  ],
+  runs: [run],
+  proposals: [],
+  tasks: [
+    {
+      id: 'task',
+      runId: 'run',
+      goal: '整理资料并形成带依据的建议',
+      goalRevision: 1,
+      delivery: 'answer',
+      structured: true,
+      criteria: ['提供回答'],
+      progress: [
+        { id: 'read', label: '阅读资料', status: 'completed' },
+        { id: 'answer', label: '形成回答', status: 'in_progress' },
+      ],
+      status: 'active',
+      modelRequests: 1,
+      toolCalls: 1,
+      repairCount: 0,
+      updatedAt: now,
+    },
+  ],
+  artifacts: [],
+  live: { run: '' },
+  responsePhases: { run: 'generating' },
+  nextMessageCursor: null,
+};
+const events: AgentEvent[] = [];
+const initialTasks = structuredClone(snapshot.tasks);
+const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+const send = (type: string, payload: Record<string, unknown> = {}) => {
+  const event = {
+    schemaVersion: 1,
+    conversationId: 'chat',
+    runId: 'run',
+    sequence: ++snapshot.sequence,
+    type,
+    payload,
+  };
+  events.push(event);
+  for (const stream of streams) stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+};
+const command = (action: string, text = '') => {
+  if (action === 'append') {
+    snapshot.live = { ...snapshot.live, run: (snapshot.live?.run ?? '') + text };
+    send('text_delta', { text });
+  }
+  if (action === 'replace') {
+    snapshot.live = { run: text };
+    send('text_replace', { text });
+  }
+  if (['generating', 'checking', 'repairing'].includes(action)) {
+    snapshot.responsePhases = { run: action as 'generating' | 'checking' | 'repairing' };
+    send('response_phase', { phase: action });
+  }
+  if (action === 'finish') {
+    snapshot.messages.push({
+      id: 'answer',
+      runId: 'run',
+      role: 'assistant',
+      text: snapshot.live?.run ?? text,
+      contexts: [],
+      createdAt: now,
+    });
+    snapshot.live = {};
+    snapshot.responsePhases = {};
+    run.status = 'completed';
+    snapshot.tasks[0]!.status = 'completed';
+    send('assistant_message', { text: snapshot.messages.at(-1)!.text });
+  }
+  if (action === 'stop') {
+    run.status = 'cancelled';
+    snapshot.tasks[0]!.status = 'cancelled';
+    send('run_status', { status: 'cancelled' });
+  }
+  if (action === 'disconnect') {
+    for (const stream of streams) stream.close();
+    streams.clear();
+  }
+  if (action === 'history') {
+    snapshot.messages = Array.from({ length: 24 }, (_, i): AgentSnapshot['messages'][number] => ({
+      id: `past-${i}`,
+      runId: `past-run-${i}`,
+      role: 'assistant' as const,
+      text: `历史回答 ${i}\n\n${'这段资料说明已有结论、依据和尚未解决的问题。\n\n'.repeat(8)}`,
+      contexts: [],
+      createdAt: now,
+    })).concat(snapshot.messages);
+    snapshot.nextMessageCursor = 'past-0';
+    send('history_loaded');
+  }
+  if (action === 'proposal') {
+    snapshot.proposals = [
+      {
+        id: 'proposal',
+        runId: 'run',
+        documentId: 'doc',
+        baseRevision: 1,
+        digest: 'fixture',
+        summary: '精简文章标题',
+        status: 'pending',
+        expiresAt: '2099-01-01T00:00:00Z',
+        preview: {
+          before: { title: '原标题', content: { type: 'doc', content: [] } },
+          document: { title: '建议标题', content: { type: 'doc', content: [] } },
+        },
+      },
+    ];
+    run.status = 'waiting_confirmation';
+    snapshot.tasks[0]!.status = 'waiting_confirmation';
+    send('proposal');
+  }
+  if (action === 'blocked') {
+    snapshot.tasks[0]!.status = 'blocked';
+    run.status = 'failed';
+    send('run_status', { status: 'failed' });
+  }
+};
+declare global {
+  interface Window {
+    agentFixture: { command: typeof command; posts: number; pages: number; after: number[] };
+  }
+}
+window.agentFixture = { command, posts: 0, pages: 0, after: [] };
+if (new URLSearchParams(location.search).has('history')) command('history');
+const slowSnapshot = new URLSearchParams(location.search).has('slow-snapshot');
+if (slowSnapshot) {
+  snapshot.messages = [];
+  snapshot.runs = [];
+  snapshot.tasks = [];
+  snapshot.live = {};
+  snapshot.responsePhases = {};
+}
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
+  const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
+  const signal = input instanceof Request ? input.signal : init?.signal;
+  if (url.pathname === '/api/v1/auth/login')
+    return Response.json({
+      tokenType: 'Bearer',
+      accessToken: crypto.randomUUID(),
+      refreshToken: crypto.randomUUID(),
+      expiresIn: 3600,
+      refreshExpiresAt: '2099-01-01T00:00:00Z',
+    });
+  if (url.pathname === '/api/v1/settings')
+    return Response.json({
+      defaultModelId: 'fixture',
+      connections: [
+        {
+          id: 'fixture',
+          name: 'Fixture',
+          enabled: true,
+          models: [{ id: 'fixture', name: '测试模型', enabled: true, supportsImages: false }],
+        },
+      ],
+    });
+  if (url.pathname.endsWith('/events')) {
+    window.agentFixture.after.push(Number(url.searchParams.get('after')));
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          streams.add(controller);
+          for (const event of events.filter(event => event.sequence > Number(url.searchParams.get('after'))))
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+          signal?.addEventListener(
+            'abort',
+            () => {
+              if (streams.delete(controller)) controller.close();
+            },
+            { once: true },
+          );
+        },
+        cancel() {
+          streams.clear();
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  }
+  if (url.pathname === '/api/v1/agent/conversations/chat/messages' && method === 'GET') {
+    window.agentFixture.pages++;
+    return Response.json({
+      items: [
+        { id: 'earliest', runId: 'older', role: 'assistant', text: '前插的历史回答', contexts: [], createdAt: now },
+      ],
+      runs: [],
+      tasks: [],
+      proposals: [],
+      artifacts: [],
+      nextCursor: null,
+      live: {},
+      responsePhases: {},
+      sequence: snapshot.sequence,
+    });
+  }
+  if (url.pathname === '/api/v1/agent/conversations/chat/messages' && method === 'POST') {
+    window.agentFixture.posts++;
+    const body = input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
+    await new Promise(resolve => setTimeout(resolve, 250));
+    if (slowSnapshot) {
+      snapshot.runs = [run];
+      snapshot.tasks = initialTasks;
+    }
+    snapshot.messages.push({
+      id: `sent-${window.agentFixture.posts}`,
+      runId: 'run',
+      role: 'user',
+      text: body.text,
+      contexts: body.contexts ?? [],
+      createdAt: now,
+    });
+    send('user_message');
+    return Response.json({ id: 'run' });
+  }
+  if (url.pathname === '/api/v1/agent/conversations/chat') {
+    const response = Response.json(snapshot);
+    if (slowSnapshot && snapshot.runs.length) {
+      command('append', '传输期间的新正文');
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    return response;
+  }
+  if (url.pathname === '/api/v1/agent/conversations')
+    return Response.json({ items: [snapshot.conversation], nextCursor: null });
+  if (url.pathname.endsWith('/cancel')) {
+    command('stop');
+    return Response.json({ id: 'run' });
+  }
+  if (url.pathname.endsWith('/decision')) {
+    snapshot.proposals[0]!.status = 'applied';
+    snapshot.tasks[0]!.status = 'active';
+    run.status = 'completed';
+    send('proposal');
+    return Response.json(snapshot.proposals[0]);
+  }
+  if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 });
+  return originalFetch(input, init);
+};
+function View() {
+  const session = useAgentSessionStore();
+  const [open, setOpen] = useState(true);
+  useEffect(() => session.setConversationId('chat'), []);
+  return (
+    <div className="flex min-h-screen justify-end bg-canvas">
+      <main className="min-w-0 flex-1 p-4 max-md:hidden">
+        <button type="button" onClick={() => setOpen(true)}>
+          打开助手
+        </button>
+        <h1>写作工作区</h1>
+        <p>{'很长的文章正文。'.repeat(50)}</p>
+      </main>
+      <AgentPanel open={open} onClose={() => setOpen(false)} />
+    </div>
+  );
+}
+const root = createRootRoute({ component: () => <Outlet /> });
+const route = createRoute({
+  getParentRoute: () => root,
+  path: '/tests/e2e/fixtures/agent-chat.html',
+  component: () => (
+    <AgentProvider>
+      <View />
+    </AgentProvider>
+  ),
+});
+const router = createRouter({ routeTree: root.addChildren([route]) });
+await authSession.signIn('fixture@example.test', 'fixture-only');
+createRoot(document.getElementById('root')!).render(<RouterProvider router={router} />);

@@ -632,6 +632,19 @@ it('returns an authoritative cursor and only unfinished active text at that snap
   expect((await store.readSnapshot(actor, id)).live).toEqual({});
 });
 
+it('restores the latest replacement and response phase without joining discarded drafts', async () => {
+  const { actor, id, run } = await fixture();
+  await store.emitRunEvent(actor, id, run, 'text_delta', { text: '丢弃草稿' });
+  await store.emitRunEvent(actor, id, run, 'text_replace', { text: '修正' });
+  await store.emitRunEvent(actor, id, run, 'text_delta', { text: '回答' });
+  await store.emitRunEvent(actor, id, run, 'response_phase', { phase: 'checking' });
+  const snapshot = await store.readSnapshot(actor, id);
+  expect(snapshot.live).toEqual({ [run.id]: '修正回答' });
+  expect(snapshot.responsePhases).toEqual({ [run.id]: 'checking' });
+  await store.emitRunEvent(actor, id, run, 'assistant_message', { text: '修正回答' });
+  expect((await store.readSnapshot(actor, id)).live).toEqual({});
+});
+
 it.each([false, true])('settles legacy approval from persisted final delivery with unmet=%s', async unmet => {
   const { AgentProposalService } = await import('../../../../../src/modules/agent/application/agent-proposal-service');
   const { actor, id, run } = await fixture();

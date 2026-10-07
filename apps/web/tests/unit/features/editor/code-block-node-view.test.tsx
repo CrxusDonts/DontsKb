@@ -1,6 +1,6 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
 import { Editor, EditorContent } from '@tiptap/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -107,14 +107,14 @@ describe('code block node view', () => {
     await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
     editor?.destroy();
     editor = undefined;
-    document.body.innerHTML = '';
+    cleanup();
 
-    createEditor(true, {
+    const unknownEditor = createEditor(true, {
       ...content,
       content: [{ ...content.content![0]!, attrs: { blockId: 'unknown-code', language: 'unknown-example' } }],
     });
-    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveTextContent('unknown-example');
-    expect(screen.getByText('unknown-example（未启用高亮）')).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveValue('unknown-example（未启用高亮）');
+    expect(unknownEditor.getJSON().content?.[0]?.attrs?.language).toBe('unknown-example');
     expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent).toBe(codeText);
   });
 
@@ -124,7 +124,7 @@ describe('code block node view', () => {
       content: [{ ...content.content![0]!, attrs: { blockId: 'alias', language: 'ts' } }],
     });
     await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
-    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('TypeScript');
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('TypeScript');
     expect(current.getJSON().content?.[0]?.attrs?.language).toBe('ts');
     expect(current.state.doc.firstChild?.textContent).toBe(codeText);
   });
