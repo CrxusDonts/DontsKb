@@ -27,7 +27,7 @@ import { useProtectedImage } from '../assets/asset-content';
 import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
 import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-metadata';
 import { BlogMetadataAssistant } from './blog-metadata-assistant';
-import { canonicalBlogTags, collectBlogTags } from './blog-tags';
+import { canonicalBlogTags } from './blog-tags';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
@@ -212,6 +212,16 @@ export function PublishAction({
         { documentId, title: snapshot.title, content: snapshot.content, sourceRevision: revision },
         controller.signal,
       );
+      const suggestedCatalog = (
+        await Promise.all(
+          suggestion.tags.map(tag =>
+            api
+              .tags({ q: tag.name })
+              .then(page => page.items.map(({ name, slug }) => ({ name, slug })))
+              .catch(() => []),
+          ),
+        )
+      ).flat();
       if (
         aiRequest.current !== controller ||
         controller.signal.aborted ||
@@ -225,7 +235,7 @@ export function PublishAction({
         summary: current.summary === baseline.summary ? suggestion.summary : current.summary,
         tags:
           JSON.stringify(current.tags) === JSON.stringify(baseline.tags)
-            ? canonicalBlogTags(suggestion.tags, baseline.tags, tagCatalog.current)
+            ? canonicalBlogTags(suggestion.tags, baseline.tags, [...tagCatalog.current, ...suggestedCatalog])
             : current.tags,
         slug:
           !fixedAddress && current.slug === baseline.slug
@@ -266,8 +276,8 @@ export function PublishAction({
       setMetadata(value);
       setLoaded(true);
       void api
-        .posts()
-        .then(records => setKnownTags(collectBlogTags(records).map(value => value.tag)))
+        .tags()
+        .then(page => setKnownTags(page.items.map(({ name, slug }) => ({ name, slug }))))
         .catch(() => {
           /* Existing tags are optional; typing a new tag remains available. */
         });
@@ -534,6 +544,7 @@ export function PublishAction({
                         {...props}
                         tags={metadata.tags}
                         suggestions={knownTags}
+                        search={async q => (await api.tags({ q })).items.map(({ name, slug }) => ({ name, slug }))}
                         onChange={tags => setMetadata({ ...metadata, tags })}
                       />
                     )}
@@ -747,21 +758,61 @@ function PendingPublicationGuard() {
 function PublishTags({
   tags,
   suggestions,
+  search,
   onChange,
   ...props
 }: {
   tags: BlogMetadata['tags'];
   suggestions: BlogMetadata['tags'];
+  search: (query: string) => Promise<BlogMetadata['tags']>;
   onChange: (tags: BlogMetadata['tags']) => void;
   id: string;
   'aria-invalid': boolean;
   'aria-describedby': string | undefined;
 }) {
   const [name, setName] = useState('');
+  const [lookup, setLookup] = useState<{ query: string; items: BlogMetadata['tags']; failed: boolean } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const matches = lookup?.items ?? suggestions;
+  const lookupReady = lookup?.query === name && !lookup.failed;
+  const lookupFailed = lookup?.query === name && lookup.failed;
   const [error, setError] = useState('');
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  useEffect(() => {
+    let current = true;
+    const timer = setTimeout(() => {
+      void searchRef
+        .current(name)
+        .then(value => {
+          if (current) {
+            setLookup({ query: name, items: value, failed: false });
+            setError('');
+          }
+        })
+        .catch(() => {
+          if (current) {
+            setLookup({ query: name, items: [], failed: true });
+            setError('无法读取已有标签，请重试添加。');
+          }
+        });
+    }, 150);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [name, retry]);
   const add = () => {
+    if (!lookupReady) {
+      setError('正在读取已有标签，请稍后再添加。');
+      if (lookupFailed) {
+        setLookup(null);
+        setRetry(value => value + 1);
+      }
+      return;
+    }
     const tag =
-      suggestions.find(
+      matches.find(
         value => value.name.normalize('NFKC').toLowerCase() === name.trim().normalize('NFKC').toLowerCase(),
       ) ?? tagFromName(name);
     if (!tag.name) return;
@@ -816,14 +867,18 @@ function PublishTags({
             }
           }}
         />
-        <Button aria-label="添加标签" disabled={!name.trim() || tags.length >= 20} onClick={add}>
+        <Button
+          aria-label="添加标签"
+          disabled={!name.trim() || tags.length >= 20 || (!lookupReady && !lookupFailed)}
+          onClick={add}
+        >
           <PlusIcon size={18} aria-hidden="true" />
         </Button>
       </div>
-      {tags.length < 20 && suggestions.some(value => !tags.some(tag => tag.slug === value.slug)) && (
+      {tags.length < 20 && matches.some(value => !tags.some(tag => tag.slug === value.slug)) && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="已有标签建议">
           <span className="mr-1 text-xs text-muted">已有标签</span>
-          {suggestions
+          {matches
             .filter(
               value =>
                 !tags.some(tag => tag.slug === value.slug) &&

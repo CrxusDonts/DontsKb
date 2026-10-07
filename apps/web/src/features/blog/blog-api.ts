@@ -1,4 +1,4 @@
-import type { components, createApiClient } from '@dontskb/api-client';
+import type { components, paths, createApiClient } from '@dontskb/api-client';
 export type BlogMetadata = components['schemas']['BlogMetadataDto'];
 export type BlogPreview = components['schemas']['BlogPreviewDto'];
 export type BlogPostRecord = components['schemas']['BlogPostRecordDto'];
@@ -23,7 +23,10 @@ function result<T>({ data, error, response }: { data?: T; error?: unknown; respo
 export function createBlogApi(api: Client) {
   return {
     source: async (id: string) => result(await api.GET('/api/v1/blog/sources/{id}', { params: { path: { id } } })),
-    posts: async () => result(await api.GET('/api/v1/blog/posts')),
+    posts: async (query: NonNullable<paths['/api/v1/blog/posts']['get']['parameters']['query']> = {}) =>
+      result(await api.GET('/api/v1/blog/posts', { params: { query } })),
+    tags: async (query: { q?: string; cursor?: string } = {}) =>
+      result(await api.GET('/api/v1/blog/tags', { params: { query } })),
     site: async () => result(await api.GET('/api/v1/blog/site')),
     saveSite: async (baseRevision: number, draft: BlogSiteDraft) =>
       result(await api.PUT('/api/v1/blog/site', { body: { baseRevision, draft } })),

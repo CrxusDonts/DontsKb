@@ -16,7 +16,7 @@
 
 申请中的 `size` 是 1–20971520 的整数（最多 20 MiB）。直传 PUT 发送原始文件字节，并原样使用返回的 `Content-Type` 和 `If-None-Match: *`。两者均被签名；不要向对象存储发送应用 JWT 或 Cookie。重复 PUT 得到 412 时，应尝试 complete 以确认先前上传结果，不能将 412 直接视为上传成功。
 
-complete 先检查申请的工作区、申请用户与期限，再核对 HEAD 大小/类型，并按 ETag 条件读取实际字节。读取累计限制为 20 MiB；服务端继续校验文件内容签名、UTF-8、JSON 和禁用的活动内容，计算 SHA-256。通过验证后才在数据库事务内写入 active 资产，并标记申请 completed。并发完成和过期清理共享申请行锁，pending 资产不能被正文引用或获取读取地址。
+complete 先检查申请的工作区、申请用户与期限，再核对 HEAD 大小/类型，并按 ETag 条件读取实际字节。读取累计限制为 20 MiB；服务端继续校验文件内容签名、UTF-8、JSON 和禁用的活动内容，计算 SHA-256。完成先在短事务内领取 120 秒的持久 claim，再在事务外执行 HEAD 和完整 GET（每次请求含正文读取均有 30 秒超时）；最后在短事务内核对 claim token 和期限，原子写入 active 资产与 completed 状态。过期 claim 可恢复，旧 token 不能激活。并发 complete 在事务外短暂等待同一结果，等待超时返回可重试的 503；pending/completing 资产不能被正文引用或获取读取地址。
 
 错误返回 RFC9457 Problem Details。不存在或其他工作区的资产统一 404；不合法请求/不匹配内容为 400，超限为 413，不支持的类型为 415，对象存储故障为脱敏的 503。批量读取中任一资产不可用时整批失败。
 
@@ -34,7 +34,11 @@ fetch 读取遇到传输失败或失效签名时，最多重新申请一次；40
 
 端点必须为 HTTPS origin；只有明确 `NODE_ENV=test` 或 `development` 时允许 HTTP loopback。`ASSET_UPLOAD_URL_TTL_SECONDS` 默认 600（10 分钟），范围 60–3600 秒；`ASSET_READ_URL_TTL_SECONDS` 默认 86400（24 小时），范围 60–86400 秒，均要求整数。短期 GET 地址在签名到期前仍有效，退出不会立即撤销已签发的 S3 地址。
 
-后端 `AssetService.cleanupExpiredUploads(): Promise<number>` 仅处理过期至少 60 秒的 pending 申请，单批最多 100 条，返回实际提交删除的申请数。该调用执行删除，没有 dry-run 语义。已提供 `corepack pnpm --filter @dontskb/api assets:cleanup --dry-run` 与 `--execute`，省略参数也只预览；预览通过独立只读查询计数，执行重新加锁选择目标，不能用空删除回调模拟预览。completed 资产不参与清理；容器入口和维护窗口见[运维手册](operations.md#explicit-expired-upload-cleanup)。
+multipart（local/S3）也必须先持久化 pending 申请，再以不可覆盖写入保存原始字节，最后核对 claim 激活。数据库提交结果未知时保留登记及对象，不直接补偿删除；已提交的申请可重复确认。multipart 申请保留十分钟恢复窗口。
+
+后端 `AssetService.cleanupExpiredUploads()` 返回 `{ mode, count, failed, limit }`，执行单批最多 100 条。`count` 表示本批成功处理数，`failed` 表示本批失败或未确认数，不表示永久删除申请数。清理只领取过期至少 60 秒且无有效 completing claim 的申请，或到期的 cleaning 重试；先短事务提交 terminal cleaning 状态，再在事务外按精确 key 删除。cleaning 永不重新激活，旧 DELETE 即使晚到也不会删除 active 附件。成功后保留登记，24 小时后可再次清理晚到 PUT；失败一分钟后可重试，进程中断则等待 120 秒 claim 过期。本命令不会自动运行，也不自动退休清理登记。已激活孤儿附件按既有引用检查获准退休时，也保留或补建同样的 cleaning 登记，24 小时后可再次回收晚到 PUT；active 元数据会正常退休，旧申请永不重新激活。
+
+`corepack pnpm --filter @dontskb/api assets:cleanup --dry-run` 与 `--execute` 均支持 local/S3；省略参数只预览。预览没有任何存储写入，执行每次重新选择一条并领取，避免排队时租约过期；失败不会回滚已成功处理对象，有失败时 CLI 非零退出。completed 资产不参与此清理。容器入口和维护窗口见[运维手册](operations.md#explicit-expired-upload-cleanup)。
 
 实际 S3 协议测试通过根 `corepack pnpm test:integration` 运行，需专用 `TEST_DATABASE_URL` 及独立 S3 prefix。未配置 s3 时该套件明确跳过。当前本地 SigV4 服务验证不等于真实 R2 的部署验收；真实 R2 的 CORS、签名和条件写兼容性需另行联调。
 

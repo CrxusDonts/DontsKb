@@ -1,3 +1,4 @@
+import { MemoryAssetUploads } from '../../../../support/asset-upload-memory';
 import { describe, expect, it } from 'vitest';
 
 import type { ActorContext, WorkspaceId } from '@dontskb/shared';
@@ -42,6 +43,10 @@ class FakeAssetStorage implements AssetStorage {
   readonly files = new Map<string, Uint8Array>();
   failNextPut = false;
 
+  async remove(key: string) {
+    this.files.delete(key);
+  }
+
   async put(key: string, bytes: Uint8Array): Promise<void> {
     if (this.failNextPut) {
       this.failNextPut = false;
@@ -62,6 +67,7 @@ function createService() {
   const storage = new FakeAssetStorage();
   const generated = [assetId];
   const service = new AssetService(repository, storage, {
+    uploads: new MemoryAssetUploads(repository, () => now),
     createId: () => generated.shift() ?? 'unexpected-id',
     now: () => now,
   });
@@ -72,7 +78,7 @@ describe('AssetService', () => {
   it('publishes only storage origins needed to exclude private HTML runtime resources', () => {
     const { repository, storage } = createService();
     const configured = Object.assign(storage, { htmlExcludedOrigins: ['https://objects.example.test'] as const });
-    const service = new AssetService(repository, configured);
+    const service = new AssetService(repository, configured, { uploads: new MemoryAssetUploads(repository) });
     expect(service.config()).toEqual({ directUpload: false, htmlExcludedOrigins: ['https://objects.example.test'] });
   });
   it('preserves exact HTML bytes including UTF-8 BOM and scripts', async () => {

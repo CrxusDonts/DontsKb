@@ -42,7 +42,7 @@ describe('DrizzleAssetRepository', () => {
     await client.close();
   });
 
-  it('persists immutable metadata and scopes lookup by workspace', async () => {
+  it('reads immutable metadata and scopes lookup by workspace', async () => {
     const id = randomUUID();
     const asset = {
       id,
@@ -57,7 +57,7 @@ describe('DrizzleAssetRepository', () => {
       createdAt: new Date('2026-09-05T00:01:00.000Z'),
     } satisfies Asset;
 
-    await repository.save(asset);
+    await client.db.insert(assets).values(asset);
 
     await expect(repository.findById(workspaceId, asset.id)).resolves.toEqual(asset);
     await expect(repository.findById(otherWorkspaceId, asset.id)).resolves.toBeNull();

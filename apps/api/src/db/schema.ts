@@ -573,10 +573,19 @@ export const assetUploads = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     status: text('status').notNull().default('pending'),
+    claimToken: uuid('claim_token'),
+    claimExpiresAt: timestamp('claim_expires_at', { withTimezone: true }),
+    nextCleanupAt: timestamp('next_cleanup_at', { withTimezone: true }),
   },
   table => [
     check('asset_uploads_size_check', sql`${table.expectedSize} > 0 AND ${table.expectedSize} <= 20971520`),
-    check('asset_uploads_status_check', sql`${table.status} IN ('pending', 'completed')`),
+    check('asset_uploads_status_check', sql`${table.status} IN ('pending', 'completing', 'cleaning', 'completed')`),
+    check(
+      'asset_uploads_claim_check',
+      sql`(${table.claimToken} IS NULL) = (${table.claimExpiresAt} IS NULL) AND (${table.status} NOT IN ('pending', 'completed') OR ${table.claimToken} IS NULL) AND (${table.status} <> 'completing' OR ${table.claimToken} IS NOT NULL)`,
+    ),
+    index('asset_uploads_claim_expiry_idx').on(table.claimExpiresAt).where(sql`${table.status} = 'completing'`),
+    index('asset_uploads_cleanup_due_idx').on(table.nextCleanupAt).where(sql`${table.status} = 'cleaning'`),
     index('asset_uploads_pending_expiry_idx').on(table.expiresAt).where(sql`${table.status} = 'pending'`),
   ],
 );
@@ -1004,47 +1013,6 @@ export const agentProposals = pgTable(
     }).onDelete('cascade'),
     index('agent_proposals_conversation_idx').on(table.conversationId, table.sequence),
     index('agent_proposals_run_idx').on(table.conversationId, table.runId),
-  ],
-);
-export const agentCheckpointEntries = pgTable(
-  'agent_checkpoint_entries',
-  {
-    id: uuid('id').primaryKey(),
-    conversationId: uuid('conversation_id')
-      .notNull()
-      .references(() => agentConversations.id, { onDelete: 'cascade' }),
-    parentId: uuid('parent_id'),
-    depth: integer('depth').notNull(),
-    messageHash: text('message_hash').notNull(),
-    message: jsonb('message').$type<unknown>().notNull(),
-  },
-  table => [
-    unique('agent_checkpoint_entries_conversation_id_unique').on(table.conversationId, table.id),
-    foreignKey({
-      columns: [table.conversationId, table.parentId],
-      foreignColumns: [table.conversationId, table.id],
-      name: 'agent_checkpoint_entries_parent_fk',
-    }).onDelete('cascade'),
-    index('agent_checkpoint_entries_parent_idx').on(table.conversationId, table.parentId),
-  ],
-);
-export const agentCheckpoints = pgTable(
-  'agent_checkpoints',
-  {
-    conversationId: uuid('conversation_id').notNull(),
-    runId: uuid('run_id').primaryKey(),
-    leafId: uuid('leaf_id'),
-  },
-  table => [
-    foreignKey({
-      columns: [table.conversationId, table.runId],
-      foreignColumns: [agentRuns.conversationId, agentRuns.id],
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.conversationId, table.leafId],
-      foreignColumns: [agentCheckpointEntries.conversationId, agentCheckpointEntries.id],
-    }).onDelete('cascade'),
-    index('agent_checkpoints_conversation_idx').on(table.conversationId),
   ],
 );
 export const agentEvents = pgTable(

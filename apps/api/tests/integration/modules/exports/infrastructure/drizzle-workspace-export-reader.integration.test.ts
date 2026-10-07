@@ -1,6 +1,7 @@
 import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId, WorkspaceId } from '@dontskb/shared';
 import { randomUUID } from 'node:crypto';
+import { inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { createDatabaseClient } from '../../../../../src/db/client';
@@ -16,12 +17,29 @@ const databaseUrl = requireIntegrationDatabaseUrl();
 const client = createDatabaseClient(databaseUrl);
 const reader = new DrizzleWorkspaceExportReader(client.db);
 
-afterAll(() => client.close());
+const ownedWorkspaceIds: string[] = [];
+afterAll(async () => {
+  try {
+    if (ownedWorkspaceIds.length) {
+      await client.db
+        .update(documents)
+        .set({ parentId: null })
+        .where(inArray(documents.workspaceId, ownedWorkspaceIds));
+      await client.db.delete(documents).where(inArray(documents.workspaceId, ownedWorkspaceIds));
+      await client.db.delete(tags).where(inArray(tags.workspaceId, ownedWorkspaceIds));
+      await client.db.delete(workspaces).where(inArray(workspaces.id, ownedWorkspaceIds));
+    }
+  } finally {
+    await client.close();
+  }
+});
 
 describe('DrizzleWorkspaceExportReader', () => {
   it('expands only active same-workspace descendants and excludes unrelated, trashed, and future-version bodies', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
+    ownedWorkspaceIds.push(workspaceId);
     const otherWorkspaceId = randomUUID() as WorkspaceId;
+    ownedWorkspaceIds.push(otherWorkspaceId);
     const parentId = randomUUID() as DocumentId;
     const childId = randomUUID() as DocumentId;
     const foreignId = randomUUID() as DocumentId;
@@ -153,6 +171,7 @@ describe('DrizzleWorkspaceExportReader', () => {
 
   it('bounds the serialized JSON payload before hydrating highly compressible document rows', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
+    ownedWorkspaceIds.push(workspaceId);
     const documentId = randomUUID() as DocumentId;
     const now = new Date('2026-09-07T00:00:00.000Z');
     await client.db
@@ -189,6 +208,7 @@ describe('DrizzleWorkspaceExportReader', () => {
 
   it('accepts exactly 100 explicit pages and rejects a descendant expansion to 101 without loading bodies', async () => {
     const workspaceId = randomUUID() as WorkspaceId;
+    ownedWorkspaceIds.push(workspaceId);
     const ids = Array.from({ length: 101 }, () => randomUUID() as DocumentId);
     const now = new Date('2026-09-08T00:00:00.000Z');
     await client.db

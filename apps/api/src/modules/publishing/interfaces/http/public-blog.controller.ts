@@ -18,6 +18,8 @@ import { AssetService } from '../../../assets/application/asset-service';
 import { PublishingService } from '../../application/publishing-service';
 import { PublishingError, parsePublishingInput } from '../../domain/blog';
 import {
+  BlogSitemapRangeDto,
+  BlogSitemapEntryDto,
   BlogPageDto,
   BlogPostDto,
   BlogSiteDto,
@@ -85,6 +87,47 @@ export class PublicBlogController {
       ...(input.tag === undefined ? {} : { tag: input.tag }),
     });
     return { items: result.items.map(toPublicSummary), page: result.page, total: result.total };
+  }
+  @Get('archive')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: BlogPageDto })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  async archive(@Req() request: Request, @Query() raw: unknown): Promise<BlogPageDto> {
+    this.limit(request);
+    const input = parsePublishingInput(
+      z.object({ page: z.coerce.number().int().min(1).max(1000000).default(1) }).strict(),
+      raw,
+    );
+    const page = await this.service.port.publicPosts({ page: input.page, chronological: true });
+    return { ...page, items: page.items.map(toPublicSummary) };
+  }
+  @Get('feed')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: BlogPageDto })
+  async feed(@Req() request: Request): Promise<BlogPageDto> {
+    this.limit(request);
+    const page = await this.service.port.publicPosts({ page: 1, chronological: true, limit: 50 });
+    return { ...page, items: page.items.map(toPublicSummary) };
+  }
+  @Get('sitemap')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: BlogSitemapRangeDto, isArray: true })
+  async sitemap(@Req() request: Request): Promise<BlogSitemapRangeDto[]> {
+    this.limit(request);
+    return this.service.port.sitemapRanges();
+  }
+  @Get('sitemap/entries')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: BlogSitemapEntryDto, isArray: true })
+  @ApiQuery({ name: 'lower', required: false, type: String })
+  @ApiQuery({ name: 'upper', required: false, type: String })
+  async sitemapEntries(@Req() request: Request, @Query() raw: unknown): Promise<BlogSitemapEntryDto[]> {
+    this.limit(request);
+    const input = parsePublishingInput(
+      z.object({ lower: z.uuid().optional(), upper: z.uuid().optional() }).strict(),
+      raw,
+    );
+    return this.service.port.sitemapEntries({ lower: input.lower ?? null, upper: input.upper ?? null });
   }
   @Get('posts/:slug')
   @Header('Cache-Control', 'no-store')

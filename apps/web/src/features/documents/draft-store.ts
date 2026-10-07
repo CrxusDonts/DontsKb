@@ -8,6 +8,7 @@ import Dexie, { type Table } from 'dexie';
 import { platformStorageName } from '../../platform/storage-scope';
 
 export interface DocumentDraft {
+  sessionId?: string;
   documentId: string;
   baseRevision: number;
   draftRevision: string;
@@ -33,6 +34,7 @@ export class UnsupportedDraftContentVersionError extends Error {
 }
 
 export interface DraftRepository {
+  list?(documentId: string): Promise<DocumentDraft[]>;
   get(documentId: string): Promise<DocumentDraft | undefined>;
   put(draft: DocumentDraft): Promise<void>;
   delete(documentId: string, draftRevision: string): Promise<boolean>;
@@ -41,10 +43,12 @@ export interface DraftRepository {
 
 class DraftDatabase extends Dexie {
   drafts!: Table<StoredDocumentDraft, string>;
+  sessions!: Table<StoredDocumentDraft, [string, string]>;
 
   constructor(databaseName: string) {
     super(databaseName);
     this.version(1).stores({ drafts: 'documentId' });
+    this.version(2).stores({ drafts: 'documentId', sessions: '[documentId+sessionId], documentId' });
   }
 }
 
@@ -55,21 +59,31 @@ export class DraftStore implements DraftRepository {
     this.database = new DraftDatabase(databaseName);
   }
 
+  async list(documentId: string): Promise<DocumentDraft[]> {
+    const legacy = await this.database.drafts.get(documentId);
+    const sessions = await this.database.sessions.where('documentId').equals(documentId).toArray();
+    return [...(legacy === undefined ? [] : [legacy]), ...sessions]
+      .sort((a, b) => a.updatedAt - b.updatedAt)
+      .map(draft => {
+        const version = draft.contentSchemaVersion ?? 1;
+        if (!SUPPORTED_CONTENT_SCHEMA_VERSIONS.some(v => v === version)) {
+          throw new UnsupportedDraftContentVersionError(documentId, version);
+        }
+        return { ...draft, ...migrateEditorDocument(draft.content, version) };
+      });
+  }
+
   async get(documentId: string): Promise<DocumentDraft | undefined> {
-    const draft = await this.database.drafts.get(documentId);
-    if (draft === undefined) return undefined;
-    const storedVersion = draft.contentSchemaVersion ?? 1;
-    if (!SUPPORTED_CONTENT_SCHEMA_VERSIONS.some(version => version === storedVersion)) {
-      throw new UnsupportedDraftContentVersionError(documentId, storedVersion);
-    }
-    const migrated = migrateEditorDocument(draft.content, storedVersion);
-    return { ...draft, ...migrated };
+    return (await this.list(documentId))[0];
   }
 
   async put(draft: DocumentDraft): Promise<void> {
     const migrated = migrateEditorDocument(draft.content, draft.contentSchemaVersion ?? 1);
-    await this.database.transaction('rw', this.database.drafts, async () => {
-      const current = await this.database.drafts.get(draft.documentId);
+    await this.database.transaction('rw', this.database.drafts, this.database.sessions, async () => {
+      const current =
+        draft.sessionId === undefined
+          ? await this.database.drafts.get(draft.documentId)
+          : await this.database.sessions.get([draft.documentId, draft.sessionId]);
       const currentVersion = current?.contentSchemaVersion;
       if (
         currentVersion !== undefined &&
@@ -77,31 +91,43 @@ export class DraftStore implements DraftRepository {
       ) {
         throw new UnsupportedDraftContentVersionError(draft.documentId, currentVersion);
       }
-      await this.database.drafts.put({ ...draft, ...migrated });
+      if (draft.sessionId === undefined) await this.database.drafts.put({ ...draft, ...migrated });
+      else await this.database.sessions.put({ ...draft, ...migrated });
+    });
+  }
+
+  private mutate(documentId: string, draftRevision: string, baseRevision?: number): Promise<boolean> {
+    return this.database.transaction('rw', this.database.drafts, this.database.sessions, async () => {
+      const legacy = await this.database.drafts.get(documentId);
+      const current =
+        legacy?.draftRevision === draftRevision
+          ? legacy
+          : await this.database.sessions
+              .where('documentId')
+              .equals(documentId)
+              .filter(draft => draft.draftRevision === draftRevision)
+              .first();
+      if (current === undefined) return false;
+      const version = current.contentSchemaVersion ?? 1;
+      if (!SUPPORTED_CONTENT_SCHEMA_VERSIONS.some(v => v === version)) {
+        throw new UnsupportedDraftContentVersionError(documentId, version);
+      }
+      if (current.sessionId === undefined) {
+        if (baseRevision === undefined) await this.database.drafts.delete(documentId);
+        else await this.database.drafts.put({ ...current, baseRevision });
+      } else {
+        if (baseRevision === undefined) await this.database.sessions.delete([documentId, current.sessionId]);
+        else await this.database.sessions.put({ ...current, baseRevision });
+      }
+      return true;
     });
   }
 
   rebase(documentId: string, draftRevision: string, baseRevision: number): Promise<boolean> {
-    return this.database.transaction('rw', this.database.drafts, async () => {
-      const current = await this.database.drafts.get(documentId);
-      if (current?.draftRevision !== draftRevision) {
-        return false;
-      }
-
-      await this.database.drafts.put({ ...current, baseRevision });
-      return true;
-    });
+    return this.mutate(documentId, draftRevision, baseRevision);
   }
 
   delete(documentId: string, draftRevision: string): Promise<boolean> {
-    return this.database.transaction('rw', this.database.drafts, async () => {
-      const current = await this.database.drafts.get(documentId);
-      if (current?.draftRevision !== draftRevision) {
-        return false;
-      }
-
-      await this.database.drafts.delete(documentId);
-      return true;
-    });
+    return this.mutate(documentId, draftRevision);
   }
 }

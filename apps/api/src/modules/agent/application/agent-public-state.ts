@@ -10,11 +10,6 @@ export function publicRun({
 }: AgentRun) {
   return run;
 }
-export function publicProposal({
-  request: _request,
-  decisionOperationId: _decisionOperationId,
-  decisionHash: _decisionHash,
-  ...proposal
-}: AgentProposal) {
+export function publicProposal({ request: _request, decisionHash: _decisionHash, ...proposal }: AgentProposal) {
   return proposal;
 }

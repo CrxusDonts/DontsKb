@@ -99,6 +99,7 @@ corepack pnpm --filter @dontskb/web exec vitest tests/unit/features/documents/do
 - `tests/tooling/api-boundaries.test.mjs` 检查 domain/application 依赖以及跨模块私有基础设施引用。
 - API 的 `document-tree-metadata.test.ts` 验证树查询不加载无关正文，树写入不重建正文投影。
 - Agent 的 store/service 测试覆盖定向控制、旧提案重放、历史分页及停止接单/收尾；真实数据库用例验证无关历史运行未被锁定。
+- Agent 恢复回归覆盖审批响应丢失与前端重挂载、完整验收/旧目标/交付/回执、无建议稿租约丢失和排队撤销、同事务 snapshot cursor 与未落最终消息的文本。PostgreSQL 集成覆盖旧 check 从已落助手消息恢复最终交付事实，保留 unmet 阻断，以及旧 checkpoint 历史表存在性；Pi 打开观测仅数字提交数、UTF-8 字节数、耗时。应用恢复目前验证的是中断后手动创建新 Run，不能将引擎同 requestId 测试描述为应用自动宿主接管。
 - 附件 integration 覆盖 `0015` 老数据回填、未知格式阻止清理、历史/回执引用保留和并发清理。需要显式专用 `TEST_DATABASE_URL`；S3 生命周期用例另需隔离对象存储。
 - `auth-identity-fixture.spec.ts` 使用 Chromium 与隔离 HTTP 夹具验证跨标签登录替换、正常轮换以及收集草稿账号隔离。夹具证明浏览器状态隔离，不替代生产认证或物理中文输入法验收。
 

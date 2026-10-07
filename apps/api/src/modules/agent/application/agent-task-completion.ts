@@ -8,29 +8,32 @@ export function projectAgentTaskProposalStatus(state: AgentState, runId: string)
   const run = state.runs.find(item => item.id === runId);
   const task = run && state.tasks.find(item => item.id === run.taskId);
   if (!run || !task) return;
-  const runIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
-  const taskProposals = state.proposals.filter(item => runIds.has(item.runId));
-  const requiredIds = task.result?.goalRevision === task.goalRevision ? task.result.proposalIds : [];
-  if (!requiredIds.length) return;
-  const required = requiredIds
-    .map(id => taskProposals.find(item => item.id === id))
-    .filter((item): item is AgentProposal => Boolean(item));
+  // Only the latest run may change the shared task; settlement of an old run
+  // must not overwrite a continuation currently doing work.
+  if (task.runId !== run.id) return;
   const previous = task.status;
-  if (required.length !== requiredIds.length) task.status = 'blocked';
-  else if (required.some(item => item.status === 'pending' || item.status === 'executing'))
-    task.status = 'waiting_confirmation';
-  else if (required.some(item => item.status === 'conflict' || item.status === 'expired')) task.status = 'blocked';
-  else if (task.delivery === 'applied_change')
-    task.status =
-      required.length > 0 && required.every(item => item.status === 'applied' && item.receipt !== undefined)
-        ? 'completed'
-        : 'blocked';
-  else if (required.length > 0 && required.every(item => ['applied', 'rejected'].includes(item.status)))
-    task.status = 'completed';
+  if (run.status === 'cancelled') task.status = 'cancelled';
+  else if (run.status === 'interrupted' || run.status === 'failed') task.status = 'blocked';
+  else if (run.status === 'completed' || run.status === 'waiting_confirmation') {
+    const runIds = new Set(state.runs.filter(item => item.taskId === task.id).map(item => item.id));
+    const decision = checkAgentTaskBoundary({
+      task,
+      messages: [],
+      hasFinalDelivery: task.check?.goalRevision === task.goalRevision && task.check.hasFinalDelivery === true,
+      proposalFacts: state.proposals
+        .filter(item => runIds.has(item.runId))
+        .map(item => ({
+          id: item.id,
+          status: item.status,
+          hasReceipt: item.receipt !== undefined,
+        })),
+    });
+    task.status = decision.kind === 'complete' ? decision.status : 'blocked';
+  }
   if (task.status !== previous) task.updatedAt = new Date().toISOString();
 }
 
-function finalAssistantText(messages: readonly unknown[]) {
+export function finalAssistantText(messages: readonly unknown[]) {
   const message = messages.at(-1);
   if (
     !message ||
@@ -58,9 +61,11 @@ function finalAssistantText(messages: readonly unknown[]) {
 
 export function checkAgentTaskBoundary(input: {
   task: AgentTask;
+  hasFinalDelivery?: boolean;
   messages: readonly unknown[];
   proposalFacts: readonly { id: string; status: AgentProposal['status']; hasReceipt: boolean }[];
 }): AgentTaskBoundaryDecision {
+  const hasFinalDelivery = input.hasFinalDelivery ?? Boolean(finalAssistantText(input.messages));
   const result = input.task.result;
   let resultComplete = false;
   if (result?.goalRevision === input.task.goalRevision) {
@@ -79,12 +84,14 @@ export function checkAgentTaskBoundary(input: {
   const invalid = requiredProposals.filter(id => ['conflict', 'expired'].includes(facts.get(id)!.status));
   if (invalid.length)
     return { kind: 'repair', feedback: '部分建议稿已冲突或过期；请重新读取当前内容并生成可确认的新建议稿。' };
+  // Waiting is an intermediate handoff; only completed delivery requires final text.
   if (pending.length)
     return resultComplete && requiredProposals.length > 0
       ? { kind: 'complete', status: 'waiting_confirmation' }
       : { kind: 'repair', feedback: '建议稿已生成；请先按当前目标版本提交完整验收结果，再进入待确认状态。' };
   if (input.task.delivery === 'applied_change')
     return resultComplete &&
+      hasFinalDelivery &&
       requiredProposals.length > 0 &&
       requiredProposals.every(id => {
         const fact = facts.get(id)!;
@@ -98,12 +105,13 @@ export function checkAgentTaskBoundary(input: {
       !requiredProposals.every(id => ['pending', 'executing', 'applied', 'rejected'].includes(facts.get(id)!.status)))
   )
     return { kind: 'repair', feedback: '任务要求交付建议稿；请提交至少一份属于当前任务且状态有效的建议稿。' };
-  if (resultComplete && finalAssistantText(input.messages)) return { kind: 'complete', status: 'completed' };
+  if (resultComplete && hasFinalDelivery) return { kind: 'complete', status: 'completed' };
   if (
     !input.task.structured &&
     !input.task.progress.length &&
     input.task.delivery === 'answer' &&
-    finalAssistantText(input.messages)
+    !result &&
+    hasFinalDelivery
   )
     return { kind: 'complete', status: 'completed' };
   return {

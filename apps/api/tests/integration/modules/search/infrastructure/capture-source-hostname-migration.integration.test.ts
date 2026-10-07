@@ -7,6 +7,10 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 import { expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
+import {
+  backfillCaptureSourceHostnames,
+  assertCaptureSourceHostnamesReady,
+} from '../../../../../src/modules/search/infrastructure/capture-source-hostname-projection';
 import { SearchService } from '../../../../../src/modules/search/application/search-service';
 import { PostgresSearchAdapter } from '../../../../../src/modules/search/infrastructure/postgres-search-adapter';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
@@ -58,6 +62,11 @@ it('upgrades existing non-canonical sources through nullable SQL migration and W
       const pending = await legacy.query('SELECT source_hostname FROM captures');
       expect(pending.rows.every(row => row.source_hostname === null)).toBe(true);
       const search = new SearchService(new PostgresSearchAdapter(connection.db));
+      await expect(search.search(actor, { query: 'legacy-upgrade.test', scope: 'captures' })).rejects.toThrow();
+      await expect(assertCaptureSourceHostnamesReady(connection.db)).rejects.toThrow();
+      await backfillCaptureSourceHostnames(connection.db);
+      await backfillCaptureSourceHostnames(connection.db);
+      await assertCaptureSourceHostnamesReady(connection.db);
       const page = await search.search(actor, { query: 'legacy-upgrade.test', scope: 'captures' });
       expect(page.items).toHaveLength(3);
       for (const item of page.items)

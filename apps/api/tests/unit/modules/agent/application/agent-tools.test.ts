@@ -36,7 +36,6 @@ const harness = (
     conversation: { id: 'conversation', title: 'test', archived: false, createdAt: now, updatedAt: now },
     messages: [],
     sequence: 0,
-    checkpoints: {},
     proposals: options.proposals ?? [],
     runs: [run],
     artifacts: [],

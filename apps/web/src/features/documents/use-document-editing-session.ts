@@ -19,6 +19,7 @@ import {
   requireServerSaved,
 } from './document-operation-policy';
 import { type DocumentDraft, type DraftRepository, UnsupportedDraftContentVersionError } from './draft-store';
+import { PageCreation } from './page-creation';
 import { SaveController } from './save-controller';
 import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from './use-document';
 import type { DocumentVersionApi } from './use-document-versions';
@@ -105,6 +106,7 @@ export function useDocumentEditingSession({
   const newestServerSnapshot = useRef(document);
   if (document.revision > newestServerSnapshot.current.revision) newestServerSnapshot.current = document;
   const { content, title } = editorSnapshot;
+  const [recoveryDrafts, setRecoveryDrafts] = useState<DocumentDraft[]>([]);
   const [recovery, setRecovery] = useState<DraftRecoveryState>({ kind: 'checking' });
   const recoveryDraft = recovery.kind === 'pending' ? recovery.draft : null;
   const draftCheckState = recovery.kind === 'pending' ? 'ready' : recovery.kind;
@@ -264,8 +266,12 @@ export function useDocumentEditingSession({
   useEffect(() => {
     let active = true;
     setRecovery({ kind: 'checking' });
-    void drafts.get(document.id).then(
-      draft => {
+    void (
+      drafts.list?.(document.id) ?? drafts.get(document.id).then(draft => (draft === undefined ? [] : [draft]))
+    ).then(
+      candidates => {
+        const draft = candidates[0];
+        setRecoveryDrafts(candidates);
         if (active) {
           setRecovery(draft === undefined ? { kind: 'ready' } : { kind: 'pending', draft });
         }
@@ -376,7 +382,17 @@ export function useDocumentEditingSession({
     hasLocalHistory.current = true;
     replaceEditorSnapshot({ content: regularRecoveryDraft.content, title: regularRecoveryDraft.title ?? title });
     setRecovery({ kind: 'ready' });
-    void controller.edit(regularRecoveryDraft.content, regularRecoveryDraft.title ?? title);
+    void controller
+      .edit(regularRecoveryDraft.content, regularRecoveryDraft.title ?? title)
+      .then(async () => {
+        if (!controller.hasUnprotectedChanges()) {
+          await drafts.delete(document.id, regularRecoveryDraft.draftRevision);
+          setRecoveryDrafts(candidates =>
+            candidates.filter(draft => draft.draftRevision !== regularRecoveryDraft.draftRevision),
+          );
+        }
+      })
+      .catch(() => setConflictActionError('恢复已保留，但旧草稿清理失败；重新打开时可再次处理。'));
   };
 
   const useServerRecovery = async () => {
@@ -386,7 +402,7 @@ export function useDocumentEditingSession({
       if (recoveryDraft !== null) await drafts.delete(document.id, recoveryDraft.draftRevision);
       await controller.resolveConflict(document.revision);
       publishServerSnapshot(document);
-      setRecovery({ kind: 'ready' });
+      setDraftCheckAttempt(attempt => attempt + 1);
     } catch {
       setConflictActionError('无法清除本地草稿，请重试。');
     } finally {
@@ -394,27 +410,38 @@ export function useDocumentEditingSession({
     }
   };
 
-  const keepConflictCopy = async () => {
+  const copyIntentsRef = useRef(new Map<string, PageCreation>());
+  const keepConflictCopy = async (openCopy?: (id: string) => Promise<void>) => {
     if (!beginReplacement('copy')) return;
     setConflictActionError(undefined);
+    let intent: PageCreation | undefined;
     try {
-      const draft = revisionConflictDraft ?? (await drafts.get(document.id));
-      if (draft === undefined) {
-        return;
-      }
-      const copy = await api.createDocument({
-        title: `${draft.title ?? title} 副本`,
-        content: draft.content,
+      const draft = revisionConflictDraft;
+      const local = draft ?? editorSnapshotRef.current;
+      const sourceRevision = draft?.draftRevision ?? controller.pendingDraftRevision();
+      if (sourceRevision === undefined) throw new Error('当前副本来源尚未确定，请重试。');
+      intent = copyIntentsRef.current.get(sourceRevision) ?? new PageCreation(`copy:${document.id}:${sourceRevision}`);
+      copyIntentsRef.current.set(sourceRevision, intent);
+      const copy = await intent.create(api, {
+        title: `${local.title ?? title} 副本`,
+        content: local.content,
       });
-      if (revisionConflictDraft === null) {
-        await controller.resolveConflict(document.revision);
-      } else {
-        await drafts.delete(document.id, draft.draftRevision);
-        setRecovery({ kind: 'ready' });
+      if (openCopy !== undefined) await openCopy(copy.id);
+      if (draft === null) await controller.resolveConflict(document.revision, sourceRevision);
+      else {
+        await drafts.delete(document.id, sourceRevision);
+        setRecoveryDrafts(candidates => candidates.filter(candidate => candidate.draftRevision !== sourceRevision));
       }
+      intent.finish();
+      copyIntentsRef.current.delete(sourceRevision);
+      setRecovery(current =>
+        current.kind === 'pending' && current.draft.draftRevision === sourceRevision ? { kind: 'ready' } : current,
+      );
       return copy.id;
     } catch {
-      setConflictActionError('无法保留副本，请重试。');
+      setConflictActionError(
+        intent?.confirmed ? '副本已创建，但打开或草稿清理未完成，请重试。' : '副本创建结果尚未确认，请重试。',
+      );
     } finally {
       finishReplacement();
     }
@@ -427,7 +454,14 @@ export function useDocumentEditingSession({
       const remote = await reload();
       if (revisionConflictDraft !== null) {
         await drafts.delete(document.id, revisionConflictDraft.draftRevision);
-        setRecovery({ kind: 'ready' });
+        setRecoveryDrafts(candidates =>
+          candidates.filter(candidate => candidate.draftRevision !== revisionConflictDraft.draftRevision),
+        );
+        setRecovery(current =>
+          current.kind === 'pending' && current.draft.draftRevision === revisionConflictDraft.draftRevision
+            ? { kind: 'ready' }
+            : current,
+        );
       }
       await controller.resolveConflict(remote.revision);
       publishServerSnapshot(remote);
@@ -457,7 +491,15 @@ export function useDocumentEditingSession({
     // Read for comparison only; never replace editor state, acknowledge a draft,
     // or publish this read into the document cache before a user chooses.
     void Promise.allSettled([
-      revisionConflictDraft === null ? drafts.get(document.id) : Promise.resolve(revisionConflictDraft),
+      Promise.resolve(
+        revisionConflictDraft ?? {
+          documentId: document.id,
+          baseRevision: controller.state().revision,
+          draftRevision: 'current',
+          updatedAt: Date.now(),
+          ...editorSnapshotRef.current,
+        },
+      ),
       api.getDocument(document.id, abort.signal),
     ]).then(([local, remote]) => {
       if (!active) return;
@@ -540,6 +582,11 @@ export function useDocumentEditingSession({
     title,
     draftCheckState,
     recoveryDraft,
+    recoveryDrafts,
+    selectRecoveryDraft: (draftRevision: string) => {
+      const draft = recoveryDrafts.find(candidate => candidate.draftRevision === draftRevision);
+      if (draft !== undefined) setRecovery({ kind: 'pending', draft });
+    },
     regularRecoveryDraft,
     revisionConflictDraft,
     unsupportedDraftError,

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createEmptyDocument, type SearchBlock } from '@dontskb/editor';
 import type { ActorContext, DocumentId, WorkspaceId } from '@dontskb/shared';
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
 import { captures, documents, workspaces } from '../../../../../src/db/schema';
 import { CaptureService } from '../../../../../src/modules/captures/application/capture-service';
@@ -11,6 +11,7 @@ import { Document } from '../../../../../src/modules/knowledge/domain/document';
 import { DrizzleDocumentWriteAdapter } from '../../../../../src/modules/knowledge/infrastructure/drizzle-document-write-adapter';
 import { DrizzleTagRepository } from '../../../../../src/modules/knowledge/infrastructure/drizzle-tag-repository';
 import { SearchService } from '../../../../../src/modules/search/application/search-service';
+import { backfillCaptureSourceHostnames } from '../../../../../src/modules/search/infrastructure/capture-source-hostname-projection';
 import { PostgresSearchAdapter } from '../../../../../src/modules/search/infrastructure/postgres-search-adapter';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
@@ -524,12 +525,22 @@ describe('WHATWG source projection and legacy backfill', () => {
     // Simulate a row from before the nullable-column migration and exercise repair.
     const [before] = await client.db.select().from(captures).where(eq(captures.id, receipt.captureId));
     await client.db.update(captures).set({ sourceHostname: null }).where(eq(captures.id, receipt.captureId));
-    expect((await service.search(actor, { query: hostname, scope: 'captures' })).items).toHaveLength(1);
+    const fresh = new SearchService(new PostgresSearchAdapter(client.db));
+    await expect(fresh.search(actor, { query: hostname, scope: 'captures' })).rejects.toThrow();
+    await backfillCaptureSourceHostnames(client.db);
+    expect((await fresh.search(actor, { query: hostname, scope: 'captures' })).items).toHaveLength(1);
+    await client.db.transaction(
+      async tx => {
+        const readOnly = new SearchService(new PostgresSearchAdapter(tx as unknown as typeof client.db));
+        expect((await readOnly.search(actor, { query: hostname, scope: 'captures' })).items).toHaveLength(1);
+      },
+      { accessMode: 'read only' },
+    );
     const [after] = await client.db.select().from(captures).where(eq(captures.id, receipt.captureId));
     expect(after).toEqual(before);
   });
 
-  it('repairs multiple batches concurrently, isolates workspaces and terminates invalid legacy sources', async () => {
+  it('explicitly upgrades multiple batches across workspaces and terminates invalid legacy sources', async () => {
     const actor = await seedWorkspaceOwner(client.db, { member: true });
     const other = await seedWorkspaceOwner(client.db, { member: true });
     const captureService = new CaptureService(new DrizzleCaptureRepository(client.db));
@@ -564,6 +575,20 @@ describe('WHATWG source projection and legacy backfill', () => {
       .update(captures)
       .set({ sourceUrl: 'not a valid legacy URL', sourceHostname: null })
       .where(eq(captures.id, invalid.captureId));
+    const transaction = client.db.transaction.bind(client.db);
+    const interrupted = vi
+      .spyOn(client.db, 'transaction')
+      .mockImplementationOnce((...args) => transaction(...args))
+      .mockRejectedValueOnce(new Error('interrupted upgrade'));
+    try {
+      await expect(backfillCaptureSourceHostnames(client.db)).rejects.toThrow('interrupted upgrade');
+    } finally {
+      interrupted.mockRestore();
+    }
+    const partial = await client.db.select().from(captures).where(eq(captures.workspaceId, actor.workspaceId));
+    expect(partial.some(row => row.sourceHostname === null)).toBe(true);
+    expect(partial.filter(row => row.sourceHostname !== null).length).toBeGreaterThan(1);
+    await backfillCaptureSourceHostnames(client.db);
     const pages = await Promise.all(
       Array.from({ length: 3 }, () =>
         service.search(actor, { query: 'legacy-host.test', scope: 'captures', limit: 50 }),
@@ -574,7 +599,7 @@ describe('WHATWG source projection and legacy backfill', () => {
     expect(rows.every(row => row.sourceHostname !== null)).toBe(true);
     expect(rows.find(row => row.id === invalid.captureId)?.sourceHostname).toBe('');
     const [untouched] = await client.db.select().from(captures).where(eq(captures.id, foreign.captureId));
-    expect(untouched?.sourceHostname).toBeNull();
+    expect(untouched?.sourceHostname).toBe('legacy-host.test');
   });
 
   it('projects the complete raw fallback before truncating a credential-bearing embedded URL', async () => {

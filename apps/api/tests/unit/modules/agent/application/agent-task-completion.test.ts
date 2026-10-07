@@ -111,3 +111,118 @@ it('requires a proposal delivery to name a real task proposal', () => {
     }),
   ).toMatchObject({ kind: 'repair', feedback: expect.stringContaining('不属于当前任务') });
 });
+
+it('does not let proposal settlement bypass unmet acceptance', async () => {
+  const { projectAgentTaskProposalStatus } = await import(
+    '../../../../../src/modules/agent/application/agent-task-completion'
+  );
+  const current = task({
+    delivery: 'applied_change',
+    structured: true,
+    result: {
+      goalRevision: 1,
+      summary: 'partial',
+      satisfiedCriteria: [],
+      unmetCriteria: ['complete'],
+      proposalIds: ['p'],
+    },
+  });
+  const state = {
+    tasks: [current],
+    runs: [{ id: current.runId, taskId: current.id, status: 'completed' }],
+    proposals: [{ id: 'p', runId: current.runId, status: 'applied', receipt: {} }],
+  } as unknown as import('../../../../../src/modules/agent/domain/agent-state').AgentState;
+  projectAgentTaskProposalStatus(state, current.runId);
+  expect(current.status).toBe('blocked');
+});
+
+it.each(['interrupted', 'failed', 'cancelled'] as const)(
+  'projects %s to a task even without proposals',
+  async status => {
+    const { projectAgentTaskProposalStatus } = await import(
+      '../../../../../src/modules/agent/application/agent-task-completion'
+    );
+    const current = task();
+    const state = {
+      tasks: [current],
+      runs: [{ id: current.runId, taskId: current.id, status }],
+      proposals: [],
+    } as unknown as import('../../../../../src/modules/agent/domain/agent-state').AgentState;
+    projectAgentTaskProposalStatus(state, current.runId);
+    expect(current.status).toBe(status === 'cancelled' ? 'cancelled' : 'blocked');
+  },
+);
+
+it.each(['unclassified', 'stale_goal', 'no_delivery', 'no_receipt', 'valid'] as const)(
+  'uses the same persisted completion rules for %s',
+  async scenario => {
+    const { projectAgentTaskProposalStatus } = await import(
+      '../../../../../src/modules/agent/application/agent-task-completion'
+    );
+    const current = task({
+      delivery: 'applied_change',
+      structured: true,
+      result: {
+        goalRevision: scenario === 'stale_goal' ? 0 : 1,
+        summary: 'done',
+        satisfiedCriteria: scenario === 'unclassified' ? [] : ['complete'],
+        unmetCriteria: [],
+        proposalIds: ['p'],
+      },
+      check: {
+        goalRevision: 1,
+        boundaryKey: 'checked',
+        status: 'satisfied',
+        hasFinalDelivery: scenario !== 'no_delivery',
+        checkedAt: new Date().toISOString(),
+      },
+    });
+    const state = {
+      tasks: [current],
+      runs: [{ id: current.runId, taskId: current.id, status: 'completed' }],
+      proposals: [
+        { id: 'p', runId: current.runId, status: 'applied', ...(scenario !== 'no_receipt' ? { receipt: {} } : {}) },
+      ],
+    } as unknown as import('../../../../../src/modules/agent/domain/agent-state').AgentState;
+    projectAgentTaskProposalStatus(state, current.runId);
+    expect(current.status).toBe(scenario === 'valid' ? 'completed' : 'blocked');
+  },
+);
+
+it('allows empty final text while waiting but blocks completed applied work without final delivery', async () => {
+  const { projectAgentTaskProposalStatus } = await import(
+    '../../../../../src/modules/agent/application/agent-task-completion'
+  );
+  const current = task({
+    delivery: 'applied_change',
+    structured: true,
+    result: {
+      goalRevision: 1,
+      summary: 'Ready',
+      satisfiedCriteria: ['complete'],
+      unmetCriteria: [],
+      proposalIds: ['p'],
+    },
+    check: {
+      goalRevision: 1,
+      boundaryKey: 'checked',
+      status: 'satisfied',
+      hasFinalDelivery: false,
+      checkedAt: new Date().toISOString(),
+    },
+  });
+  expect(
+    checkAgentTaskBoundary({
+      task: current,
+      messages: [{ role: 'assistant', content: [{ type: 'text', text: '' }] }],
+      proposalFacts: [{ id: 'p', status: 'pending', hasReceipt: false }],
+    }),
+  ).toEqual({ kind: 'complete', status: 'waiting_confirmation' });
+  const state = {
+    tasks: [current],
+    runs: [{ id: current.runId, taskId: current.id, status: 'completed' }],
+    proposals: [{ id: 'p', runId: current.runId, status: 'applied', receipt: {} }],
+  } as unknown as import('../../../../../src/modules/agent/domain/agent-state').AgentState;
+  projectAgentTaskProposalStatus(state, current.runId);
+  expect(current.status).toBe('blocked');
+});

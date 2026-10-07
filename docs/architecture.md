@@ -205,7 +205,7 @@ erDiagram
     }
 ```
 
-页面的父子关系使用 `(workspace_id, parent_id)` 复合外键，限定父页面位于同一工作区。`documents.workspace_id` 本身没有指向 `workspaces` 的外键。内部链接与本站普通超链接统一保留来源内容块与目标位置，反向链接从同一张 `document_links` 表查询；搜索数据由正文派生。绝对链接的站点归属由组合根注入 `APP_ORIGIN`，不硬编码生产域名。Web 的“引用”列表从当前正文草稿和当前工作区页面树派生，反向链接从已提交的索引读取；两者分别展示、按页面分组。
+页面的父子关系使用 `(workspace_id, parent_id)` 复合外键，限定父页面位于同一工作区。`documents.workspace_id` 本身没有指向 `workspaces` 的外键。内部链接与本站普通超链接统一保留来源内容块与目标位置，反向链接从同一张 `document_links` 表查询；搜索数据由正文派生。绝对链接的站点归属由组合根注入 `APP_ORIGIN`，不硬编码生产域名。Web 的“引用”列表从当前正文草稿和当前工作区页面树派生，反向链接从已提交的索引读取，在只读 repeatable-read 事务内先查全部 occurrences，再按唯一来源读取正文生成各处最多 240 字符的摘录；两者分别展示、按页面分组。
 
 ### 数据模型：附件与版本历史
 
@@ -302,6 +302,10 @@ erDiagram
 
 保存状态中的 **已保存** 表示服务器已确认；**尚未同步** 表示服务器写入未成功，并提供重试入口。冲突与本地保存失败分别显示处理方式；本地草稿未完整落盘时不会显示“已保存在本机”。
 
+浏览器草稿按文档与编辑会话独立保存（IndexedDB `sessions` 复合键），旧版 `drafts` 表保持原样并参与恢复。多个会话可在恢复对话框选择；恢复并保存一份后，可继续查看其他本机草稿。确认保存、放弃或另存只清理精确匹配的 draftRevision，不影响其他标签页。遇到未知未来内容版本时保留原始记录并阻止不安全恢复。自动保存与元数据更新共用 rebase 失败处理：立即撤销本地保护标记，允许重试落盘。
+
+新建与冲突副本使用 `PageCreation` 冻结完整输入和 operationId，并在标签页 sessionStorage 保存未完成意图及回执。记录按平台 API origin、公开账号 ID 和操作目标隔离，创建前后校验认证会话；组件重挂载或刷新后重试沿用原操作。已确认创建后的导航或草稿清理失败单独提示，重试复用回执。冲突副本始终取所选恢复草稿或当前编辑器快照。sessionStorage 不能覆盖关闭整个标签页后的恢复；已落盘正文仍由 IndexedDB 草稿保护。
+
 正文修改先写入本机草稿，再提交到服务端。下面展示一次修改的主要路径；服务器确认后，只清理对应的草稿，保存过程中产生的新修改会继续排队提交。
 
 ```mermaid
@@ -370,7 +374,7 @@ flowchart LR
 
 Web 收集草稿按公开 `/auth/me` 返回的 user/workspace 绑定归属，IndexedDB 通过复合索引只恢复当前账号的草稿；写入与回执清理也校验归属和认证代次。切换账号取消旧会话请求并卸载表单，再打开时重新取得身份。旧版没有归属字段的草稿保留原样，不自动认领或提交给任何账号。
 
-`captures` 是独立聚合，不把临时收集塞入页面树。`captures` 保存原文、用户字段、来源、预览、CAS revision、请求 hash 与不可变创建回执；`capture_asset_references`、`capture_document_links` 通过 workspace 复合外键保留资源/页面关系；`capture_preview_jobs` 保存来源版本、状态和租约；`capture_document_previews` 保存不可变整理预览及提交回执。新增来源 hostname 是可重建投影，混合搜索前按工作区每批 100 条回填。搜索在同一个 PostgreSQL UNION ALL 查询中按相关度、时间、类型和 ID 排序。
+`captures` 是独立聚合，不把临时收集塞入页面树。`captures` 保存原文、用户字段、来源、预览、CAS revision、请求 hash 与不可变创建回执；`capture_asset_references`、`capture_document_links` 通过 workspace 复合外键保留资源/页面关系；`capture_preview_jobs` 保存来源版本、状态和租约；`capture_document_previews` 保存不可变整理预览及提交回执。来源 hostname 是可重建投影；`db:migrate` 在 SQL 迁移后显式按每批 100 条跨工作区回填并校验完整性。无效历史 URL 保留空字符串 sentinel。搜索只读：含卡片的搜索与 readiness 共享完整性校验，首次未成功时合并并发校验，失败可重试、成功缓存；未校验成功不返回部分结果。该缓存依赖现代写入端同步维护 hostname，升级期间必须停止旧写入端。数据库不可达不阻止 listener 与 liveness。搜索在同一个 PostgreSQL UNION ALL 查询中按相关度、时间、类型和 ID 排序。
 
 创建事务先获取与正文写入、Agent 引用和孤立附件清理相同的 workspace advisory lock，再获取成员/卡片/资源锁；同时保存卡片、active 附件引用、原始回执和预览任务。清理的 retain 集合包含所有正常及回收站卡片的 content/preview 引用；deleting 标记提交后拒绝新增引用，存储字节删除在事务外也不会与新引用竞争；同 actor/workspace/operation ID 相同 hash 重放回执，不同 hash 冲突。整理成页面先生成持久化预览，提交锁定预览、卡片和工作区树，复验修订/归属/附件，再通过唯一正文写入适配器的同事务入口写页面、所有投影、初始历史、关联及回执。事务中不请求外网。普通关联不改正文或卡片修订；整理成功只递增一次。
 

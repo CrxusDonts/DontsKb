@@ -73,7 +73,7 @@ export type AgentProposal = {
   status: 'pending' | 'executing' | 'applied' | 'rejected' | 'conflict' | 'expired';
   expiresAt: string;
   receipt?: unknown;
-  /** Internal idempotency binding for the first confirm/reject request. */
+  /** Stable first-decision identity, exposed for reconciliation; the hash remains internal. */
   decisionOperationId?: string;
   decisionHash?: string;
 };
@@ -86,6 +86,7 @@ export type AgentTaskStatus =
   | 'cancelled';
 export type AgentTask = {
   id: string;
+  /** Latest admitted Run; requestMessageId continues to identify the initial request. */
   runId: string;
   requestMessageId: string;
   goal: string;
@@ -110,6 +111,7 @@ export type AgentTask = {
   check?: {
     goalRevision: number;
     boundaryKey: string;
+    hasFinalDelivery?: boolean;
     status: 'satisfied' | 'incomplete' | 'unknown';
     feedback?: string;
     checkedAt: string;
@@ -142,7 +144,6 @@ export type AgentState = {
   tasks: AgentTask[];
   artifacts: AgentTaskArtifact[];
   sequence: number;
-  checkpoints: Record<string, unknown[]>;
 };
 export type AgentEvent = {
   schemaVersion: 1;

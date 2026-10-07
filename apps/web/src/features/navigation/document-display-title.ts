@@ -1,5 +1,5 @@
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
-import { useQueryClient } from '@tanstack/react-query';
+import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useReducer } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import type { DocumentSnapshot } from '../documents/use-document';
@@ -41,13 +41,15 @@ export function useDocumentDisplayTitle() {
   const [cacheRevision, refresh] = useReducer(value => value + 1, 0);
   useEffect(
     () =>
-      client.getQueryCache().subscribe(event => {
-        if (
-          event.query.queryKey[0] === queryKeys.documents.root[0] &&
-          ['updated', 'added', 'removed'].includes(event.type)
-        )
-          refresh();
-      }),
+      client.getQueryCache().subscribe(
+        notifyManager.batchCalls(event => {
+          if (
+            event.query.queryKey[0] === queryKeys.documents.root[0] &&
+            ['updated', 'added', 'removed'].includes(event.type)
+          )
+            refresh();
+        }),
+      ),
     [client],
   );
   return useCallback(

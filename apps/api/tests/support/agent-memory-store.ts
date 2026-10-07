@@ -17,16 +17,6 @@ function assertLease(state: AgentState, run: AgentRun) {
   return current;
 }
 
-function ancestorCheckpoint(state: AgentState, beforeRunId: string) {
-  const index = state.runs.findIndex(run => run.id === beforeRunId);
-  return index < 0
-    ? undefined
-    : state.runs
-        .slice(0, index)
-        .reverse()
-        .find(run => state.checkpoints[run.id] !== undefined);
-}
-
 /** Test-only state-backed port implementation. Production stores must implement
  * targeted persistence commands instead of inheriting aggregate fallbacks. */
 export abstract class AgentMemoryStore extends AgentStore {
@@ -105,24 +95,6 @@ export abstract class AgentMemoryStore extends AgentStore {
     });
   }
 
-  async saveCheckpoint(actor: ActorContext, id: string, run: AgentRun, messages: unknown[]): Promise<void> {
-    if (JSON.stringify(messages).length > 1_000_000) throw new Error('checkpoint_too_large');
-    await this.mutate(actor, id, state => {
-      assertLease(state, run);
-      const ancestor = ancestorCheckpoint(state, run.id);
-      state.checkpoints = {
-        ...(ancestor ? { [ancestor.id]: state.checkpoints[ancestor.id]! } : {}),
-        [run.id]: messages,
-      };
-    });
-  }
-
-  async loadCheckpoint(actor: ActorContext, id: string, beforeRunId: string): Promise<unknown[]> {
-    const state = await this.read(actor, id);
-    const ancestor = ancestorCheckpoint(state, beforeRunId);
-    return ancestor ? state.checkpoints[ancestor.id]! : [];
-  }
-
   readControl(actor: ActorContext, id: string): Promise<AgentState> {
     return this.read(actor, id);
   }
@@ -161,6 +133,7 @@ export abstract class AgentMemoryStore extends AgentStore {
     const start = Math.max(0, state.messages.length - 30);
     return {
       ...state,
+      live: {},
       messages: state.messages.slice(start),
       nextMessageCursor: start > 0 ? state.messages[start]!.id : null,
     };

@@ -82,6 +82,8 @@ const port = {
     rendererVersion: 1,
   }),
   publicTags: async () => [],
+  sitemapRanges: async () => [{ lower: null, upper: null }],
+  sitemapEntries: async () => [{ slug: post.slug, updatedAt: post.updatedAt }],
   publicMedia: async () => null,
 } as unknown as PublishingPort;
 @Module({
@@ -146,6 +148,17 @@ describe('blog HTTP privacy boundary', () => {
     await request(app.getHttpServer()).post('/api/v1/public/blog/posts').send({}).expect(401);
     await request(app.getHttpServer()).get('/api/v1/public/blog/private-probe').expect(401);
   });
+  it.each(['archive', 'feed', 'sitemap', 'sitemap/entries'])(
+    'allows anonymous GET %s without exposing writes',
+    async path => {
+      await request(app.getHttpServer())
+        .get(`/api/v1/public/blog/${path}`)
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
+      await request(app.getHttpServer()).post(`/api/v1/public/blog/${path}`).send({}).expect(401);
+      await request(app.getHttpServer()).get('/api/v1/blog/tags').expect(401);
+    },
+  );
   it('changes only authenticated draft tags and preserves the public article', async () => {
     const result = await request(app.getHttpServer())
       .post('/api/v1/blog/tags/changes')

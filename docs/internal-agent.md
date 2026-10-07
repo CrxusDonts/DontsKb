@@ -57,7 +57,7 @@
 | `agent_messages` / `agent_message_contexts` | 用户可见消息及发送时的上下文快照 |
 | `agent_runs` / `agent_run_steps` | 执行状态、租约、冻结模型配置及模型/工具步骤 |
 | `agent_proposals` | 待确认的请求、预览、状态与结果 |
-| `agent_checkpoint_entries` / `agent_checkpoints` | 追加的 Pi 消息节点、稳定摘要及各运行的恢复游标 |
+| `agent_pi_durable_sessions` / `agent_pi_durable_commits` | 当前 Pi Storage 的持久存储头与原子提交日志；旧 checkpoint 两表由 `0024_remove_legacy_agent_checkpoints` 删除 |
 | `agent_events` | 有限保留的 SSE 事件流 |
 | `agent_asset_references` / `agent_operations` | 附件保留引用及独立于会话删除的业务幂等回执 |
 

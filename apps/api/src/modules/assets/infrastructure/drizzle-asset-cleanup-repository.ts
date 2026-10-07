@@ -89,15 +89,52 @@ export class DrizzleAssetCleanupRepository implements AssetCleanupRepository {
           await remove(candidate.storageKey);
           await this.db.transaction(async tx => {
             await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${candidate.workspaceId}, 0))`);
-            await tx
-              .delete(assetUploads)
+            const [retiring] = await tx
+              .select()
+              .from(assets)
               .where(
                 and(
-                  eq(assetUploads.workspaceId, candidate.workspaceId),
-                  eq(assetUploads.storageKey, candidate.storageKey),
-                  eq(assetUploads.status, 'completed'),
+                  eq(assets.id, candidate.id),
+                  eq(assets.workspaceId, candidate.workspaceId),
+                  eq(assets.status, 'deleting'),
                 ),
-              );
+              )
+              .for('update');
+            if (!retiring) return; // Another cleanup already committed retirement.
+            const terminal = {
+              status: 'cleaning',
+              claimToken: null,
+              claimExpiresAt: null,
+              nextCleanupAt: sql`clock_timestamp() + interval '24 hours'`,
+            };
+            // Keep exact-key recovery even after active metadata retires. Legacy multipart
+            // assets have no upload intent, so create it from the still-locked metadata.
+            const registered = await tx
+              .insert(assetUploads)
+              .values({
+                id: retiring.id,
+                workspaceId: retiring.workspaceId,
+                uploadedBy: retiring.uploadedBy,
+                storageKey: retiring.storageKey,
+                filename: retiring.filename,
+                mimeType: retiring.mimeType,
+                expectedSize: retiring.size,
+                createdAt: retiring.createdAt,
+                expiresAt: retiring.createdAt,
+                ...terminal,
+              })
+              .onConflictDoUpdate({
+                target: assetUploads.id,
+                set: terminal,
+                setWhere: and(
+                  eq(assetUploads.workspaceId, retiring.workspaceId),
+                  eq(assetUploads.storageKey, retiring.storageKey),
+                  eq(assetUploads.uploadedBy, retiring.uploadedBy),
+                  eq(assetUploads.status, 'completed'),
+                )!,
+              })
+              .returning({ id: assetUploads.id });
+            if (!registered.length) throw new Error('Asset retirement upload state is inconsistent.');
             await tx.delete(assets).where(and(eq(assets.id, candidate.id), eq(assets.status, 'deleting')));
           });
           result.deleted++;

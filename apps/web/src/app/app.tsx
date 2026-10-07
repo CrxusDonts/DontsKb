@@ -449,7 +449,7 @@ function DocumentRoute() {
         });
       }}
       onOpenDocument={(nextDocumentId, blockId) => {
-        void navigate({
+        return navigate({
           to: '/documents/$documentId',
           params: { documentId: nextDocumentId },
           search: blockId === undefined ? {} : { block: blockId },

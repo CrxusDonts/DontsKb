@@ -104,7 +104,7 @@ try {
   assert.equal(hash(await source.read(storageKey(1))), hash(payloads[0]));
   for (const n of [3, 4, 5, 6]) await source.put(storageKey(n), Buffer.from('pending'));
   const before = await snapshot(sourceUrl);
-  assert.match((await cleanup([])).stdout, /dry-run: 1 intents/);
+  assert.match((await cleanup([])).stdout, /dry-run: 1 candidates/);
   assert.equal(await snapshot(sourceUrl), before, 'Dry-run must not mutate DB rows.');
   assert.equal(Buffer.from(await source.read(storageKey(3))).toString(), 'pending');
   const { Pool } = createRequire(import.meta.url)('pg');
@@ -113,15 +113,15 @@ try {
   try {
     await lock.query('BEGIN');
     await lock.query('SELECT id FROM asset_uploads WHERE id=$1 FOR UPDATE', [key(3)]);
-    assert.match((await cleanup(['--execute'])).stdout, /execute: 0 intents/);
+    assert.match((await cleanup(['--execute'])).stdout, /execute: 0 processed, 0 failed/);
     assert.equal(Buffer.from(await source.read(storageKey(3))).toString(), 'pending');
     await lock.query('COMMIT');
   } finally {
     lock.release();
     await pool.end();
   }
-  assert.match((await cleanup(['--execute'])).stdout, /execute: 1 intents/);
-  assert.match((await cleanup(['--execute'])).stdout, /execute: 0 intents/);
+  assert.match((await cleanup(['--execute'])).stdout, /execute: 1 processed, 0 failed/);
+  assert.match((await cleanup(['--execute'])).stdout, /execute: 0 processed, 0 failed/);
   await assert.rejects(source.read(storageKey(3)), /S3 archive operation failed/);
   for (const n of [4, 5, 6]) assert.equal(Buffer.from(await source.read(storageKey(n))).toString(), 'pending');
   const expectedSnapshot = await snapshot(sourceUrl);

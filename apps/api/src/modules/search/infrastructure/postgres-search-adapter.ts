@@ -8,7 +8,7 @@ import type { CaptureKind } from '../../captures/domain/capture';
 import { captureSourceUrlProjection } from '../../captures/domain/capture-source-url';
 import type { SearchPort, SearchPortPage } from '../application/search-port';
 import type { SearchResult } from '../domain/search-result';
-import { backfillCaptureSourceHostnames } from './capture-source-hostname-projection';
+import { CaptureSourceHostnameReadiness } from './capture-source-hostname-projection';
 
 const maxSnippetCodePoints = 180;
 const fuzzyMatchThreshold = 0.3;
@@ -234,11 +234,14 @@ export function redactSearchUrls(text: string, sourceUrl: string | null = null):
 }
 
 export class PostgresSearchAdapter implements SearchPort {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(
+    private readonly db: DatabaseClient,
+    private readonly hostnameReadiness = new CaptureSourceHostnameReadiness(db),
+  ) {}
 
   async search(input: Parameters<SearchPort['search']>[0]): Promise<SearchPortPage> {
     if (input.scope !== 'documents' && input.tag === undefined && input.rootDocumentId === undefined) {
-      await backfillCaptureSourceHostnames(this.db, input.workspaceId);
+      await this.hostnameReadiness.ensure();
     }
     const bodySubstringPattern = `%${escapeLikePattern(input.query)}%`;
     const normalizedQuery = sql<string>`lower(normalize(${input.query}, NFKC))`;

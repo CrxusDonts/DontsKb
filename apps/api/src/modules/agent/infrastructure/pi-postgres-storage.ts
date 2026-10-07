@@ -1,8 +1,12 @@
+import { Logger } from '@nestjs/common';
 import type { Context } from '@earendil-works/chord';
 import { type Id, MemoryStorage, type Seq, type Storage, type StorageWrite } from '@earendil-works/pi-durable';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import { agentPiDurableCommits, agentPiDurableSessions, agentRuns } from '../../../db/schema';
+
+const replayLogger = new Logger('PiStorageReplay');
+export type PiReplayMetrics = { commits: number; bytes: number; durationMs: number };
 
 export const PI_STORAGE_VERSION = 1;
 export const PI_VERSION = '1.0.4';
@@ -71,7 +75,9 @@ export class PiPostgresStorage implements Storage {
     conversationId: string,
     owner: PiStorageOwner,
     checkOwner: () => Promise<void>,
+    observe: (metrics: PiReplayMetrics) => void = metrics => replayLogger.log(metrics),
   ) {
+    const started = performance.now();
     await checkOwner();
     const restored = await db.transaction(async tx => {
       await PiPostgresStorage.checkOwnership(tx, conversationId, owner);
@@ -104,8 +110,20 @@ export class PiPostgresStorage implements Storage {
           session.lastCommitSeq,
         ),
         lastCommitSeq: session.lastCommitSeq,
+        commits: commits.length,
+        bytes: commits.reduce((sum, commit) => sum + Buffer.byteLength(commit.writes, 'utf8'), 0),
       };
     });
+    // One fixed-size numeric observation per open. No IDs, journal text or credentials.
+    try {
+      observe({
+        commits: restored.commits,
+        bytes: restored.bytes,
+        durationMs: Math.max(0, performance.now() - started),
+      });
+    } catch {
+      /* Telemetry must not change storage semantics. */
+    }
     return new PiPostgresStorage(db, conversationId, owner, restored.memory, restored.lastCommitSeq);
   }
 

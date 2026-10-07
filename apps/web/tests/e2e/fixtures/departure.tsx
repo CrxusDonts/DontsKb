@@ -25,7 +25,8 @@ let failWrites = false;
 let failNetwork = false;
 const nativePut = IDBObjectStore.prototype.put;
 IDBObjectStore.prototype.put = function (...args: Parameters<IDBObjectStore['put']>) {
-  if (failWrites && this.name === 'drafts') throw new DOMException('Fixture quota failure', 'QuotaExceededError');
+  if (failWrites && ['drafts', 'sessions'].includes(this.name))
+    throw new DOMException('Fixture quota failure', 'QuotaExceededError');
   return nativePut.apply(this, args);
 };
 const controls = document.getElementById('controls')!;

@@ -27,7 +27,6 @@ function fixture() {
     tasks: [],
     artifacts: [],
     sequence: 0,
-    checkpoints: {},
   };
   const row = {
     ...state.conversation,

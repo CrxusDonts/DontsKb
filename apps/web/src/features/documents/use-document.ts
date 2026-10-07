@@ -9,6 +9,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useApiClient } from '../../app/providers';
+import { authSession } from '../auth/auth-client';
+import { getDraftAccount } from '../auth/draft-account';
 import { queryKeys } from '../../app/query-keys';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { documentMutations, useDocumentMutationPending } from './document-mutations';
@@ -51,6 +53,8 @@ export interface MoveDocumentInput {
 export type MoveDocumentResult = DocumentSnapshot & DocumentTreeItem;
 
 export interface DocumentApi extends DocumentSaveApi, BacklinksApi {
+  /** Supplied APIs may inject a synthetic account for isolated fixtures. */
+  creationScope?(): Promise<{ accountId: string; isCurrent: () => boolean }>;
   getDocument(documentId: string, signal?: AbortSignal): Promise<DocumentSnapshot>;
   createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot>;
   listDocumentTree(): Promise<readonly DocumentTreeItem[]>;
@@ -122,6 +126,12 @@ export class DocumentNotFoundError extends Error {
 
 export function createDocumentApi(apiClient: ApiClient): DocumentApi {
   return {
+    async creationScope() {
+      const isCurrent = authSession.createSessionGuard();
+      const accountId = await getDraftAccount();
+      if (!isCurrent()) throw new Error('账号会话已改变，请重试。');
+      return { accountId, isCurrent };
+    },
     async getDocument(documentId, signal) {
       const { data, error, response } = await apiClient.GET('/api/v1/documents/{id}', {
         ...(signal === undefined ? {} : { signal }),

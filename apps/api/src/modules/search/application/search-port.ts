@@ -29,3 +29,9 @@ export interface SearchPortPage {
 export interface SearchPort {
   search(input: SearchRequest): Promise<SearchPortPage>;
 }
+
+export class CaptureSourceHostnameUpgradeRequiredError extends Error {
+  constructor() {
+    super('Capture source hostname upgrade is not verified; run db:migrate.');
+  }
+}

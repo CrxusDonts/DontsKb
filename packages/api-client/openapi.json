@@ -3221,6 +3221,9 @@
               }
             },
             "description": ""
+          },
+          "503": {
+            "description": "Capture source hostname upgrade has not been verified. Retry after db:migrate completes."
           }
         },
         "tags": [
@@ -5755,17 +5758,101 @@
     "/api/v1/blog/posts": {
       "get": {
         "operationId": "BlogController_posts",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "unpublished",
+                "published",
+                "withdrawn"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BlogPostRecordDto"
-                  }
+                  "$ref": "#/components/schemas/BlogManagementPageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "blog-management"
+        ]
+      }
+    },
+    "/api/v1/blog/tags": {
+      "get": {
+        "operationId": "BlogController_tags",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogManagementTagPageDto"
                 }
               }
             }
@@ -6114,6 +6201,126 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BlogPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/archive": {
+      "get": {
+        "operationId": "PublicBlogController_archive",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/feed": {
+      "get": {
+        "operationId": "PublicBlogController_feed",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/sitemap": {
+      "get": {
+        "operationId": "PublicBlogController_sitemap",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogSitemapRangeDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-blog"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/public/blog/sitemap/entries": {
+      "get": {
+        "operationId": "PublicBlogController_sitemapEntries",
+        "parameters": [
+          {
+            "name": "upper",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lower",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogSitemapEntryDto"
+                  }
                 }
               }
             }
@@ -6582,6 +6789,9 @@
       "AgentProposalDto": {
         "type": "object",
         "properties": {
+          "decisionOperationId": {
+            "type": "string"
+          },
           "action": {
             "type": "string",
             "enum": [
@@ -6802,6 +7012,12 @@
       "AgentSnapshotDto": {
         "type": "object",
         "properties": {
+          "live": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "nextMessageCursor": {
             "type": "string",
             "nullable": true
@@ -6847,6 +7063,7 @@
           }
         },
         "required": [
+          "live",
           "nextMessageCursor",
           "schemaVersion",
           "conversation",
@@ -11061,6 +11278,78 @@
           "updatedAt"
         ]
       },
+      "BlogManagementPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogPostRecordDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "nextCursor"
+        ]
+      },
+      "BlogManagementTagDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "count",
+          "names"
+        ]
+      },
+      "BlogManagementTagPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogManagementTagDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "nextCursor"
+        ]
+      },
       "BlogSourceDto": {
         "type": "object",
         "properties": {
@@ -11561,6 +11850,38 @@
           "items",
           "page",
           "total"
+        ]
+      },
+      "BlogSitemapRangeDto": {
+        "type": "object",
+        "properties": {
+          "lower": {
+            "type": "string",
+            "nullable": true
+          },
+          "upper": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lower",
+          "upper"
+        ]
+      },
+      "BlogSitemapEntryDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "updatedAt"
         ]
       },
       "BlogTagCountDto": {

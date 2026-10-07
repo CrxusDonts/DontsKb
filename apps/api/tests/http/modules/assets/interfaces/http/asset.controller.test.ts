@@ -1,3 +1,4 @@
+import { MemoryAssetUploads } from '../../../../../support/asset-upload-memory';
 import { randomUUID } from 'node:crypto';
 
 import type { WorkspaceId } from '@dontskb/shared';
@@ -11,7 +12,12 @@ import type { Asset } from '../../../../../../src/modules/assets/domain/asset';
 import { MAX_ASSET_SIZE_BYTES } from '../../../../../../src/modules/assets/domain/asset';
 import type { AssetRepository } from '../../../../../../src/modules/assets/domain/asset-repository';
 import type { AssetStorage } from '../../../../../../src/modules/assets/domain/asset-storage';
-import { ASSET_REPOSITORY, ASSET_STORAGE, AssetsModule } from '../../../../../../src/modules/assets/assets.module';
+import {
+  ASSET_UPLOAD_REPOSITORY,
+  ASSET_REPOSITORY,
+  ASSET_STORAGE,
+  AssetsModule,
+} from '../../../../../../src/modules/assets/assets.module';
 import { normalizeMultipartFilename } from '../../../../../../src/modules/assets/interfaces/http/asset.controller';
 import { listenTestHttpApp, testActor } from '../../../../../support/http-testing';
 
@@ -33,6 +39,10 @@ class InMemoryAssetRepository implements AssetRepository {
 
 class InMemoryAssetStorage implements AssetStorage {
   readonly files = new Map<string, Uint8Array>();
+
+  async remove(key: string) {
+    this.files.delete(key);
+  }
 
   async put(key: string, bytes: Uint8Array): Promise<void> {
     this.files.set(key, Uint8Array.from(bytes));
@@ -58,6 +68,8 @@ describe('AssetController', () => {
       .useValue(repository)
       .overrideProvider(ASSET_STORAGE)
       .useValue(storage)
+      .overrideProvider(ASSET_UPLOAD_REPOSITORY)
+      .useValue(new MemoryAssetUploads(repository))
       .overrideProvider(ACTOR_CONTEXT)
       .useValue(actor)
       .compile();

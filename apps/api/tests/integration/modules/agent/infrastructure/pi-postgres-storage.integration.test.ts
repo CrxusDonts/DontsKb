@@ -230,3 +230,21 @@ it('persists document copies as detached bases that survive reopening and later 
   expect(await restored.document(copyId, 'current', TODO_CONTEXT)).toMatchObject({ value: { count: 1 } });
   await restored.close(TODO_CONTEXT);
 });
+
+it('observes journal replay with only bounded numeric fields', async () => {
+  const { id, owner } = await conversation();
+  const storage = await PiPostgresStorage.open(client.db, id, owner, async () => {});
+  await storage.commit([{ type: 'conversation', value: { id: ROOT_CONVERSATION_ID } }], TODO_CONTEXT);
+  await storage.close(TODO_CONTEXT);
+  const observations: unknown[] = [];
+  const restored = await PiPostgresStorage.open(
+    client.db,
+    id,
+    owner,
+    async () => {},
+    value => observations.push(value),
+  );
+  expect(observations).toEqual([{ commits: 1, bytes: expect.any(Number), durationMs: expect.any(Number) }]);
+  expect((observations[0] as { bytes: number }).bytes).toBeGreaterThan(0);
+  await restored.close(TODO_CONTEXT);
+});

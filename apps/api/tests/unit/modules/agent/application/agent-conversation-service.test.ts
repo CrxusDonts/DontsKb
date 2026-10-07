@@ -23,7 +23,6 @@ function state(): AgentState {
     tasks: [],
     artifacts: [],
     sequence: 0,
-    checkpoints: {},
   };
 }
 
@@ -42,7 +41,7 @@ describe('AgentConversationService', () => {
   });
 });
 
-it('returns history page metadata without worker credentials or proposal write intent', async () => {
+it('returns history page metadata without worker credentials or proposal write payloads', async () => {
   const current = state();
   const readMessagePage = vi.fn(async () => ({
     items: [],
@@ -74,5 +73,7 @@ it('returns history page metadata without worker credentials or proposal write i
   const service = new AgentConversationService({ readMessagePage } as unknown as AgentStore);
   const result = await service.messagePage(actor, current.conversation.id);
   expect(result.runs).toEqual([{ id: 'run', status: 'completed' }]);
-  expect(result.proposals).toEqual([{ id: 'proposal', status: 'applied', receipt: { revision: 2 } }]);
+  expect(result.proposals).toEqual([
+    { id: 'proposal', status: 'applied', receipt: { revision: 2 }, decisionOperationId: 'private-operation' },
+  ]);
 });

@@ -2,8 +2,9 @@ import type { ActorContext, DocumentId } from '@dontskb/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CaptureSourceHostnameUpgradeRequiredError } from '../../../../../../src/modules/search/application/search-port';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 import type {
   SearchPort,
@@ -70,6 +71,15 @@ describe('SearchController', () => {
 
   afterEach(async () => {
     await app?.close();
+  });
+
+  it('returns 503 without partial results when hostname upgrade is unverified', async () => {
+    vi.spyOn(port, 'search').mockRejectedValue(new CaptureSourceHostnameUpgradeRequiredError());
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/search')
+      .query({ q: 'example', scope: 'captures' })
+      .expect(503);
+    expect(response.body).not.toHaveProperty('items');
   });
 
   it('returns ranked result DTOs and propagates normalized query parameters', async () => {

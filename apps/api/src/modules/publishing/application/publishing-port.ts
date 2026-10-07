@@ -30,11 +30,52 @@ export interface PublishingTransaction {
   operation(actorId: string, operationId: string): Promise<OperationRecord | null>;
   saveOperation(operation: OperationRecord): Promise<void>;
 }
+export interface ManagementQuery {
+  cursor?: string | undefined;
+  q?: string | undefined;
+  status?: PostRecord['status'] | undefined;
+  tag?: string | undefined;
+  limit?: number | undefined;
+}
+export interface ManagementPage {
+  items: PostRecord[];
+  total: number;
+  nextCursor: string | null;
+}
+export interface ManagementTag extends BlogTag {
+  count: number;
+  names: string[];
+}
+export interface ManagementTagPage {
+  items: ManagementTag[];
+  total: number;
+  nextCursor: string | null;
+}
+export interface SitemapRange {
+  lower: string | null;
+  upper: string | null;
+}
+export interface SitemapEntry {
+  slug: string;
+  updatedAt: string;
+}
 export interface PublishingPort {
   transaction<T>(workspaceId: string, work: (tx: PublishingTransaction) => Promise<T>): Promise<T>;
-  managementPosts(workspaceId: string): Promise<PostRecord[]>;
+  managementPosts(workspaceId: string, input?: ManagementQuery): Promise<ManagementPage>;
+  managementTags(
+    workspaceId: string,
+    input?: { cursor?: string | undefined; q?: string | undefined },
+  ): Promise<ManagementTagPage>;
+  sitemapRanges(): Promise<SitemapRange[]>;
+  sitemapEntries(range: SitemapRange): Promise<SitemapEntry[]>;
   publicSite(): Promise<BlogSite | null>;
-  publicPosts(input: { page: number; query?: string; tag?: string }): Promise<BlogPage>;
+  publicPosts(input: {
+    page: number;
+    query?: string;
+    tag?: string;
+    chronological?: boolean;
+    limit?: number;
+  }): Promise<BlogPage>;
   publicPost(slug: string): Promise<BlogPost | null>;
   publicTags(): Promise<(BlogTag & { count: number })[]>;
   publicMedia(ownerId: string, version: number, key: string): Promise<PublicMedia | null>;

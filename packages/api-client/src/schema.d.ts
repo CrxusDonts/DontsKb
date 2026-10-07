@@ -1238,6 +1238,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blog/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BlogController_tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/blog/sources/{id}": {
         parameters: {
             query?: never;
@@ -1398,6 +1414,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/blog/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/blog/sitemap/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicBlogController_sitemapEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/blog/posts/{slug}": {
         parameters: {
             query?: never;
@@ -1548,6 +1628,7 @@ export interface components {
             resumedFrom?: string;
         };
         AgentProposalDto: {
+            decisionOperationId?: string;
             /** @enum {string} */
             action?: "content" | "create" | "move" | "trash" | "restore";
             id: string;
@@ -1609,6 +1690,9 @@ export interface components {
             createdAt: string;
         };
         AgentSnapshotDto: {
+            live: {
+                [key: string]: string;
+            };
             nextMessageCursor: string | null;
             schemaVersion: number;
             conversation: components["schemas"]["AgentConversationDto"];
@@ -2732,6 +2816,22 @@ export interface components {
             publishedAt: string | null;
             updatedAt: string | null;
         };
+        BlogManagementPageDto: {
+            items: components["schemas"]["BlogPostRecordDto"][];
+            total: number;
+            nextCursor: string | null;
+        };
+        BlogManagementTagDto: {
+            name: string;
+            slug: string;
+            count: number;
+            names: string[];
+        };
+        BlogManagementTagPageDto: {
+            items: components["schemas"]["BlogManagementTagDto"][];
+            total: number;
+            nextCursor: string | null;
+        };
         BlogSourceDto: {
             post: components["schemas"]["BlogPostRecordDto"] | null;
             sourceRevision: number;
@@ -2849,6 +2949,14 @@ export interface components {
             items: components["schemas"]["BlogPostSummaryDto"][];
             page: number;
             total: number;
+        };
+        BlogSitemapRangeDto: {
+            lower: string | null;
+            upper: string | null;
+        };
+        BlogSitemapEntryDto: {
+            slug: string;
+            updatedAt: string;
         };
         BlogTagCountDto: {
             name: string;
@@ -5128,6 +5236,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetailsDto"];
                 };
             };
+            /** @description Capture source hostname upgrade has not been verified. Retry after db:migrate completes. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     SettingsController_read: {
@@ -6538,7 +6653,13 @@ export interface operations {
     };
     BlogController_posts: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                status?: "unpublished" | "published" | "withdrawn";
+                tag?: string;
+                q?: string;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6550,7 +6671,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BlogPostRecordDto"][];
+                    "application/json": components["schemas"]["BlogManagementPageDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BlogController_tags: {
+        parameters: {
+            query?: {
+                q?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogManagementTagPageDto"];
                 };
             };
             401: {
@@ -6828,6 +6977,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlogPageDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_archive: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPageDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_feed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPageDto"];
+                };
+            };
+        };
+    };
+    PublicBlogController_sitemap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSitemapRangeDto"][];
+                };
+            };
+        };
+    };
+    PublicBlogController_sitemapEntries: {
+        parameters: {
+            query?: {
+                upper?: string;
+                lower?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSitemapEntryDto"][];
                 };
             };
         };

@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { PageCreation } from './page-creation';
 import { type DocumentApi, useDocumentApi } from './use-document';
 
 export async function createPage({
@@ -11,19 +12,22 @@ export async function createPage({
   queryClient,
   parentId,
   navigate,
+  intent = new PageCreation(`new:${parentId ?? 'root'}`),
 }: {
-  api: Pick<DocumentApi, 'createDocument'>;
+  intent?: PageCreation;
+  api: Pick<DocumentApi, 'createDocument' | 'creationScope'>;
   queryClient: QueryClient;
   parentId: string | null;
   navigate: (documentId: string) => Promise<void>;
 }) {
-  const document = await api.createDocument({
+  const document = await intent.create(api, {
     title: '未命名页面',
     content: createEmptyDocument(crypto.randomUUID()),
     parentId,
   });
   queryClient.setQueryData(queryKeys.documents.detail(document.id), document);
   await navigate(document.id);
+  intent.finish();
   void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
 }
 
@@ -41,9 +45,11 @@ export function useCreatePage(providedApi?: DocumentApi) {
       }
       setCreating(true);
       setError(null);
+      const intent = new PageCreation(`new:${parentId ?? 'root'}`);
       try {
         await createPage({
           api,
+          intent,
           queryClient,
           parentId,
           navigate: async documentId => {
@@ -55,7 +61,7 @@ export function useCreatePage(providedApi?: DocumentApi) {
           },
         });
       } catch {
-        setError('创建页面失败，请重试。');
+        setError(intent.confirmed ? '页面已创建，但未能打开。请重试打开。' : '创建结果尚未确认，请重试。');
       } finally {
         setCreating(false);
       }

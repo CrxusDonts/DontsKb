@@ -88,6 +88,27 @@ export class BlogPostRecordDto {
   @ApiProperty({ type: String, nullable: true }) declare publishedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) declare updatedAt: string | null;
 }
+export class BlogManagementPageDto {
+  @ApiProperty({ type: [BlogPostRecordDto] }) declare items: BlogPostRecordDto[];
+  @ApiProperty({ type: Number }) declare total: number;
+  @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
+}
+export class BlogManagementTagDto extends BlogTagCountDto {
+  @ApiProperty({ type: [String] }) declare names: string[];
+}
+export class BlogManagementTagPageDto {
+  @ApiProperty({ type: [BlogManagementTagDto] }) declare items: BlogManagementTagDto[];
+  @ApiProperty({ type: Number }) declare total: number;
+  @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
+}
+export class BlogSitemapRangeDto {
+  @ApiProperty({ type: String, nullable: true }) declare lower: string | null;
+  @ApiProperty({ type: String, nullable: true }) declare upper: string | null;
+}
+export class BlogSitemapEntryDto {
+  @ApiProperty({ type: String }) declare slug: string;
+  @ApiProperty({ type: String }) declare updatedAt: string;
+}
 export class BlogSourceDto {
   @ApiProperty({ type: BlogPostRecordDto, nullable: true }) declare post: BlogPostRecordDto | null;
   @ApiProperty({ type: Number }) declare sourceRevision: number;

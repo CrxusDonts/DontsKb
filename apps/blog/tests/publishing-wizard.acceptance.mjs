@@ -99,6 +99,10 @@ export async function publishingWizardAcceptance(page, webBase, origin, output) 
     await page.getByLabel('公开标题', { exact: true }).fill('逐步检查后的标题');
     await page.getByLabel('摘要', { exact: true }).fill('返回步骤后仍须保留的摘要');
     await page.getByLabel('标签', { exact: true }).fill('产品');
+    await page.waitForFunction(() => {
+      const button = document.querySelector('button[aria-label="添加标签"]');
+      return button instanceof HTMLButtonElement && !button.disabled;
+    });
     await page.getByLabel('标签', { exact: true }).press('Enter');
     await toScope(page);
     await assertFixedControls(page, '保存文章并预览', height);
@@ -282,5 +286,38 @@ export async function publishingWizardAcceptance(page, webBase, origin, output) 
   }
   console.log(
     'Publishing wizard acceptance passed: three steps; 320/390/1440px and short viewport; fixed controls; save order; true iframe readiness; cover retry; guarded same-operation recovery; known rejection; authoritative success and done focus.',
+  );
+}
+
+export async function tagLookupAcceptance(page, webBase, origin) {
+  await open(
+    page,
+    `${webBase}/tests/fixtures/blog-publish.html?blog=${encodeURIComponent(origin)}`,
+    'tag-lookup-pending',
+  );
+  await page.getByText('AI 已整理发布信息。你在等待期间修改的字段已保留，请检查后预览。').waitFor();
+  const input = page.getByLabel('标签', { exact: true });
+  await input.fill('智能工具');
+  await input.press('Enter');
+  assert.equal(await input.inputValue(), '智能工具');
+  assert.equal(await page.getByRole('button', { name: '移除标签 智能工具' }).count(), 0);
+  await page.waitForFunction(() => typeof window.releaseTagLookup === 'function');
+  await input.press('Enter');
+  assert.equal(await input.inputValue(), '智能工具');
+  assert.equal(await page.getByRole('button', { name: '移除标签 智能工具' }).count(), 0);
+  await page.evaluate(() => window.releaseTagLookup());
+  await page.getByRole('button', { name: '使用已有标签 智能工具' }).waitFor();
+  await input.press('Enter');
+  await page.getByRole('button', { name: '移除标签 智能工具' }).waitFor();
+  await toScope(page);
+  await page.getByRole('button', { name: '保存文章并预览', exact: true }).click();
+  await page.waitForFunction(() => window.savedBlogMetadata);
+  assert.ok(
+    (await page.evaluate(() => window.savedBlogMetadata.tags)).some(
+      tag => tag.name === '智能工具' && tag.slug === 'ai-tools',
+    ),
+  );
+  console.log(
+    'Tag lookup browser acceptance passed: immediate Enter and pending response preserve input; canonical 51st tag slug is saved.',
   );
 }
