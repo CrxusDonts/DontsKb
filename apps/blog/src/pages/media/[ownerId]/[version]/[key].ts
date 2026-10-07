@@ -24,8 +24,9 @@ export const GET: APIRoute = async ({ params, request }) => {
     });
     if (response.status === 404) throw new BlogReadError(404);
     const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-    if (response.headers.get('Cache-Control') === 'private, max-age=86400') {
-      headers.set('Cache-Control', 'private, max-age=86400');
+    const cacheControl = response.headers.get('Cache-Control');
+    if (cacheControl === 'private, max-age=86400' || cacheControl === 'private, no-cache') {
+      headers.set('Cache-Control', cacheControl);
       const etag = response.headers.get('ETag');
       if (etag) headers.set('ETag', etag);
       if (response.status === 304) return new Response(null, { status: 304, headers });

@@ -6253,7 +6253,7 @@
           {
             "name": "If-None-Match",
             "in": "header",
-            "description": "Validator for a cached avatar.",
+            "description": "Validator for a cached public image.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6265,7 +6265,7 @@
             "description": "Current publication manifest resource bytes. No redirects or private grants."
           },
           "304": {
-            "description": "Current avatar has not changed."
+            "description": "Current public image has not changed."
           }
         },
         "tags": [

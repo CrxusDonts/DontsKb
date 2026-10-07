@@ -213,19 +213,19 @@ describe('blog HTTP privacy boundary', () => {
       .get('/api/v1/public/blog/media/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222')
       .expect(404);
   });
-  it('caches avatars and validates their current publication before returning 304', async () => {
-    const lookup = vi.spyOn(port, 'publicMedia').mockResolvedValue(media);
-    const result = await request(app.getHttpServer())
-      .get(mediaPath)
-      .expect(200)
-      .expect('Cache-Control', 'private, max-age=86400');
+  it.each([
+    { avatar: true, cache: 'private, max-age=86400' },
+    { avatar: false, cache: 'private, no-cache' },
+  ])('validates the current image publication before returning 304 (avatar: $avatar)', async ({ avatar, cache }) => {
+    const lookup = vi.spyOn(port, 'publicMedia').mockResolvedValue({ ...media, avatar });
+    const result = await request(app.getHttpServer()).get(mediaPath).expect(200).expect('Cache-Control', cache);
     const etag = result.headers.etag;
-    if (!etag) throw new Error('Missing avatar ETag');
+    if (!etag) throw new Error('Missing image ETag');
     const cached = await request(app.getHttpServer())
       .get(mediaPath)
       .set('If-None-Match', etag)
       .expect(304)
-      .expect('Cache-Control', 'private, max-age=86400');
+      .expect('Cache-Control', cache);
     expect(cached.text).toBe('');
     expect(assets.streamPublicationAsset).toHaveBeenCalledTimes(1);
     lookup.mockResolvedValue(null);
@@ -235,8 +235,11 @@ describe('blog HTTP privacy boundary', () => {
       .expect(404)
       .expect('Cache-Control', 'no-store');
   });
-  it('keeps article media uncached', async () => {
-    vi.spyOn(port, 'publicMedia').mockResolvedValue({ ...media, avatar: false });
+  it.each([
+    { download: true, mimeType: 'image/png' },
+    { download: false, mimeType: 'application/pdf' },
+  ])('keeps downloads and non-image media uncached ($mimeType, download: $download)', async resource => {
+    vi.spyOn(port, 'publicMedia').mockResolvedValue({ ...media, avatar: false, ...resource });
     const result = await request(app.getHttpServer()).get(mediaPath).expect(200).expect('Cache-Control', 'no-store');
     expect(result.headers.etag).toBeUndefined();
   });

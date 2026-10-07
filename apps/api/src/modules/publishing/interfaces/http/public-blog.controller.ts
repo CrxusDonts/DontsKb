@@ -127,8 +127,8 @@ export class PublicBlogController {
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiOkResponse({ description: 'Current publication manifest resource bytes. No redirects or private grants.' })
-  @ApiHeader({ name: 'If-None-Match', required: false, description: 'Validator for a cached avatar.' })
-  @ApiResponse({ status: 304, description: 'Current avatar has not changed.' })
+  @ApiHeader({ name: 'If-None-Match', required: false, description: 'Validator for a cached public image.' })
+  @ApiResponse({ status: 304, description: 'Current public image has not changed.' })
   @ApiParam({ name: 'ownerId', type: String, format: 'uuid' })
   @ApiParam({ name: 'version', type: Number })
   @ApiParam({ name: 'key', type: String, format: 'uuid' })
@@ -146,8 +146,8 @@ export class PublicBlogController {
     if (!parsed.success) throw new PublishingError('NOT_FOUND', '资源不存在。');
     const resource = await this.service.port.publicMedia(parsed.data.ownerId, parsed.data.version, parsed.data.key);
     if (!resource) throw new PublishingError('NOT_FOUND', '资源不存在。');
-    if (resource.avatar) {
-      response.setHeader('Cache-Control', 'private, max-age=86400');
+    if (resource.avatar || (!resource.download && resource.mimeType.startsWith('image/'))) {
+      response.setHeader('Cache-Control', resource.avatar ? 'private, max-age=86400' : 'private, no-cache');
       response.setHeader('ETag', `"${parsed.data.ownerId}/${parsed.data.version}/${parsed.data.key}"`);
       if (request.fresh) {
         response.status(304);

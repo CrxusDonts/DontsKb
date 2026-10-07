@@ -6898,7 +6898,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Validator for a cached avatar. */
+                /** @description Validator for a cached public image. */
                 "If-None-Match"?: string;
             };
             path: {
@@ -6917,7 +6917,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Current avatar has not changed. */
+            /** @description Current public image has not changed. */
             304: {
                 headers: {
                     [name: string]: unknown;
