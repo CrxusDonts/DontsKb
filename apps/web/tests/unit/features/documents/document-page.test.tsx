@@ -384,12 +384,12 @@ class FailingDraftStore extends DraftStore {
   putFailuresRemaining = 0;
   failPut = false;
 
-  override async get(documentId: string): Promise<DocumentDraft | undefined> {
+  override async list(documentId: string): Promise<DocumentDraft[]> {
     if (this.getFailuresRemaining > 0) {
       this.getFailuresRemaining -= 1;
       throw new Error('IndexedDB read failed');
     }
-    return super.get(documentId);
+    return super.list(documentId);
   }
 
   override async put(draft: DocumentDraft): Promise<void> {
@@ -2105,4 +2105,110 @@ it('keeps a late history restore receipt without recreating a cleared session ca
   } finally {
     window.removeEventListener('dontskb:document-restored', feedback);
   }
+});
+
+it('copies the current editor snapshot and retries failed draft cleanup using its receipt', async () => {
+  const api = new TestDocumentApi();
+  api.conflictOnUpdate = true;
+  const drafts = new MemoryDraftRepository();
+  renderPage({ api, drafts, saveDelayMs: 0 });
+  await waitForEditorText('Server content');
+  const titleInput = screen.getByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(titleInput).toBeEnabled());
+  await userEvent.clear(titleInput);
+  await userEvent.type(titleInput, '本会话');
+  await screen.findByRole('dialog', { name: '保存冲突' });
+  await drafts.put({
+    documentId: 'doc-1',
+    draftRevision: 'foreign',
+    baseRevision: 3,
+    content: documentWithText('foreign', 'Other tab content'),
+    title: '另一个标签页',
+    updatedAt: Date.now(),
+  });
+  vi.spyOn(drafts, 'delete').mockRejectedValueOnce(new Error('cleanup failed'));
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await screen.findByText('副本已创建，但打开或草稿清理未完成，请重试。');
+  expect(api.creates).toHaveLength(1);
+  expect(api.creates[0]?.title).toBe('本会话 副本');
+  expect(extractPlainText(api.creates[0]!.content)).toBe('Server content');
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '保存冲突' })).not.toBeInTheDocument());
+  expect(api.creates).toHaveLength(1);
+  expect((await drafts.get('doc-1'))?.draftRevision).toBe('foreign');
+});
+
+it('binds copy retries to the selected recovery source after switching candidates', async () => {
+  const api = new TestDocumentApi();
+  const drafts = createDraftStore();
+  for (const name of ['A', 'B'])
+    await drafts.put({
+      documentId: 'doc-1',
+      sessionId: name,
+      draftRevision: name,
+      baseRevision: 1,
+      title: name,
+      content: documentWithText(name, `${name} body`),
+      updatedAt: name === 'A' ? 1 : 2,
+    });
+  renderPage({ api, drafts });
+  await screen.findByRole('dialog', { name: '草稿版本冲突' });
+  vi.spyOn(drafts, 'delete').mockRejectedValueOnce(new Error('cleanup failed'));
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await screen.findByText('副本已创建，但打开或草稿清理未完成，请重试。');
+  await userEvent.selectOptions(screen.getByLabelText('待恢复的编辑会话'), 'B');
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '草稿版本冲突' })).not.toBeInTheDocument());
+  expect(api.creates.map(input => input.title)).toEqual(['A 副本', 'B 副本']);
+  expect((await drafts.list('doc-1')).map(draft => draft.draftRevision)).toEqual(['A']);
+  expect(screen.getByRole('button', { name: '查看其他本机草稿（1）' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '查看其他本机草稿（1）' }));
+  await screen.findByRole('dialog', { name: '草稿版本冲突' });
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '草稿版本冲突' })).not.toBeInTheDocument());
+  expect(api.creates).toHaveLength(2);
+  expect(await drafts.list('doc-1')).toEqual([]);
+  expect(screen.queryByRole('button', { name: /查看其他本机草稿/ })).not.toBeInTheDocument();
+});
+
+it('creates a new copy for new edits after an earlier copy cleanup failed', async () => {
+  const api = new TestDocumentApi();
+  api.conflictOnUpdate = true;
+  const drafts = new MemoryDraftRepository();
+  renderPage({ api, drafts, saveDelayMs: 0 });
+  await waitForEditorText('Server content');
+  const titleInput = screen.getByRole('textbox', { name: '页面标题' });
+  await waitFor(() => expect(titleInput).toBeEnabled());
+  fireEvent.change(titleInput, { target: { value: 'A' } });
+  await screen.findByRole('dialog', { name: '保存冲突' });
+  vi.spyOn(drafts, 'delete').mockRejectedValueOnce(new Error('cleanup failed'));
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await screen.findByText('副本已创建，但打开或草稿清理未完成，请重试。');
+  await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
+  fireEvent.change(titleInput, { target: { value: 'B' } });
+  await waitFor(async () => expect((await drafts.get('doc-1'))?.title).toBe('B'));
+  await userEvent.click(screen.getByRole('button', { name: '冲突' }));
+  await userEvent.click(screen.getByRole('button', { name: '将本机修改另存为新页面' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '保存冲突' })).not.toBeInTheDocument());
+  expect(api.creates.map(input => input.title)).toEqual(['A 副本', 'B 副本']);
+});
+
+it('removes an accepted server recovery from the remaining candidate count', async () => {
+  const api = new TestDocumentApi();
+  const drafts = createDraftStore();
+  await drafts.put({
+    documentId: 'doc-1',
+    sessionId: 'A',
+    draftRevision: 'A',
+    baseRevision: 1,
+    title: 'A',
+    content: documentWithText('A', 'A body'),
+    updatedAt: 1,
+  });
+  renderPage({ api, drafts });
+  await screen.findByRole('dialog', { name: '草稿版本冲突' });
+  await userEvent.click(screen.getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '草稿版本冲突' })).not.toBeInTheDocument());
+  expect(await drafts.list('doc-1')).toEqual([]);
+  expect(screen.queryByRole('button', { name: /查看其他本机草稿/ })).not.toBeInTheDocument();
 });

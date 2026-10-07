@@ -39,7 +39,6 @@ class MemoryStore extends AgentMemoryStore {
     tasks: [],
     artifacts: [],
     sequence: 0,
-    checkpoints: {},
   };
   transactionDepth = 0;
   mutationCount = 0;
@@ -561,8 +560,6 @@ it('does not pass legacy checkpoints into the Harness engine', async () => {
   const completed = f.store.state.runs[0]!;
   completed.status = 'completed';
   f.proposal.status = 'expired';
-  const history = [{ role: 'user', content: 'Remember this context' }];
-  f.store.state.checkpoints[completed.id] = history;
   f.store.state.runs.push({ ...completed, id: randomUUID(), status: 'failed' });
   await f.service.send(actor, 'session', f.store.state.conversation.id, {
     clientOperationId: randomUUID(),
@@ -571,34 +568,6 @@ it('does not pass legacy checkpoints into the Harness engine', async () => {
   });
   await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
   expect(f.execute.mock.calls[0]?.[0]).not.toHaveProperty('history');
-});
-
-it('leaves legacy checkpoints untouched while the Harness stores new transcript state', async () => {
-  const f = fixture();
-  const original = f.store.state.runs[0]!;
-  original.status = 'completed';
-  f.proposal.status = 'expired';
-  for (let index = 0; index < 3; index++) {
-    const run = { ...original, id: randomUUID() };
-    f.store.state.runs.push(run);
-    f.store.state.checkpoints[run.id] = [{ role: 'user', content: `history ${index}` }];
-  }
-  f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
-    await input.emit('assistant_message', { text: 'Answer' });
-  });
-  await f.service.send(actor, 'session', f.store.state.conversation.id, {
-    clientOperationId: randomUUID(),
-    text: 'Continue',
-    contexts: [],
-  });
-  await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
-  expect(Object.keys(f.store.state.checkpoints).sort()).toEqual(
-    f.store.state.runs
-      .slice(1, 4)
-      .map(item => item.id)
-      .sort(),
-  );
-  expect(f.store.state.messages.slice(-2).map(message => message.text)).toEqual(['Continue', 'Answer']);
 });
 
 it('rejects changed model endpoints for queued requests without sending their frozen context', async () => {
@@ -691,9 +660,7 @@ it('runs Harness streaming callbacks through dedicated store commands without le
   f.proposal.status = 'expired';
   const commands = {
     renewLease: vi.fn(async () => {}),
-    loadCheckpoint: vi.fn(async () => []),
     emitRunEvent: vi.fn(async () => {}),
-    saveCheckpoint: vi.fn(async () => {}),
   };
   Object.assign(f.store, commands);
   f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
@@ -709,7 +676,6 @@ it('runs Harness streaming callbacks through dedicated store commands without le
   });
   await vi.waitFor(() => expect(f.store.state.runs.at(-1)?.status).toBe('completed'));
   expect(f.execute.mock.calls[0]?.[0]).not.toHaveProperty('history');
-  expect(commands.loadCheckpoint).not.toHaveBeenCalled();
   expect(commands.renewLease).toHaveBeenCalledTimes(2);
   expect(commands.emitRunEvent).toHaveBeenCalledWith(
     actor,
@@ -718,7 +684,6 @@ it('runs Harness streaming callbacks through dedicated store commands without le
     'assistant_message',
     { text: 'Answer' },
   );
-  expect(commands.saveCheckpoint).not.toHaveBeenCalled();
 });
 
 it('persists assistant messages and merges model steps without double-counting usage', async () => {
@@ -775,26 +740,9 @@ it.each(['owner', 'fence', 'expired', 'ended'] as const)(
     await expect(
       f.store.emitRunEvent(actor, run.conversationId, claimed, 'assistant_message', { text: 'Stale' }),
     ).rejects.toThrow('lease');
-    await expect(
-      f.store.saveCheckpoint(actor, run.conversationId, claimed, [{ role: 'user', content: 'Stale' }]),
-    ).rejects.toThrow('lease');
     expect(f.store.state).toEqual(before);
   },
 );
-
-it('rejects an oversized checkpoint before changing the last recoverable history', async () => {
-  const f = fixture();
-  const run = f.store.state.runs[0]!;
-  run.status = 'running';
-  run.leaseExpiresAt = new Date(Date.now() + 30_000).toISOString();
-  f.store.state.checkpoints[run.id] = [{ role: 'user', content: 'Keep' }];
-  const before = structuredClone(f.store.state.checkpoints);
-  await expect(f.store.saveCheckpoint(actor, run.conversationId, run, ['x'.repeat(1_000_001)])).rejects.toThrow(
-    'checkpoint_too_large',
-  );
-  expect(f.store.state.checkpoints).toEqual(before);
-  expect(await f.store.loadCheckpoint(actor, run.conversationId, randomUUID())).toEqual([]);
-});
 
 describe('Agent message pages and automatic web availability', () => {
   it('returns the latest 30 messages and pages older rows without changing execution history', async () => {
@@ -1338,4 +1286,151 @@ describe('capture enrichment tool boundary', () => {
     expect(f.execute.mock.calls[1]![0].tools.map((tool: { name: string }) => tool.name)).toEqual(names);
     await f.service.onModuleDestroy();
   });
+});
+
+it.each(['lease', 'revoked', 'queued_revoked'] as const)(
+  'recovers %s and its Task atomically without a proposal',
+  async reason => {
+    const f = fixture();
+    const run = f.store.state.runs[0]!;
+    f.store.state.proposals = [];
+    run.status = reason === 'queued_revoked' ? 'queued' : 'running';
+    run.leaseExpiresAt = new Date(Date.now() + (reason === 'lease' ? -1000 : 60000)).toISOString();
+    if (reason !== 'lease') f.store.revokedSessions.add(run.sessionId);
+    if (reason === 'queued_revoked')
+      f.store.state.runs.push({
+        ...run,
+        id: randomUUID(),
+        taskId: randomUUID(),
+        sessionId: 'other',
+        status: 'running',
+      });
+    f.store.state.tasks.push({
+      id: run.taskId,
+      runId: run.id,
+      requestMessageId: randomUUID(),
+      goal: 'Answer',
+      goalRevision: 1,
+      delivery: 'answer',
+      structured: false,
+      criteria: ['answer'],
+      progress: [],
+      status: 'active',
+      modelRequests: 0,
+      toolCalls: 0,
+      repairCount: 0,
+      createdAt: run.createdAt,
+      updatedAt: run.createdAt,
+    });
+    await f.service.snapshot(actor, f.store.state.conversation.id);
+    expect(run.status).toBe(reason === 'lease' ? 'interrupted' : 'cancelled');
+    expect(f.store.state.tasks[0]!.status).toBe(reason === 'lease' ? 'blocked' : 'cancelled');
+  },
+);
+
+it('cancels Run and Task when authorization is revoked during execution', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.store.state.proposals = [];
+  f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    f.store.revokedSessions.add('session');
+    await input.check();
+  });
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: 'Answer',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.store.state.runs.find(item => item.id === run.id)!.status).toBe('cancelled'));
+  expect(f.store.state.tasks.find(item => item.id === run.taskId)!.status).toBe('cancelled');
+});
+
+it.each(['cancelled', 'interrupted', 'failed', 'completed', 'applied'] as const)(
+  'keeps the resumed Run authoritative through %s',
+  async outcome => {
+    const f = fixture();
+    f.store.state.runs[0]!.status = 'completed';
+    f.store.state.proposals = [];
+    f.execute.mockRejectedValueOnce(new Error('first run failed'));
+    const first = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: 'Answer',
+      contexts: [],
+    });
+    await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)!.status).toBe('failed'));
+    const proposalId = randomUUID();
+    f.execute.mockImplementation(async (input: Parameters<AgentEngine['execute']>[0]) => {
+      if (outcome === 'failed') throw new Error('continuation failed');
+      if (outcome === 'cancelled' || outcome === 'interrupted') {
+        await new Promise<void>((_resolve, reject) =>
+          input.signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }),
+        );
+        return;
+      }
+      if (outcome === 'applied') {
+        const run = f.store.state.runs.at(-1)!;
+        const task = f.store.state.tasks.find(task => task.id === run.taskId)!;
+        task.delivery = 'applied_change';
+        task.structured = true;
+        task.result = {
+          goalRevision: task.goalRevision,
+          summary: 'Ready',
+          satisfiedCriteria: task.criteria,
+          unmetCriteria: [],
+          proposalIds: [proposalId],
+        };
+        f.store.state.proposals.push({ ...f.proposal, id: proposalId, runId: run.id });
+      }
+      await input.checkResult!([{ role: 'assistant', content: [{ type: 'text', text: 'Delivered' }] }]);
+      await input.emit('assistant_message', { text: 'Delivered' });
+    });
+    const second = await f.service.resume(actor, 'session', first.id, randomUUID());
+    expect(f.store.state.tasks.find(task => task.id === first.taskId)!.runId).toBe(second.id);
+    await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+    if (outcome === 'cancelled') await f.service.cancel(actor, second.id);
+    if (outcome === 'interrupted') {
+      f.store.state.runs.find(run => run.id === second.id)!.leaseExpiresAt = new Date(0).toISOString();
+      await f.service.snapshot(actor, f.store.state.conversation.id);
+    }
+    if (outcome === 'applied') {
+      await vi.waitFor(() =>
+        expect(f.store.state.runs.find(run => run.id === second.id)!.status).toBe('waiting_confirmation'),
+      );
+      await f.service.decide(actor, 'session', proposalId, f.proposal.digest, true, randomUUID());
+    }
+    const expectedRun = outcome === 'applied' ? 'completed' : outcome;
+    await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === second.id)!.status).toBe(expectedRun));
+    expect(f.store.state.tasks.find(task => task.id === first.taskId)!.status).toBe(
+      outcome === 'cancelled' ? 'cancelled' : ['completed', 'applied'].includes(outcome) ? 'completed' : 'blocked',
+    );
+  },
+);
+
+it('does not let a late original proposal settlement overwrite the resumed active Task', async () => {
+  const f = fixture();
+  f.store.state.runs[0]!.status = 'completed';
+  f.store.state.proposals = [];
+  f.execute.mockRejectedValueOnce(new Error('first failed'));
+  const first = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: 'Answer',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)!.status).toBe('failed'));
+  f.execute.mockImplementation(
+    async input =>
+      new Promise<void>((_resolve, reject) =>
+        input.signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }),
+      ),
+  );
+  const second = await f.service.resume(actor, 'session', first.id, randomUUID());
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+  const old = { ...f.proposal, id: randomUUID(), runId: first.id, status: 'executing' as const };
+  f.store.state.proposals.push(old);
+  await f.service.decide(actor, 'session', old.id, old.digest, true, randomUUID());
+  expect(f.store.state.tasks.find(task => task.id === first.taskId)).toMatchObject({
+    runId: second.id,
+    status: 'active',
+  });
+  await f.service.cancel(actor, second.id);
 });

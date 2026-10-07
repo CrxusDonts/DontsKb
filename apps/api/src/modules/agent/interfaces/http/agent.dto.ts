@@ -124,6 +124,7 @@ export class AgentTaskArtifactContentDto extends AgentTaskArtifactDto {
   @ApiProperty({ type: String }) declare content: string;
 }
 export class AgentProposalDto {
+  @ApiPropertyOptional({ type: String }) declare decisionOperationId?: string;
   @ApiPropertyOptional({ type: String, enum: ['content', 'create', 'move', 'trash', 'restore'] })
   declare action?: string;
   @ApiProperty({ type: String }) declare id: string;
@@ -139,6 +140,7 @@ export class AgentProposalDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare receipt?: unknown;
 }
 export class AgentSnapshotDto {
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } }) declare live: Record<string, string>;
   @ApiProperty({ type: String, nullable: true }) declare nextMessageCursor: string | null;
   @ApiProperty({ type: Number }) declare schemaVersion: number;
   @ApiProperty({ type: AgentConversationDto }) declare conversation: AgentConversationDto;

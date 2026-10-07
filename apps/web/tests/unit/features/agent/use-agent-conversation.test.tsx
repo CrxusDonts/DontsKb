@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authClientStub } from '../../../support/auth-client-stub';
+import { authenticatedFetch } from '../../../../src/features/auth/auth-client';
 import { deferred } from '../../../support/deferred';
 import { AgentProvider } from '../../../../src/features/agent/agent-provider';
 import {
@@ -286,4 +287,80 @@ it('loads run, proposal and task metadata with older messages and retains it acr
   expect(result.current.snapshot?.runs.map(run => run.id)).toEqual(['old-run', 'new-run']);
   expect(result.current.snapshot?.tasks?.map(task => task.id)).toEqual(['old-task']);
   expect(result.current.snapshot?.artifacts?.map(artifact => artifact.revision)).toEqual([1, 2]);
+});
+
+it('reuses the approval identity after a lost response and a hook remount', async () => {
+  const proposal = { id: '76f0a9d5-5d55-4e48-9d70-9e0294101fe5', digest: 'immutable' } as Parameters<
+    ReturnType<typeof useAgentConversation>['decide']
+  >[0];
+  api.POST.mockRejectedValueOnce(new Error('lost response')).mockResolvedValue({ data: { status: 'applied' } });
+  const first = await setup();
+  await expect(first.result.current.decide(proposal, true)).rejects.toThrow('lost response');
+  const original = api.POST.mock.calls.at(-1)![1].body;
+  first.unmount();
+  const second = await setup();
+  await second.result.current.decide(proposal, true);
+  expect(api.POST.mock.calls.at(-1)![1].body).toEqual(original);
+});
+
+it('starts streaming at the snapshot cursor and restores unfinished text without replaying history', async () => {
+  api.GET.mockImplementation(async (path: string) => ({
+    data:
+      path === '/api/v1/settings'
+        ? { connections: [] }
+        : { ...snapshot('a', 42), live: { active: 'Already streamed' } },
+  }));
+  vi.mocked(authenticatedFetch).mockClear();
+  const view = await setup();
+  await waitFor(() => expect(authenticatedFetch).toHaveBeenCalled());
+  expect(vi.mocked(authenticatedFetch).mock.calls.at(-1)![0]).toContain('after=42');
+  expect(view.result.current.live).toEqual({ active: 'Already streamed' });
+});
+
+it('reconciles an existing server decision identity after upgrading the client', async () => {
+  const proposal = {
+    id: 'p',
+    digest: 'immutable',
+    decisionOperationId: '475e6d20-6772-40e8-ae0d-8b66c6956a58',
+  } as Parameters<ReturnType<typeof useAgentConversation>['decide']>[0];
+  api.POST.mockResolvedValue({ data: { status: 'applied' } });
+  const view = await setup();
+  await view.result.current.decide(proposal, true);
+  expect(api.POST.mock.calls.at(-1)![1].body.clientOperationId).toBe(proposal.decisionOperationId);
+});
+
+it('ignores historic SSE deltas and snapshots older than the observed live cursor', async () => {
+  api.GET.mockImplementation(async (path: string) => ({
+    data: path === '/api/v1/settings' ? { connections: [] } : { ...snapshot('a', 42), live: { active: '正在' } },
+  }));
+  const frames = [
+    {
+      schemaVersion: 1,
+      conversationId: 'a',
+      runId: 'old',
+      sequence: 10,
+      type: 'text_delta',
+      payload: { text: '历史答案' },
+    },
+    {
+      schemaVersion: 1,
+      conversationId: 'a',
+      runId: 'active',
+      sequence: 43,
+      type: 'text_delta',
+      payload: { text: '回答' },
+    },
+  ]
+    .map(event => `data: ${JSON.stringify(event)}\n\n`)
+    .join('');
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(new Response(frames));
+  const view = await setup();
+  await waitFor(() => expect(view.result.current.live).toEqual({ active: '正在回答' }));
+  api.GET.mockResolvedValueOnce({ data: { ...snapshot('a', 42), live: { active: '正在' } } });
+  await act(() => view.result.current.refresh());
+  expect(view.result.current.live).toEqual({ active: '正在回答' });
+  api.GET.mockResolvedValueOnce({ data: { ...snapshot('a', 44), live: { active: '正在回答更多' } } });
+  await act(() => view.result.current.refresh());
+  expect(view.result.current.live).toEqual({ active: '正在回答更多' });
+  expect(view.result.current.events.map(event => event.sequence)).toEqual([43]);
 });

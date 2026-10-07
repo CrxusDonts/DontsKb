@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
@@ -10,8 +10,6 @@ import {
   agentRuns,
   agentRunSteps,
   agentProposals,
-  agentCheckpointEntries,
-  agentCheckpoints,
   agentTasks,
   agentTaskArtifacts,
   authSessions,
@@ -29,21 +27,6 @@ import {
   type Transaction,
 } from './agent-relational-state';
 import { syncAgentAssetReferences } from './sync-agent-asset-references';
-function checkpointHash(message: unknown): string {
-  const canonical = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(canonical)
-      : value !== null && typeof value === 'object'
-        ? Object.fromEntries(
-            Object.entries(value)
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-              .map(([key, child]) => [key, canonical(child)]),
-          )
-        : value;
-  return createHash('sha256')
-    .update(JSON.stringify(canonical(JSON.parse(JSON.stringify(message)))))
-    .digest('hex');
-}
 function referenceInputs(state: AgentState) {
   return {
     contexts: state.messages
@@ -315,7 +298,25 @@ export class DrizzleAgentStore extends AgentStore {
           },
           true,
         );
-        return { ...state, messages: page.items, nextMessageCursor: page.nextCursor };
+        // Same repeatable-read snapshot as sequence: reconnect never skips or replays a delta.
+        const activeIds = state.runs
+          .filter(run => ['running', 'waiting_confirmation'].includes(run.status))
+          .map(run => run.id);
+        const live: Record<string, string> = {};
+        if (activeIds.length) {
+          const texts = await tx.execute<{ run_id: string; text: string }>(sql`
+            select e.run_id, string_agg(e.payload->>'text', '' order by e.sequence) as text
+            from agent_events e
+            where e.conversation_id = ${id}::uuid and e.run_id in (${sql.join(
+              activeIds.map(runId => sql`${runId}::uuid`),
+              sql`, `,
+            )})
+              and e.type = 'text_delta'
+              and not exists (select 1 from agent_messages m where m.run_id = e.run_id and m.role = 'assistant')
+            group by e.run_id`);
+          for (const row of texts.rows) live[row.run_id] = row.text;
+        }
+        return { ...state, messages: page.items, nextMessageCursor: page.nextCursor, live };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
@@ -541,98 +542,6 @@ export class DrizzleAgentStore extends AgentStore {
         .insert(agentEvents)
         .values({ conversationId: id, runId: run.id, sequence: counter!.sequence, type, payload, createdAt: now });
     });
-  }
-  private async checkpointChain(tx: Transaction, id: string, leafId: string | null, includeMessages = true) {
-    if (!leafId) return [];
-    const result = await tx.execute<{
-      id: string;
-      message: unknown;
-      depth: number;
-      message_hash: string;
-    }>(sql`with recursive chain as (
-      select id, parent_id, message_hash, ${includeMessages ? sql`message,` : sql``} depth from agent_checkpoint_entries where conversation_id = ${id}::uuid and id = ${leafId}::uuid
-      union all select e.id, e.parent_id, e.message_hash, ${includeMessages ? sql`e.message,` : sql``} e.depth from agent_checkpoint_entries e join chain c on c.parent_id = e.id where e.conversation_id = ${id}::uuid
-    ) select id, message_hash, ${includeMessages ? sql`message,` : sql``} depth from chain order by depth`);
-    return result.rows;
-  }
-  async saveCheckpoint(actor: ActorContext, id: string, run: AgentRun, messages: unknown[]): Promise<void> {
-    if (JSON.stringify(messages).length > 1_000_000) throw new Error('checkpoint_too_large');
-    await this.db.transaction(async tx => {
-      await this.lock(tx, actor, id);
-      const current = await this.lease(tx, id, run);
-      const [checkpoint] = await tx
-        .select({ leafId: agentCheckpoints.leafId })
-        .from(agentCheckpoints)
-        .innerJoin(agentRuns, eq(agentRuns.id, agentCheckpoints.runId))
-        .where(and(eq(agentCheckpoints.conversationId, id), sql`${agentRuns.sequence} <= ${current.sequence}`))
-        .orderBy(desc(agentRuns.sequence))
-        .limit(1);
-      const chain = await this.checkpointChain(tx, id, checkpoint?.leafId ?? null, false);
-      const hashes = messages.map(checkpointHash);
-      let prefix = 0;
-      let parentId: string | null = null;
-      while (prefix < chain.length && prefix < messages.length && chain[prefix]!.message_hash === hashes[prefix]) {
-        parentId = chain[prefix]!.id;
-        prefix++;
-      }
-      for (let index = prefix; index < messages.length; index++) {
-        // Reuse a prior branch child, comparing JSONB values independent of key order.
-        const [child] = await tx
-          .select({ id: agentCheckpointEntries.id })
-          .from(agentCheckpointEntries)
-          .where(
-            and(
-              eq(agentCheckpointEntries.conversationId, id),
-              parentId ? eq(agentCheckpointEntries.parentId, parentId) : isNull(agentCheckpointEntries.parentId),
-              eq(agentCheckpointEntries.messageHash, hashes[index]!),
-            ),
-          )
-          .limit(1);
-        if (child) {
-          parentId = child.id;
-          continue;
-        }
-        const entryId = randomUUID();
-        await tx.insert(agentCheckpointEntries).values({
-          id: entryId,
-          conversationId: id,
-          parentId,
-          depth: index,
-          messageHash: hashes[index]!,
-          message: messages[index],
-        });
-        parentId = entryId;
-      }
-      await tx
-        .insert(agentCheckpoints)
-        .values({ conversationId: id, runId: run.id, leafId: parentId })
-        .onConflictDoUpdate({ target: agentCheckpoints.runId, set: { leafId: parentId } });
-    });
-  }
-  async loadCheckpoint(actor: ActorContext, id: string, beforeRunId: string): Promise<unknown[]> {
-    return this.db.transaction(
-      async tx => {
-        const [conversation] = await tx
-          .select({ id: conversations.id })
-          .from(conversations)
-          .where(and(this.scope(actor), eq(conversations.id, id)));
-        if (!conversation) throw new AgentNotFoundError();
-        const [checkpoint] = await tx
-          .select({ leafId: agentCheckpoints.leafId })
-          .from(agentCheckpoints)
-          .innerJoin(agentRuns, eq(agentRuns.id, agentCheckpoints.runId))
-          .where(
-            and(
-              eq(agentCheckpoints.conversationId, id),
-              sql`${agentRuns.sequence} < (select sequence from agent_runs where id = ${beforeRunId}::uuid and conversation_id = ${id}::uuid)`,
-            ),
-          )
-          .orderBy(desc(agentRuns.sequence))
-          .limit(1);
-        return (await this.checkpointChain(tx, id, checkpoint?.leafId ?? null)).map(entry => entry.message);
-      },
-      { isolationLevel: 'repeatable read', accessMode: 'read only' },
-    );
   }
   async events(actor: ActorContext, id: string, after: number) {
     const [state] = await this.db

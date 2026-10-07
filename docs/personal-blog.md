@@ -94,3 +94,15 @@ TEST_DATABASE_URL=专用测试库 corepack pnpm test:integration tests/integrati
 域名匹配接受明确的别名及正规子域名，不根据标题、路径或查询参数推断。此功能不改变现有 HTTP(S) 网址校验或手动发布规则。品牌 SVG 来自 [Simple Icons](https://github.com/simple-icons/simple-icons/tree/98820a4dc8c363ca72fa2c0d294ea4a0a9bba75d)，按其 CC0 许可静态内嵌，不发起 favicon 或第三方图标请求。
 
 博客使用冷蓝色 D 标识作为网站图标，所有页面共用 SVG favicon、16/32/48px ICO 和 180px Apple 触摸图标。资产保存在 `apps/blog/public/`，不依赖站点资料发布或第三方图标服务。
+
+### 管理分页与公开读取预算
+
+文章管理按不可变博客文章 UUID 游标分页，每页默认 50 篇；标题/标签搜索与状态过滤在服务器对整个工作区执行。来源已删除的文章仍可搜索和撤回。`GET /api/v1/blog/posts` 返回 `{items,total,nextCursor}`，支持 `cursor/q/status/tag/limit`，关联标签批次最多读取 1000 篇。`GET /api/v1/blog/tags` 返回完整草稿标签计数、名称变体与分页目录（每页 50 个），支持搜索与游标；发布标签建议直接查询该目录。
+
+标签操作明确显示本批篇数和全部关联篇数。确认只修改本批最多 1000 篇，成功后继续显示下一个未处理 UUID 范围供再次确认；各批事务独立，并非全目录原子操作。重命名保留原 slug，游标仍前进；合并、移除也不使用会因前批删除关联而跳项的 offset。冲突或结果不确定时保留输入，成功重新读取当前批次后才能继续。
+
+归档每次读取一个按发布时间排列的 20 篇页面，置顶不影响时间顺序；RSS 只包含最近发布的 50 篇。sitemap 根入口返回索引，按一次数据库快照划定约 1000 篇的 UUID 区间，覆盖全部 UUID 范围；每个分片在独立只读 repeatable-read 事务中有界读取当前公开文章的 slug/更新时间。分片放在站点根路径 `/sitemap.xml?shard=1&lower=…&upper=…`，遵守 [Sitemaps 官方协议](https://www.sitemaps.org/protocol.html) 的同站、目录范围、50000 条及 50 MiB 上限。索引自身同样限制条目与 UTF-8 字节数，不再因全站超过 10000 篇直接失败。
+
+归档、RSS、sitemap 索引或单个分片各只发起一次数据 API 和一次站点 API；同一个 BlogReader 从创建起共享 6 秒截止时间，包含响应正文读取。列表摘要只取公开元数据子字段，不传输全文 HTML。HTTP 路径、参数与响应类型使用生成 OpenAPI 契约，并在运行时验证返回数据。
+
+分页和独立分片是当前公开状态的实时视图，不承诺整个浏览或抓取期间的全局快照。管理 UUID 游标避免前页删除导致 offset 跳项，游标之前的新文章需刷新第一页；旧 sitemap 区间若因新增文章超过分片容量，明确返回 503，抓取方应重新读取索引。所有读取保留 `no-store`，撤回文章及其旧媒体继续按当前公开版本拒绝访问。

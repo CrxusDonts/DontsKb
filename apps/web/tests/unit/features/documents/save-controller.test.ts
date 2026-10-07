@@ -577,3 +577,55 @@ it('defers external revisions during a save and preserves a newer draft', async 
   expect(controller.receiveExternalRevision(3)).toBe('unchanged');
   expect(controller.state()).toEqual({ status: 'saved', revision: 3 });
 });
+
+it.each(['false', 'throw'])(
+  'invalidates protection after autosave rebase %s and retries persistence',
+  async failure => {
+    const drafts = new MemoryDraftRepository();
+    const api = new DeferredDocumentApi();
+    const controller = new SaveController({ documentId: 'doc-1', revision: 1, api, drafts });
+    await editAndPersist(controller, documentA);
+    const saving = controller.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    await editAndPersist(controller, documentB);
+    vi.spyOn(drafts, 'rebase').mockImplementationOnce(async () => {
+      if (failure === 'throw') throw new Error('disk unavailable');
+      return false;
+    });
+    api.responses[0]!.resolve({ revision: 2 });
+    await saving;
+    expect(controller.state().status).toBe('storage-error');
+    expect(controller.hasUnprotectedChanges()).toBe(true);
+    await controller.retryDraftStorage();
+    expect(controller.hasUnprotectedChanges()).toBe(false);
+    expect((await drafts.get('doc-1'))?.baseRevision).toBe(2);
+    await controller.dispose();
+  },
+);
+
+it('does not resolve a newer edit with the receipt for an older conflict source', async () => {
+  const drafts = new MemoryDraftRepository();
+  const controller = new SaveController({ documentId: 'doc-1', revision: 1, api: new ConflictDocumentApi(), drafts });
+  await editAndPersist(controller, documentA);
+  await controller.flush();
+  const sourceRevision = controller.pendingDraftRevision()!;
+  const deleting = deferred<void>();
+  const released = deferred<void>();
+  const originalDelete = drafts.delete.bind(drafts);
+  vi.spyOn(drafts, 'delete').mockImplementationOnce(async (...args) => {
+    deleting.resolve();
+    await released.promise;
+    return originalDelete(...args);
+  });
+  const resolving = controller.resolveConflict(2, sourceRevision);
+  await deleting.promise;
+  await editAndPersist(controller, documentB);
+  released.resolve();
+  await resolving;
+  expect(controller.state().status).toBe('conflict');
+  expect(controller.pendingDraftRevision()).not.toBe(sourceRevision);
+  expect((await drafts.get('doc-1'))?.content).toEqual(documentB);
+  await controller.resolveConflict(2, sourceRevision);
+  expect((await drafts.get('doc-1'))?.content).toEqual(documentB);
+  await controller.dispose();
+});

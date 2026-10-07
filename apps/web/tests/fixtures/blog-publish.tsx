@@ -75,7 +75,32 @@ const client = createApiClient(location.origin, async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
   const body = request.method === 'GET' || path.startsWith('/api/v1/assets') ? {} : await request.json();
-  if (path === '/api/v1/blog/posts') return Response.json(post ? [post] : []);
+  if (path === '/api/v1/blog/posts')
+    return Response.json({ items: post ? [post] : [], total: post ? 1 : 0, nextCursor: null });
+  if (path === '/api/v1/blog/tags') {
+    if (mode === 'tag-lookup-pending') {
+      const q = new URL(request.url).searchParams.get('q');
+      if (q === '智能工具') {
+        await new Promise<void>(resolve => Object.assign(window, { releaseTagLookup: resolve }));
+        return Response.json({
+          items: [{ name: '智能工具', slug: 'ai-tools', names: ['智能工具'], count: 1 }],
+          total: 1,
+          nextCursor: null,
+        });
+      }
+      return Response.json({
+        items: Array.from({ length: 50 }, (_, index) => ({
+          name: `标签 ${index}`,
+          slug: `tag-${index}`,
+          names: [`标签 ${index}`],
+          count: 1,
+        })),
+        total: 51,
+        nextCursor: 'tag-49',
+      });
+    }
+    return Response.json({ items: [], total: 0, nextCursor: null });
+  }
   if (path.includes('/sources/')) {
     if (mode === 'source-refresh-failed' && post?.status === 'published')
       return Response.json({ detail: '模拟发布后刷新失败' }, { status: 503 });
@@ -143,6 +168,7 @@ const client = createApiClient(location.origin, async (input, init) => {
   }
   if (path.endsWith('/posts/drafts')) {
     audit.push('metadata-save');
+    Object.assign(window, { savedBlogMetadata: body.metadata });
     post = {
       id: postId,
       sourceDocumentId: id,

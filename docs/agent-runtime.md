@@ -4,19 +4,23 @@
 
 ## Pi Durable 会话
 
-内置助手由固定版本 1.0.4 的 `pi-durable`、`pi-ai` 和 Chord 执行，直接采用官方 `Harness.open()` 与 Conversation/Submission/Task 契约，不保留旧 Harness 接口转换。一个 DontsKb 对话使用独立 Storage 上的 root Conversation；应用 Run ID 作为 Submission requestId，重复调用找回同一持久输入。用户停止显式取消会话；页面断开只停止观察。宿主关闭保留未结束的 Durable 工作，同 Run 在新的 fenced 宿主恢复；新 Run 准入前先终止上一个已被应用取消的残留运行。
+内置助手由固定版本 1.0.4 的 `pi-durable`、`pi-ai` 和 Chord 执行，直接采用官方 `Harness.open()` 与 Conversation/Submission/Task 契约，不保留旧 Harness 接口转换。一个 DontsKb 对话使用独立 Storage 上的 root Conversation；应用 Run ID 作为 Submission requestId，重复调用找回同一持久输入。用户停止显式取消会话；页面断开只停止观察。宿主关闭保留未结束的 Durable 工作。引擎支持同 requestId 重入，但应用目前不会自动接管旧 Run：租约丢失后 Run 标 interrupted、Task 标 blocked，用户点击继续创建新 Run 和新的 requestId；新 Run 准入前终止残留 live run。会话撤销（包括排队）把 Run 与 Task 同事务标 cancelled。
 
-PostgreSQL 的 `agent_pi_durable_commits` 保存官方 StorageWrite 的原子提交日志，`agent_pi_durable_sessions` 保存版本、提交序号和持久 ID 分配。提交事务锁定权威 Run ownership/fencing 与存储头，校验租约和预期序号；数据库确认成功后才应用官方 `MemoryStorage.prepareCommit()` 的可见投影。日志保存 JSON 文本以无损保留 JavaScript 字符串，重新打开按顺序重建官方查询状态。恢复时间和内存随完整日志增长；当前未压缩日志或回收旧 checkpoint 字节，类型化查询仍遵守官方当前状态/终态语义。未知提交结果使当前存储失效，必须重新打开。
+PostgreSQL 的 `agent_pi_durable_commits` 保存官方 StorageWrite 的原子提交日志，`agent_pi_durable_sessions` 保存版本、提交序号和持久 ID 分配。提交事务锁定权威 Run ownership/fencing 与存储头，校验租约和预期序号；数据库确认成功后才应用官方 `MemoryStorage.prepareCommit()` 的可见投影。日志保存 JSON 文本以无损保留 JavaScript 字符串，重新打开按顺序重建官方查询状态。恢复时间和内存随完整日志增长；当前未压缩日志或回收旧 checkpoint 字节，类型化查询仍遵守官方当前状态/终态语义。每次打开只记录一次固定字段数字观测：commits（提交数）、bytes（UTF-8 日志字节数）、durationMs（打开耗时）；不记录日志正文、身份或凭据。该观测不压缩日志，模型上下文摘要也不会缩小提交日志。未知提交结果使当前存储失效，必须重新打开。
 
-用户已明确允许舍弃历史执行记录，`0020_pi_durable_storage` 删除旧 Pi 五张执行表；不转换旧 Session、lane、operation 或 checkpoint。迁移把旧 running/queued Run 标为 interrupted 并失效所有权，对应 active Task 标为 blocked。正式文档、Task 材料、建议稿和回执保留；waiting_confirmation Run 保留以继续审批。旧应用消息可供界面阅读，不作为新模型执行历史。
+用户已明确允许舍弃历史执行记录，`0020_pi_durable_storage` 删除旧 Pi 五张执行表；不转换旧 Session、lane、operation 或 checkpoint。迁移把旧 running/queued Run 标为 interrupted 并失效所有权，对应 active Task 标为 blocked。正式文档、Task 材料、建议稿和回执保留；waiting_confirmation Run 保留以继续审批。旧应用消息可供界面阅读，不作为新模型执行历史。旧 checkpoint 的运行字段、读写接口与实现已移除；`0024_remove_legacy_agent_checkpoints` 按用户授权删除不再使用的 `agent_checkpoints` / `agent_checkpoint_entries` 两张表及其旧执行数据，不转换到当前 Pi 日志。该迁移不删除当前会话、Run、消息、Task、材料、提案、回执或正式文档。
 
 普通模型请求和原生摘要统一通过 Pi Models 连接，继续使用安全 provider fetch、动态密钥读取和预算预留；模型自动重试关闭。知识工具保持顺序执行，以应用 conversationId 和 Durable tool taskId 组成稳定 invocationId；读取类工具允许 safe 重放，写入工具保留稳定业务键和回执。正常结束前由 `GenerationTask.onYield` 检查当前目标版本、全部验收项、建议稿归属和正式回执，缺项最多追加两次具体反馈。固定 generation memo 保持重入决定与计数一致；已通过检查但恢复后的答案内容改变时，转入新 generation 重新检查。关键上下文、验收、预算或事件持久化失败必须使应用执行失败；验收钩子异常显式继续至待恢复边界，不能被 Pi 的报告回调吞掉后保存为未经检查的完成结果。
 
 每个请求创建业务 Task；明确继续从该 Task 最新已结束 Run 创建新 Run，保留原目标、材料与累计用量，并获得新的单 Run 预算。官方 `watchEvents` 的会话快照和模型/工具事件投影为运行进度与步骤，复杂任务在助手面板显示清单、材料数量、验收反馈和继续入口。简单回答不显示空任务卡。
 
-`define_task` 只能扩展既有验收范围和提高交付等级；它向模型发布固定的 delivery 枚举以及进展项 `id`、`label`、`status` 结构，`update_task_progress` 复用同一组状态。`submit_task_result` 绑定当前 goalRevision 和属于该 Task 的建议稿，验收项必须逐字归入 satisfied 或 unmet；修订冲突会返回期望值和提交值，漏项会返回当前验收项及缺失项。确认、拒绝、冲突与过期会重算 Task 状态，正式修改只有在结果列出的每一份必要建议稿都有权威 applied receipt 时完成。
+`define_task` 只能扩展既有验收范围和提高交付等级；它向模型发布固定的 delivery 枚举以及进展项 `id`、`label`、`status` 结构，`update_task_progress` 复用同一组状态。`submit_task_result` 绑定当前 goalRevision 和属于该 Task 的建议稿，验收项必须逐字归入 satisfied 或 unmet；修订冲突会返回期望值和提交值，漏项会返回当前验收项及缺失项。确认、拒绝、冲突与过期以及 Run 终态共用同一完成判定：目标版本、全部验收项、最终交付、建议稿归属与必要写入回执必须一致。正式修改只有在结果列出的每一份必要建议稿都有权威 applied receipt 时完成；旧 check 缺少最终交付标记时，仅从对应 Run 已持久的非空助手消息恢复该事实，仍检查当前目标版本和全部验收。待确认是中间状态：完整验收且必要建议稿待处理时允许尚无最终助手文本；审批后若仍缺最终交付，Task 保持 blocked，不能标 completed。Task.runId 在准入 continuation 的同一事务更新为最新 Run，原 requestMessageId 仍指向最初请求；旧 Run 的迟到结果不得覆盖继续中的最新 Run。
 
 可信工作方法以版本化 `resources/skills/*/SKILL.md` 为单一来源，通过扩展提示区段发布名称、描述和版本，并由 `defineTool()` 注册的 `load_work_method` 按名读取正文。任务材料为 evidence/note/draft 追加版本：每任务最多 100 个版本、每份 64 KiB、总计 1 MiB；公共和控制快照只返回索引与大小，正文通过带会话授权的 task/artifact/revision 接口或 `read_task_artifact` 每页 12,000 字符读取。evidence 必须携带真实读取工具签发的 token。
+
+审批操作身份由不可变 proposalId、digest 和确认/拒绝动作稳定派生，丢响应、刷新、重挂载后仍使用同一身份；已有 intent 通过公开 decisionOperationId 继续核实。服务端继续严格绑定身份、digest 与动作，结果未知时不可用拒绝绕开核实。
+
+应用 snapshot 在同一数据库读快照内返回 sequence 和尚未落助手消息的活跃 Run 文本 live。当前 Pi 适配器在 submission 完成后依次发一次 text_delta 与 assistant_message，因此此恢复覆盖两次事件持久化之间的窗口，不代表逐 token 流式恢复。前端从该 sequence 建立 SSE，重连以新 snapshot 重置正文和游标；已落历史通过消息分页读取，不进入 live 尾部。
 
 ## 阅读协议
 

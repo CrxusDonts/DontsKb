@@ -1,3 +1,4 @@
+import { CaptureSourceHostnameReadiness } from './infrastructure/capture-source-hostname-projection';
 import { Module } from '@nestjs/common';
 
 import { IdentityModule } from '../identity/identity.module';
@@ -14,15 +15,20 @@ export { SEARCH_PORT } from './search.tokens';
 
 @Module({
   imports: [DatabaseModule, IdentityModule],
-  exports: [SearchService],
+  exports: [SearchService, CaptureSourceHostnameReadiness],
   controllers: [SearchController],
   providers: [
     ProblemDetailsFilter,
     {
-      provide: SEARCH_PORT,
+      provide: CaptureSourceHostnameReadiness,
       inject: [DatabaseConnection],
-      useFactory: (databaseConnection: DatabaseConnection): SearchPort =>
-        new PostgresSearchAdapter(databaseConnection.db),
+      useFactory: (connection: DatabaseConnection) => new CaptureSourceHostnameReadiness(connection.db),
+    },
+    {
+      provide: SEARCH_PORT,
+      inject: [DatabaseConnection, CaptureSourceHostnameReadiness],
+      useFactory: (databaseConnection: DatabaseConnection, readiness: CaptureSourceHostnameReadiness): SearchPort =>
+        new PostgresSearchAdapter(databaseConnection.db, readiness),
     },
     {
       provide: SearchService,

@@ -18,6 +18,7 @@ export interface AssetStorage {
   stream?(key: string): Promise<AsyncIterable<Uint8Array>>;
   /** Public origins of private storage endpoints, excluded from untrusted HTML runtimes. */
   readonly htmlExcludedOrigins?: readonly string[];
+  remove(key: string): Promise<void>;
   put(key: string, bytes: Uint8Array, mimeType?: string): Promise<void>;
   read(key: string): Promise<Uint8Array>;
   readonly direct?: DirectAssetStorage;

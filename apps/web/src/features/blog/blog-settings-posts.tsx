@@ -1,11 +1,13 @@
 import { ArrowSquareOutIcon, ArticleIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useApiClient } from '../../app/providers';
 import { Button, buttonClassName } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
+import { InlineNotice } from '../../ui/inline-notice';
 import { Input } from '../../ui/input';
 import { Select } from '../../ui/select';
-import type { BlogPostRecord } from './blog-api';
+import { type BlogPostRecord, createBlogApi } from './blog-api';
 
 export function BlogSettingsPosts({
   posts,
@@ -24,14 +26,43 @@ export function BlogSettingsPosts({
 }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
-  const visible = posts.filter(
-    post =>
-      (status === 'all' || post.status === status) &&
-      (!query.trim() ||
-        `${post.metadata.title} ${post.metadata.tags.map(tag => tag.name).join(' ')}`
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase())),
-  );
+  const client = useApiClient();
+  const api = useMemo(() => createBlogApi(client), [client]);
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const [page, setPage] = useState({ items: posts, total: posts.length, nextCursor: null as string | null });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const cursor = cursors.at(-1);
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError('');
+    void api
+      .posts({
+        ...(cursor ? { cursor } : {}),
+        ...(query.trim() ? { q: query.trim() } : {}),
+        ...(status !== 'all' ? { status: status as BlogPostRecord['status'] } : {}),
+      })
+      .then(value => {
+        if (!current) return;
+        if (!value.items.length && cursor) setCursors(old => old.slice(0, -1));
+        else setPage(value);
+      })
+      .catch(error => {
+        if (current) setError(error instanceof Error ? error.message : '无法读取文章');
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [api, cursor, query, status, posts]);
+  const updates = new Map(posts.map(post => [post.id, post]));
+  const visible = page.items.map(post => {
+    const updated = updates.get(post.id);
+    return updated && updated.revision > post.revision ? updated : post;
+  });
   return (
     <div className="py-4">
       <h3 className="mt-0 mb-2 text-base font-semibold">文章管理</h3>
@@ -44,18 +75,32 @@ export function BlogSettingsPosts({
             <Input
               {...props}
               value={query}
-              onChange={event => setQuery(event.target.value)}
+              onChange={event => {
+                setQuery(event.target.value);
+                setCursors([undefined]);
+              }}
               placeholder="搜索文章标题或标签"
             />
           )}
         </Field>
-        <Select aria-label="文章状态" value={status} onValueChange={setStatus}>
+        <Select
+          aria-label="文章状态"
+          value={status}
+          onValueChange={value => {
+            setStatus(value);
+            setCursors([undefined]);
+          }}
+        >
           <option value="all">全部状态</option>
           <option value="published">已发布</option>
           <option value="unpublished">草稿</option>
           <option value="withdrawn">已撤回</option>
         </Select>
       </div>
+      {error && <InlineNotice tone="error">{error}</InlineNotice>}
+      <p className="text-xs text-muted">
+        共 {page.total} 篇 · 第 {cursors.length} 页{loading && ' · 正在读取…'}
+      </p>
       {visible.length ? (
         <ul className="m-0 list-none p-0" aria-label="博客文章">
           {visible.map(post => (
@@ -107,7 +152,7 @@ export function BlogSettingsPosts({
                   <Button
                     variant="danger"
                     size="sm"
-                    disabled={busy || (unknown && withdrawalId !== post.id)}
+                    disabled={loading || busy || (unknown && withdrawalId !== post.id)}
                     onClick={() => onWithdraw(post)}
                   >
                     {withdrawalId === post.id ? '重试撤回' : '撤回'}
@@ -119,9 +164,25 @@ export function BlogSettingsPosts({
         </ul>
       ) : (
         <EmptyState icon={<ArticleIcon size={24} />}>
-          {posts.length ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
+          {page.total ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
         </EmptyState>
       )}
+      <nav className="flex gap-2" aria-label="文章管理分页">
+        <Button
+          variant="ghost"
+          disabled={loading || busy || unknown || cursors.length === 1}
+          onClick={() => setCursors(value => value.slice(0, -1))}
+        >
+          上一页
+        </Button>
+        <Button
+          variant="ghost"
+          disabled={loading || busy || unknown || !page.nextCursor}
+          onClick={() => setCursors(value => [...value, page.nextCursor!])}
+        >
+          下一页
+        </Button>
+      </nav>
     </div>
   );
 }

@@ -100,7 +100,7 @@ export function BlogSettings() {
     try {
       const [config, records] = await Promise.all([api.site(), api.posts()]);
       setOrigin(config.origin);
-      setPosts(records);
+      setPosts(records.items);
       const value = config.site?.draft ?? emptyDraft;
       setDraft(value);
       setRevision(config.site?.revision ?? 0);
@@ -226,13 +226,17 @@ export function BlogSettings() {
       });
       withdrawal.current = null;
       setUnknown(false);
-      setPosts(current =>
-        current.map(value =>
-          value.id === receipt.ownerId
-            ? { ...value, revision: receipt.revision, status: receipt.status, currentVersion: receipt.version }
-            : value,
-        ),
-      );
+      setPosts(current => {
+        const updated = {
+          ...post,
+          revision: receipt.revision,
+          status: receipt.status,
+          currentVersion: receipt.version,
+        };
+        return current.some(value => value.id === receipt.ownerId)
+          ? current.map(value => (value.id === receipt.ownerId ? updated : value))
+          : [...current, updated];
+      });
       setNoticeTone('success');
       setNotice('文章已撤回。');
     }, '正在撤回文章…');

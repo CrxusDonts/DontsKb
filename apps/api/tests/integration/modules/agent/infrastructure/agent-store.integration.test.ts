@@ -4,16 +4,14 @@ import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
 import {
-  assets,
   agentAssetReferences,
-  agentCheckpointEntries,
-  agentCheckpoints,
   agentConversations,
-  agentMessages,
   agentMessageContexts,
+  agentMessages,
   agentOperations,
   agentProposals,
   agentRuns,
+  assets,
 } from '../../../../../src/db/schema';
 import type { AgentRun } from '../../../../../src/modules/agent/domain/agent-state';
 import { DrizzleAgentStore } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-store';
@@ -76,7 +74,7 @@ it('projects relational state, scopes lookup/search and rejects cross-conversati
   expect((await store.read(actor, id)).messages[0]?.contexts).toEqual([
     { kind: 'selection', text: 'frozen selection' },
   ]);
-  expect((await store.read(actor, id)).checkpoints).toEqual({});
+  expect(await store.read(actor, id)).not.toHaveProperty('checkpoints');
   expect((await store.list(actor, 'find this', false)).items.map(row => row.id)).toEqual([id]);
   expect(await store.findRun(actor, run.id)).toBe(id);
   await expect(store.read(other.actor, id)).rejects.toThrow('Conversation not found');
@@ -148,39 +146,12 @@ it('writes only hot rows, serializes event sequences and rejects stale lease own
   ]) {
     await expect(store.renewLease(actor, id, stale)).rejects.toThrow('lease');
     await expect(store.emitRunEvent(actor, id, stale, 'text_delta', {})).rejects.toThrow('lease');
-    await expect(store.saveCheckpoint(actor, id, stale, [])).rejects.toThrow('lease');
   }
   await client.db
     .update(agentRuns)
     .set({ leaseExpiresAt: new Date(0) })
     .where(eq(agentRuns.id, run.id));
   await expect(store.renewLease(actor, id, run)).rejects.toThrow('lease');
-});
-it('appends checkpoint suffixes, reuses branches and compares JSON independent of key order', async () => {
-  const { actor, id, run } = await fixture();
-  const first = { role: 'user', content: 'one' };
-  const second = { role: 'assistant', content: 'two' };
-  const entries = () =>
-    client.db.select().from(agentCheckpointEntries).where(eq(agentCheckpointEntries.conversationId, id));
-  await store.saveCheckpoint(actor, id, run, [first, second]);
-  expect(await entries()).toHaveLength(2);
-  await store.saveCheckpoint(actor, id, run, [
-    { content: 'one', role: 'user' },
-    { content: 'two', role: 'assistant' },
-  ]);
-  expect(await entries()).toHaveLength(2);
-  const next = makeRun(id);
-  await appendRun(actor, id, next);
-  expect(await store.loadCheckpoint(actor, id, next.id)).toEqual([first, second]);
-  await store.saveCheckpoint(actor, id, next, [first, second, { role: 'user', content: 'three' }]);
-  expect(await entries()).toHaveLength(3);
-  await store.saveCheckpoint(actor, id, next, [first, { role: 'assistant', content: 'branch' }]);
-  expect(await entries()).toHaveLength(4);
-  await store.saveCheckpoint(actor, id, next, [first, second]);
-  expect(await entries()).toHaveLength(4);
-  expect(await store.loadCheckpoint(actor, id, next.id)).toEqual([first, second]);
-  expect((await store.read(actor, id)).checkpoints).toEqual({});
-  await expect(store.saveCheckpoint(actor, id, next, ['x'.repeat(1_000_001)])).rejects.toThrow('checkpoint_too_large');
 });
 it('preserves immutable previews and messages across approvals and rolls back failed mutations', async () => {
   const { actor, id, run } = await fixture();
@@ -228,10 +199,8 @@ it('preserves immutable previews and messages across approvals and rolls back fa
 });
 it('cascades conversation rows while retaining independent operation receipts', async () => {
   const { actor, id, run } = await fixture();
-  await store.saveCheckpoint(actor, id, run, [{ text: 'durable' }, { text: 'child' }]);
   const resumed = { ...makeRun(id), resumedFrom: run.id };
   await appendRun(actor, id, resumed);
-  await store.saveCheckpoint(actor, id, resumed, [{ text: 'durable' }, { text: 'branch' }, { text: 'leaf' }]);
   const operationKey = randomUUID();
   await client.db.insert(agentOperations).values({
     workspaceId: actor.workspaceId,
@@ -249,7 +218,7 @@ it('cascades conversation rows while retaining independent operation receipts', 
   });
   await store.remove(actor, id);
   expect(await client.db.select().from(agentConversations).where(eq(agentConversations.id, id))).toHaveLength(0);
-  for (const table of [agentRuns, agentMessages, agentMessageContexts, agentCheckpointEntries, agentCheckpoints]) {
+  for (const table of [agentRuns, agentMessages, agentMessageContexts]) {
     const column = table.conversationId;
     expect(await client.db.select().from(table).where(eq(column, id))).toHaveLength(0);
   }
@@ -639,4 +608,164 @@ it('keeps explicitly required receipts from earlier task runs in control state w
   const budget = await store.readControl(actor, id, { runId: run.id, includeActive: false, includeProposals: false });
   expect(budget.runs.map(item => item.id)).toEqual([run.id]);
   expect(budget.proposals).toEqual([]);
+});
+
+it('returns an authoritative cursor and only unfinished active text at that snapshot', async () => {
+  const { actor, id, run } = await fixture();
+  await store.emitRunEvent(actor, id, run, 'text_delta', { text: 'old answer' });
+  await store.emitRunEvent(actor, id, run, 'assistant_message', { text: 'old answer' });
+  await store.mutateControl(actor, id, state => {
+    state.runs[0]!.status = 'completed';
+  });
+  const active = makeRun(id);
+  await appendRun(actor, id, active);
+  await store.emitRunEvent(actor, id, active, 'text_delta', { text: '未完成' });
+  await store.emitRunEvent(actor, id, active, 'text_delta', { text: '回答' });
+  const snapshot = await store.readSnapshot(actor, id);
+  expect(snapshot.live).toEqual({ [active.id]: '未完成回答' });
+  expect(await store.events(actor, id, snapshot.sequence)).toEqual([]);
+  await store.emitRunEvent(actor, id, active, 'text_delta', { text: '继续' });
+  expect(await store.events(actor, id, snapshot.sequence)).toMatchObject([
+    { type: 'text_delta', payload: { text: '继续' } },
+  ]);
+  await store.emitRunEvent(actor, id, active, 'assistant_message', { text: '未完成回答继续' });
+  expect((await store.readSnapshot(actor, id)).live).toEqual({});
+});
+
+it.each([false, true])('settles legacy approval from persisted final delivery with unmet=%s', async unmet => {
+  const { AgentProposalService } = await import('../../../../../src/modules/agent/application/agent-proposal-service');
+  const { actor, id, run } = await fixture();
+  await store.emitRunEvent(actor, id, run, 'assistant_message', { text: '这是已交付的建议稿。' });
+  const proposalId = randomUUID();
+  await store.mutate(actor, id, state => {
+    state.runs[0]!.status = 'waiting_confirmation';
+    state.tasks.push({
+      id: run.taskId,
+      runId: run.id,
+      requestMessageId: state.messages[0]!.id,
+      goal: '修改标题',
+      goalRevision: 1,
+      delivery: 'applied_change',
+      structured: true,
+      criteria: ['完整'],
+      progress: [],
+      status: 'waiting_confirmation',
+      result: {
+        goalRevision: 1,
+        summary: '完成',
+        satisfiedCriteria: unmet ? [] : ['完整'],
+        unmetCriteria: unmet ? ['完整'] : [],
+        proposalIds: [proposalId],
+      },
+      check: { goalRevision: 1, boundaryKey: 'legacy', status: 'satisfied', checkedAt: new Date().toISOString() },
+      modelRequests: 1,
+      toolCalls: 1,
+      repairCount: 0,
+      createdAt: run.createdAt,
+      updatedAt: run.createdAt,
+    });
+    state.proposals.push({
+      id: proposalId,
+      runId: run.id,
+      documentId: randomUUID(),
+      baseRevision: 1,
+      digest: 'legacy',
+      summary: '改标题',
+      request: { baseRevision: 1, idempotencyKey: randomUUID(), title: 'new', operations: [] },
+      preview: {},
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    });
+  });
+  const decisions = new DrizzleAgentStore(client.db);
+  decisions.authorize = async () => true;
+  const service = new AgentProposalService(decisions, {
+    change: async () => ({ resultingRevision: 2 }),
+  } as unknown as import('../../../../../src/modules/knowledge/application/document-changes-service').DocumentChangesService);
+  await service.decide(actor, run.sessionId, proposalId, 'legacy', true, randomUUID(), async () => {});
+  expect((await store.read(actor, id)).tasks[0]!.status).toBe(unmet ? 'blocked' : 'completed');
+});
+
+it('persists the latest Task Run through the real resume entry and targeted rereads', async () => {
+  const { vi } = await import('vitest');
+  const { AgentService } = await import('../../../../../src/modules/agent/application/agent-service');
+  const { AgentProposalService } = await import('../../../../../src/modules/agent/application/agent-proposal-service');
+  const { actor, id } = await fixture();
+  const sessionId = randomUUID();
+  await store.mutateControl(actor, id, state => {
+    state.runs[0]!.status = 'completed';
+  });
+  const decisions = new DrizzleAgentStore(client.db);
+  decisions.authorize = async () => true;
+  const config = {
+    defaultModelId: 'test',
+    connections: [
+      {
+        id: 'connection',
+        baseUrl: 'https://example.test',
+        apiKey: 'synthetic',
+        enabled: true,
+        models: [
+          {
+            id: 'test',
+            name: 'Test',
+            enabled: true,
+            supportsImages: false,
+            supportsReasoning: false,
+            contextWindow: 32000,
+            maxOutputTokens: 1000,
+          },
+        ],
+      },
+    ],
+  };
+  const execute = vi
+    .fn<import('../../../../../src/modules/agent/application/agent-engine').AgentEngine['execute']>()
+    .mockRejectedValueOnce(new Error('first run failed'))
+    .mockImplementation(async input => {
+      await input.checkResult!([{ role: 'assistant', content: [{ type: 'text', text: 'Done' }] }]);
+      await input.emit('assistant_message', { text: 'Done' });
+    });
+  const changes =
+    {} as import('../../../../../src/modules/knowledge/application/document-changes-service').DocumentChangesService;
+  const service = new AgentService(
+    decisions,
+    { execute },
+    {
+      getRuntime: async () => config,
+    } as unknown as import('../../../../../src/modules/settings/application/settings-service').SettingsService,
+    {} as import('../../../../../src/modules/knowledge/application/document-service').DocumentService,
+    changes,
+    {} as import('../../../../../src/modules/search/application/search-service').SearchService,
+    new AgentProposalService(decisions, changes),
+  );
+  try {
+    const first = await service.send(actor, sessionId, id, {
+      clientOperationId: randomUUID(),
+      text: 'Answer',
+      contexts: [],
+    });
+    await vi.waitFor(async () =>
+      expect((await decisions.readControl(actor, id, { runId: first.id, includeActive: false })).runs[0]!.status).toBe(
+        'failed',
+      ),
+    );
+    const second = await service.resume(actor, sessionId, first.id, randomUUID());
+    await vi.waitFor(async () =>
+      expect((await decisions.readControl(actor, id, { runId: second.id, includeActive: false })).runs[0]!.status).toBe(
+        'completed',
+      ),
+    );
+    const task = (await decisions.readControl(actor, id, { runId: first.id, includeActive: false })).tasks.find(
+      task => task.id === first.taskId,
+    )!;
+    expect(task.runId).toBe(second.id);
+    expect(
+      (await client.db.execute(sql`select run_id from agent_tasks where id = ${first.taskId}::uuid`)).rows,
+    ).toEqual([{ run_id: second.id }]);
+    expect(task.status).toBe('completed');
+    expect((await store.read(actor, id)).tasks.find(task => task.id === first.taskId)!.runId).toBe(second.id);
+  } finally {
+    await service.onModuleDestroy();
+  }
 });

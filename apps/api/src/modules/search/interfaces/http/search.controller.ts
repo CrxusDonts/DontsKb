@@ -1,7 +1,16 @@
 import type { ActorContext } from '@dontskb/shared';
-import { BadRequestException, Controller, Get, Inject, Query, UseFilters } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Inject,
+  Query,
+  UseFilters,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiServiceUnavailableResponse,
   ApiExtraModels,
   ApiOkResponse,
   ApiQuery,
@@ -12,6 +21,7 @@ import {
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { ProblemDetailsDto, parseHttpInput } from '../../../knowledge/interfaces/http/document.dto';
 import { ProblemDetailsFilter } from '../../../knowledge/interfaces/http/problem-details.filter';
+import { CaptureSourceHostnameUpgradeRequiredError } from '../../application/search-port';
 import { InvalidSearchRequestError, SearchService } from '../../application/search-service';
 import type { SearchResult } from '../../domain/search-result';
 import {
@@ -75,6 +85,9 @@ export class SearchController {
   })
   @ApiOkResponse({ type: SearchResponseDto })
   @ApiBadRequestResponse(problemDetailsResponse)
+  @ApiServiceUnavailableResponse({
+    description: 'Capture source hostname upgrade has not been verified. Retry after db:migrate completes.',
+  })
   async search(@Query() rawQuery: unknown): Promise<SearchResponseDto> {
     const query = parseHttpInput(searchQuerySchema, rawQuery);
     const page = await this.searchService
@@ -88,6 +101,10 @@ export class SearchController {
         ...(query.limit === undefined ? {} : { limit: query.limit }),
       })
       .catch((error: unknown) => {
+        if (error instanceof CaptureSourceHostnameUpgradeRequiredError)
+          throw new ServiceUnavailableException(
+            'Search is unavailable until capture source hostname upgrade is verified.',
+          );
         if (error instanceof InvalidSearchRequestError) throw new BadRequestException(error.message);
         throw error;
       });

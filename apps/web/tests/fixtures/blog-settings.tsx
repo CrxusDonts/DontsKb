@@ -101,6 +101,24 @@ if (mode === 'tags' || mode === 'tag-conflict' || mode === 'tag-refresh-delayed'
     currentVersion: 0,
   });
 }
+if (mode === 'pagination') {
+  const template = posts[0]!;
+  posts.splice(
+    0,
+    posts.length,
+    ...Array.from({ length: 1005 }, (_, i) => ({
+      ...template,
+      id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      sourceDocumentId: i === 1004 ? null : template.sourceDocumentId,
+      metadata: {
+        ...template.metadata,
+        title: i === 1004 ? '最后一篇来源已删除' : `分页文章 ${i + 1}`,
+        tags: [{ name: '批量标签', slug: 'batch' }],
+      },
+      slug: `entry-${i + 1}`,
+    })),
+  );
+}
 let tagAttempts = 0;
 let postReads = 0;
 const audit: { path: string; method: string; body?: unknown }[] = [];
@@ -152,21 +170,63 @@ const fixtureApi = createApiClient(location.origin, async (input, init) => {
       publishedAt: new Date().toISOString(),
     });
   }
-  if (path === '/api/v1/blog/posts') {
+  if (path === '/api/v1/blog/tags') {
     if (mode === 'tag-refresh-delayed' && postReads++ > 0)
       await new Promise<void>(resolve => Object.assign(window, { releaseTagRead: resolve }));
+
+    const params = new URL(request.url).searchParams;
+    const grouped = new Map<string, { name: string; slug: string; names: string[]; count: number }>();
+    for (const post of posts)
+      for (const tag of post.metadata.tags) {
+        const value = grouped.get(tag.slug) ?? { ...tag, names: [], count: 0 };
+        value.count++;
+        if (!value.names.includes(tag.name)) value.names.push(tag.name);
+        grouped.set(tag.slug, value);
+      }
+    const items = [...grouped.values()]
+      .filter(tag => [tag.slug, ...tag.names].some(text => text.includes(params.get('q') ?? '')))
+      .sort((a, b) => a.slug.localeCompare(b.slug));
+    const visible = items.filter(tag => tag.slug > (params.get('cursor') ?? ''));
+    return Response.json({
+      items: visible.slice(0, 50),
+      total: items.length,
+      nextCursor: visible.length > 50 ? visible[49]!.slug : null,
+    });
+  }
+  if (path === '/api/v1/blog/posts') {
     if (mode === 'withdraw-refresh-failed' && withdrew)
       return Response.json({ detail: '模拟撤回后列表读取失败' }, { status: 503 });
-    return Response.json(posts);
+    const params = new URL(request.url).searchParams;
+    const matching = posts
+      .filter(
+        post =>
+          (!params.get('tag') || post.metadata.tags.some(tag => tag.slug === params.get('tag'))) &&
+          (!params.get('status') || post.status === params.get('status')) &&
+          (!params.get('q') ||
+            [post.metadata.title, ...post.metadata.tags.map(tag => tag.name)]
+              .join(' ')
+              .toLowerCase()
+              .includes(params.get('q')!.toLowerCase())),
+      )
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const visible = matching.filter(post => post.id > (params.get('cursor') ?? ''));
+    const limit = Number(params.get('limit') ?? 50);
+    return Response.json({
+      items: visible.slice(0, limit),
+      total: matching.length,
+      nextCursor: visible.length > limit ? visible[limit - 1]!.id : null,
+    });
   }
   if (path.endsWith('/withdrawals')) {
     withdrew = true;
-    posts[0]!.status = 'withdrawn';
-    posts[0]!.revision++;
+    const selected = posts.find(post => path.includes(post.id)) ?? posts[0]!;
+    if (body.baseRevision !== selected.revision) return Response.json({ detail: 'stale revision' }, { status: 409 });
+    selected.status = 'withdrawn';
+    selected.revision++;
     return Response.json({
-      ownerId: posts[0]!.id,
-      revision: posts[0]!.revision,
-      version: posts[0]!.currentVersion,
+      ownerId: selected.id,
+      revision: selected.revision,
+      version: selected.currentVersion,
       status: 'withdrawn',
       url: null,
       publishedAt: null,

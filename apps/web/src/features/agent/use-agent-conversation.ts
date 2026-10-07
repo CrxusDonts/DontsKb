@@ -48,6 +48,20 @@ export function mergeAgentSnapshot(previous: AgentSnapshot | null, value: AgentS
   };
 }
 
+async function approvalOperationId(proposal: Pick<AgentProposal, 'id' | 'digest'>, accept: boolean) {
+  // The immutable proposal and action define the intent across refresh, tabs and devices.
+  const hash = new Uint8Array(
+    await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify(['dontskb:proposal-decision:v1', proposal.id, proposal.digest, accept])),
+    ),
+  );
+  hash[6] = (hash[6]! & 15) | 80;
+  hash[8] = (hash[8]! & 63) | 128;
+  const hex = Array.from(hash.slice(0, 16), value => value.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function requireAgentData<T>(result: { data?: T; error?: unknown }): T {
   if (result.data === undefined) throw agentRequestError(result.error);
   return result.data;
@@ -67,6 +81,7 @@ export function useAgentConversation() {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [earlierError, setEarlierError] = useState('');
   const earlierRequest = useRef<AbortController | null>(null);
+  const streamSequence = useRef(0);
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
   const selected = useRef(conversationId);
@@ -76,13 +91,14 @@ export function useAgentConversation() {
       if (!id) return null;
       const version = session.selectionVersion.current;
       const value = requireAgentData(await api.GET('/api/v1/agent/conversations/{id}', { params: { path: { id } } }));
-      if (selected.current === id && session.selectionVersion.current === version) {
+      if (
+        selected.current === id &&
+        session.selectionVersion.current === version &&
+        value.sequence >= streamSequence.current
+      ) {
+        streamSequence.current = value.sequence;
         setSnapshot(previous => mergeAgentSnapshot(previous, value));
-        setLive(previous => {
-          const next = { ...previous };
-          for (const message of value.messages) if (message.role === 'assistant') delete next[message.runId];
-          return next;
-        });
+        setLive(value.live ?? {});
       }
       return value;
     },
@@ -155,7 +171,7 @@ export function useAgentConversation() {
     if (!conversationId) return;
     const id = conversationId;
     const controller = new AbortController();
-    let sequence = 0;
+    streamSequence.current = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const scheduleRefresh = () => {
@@ -171,7 +187,7 @@ export function useAgentConversation() {
         if (controller.signal.aborted) return;
         setLoadingConversation(false);
         const response = await authenticatedFetch(
-          `/api/v1/agent/conversations/${encodeURIComponent(id)}/events?after=${sequence}`,
+          `/api/v1/agent/conversations/${encodeURIComponent(id)}/events?after=${streamSequence.current}`,
           { signal: controller.signal, headers: { Accept: 'text/event-stream' } },
         );
         setConnection('');
@@ -184,10 +200,10 @@ export function useAgentConversation() {
               selected.current !== id ||
               event.conversationId !== id ||
               typeof event.sequence !== 'number' ||
-              event.sequence <= sequence
+              event.sequence <= streamSequence.current
             )
               return;
-            sequence = event.sequence;
+            streamSequence.current = event.sequence;
             setEvents(previous => [...previous, event].slice(-2000));
             if (event.type === 'text_delta' && event.runId && typeof event.payload.text === 'string') {
               const runId = event.runId;
@@ -239,7 +255,10 @@ export function useAgentConversation() {
     return requireAgentData(
       await api.POST(endpoint, {
         params: { path: { id: proposal.id } },
-        body: { digest: proposal.digest, clientOperationId: crypto.randomUUID() },
+        body: {
+          digest: proposal.digest,
+          clientOperationId: proposal.decisionOperationId ?? (await approvalOperationId(proposal, accept)),
+        },
       }),
     );
   }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+
 async function settle(page) {
   await page.locator('dialog[open]').evaluate(async dialog => {
     await Promise.all(dialog.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
@@ -25,6 +26,7 @@ export async function tagManagerAcceptance(page, webBase, origin, output) {
     await page.getByRole('button', { name: '关联文章 AI', exact: true }).click();
     const inspect = page.getByRole('dialog', { name: '关联文章 · AI', exact: true });
     await inspect.waitFor();
+    await inspect.getByRole('listitem').nth(1).waitFor();
     assert.equal(await inspect.getByRole('listitem').count(), 2);
     await inspect.getByRole('button', { name: '关闭标签管理', exact: true }).click();
     await page.getByRole('button', { name: '重命名 AI', exact: true }).click();
@@ -45,6 +47,7 @@ export async function tagManagerAcceptance(page, webBase, origin, output) {
     await merge.getByRole('button', { name: '确认修改草稿', exact: true }).click();
     await page.getByRole('button', { name: '关联文章 写作', exact: true }).click();
     const merged = page.getByRole('dialog', { name: '关联文章 · 写作', exact: true });
+    await merged.getByRole('listitem').nth(2).waitFor();
     assert.equal(await merged.getByRole('listitem').count(), 3);
     await merged.getByRole('button', { name: '关闭标签管理', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: '重命名 智能工具', exact: true }).count(), 0);
@@ -109,5 +112,53 @@ export async function tagManagerAcceptance(page, webBase, origin, output) {
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '合并 保留名称');
   console.log(
     'Blog tag manager browser acceptance passed: 320/390/1440px, shared controls, exact draft scope, rename/merge/remove, conflict refresh, preserved site draft, no public mutations, dark mode and keyboard focus.',
+  );
+}
+
+export async function paginationAcceptance(page, webBase, origin) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/tests/fixtures/blog-settings.html?blog=${encodeURIComponent(origin)}&mode=pagination`);
+  await page.getByRole('button', { name: '博客', exact: true }).click();
+  await page.getByLabel('站点名称', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: '文章管理', exact: true }).click();
+  await page.getByText('共 1005 篇 · 第 1 页', { exact: true }).waitFor();
+  await page
+    .getByRole('navigation', { name: '文章管理分页' })
+    .getByRole('button', { name: '下一页', exact: true })
+    .click();
+  await page.getByText('分页文章 51', { exact: true }).waitFor();
+  await page.getByLabel('搜索博客文章', { exact: true }).fill('最后一篇');
+  await page.getByText('最后一篇来源已删除', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('link', { name: '打开来源', exact: true }).count(), 0);
+  await page.getByRole('tab', { name: '标签管理', exact: true }).click();
+  await page.getByRole('button', { name: '关联文章 批量标签', exact: true }).getByText('1005 篇文章').waitFor();
+  await page.getByRole('button', { name: '重命名 批量标签', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '重命名标签 · 批量标签', exact: true });
+  await dialog.getByText(/本批 1000 篇文章/).waitFor();
+  await dialog.getByLabel('标签名称', { exact: true }).fill('新的批量标签');
+  await dialog.getByRole('button', { name: '确认修改草稿', exact: true }).click();
+  await dialog.getByText(/本批 5 篇文章/).waitFor();
+  await dialog.getByRole('button', { name: '确认修改草稿', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '重命名 新的批量标签', exact: true }).waitFor();
+  await page.getByRole('tab', { name: '文章管理', exact: true }).click();
+  await page.getByRole('button', { name: '撤回', exact: true }).click();
+  await page.getByRole('button', { name: '撤回文章', exact: true }).click();
+  await page.getByText('文章已撤回。', { exact: true }).waitFor();
+  await page.getByRole('list', { name: '博客文章' }).getByText('已撤回', { exact: true }).waitFor();
+  const withdrawal = (await page.evaluate(() => window.settingsAudit)).find(entry =>
+    entry.path.endsWith('/withdrawals'),
+  );
+  assert.equal(withdrawal.body.baseRevision, 4, 'Later-page receipt must carry the revision from tag changes');
+  const changes = (await page.evaluate(() => window.settingsAudit)).filter(entry =>
+    entry.path.endsWith('/tags/changes'),
+  );
+  assert.deepEqual(
+    changes.map(entry => entry.body.posts.length),
+    [1000, 5],
+  );
+  assert.equal(new Set(changes.flatMap(entry => entry.body.posts.map(post => post.id))).size, 1005);
+  console.log(
+    'Blog 1005-post browser acceptance passed: paging, server search, deleted-source withdrawal, exact tag count and 1000+5 rename batches.',
   );
 }

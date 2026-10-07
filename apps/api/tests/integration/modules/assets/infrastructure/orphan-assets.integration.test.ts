@@ -1,3 +1,6 @@
+import { cleanupUploads } from '../../../../../src/modules/assets/application/cleanup-uploads';
+import { DrizzleAssetUploadRepository } from '../../../../../src/modules/assets/infrastructure/drizzle-asset-upload-repository';
+import { AssetNotFoundError } from '../../../../../src/modules/assets/domain/asset';
 import { randomUUID } from 'node:crypto';
 import { CURRENT_CONTENT_SCHEMA_VERSION, type EditorDocument } from '@dontskb/editor';
 import { eq, sql } from 'drizzle-orm';
@@ -137,7 +140,7 @@ it.each(['current', 'trash', 'history', 'receipt'])('blocks cleanup for an unpro
   expect(remove).not.toHaveBeenCalledWith(f.asset.storageKey);
   expect(await client.db.select().from(assets).where(eq(assets.id, f.id))).toHaveLength(1);
 });
-it('dry run preserves bytes, failed remove retains deleting, retry clears bytes and completed intent', async () => {
+it('dry run preserves bytes, failed remove retains deleting, retry retires metadata with a terminal intent', async () => {
   const f = await fixture();
   await client.db.insert(assetUploads).values({
     id: f.id,
@@ -161,7 +164,7 @@ it('dry run preserves bytes, failed remove retains deleting, retry clears bytes 
   expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('deleting');
   expect((await repository.run(cutoff, 100, true, async () => {})).deleted).toBe(1);
   expect(await client.db.select().from(assets).where(eq(assets.id, f.id))).toHaveLength(0);
-  expect(await client.db.select().from(assetUploads).where(eq(assetUploads.id, f.id))).toHaveLength(0);
+  expect((await client.db.select().from(assetUploads).where(eq(assetUploads.id, f.id)))[0]?.status).toBe('cleaning');
 });
 it('fails closed for unsupported or malformed retained content', async () => {
   const f = await fixture();
@@ -452,5 +455,98 @@ it.each(['history', 'receipt'] as const)(
     expect(await client.db.select().from(projection).where(eq(projection.assetId, f.id))).toHaveLength(0);
     await repository.run(cutoff, 100, true, remove);
     expect(remove).toHaveBeenCalledWith(f.asset.storageKey);
+  },
+);
+
+it.each([
+  { intent: 'completed', lostCommit: false },
+  { intent: 'legacy missing', lostCommit: false },
+  { intent: 'completed', lostCommit: true },
+  { intent: 'legacy missing', lostCommit: true },
+  { intent: 'completed', lostCommit: 'rollback' },
+  { intent: 'legacy missing', lostCommit: 'rollback' },
+])(
+  'retains a terminal recovery record after active retirement ($intent, lost commit: $lostCommit)',
+  async ({ intent, lostCommit }) => {
+    const f = await fixture();
+    if (intent === 'completed')
+      await client.db.insert(assetUploads).values({
+        id: f.id,
+        workspaceId: f.workspaceId,
+        uploadedBy: f.userId,
+        storageKey: f.asset.storageKey,
+        filename: f.asset.filename,
+        mimeType: f.asset.mimeType,
+        expectedSize: f.asset.size,
+        createdAt: old,
+        expiresAt: cutoff,
+        status: 'completed',
+      });
+    const bytes = new Map([[f.asset.storageKey, Uint8Array.of(1)]]);
+    let restore = () => {};
+    let result;
+    try {
+      result = await repository.run(cutoff, 100, true, async key => {
+        bytes.delete(key);
+        if (key === f.asset.storageKey && lostCommit) {
+          const transaction = client.db.transaction.bind(client.db);
+          const spy = vi.spyOn(client.db, 'transaction').mockImplementationOnce(async callback => {
+            if (lostCommit === 'rollback')
+              await transaction(async tx => {
+                await callback(tx);
+                throw new Error('finalization rolled back');
+              });
+            await transaction(callback); // Actual COMMIT succeeded, but acknowledgement is lost.
+
+            throw new Error('finalization COMMIT response lost');
+          });
+          restore = () => spy.mockRestore();
+        }
+      });
+    } finally {
+      restore();
+    }
+    expect(lostCommit ? result.failed : result.deleted).toBe(1);
+    if (lostCommit === 'rollback') {
+      expect((await client.db.select().from(assets).where(eq(assets.id, f.id)))[0]?.status).toBe('deleting');
+      const prior = await client.db.select().from(assetUploads).where(eq(assetUploads.id, f.id));
+      if (intent === 'completed') expect(prior[0]?.status).toBe('completed');
+      else expect(prior).toHaveLength(0);
+      expect(
+        (
+          await repository.run(cutoff, 100, true, async key => {
+            bytes.delete(key);
+          })
+        ).deleted,
+      ).toBe(1);
+    }
+    expect(await client.db.select().from(assets).where(eq(assets.id, f.id))).toHaveLength(0);
+    const [terminal] = await client.db.select().from(assetUploads).where(eq(assetUploads.id, f.id));
+    expect(terminal).toMatchObject({
+      status: 'cleaning',
+      storageKey: f.asset.storageKey,
+      claimToken: null,
+      claimExpiresAt: null,
+    });
+    expect(terminal!.nextCleanupAt!.getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000);
+    // The already-authorized remote PUT materializes after the original active bytes were deleted.
+    bytes.set(f.asset.storageKey, Uint8Array.of(1));
+    const uploads = new DrizzleAssetUploadRepository(client.db);
+    await expect(uploads.claimCompletion(f.actor, f.id)).rejects.toBeInstanceOf(AssetNotFoundError);
+    await client.db
+      .update(assetUploads)
+      .set({ nextCleanupAt: new Date(0) })
+      .where(eq(assetUploads.id, f.id));
+    const retry = await cleanupUploads({
+      uploads,
+      execute: true,
+      remove: async key => {
+        bytes.delete(key);
+      },
+    });
+    expect(retry.count).toBeGreaterThanOrEqual(1);
+    expect(bytes.has(f.asset.storageKey)).toBe(false);
+    await expect(uploads.claimCompletion(f.actor, f.id)).rejects.toBeInstanceOf(AssetNotFoundError);
+    expect(await client.db.select().from(assets).where(eq(assets.id, f.id))).toHaveLength(0);
   },
 );

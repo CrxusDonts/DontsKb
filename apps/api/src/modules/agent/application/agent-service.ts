@@ -26,7 +26,7 @@ import { refinementSnapshot } from './agent-refinement';
 import type { AgentRelations } from './agent-relations';
 import { AgentStore } from './agent-store';
 import { publicRun, publicProposal } from './agent-public-state';
-import { checkAgentTaskBoundary, projectAgentTaskProposalStatus } from './agent-task-completion';
+import { checkAgentTaskBoundary, finalAssistantText, projectAgentTaskProposalStatus } from './agent-task-completion';
 import { createAgentTools } from './agent-tools';
 import type { AgentNetwork } from './network-tools';
 
@@ -117,26 +117,27 @@ export class AgentService {
     const authorizations = new Map(
       await Promise.all(
         before.runs
-          .filter(run => isActive(run.status))
+          .filter(run => isActive(run.status) || run.status === 'queued')
           .map(async run => [run.sessionId, await this.store.authorize(actor, run.sessionId)] as const),
       ),
     );
     const stopped = await this.store.mutateControl(actor, id, (state, emit) => {
       const stopped: string[] = [];
+      const settled: string[] = [];
       const now = Date.now();
       for (const run of state.runs) {
-        if (!isActive(run.status)) continue;
-        if (run.status === 'running' && Date.parse(run.leaseExpiresAt) <= now) {
-          run.status = 'interrupted';
-          run.errorCode = 'worker_interrupted';
-          stopped.push(run.id);
-          emit('run_status', run.id, { status: run.status, errorCode: run.errorCode });
-        } else if (
+        if (!isActive(run.status) && run.status !== 'queued') continue;
+        if (
           authorizations.get(run.sessionId) === false &&
           !state.proposals.some(proposal => proposal.runId === run.id && proposal.status === 'executing')
         ) {
           run.status = 'cancelled';
           run.errorCode = 'session_revoked';
+          stopped.push(run.id);
+          emit('run_status', run.id, { status: run.status, errorCode: run.errorCode });
+        } else if (run.status === 'running' && Date.parse(run.leaseExpiresAt) <= now) {
+          run.status = 'interrupted';
+          run.errorCode = 'worker_interrupted';
           stopped.push(run.id);
           emit('run_status', run.id, { status: run.status, errorCode: run.errorCode });
         }
@@ -161,9 +162,12 @@ export class AgentService {
           )
         ) {
           run.status = 'completed';
+          settled.push(run.id);
           emit('run_status', run.id, { status: 'completed' });
         }
-      for (const run of state.runs) projectAgentTaskProposalStatus(state, run.id);
+      for (const run of state.runs)
+        if (stopped.includes(run.id) || settled.includes(run.id) || run.status === 'waiting_confirmation')
+          projectAgentTaskProposalStatus(state, run.id);
       return stopped;
     });
     for (const runId of stopped) this.running.get(runId)?.controller.abort('host');
@@ -171,7 +175,7 @@ export class AgentService {
   }
   async snapshot(actor: ActorContext, id: string) {
     await this.recover(actor, id);
-    const { checkpoints: _checkpoints, ...state } = await this.store.readSnapshot(actor, id);
+    const state = await this.store.readSnapshot(actor, id);
     return {
       ...state,
       runs: state.runs.map(publicRun),
@@ -355,6 +359,7 @@ export class AgentService {
           createdAt: now,
         });
         if (resumedTask) {
+          resumedTask.runId = run.id;
           resumedTask.status = 'active';
           delete resumedTask.result;
           delete resumedTask.check;
@@ -647,6 +652,7 @@ export class AgentService {
               task.check = {
                 goalRevision: task.goalRevision,
                 boundaryKey,
+                hasFinalDelivery: Boolean(finalAssistantText(messages)),
                 status: decision.kind === 'complete' ? 'satisfied' : 'incomplete',
                 ...(decision.kind === 'repair' ? { feedback: decision.feedback } : {}),
                 checkedAt: new Date().toISOString(),
@@ -678,9 +684,7 @@ export class AgentService {
             current.status = state.proposals.some(p => p.runId === run.id && p.status === 'pending')
               ? 'waiting_confirmation'
               : 'completed';
-            const task = state.tasks.find(item => item.id === run.taskId);
-            if (task && task.status === 'active')
-              task.status = current.status === 'waiting_confirmation' ? 'waiting_confirmation' : 'blocked';
+            projectAgentTaskProposalStatus(state, run.id);
             emit('run_status', run.id, { status: current.status });
             return {
               status: current.status,
@@ -709,7 +713,8 @@ export class AgentService {
         output: { answer: finalAnswer, ...outcome },
       });
     } catch (error) {
-      const userCancelled = controller.signal.aborted && controller.signal.reason === 'user';
+      const sessionRevoked = (await this.store.authorize(actor, run.sessionId).catch(() => undefined)) === false;
+      const userCancelled = sessionRevoked || (controller.signal.aborted && controller.signal.reason === 'user');
       const hostInterrupted = controller.signal.aborted && !timedOut && !userCancelled;
       await this.store
         .mutateControl(
@@ -728,7 +733,9 @@ export class AgentService {
             current.errorCode = timedOut
               ? 'timeout'
               : userCancelled
-                ? 'cancelled'
+                ? sessionRevoked
+                  ? 'session_revoked'
+                  : 'cancelled'
                 : hostInterrupted
                   ? 'worker_interrupted'
                   : error instanceof AgentExecutionError
@@ -742,11 +749,7 @@ export class AgentService {
                 p.status = 'expired';
               });
             emit('run_status', run.id, { status: current.status, errorCode: current.errorCode });
-            const task = state.tasks.find(item => item.id === current.taskId);
-            if (task) {
-              task.status = userCancelled ? 'cancelled' : 'blocked';
-              task.updatedAt = new Date().toISOString();
-            }
+            projectAgentTaskProposalStatus(state, current.id);
           },
           { runId: run.id, taskId: run.taskId, includeActive: false },
         )
@@ -809,6 +812,7 @@ export class AgentService {
         if (!authorized) {
           run.status = 'cancelled';
           run.errorCode = 'session_revoked';
+          projectAgentTaskProposalStatus(state, run.id);
           emit('run_status', run.id, { status: run.status, errorCode: run.errorCode });
           continue;
         }
@@ -846,11 +850,7 @@ export class AgentService {
             .forEach(p => {
               p.status = 'expired';
             });
-          const task = state.tasks.find(item => item.id === current.taskId);
-          if (task) {
-            task.status = 'cancelled';
-            task.updatedAt = new Date().toISOString();
-          }
+          projectAgentTaskProposalStatus(state, current.id);
           emit('run_status', runId, { status: 'cancelled' });
         },
         { runId, includeActive: false },

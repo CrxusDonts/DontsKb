@@ -449,7 +449,11 @@ docker compose --env-file .env.production -f compose.yaml --profile operations r
   node scripts/cleanup-uploads.mjs --execute
 ```
 
-No arguments also means dry-run. It returns only the eligible count for one batch (maximum 100), not a total backlog count or object URLs. Eligibility is `pending` with `expires_at <= now - 60 seconds`. Dry-run only selects rows and never sends S3 mutation requests. `--execute` independently reselects rows under `FOR UPDATE SKIP LOCKED`, holds the lock across exact recorded object deletion, then retires the intent transactionally. It never trusts a previous preview, deletes by wildcard, or selects active/completed uploads. Completion holding the lock is skipped; cleanup winning prevents later completion. A failure rolls back intent deletion, so retry is safe even if the object was already deleted. Repeat deliberate execute invocations to drain more than one batch. Local mode refuses cleanup; it does not attempt local file garbage collection. Do not run cleanup during backup/recovery maintenance.
+No arguments also means dry-run. Preview returns the eligible count for one batch (maximum 100), not the total backlog or object URLs. Both local and S3 storage are supported; local execution must use the same `ASSET_STORAGE_PATH` as the API. Multipart uploads are registered before writing bytes, just like direct uploads.
+
+Execution claims one intent at a time in a short `FOR UPDATE SKIP LOCKED` transaction, commits terminal `cleaning`, and performs exact-key DELETE outside the transaction. It selects expired intents only after the 60-second signature grace and skips live completion claims. Completion and cleanup claims last 120 seconds; expiry allows recovery, while token checks reject stale activation/finalization. A cleaning intent can never become active again, including after its cleanup lease expires. The S3 request timeout is 30 seconds including GET body consumption; a client timeout does not prove the remote operation never happened.
+
+The result reports `processed` and `failed`: these are this batch's confirmed successful attempts and failed/unconfirmed attempts, not retired intent rows. Successful DELETE keeps the terminal registration and schedules its next eligible check 24 hours later, so a late PUT remains discoverable. Failed DELETE retries after one minute; interrupted workers become eligible after claim expiry. Tombstones are not automatically retired. The command processes at most 100 attempts and exits nonzero on failures; one failure does not roll back previous successful deletions. Repeat deliberate invocations as needed; no scheduler is installed. Completed/active uploads are excluded, and unknown activation COMMIT results never trigger unconditional byte deletion. Do not run cleanup during backup/recovery maintenance.
 
 ## S3 restore smoke
 
@@ -488,7 +492,7 @@ node scripts/cleanup-assets.mjs --dry-run
 
 运行前显式提供目标 `DATABASE_URL` 与附件存储配置；local 路径相对命令工作目录，必须与 API 实际目录一致。命令不会自动加载根 `.env`。仅清理创建超过 24 小时的 active 孤立附件，每次最多处理 100 个；deleting 失败记录会重试。当前正文（包含回收站）、所有历史快照与成功变更回执中的正文引用、Agent 会话引用，以及正常/回收站卡片的 content/preview 附件引用均受保护；未知格式版本、损坏内容或未完成引用投影阻止对应工作区的新删除。当前、历史与成功回执引用在写入时维护，清理以引用索引的 `NOT EXISTS` 查询筛选候选，不再在工作区锁内全量解析正文。
 
-执行时在文档、Agent 和卡片创建共用的工作区事务锁内重新检查引用，所有新增引用路径先获取该锁、再锁成员/实体/资源行；提交 deleting 标记后才删除存储字节，新引用必须验证 active 状态，不能重新引用 deleting 资源；删除成功才清理数据库资源及对应 completed 上传记录。存储失败保留 deleting 状态，重试安全。命令只输出计数，不输出对象 key、签名或凭据；出现失败或阻止时退出码为 1。它不清理历史版本，也不自动定时执行。首次运行先检查 dry-run，本文档不代表生产执行授权。
+执行时在文档、Agent 和卡片创建共用的工作区事务锁内重新检查引用，所有新增引用路径先获取该锁、再锁成员/实体/资源行；提交 deleting 标记后才删除存储字节，新引用必须验证 active 状态，不能重新引用 deleting 资源；删除成功后，在同一短事务内将对应 completed 上传登记转为永久 cleaning、清空 claim 并安排 24 小时后再次检查，再退休 active 元数据；旧 multipart 没有上传登记时，从仍持有的完整资产元数据补建相同 terminal 登记。晚到 PUT 仍可由上传清理命令发现，登记不自动退休。事务提交结果未知时，已提交的登记或未提交前的 deleting 资产仍保留恢复入口。存储失败保留 deleting 状态，重试安全。命令只输出计数，不输出对象 key、签名或凭据；出现失败或阻止时退出码为 1。它不清理历史版本，也不自动定时执行。首次运行先检查 dry-run，本文档不代表生产执行授权。
 
 备份期间除暂停 API 写入外，也必须暂停 pending 与孤立资源清理命令，等待已启动的清理结束后再联合备份数据库和附件；字节删除发生在数据库事务之外。
 
@@ -511,10 +515,17 @@ node scripts/cleanup-assets.mjs --dry-run
 
 ### 页面链接索引重建
 
-`corepack pnpm --filter @dontskb/api db:migrate` 在 Drizzle 增量迁移成功后自动运行 `links:rebuild`，让已有正文中的本站普通超链接进入反向链接索引。Compose 的 migrate 服务与 API 使用同一 `APP_ORIGIN`；独立运行须显式传入目标 `DATABASE_URL` 和 `APP_ORIGIN`（命令不自动加载根 `.env`）。生产部署继续遵循停止写入、备份、迁移与健康验证的既有流程。
+`corepack pnpm --filter @dontskb/api db:migrate` 在 Drizzle 增量迁移成功后先运行 `captures:upgrade-hostnames` 并校验无待处理行，再自动运行 `links:rebuild`，让已有正文中的本站普通超链接进入反向链接索引。Compose 的 migrate 服务与 API 使用同一 `APP_ORIGIN`；独立运行须显式传入目标 `DATABASE_URL` 和 `APP_ORIGIN`（命令不自动加载根 `.env`）。生产部署继续遵循停止写入、备份、迁移与健康验证的既有流程。
 
 需要修复派生索引时可单独运行 `corepack pnpm --filter @dontskb/api links:rebuild`。程序按 100 个页面的游标批次读取，在每页的工作区事务锁内重读正文并替换该页索引；重复执行安全，正常及回收站正文都保留关系，查询仅展示正常来源页面。不修改正文、修订号、更新时间、历史或草稿，只输出处理数量。失败会返回非零状态，修复原因后可重跑；本文档不代表手动执行生产重建的授权。
 
 ## 可选个人博客
 
 BLOG_ORIGIN、BLOG_HOST 与 COMPOSE_PROFILES=blog 开启独立站点。公共页面和媒体必须绕过 CDN 缓存；新增快照与引用表进入既有数据库 / 附件联合备份。域名、Host 分流、健康检查和上线验证见[个人博客](personal-blog.md#可选生产部署)。
+
+
+### Hostname 投影与旧 Agent continuation 升级
+
+`captures:upgrade-hostnames` 全库每批 100 行独立提交，用原始 URL 的 WHATWG 解析结果补齐 hostname；无效来源写入空字符串，不改变来源、回执、revision 或更新时间。中断后重跑 `db:migrate` 即从剩余 null 行继续；只有完整性校验通过才报告成功。API 的含卡片搜索和 `/health/ready` 共享一次成功校验缓存，校验期间或数据库失败不会放行部分搜索，失败后允许重试。`/health/live` 与监听端口仍可在数据库不可达时启动。升级及恢复期间先停所有旧写入端，再执行完整迁移后启动新 API；不得让不会维护 hostname 的旧进程混跑。
+
+增量迁移 `0023_agent_task_latest_run` 将历史 continuation 的 Task 关联到同 conversation/task 内 sequence 最大的 Run，仅修正 `run_id`，保留原始 requestMessageId、目标、结果、验收、状态及时间。迁移后 latest-run guard 继续阻止旧 Run 的迟到 settlement，不引入运行时历史补偿查询。

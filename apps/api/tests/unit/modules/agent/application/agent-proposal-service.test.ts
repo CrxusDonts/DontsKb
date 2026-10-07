@@ -68,6 +68,13 @@ describe('AgentProposalService', () => {
           criteria: ['完成'],
           progress: [],
           status: 'waiting_confirmation',
+          check: {
+            goalRevision: 1,
+            boundaryKey: 'checked',
+            status: 'satisfied',
+            hasFinalDelivery: true,
+            checkedAt: new Date().toISOString(),
+          },
           result: {
             goalRevision: 1,
             summary: '完成',
@@ -84,7 +91,6 @@ describe('AgentProposalService', () => {
       ],
       artifacts: [],
       sequence: 0,
-      checkpoints: {},
     };
     const store = {
       authorize: vi.fn(async () => true),

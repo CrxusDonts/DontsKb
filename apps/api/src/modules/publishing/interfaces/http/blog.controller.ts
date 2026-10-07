@@ -1,9 +1,13 @@
+import { z } from 'zod';
+import { parsePublishingInput } from '../../domain/blog';
 import type { ActorContext } from '@dontskb/shared';
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Put, UseFilters } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, Query, Post, Put, UseFilters } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { InjectActorContext } from '../../../identity/interfaces/http/actor-context.decorator';
 import { PublishingService } from '../../application/publishing-service';
 import {
+  BlogManagementPageDto,
+  BlogManagementTagPageDto,
   BlogPostDraftDto,
   BlogPostRecordDto,
   BlogPrepareDto,
@@ -44,9 +48,42 @@ export class BlogController {
   }
   @Get('posts')
   @Header('Cache-Control', 'no-store')
-  @ApiOkResponse({ type: BlogPostRecordDto, isArray: true })
-  posts(): Promise<BlogPostRecordDto[]> {
-    return this.service.port.managementPosts(this.actor.workspaceId);
+  @ApiOkResponse({ type: BlogManagementPageDto })
+  @ApiQuery({ name: 'cursor', required: false, type: String })
+  @ApiQuery({ name: 'q', required: false, type: String })
+  @ApiQuery({ name: 'tag', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: ['unpublished', 'published', 'withdrawn'] })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  posts(@Query() raw: unknown): Promise<BlogManagementPageDto> {
+    const input = parsePublishingInput(
+      z
+        .object({
+          cursor: z.uuid().optional(),
+          q: z.string().trim().max(100).optional(),
+          tag: z
+            .string()
+            .max(100)
+            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            .optional(),
+          status: z.enum(['unpublished', 'published', 'withdrawn']).optional(),
+          limit: z.coerce.number().int().min(1).max(1000).optional(),
+        })
+        .strict(),
+      raw,
+    );
+    return this.service.port.managementPosts(this.actor.workspaceId, input);
+  }
+  @Get('tags')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: BlogManagementTagPageDto })
+  @ApiQuery({ name: 'cursor', required: false, type: String })
+  @ApiQuery({ name: 'q', required: false, type: String })
+  tags(@Query() raw: unknown): Promise<BlogManagementTagPageDto> {
+    const input = parsePublishingInput(
+      z.object({ cursor: z.string().max(100).optional(), q: z.string().trim().max(100).optional() }).strict(),
+      raw,
+    );
+    return this.service.port.managementTags(this.actor.workspaceId, input);
   }
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
   @Get('sources/:id')

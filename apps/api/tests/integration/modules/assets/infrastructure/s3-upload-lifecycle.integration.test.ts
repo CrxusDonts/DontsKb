@@ -1,3 +1,4 @@
+import { cleanupUploads } from '../../../../../src/modules/assets/application/cleanup-uploads';
 import { createAssetStorageKey, isAssetStorageKey } from '../../../../../src/modules/assets/domain/asset-storage-key';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -297,14 +298,12 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     }
   });
 
-  it('serializes concurrent completions and rolls back a failed activation', async () => {
+  it('serializes concurrent completions after a validation claim is released', async () => {
     const { grant } = await initiate();
     await put(grant);
-    await expect(
-      uploads.complete(actor, grant.assetId, async () => {
-        throw new Error('simulated validation failure');
-      }),
-    ).rejects.toThrow('simulated validation failure');
+    const claim = await uploads.claimCompletion(actor, grant.assetId);
+    if (claim.kind !== 'claimed') throw new Error('Expected claim');
+    await uploads.releaseCompletion(actor, claim.claim);
     const completed = await Promise.all(Array.from({ length: 5 }, () => service.completeUpload(actor, grant.assetId)));
     for (const value of completed) expect(value).toEqual(completed[0]);
     const rows = await client.db
@@ -318,7 +317,7 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     ).rejects.toBeInstanceOf(AssetNotFoundError);
   });
 
-  it('lets a completion holding the row lock finish while cleanup skips it', async () => {
+  it('lets a completion holding a live claim finish while cleanup skips it', async () => {
     const { grant, row } = await initiate();
     await put(grant);
     const started = deferred();
@@ -326,6 +325,7 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     const concurrentService = new AssetService(
       repository,
       {
+        remove: storage.remove.bind(storage),
         put: storage.put.bind(storage),
         read: storage.read.bind(storage),
         direct: {
@@ -346,8 +346,13 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     await started.promise;
     const selected: string[] = [];
     try {
-      await uploads.cleanupExpired(new Date(Date.now() + 3600_000), async key => {
-        selected.push(key);
+      await cleanupUploads({
+        uploads,
+        execute: true,
+        now: new Date(Date.now() + 3660_000),
+        remove: async key => {
+          selected.push(key);
+        },
       });
       expect(selected.includes(row.storageKey)).toBe(false);
     } finally {
@@ -359,32 +364,44 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
     expect((await service.download(actor, result.id)).bytes).toEqual(bytes);
     const activeKey = (await repository.findById(actor.workspaceId, result.id))!.storageKey;
     let activeDeleted = false;
-    await uploads.cleanupExpired(new Date(Date.now() + 3600_000), async key => {
-      if (key === activeKey) activeDeleted = true;
+    await cleanupUploads({
+      uploads,
+      execute: true,
+      now: new Date(Date.now() + 3660_000),
+      remove: async key => {
+        if (key === activeKey) activeDeleted = true;
+      },
     });
     expect(activeDeleted).toBe(false);
   });
 
-  it('enforces expiry grace and retries cleanup after object deletion with database rollback', async () => {
+  it('enforces expiry grace and retries cleanup after a post-delete failure', async () => {
     const { grant, row } = await initiate();
     await put(grant);
     const expiry = new Date(Date.now() - 10_000);
     await client.db.update(assetUploads).set({ expiresAt: expiry }).where(eq(assetUploads.id, grant.assetId));
     await expect(service.completeUpload(actor, grant.assetId)).rejects.toBeInstanceOf(InvalidAssetContentError);
-    expect(await service.cleanupExpiredUploads()).toBe(0);
+    expect((await service.cleanupExpiredUploads()).count).toBe(0);
     expect((await storage.inspect(row.storageKey))?.size).toBe(bytes.length);
     await client.db
       .update(assetUploads)
       .set({ expiresAt: new Date(Date.now() - 120_000) })
       .where(eq(assetUploads.id, grant.assetId));
-    await expect(
-      uploads.cleanupExpired(new Date(Date.now() - 60_000), async key => {
+    const failed = await cleanupUploads({
+      uploads,
+      execute: true,
+      remove: async key => {
         await storage.remove(key);
         throw new Error('simulated post-delete failure');
-      }),
-    ).rejects.toThrow('simulated post-delete failure');
+      },
+    });
+    expect(failed.failed).toBe(1);
+    await client.db
+      .update(assetUploads)
+      .set({ nextCleanupAt: new Date(0) })
+      .where(eq(assetUploads.id, grant.assetId));
     expect((await client.db.select().from(assetUploads).where(eq(assetUploads.id, grant.assetId))).length).toBe(1);
-    expect(await service.cleanupExpiredUploads()).toBe(1);
+    expect((await service.cleanupExpiredUploads()).count).toBe(1);
     expect(await storage.inspect(row.storageKey)).toBeNull();
     await expect(service.completeUpload(actor, grant.assetId)).rejects.toBeInstanceOf(AssetNotFoundError);
   });
@@ -398,15 +415,19 @@ suite('actual S3 signatures and PostgreSQL upload lifecycle', () => {
       .where(eq(assetUploads.id, grant.assetId));
     const started = deferred();
     const release = deferred();
-    const cleanup = uploads.cleanupExpired(new Date(Date.now() - 60_000), async key => {
-      started.resolve();
-      await release.promise;
-      await storage.remove(key);
+    const cleanup = cleanupUploads({
+      uploads,
+      execute: true,
+      remove: async key => {
+        started.resolve();
+        await release.promise;
+        await storage.remove(key);
+      },
     });
     await started.promise;
     const completing = service.completeUpload(actor, grant.assetId).catch((error: unknown) => error);
     release.resolve();
-    expect(await cleanup).toBe(1);
+    expect((await cleanup).count).toBe(1);
     expect(await completing).toBeInstanceOf(AssetNotFoundError);
     expect(await repository.findById(actor.workspaceId, grant.assetId)).toBeNull();
     expect(await storage.inspect(row.storageKey)).toBeNull();

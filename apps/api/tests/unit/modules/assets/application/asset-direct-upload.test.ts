@@ -1,3 +1,4 @@
+import { MemoryAssetUploads } from '../../../../support/asset-upload-memory';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ActorContext } from '@dontskb/shared';
@@ -11,13 +12,10 @@ import {
   type Asset,
 } from '../../../../../src/modules/assets/domain/asset';
 
-import type { AssetUpload } from '../../../../../src/modules/assets/domain/asset-upload';
-
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 const bytes = new TextEncoder().encode('hello');
 function setup(initialNow = new Date('2026-09-06T00:00:00Z')) {
   const active = new Map<string, Asset>();
-  const pending = new Map<string, AssetUpload>();
   const files = new Map<string, Uint8Array>();
   let now = initialNow;
   const repository = {
@@ -29,31 +27,12 @@ function setup(initialNow = new Date('2026-09-06T00:00:00Z')) {
       return asset?.workspaceId === workspaceId ? asset : null;
     },
   };
-  const uploads = {
-    async create(intent: AssetUpload) {
-      pending.set(intent.id, intent);
-    },
-    async complete(owner: ActorContext, id: string, activate: (intent: AssetUpload) => Promise<Asset>) {
-      const intent = pending.get(id);
-      if (!intent || intent.workspaceId !== owner.workspaceId || intent.uploadedBy !== owner.userId)
-        throw new AssetNotFoundError(id);
-      if (active.has(id)) return active.get(id)!;
-      const asset = await activate(intent);
-      active.set(id, asset);
-      return asset;
-    },
-    async cleanupExpired(cutoff: Date, remove: (key: string) => Promise<void>) {
-      let removed = 0;
-      for (const [id, intent] of pending)
-        if (!active.has(id) && intent.expiresAt <= cutoff) {
-          await remove(intent.storageKey);
-          pending.delete(id);
-          removed++;
-        }
-      return removed;
-    },
-  };
+  const uploads = new MemoryAssetUploads(repository, () => now);
+  const pending = uploads.pending;
   const storage = {
+    async remove(key: string) {
+      files.delete(key);
+    },
     async put(key: string, data: Uint8Array) {
       files.set(key, data);
     },
@@ -228,7 +207,7 @@ describe('direct upload lifecycle', () => {
     files.set(pending.get(expired.assetId)!.storageKey, bytes);
     advance();
     await expect(service.completeUpload(actor, expired.assetId)).rejects.toBeInstanceOf(InvalidAssetContentError);
-    expect(await service.cleanupExpiredUploads()).toBe(1);
+    expect((await service.cleanupExpiredUploads()).count).toBe(1);
     await expect(service.completeUpload(actor, grant.assetId)).resolves.toEqual(result);
     expect(files.size).toBe(1);
   });

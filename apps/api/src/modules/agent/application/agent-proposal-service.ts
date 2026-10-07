@@ -20,12 +20,7 @@ import { noopAgentObserver, type AgentObserver } from './agent-observer';
 import { AgentStore } from './agent-store';
 import { projectAgentTaskProposalStatus } from './agent-task-completion';
 
-function publicProposal({
-  request: _request,
-  decisionOperationId: _decisionOperationId,
-  decisionHash: _decisionHash,
-  ...proposal
-}: AgentProposal) {
+function publicProposal({ request: _request, decisionHash: _decisionHash, ...proposal }: AgentProposal) {
   return proposal;
 }
 

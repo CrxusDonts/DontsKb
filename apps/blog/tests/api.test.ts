@@ -11,7 +11,9 @@ describe('anonymous blog reader', () => {
     await expect(reader.site()).rejects.toMatchObject({ status: 503 });
     expect(options).toMatchObject({ redirect: 'error', cache: 'no-store' });
     await expect(
-      createBlogReader('http://api:3000', async () => new Response('{}', { status: 404 })).post('missing'),
+      createBlogReader('http://api:3000', async () => new Response('not a JSON error body', { status: 404 })).post(
+        'missing',
+      ),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
       createBlogReader('http://api:3000', async () => new Response('not json')).site(),
@@ -45,4 +47,19 @@ describe('anonymous blog reader', () => {
     expect(xml).toContain('https://blog.example/blog/hello');
     expect(xml).toContain('&lt;hello&gt;');
   });
+});
+
+it('shares one deadline across reads and refuses malformed list entries', async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const reader = createBlogReader('http://api:3000', async (_url, init) => {
+    signals.push(init?.signal);
+    return Response.json({ items: [], page: 1, total: 0 });
+  });
+  await reader.posts();
+  await reader.posts(2);
+  expect(signals[0]).toBe(signals[1]);
+  const malformed = createBlogReader('http://api:3000', async () =>
+    Response.json({ items: [{ slug: 4 }], page: 1, total: 1 }),
+  );
+  await expect(malformed.posts()).rejects.toMatchObject({ status: 503 });
 });

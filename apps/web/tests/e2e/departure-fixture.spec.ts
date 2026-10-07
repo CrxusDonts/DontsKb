@@ -105,7 +105,11 @@ test('desktop close preserves a local draft when the server is offline', async (
     });
     try {
       return await new Promise<string>((resolve, reject) => {
-        const request = database.transaction('drafts').objectStore('drafts').get('fixture-parent');
+        const request = database
+          .transaction('sessions')
+          .objectStore('sessions')
+          .index('documentId')
+          .get('fixture-parent');
         request.onsuccess = () => resolve(JSON.stringify(request.result?.content));
         request.onerror = () => reject(request.error);
       });

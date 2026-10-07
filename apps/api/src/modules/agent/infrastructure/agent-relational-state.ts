@@ -127,6 +127,32 @@ export async function projectState(
           .where(and(eq(agentTasks.conversationId, id), scope ? inArray(agentTasks.id, selectedTaskIds) : undefined))
           .orderBy(agentTasks.createdAt)
       : [];
+  // Legacy checks predate hasFinalDelivery. Recover that single fact from the
+  // authoritative assistant row, scoped to the checked goal's latest run.
+  const legacy = tasks.filter(
+    task => task.check?.goalRevision === task.goalRevision && task.check.hasFinalDelivery === undefined,
+  );
+  if (legacy.length) {
+    const finalRuns = includeMessages
+      ? messages.filter(message => message.role === 'assistant' && message.text.trim()).map(message => message.runId)
+      : (
+          await db
+            .select({ runId: agentMessages.runId })
+            .from(agentMessages)
+            .where(
+              and(
+                eq(agentMessages.conversationId, id),
+                inArray(
+                  agentMessages.runId,
+                  legacy.map(task => task.runId),
+                ),
+                eq(agentMessages.role, 'assistant'),
+                sql`length(trim(${agentMessages.text})) > 0`,
+              ),
+            )
+        ).map(message => message.runId);
+    for (const task of legacy) task.check = { ...task.check!, hasFinalDelivery: finalRuns.includes(task.runId) };
+  }
   // A resumed task may still require receipts from an earlier run. Load those
   // explicit proposal IDs without dragging in the rest of the conversation.
   if (scope && !includeTimeline && scope.includeProposals !== false) {
@@ -181,7 +207,6 @@ export async function projectState(
       updatedAt: row.updatedAt.toISOString(),
     },
     sequence: row.sequence,
-    checkpoints: {},
     messages: messages.map(m => ({
       id: m.id,
       runId: m.runId,
@@ -274,7 +299,6 @@ export async function persistState(
     if (before[key].some(row => !after[key].some(current => current.id === row.id)))
       throw new Error('Agent history rows cannot be removed by a control mutation');
   }
-  if (Object.keys(after.checkpoints).length) throw new Error('Use saveCheckpoint to persist checkpoints');
   for (const run of after.runs) {
     const previous = before.runs.find(r => r.id === run.id);
     if (!previous) await tx.insert(agentRuns).values({ ...runValues(run), sequence: ++counters.runSequence });
@@ -402,6 +426,7 @@ export async function persistState(
     else {
       const previousValues = {
         ...values,
+        runId: previous.runId,
         goal: previous.goal,
         goalRevision: previous.goalRevision,
         delivery: previous.delivery,

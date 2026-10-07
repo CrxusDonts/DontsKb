@@ -46,8 +46,6 @@ export abstract class AgentStore {
     type: string,
     payload: Record<string, unknown>,
   ): Promise<void>;
-  abstract saveCheckpoint(actor: ActorContext, id: string, run: AgentRun, messages: unknown[]): Promise<void>;
-  abstract loadCheckpoint(actor: ActorContext, id: string, beforeRunId: string): Promise<unknown[]>;
   abstract readControl(actor: ActorContext, id: string, scope?: AgentControlScope): Promise<AgentState>;
   abstract mutateControl<T>(
     actor: ActorContext,
@@ -69,7 +67,10 @@ export abstract class AgentStore {
       nextCursor: string | null;
     }
   >;
-  abstract readSnapshot(actor: ActorContext, id: string): Promise<AgentState & { nextMessageCursor: string | null }>;
+  abstract readSnapshot(
+    actor: ActorContext,
+    id: string,
+  ): Promise<AgentState & { nextMessageCursor: string | null; live: Record<string, string> }>;
   abstract create(actor: ActorContext, id: string, title: string): Promise<Conversation>;
   abstract list(
     actor: ActorContext,

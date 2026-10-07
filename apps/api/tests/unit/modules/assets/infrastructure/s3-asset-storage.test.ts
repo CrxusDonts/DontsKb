@@ -1,6 +1,6 @@
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssetTooLargeError, MAX_ASSET_SIZE_BYTES } from '../../../../../src/modules/assets/domain/asset';
 import { AssetStorageError } from '../../../../../src/modules/assets/domain/asset-upload';
 import { S3AssetStorage } from '../../../../../src/modules/assets/infrastructure/s3-asset-storage';
@@ -11,6 +11,7 @@ describe('S3 bounded response handling', () => {
   afterEach(async () => {
     for (const close of dispose.reverse()) await close();
     dispose.length = 0;
+    vi.restoreAllMocks();
   });
   async function setup(handler: RequestListener) {
     const server = createServer(handler);
@@ -113,6 +114,33 @@ describe('S3 bounded response handling', () => {
     expect(head?.size).toBe(5);
     await expect(storage.read(key, head!.etag)).rejects.toBeInstanceOf(AssetTooLargeError);
     expect(conditional).toBe('"original"');
+  });
+  it('bounds stalled GET body consumption after response headers arrive', async () => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(100));
+    let closed!: () => void;
+    const socketClosed = new Promise<void>(resolve => {
+      closed = resolve;
+    });
+    const storage = await setup((_request, response) => {
+      response.once('close', closed);
+      response.writeHead(200, { 'Content-Type': 'text/plain' });
+      response.write('partial'); // Keep the response open indefinitely.
+    });
+    const outcome = await Promise.race([
+      storage.read(key).then(
+        () => 'resolved',
+        error => error,
+      ),
+      new Promise(resolve => setTimeout(() => resolve('body timeout missing'), 500)),
+    ]);
+    expect(outcome).toBeInstanceOf(AssetStorageError);
+    expect(
+      await Promise.race([
+        socketClosed.then(() => true),
+        new Promise(resolve => setTimeout(() => resolve(false), 500)),
+      ]),
+    ).toBe(true);
   });
   it('maps upstream failures to sanitized errors without exposing request diagnostics', async () => {
     const storage = await setup((_request, response) => {

@@ -155,6 +155,27 @@
       "when": 1791348962342,
       "tag": "0021_capture_enrichment",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1791359021825,
+      "tag": "0022_asset_upload_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1791361591552,
+      "tag": "0023_agent_task_latest_run",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1791368617974,
+      "tag": "0024_remove_legacy_agent_checkpoints",
+      "breakpoints": true
     }
   ]
 }

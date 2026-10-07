@@ -34,7 +34,14 @@ const content: EditorDocument = {
 };
 function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[] = []) {
   const api = {
-    posts: vi.fn(async () => knownPosts),
+    posts: vi.fn(async () => ({ items: knownPosts, total: knownPosts.length, nextCursor: null })),
+    tags: vi.fn(async () => ({
+      items: knownPosts.flatMap(
+        value => (value as { metadata: { tags: { name: string; slug: string }[] } }).metadata.tags,
+      ),
+      total: knownPosts.length,
+      nextCursor: null,
+    })),
     source: vi.fn(async () => {
       if (sourceError) throw sourceError;
       return { origin: 'https://blog.example.test', post, sourceRevision: 2 };
@@ -293,6 +300,7 @@ it('reuses the managed tag address after a display-name rename instead of invent
   await screen.findByDisplayValue('这是正在编辑的最新正文。');
   await screen.findByRole('button', { name: '使用已有标签 智能工具' });
   fireEvent.change(screen.getByLabelText('标签'), { target: { value: '智能工具' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: '添加标签' })).toBeEnabled());
   fireEvent.keyDown(screen.getByLabelText('标签'), { key: 'Enter' });
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
@@ -330,7 +338,7 @@ it('deduplicates AI suggestions after baseline and catalog names resolve to the 
     [{ id: 'known', metadata: { tags: [{ name: 'AI', slug: 'ai' }] } }],
   );
   await screen.findByDisplayValue('原摘要');
-  await waitFor(() => expect(api.posts).toHaveBeenCalledOnce());
+  await waitFor(() => expect(api.tags).toHaveBeenCalled());
   fireEvent.click(screen.getByRole('button', { name: 'AI 整理' }));
   await screen.findByDisplayValue('AI 标题');
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
@@ -340,4 +348,29 @@ it('deduplicates AI suggestions after baseline and catalog names resolve to the 
   expect(saved.tags).toHaveLength(1);
   expect(saved.tags[0]).toMatchObject({ slug: 'ai' });
   expect(api.publish).not.toHaveBeenCalled();
+});
+
+it('keeps a pasted tag name when Enter arrives before its authoritative lookup and while the response is pending', async () => {
+  const { api } = fixture();
+  await screen.findByDisplayValue('这是正在编辑的最新正文。');
+  let resolve!: (value: { items: { name: string; slug: string }[]; total: number; nextCursor: null }) => void;
+  const pending = new Promise<{ items: { name: string; slug: string }[]; total: number; nextCursor: null }>(done => {
+    resolve = done;
+  });
+  api.tags.mockImplementation(() => pending);
+  const input = screen.getByLabelText('标签');
+  fireEvent.change(input, { target: { value: '智能工具' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.queryByRole('button', { name: '移除标签 智能工具' })).not.toBeInTheDocument();
+  expect(input).toHaveValue('智能工具');
+  await waitFor(() => expect(api.tags).toHaveBeenCalledWith({ q: '智能工具' }));
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.queryByRole('button', { name: '移除标签 智能工具' })).not.toBeInTheDocument();
+  resolve({ items: [{ name: '智能工具', slug: 'ai-tools' }], total: 1, nextCursor: null });
+  await screen.findByRole('button', { name: '使用已有标签 智能工具' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
+  expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ tags: [{ name: '智能工具', slug: 'ai-tools' }] });
 });

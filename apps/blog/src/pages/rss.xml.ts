@@ -1,8 +1,9 @@
 import type { APIRoute } from 'astro';
-import { allPosts, blogReader, feedXml, publicOrigin } from '../lib/api';
+import { blogReader, feedXml, publicOrigin } from '../lib/api';
 export const GET: APIRoute = async () => {
-  const [site, posts] = await Promise.all([blogReader().site(), allPosts()]);
-  return new Response(feedXml(publicOrigin(), site.name, posts), {
+  const reader = blogReader();
+  const [site, page] = await Promise.all([reader.site(), reader.feed()]);
+  return new Response(feedXml(publicOrigin(), site.name, page.items), {
     headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' },
   });
 };

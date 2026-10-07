@@ -38,9 +38,18 @@ const posts = [
   post('two', [{ name: '人工智能', slug: 'ai' }]),
   post('three', [{ name: '写作', slug: 'writing' }]),
 ];
+function readFixture(path: string, options?: { params: { query: { tag?: string; q?: string } } }) {
+  const query = options?.params.query;
+  const data = path.endsWith('/tags')
+    ? collectBlogTags(posts)
+        .filter(group => [group.tag.slug, ...group.names].some(value => value.includes(query?.q ?? '')))
+        .map(group => ({ ...group.tag, names: group.names, count: group.posts.length }))
+    : posts.filter(post => !query?.tag || post.metadata.tags.some(tag => tag.slug === query.tag));
+  return Promise.resolve({ data: { items: data, total: data.length, nextCursor: null } });
+}
 beforeEach(() => {
   client.POST.mockReset();
-  client.GET.mockReset();
+  client.GET.mockReset().mockImplementation(readFixture);
 });
 it('groups by stable slug, counts distinct articles and exposes inconsistent display names', () => {
   const tags = collectBlogTags(posts);
@@ -48,13 +57,13 @@ it('groups by stable slug, counts distinct articles and exposes inconsistent dis
   expect(tags.find(value => value.tag.slug === 'ai')).toMatchObject({ names: ['AI', '人工智能'] });
   expect(tags.find(value => value.tag.slug === 'ai')?.posts.map(value => value.id)).toEqual(['one', 'two']);
 });
-it('searches tags and shows associated article sources', () => {
+it('searches tags and shows associated article sources', async () => {
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('搜索标签'), { target: { value: '人工智能' } });
-  expect(screen.getByRole('button', { name: '重命名 AI' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: '重命名 AI' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重命名 写作' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '关联文章 AI' }));
-  expect(screen.getByRole('link', { name: '文章one' })).toHaveAttribute('href', '/documents/one-source');
+  expect(await screen.findByRole('link', { name: '文章one' })).toHaveAttribute('href', '/documents/one-source');
 });
 it('reviews the exact rename scope and updates drafts without publishing or changing the tag URL', async () => {
   const onPostsChange = vi.fn();
@@ -68,10 +77,11 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
   }));
   client.POST.mockResolvedValue({ data: changed });
   render(<BlogTagManager posts={posts} onPostsChange={onPostsChange} />);
-  fireEvent.click(screen.getByRole('button', { name: '重命名 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '智能工具' } });
   expect(client.POST).not.toHaveBeenCalled();
-  expect(screen.getByText(/2 篇文章的发布草稿/)).toBeInTheDocument();
+  expect(await screen.findByText(/2 篇文章的发布草稿/)).toBeInTheDocument();
+  await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await waitFor(() =>
     expect(client.POST).toHaveBeenCalledWith('/api/v1/blog/tags/changes', {
@@ -92,9 +102,12 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
 it('merges into an existing canonical tag and previews removal without publishing', async () => {
   client.POST.mockResolvedValue({ data: posts.slice(0, 2) });
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '合并 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '合并 AI' }));
+  await screen.findByRole('link', { name: '文章one' });
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '合并到' })).toBeEnabled());
   fireEvent.click(screen.getByRole('combobox', { name: '合并到' }));
   fireEvent.click(await screen.findByRole('option', { name: '写作' }));
+  await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await waitFor(() =>
     expect(client.POST).toHaveBeenCalledWith(
@@ -106,29 +119,35 @@ it('merges into an existing canonical tag and previews removal without publishin
 it('a conflict retains inputs, reports failure and offers a fresh read instead of claiming success', async () => {
   client.POST.mockResolvedValue({ error: { detail: '文章资料已变化' }, response: new Response('', { status: 409 }) });
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '重命名 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '保留输入' } });
+  await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await screen.findByRole('alert');
   expect(screen.getByLabelText('标签名称')).toHaveValue('保留输入');
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: '重新读取标签' })).toBeEnabled();
   expect(screen.queryByText(/已更新/)).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeDisabled();
+  await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   expect(client.POST).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
-  fireEvent.click(screen.getByRole('button', { name: '重命名 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '保留输入' } });
   expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeDisabled();
-  client.GET.mockResolvedValue({ data: posts });
+  client.GET.mockImplementation(readFixture);
+  await waitFor(() =>
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: '重新读取标签' })).toBeEnabled(),
+  );
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新读取标签' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeEnabled());
 });
 it('removal requires review and sends null replacement only for affected articles', async () => {
   client.POST.mockResolvedValue({ data: posts.slice(0, 2) });
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '移除 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '移除 AI' }));
   expect(client.POST).not.toHaveBeenCalled();
+  await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await waitFor(() =>
     expect(client.POST).toHaveBeenCalledWith(
@@ -137,19 +156,20 @@ it('removal requires review and sends null replacement only for affected article
     ),
   );
 });
-it('blocks editing while another publication result is unknown', () => {
+it('blocks editing while another publication result is unknown', async () => {
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} blocked />);
-  expect(screen.getByRole('button', { name: '重命名 AI' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: '重命名 AI' })).toBeDisabled();
 });
 
 it('an uncertain response requires a successful refresh even when the first reload fails', async () => {
   client.POST.mockRejectedValue(new Error('连接中断'));
-  client.GET.mockRejectedValueOnce(new Error('仍然无法读取')).mockResolvedValueOnce({ data: posts });
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '移除 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '移除 AI' }));
+  await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await screen.findByRole('alert');
   expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeDisabled();
+  client.GET.mockRejectedValueOnce(new Error('仍然无法读取'));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新读取标签' }));
   await screen.findByText('仍然无法读取');
   expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeDisabled();

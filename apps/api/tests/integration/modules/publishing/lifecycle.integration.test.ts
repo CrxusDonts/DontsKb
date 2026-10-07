@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { createEmptyDocument } from '@dontskb/editor';
 import type { DocumentId } from '@dontskb/shared';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../src/db/client';
-import { assets, documents } from '../../../../src/db/schema';
+import { assets, blogAssetReferences, documents, workspaces } from '../../../../src/db/schema';
 import { DrizzleAssetCleanupRepository } from '../../../../src/modules/assets/infrastructure/drizzle-asset-cleanup-repository';
 import { DocumentService } from '../../../../src/modules/knowledge/application/document-service';
 import { DrizzleDocumentRepository } from '../../../../src/modules/knowledge/infrastructure/drizzle-document-repository';
@@ -15,10 +15,27 @@ import { requireIntegrationDatabaseUrl } from '../../../support/integration-data
 import { seedWorkspaceOwner } from '../../../support/integration-seeds';
 
 const client = createDatabaseClient(requireIntegrationDatabaseUrl());
-afterAll(() => client.close());
-it('serializes concurrent confirmations, isolates inline/download roles, and protects snapshots from cleanup', async () => {
+const ownedWorkspaces: string[] = [];
+async function owner() {
   const actor = await seedWorkspaceOwner(client.db);
-  const stranger = await seedWorkspaceOwner(client.db);
+  ownedWorkspaces.push(actor.workspaceId);
+  return actor;
+}
+afterAll(async () => {
+  try {
+    if (ownedWorkspaces.length) {
+      await client.db.delete(blogAssetReferences).where(inArray(blogAssetReferences.workspaceId, ownedWorkspaces));
+      await client.db.delete(documents).where(inArray(documents.workspaceId, ownedWorkspaces));
+      await client.db.delete(workspaces).where(inArray(workspaces.id, ownedWorkspaces));
+      await client.db.delete(assets).where(inArray(assets.workspaceId, ownedWorkspaces));
+    }
+  } finally {
+    await client.close();
+  }
+});
+it('serializes concurrent confirmations, isolates inline/download roles, and protects snapshots from cleanup', async () => {
+  const actor = await owner();
+  const stranger = await owner();
   const writer = new DocumentService(
     new DrizzleDocumentRepository(client.db),
     new DrizzleDocumentWriteAdapter(client.db),
@@ -93,7 +110,7 @@ it('serializes concurrent confirmations, isolates inline/download roles, and pro
   expect((await store.publicTags()).some(tag => tag.slug === 'searchable')).toBe(false);
 });
 it('publishes site profile only on confirmation and expires temporary image retention atomically', async () => {
-  const actor = await seedWorkspaceOwner(client.db);
+  const actor = await owner();
   const store = new DrizzlePublishingStore(client.db);
   const service = new PublishingService(store, 'https://blog.example', 'https://private.example');
   const assetId = randomUUID();

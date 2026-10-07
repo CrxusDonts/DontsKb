@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { BlogPage, BlogPost, BlogPostSummary, BlogTag } from '@dontskb/blog-content';
-import { and, asc, desc, eq, ilike, lte, or, sql } from 'drizzle-orm';
+import type { BlogPage, BlogPost, BlogTag } from '@dontskb/blog-content';
+import { and, asc, desc, eq, gt, ilike, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
   assets,
@@ -14,7 +14,12 @@ import {
 } from '../../../db/schema';
 import { publicationAsset } from '../../assets/public/publication';
 import { publicationDocument } from '../../knowledge/public/transactions';
-import type { PublishingPort, PublishingTransaction } from '../application/publishing-port';
+import type {
+  ManagementQuery,
+  PublishingPort,
+  PublishingTransaction,
+  SitemapRange,
+} from '../application/publishing-port';
 import { type PostRecord, PublishingError, type VersionRecord } from '../domain/blog';
 
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
@@ -37,10 +42,6 @@ function toPost(record: PostRecord, version: VersionRecord): BlogPost {
     headings: version.projection.headings,
     rendererVersion: version.projection.rendererVersion,
   };
-}
-function summary(post: BlogPost): BlogPostSummary {
-  const { html: _html, headings: _headings, rendererVersion: _renderer, ...value } = post;
-  return value;
 }
 function transactionPort(tx: Transaction, workspaceId: string): PublishingTransaction {
   const getPost = async (id: string) => {
@@ -203,14 +204,85 @@ export class DrizzlePublishingStore implements PublishingPort {
       throw new PublishingError('UNAVAILABLE', '发布服务暂时不可用。');
     }
   }
-  async managementPosts(workspaceId: string): Promise<PostRecord[]> {
-    const rows = await this.db
-      .select()
-      .from(blogPosts)
-      .where(eq(blogPosts.workspaceId, workspaceId))
-      .orderBy(asc(blogPosts.id))
-      .limit(1000);
-    return rows.map(row => ({ ...row.payload, sourceDocumentId: row.sourceDocumentId }));
+  async managementPosts(workspaceId: string, input: ManagementQuery = {}) {
+    const conditions = [eq(blogPosts.workspaceId, workspaceId)];
+    if (input.status) conditions.push(eq(blogPosts.status, input.status));
+    if (input.tag)
+      conditions.push(
+        sql`EXISTS (SELECT 1 FROM jsonb_array_elements(${blogPosts.payload}->'metadata'->'tags') t WHERE t->>'slug' = ${input.tag})`,
+      );
+    if (input.q) {
+      const pattern = `%${input.q.replace(/[\\%_]/g, value => `\\${value}`)}%`;
+      conditions.push(
+        sql`(${blogPosts.payload}->'metadata'->>'title' ILIKE ${pattern} OR EXISTS (SELECT 1 FROM jsonb_array_elements(${blogPosts.payload}->'metadata'->'tags') t WHERE t->>'name' ILIKE ${pattern}))`,
+      );
+    }
+    return this.db.transaction(
+      async tx => {
+        const [count] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(blogPosts)
+          .where(and(...conditions));
+        const size = Math.min(input.limit ?? 50, 1000);
+        const rows = await tx
+          .select()
+          .from(blogPosts)
+          .where(and(...conditions, ...(input.cursor ? [gt(blogPosts.id, input.cursor)] : [])))
+          .orderBy(asc(blogPosts.id))
+          .limit(size + 1);
+        const items = rows.slice(0, size).map(row => ({ ...row.payload, sourceDocumentId: row.sourceDocumentId }));
+        return { items, total: count?.count ?? 0, nextCursor: rows.length > size ? items.at(-1)!.id : null };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+  async managementTags(workspaceId: string, input: { cursor?: string | undefined; q?: string | undefined } = {}) {
+    const pattern = `%${(input.q ?? '').replace(/[\\%_]/g, value => `\\${value}`)}%`;
+    const result = await this.db.execute<{
+      items: { name: string; slug: string; names: string[]; count: number }[];
+      total: number;
+    }>(sql`
+      WITH tags AS (SELECT min(t->>'name') AS name, t->>'slug' AS slug, array_agg(DISTINCT t->>'name') AS names, count(*)::int AS count
+        FROM blog_posts p CROSS JOIN LATERAL jsonb_array_elements(p.payload->'metadata'->'tags') t
+        WHERE p.workspace_id = ${workspaceId} GROUP BY t->>'slug'),
+      filtered AS (SELECT * FROM tags WHERE slug ILIKE ${pattern} OR EXISTS (SELECT 1 FROM unnest(names) n WHERE n ILIKE ${pattern})),
+      page AS (SELECT * FROM filtered WHERE (${input.cursor ?? null}::text IS NULL OR slug > ${input.cursor ?? null}) ORDER BY slug LIMIT 51)
+      SELECT coalesce((SELECT jsonb_agg(page ORDER BY slug) FROM page), '[]'::jsonb) AS items, (SELECT count(*)::int FROM filtered) AS total`);
+    const rows = result.rows[0]?.items ?? [];
+    return {
+      items: rows.slice(0, 50),
+      total: result.rows[0]?.total ?? 0,
+      nextCursor: rows.length > 50 ? rows[49]!.slug : null,
+    };
+  }
+  async sitemapRanges() {
+    const result = await this.db.execute<{ boundary: string }>(sql`
+      WITH ordered AS (SELECT id, row_number() OVER (ORDER BY id) AS n FROM blog_posts WHERE status = 'published')
+      SELECT id AS boundary FROM ordered WHERE n % 1000 = 0 ORDER BY id LIMIT 50000`);
+    if (result.rows.length >= 50000) throw new PublishingError('UNAVAILABLE', '站点地图索引超过协议容量。');
+    const boundaries = result.rows.map(row => row.boundary);
+    return [null, ...boundaries].map((lower, index) => ({ lower, upper: boundaries[index] ?? null }));
+  }
+  async sitemapEntries(range: SitemapRange) {
+    return this.db.transaction(
+      async tx => {
+        const rows = await tx
+          .select({ slug: blogPosts.slug, updatedAt: sql<string>`${blogPosts.payload}->>'updatedAt'` })
+          .from(blogPosts)
+          .where(
+            and(
+              eq(blogPosts.status, 'published'),
+              ...(range.lower ? [gt(blogPosts.id, range.lower)] : []),
+              ...(range.upper ? [lte(blogPosts.id, range.upper)] : []),
+            ),
+          )
+          .orderBy(asc(blogPosts.id))
+          .limit(1001);
+        if (rows.length > 1000) throw new PublishingError('UNAVAILABLE', '站点地图分片已变化，请重新读取索引。');
+        return rows.map(row => ({ slug: row.slug!, updatedAt: row.updatedAt }));
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
   }
   async publicSite() {
     const [row] = await this.db
@@ -220,7 +292,13 @@ export class DrizzlePublishingStore implements PublishingPort {
       .limit(1);
     return row?.payload.published ?? null;
   }
-  async publicPosts(input: { page: number; query?: string; tag?: string }): Promise<BlogPage> {
+  async publicPosts(input: {
+    page: number;
+    query?: string;
+    tag?: string;
+    chronological?: boolean;
+    limit?: number;
+  }): Promise<BlogPage> {
     const conditions = [eq(blogPosts.status, 'published'), eq(blogVersions.number, blogPosts.currentVersion)];
     if (input.query) {
       const pattern = `%${input.query.replace(/[\\%_]/g, value => `\\${value}`)}%`;
@@ -239,19 +317,30 @@ export class DrizzlePublishingStore implements PublishingPort {
     const where = and(...conditions);
     const from = () =>
       this.db
-        .select({ post: blogPosts.payload, sourceId: blogPosts.sourceDocumentId, version: blogVersions.payload })
+        .select({
+          id: blogPosts.id,
+          slug: blogPosts.slug,
+          title: sql<string>`${blogVersions.payload}->'metadata'->>'title'`,
+          summary: sql<string>`${blogVersions.payload}->'metadata'->>'summary'`,
+          tags: sql<BlogTag[]>`${blogVersions.payload}->'metadata'->'tags'`,
+          pinned: sql<boolean>`(${blogVersions.payload}->'metadata'->>'pinned')::boolean`,
+          cover: sql<string | null>`${blogVersions.payload}->>'cover'`,
+          publishedAt: sql<string>`${blogPosts.payload}->>'publishedAt'`,
+          updatedAt: sql<string>`${blogPosts.payload}->>'updatedAt'`,
+          readingMinutes: sql<number>`(${blogVersions.payload}->'projection'->>'readingMinutes')::int`,
+        })
         .from(blogPosts)
         .innerJoin(blogPostSearch, eq(blogPostSearch.postId, blogPosts.id))
         .innerJoin(blogVersions, eq(blogVersions.id, blogPostSearch.versionId));
     const rows = await from()
       .where(where)
       .orderBy(
-        desc(sql`(${blogVersions.payload}->'metadata'->>'pinned')::boolean`),
+        ...(input.chronological ? [] : [desc(sql`(${blogVersions.payload}->'metadata'->>'pinned')::boolean`)]),
         desc(sql`${blogPosts.payload}->>'publishedAt'`),
         asc(blogPosts.id),
       )
-      .limit(20)
-      .offset((input.page - 1) * 20);
+      .limit(input.limit ?? 20)
+      .offset((input.page - 1) * (input.limit ?? 20));
     const [count] = await this.db
       .select({ count: sql<number>`count(*)::int` })
       .from(blogPosts)
@@ -259,7 +348,7 @@ export class DrizzlePublishingStore implements PublishingPort {
       .innerJoin(blogVersions, eq(blogVersions.id, blogPostSearch.versionId))
       .where(where);
     return {
-      items: rows.map(row => summary(toPost({ ...row.post, sourceDocumentId: row.sourceId }, row.version))),
+      items: rows.map(row => ({ ...row, slug: row.slug! })),
       page: input.page,
       total: count?.count ?? 0,
     };

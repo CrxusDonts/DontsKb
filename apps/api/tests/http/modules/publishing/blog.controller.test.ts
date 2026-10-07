@@ -15,8 +15,8 @@ import type {
   PublishingPort,
   PublishingTransaction,
 } from '../../../../src/modules/publishing/application/publishing-port';
-import type { PostRecord } from '../../../../src/modules/publishing/domain/blog';
 import { PublishingService } from '../../../../src/modules/publishing/application/publishing-service';
+import type { PostRecord } from '../../../../src/modules/publishing/domain/blog';
 import { BlogController } from '../../../../src/modules/publishing/interfaces/http/blog.controller';
 import { PublicBlogController } from '../../../../src/modules/publishing/interfaces/http/public-blog.controller';
 import { listenTestHttpApp, testActor } from '../../../support/http-testing';
@@ -83,6 +83,8 @@ const port = {
     rendererVersion: 1,
   }),
   publicTags: async () => [],
+  sitemapRanges: async () => [{ lower: null, upper: null }],
+  sitemapEntries: async () => [{ slug: post.slug, updatedAt: post.updatedAt }],
   publicMedia: async () => null,
 } as unknown as PublishingPort;
 const assets = { streamPublicationAsset: vi.fn(async () => Readable.from(Buffer.from('avatar'))) };
@@ -161,6 +163,17 @@ describe('blog HTTP privacy boundary', () => {
     await request(app.getHttpServer()).post('/api/v1/public/blog/posts').send({}).expect(401);
     await request(app.getHttpServer()).get('/api/v1/public/blog/private-probe').expect(401);
   });
+  it.each(['archive', 'feed', 'sitemap', 'sitemap/entries'])(
+    'allows anonymous GET %s without exposing writes',
+    async path => {
+      await request(app.getHttpServer())
+        .get(`/api/v1/public/blog/${path}`)
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
+      await request(app.getHttpServer()).post(`/api/v1/public/blog/${path}`).send({}).expect(401);
+      await request(app.getHttpServer()).get('/api/v1/blog/tags').expect(401);
+    },
+  );
   it('changes only authenticated draft tags and preserves the public article', async () => {
     const result = await request(app.getHttpServer())
       .post('/api/v1/blog/tags/changes')

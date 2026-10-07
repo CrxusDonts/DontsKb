@@ -15,12 +15,13 @@ import type { AssetRepository } from '../domain/asset-repository';
 import type { AssetStorage } from '../domain/asset-storage';
 import { createAssetStorageKey } from '../domain/asset-storage-key';
 import { AssetStorageError, type AssetUploadRepository, DirectUploadUnavailableError } from '../domain/asset-upload';
-import { UPLOAD_CLEANUP_GRACE_MS } from './cleanup-uploads';
+import { cleanupUploads } from './cleanup-uploads';
+import type { UploadClaim } from '../domain/asset-upload';
 
 type AssetServiceOptions = {
   createId?: () => string;
   now?: () => Date;
-  uploads?: AssetUploadRepository;
+  uploads: AssetUploadRepository;
   uploadTtlSeconds?: number;
   readTtlSeconds?: number;
 };
@@ -32,7 +33,7 @@ export class AssetService {
   constructor(
     private readonly assets: AssetRepository,
     private readonly storage: AssetStorage,
-    private readonly options: AssetServiceOptions = {},
+    private readonly options: AssetServiceOptions,
   ) {
     this.createId = options.createId ?? randomUUID;
     this.now = options.now ?? (() => new Date());
@@ -68,8 +69,17 @@ export class AssetService {
       createdAt: now,
     } satisfies Asset;
 
-    await this.storage.put(storageKey, input.bytes, validated.mimeType);
-    await this.assets.save(asset);
+    await this.options.uploads.create({
+      ...asset,
+      expectedSize: asset.size,
+      expiresAt: new Date(now.getTime() + 600_000),
+    });
+    const claimed = await this.options.uploads.claimCompletion(actor, id);
+    if (claimed.kind !== 'claimed') throw new AssetStorageError();
+    await this.withClaim(actor, claimed.claim, async () => {
+      await this.storage.put(storageKey, input.bytes, validated.mimeType);
+      return asset;
+    });
     return toAssetMetadata(asset);
   }
 
@@ -100,7 +110,7 @@ export class AssetService {
     const validated = validateAssetUploadMetadata(input);
     const direct = this.storage.direct;
     const uploads = this.options.uploads;
-    if (!direct || !uploads) throw new DirectUploadUnavailableError();
+    if (!direct) throw new DirectUploadUnavailableError();
     const now = this.now();
     const expiresAt = new Date(now.getTime() + (this.options.uploadTtlSeconds ?? 600) * 1000);
     const id = this.createId();
@@ -119,8 +129,8 @@ export class AssetService {
       createdAt: now,
       expiresAt,
     };
-    const signed = await direct.signUpload(upload.storageKey, upload.mimeType, expiresAt, now);
     await uploads.create(upload);
+    const signed = await direct.signUpload(upload.storageKey, upload.mimeType, expiresAt, now);
     return {
       assetId: upload.id,
       uploadUrl: signed.url,
@@ -133,8 +143,19 @@ export class AssetService {
   async completeUpload(actor: ActorContext, id: string): Promise<AssetMetadata> {
     const direct = this.storage.direct;
     const uploads = this.options.uploads;
-    if (!direct || !uploads) throw new DirectUploadUnavailableError();
-    const asset = await uploads.complete(actor, id, async upload => {
+    if (!direct) throw new DirectUploadUnavailableError();
+    // Concurrent requests wait outside transactions. A crashed owner is recovered after its lease expires.
+    let claimed = await uploads.claimCompletion(actor, id);
+    const deadline = Date.now() + 5_000;
+    while (claimed.kind === 'busy' && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      claimed = await uploads.claimCompletion(actor, id);
+    }
+    if (claimed.kind === 'completed') return toAssetMetadata(claimed.asset);
+    if (claimed.kind === 'busy') throw new AssetStorageError();
+    const claim = claimed.claim;
+    const asset = await this.withClaim(actor, claim, async () => {
+      const upload = claim.upload;
       if (upload.expiresAt <= this.now()) throw new InvalidAssetContentError('Upload has expired.');
       const object = await direct.inspect(upload.storageKey);
       if (!object) throw new InvalidAssetContentError('Upload object is missing.');
@@ -183,13 +204,25 @@ export class AssetService {
     };
   }
 
-  async cleanupExpiredUploads(): Promise<number> {
-    const direct = this.storage.direct;
-    const uploads = this.options.uploads;
-    if (!direct || !uploads) throw new DirectUploadUnavailableError();
-    // Wait beyond signature expiry; never delete an object while its PUT grant is valid.
-    const cutoff = new Date(this.now().getTime() - UPLOAD_CLEANUP_GRACE_MS);
-    return uploads.cleanupExpired(cutoff, key => direct.remove(key));
+  async cleanupExpiredUploads() {
+    return cleanupUploads({
+      uploads: this.options.uploads,
+      remove: key => this.storage.remove(key),
+      execute: true,
+      now: this.now(),
+    });
+  }
+
+  private async withClaim(actor: ActorContext, claim: UploadClaim, prepare: () => Promise<Asset>): Promise<Asset> {
+    let asset: Asset;
+    try {
+      asset = await prepare();
+    } catch (error) {
+      await this.options.uploads.releaseCompletion(actor, claim).catch(() => undefined);
+      throw error;
+    }
+    // COMMIT/response can be unknown. Never remove bytes or release a possibly completed activation.
+    return this.options.uploads.activate(actor, claim, asset);
   }
 
   async get(actor: ActorContext, id: string): Promise<AssetMetadata> {

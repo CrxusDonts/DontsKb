@@ -52,6 +52,7 @@ interface SaveControllerOptions {
 type SaveListener = () => void;
 
 export class SaveController {
+  private readonly sessionId = crypto.randomUUID();
   private readonly documentId: string;
   private readonly api: DocumentSaveApi;
   private readonly drafts: Pick<DraftRepository, 'delete' | 'put' | 'rebase'>;
@@ -73,6 +74,10 @@ export class SaveController {
     this.delayMs = delayMs;
     this.onSaved = onSaved;
     this.currentState = { status: 'saved', revision };
+  }
+
+  pendingDraftRevision(): string | undefined {
+    return this.pendingEdit?.draftRevision;
   }
 
   state(): SaveState {
@@ -269,13 +274,15 @@ export class SaveController {
     }
   }
 
-  async resolveConflict(revision: number): Promise<void> {
+  async resolveConflict(revision: number, expectedDraftRevision?: string): Promise<void> {
     this.clearTimer();
     await this.writeTail;
     const draftRevision = this.pendingEdit?.draftRevision;
+    if (expectedDraftRevision !== undefined && draftRevision !== expectedDraftRevision) return;
     if (draftRevision !== undefined) {
       await this.drafts.delete(this.documentId, draftRevision);
     }
+    if (expectedDraftRevision !== undefined && this.pendingEdit?.draftRevision !== expectedDraftRevision) return;
     this.pendingEdit = undefined;
     this.currentState = { status: 'saved', revision };
     this.emit();
@@ -330,29 +337,16 @@ export class SaveController {
       });
       try {
         await this.drafts.delete(this.documentId, edit.draftRevision);
-        const newerEdit = this.pendingEdit;
-        if (newerEdit !== undefined && newerEdit !== edit) {
-          if (!(await newerEdit.persisted)) {
-            if (this.pendingEdit !== newerEdit) {
-              continue;
-            }
-            newerEdit.baseRevision = saved.revision;
-            this.updateState('storage-error');
-            return;
-          }
-          if (this.pendingEdit === newerEdit) {
-            const rebased = await this.drafts.rebase(this.documentId, newerEdit.draftRevision, saved.revision);
-            if (this.pendingEdit !== newerEdit) {
-              continue;
-            }
-            if (!rebased) {
-              this.updateState('storage-error');
-              return;
-            }
-            newerEdit.baseRevision = saved.revision;
-          }
+        if (this.pendingEdit !== edit) {
+          await this.rebasePendingDraft(saved.revision);
+          if (this.pendingEdit?.draftProtected !== true) return;
         }
       } catch {
+        if (this.pendingEdit !== undefined) {
+          this.pendingEdit.baseRevision = saved.revision;
+          this.pendingEdit.draftProtected = false;
+          this.pendingEdit.persisted = Promise.resolve(false);
+        }
         this.updateState('storage-error');
         return;
       }
@@ -384,6 +378,7 @@ export class SaveController {
       if (this.pendingEdit !== edit) return false;
       const draft: DocumentDraft = {
         documentId: this.documentId,
+        sessionId: this.sessionId,
         baseRevision: edit.baseRevision,
         draftRevision: edit.draftRevision,
         content: edit.content,

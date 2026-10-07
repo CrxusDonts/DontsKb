@@ -12,7 +12,7 @@ import {
   pureMotionAcceptance,
 } from './motion.acceptance.mjs';
 import { article, motionArticle, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
-import { publishingWizardAcceptance } from './publishing-wizard.acceptance.mjs';
+import { publishingWizardAcceptance, tagLookupAcceptance } from './publishing-wizard.acceptance.mjs';
 import {
   richPreviewAcceptance,
   richPreviewRaceAcceptance,
@@ -22,7 +22,7 @@ import {
 import { pagingFocusAcceptance, searchDialogAcceptance } from './search-dialog.acceptance.mjs';
 import { settingsWizardAcceptance } from './settings-wizard.acceptance.mjs';
 import { socialLinksAcceptance, socialLinksFixture } from './social-links.acceptance.mjs';
-import { tagManagerAcceptance } from './tag-manager.acceptance.mjs';
+import { paginationAcceptance, tagManagerAcceptance } from './tag-manager.acceptance.mjs';
 
 let mode = 'normal';
 let searchQuery = null;
@@ -50,13 +50,30 @@ const api = createServer((request, response) => {
       cookie: request.headers.cookie,
     });
   }
+  if (mode === 'archive-many' && path === 'archive') {
+    const page = Number(url.searchParams.get('page') ?? 1);
+    response.end(
+      JSON.stringify({
+        items: Array.from({ length: 20 }, (_, i) => ({
+          ...summary,
+          pinned: false,
+          id: `archive-${(page - 1) * 20 + i}`,
+          slug: `archive-${(page - 1) * 20 + i}`,
+          title: `归档文章 ${(page - 1) * 20 + i + 1}`,
+        })),
+        page,
+        total: 45,
+      }),
+    );
+    return;
+  }
   if (path === 'site')
     response.end(
       JSON.stringify(
         mode === 'icons' ? { ...site, links: socialLinksFixture.map(({ label, url }) => ({ label, url })) } : site,
       ),
     );
-  else if (path === 'posts' || path === 'search')
+  else if (path === 'posts' || path === 'search' || path === 'archive' || path === 'feed')
     response.end(
       JSON.stringify({
         items:
@@ -76,6 +93,9 @@ const api = createServer((request, response) => {
         total: mode === 'empty' ? 0 : 2,
       }),
     );
+  else if (path === 'sitemap') response.end(JSON.stringify([{ lower: null, upper: null }]));
+  else if (path === 'sitemap/entries')
+    response.end(JSON.stringify([{ slug: summary.slug, updatedAt: summary.updatedAt }]));
   else if (path === 'tags') response.end(JSON.stringify([{ name: '写作', slug: 'writing', count: 2 }]));
   else if (path === 'posts/quiet-writing') response.end(JSON.stringify(article));
   else if (path === 'posts/rich-content') response.end(JSON.stringify(richArticle));
@@ -204,7 +224,15 @@ try {
     assert.equal((await page.goto(`${base}${path}`)).status(), 200);
   assert.equal((await page.goto(`${base}/blog/missing`)).status(), 404);
   assert.ok((await (await fetch(`${base}/rss.xml`)).text()).includes('isPermaLink="false"'));
-  assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`${base}/blog/quiet-writing`));
+  assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes('sitemap.xml?shard=1'));
+  assert.ok((await (await fetch(`${base}/sitemap.xml?shard=1`)).text()).includes(`${base}/blog/quiet-writing`));
+  mode = 'archive-many';
+  await page.goto(`${base}/archive`);
+  await page.getByRole('navigation', { name: '归档分页' }).getByRole('link', { name: '下一页 →' }).click();
+  await page.getByText('归档文章 21', { exact: true }).waitFor();
+  assert.equal(await page.locator('.post-row').count(), 20);
+  await page.getByRole('navigation', { name: '归档分页' }).getByRole('link', { name: '← 上一页' }).click();
+  await page.getByText('归档文章 1', { exact: true }).waitFor();
   mode = 'empty';
   await page.goto(base);
   assert.equal(await page.locator('.post-row').count(), 0);
@@ -228,8 +256,10 @@ try {
   await richPreviewRaceAcceptance(page, webBase);
   await richPreviewThemeRaceAcceptance(page, webBase);
   await publishingWizardAcceptance(page, webBase, base, output);
+  await tagLookupAcceptance(page, webBase, base);
   await settingsWizardAcceptance(page, webBase, base, output);
   await tagManagerAcceptance(page, webBase, base, output);
+  await paginationAcceptance(page, webBase, base);
   console.log(
     'Web publishing browser acceptance passed: Chinese input → durable draft → confirmed save → exact preview; offline/conflict block preparation; unknown result retries the same operation.',
   );

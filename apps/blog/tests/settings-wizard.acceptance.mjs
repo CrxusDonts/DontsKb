@@ -54,12 +54,12 @@ export async function settingsWizardAcceptance(page, webBase, origin, output) {
     await page.getByLabel('链接 1 名称', { exact: true }).fill('跨页签保留的链接');
     await page.getByRole('tab', { name: '文章管理', exact: true }).click();
     await page.getByLabel('搜索博客文章', { exact: true }).fill('安静');
-    assert.equal(await page.getByRole('heading', { name: '让个人知识库成为思考的花园', exact: true }).count(), 0);
+    await page.getByRole('heading', { name: '让个人知识库成为思考的花园', exact: true }).waitFor({ state: 'hidden' });
     assert.ok(await page.getByRole('heading', { name: '在安静的写作里整理自己的思路', exact: true }).isVisible());
     await page.getByLabel('搜索博客文章', { exact: true }).fill('');
     await page.getByRole('combobox', { name: '文章状态', exact: true }).click();
     await page.getByRole('option', { name: '已发布', exact: true }).click();
-    assert.equal(await page.getByRole('heading', { name: '在安静的写作里整理自己的思路', exact: true }).count(), 0);
+    await page.getByRole('heading', { name: '在安静的写作里整理自己的思路', exact: true }).waitFor({ state: 'hidden' });
     assert.equal(
       await page.getByRole('link', { name: '阅读', exact: true }).getAttribute('href'),
       `${origin}/blog/thinking-garden`,

@@ -205,3 +205,13 @@ it('updates a stored v6 draft without rejecting it as a future version', async (
     contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
   });
 });
+
+it('keeps independent editing sessions and acknowledges only one after reopening', async () => {
+  const store = createStore();
+  const base = { documentId: 'shared', baseRevision: 1, content: createEmptyDocument('shared-block'), updatedAt: 1 };
+  await store.put({ ...base, sessionId: 'tab-a', draftRevision: 'a' });
+  await store.put({ ...base, sessionId: 'tab-b', draftRevision: 'b' });
+  expect((await store.list('shared')).map(d => d.draftRevision).sort()).toEqual(['a', 'b']);
+  await store.delete('shared', 'a');
+  expect((await store.list('shared')).map(d => d.draftRevision)).toEqual(['b']);
+});

@@ -204,6 +204,9 @@ function LoadedDocumentPage({
     title,
     draftCheckState,
     regularRecoveryDraft,
+    recoveryDraft,
+    recoveryDrafts,
+    selectRecoveryDraft,
     revisionConflictDraft,
     unsupportedDraftError,
     editingDisabled,
@@ -273,7 +276,7 @@ function LoadedDocumentPage({
       onOpenDocument?.(nextDocumentId, blockId);
       return;
     }
-    if (await guardDeparture()) onOpenDocument?.(nextDocumentId, blockId);
+    if (await guardDeparture()) await onOpenDocument?.(nextDocumentId, blockId);
   };
 
   const createPage = async (parentId: string | null) => {
@@ -287,6 +290,28 @@ function LoadedDocumentPage({
       setPreparingCreation(false);
     }
   };
+
+  const recoverySelection = (
+    <>
+      {recoveryDrafts.length > 1 && recoveryDraft !== null ? (
+        <label>
+          待恢复的编辑会话
+          <select
+            aria-label="待恢复的编辑会话"
+            value={recoveryDraft.draftRevision}
+            onChange={event => selectRecoveryDraft(event.target.value)}
+          >
+            {recoveryDrafts.map(draft => (
+              <option key={draft.draftRevision} value={draft.draftRevision}>
+                {draft.title ?? title} · {new Date(draft.updatedAt).toLocaleString()} ·{' '}
+                {draft.sessionId?.slice(0, 8) ?? '旧草稿'}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </>
+  );
 
   let editor;
   if (regularRecoveryDraft !== null) {
@@ -314,6 +339,11 @@ function LoadedDocumentPage({
   } else {
     editor = (
       <>
+        {recoveryDraft === null && recoveryDrafts.length > 0 && saveState.status === 'saved' ? (
+          <button type="button" onClick={retryDraftRead}>
+            查看其他本机草稿（{recoveryDrafts.length}）
+          </button>
+        ) : null}
         {applicationReadError ? (
           <p role="alert">
             助手修改已应用，暂时无法读取最新文章。
@@ -475,10 +505,13 @@ function LoadedDocumentPage({
           busy={conflictBusy}
           error={conflictActionError}
           comparison={
-            <RecoveryComparison
-              local={{ ...regularRecoveryDraft, title: regularRecoveryDraft.title ?? title }}
-              server={document}
-            />
+            <>
+              {recoverySelection}
+              <RecoveryComparison
+                local={{ ...regularRecoveryDraft, title: regularRecoveryDraft.title ?? title }}
+                server={document}
+              />
+            </>
           }
           onRestore={restoreDraft}
           onUseServer={() => void acceptServer()}
@@ -495,20 +528,24 @@ function LoadedDocumentPage({
               : '这份草稿基于另一个服务器版本。另存会把本机修改保存为新页面，原页面保留服务器内容；使用服务器版本会放弃这份草稿。'
           }
           comparison={
-            <RecoveryComparison
-              local={
-                comparisonLocalDraft === null
-                  ? null
-                  : { ...comparisonLocalDraft, title: comparisonLocalDraft.title ?? title }
-              }
-              server={comparisonServerSnapshot}
-              loading={comparisonLoading}
-              error={comparisonError}
-            />
+            <>
+              {recoverySelection}
+              <RecoveryComparison
+                local={
+                  comparisonLocalDraft === null
+                    ? null
+                    : { ...comparisonLocalDraft, title: comparisonLocalDraft.title ?? title }
+                }
+                server={comparisonServerSnapshot}
+                loading={comparisonLoading}
+                error={comparisonError}
+              />
+            </>
           }
           onKeepCopy={() =>
-            void keepConflictCopy().then(copyId => {
-              if (copyId !== undefined) void openDocument(copyId);
+            void keepConflictCopy(async copyId => {
+              if (!(await guardDeparture())) throw new Error('尚未离开原页面');
+              await onOpenDocument?.(copyId);
             })
           }
           onUseServer={() => void acceptServer()}
