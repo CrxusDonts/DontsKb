@@ -32,6 +32,41 @@ test('history drawer preserves the thread and unsent draft when dismissed', asyn
 });
 
 for (const width of [375, 1280])
+  test(`history covers composer controls and closes the model popup at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/tests/e2e/fixtures/agent-chat.html');
+    const input = page.getByRole('textbox', { name: '给助手的问题' });
+    await input.fill('保留历史打开前的草稿');
+    const model = page.locator('.agent-model-select [role="combobox"]');
+    await model.click();
+    await expect(page.getByRole('listbox', { name: '选择助手模型候选项' })).toBeVisible();
+    await page.getByRole('button', { name: '历史对话', exact: true }).click();
+    await expect(page.locator('.agent-history-open')).toBeVisible();
+    await expect(page.locator('.agent-workspace')).toHaveAttribute('inert', '');
+    await expect(page.getByRole('listbox', { name: '选择助手模型候选项' })).toBeHidden();
+    await expect(page.getByRole('textbox', { name: '搜索标题和消息' })).toBeFocused();
+    // Inert suppresses hit testing even when a child paints above the drawer.
+    // Probe paint order independently, restoring the interaction guard immediately.
+    const covered = await model.evaluate(element => {
+      const workspace = element.closest<HTMLElement>('.agent-workspace')!;
+      const rect = element.getBoundingClientRect();
+      workspace.inert = false;
+      try {
+        return !!document
+          .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+          ?.closest('.agent-history-drawer');
+      } finally {
+        workspace.inert = true;
+      }
+    });
+    expect(covered).toBe(true);
+    await page.getByRole('button', { name: '返回对话', exact: true }).click();
+    await expect(input).toHaveValue('保留历史打开前的草稿');
+    await model.click();
+    await expect(page.getByRole('listbox', { name: '选择助手模型候选项' })).toBeVisible();
+  });
+
+for (const width of [375, 1280])
   test(`tool commentary stays ordered and completion preserves disclosure at ${width}px`, async ({
     page,
   }, testInfo) => {
