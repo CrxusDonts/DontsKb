@@ -17,7 +17,7 @@ import {
 } from '../../../db/schema';
 import { AgentConflictError, AgentNotFoundError, InvalidAgentRequestError } from '../application/agent-errors';
 import { type AgentControlScope, AgentStore } from '../application/agent-store';
-import type { AgentEvent, AgentRun, AgentState } from '../domain/agent-state';
+import type { AgentEvent, AgentRun, AgentState, ConversationPurpose, ConversationGroup } from '../domain/agent-state';
 import {
   changed,
   controlRunFilter,
@@ -153,19 +153,46 @@ export class DrizzleAgentStore extends AgentStore {
       return { ...artifact, revision, size: artifact.content.length, createdAt: createdAt.toISOString() };
     });
   }
-  async create(actor: ActorContext, id: string, title: string) {
+  async create(actor: ActorContext, id: string, title: string, purpose: ConversationPurpose = 'chat') {
     const now = new Date();
     await this.db
       .insert(conversations)
-      .values({ id, workspaceId: actor.workspaceId, userId: actor.userId, title, createdAt: now, updatedAt: now })
+      .values({
+        id,
+        workspaceId: actor.workspaceId,
+        userId: actor.userId,
+        title,
+        purpose,
+        createdAt: now,
+        updatedAt: now,
+      })
       .onConflictDoNothing();
     return (await this.read(actor, id)).conversation;
   }
-  async list(actor: ActorContext, query: string, archived: boolean, cursor?: string) {
+  async list(actor: ActorContext, query: string, archived: boolean, cursor?: string, group?: ConversationGroup) {
+    const groupFilter =
+      group === 'chat'
+        ? eq(conversations.purpose, 'chat')
+        : group === 'tasks'
+          ? inArray(conversations.purpose, ['blog_metadata', 'capture_enrichment'])
+          : undefined;
+    let cursorRow: { updatedAt: string; id: string } | undefined;
+    if (cursor !== undefined) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursor))
+        throw new InvalidAgentRequestError('Invalid conversation cursor');
+      // Keep PostgreSQL microseconds: JavaScript Date truncates legacy cursor timestamps.
+      [cursorRow] = await this.db
+        .select({ updatedAt: sql<string>`${conversations.updatedAt}::text`, id: conversations.id })
+        .from(conversations)
+        .where(and(this.scope(actor), eq(conversations.id, cursor), eq(conversations.archived, archived), groupFilter))
+        .limit(1);
+      if (!cursorRow) throw new InvalidAgentRequestError('Invalid conversation cursor');
+    }
     const rows = await this.db
       .select({
         id: conversations.id,
         title: conversations.title,
+        purpose: conversations.purpose,
         archived: conversations.archived,
         createdAt: conversations.createdAt,
         updatedAt: conversations.updatedAt,
@@ -175,11 +202,12 @@ export class DrizzleAgentStore extends AgentStore {
         and(
           this.scope(actor),
           eq(conversations.archived, archived),
+          groupFilter,
           query
             ? sql`(${conversations.title} ilike ${`%${query}%`} or exists (select 1 from agent_messages m where m.conversation_id = ${conversations.id} and m.text ilike ${`%${query}%`}))`
             : undefined,
-          cursor
-            ? sql`(${conversations.updatedAt}, ${conversations.id}) < (select updated_at,id from agent_conversations where id = ${cursor}::uuid and workspace_id = ${actor.workspaceId}::uuid and user_id = ${actor.userId}::uuid)`
+          cursorRow
+            ? sql`(${conversations.updatedAt}, ${conversations.id}) < (${cursorRow.updatedAt}::timestamptz, ${cursorRow.id}::uuid)`
             : undefined,
         ),
       )
@@ -189,6 +217,7 @@ export class DrizzleAgentStore extends AgentStore {
       items: rows.slice(0, 30).map(row => ({
         id: row.id,
         title: row.title,
+        purpose: row.purpose ?? 'chat',
         archived: row.archived,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),

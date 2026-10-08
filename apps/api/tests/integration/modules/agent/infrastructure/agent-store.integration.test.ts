@@ -782,3 +782,81 @@ it('persists the latest Task Run through the real resume entry and targeted rere
     await service.onModuleDestroy();
   }
 });
+
+it('persists purposes across replay and rename, filters before pagination and isolates history cursors', async () => {
+  const actor = await seedWorkspaceOwner(client.db, { member: true });
+  const ids: string[] = [];
+  const now = new Date();
+  for (let i = 0; i < 35; i++) {
+    const id = randomUUID();
+    ids.push(id);
+    await store.create(actor, id, `shared ${i}`);
+    await client.db
+      .update(agentConversations)
+      .set({ updatedAt: new Date(now.getTime() - i * 1000) })
+      .where(eq(agentConversations.id, id));
+  }
+  const taskId = randomUUID(),
+    captureId = randomUUID();
+  await store.create(actor, taskId, 'shared blog', 'blog_metadata');
+  await store.create(actor, captureId, 'shared capture', 'capture_enrichment');
+  const service = new (
+    await import('../../../../../src/modules/agent/application/agent-conversation-service')
+  ).AgentConversationService(store);
+  await service.update(actor, taskId, { title: '重命名任务' });
+  expect((await store.create(actor, taskId, '重放标题', 'chat')).purpose).toBe('blog_metadata');
+  expect((await store.readSnapshot(actor, taskId)).conversation).toMatchObject({
+    title: '重命名任务',
+    purpose: 'blog_metadata',
+  });
+  const first = await store.list(actor, 'shared', false, undefined, 'chat');
+  expect(first.items.map(row => row.id)).toEqual(ids.slice(0, 30));
+  expect(first.items.every(row => row.purpose === 'chat')).toBe(true);
+  const second = await store.list(actor, 'shared', false, first.nextCursor!, 'chat');
+  expect(second.items.map(row => row.id)).toEqual(ids.slice(30));
+  expect(second.nextCursor).toBeNull();
+  expect(new Set((await store.list(actor, '', false, undefined, 'tasks')).items.map(row => row.id))).toEqual(
+    new Set([taskId, captureId]),
+  );
+  expect((await store.list(actor, '重命名', false, undefined, 'tasks')).items.map(row => row.id)).toEqual([taskId]);
+  expect((await store.list(actor, '重命名', false)).items.map(row => row.id)).toEqual([taskId]);
+  await expect(store.list(actor, '', false, taskId, 'chat')).rejects.toThrow('cursor');
+  await expect(store.list(actor, '', false, ids[0], 'tasks')).rejects.toThrow('cursor');
+  await expect(store.list(actor, '', false, randomUUID(), 'chat')).rejects.toThrow('cursor');
+  const stranger = await seedWorkspaceOwner(client.db, { member: true });
+  await expect(store.list(stranger, '', false, ids[0], 'chat')).rejects.toThrow('cursor');
+  const differentWorkspace = { ...actor, workspaceId: stranger.workspaceId };
+  await expect(store.list(differentWorkspace, '', false, ids[0], 'chat')).rejects.toThrow('cursor');
+  await service.update(actor, taskId, { archived: true });
+  await expect(store.list(actor, '', false, taskId, 'tasks')).rejects.toThrow('cursor');
+  expect((await store.list(actor, '', true, undefined, 'tasks')).items[0]?.purpose).toBe('blog_metadata');
+  await expect(
+    client.db.insert(agentConversations).values({
+      id: randomUUID(),
+      workspaceId: actor.workspaceId,
+      userId: actor.userId,
+      title: '非法',
+      purpose: 'unsupported' as 'chat',
+      createdAt: now,
+      updatedAt: now,
+    }),
+  ).rejects.toThrow();
+});
+
+it('retains PostgreSQL timestamp precision when seeking legacy conversation pages', async () => {
+  const actor = await seedWorkspaceOwner(client.db, { member: true });
+  const ids: string[] = [];
+  for (let i = 0; i < 32; i++) {
+    const id = randomUUID();
+    ids.push(id);
+    await store.create(actor, id, 'Legacy precise time');
+    await client.db
+      .update(agentConversations)
+      .set({ updatedAt: sql`'2026-10-08T00:00:00Z'::timestamptz + ${i} * interval '1 microsecond'` })
+      .where(eq(agentConversations.id, id));
+  }
+  const first = await store.list(actor, '', false, undefined, 'chat');
+  expect(first.items.map(row => row.id)).toEqual(ids.slice(2).reverse());
+  const second = await store.list(actor, '', false, first.nextCursor!, 'chat');
+  expect(second.items.map(row => row.id)).toEqual(ids.slice(0, 2).reverse());
+});

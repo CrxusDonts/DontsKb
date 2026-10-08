@@ -82,6 +82,12 @@ describe('automatic capture enrichment', () => {
   it('starts text as a frozen paged context and publishes only the completed task draft', async () => {
     const f = fixture();
     await f.tick();
+    expect(f.conversations.create).toHaveBeenCalledWith(
+      actor,
+      f.job.captureId,
+      '收集卡片 · AI 处理',
+      'capture_enrichment',
+    );
     expect(f.network.extract).not.toHaveBeenCalled();
     expect(f.agent.sendCaptureEnrichment).toHaveBeenCalledWith(
       actor,

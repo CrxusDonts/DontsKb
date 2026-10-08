@@ -23,6 +23,39 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
     attachArticle,
     active,
   } = c;
+  if (snapshot?.conversation.purpose && snapshot.conversation.purpose !== 'chat') {
+    const context = snapshot.messages.flatMap(message => message.contexts).find(item => item.documentId);
+    return (
+      <section
+        className="shrink-0 border-t border-subtle px-4 py-3 text-xs leading-6 text-muted"
+        aria-label="功能任务操作"
+      >
+        <p className="m-0">
+          {snapshot.conversation.purpose === 'blog_metadata'
+            ? '这是博客发布信息整理记录。请回到文章的发布窗口检查或重新整理，确认后再发布。'
+            : '这是收集整理记录。请到收集箱查看、重试或采用结果。'}
+        </p>
+        {active?.status === 'running' ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="停止"
+            disabled={agent.busy}
+            onClick={() => void agent.cancel(active.id)}
+          >
+            停止任务
+          </Button>
+        ) : null}
+        {snapshot.conversation.purpose === 'capture_enrichment' ? (
+          <Link to="/captures">打开收集箱</Link>
+        ) : context?.documentId && props.onOpenDocument ? (
+          <Button variant="ghost" size="sm" onClick={() => void props.onOpenDocument?.(context.documentId!)}>
+            打开来源文章
+          </Button>
+        ) : null}
+      </section>
+    );
+  }
   return (
     <AgentPrompt
       value={draft.text}

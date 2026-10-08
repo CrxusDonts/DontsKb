@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
-import type { AgentRun } from '../../../../../src/modules/agent/domain/agent-state';
+import type { AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
 import { DrizzleAgentStore } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-store';
+import { persistState } from '../../../../../src/modules/agent/infrastructure/agent-relational-state';
 import { projectAgentTaskProposalStatus } from '../../../../../src/modules/agent/application/agent-task-completion';
 import { expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
@@ -45,80 +46,100 @@ it('upgrades legacy continuation associations only and restores latest-run settl
     for (let c = 0; c < 2; c++) {
       const id = randomUUID();
       conversations.push(id);
-      await store.create(actor, id, 'Legacy continuation');
-      await store.mutate(actor, id, state => {
-        for (let t = 0; t < 3; t++) {
-          const taskId = randomUUID();
-          const messageId = randomUUID();
-          const time = new Date().toISOString();
-          const r1: AgentRun = {
-            id: randomUUID(),
-            taskId,
-            conversationId: id,
-            clientOperationId: randomUUID(),
-            sessionId: randomUUID(),
-            status: 'interrupted',
-            modelId: 'test',
-            networkEnabled: false,
-            traceId: randomUUID(),
-            createdAt: time,
-            leaseOwner: 'old',
-            leaseExpiresAt: time,
-            fencingToken: 1,
-          };
-          const r2: AgentRun = {
-            ...r1,
-            id: randomUUID(),
-            clientOperationId: randomUUID(),
-            status: 'waiting_confirmation',
-            resumedFrom: r1.id,
-          };
-          state.runs.push(r1);
-          if (t !== 1) state.runs.push(r2);
+      await legacy.query(
+        'INSERT INTO agent_conversations(id,workspace_id,user_id,title,created_at,updated_at) VALUES($1,$2,$3,$4,now(),now())',
+        [id, actor.workspaceId, actor.userId, 'Legacy continuation'],
+      );
+      // Seed the historical schema without reading newly added conversation columns.
+      const empty: AgentState = {
+        schemaVersion: 1,
+        conversation: {
+          id,
+          title: 'Legacy continuation',
+          archived: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        runs: [],
+        messages: [],
+        tasks: [],
+        proposals: [],
+        artifacts: [],
+        sequence: 0,
+      };
+      const state = structuredClone(empty);
+      for (let t = 0; t < 3; t++) {
+        const taskId = randomUUID();
+        const messageId = randomUUID();
+        const time = new Date().toISOString();
+        const r1: AgentRun = {
+          id: randomUUID(),
+          taskId,
+          conversationId: id,
+          clientOperationId: randomUUID(),
+          sessionId: randomUUID(),
+          status: 'interrupted',
+          modelId: 'test',
+          networkEnabled: false,
+          traceId: randomUUID(),
+          createdAt: time,
+          leaseOwner: 'old',
+          leaseExpiresAt: time,
+          fencingToken: 1,
+        };
+        const r2: AgentRun = {
+          ...r1,
+          id: randomUUID(),
+          clientOperationId: randomUUID(),
+          status: 'waiting_confirmation',
+          resumedFrom: r1.id,
+        };
+        state.runs.push(r1);
+        if (t !== 1) state.runs.push(r2);
+        state.messages.push({
+          id: messageId,
+          runId: r1.id,
+          role: 'user',
+          text: 'Original request',
+          contexts: [],
+          createdAt: time,
+        });
+        if (t !== 1)
           state.messages.push({
-            id: messageId,
-            runId: r1.id,
-            role: 'user',
-            text: 'Original request',
+            id: randomUUID(),
+            runId: r2.id,
+            role: 'assistant',
+            text: 'Persisted final delivery',
             contexts: [],
             createdAt: time,
           });
-          if (t !== 1)
-            state.messages.push({
-              id: randomUUID(),
-              runId: r2.id,
-              role: 'assistant',
-              text: 'Persisted final delivery',
-              contexts: [],
-              createdAt: time,
-            });
-          state.tasks.push({
-            id: taskId,
-            runId: t === 2 ? r2.id : r1.id,
-            requestMessageId: messageId,
-            goal: 'Original goal',
+        state.tasks.push({
+          id: taskId,
+          runId: t === 2 ? r2.id : r1.id,
+          requestMessageId: messageId,
+          goal: 'Original goal',
+          goalRevision: 1,
+          delivery: 'answer',
+          structured: false,
+          criteria: [],
+          progress: [],
+          status: 'waiting_confirmation',
+          check: {
             goalRevision: 1,
-            delivery: 'answer',
-            structured: false,
-            criteria: [],
-            progress: [],
-            status: 'waiting_confirmation',
-            check: {
-              goalRevision: 1,
-              hasFinalDelivery: true,
-              boundaryKey: 'legacy',
-              status: 'satisfied',
-              checkedAt: time,
-            },
-            modelRequests: 4,
-            toolCalls: 2,
-            repairCount: 1,
-            createdAt: time,
-            updatedAt: time,
-          });
-          expected.set(taskId, t === 1 ? r1.id : r2.id);
-        }
-      });
+            hasFinalDelivery: true,
+            boundaryKey: 'legacy',
+            status: 'satisfied',
+            checkedAt: time,
+          },
+          modelRequests: 4,
+          toolCalls: 2,
+          repairCount: 1,
+          createdAt: time,
+          updatedAt: time,
+        });
+        expected.set(taskId, t === 1 ? r1.id : r2.id);
+      }
+      await connection.db.transaction(tx => persistState(tx, empty, state, { messageSequence: 0, runSequence: 0 }));
     }
     const before = (await legacy.query('SELECT * FROM agent_tasks ORDER BY id')).rows;
     const immutable = async () =>

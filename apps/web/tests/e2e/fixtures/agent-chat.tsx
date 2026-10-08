@@ -71,7 +71,7 @@ const send = (type: string, payload: Record<string, unknown> = {}) => {
   const event = {
     schemaVersion: 1,
     conversationId: 'chat',
-    runId: 'run',
+    runId: run.id,
     sequence: ++snapshot.sequence,
     type,
     payload,
@@ -207,6 +207,29 @@ declare global {
   }
 }
 window.agentFixture = { command, posts: 0, pages: 0, after: [] };
+const fixtureQuery = new URLSearchParams(location.search);
+const purpose = fixtureQuery.get('purpose');
+if (purpose === 'blog_metadata' || purpose === 'capture_enrichment') {
+  snapshot.conversation.purpose = purpose;
+  snapshot.conversation.title = purpose === 'blog_metadata' ? '博客发布信息 · Pi Telemetry' : '收集卡片 · AI 处理';
+  snapshot.messages[0]!.text = '内部自动指令：只回复一个 JSON 对象，不要解释。';
+  snapshot.tasks[0]!.structured = false;
+  snapshot.tasks[0]!.progress = [];
+  if (purpose === 'capture_enrichment')
+    snapshot.artifacts = [
+      { id: 'draft', taskId: 'task', revision: 2, kind: 'draft', title: '收集整理结果', size: 120, createdAt: now },
+    ];
+}
+const metadataReply = JSON.stringify({
+  title: 'Pi Telemetry：看清执行步骤与结果',
+  summary: '介绍步骤、关联和执行结果的记录方式。',
+  slug: 'pi-telemetry',
+  tags: ['Agent', '可观测性'],
+});
+if (fixtureQuery.has('completed')) {
+  command('replace', metadataReply);
+  command('finish');
+}
 if (new URLSearchParams(location.search).has('history')) command('history');
 const slowSnapshot = new URLSearchParams(location.search).has('slow-snapshot');
 if (slowSnapshot || new URLSearchParams(location.search).has('empty')) {
@@ -307,11 +330,39 @@ globalThis.fetch = async (input, init) => {
     }
     return response;
   }
-  if (url.pathname === '/api/v1/agent/conversations')
-    return Response.json({ items: [snapshot.conversation], nextCursor: null });
+  if (url.pathname === '/api/v1/agent/conversations') {
+    const group = url.searchParams.get('group');
+    const chat = !snapshot.conversation.purpose || snapshot.conversation.purpose === 'chat';
+    return Response.json({
+      items: !group || (group === 'chat') === chat ? [snapshot.conversation] : [],
+      nextCursor: null,
+    });
+  }
+  if (url.pathname.endsWith('/artifacts/draft'))
+    return Response.json({
+      ...snapshot.artifacts[0],
+      content: JSON.stringify({
+        title: '收集材料标题',
+        summary: '真实材料的摘要。',
+        suggestions: ['核对来源再采用'],
+        limitations: null,
+      }),
+    });
   if (url.pathname.endsWith('/cancel')) {
     command('stop');
     return Response.json({ id: 'run' });
+  }
+  if (url.pathname.endsWith('/resume')) {
+    const previous = structuredClone(run);
+    run.id = 'run-resumed';
+    run.status = 'running';
+    run.resumedFrom = previous.id;
+    snapshot.runs = [previous, run];
+    snapshot.tasks[0]!.runId = run.id;
+    snapshot.tasks[0]!.status = 'active';
+    snapshot.live = { [run.id]: '' };
+    snapshot.responsePhases = { [run.id]: 'generating' };
+    return Response.json({ id: run.id });
   }
   if (url.pathname.endsWith('/decision')) {
     snapshot.proposals[0]!.status = 'applied';

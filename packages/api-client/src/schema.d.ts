@@ -1564,6 +1564,8 @@ export interface components {
             detail: string;
         };
         AgentConversationDto: {
+            /** @enum {string} */
+            purpose?: "chat" | "blog_metadata" | "capture_enrichment";
             id: string;
             title: string;
             archived: boolean;
@@ -1575,6 +1577,11 @@ export interface components {
             nextCursor: string | null;
         };
         CreateAgentConversationDto: {
+            /**
+             * @description Defaults to chat when omitted.
+             * @enum {string}
+             */
+            purpose?: "chat" | "blog_metadata";
             clientOperationId: string;
             title?: string;
         };
@@ -3020,6 +3027,7 @@ export interface operations {
     AgentController_list: {
         parameters: {
             query?: {
+                group?: "chat" | "tasks";
                 cursor?: unknown;
                 archived?: boolean;
                 query?: unknown;

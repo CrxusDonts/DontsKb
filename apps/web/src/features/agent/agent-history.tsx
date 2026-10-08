@@ -4,6 +4,8 @@ import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
+import { SegmentedControl } from '../../ui/segmented-control';
+import { purposeLabels } from './agent-business-result';
 import type { AgentConversation } from './agent-types';
 import type { useAgentConversation } from './use-agent-conversation';
 
@@ -22,6 +24,7 @@ export function AgentHistory({
 }) {
   const [query, setQuery] = useState('');
   const [archived, setArchived] = useState(false);
+  const [group, setGroup] = useState<'chat' | 'tasks'>('chat');
   const [items, setItems] = useState<AgentConversation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,7 +44,7 @@ export function AgentHistory({
     setCursor(null);
     const timer = setTimeout(() => {
       void agent
-        .list(query, archived)
+        .list(query, archived, undefined, group)
         .then(value => {
           if (request === generation.current) {
             setItems(value.items);
@@ -59,14 +62,14 @@ export function AgentHistory({
       generation.current += 1;
       clearTimeout(timer);
     };
-  }, [query, archived, revision]);
+  }, [query, archived, revision, group]);
   const loadMore = async () => {
     if (!cursor || loading || loadingMore) return;
     const request = generation.current;
     setLoadingMore(true);
     setLoadError(null);
     try {
-      const next = await agent.list(query, archived, cursor);
+      const next = await agent.list(query, archived, cursor, group);
       if (request === generation.current) {
         setItems(previous => [...new Map([...previous, ...next.items].map(item => [item.id, item])).values()]);
         setCursor(next.nextCursor);
@@ -80,8 +83,18 @@ export function AgentHistory({
   return (
     <section className="agent-history flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="agent-history-controls shrink-0 border-b border-subtle px-5 pt-5 pb-3">
-        <h2 className="mt-0 mb-1 text-lg font-semibold">历史会话</h2>
-        <p className="mt-0 mb-4 text-xs leading-relaxed text-muted">回到之前的思路与修改记录。</p>
+        <h2 className="mt-0 mb-1 text-lg font-semibold">助手历史</h2>
+        <p className="mt-0 mb-3 text-xs leading-relaxed text-muted">回到之前的思路，或查看功能任务的处理结果。</p>
+        <SegmentedControl
+          label="历史类型"
+          value={group}
+          items={[
+            { value: 'chat', label: '对话' },
+            { value: 'tasks', label: '功能任务' },
+          ]}
+          onChange={setGroup}
+          className="mb-4 w-full [&>button]:flex-1"
+        />
         <label className="block text-xs leading-relaxed text-muted">
           搜索标题和消息
           <Input
@@ -119,7 +132,9 @@ export function AgentHistory({
               ? '没有找到匹配的会话，试试其他关键词。'
               : archived
                 ? '还没有归档的会话。'
-                : '还没有会话，开始一次新的对话吧。'}
+                : group === 'tasks'
+                  ? '还没有功能任务，博客发布或收集处理的记录会保存在这里。'
+                  : '还没有会话，开始一次新的对话吧。'}
           </p>
         ) : null}
         <ul className="m-0 list-none p-0" aria-busy={loading || undefined}>
@@ -141,6 +156,9 @@ export function AgentHistory({
                   }}
                 >
                   <strong>{item.title}</strong>
+                  {item.purpose && item.purpose !== 'chat' ? (
+                    <span className="text-xs text-muted">{purposeLabels[item.purpose]}</span>
+                  ) : null}
                   <time className="text-xs text-subtle">{new Date(item.updatedAt).toLocaleDateString('zh-CN')}</time>
                 </Button>
                 {editing === item.id ? (

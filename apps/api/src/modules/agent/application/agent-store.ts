@@ -7,6 +7,8 @@ import type {
   AgentTaskArtifact,
   AgentTaskArtifactContent,
   Conversation,
+  ConversationPurpose,
+  ConversationGroup,
 } from '../domain/agent-state';
 /** Control projections contain only live work and explicitly addressed history. They never contain timelines. */
 export type AgentControlScope = {
@@ -80,12 +82,13 @@ export abstract class AgentStore {
       responsePhases?: Record<string, 'generating' | 'checking' | 'repairing'>;
     }
   >;
-  abstract create(actor: ActorContext, id: string, title: string): Promise<Conversation>;
+  abstract create(actor: ActorContext, id: string, title: string, purpose?: ConversationPurpose): Promise<Conversation>;
   abstract list(
     actor: ActorContext,
     query: string,
     archived: boolean,
     cursor?: string,
+    group?: ConversationGroup,
   ): Promise<{ items: Conversation[]; nextCursor: string | null }>;
   abstract read(actor: ActorContext, id: string, scope?: AgentControlScope): Promise<AgentState>;
   abstract mutate<T>(

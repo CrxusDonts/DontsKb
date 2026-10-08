@@ -493,3 +493,17 @@ it('publishes unified search scopes and a numeric capture limit', () => {
     properties: { type: { enum: ['capture'] }, captureId: { type: 'string', format: 'uuid' } },
   });
 });
+
+it('documents additive conversation purpose and optional history groups without allowing internal capture creation', () => {
+  const openapi = readOpenApi();
+  const conversation = openapi.components.schemas.AgentConversationDto!;
+  expect(conversation.properties?.purpose?.enum).toEqual(['chat', 'blog_metadata', 'capture_enrichment']);
+  expect(conversation.required).not.toContain('purpose');
+  const create = openapi.components.schemas.CreateAgentConversationDto!;
+  expect(create.properties?.purpose?.enum).toEqual(['chat', 'blog_metadata']);
+  expect(create.required).not.toContain('purpose');
+  const group = openapi.paths['/api/v1/agent/conversations']?.get?.parameters?.find(
+    parameter => parameter.name === 'group',
+  );
+  expect(group).toMatchObject({ required: false, in: 'query', schema: { enum: ['chat', 'tasks'] } });
+});

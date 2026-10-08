@@ -46,6 +46,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('AgentPanel safe composition', () => {
+  it.each(['active', 'blocked', 'completed'])(
+    'keeps a superseded business result from becoming successful when its task is %s',
+    async status => {
+      const answer = JSON.stringify({ title: '旧建议', summary: '旧摘要', slug: 'old', tags: ['旧标签'] });
+      const snapshot = {
+        schemaVersion: 1,
+        sequence: 0,
+        conversation: { id: 'conversation', title: '博客发布信息', purpose: 'blog_metadata' },
+        messages: [{ id: 'a1', runId: 'r1', role: 'assistant', text: answer, contexts: [] }],
+        runs: [
+          { id: 'r1', taskId: 'task', status: 'completed', modelId: 'model' },
+          {
+            id: 'r2',
+            taskId: 'task',
+            status: status === 'active' ? 'running' : 'completed',
+            modelId: 'model',
+            resumedFrom: 'r1',
+          },
+        ],
+        tasks: [{ id: 'task', runId: 'r2', status, structured: false, progress: [] }],
+        proposals: [],
+        artifacts: [],
+      };
+      api.GET.mockImplementation((path: string) =>
+        Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+      );
+      function Selected() {
+        const session = useAgentSessionStore();
+        useEffect(() => session.setConversationId('conversation'), []);
+        return <AgentPanel open onClose={() => {}} />;
+      }
+      render(
+        <AgentProvider>
+          <Selected />
+        </AgentProvider>,
+      );
+      expect(await screen.findByText('已有后续运行，请查看最新结果。')).toBeVisible();
+      const oldReply = document.querySelector('[data-row-key="assistant-r1"]')!;
+      expect(oldReply).not.toHaveTextContent('发布信息建议');
+      expect(oldReply.querySelector('.agent-response-actions')).toBeNull();
+    },
+  );
   it('places the task plan inside its latest related reply and exposes one recovery action', async () => {
     const snapshot = {
       schemaVersion: 1,

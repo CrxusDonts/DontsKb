@@ -103,13 +103,20 @@ export class AgentController {
   @ApiQuery({ name: 'query', required: false })
   @ApiQuery({ name: 'archived', required: false, type: Boolean })
   @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'group', required: false, enum: ['chat', 'tasks'] })
   @ApiOkResponse({ type: dto.AgentConversationListDto })
-  list(@Query('query') query = '', @Query('archived') archived = 'false', @Query('cursor') cursor?: string) {
+  list(
+    @Query('query') query = '',
+    @Query('archived') archived = 'false',
+    @Query('cursor') cursor?: string,
+    @Query('group') group?: string,
+  ) {
     return this.conversations.list(
       this.actor,
       parse(z.string().max(200), query),
       archived === 'true',
-      cursor ? uuid(cursor) : undefined,
+      cursor === undefined ? undefined : uuid(cursor),
+      parse(z.enum(['chat', 'tasks']).optional(), group),
     );
   }
   @Post('conversations')
@@ -118,10 +125,21 @@ export class AgentController {
   @HttpCode(200)
   create(@Body() body: dto.CreateAgentConversationDto) {
     const input = parse(
-      z.object({ clientOperationId: z.uuid(), title: z.string().trim().min(1).max(120).optional() }).strict(),
+      z
+        .object({
+          clientOperationId: z.uuid(),
+          title: z.string().trim().min(1).max(120).optional(),
+          purpose: z.enum(['chat', 'blog_metadata']).optional(),
+        })
+        .strict(),
       body,
     );
-    return this.conversations.create(this.actor, input.clientOperationId, input.title ?? '新对话');
+    return this.conversations.create(
+      this.actor,
+      input.clientOperationId,
+      input.title ?? '新对话',
+      input.purpose ?? 'chat',
+    );
   }
   @Get('conversations/:id')
   @ApiParam({ name: 'id', type: String })

@@ -10,6 +10,21 @@ function fixture(list: ReturnType<typeof vi.fn>) {
   render(<AgentHistory agent={agent as unknown as ReturnType<typeof useAgentConversation>} onSelect={vi.fn()} />);
   return agent;
 }
+it('requests chat history by default and starts a fresh server-filtered task list on group change', async () => {
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [item('普通对话')], nextCursor: 'chat-cursor' })
+    .mockResolvedValue({ items: [item('博客发布信息')], nextCursor: 'task-cursor' });
+  fixture(list);
+  await screen.findByRole('button', { name: /普通对话/ });
+  expect(list).toHaveBeenLastCalledWith('', false, undefined, 'chat');
+  fireEvent.click(screen.getByRole('button', { name: '功能任务' }));
+  await screen.findByRole('button', { name: /博客发布信息/ });
+  expect(list).toHaveBeenLastCalledWith('', false, undefined, 'tasks');
+  expect(screen.queryByRole('button', { name: /普通对话/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+  await waitFor(() => expect(list).toHaveBeenLastCalledWith('', false, 'task-cursor', 'tasks'));
+});
 it('shows immediate loading then a local retry instead of presenting load failure as an empty history', async () => {
   const list = vi
     .fn()

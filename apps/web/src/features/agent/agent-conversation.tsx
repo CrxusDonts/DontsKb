@@ -9,10 +9,12 @@ import { AgentTaskPlan } from './agent-task-summary';
 import { AgentRunActivity } from './agent-run-activity';
 import { responseIsCommentary } from './agent-activity-view';
 import { AgentTurnResult } from './agent-turn-result';
+import { AgentBusinessResult, businessResultCopy } from './agent-business-result';
 import { agentMessageViews, answerStage } from './agent-view-model';
 import type { AgentPanelController } from './use-agent-panel-controller';
 export function AgentConversation({ controller: c }: { controller: AgentPanelController }) {
   const { agent, snapshot, active, props, input, sendFeedback } = c;
+  const purpose = snapshot?.conversation.purpose ?? 'chat';
   const rows = useMemo(
     () => agentMessageViews(snapshot, agent.live, agent.responsePhases),
     [snapshot, agent.live, agent.responsePhases],
@@ -63,8 +65,19 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                 )
               : undefined;
           const toolCommentary =
-            row.state !== 'final' && !!row.run && responseIsCommentary(row.run, agent.events, row.text);
+            purpose === 'chat' &&
+            row.state !== 'final' &&
+            !!row.run &&
+            responseIsCommentary(row.run, agent.events, row.text);
           const ownerTask = snapshot?.tasks.find(task => task.id === row.run?.taskId);
+          const latestRunId = ownerTask?.runId ?? snapshot?.runs.filter(run => run.taskId === ownerTask?.id).at(-1)?.id;
+          const superseded = purpose !== 'chat' && !!latestRunId && latestRunId !== row.run?.id;
+          const copyText =
+            row.state === 'final' &&
+            (purpose === 'chat' ||
+              (!superseded && row.run?.status === 'completed' && (!task || task.status === 'completed')))
+              ? businessResultCopy(purpose, row.text)
+              : undefined;
           return (
             <AgentMessage
               key={row.key}
@@ -81,6 +94,8 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                   <AgentTaskPlan
                     task={task}
                     artifacts={snapshot?.artifacts.filter(item => item.taskId === task.id) ?? []}
+                    purpose={purpose}
+                    loadArtifact={(artifact, signal) => agent.readArtifact(snapshot!.conversation.id, artifact, signal)}
                   />
                 ) : null}
                 {row.role === 'assistant' && row.run ? (
@@ -89,6 +104,7 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                     events={agent.events}
                     onOpenDocument={props.onOpenDocument}
                     diagnostics={false}
+                    showCommentary={purpose === 'chat'}
                   />
                 ) : null}
                 <MessageBubble variant={row.role === 'user' ? 'soft' : 'ghost'}>
@@ -98,7 +114,15 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                     }
                   >
                     {row.role === 'user' ? (
-                      <AgentMarkdown text={row.text} />
+                      purpose === 'chat' ? (
+                        <AgentMarkdown text={row.text} />
+                      ) : (
+                        <p className="m-0 leading-6">
+                          {purpose === 'blog_metadata'
+                            ? '整理这篇文章的博客发布信息。'
+                            : '阅读收集材料，生成摘要与整理建议。'}
+                        </p>
+                      )
                     ) : (
                       <AgentResponse
                         actionsClassName="agent-response-actions"
@@ -106,15 +130,31 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                           row.state === 'final' ? 'complete' : row.state === 'interrupted' ? 'error' : 'streaming'
                         }
                         announce={false}
-                        copyText={row.state === 'final' ? row.text : undefined}
-                        showActions={row.state === 'final'}
+                        copyText={copyText}
+                        showActions={!!copyText}
                       >
-                        {!toolCommentary ? <AgentMarkdown text={row.text} /> : null}
+                        {!toolCommentary ? (
+                          <AgentBusinessResult
+                            purpose={purpose}
+                            text={row.text}
+                            state={row.state}
+                            status={row.run?.status}
+                            taskStatus={task?.status}
+                            superseded={superseded}
+                            request={
+                              purpose === 'chat'
+                                ? undefined
+                                : snapshot?.messages.find(
+                                    message => message.role === 'user' && message.runId === row.run?.id,
+                                  )?.text
+                            }
+                          />
+                        ) : null}
                       </AgentResponse>
                     )}
                   </MessageBubbleContent>
                 </MessageBubble>
-                {row.role === 'assistant' && !toolCommentary && answerStage(row) ? (
+                {purpose === 'chat' && row.role === 'assistant' && !toolCommentary && answerStage(row) ? (
                   <p className="my-2 text-xs text-muted" role="status">
                     <AgentLoadingState>{answerStage(row)}</AgentLoadingState>
                   </p>

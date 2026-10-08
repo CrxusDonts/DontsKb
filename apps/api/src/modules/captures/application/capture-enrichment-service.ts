@@ -124,7 +124,7 @@ export class CaptureEnrichmentService {
         if (!(await write({ status: 'summarizing', errorCode: null }))) return;
         const conversation = job.conversationId
           ? { id: job.conversationId }
-          : await this.conversations.create(actor, job.captureId, '收集卡片 · AI 处理');
+          : await this.conversations.create(actor, job.captureId, '收集卡片 · AI 处理', 'capture_enrichment');
         // Persist the conversation BEFORE send; a crash is recovered by the operation's Agent receipt.
         if (!(await write({ conversationId: conversation.id }))) return;
         const snapshot = await this.agent.captureEnrichmentState(actor, conversation.id, job.operationId, job.runId);

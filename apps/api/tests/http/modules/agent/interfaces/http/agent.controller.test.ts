@@ -13,6 +13,8 @@ const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContex
 const id = randomUUID();
 const before = randomUUID();
 let app: INestApplication;
+const create = vi.fn().mockResolvedValue({ id });
+const list = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
 const page = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
 const send = vi.fn().mockResolvedValue({ id: randomUUID(), networkEnabled: true });
 const taskArtifact = vi.fn().mockResolvedValue({
@@ -31,7 +33,7 @@ beforeEach(async () => {
     controllers: [AgentController],
     providers: [
       { provide: AgentService, useValue: { send, taskArtifact } },
-      { provide: AgentConversationService, useValue: { messagePage: page } },
+      { provide: AgentConversationService, useValue: { messagePage: page, create, list } },
       { provide: ACTOR_CONTEXT, useValue: actor },
     ],
   }).compile();
@@ -115,4 +117,32 @@ it('reads one authorized artifact revision through the scoped task route', async
   await request(app.getHttpServer())
     .get(`/agent/conversations/${id}/tasks/${taskId}/artifacts/${artifactId}?revision=0`)
     .expect(400);
+});
+
+it('accepts only public purposes and preserves default chat creation', async () => {
+  const clientOperationId = randomUUID();
+  await request(app.getHttpServer()).post('/agent/conversations').send({ clientOperationId }).expect(200);
+  expect(create).toHaveBeenLastCalledWith(actor, clientOperationId, '新对话', 'chat');
+  await request(app.getHttpServer())
+    .post('/agent/conversations')
+    .send({ clientOperationId, title: '整理', purpose: 'blog_metadata' })
+    .expect(200);
+  expect(create).toHaveBeenLastCalledWith(actor, clientOperationId, '整理', 'blog_metadata');
+});
+it.each(['capture_enrichment', 'unknown', '', null])('rejects unsupported public purpose %s', async purpose => {
+  await request(app.getHttpServer())
+    .post('/agent/conversations')
+    .send({ clientOperationId: randomUUID(), purpose })
+    .expect(400);
+  expect(create).not.toHaveBeenCalled();
+});
+it('passes the selected history group and leaves omitted group compatible', async () => {
+  await request(app.getHttpServer()).get('/agent/conversations').expect(200);
+  expect(list).toHaveBeenLastCalledWith(actor, '', false, undefined, undefined);
+  await request(app.getHttpServer()).get('/agent/conversations').query({ group: 'tasks', query: '整理' }).expect(200);
+  expect(list).toHaveBeenLastCalledWith(actor, '整理', false, undefined, 'tasks');
+});
+it.each(['unknown', '', 'chat&group=tasks'])('rejects invalid history group %s', async group => {
+  await request(app.getHttpServer()).get(`/agent/conversations?group=${group}`).expect(400);
+  expect(list).not.toHaveBeenCalled();
 });

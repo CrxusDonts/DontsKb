@@ -1,5 +1,5 @@
 import type { ActorContext } from '@dontskb/shared';
-import type { AgentEvent, Conversation } from '../domain/agent-state';
+import type { AgentEvent, Conversation, ConversationPurpose, ConversationGroup } from '../domain/agent-state';
 import { publicRun, publicProposal } from './agent-public-state';
 import { AgentStore } from './agent-store';
 
@@ -8,12 +8,17 @@ export type AgentConversationUpdate = { title?: string; archived?: boolean };
 export class AgentConversationService {
   constructor(private readonly store: AgentStore) {}
 
-  list(actor: ActorContext, query: string, archived: boolean, cursor?: string) {
-    return this.store.list(actor, query, archived, cursor);
+  list(actor: ActorContext, query: string, archived: boolean, cursor?: string, group?: ConversationGroup) {
+    return this.store.list(actor, query, archived, cursor, group);
   }
 
-  create(actor: ActorContext, clientOperationId: string, title: string): Promise<Conversation> {
-    return this.store.create(actor, clientOperationId, title);
+  create(
+    actor: ActorContext,
+    clientOperationId: string,
+    title: string,
+    purpose: ConversationPurpose = 'chat',
+  ): Promise<Conversation> {
+    return this.store.create(actor, clientOperationId, title, purpose);
   }
 
   async messagePage(actor: ActorContext, id: string, before?: string, limit = 30) {

@@ -68,7 +68,11 @@ export class BlogMetadataAssistant {
     request.conversationId ??= data(
       await this.api.POST('/api/v1/agent/conversations', {
         signal,
-        body: { clientOperationId: request.createId, title: `博客发布信息 · ${request.input.title}`.slice(0, 120) },
+        body: {
+          clientOperationId: request.createId,
+          title: `博客发布信息 · ${request.input.title}`.slice(0, 120),
+          purpose: 'blog_metadata',
+        },
       }),
     ).id;
     request.runId ??= data(

@@ -90,10 +90,12 @@ function ToolGroup({
   group,
   running,
   onOpenDocument,
+  showCommentary,
 }: {
   group: ReturnType<typeof activityGroups>[number];
   running: boolean;
   onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
+  showCommentary: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const active = [...group.steps].reverse().find(step => ['started', 'running'].includes(String(step.status)));
@@ -109,7 +111,7 @@ function ToolGroup({
   }));
   return (
     <div className="agent-tool-group my-3" data-activity-group={group.id}>
-      {group.commentary ? (
+      {showCommentary && group.commentary ? (
         <div className="agent-commentary mb-2 text-sm leading-6">
           <AgentMarkdown text={group.commentary} />
           {group.truncated ? <p className="text-xs text-muted">这里只保留部分过程说明。</p> : null}
@@ -136,17 +138,25 @@ export function AgentRunActivity({
   events,
   onOpenDocument,
   diagnostics = true,
+  showCommentary = true,
 }: {
   run: AgentSnapshot['runs'][number];
   events: AgentEvent[];
   onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
   diagnostics?: boolean;
+  showCommentary?: boolean;
 }) {
   const groups = activityGroups(run, events);
   return (
     <div className="agent-run w-full min-w-0 text-xs text-muted">
       {groups.map(group => (
-        <ToolGroup key={group.id} group={group} running={run.status === 'running'} onOpenDocument={onOpenDocument} />
+        <ToolGroup
+          key={group.id}
+          group={group}
+          running={run.status === 'running'}
+          onOpenDocument={onOpenDocument}
+          showCommentary={showCommentary}
+        />
       ))}
       {diagnostics ? (
         <details className="agent-model-diagnostics mt-2">

@@ -134,7 +134,16 @@ export type AgentTaskArtifact = {
   createdAt: string;
 };
 export type AgentTaskArtifactContent = AgentTaskArtifact & { content: string };
-export type Conversation = { id: string; title: string; archived: boolean; createdAt: string; updatedAt: string };
+export type ConversationPurpose = 'chat' | 'blog_metadata' | 'capture_enrichment';
+export type ConversationGroup = 'chat' | 'tasks';
+export type Conversation = {
+  id: string;
+  title: string;
+  purpose?: ConversationPurpose;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
 export type AgentState = {
   schemaVersion: 1;
   conversation: Conversation;

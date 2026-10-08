@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../../../src/db/client';
 import {
   agentConversations,
@@ -20,7 +22,14 @@ function fixture() {
   const id = randomUUID();
   const state: AgentState = {
     schemaVersion: 1,
-    conversation: { id, title: 'History', archived: false, createdAt: now.toISOString(), updatedAt: now.toISOString() },
+    conversation: {
+      id,
+      title: 'History',
+      purpose: 'chat',
+      archived: false,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    },
     messages: [],
     runs: [],
     proposals: [],
@@ -164,4 +173,55 @@ it('reads receipt summaries without loading historical proposal previews or runt
   expect(f.tables).not.toContain(agentRuns);
   expect(f.tables).not.toContain(agentRunSteps);
   expect(f.tables).not.toContain(agentMessages);
+});
+
+it('rejects malformed or missing conversation cursors before listing a page', async () => {
+  const f = fixture();
+  await expect(f.store.list(f.actor, '', false, 'bad', 'chat')).rejects.toThrow('cursor');
+  const db = {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  } as unknown as DatabaseClient;
+  await expect(new DrizzleAgentStore(db).list(f.actor, '', false, randomUUID(), 'tasks')).rejects.toThrow('cursor');
+});
+it('includes purpose and applies owner, archive and purpose constraints before pagination and cursor lookup', async () => {
+  const conditions: { sql: string; params: unknown[] }[] = [];
+  const limits: number[] = [];
+  const fields: unknown[] = [];
+  const id = randomUUID();
+  const now = new Date();
+  const row = { id, title: '任务', purpose: 'blog_metadata', archived: false, updatedAt: now, createdAt: now };
+  const db = {
+    select: (selection: unknown) => {
+      fields.push(selection);
+      const chain = {
+        from: () => chain,
+        where: (condition: SQL) => {
+          conditions.push(new PgDialect().sqlToQuery(condition));
+          return chain;
+        },
+        orderBy: () => chain,
+        limit: (limit: number) => {
+          limits.push(limit);
+          return Promise.resolve([row]);
+        },
+      };
+      return chain;
+    },
+  } as unknown as DatabaseClient;
+  const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
+  const store = new DrizzleAgentStore(db);
+  const page = await store.list(actor, '任务', false, id, 'tasks');
+  expect(page.items[0]).toHaveProperty('purpose', 'blog_metadata');
+  expect(limits).toEqual([1, 31]);
+  expect(conditions[0]?.params).toEqual(
+    expect.arrayContaining([actor.userId, actor.workspaceId, id, false, 'blog_metadata', 'capture_enrichment']),
+  );
+  expect(conditions[1]?.params).toEqual(expect.arrayContaining(['blog_metadata', 'capture_enrichment', '%任务%']));
+  expect(fields.at(-1)).toHaveProperty('purpose');
+  conditions.length = 0;
+  await store.list(actor, '', false, undefined, 'chat');
+  expect(conditions[0]?.params).toContain('chat');
+  conditions.length = 0;
+  await store.list(actor, '', false);
+  expect(conditions[0]?.sql).not.toContain('purpose');
 });

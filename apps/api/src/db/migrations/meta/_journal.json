@@ -176,6 +176,13 @@
       "when": 1791368617974,
       "tag": "0024_remove_legacy_agent_checkpoints",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791436158107,
+      "tag": "0025_agent_conversation_purpose",
+      "breakpoints": true
     }
   ]
 }

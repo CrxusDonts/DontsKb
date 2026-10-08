@@ -315,6 +315,8 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=chromium 
 
 夹具覆盖桌面和窄屏的进展、材料、失败反馈与样式；它不访问数据库。材料正文和 Pi Session 的恢复需由上述专用 PostgreSQL 集成测试证明。
 
+`agent-business-results.spec.ts` 使用同一隔离开关，验证博客字段展示、内部 JSON 默认隐藏、对话/功能任务历史分组、停止与继续运行、收集材料读取，以及普通聊天的 JSON 保持原样。`agent-business-result.test.tsx` 与 `agent-panel.test.tsx` 覆盖 Run 已结束但 Task 未通过验收、续跑后旧结果不再作为成功建议展示；`agent-task-materials.test.tsx` 覆盖版本读取取消、局部重试和非法整理材料。`conversation-purpose-migration.integration.test.ts` 在专用临时数据库验证 `0025` 的保守分类与原始记录保留，不把标题或任意 JSON 当作业务用途证据。
+
 真实模型、Tavily 和 Langfuse 验证仅使用隔离账号和无业务数据的少量请求，不将输出逐字匹配作为主要测试。浏览器重点验证预览就绪后才能确认、编辑草稿保护、跨路由输入保留、断线回执核实和窄屏布局。云端凭据不进入测试报告，认证测试不启用 trace/HAR。
 
 ### 嵌套 pnpm 版本

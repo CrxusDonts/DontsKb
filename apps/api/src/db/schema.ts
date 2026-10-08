@@ -813,6 +813,10 @@ export const agentConversations = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
+    purpose: text('purpose')
+      .$type<import('../modules/agent/domain/agent-state').ConversationPurpose>()
+      .notNull()
+      .default('chat'),
     archived: boolean('archived').notNull().default(false),
     sequence: integer('sequence').notNull().default(0),
     messageSequence: integer('message_sequence').notNull().default(0),
@@ -821,6 +825,10 @@ export const agentConversations = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
   },
   table => [
+    check(
+      'agent_conversations_purpose_check',
+      sql`${table.purpose} IN ('chat', 'blog_metadata', 'capture_enrichment')`,
+    ),
     index('agent_conversations_owner_updated_idx').on(
       table.workspaceId,
       table.userId,

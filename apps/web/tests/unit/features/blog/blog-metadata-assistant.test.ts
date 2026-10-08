@@ -43,6 +43,10 @@ it('uses the existing configured Agent with the frozen local draft and does not 
   const result = await value.assistant.generate(input, new AbortController().signal);
   expect(result.title).toBe('AI标题');
   expect(value.POST).toHaveBeenCalledWith(
+    '/api/v1/agent/conversations',
+    expect.objectContaining({ body: expect.objectContaining({ purpose: 'blog_metadata' }) }),
+  );
+  expect(value.POST).toHaveBeenCalledWith(
     '/api/v1/agent/conversations/{id}/messages',
     expect.objectContaining({
       body: expect.objectContaining({

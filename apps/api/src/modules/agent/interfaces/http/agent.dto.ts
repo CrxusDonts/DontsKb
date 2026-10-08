@@ -24,6 +24,8 @@ export class AgentContextDto {
   @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare content?: unknown;
 }
 export class AgentConversationDto {
+  @ApiPropertyOptional({ type: String, enum: ['chat', 'blog_metadata', 'capture_enrichment'] })
+  declare purpose?: 'chat' | 'blog_metadata' | 'capture_enrichment';
   @ApiProperty({ type: String }) declare id: string;
   @ApiProperty({ type: String }) declare title: string;
   @ApiProperty({ type: Boolean }) declare archived: boolean;
@@ -35,6 +37,8 @@ export class AgentConversationListDto {
   @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
 }
 export class CreateAgentConversationDto {
+  @ApiPropertyOptional({ type: String, enum: ['chat', 'blog_metadata'], description: 'Defaults to chat when omitted.' })
+  declare purpose?: 'chat' | 'blog_metadata';
   @ApiProperty({ type: String }) declare clientOperationId: string;
   @ApiPropertyOptional({ type: String }) declare title?: string;
 }

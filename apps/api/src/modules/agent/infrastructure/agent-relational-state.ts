@@ -202,6 +202,7 @@ export async function projectState(
     conversation: {
       id,
       title: row.title,
+      purpose: row.purpose ?? 'chat',
       archived: row.archived,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

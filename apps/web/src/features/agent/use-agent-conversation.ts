@@ -397,10 +397,25 @@ export function useAgentConversation() {
       await refresh();
     });
   }
-  async function list(query: string, archived: boolean, cursor?: string) {
+  async function list(query: string, archived: boolean, cursor?: string, group?: 'chat' | 'tasks') {
     return requireAgentData(
       await api.GET('/api/v1/agent/conversations', {
-        params: { query: { query, archived, ...(cursor ? { cursor } : {}) } },
+        params: { query: { query, archived, ...(cursor ? { cursor } : {}), ...(group ? { group } : {}) } },
+      }),
+    );
+  }
+  async function readArtifact(
+    conversationId: string,
+    artifact: AgentSnapshot['artifacts'][number],
+    signal: AbortSignal,
+  ) {
+    return requireAgentData(
+      await api.GET('/api/v1/agent/conversations/{id}/tasks/{taskId}/artifacts/{artifactId}', {
+        signal,
+        params: {
+          path: { id: conversationId, taskId: artifact.taskId, artifactId: artifact.id },
+          query: { revision: artifact.revision },
+        },
       }),
     );
   }
@@ -438,6 +453,7 @@ export function useAgentConversation() {
     resume,
     decide,
     list,
+    readArtifact,
     update,
     remove,
   };

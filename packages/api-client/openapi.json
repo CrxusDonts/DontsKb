@@ -36,6 +36,18 @@
         "operationId": "AgentController_list",
         "parameters": [
           {
+            "name": "group",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "chat",
+                "tasks"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -6568,6 +6580,14 @@
       "AgentConversationDto": {
         "type": "object",
         "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "blog_metadata",
+              "capture_enrichment"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -6614,6 +6634,14 @@
       "CreateAgentConversationDto": {
         "type": "object",
         "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "blog_metadata"
+            ],
+            "description": "Defaults to chat when omitted."
+          },
           "clientOperationId": {
             "type": "string"
           },
