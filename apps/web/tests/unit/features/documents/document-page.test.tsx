@@ -1524,13 +1524,22 @@ describe('DocumentPage', () => {
     expect(versionApi.restores).toEqual([]);
   });
 
-  it('discards a recovery draft only when the server version is chosen', async () => {
+  it('discards a recovery draft only when the server version is chosen after a slow draft read', async () => {
     const api = new TestDocumentApi();
     const drafts = createDraftStore();
     await seedDraft(drafts);
+    const listDrafts = drafts.list.bind(drafts);
+    vi.spyOn(drafts, 'list').mockImplementationOnce(async documentId => {
+      await new Promise(resolve => setTimeout(resolve, 1_500));
+      return listDrafts(documentId);
+    });
     renderPage({ api, drafts });
 
-    await userEvent.click(await screen.findByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
+    // IndexedDB recovery has its own async boundary; a shared runner can exceed
+    // Testing Library's default one-second query budget before this dialog exists.
+    const recovery = await screen.findByRole('dialog', { name: '发现本地草稿' }, { timeout: 5_000 });
+    expect(await drafts.get('doc-1')).toBeDefined();
+    await userEvent.click(within(recovery).getByRole('button', { name: '放弃本机草稿，使用服务器版本' }));
 
     await waitForEditorText('Server content');
     expect(await drafts.get('doc-1')).toBeUndefined();
