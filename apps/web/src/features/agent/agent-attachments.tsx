@@ -50,6 +50,7 @@ export function AgentAttachments({
         ref={trigger}
         variant="ghost"
         size="icon"
+        className="size-[40px] p-[8px] pointer-coarse:size-[44px]"
         aria-label="附加上下文"
         aria-expanded={open}
         disabled={disabled}

@@ -133,13 +133,13 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             }}
           />
         ) : null}
-        <header className="agent-header flex min-h-14 flex-wrap shrink-0 items-center gap-0.5 border-b border-subtle px-3 py-2 max-md:pt-[max(8px,env(safe-area-inset-top))]">
-          <div className="agent-title flex min-w-0 flex-[1_1_120px] items-center gap-2.5 pr-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-selected text-accent">
+        <header className="agent-header flex min-h-[56px] shrink-0 items-center gap-[2px] border-b border-subtle px-[12px] py-[8px] max-md:pt-[max(8px,env(safe-area-inset-top))]">
+          <div className="agent-title flex min-w-0 flex-1 items-center gap-[10px] pr-[4px]">
+            <span className="grid size-[32px] shrink-0 place-items-center rounded-lg bg-selected text-accent">
               <SparkleIcon size={18} />
             </span>
             <div className="min-w-0">
-              <span className="block text-[0.8125rem] leading-4 text-subtle">知识助手</span>
+              <span className="block truncate text-[0.8125rem] leading-4 text-subtle">知识助手</span>
               <h2
                 className="m-0 truncate text-sm leading-5 font-semibold"
                 title={snapshot?.conversation.title ?? '新对话'}
@@ -151,7 +151,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0"
+            className="size-[36px] shrink-0 p-[8px] pointer-coarse:size-[44px]"
             aria-label={history ? '返回对话' : '历史对话'}
             aria-pressed={history}
             disabled={!!applying}
@@ -165,7 +165,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0"
+            className="size-[36px] shrink-0 p-[8px] pointer-coarse:size-[44px]"
             aria-label="新建会话"
             disabled={!!applying}
             title="新建会话"
@@ -179,13 +179,19 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0"
+            className="size-[36px] shrink-0 p-[8px] pointer-coarse:size-[44px]"
             aria-label={expanded ? '收起宽阅读模式' : '展开宽阅读模式'}
             onClick={() => setExpanded(value => !value)}
           >
             {expanded ? <ArrowsInIcon size={19} /> : <ArrowsOutIcon size={19} />}
           </Button>
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label="关闭助手" onClick={props.onClose}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-[36px] shrink-0 p-[8px] pointer-coarse:size-[44px]"
+            aria-label="关闭助手"
+            onClick={props.onClose}
+          >
             <XIcon size={19} />
           </Button>
         </header>
@@ -246,7 +252,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             className={`agent-workspace${proposal ? ` agent-workspace-review${reviewChatOpen ? ' with-chat' : ''}` : ''}`}
           >
             <div
-              className={`agent-thread min-h-0 min-w-0 flex-col${!snapshot?.messages.length && !snapshot?.runs.length && !c.sendFeedback && !agent.loadingConversation ? ' agent-thread-empty [&_[data-slot=message-scroller]]:flex-[0_1_auto]' : ''}`}
+              className={`agent-thread min-h-0 min-w-0 flex-col${!snapshot?.messages.length && !snapshot?.runs.length && !c.sendFeedback && !agent.loadingConversation ? ' agent-thread-empty' : ''}`}
             >
               <AgentConversation controller={c} />
               <AgentComposer controller={c} />

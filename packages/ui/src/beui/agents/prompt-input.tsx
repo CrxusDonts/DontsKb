@@ -40,7 +40,8 @@ export function PromptInput({
     const measure = measurement.current;
     if (!node || !measure) return;
     const lineHeight = Number.parseFloat(getComputedStyle(node).lineHeight) || 24;
-    node.style.height = `${Math.min(Math.max(measure.scrollHeight, lineHeight * 2), lineHeight * 6)}px`;
+    const height = `${Math.min(Math.max(measure.scrollHeight, lineHeight * 2), lineHeight * 6)}px`;
+    if (node.style.height !== height) node.style.height = height;
   }, [value]);
   useLayoutEffect(() => {
     resize();
@@ -54,7 +55,7 @@ export function PromptInput({
     <form
       data-slot="prompt-input"
       className={cn(
-        'agent-composer relative mx-3 mb-3 flex min-h-0 max-h-[55dvh] min-w-0 shrink-0 flex-col rounded-xl border border-control bg-raised p-2 focus-within:border-strong',
+        'agent-composer relative mx-3 mb-3 flex min-h-0 max-h-[55dvh] min-w-0 shrink-0 flex-col rounded-2xl border border-subtle bg-raised p-2.5 focus-within:border-strong',
         className,
       )}
       onSubmit={event => {
@@ -105,17 +106,30 @@ export function PromptInput({
           />
         </div>
       </div>
-      <div className="agent-composer-tools mt-2 flex min-w-0 shrink-0 flex-wrap items-center gap-1">
+      <div className="agent-composer-tools mt-2 grid min-w-0 shrink-0 items-center gap-1">
         {actions}
-        <div className="min-w-0 flex-[1_1_100px]">{modelControl}</div>
+        <div className="agent-composer-model w-full min-w-0">{modelControl}</div>
         {onStop ? (
-          <Button type="button" variant="ghost" size="icon" aria-label="停止运行" onClick={onStop}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-[40px] p-[8px] pointer-coarse:size-[44px]"
+            aria-label="停止运行"
+            onClick={onStop}
+          >
             <StopIcon size={18} />
           </Button>
         ) : (
-          <Button type="submit" variant="primary" disabled={!canSend} className="min-h-10 shrink-0">
+          <Button
+            type="submit"
+            variant="primary"
+            size="icon"
+            aria-label={sending ? '提交中…' : '发送'}
+            disabled={!canSend}
+            className="size-[40px] shrink-0 rounded-full p-[8px] pointer-coarse:size-[44px]"
+          >
             <ArrowUpIcon size={17} />
-            <span>{sending ? '提交中…' : '发送'}</span>
           </Button>
         )}
       </div>

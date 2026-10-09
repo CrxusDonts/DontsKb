@@ -1,6 +1,13 @@
 import { AgentMessage, MessageBubble, MessageBubbleContent, MessageContent } from '@dontskb/ui/agent-message';
 import { AgentLoadingState, AgentResponse } from '@dontskb/ui/agent-response';
 import { AgentScroller } from '@dontskb/ui/agent-scroller';
+import {
+  ArrowUpRightIcon,
+  GlobeIcon,
+  MagnifyingGlassIcon,
+  PencilLineIcon,
+  TextAlignLeftIcon,
+} from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { Button } from '../../ui/button';
 import { ContextItem } from './agent-context-item';
@@ -35,32 +42,54 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
         {agent.loadingConversation ? (
           <p role="status">正在读取当前会话…</p>
         ) : !rows.length && !sendFeedback ? (
-          <section className="agent-empty py-3">
-            <h2 className="text-xl font-medium">一起理清思路</h2>
-            <p className="text-sm leading-6 text-muted">从一个问题、一个想法，或眼前这篇文章开始。</p>
-            {(props.currentDocumentId
-              ? ['解释这篇文章', '帮我精简这篇文章', '检索并补充资料']
-              : ['搜索知识库中的相关内容', '帮我整理一个新想法', '搜索网页资料']
-            ).map(text => (
-              <Button
-                key={text}
-                variant="secondary"
-                className="m-1 w-auto justify-center text-center text-xs font-normal"
-                onClick={() => {
-                  agent.updateDraft({
-                    text,
-                    mode: text.includes('精简') ? 'edit' : text.includes('资料') ? 'research' : 'ask',
-                    ...(text.includes('精简') && props.currentDocumentId
-                      ? { editTargetDocumentId: props.currentDocumentId }
-                      : {}),
-                  });
-                  input.current?.focus();
-                }}
-              >
-                {text}
-              </Button>
-            ))}
-            <p className="text-xs leading-6 text-muted">引用文章或选中文字，让回答更贴近你的内容。</p>
+          <section className="agent-empty">
+            <h2 className="m-0 text-lg font-medium leading-7">
+              {props.currentDocumentId ? '从这篇文章开始' : '想从哪里开始？'}
+            </h2>
+            <p className="mt-2 mb-5 text-sm leading-6 text-muted">
+              {props.currentDocumentId
+                ? '读懂内容、查找资料，或准备一份修改建议。'
+                : '查找你的知识，整理想法，继续写作。'}
+            </p>
+            <div className="grid gap-1">
+              {(props.currentDocumentId
+                ? [
+                    { label: '解释这篇文章', text: '解释这篇文章', mode: 'ask' as const, icon: TextAlignLeftIcon },
+                    { label: '精简文章', text: '帮我精简这篇文章', mode: 'edit' as const, icon: PencilLineIcon },
+                    { label: '查找补充资料', text: '检索并补充资料', mode: 'research' as const, icon: GlobeIcon },
+                  ]
+                : [
+                    {
+                      label: '搜索知识库',
+                      text: '搜索知识库中的相关内容',
+                      mode: 'ask' as const,
+                      icon: MagnifyingGlassIcon,
+                    },
+                    { label: '整理一个想法', text: '帮我整理一个新想法', mode: 'ask' as const, icon: PencilLineIcon },
+                    { label: '搜索网页资料', text: '搜索网页资料', mode: 'research' as const, icon: GlobeIcon },
+                  ]
+              ).map(({ label, text, mode, icon: Icon }) => (
+                <Button
+                  key={text}
+                  variant="ghost"
+                  className="w-full justify-start gap-3 rounded-lg px-2 text-sm font-normal text-muted"
+                  onClick={() => {
+                    agent.updateDraft({
+                      text,
+                      mode,
+                      ...(mode === 'edit' && props.currentDocumentId
+                        ? { editTargetDocumentId: props.currentDocumentId }
+                        : {}),
+                    });
+                    input.current?.focus();
+                  }}
+                >
+                  <Icon size={16} aria-hidden />
+                  <span>{label}</span>
+                  <ArrowUpRightIcon size={14} className="ml-auto text-subtle" aria-hidden />
+                </Button>
+              ))}
+            </div>
           </section>
         ) : null}
         {rows.map(row => {

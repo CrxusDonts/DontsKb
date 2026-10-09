@@ -5,14 +5,15 @@ import { Button } from '../../ui/button';
 import { Combobox } from '../../ui/combobox';
 import { AgentAttachments } from './agent-attachments';
 import { ContextItem } from './agent-context-item';
-import { useState } from 'react';
-import { SegmentedControl } from '../../ui/segmented-control';
+import { useId, useState } from 'react';
+import { Select } from '../../ui/select';
 import { PagePicker } from '../../ui/page-picker';
 import { AgentMaterialPicker } from './agent-material-picker';
-import type { AgentMode } from './agent-types';
 import type { AgentPanelController } from './use-agent-panel-controller';
 export function AgentComposer({ controller: c }: { controller: AgentPanelController }) {
   const [materialsOpen, setMaterialsOpen] = useState(false);
+  const modeDescriptionId = useId();
+  const modeLabels = { ask: '问知识', edit: '改内容', research: '做研究' } as const;
   const targets = [
     ...new Map(c.contexts.filter(context => context.documentId).map(context => [context.documentId, context])).values(),
   ];
@@ -72,7 +73,15 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
       onChange={event => agent.updateDraft({ text: event.target.value })}
       maxLength={16000}
       aria-label="给助手的问题"
-      placeholder="问点什么，或描述你想做的修改…"
+      placeholder={
+        draft.replyToTaskId
+          ? '补充你的回答…'
+          : c.mode === 'edit'
+            ? '描述你想修改的内容…'
+            : c.mode === 'research'
+              ? '想研究什么？可以附上参考资料…'
+              : '问点什么…'
+      }
       onCompositionStart={() => {
         composing.current = true;
       }}
@@ -87,26 +96,14 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
       onStop={active?.status === 'running' ? () => void agent.cancel(active.id) : undefined}
       context={
         <>
-          <div className="agent-composer-mode mb-2 space-y-2">
-            <SegmentedControl<AgentMode>
-              label="助手工作方式"
-              className="w-full [&>button]:isolate [&>button]:flex-1"
-              disabled={!!draft.replyToTaskId}
-              value={c.mode}
-              items={[
-                { value: 'ask', label: '问知识' },
-                { value: 'edit', label: '改内容' },
-                { value: 'research', label: '做研究' },
-              ]}
-              onChange={mode =>
-                agent.updateDraft({
-                  mode,
-                  editTargetDocumentId: mode === 'edit' ? (c.editTarget ?? props.currentDocumentId) : undefined,
-                  ...(mode !== 'edit' ? { refineProposalId: undefined } : {}),
-                })
+          <div className="agent-composer-scope">
+            <p
+              id={modeDescriptionId}
+              className={
+                c.mode === 'edit' || draft.replyToTaskId ? 'm-0 px-2 pb-2 text-xs leading-5 text-muted' : 'sr-only'
               }
-            />
-            <p className="m-0 text-xs text-muted" role="status">
+              role="status"
+            >
               {draft.replyToTaskId
                 ? '回答助手的问题，将继续原任务。'
                 : c.mode === 'edit'
@@ -239,7 +236,6 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
       }
       actions={
         <>
-          {' '}
           <AgentAttachments
             canAttachArticle={!!props.currentDocumentId}
             disabled={!!draft.replyToTaskId || c.contexts.length + agent.uploads.length >= 12}
@@ -249,16 +245,46 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
               void agent.uploadFile(file);
             }}
           />
+          <Select
+            aria-label="助手工作方式"
+            aria-describedby={modeDescriptionId}
+            className="agent-composer-mode"
+            variant="ghost"
+            size="sm"
+            popupMinWidth={224}
+            disabled={!!draft.replyToTaskId}
+            value={c.mode}
+            renderValue={mode => modeLabels[mode as keyof typeof modeLabels]}
+            onValueChange={mode => {
+              if (mode !== 'ask' && mode !== 'edit' && mode !== 'research') return;
+              agent.updateDraft({
+                mode,
+                editTargetDocumentId: mode === 'edit' ? (c.editTarget ?? props.currentDocumentId) : undefined,
+                ...(mode !== 'edit' ? { refineProposalId: undefined } : {}),
+              });
+            }}
+          >
+            <option value="ask">
+              问知识<span className="block text-xs font-normal text-muted">查找与回答，只读</span>
+            </option>
+            <option value="edit">
+              改内容<span className="block text-xs font-normal text-muted">准备修改，由你确认</span>
+            </option>
+            <option value="research">
+              做研究<span className="block text-xs font-normal text-muted">综合资料，附上来源</span>
+            </option>
+          </Select>
         </>
       }
       modelControl={
         <>
-          {' '}
           <span className="sr-only" id={modelDescriptionId}>
             {models.find(model => model.id === selectedModel)?.name}
           </span>
           <Combobox
             className="agent-model-select w-full min-w-0 text-xs"
+            size="sm"
+            showSearchIcon={false}
             variant="ghost"
             aria-label="选择助手模型"
             aria-describedby={modelDescriptionId}

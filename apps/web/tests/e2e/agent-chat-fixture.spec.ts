@@ -1,6 +1,56 @@
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
+
+test('empty assistant keeps a compact composer at the bottom of the side panel', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/tests/e2e/fixtures/agent-chat.html?empty&long-model');
+  await expect(page.getByRole('textbox', { name: '给助手的问题' })).toBeVisible();
+  const panel = await page.locator('.agent-panel').boundingBox();
+  const composer = await page.locator('.agent-composer').boundingBox();
+  expect(composer!.height).toBeLessThan(150);
+  expect(panel!.y + panel!.height - composer!.y - composer!.height).toBeLessThanOrEqual(20);
+  await page.locator('.agent-panel').screenshot({ path: testInfo.outputPath('compact-assistant-empty.png') });
+});
+
+for (const width of [320, 375, 1280])
+  test(`composer controls fit with a long model name and enlarged text at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width < 768 ? 480 : 800 });
+    await page.goto('/tests/e2e/fixtures/agent-chat.html?empty&long-model');
+    const model = page.getByRole('combobox', { name: '选择助手模型' });
+    await expect(model).toHaveValue('DeepSeek-V4.1-Flash');
+    for (const scale of ['100%', '200%']) {
+      await page.evaluate(scale => {
+        document.documentElement.style.fontSize = scale;
+      }, scale);
+      const composer = await page.locator('.agent-composer').boundingBox();
+      expect((await model.boundingBox())!.width).toBeGreaterThanOrEqual(64);
+      for (const control of [
+        model,
+        page.getByRole('combobox', { name: '助手工作方式' }),
+        page.getByRole('button', { name: '附加上下文' }),
+        page.getByRole('button', { name: '发送', exact: true }),
+      ]) {
+        const box = await control.boundingBox();
+        expect(box!.x).toBeGreaterThanOrEqual(composer!.x);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(composer!.x + composer!.width);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(width < 768 ? 480 : 800);
+      }
+    }
+    await page.screenshot({ path: testInfo.outputPath('compact-assistant-enlarged.png') });
+    const mode = page.getByRole('combobox', { name: '助手工作方式' });
+    await mode.press('Enter');
+    await expect(page.getByRole('option', { name: '改内容 准备修改，由你确认' })).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(mode).toBeFocused();
+    await expect(page.getByRole('textbox', { name: '给助手的问题' })).toBeVisible();
+    await model.click();
+    await model.fill('DeepSeek');
+    const selectedModel = page.getByRole('option', { name: 'DeepSeek-V4.1-Flash', exact: true });
+    await expect(selectedModel).toBeInViewport();
+    await selectedModel.click();
+    await expect(model).toHaveValue('DeepSeek-V4.1-Flash');
+  });
 for (const width of [320, 375, 768, 1024, 1440, 1920])
   test(`real AgentPanel streams, replaces and completes one row at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

@@ -61,6 +61,7 @@ export interface ComboboxInputProps extends Omit<InputHTMLAttributes<HTMLInputEl
   ref?: Ref<HTMLInputElement>;
   wrapperClassName?: string;
   displayValue?: string;
+  showSearchIcon?: boolean;
 }
 
 export function ComboboxInput({
@@ -68,6 +69,7 @@ export function ComboboxInput({
   className,
   wrapperClassName,
   displayValue,
+  showSearchIcon = true,
   'aria-label': ariaLabel = 'Search options',
   onChange,
   onClick,
@@ -114,7 +116,7 @@ export function ComboboxInput({
 
   return (
     <div className={cn('flex min-w-0 flex-1 items-center gap-2', wrapperClassName)}>
-      <Search aria-hidden className="size-4 shrink-0 text-muted" />
+      {showSearchIcon ? <Search aria-hidden className="size-4 shrink-0 text-muted" /> : null}
       <input
         {...props}
         ref={mergeRefs(ref, context.inputRef)}

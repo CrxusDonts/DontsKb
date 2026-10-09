@@ -299,7 +299,14 @@ globalThis.fetch = async (input, init) => {
           id: 'fixture',
           name: 'Fixture',
           enabled: true,
-          models: [{ id: 'fixture', name: '测试模型', enabled: true, supportsImages: false }],
+          models: [
+            {
+              id: 'fixture',
+              name: fixtureQuery.has('long-model') ? 'DeepSeek-V4.1-Flash' : '测试模型',
+              enabled: true,
+              supportsImages: false,
+            },
+          ],
         },
       ],
     });

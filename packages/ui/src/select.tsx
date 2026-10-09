@@ -20,6 +20,8 @@ export type SelectProps = Readonly<{
   onValueChange: (value: string) => void;
   children: ReactNode;
   renderIcon?: (value: string) => ReactNode;
+  renderValue?: (value: string) => ReactNode;
+  popupMinWidth?: number;
   disabled?: boolean;
   variant?: 'default' | 'ghost';
   className?: string;
@@ -44,6 +46,8 @@ export function Select({
   onValueChange,
   children,
   renderIcon,
+  renderValue,
+  popupMinWidth = 160,
   disabled = false,
   variant = 'default',
   className,
@@ -150,7 +154,7 @@ export function Select({
             apply({ availableWidth, availableHeight }) {
               if (active)
                 Object.assign(content.style, {
-                  width: `${Math.max(0, Math.min(Math.max(anchor.offsetWidth, 160), availableWidth))}px`,
+                  width: `${Math.max(0, Math.min(Math.max(anchor.offsetWidth, popupMinWidth), availableWidth))}px`,
                   maxHeight: `${Math.max(0, Math.min(352, availableHeight))}px`,
                 });
             },
@@ -174,7 +178,7 @@ export function Select({
       active = false;
       cleanup();
     };
-  }, [open, searchable]);
+  }, [open, searchable, popupMinWidth]);
   useEffect(() => {
     if (!open) return;
     const pointer = (event: PointerEvent) => {
@@ -232,7 +236,7 @@ export function Select({
           } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) typeahead(event.key);
         }}
       >
-        {chosen?.children ?? value}
+        {renderValue ? renderValue(value) : (chosen?.children ?? value)}
       </SelectTrigger>
       {open &&
         createPortal(

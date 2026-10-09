@@ -120,19 +120,19 @@ test('opening tool details preserves the reading position while results grow', a
   await expect.poll(async () => Math.abs((await trigger.boundingBox())!.y - before)).toBeLessThan(2);
 });
 
-test('empty conversation keeps the prompt near the welcome content and moves it to the bottom after sending', async ({
-  page,
-}) => {
+test('sending the first message keeps the bottom composer in place', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/tests/e2e/fixtures/agent-chat.html?empty');
   const input = page.getByRole('textbox', { name: '给助手的问题' });
+  await expect(input).toBeVisible();
   const emptyBox = (await input.boundingBox())!;
-  expect(emptyBox.y + emptyBox.height).toBeLessThan(800);
+  const composer = (await page.locator('.agent-composer').boundingBox())!;
+  expect(900 - composer.y - composer.height).toBeLessThanOrEqual(20);
   await input.fill('开始整理');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.locator('.agent-thread-empty')).toHaveCount(0);
   const activeBox = (await input.boundingBox())!;
-  expect(activeBox.y).toBeGreaterThan(emptyBox.y + 60);
+  expect(Math.abs(activeBox.y - emptyBox.y)).toBeLessThan(4);
 });
 
 test('mobile viewing a proposal after refinement switches back to preview without losing the draft', async ({

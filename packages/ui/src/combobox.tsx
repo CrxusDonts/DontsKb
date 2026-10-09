@@ -10,7 +10,7 @@ function textOf(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(textOf).join('');
   return isValidElement<{ children?: ReactNode }>(node) ? textOf(node.props.children) : '';
 }
-export function Combobox(props: SelectProps) {
+export function Combobox(props: SelectProps & { showSearchIcon?: boolean }) {
   const options = Children.toArray(props.children)
     .filter(isValidElement<{ value: string; children: ReactNode; disabled?: boolean }>)
     .map(option => option.props);
@@ -24,10 +24,12 @@ export function Combobox(props: SelectProps) {
     >
       {props.name ? <input type="hidden" name={props.name} value={props.value} disabled={props.disabled} /> : null}
       <ComboboxTrigger
-        className={`min-h-10 rounded-lg border border-solid border-subtle bg-panel px-3 text-sm focus-within:outline-2 focus-within:outline-focus ${props.size === 'sm' ? 'min-h-8' : ''} ${props.variant === 'ghost' ? 'border-transparent bg-transparent' : ''}`}
+        className={`min-h-10 rounded-lg border border-solid border-subtle bg-panel px-3 text-sm focus-within:outline-2 focus-within:outline-focus ${props.size === 'sm' ? 'min-h-8 px-1.5 gap-1' : ''} ${props.variant === 'ghost' ? 'border-transparent bg-transparent' : ''}`}
       >
         {props.renderIcon?.(props.value)}
         <ComboboxInput
+          showSearchIcon={props.showSearchIcon ?? true}
+          className={props.size === 'sm' ? 'h-8 text-xs' : ''}
           id={props.id}
           aria-label={props['aria-label']}
           aria-describedby={props['aria-describedby']}
