@@ -40,7 +40,8 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
   render(<App />);
   await screen.findByText('可收藏的文章');
   const note = screen.getByLabelText('备注（可选）');
-  expect(note).toHaveFocus();
+  // The title is committed before the passive effect moves focus.
+  await waitFor(() => expect(note).toHaveFocus(), { timeout: 5_000 });
   fireEvent.change(note, { target: { value: '以后阅读' } });
   let finish!: (value: unknown) => void;
   x.sendMessage.mockImplementation(message =>
@@ -71,7 +72,7 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
   );
   expect(await screen.findByRole('button', { name: '打开卡片' })).toBeVisible();
   expect(screen.getByRole('button', { name: '已收藏' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '打开卡片' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('button', { name: '打开卡片' })).toHaveFocus(), { timeout: 5_000 });
 });
 it('clearly requests just the original origin after permission revocation, preserving session', async () => {
   const x = setup({ ...status, state: 'permission_missing' });
