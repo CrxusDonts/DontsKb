@@ -53,6 +53,11 @@
   .agent-header {
     background: var(--surface-base);
   }
+  .agent-composer-mode [aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--surface-raised);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
+  }
   .agent-workspace {
     position: relative;
     isolation: isolate;

@@ -1,7 +1,7 @@
 import type { AgentProposal, AgentState, AgentTask } from '../domain/agent-state';
 
 export type AgentTaskBoundaryDecision =
-  | { kind: 'complete'; status: 'completed' | 'waiting_confirmation' }
+  | { kind: 'complete'; status: 'completed' | 'waiting_confirmation' | 'waiting_input' | 'blocked' }
   | { kind: 'repair'; feedback: string };
 
 export function projectAgentTaskProposalStatus(state: AgentState, runId: string) {
@@ -12,6 +12,17 @@ export function projectAgentTaskProposalStatus(state: AgentState, runId: string)
   // must not overwrite a continuation currently doing work.
   if (task.runId !== run.id) return;
   const previous = task.status;
+  // Final validation already exhausted its bounded repairs. Settlement has no tool transcript
+  // and must not reconstruct a satisfied result from the model's self-report alone.
+  if (
+    task.status === 'blocked' &&
+    task.check?.goalRevision === task.goalRevision &&
+    task.check.status === 'incomplete' &&
+    ['completed', 'waiting_confirmation'].includes(run.status)
+  )
+    return;
+  if (task.question && task.status === 'waiting_input' && !['failed', 'cancelled', 'interrupted'].includes(run.status))
+    return;
   if (run.status === 'cancelled') task.status = 'cancelled';
   else if (run.status === 'interrupted' || run.status === 'failed') task.status = 'blocked';
   else if (run.status === 'completed' || run.status === 'waiting_confirmation') {
@@ -59,13 +70,113 @@ export function finalAssistantText(messages: readonly unknown[]) {
     .join('\n');
 }
 
+function textContent(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!Array.isArray(value)) return '';
+  return value
+    .flatMap(part =>
+      part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string' ? [part.text] : [],
+    )
+    .join('');
+}
+/** Read only authoritative successful tool replies. User content and model claims never create evidence. */
+function missingDeliveredCitations(messages: readonly unknown[], finalText: string, turnPrompt?: string) {
+  let start: number | undefined;
+  if (turnPrompt) {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const message = messages[index];
+      if (
+        message &&
+        typeof message === 'object' &&
+        'role' in message &&
+        message.role === 'user' &&
+        'content' in message &&
+        textContent(message.content) === turnPrompt
+      ) {
+        start = index;
+        break;
+      }
+    }
+  }
+  // Compaction may omit the input from model context. Never fall back to historical
+  // tool replies or silently treat the current turn as having no evidence.
+  if (start === undefined) return undefined;
+  const documents = new Map<string, { title: string; urls: Set<string> }>();
+  for (const message of messages.slice(start)) {
+    if (
+      !message ||
+      typeof message !== 'object' ||
+      !('role' in message) ||
+      message.role !== 'toolResult' ||
+      !('toolName' in message) ||
+      message.toolName !== 'cite_document_block' ||
+      !('isError' in message) ||
+      message.isError !== false ||
+      !('content' in message)
+    )
+      continue;
+    const parts = Array.isArray(message.content) ? message.content : [];
+    for (const part of parts) {
+      if (!part || typeof part !== 'object' || part.type !== 'text' || typeof part.text !== 'string') continue;
+      let result: unknown;
+      try {
+        result = JSON.parse(part.text);
+      } catch {
+        continue;
+      }
+      if (!result || typeof result !== 'object' || !('sources' in result) || !Array.isArray(result.sources)) continue;
+      for (const source of result.sources) {
+        if (
+          !source ||
+          typeof source !== 'object' ||
+          typeof source.documentId !== 'string' ||
+          typeof source.url !== 'string' ||
+          source.url.length > 2048 ||
+          !source.url.startsWith(`/documents/${encodeURIComponent(source.documentId)}?block=`)
+        )
+          continue;
+        const document = documents.get(source.documentId) ?? {
+          title: typeof source.title === 'string' ? source.title.replace(/\s+/g, ' ').slice(0, 120) : '引用文章',
+          urls: new Set<string>(),
+        };
+        document.urls.add(source.url);
+        documents.set(source.documentId, document);
+      }
+    }
+  }
+  return [...documents.values()].filter(document => ![...document.urls].some(url => finalText.includes(url)));
+}
+
 export function checkAgentTaskBoundary(input: {
   task: AgentTask;
   hasFinalDelivery?: boolean;
   messages: readonly unknown[];
+  requireCitations?: boolean;
+  citationTurnPrompt?: string;
   proposalFacts: readonly { id: string; status: AgentProposal['status']; hasReceipt: boolean }[];
 }): AgentTaskBoundaryDecision {
-  const hasFinalDelivery = input.hasFinalDelivery ?? Boolean(finalAssistantText(input.messages));
+  if (input.task.status === 'waiting_input' && input.task.question)
+    return { kind: 'complete', status: 'waiting_input' };
+  if (input.task.check?.blocker) return { kind: 'complete', status: 'blocked' };
+  const finalText = finalAssistantText(input.messages);
+  const hasFinalDelivery = input.hasFinalDelivery ?? Boolean(finalText);
+  if (input.requireCitations) {
+    const missing = missingDeliveredCitations(input.messages, finalText, input.citationTurnPrompt);
+    if (missing === undefined)
+      return {
+        kind: 'repair',
+        feedback:
+          '无法核实本轮输入边界，当前引用交付尚不可验收。请恢复当前输入之后的原始执行记录再验证回答，不能使用历史工具结果补充本轮引用，也不能把缺失记录视为没有引用。',
+      };
+    if (missing.length)
+      return {
+        kind: 'repair',
+        feedback: `最终回答遗漏了实际已核验来源的链接。保留原回答中已完成的用户要求、必要事实、具体数值与解释，只补齐缺失来源，不要把回答缩写为验收说明。请在支持对应结论的位置补上每篇来源至少一个工具返回的原始 URL，不要重新读取、不改写 URL，也不要用验收自报代替交付：\n${missing
+          .slice(0, 20)
+          .map(document => `${JSON.stringify(document.title)}: ${[...document.urls][0]}`)
+          .join('\n')}${missing.length > 20 ? `\n另外还有 ${missing.length - 20} 篇已核验来源未引用。` : ''}`,
+      };
+  }
   const result = input.task.result;
   let resultComplete = false;
   if (result?.goalRevision === input.task.goalRevision) {

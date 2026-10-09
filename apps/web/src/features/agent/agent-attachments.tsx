@@ -8,11 +8,13 @@ export function AgentAttachments({
   disabled,
   onArticle,
   onFile,
+  onPages,
 }: {
   canAttachArticle: boolean;
   disabled: boolean;
   onArticle: () => void;
   onFile: (file: File) => void;
+  onPages?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -61,6 +63,19 @@ export function AgentAttachments({
           role="group"
           aria-label="附加内容"
         >
+          {onPages ? (
+            <Button
+              variant="ghost"
+              className="justify-start text-xs"
+              disabled={disabled}
+              onClick={() => {
+                onPages();
+                close();
+              }}
+            >
+              选择参考页面
+            </Button>
+          ) : null}
           {canAttachArticle ? (
             <Button
               variant="ghost"

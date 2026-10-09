@@ -179,6 +179,80 @@ it('sends explicit refinement atomically without first rejecting the selected pr
   expect(result.current.draft.refineProposalId).toBeUndefined();
 });
 
+it('sends a read-only follow-up without implicitly rejecting a pending suggestion', async () => {
+  const { result } = await setup();
+  api.GET.mockResolvedValue({
+    data: { ...snapshot(), proposals: [{ id: 'proposal', status: 'pending', digest: 'digest' }] },
+  });
+  await act(() => result.current.refresh());
+  api.POST.mockResolvedValue({ data: { id: 'new-run' } });
+  act(() => result.current.updateDraft({ text: '这份建议为什么这样改？', mode: 'ask' }));
+  await act(() => result.current.send());
+  expect(api.POST).toHaveBeenCalledTimes(1);
+  expect(api.POST).toHaveBeenCalledWith(
+    '/api/v1/agent/conversations/{id}/messages',
+    expect.objectContaining({ body: expect.objectContaining({ mode: 'ask' }) }),
+  );
+  expect(result.current.snapshot?.proposals[0]?.status).toBe('pending');
+});
+
+it.each(['mode', 'remove'] as const)('does not revive an asynchronous selection after user %s change', async change => {
+  const { result } = await setup();
+  const context = { kind: 'selection', documentId: 'doc', text: 'Selected', baseRevision: 1 };
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: { operationId: 'operation', mode: 'edit', text: '精简选区', context, preparing: true },
+      }),
+    ),
+  );
+  expect(result.current.draft.selectionPreparing).toBe(true);
+  act(() => result.current.updateDraft(change === 'mode' ? { mode: 'ask' } : { contexts: [], mode: 'ask' }));
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: { operationId: 'operation', mode: 'edit', context: { ...context, baseRevision: 2 }, settled: true },
+      }),
+    ),
+  );
+  expect(result.current.draft.mode).toBe('ask');
+  expect(result.current.draft.selectionPreparing).toBe(false);
+  expect(result.current.draft.contexts).toHaveLength(change === 'remove' ? 0 : 1);
+  if (change === 'mode') expect(result.current.draft.contexts[0]?.baseRevision).toBe(1);
+});
+
+it('preserves a reference material and user input while an exact selection finishes preparing', async () => {
+  const { result } = await setup();
+  const context = { kind: 'selection', documentId: 'doc', text: 'Selected', baseRevision: 1 };
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: { operationId: 'operation', mode: 'edit', text: '精简选区', context, preparing: true },
+      }),
+    ),
+  );
+  act(() => {
+    result.current.addContext({ kind: 'document', documentId: 'doc', baseRevision: 1 });
+    result.current.updateDraft({ text: '我正在进一步补充要求' });
+  });
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: {
+          operationId: 'operation',
+          mode: 'edit',
+          text: '精简选区',
+          context: { ...context, baseRevision: 2 },
+          settled: true,
+        },
+      }),
+    ),
+  );
+  expect(result.current.draft.contexts.map(item => item.kind)).toEqual(['selection', 'document']);
+  expect(result.current.draft.contexts[0]?.baseRevision).toBe(2);
+  expect(result.current.draft.text).toBe('我正在进一步补充要求');
+});
+
 it('publishes send feedback before a slow request and preserves input typed while it is pending', async () => {
   const { result } = await setup();
   const request = deferred<{ data: { id: string } }>();

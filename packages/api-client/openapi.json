@@ -6653,9 +6653,38 @@
           "clientOperationId"
         ]
       },
+      "AgentSelectionRangeDto": {
+        "type": "object",
+        "properties": {
+          "blockId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          },
+          "selectedText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "blockId",
+          "from",
+          "to",
+          "selectedText"
+        ]
+      },
       "AgentContextDto": {
         "type": "object",
         "properties": {
+          "selectionRanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSelectionRangeDto"
+            }
+          },
           "proposalId": {
             "type": "string",
             "readOnly": true,
@@ -6755,9 +6784,40 @@
           "createdAt"
         ]
       },
+      "AgentInteractionDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "edit",
+              "research"
+            ]
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "baseRevision": {
+            "type": "number"
+          },
+          "selectionRanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSelectionRangeDto"
+            }
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
       "AgentRunDto": {
         "type": "object",
         "properties": {
+          "interaction": {
+            "$ref": "#/components/schemas/AgentInteractionDto"
+          },
           "timeline": {
             "type": "array",
             "items": {
@@ -6895,6 +6955,42 @@
           "expiresAt"
         ]
       },
+      "AgentQuestionOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "AgentQuestionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentQuestionOptionDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "prompt"
+        ]
+      },
       "AgentTaskProgressDto": {
         "type": "object",
         "properties": {
@@ -6923,9 +7019,82 @@
           "status"
         ]
       },
+      "AgentTaskBlockerDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "revision_conflict"
+            ]
+          },
+          "needsNewInteraction": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "number"
+          },
+          "baselineRevision": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "needsNewInteraction",
+          "documentId",
+          "expectedRevision",
+          "baselineRevision"
+        ]
+      },
+      "AgentTaskCheckDto": {
+        "type": "object",
+        "properties": {
+          "goalRevision": {
+            "type": "number"
+          },
+          "boundaryKey": {
+            "type": "string"
+          },
+          "hasFinalDelivery": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "satisfied",
+              "incomplete",
+              "unknown"
+            ]
+          },
+          "feedback": {
+            "type": "string"
+          },
+          "blocker": {
+            "$ref": "#/components/schemas/AgentTaskBlockerDto"
+          },
+          "checkedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "goalRevision",
+          "boundaryKey",
+          "status",
+          "checkedAt"
+        ]
+      },
       "AgentTaskDto": {
         "type": "object",
         "properties": {
+          "question": {
+            "$ref": "#/components/schemas/AgentQuestionDto"
+          },
           "runId": {
             "type": "string"
           },
@@ -6977,8 +7146,7 @@
             "additionalProperties": true
           },
           "check": {
-            "type": "object",
-            "additionalProperties": true
+            "$ref": "#/components/schemas/AgentTaskCheckDto"
           },
           "modelRequests": {
             "type": "number"
@@ -7258,6 +7426,22 @@
       "SendAgentMessageDto": {
         "type": "object",
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "edit",
+              "research"
+            ],
+            "description": "Defaults to read-only ask."
+          },
+          "editTargetDocumentId": {
+            "type": "string"
+          },
+          "replyToTaskId": {
+            "type": "string",
+            "description": "Reply to a pending clarification without changing its capability scope."
+          },
           "refineProposalId": {
             "type": "string"
           },

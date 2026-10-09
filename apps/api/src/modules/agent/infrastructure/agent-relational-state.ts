@@ -3,13 +3,13 @@ import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../../../db/client';
 import {
   agentConversations,
-  agentMessages,
   agentMessageContexts,
-  agentRuns,
-  agentRunSteps,
+  agentMessages,
   agentProposals,
-  agentTasks,
+  agentRunSteps,
+  agentRuns,
   agentTaskArtifacts,
+  agentTasks,
 } from '../../../db/schema';
 import type { AgentControlScope } from '../application/agent-store';
 import type { AgentRun, AgentState } from '../domain/agent-state';
@@ -31,6 +31,7 @@ export function runValues(run: AgentRun) {
     modelId: run.modelId,
     modelBinding: run.modelBinding ?? null,
     toolScope: run.toolScope ?? null,
+    ...(run.interaction ? { interaction: run.interaction } : {}),
     networkEnabled: run.networkEnabled,
     traceId: run.traceId,
     createdAt: new Date(run.createdAt),
@@ -226,6 +227,7 @@ export async function projectState(
       modelId: r.modelId,
       ...(r.modelBinding ? { modelBinding: r.modelBinding } : {}),
       ...(r.toolScope ? { toolScope: r.toolScope } : {}),
+      ...(r.interaction ? { interaction: r.interaction } : {}),
       networkEnabled: r.networkEnabled,
       traceId: r.traceId,
       createdAt: r.createdAt.toISOString(),
@@ -270,6 +272,7 @@ export async function projectState(
       status: task.status,
       ...(task.result ? { result: task.result } : {}),
       ...(task.check ? { check: task.check } : {}),
+      ...(task.question ? { question: task.question } : {}),
       modelRequests: task.modelRequests,
       toolCalls: task.toolCalls,
       repairCount: task.repairCount,
@@ -304,6 +307,8 @@ export async function persistState(
     const previous = before.runs.find(r => r.id === run.id);
     if (!previous) await tx.insert(agentRuns).values({ ...runValues(run), sequence: ++counters.runSequence });
     else {
+      if (previous.interaction && !same(previous.interaction, run.interaction))
+        throw new Error('Agent interaction capabilities are immutable');
       const delta = changed(runValues(previous), runValues(run));
       if (Object.keys(delta).length)
         await tx
@@ -417,6 +422,7 @@ export async function persistState(
       status: task.status,
       result: task.result ?? null,
       check: task.check ?? null,
+      ...(task.question ? { question: task.question } : previous?.question ? { question: null } : {}),
       modelRequests: task.modelRequests,
       toolCalls: task.toolCalls,
       repairCount: task.repairCount,
@@ -437,6 +443,7 @@ export async function persistState(
         status: previous.status,
         result: previous.result ?? null,
         check: previous.check ?? null,
+        question: previous.question ?? null,
         modelRequests: previous.modelRequests,
         toolCalls: previous.toolCalls,
         repairCount: previous.repairCount,

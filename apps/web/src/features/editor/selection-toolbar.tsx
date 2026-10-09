@@ -16,11 +16,15 @@ import { Button } from '../../ui/button';
 import { ToolbarButton as UiToolbarButton } from '../../ui/toolbar-button';
 
 import { LinkPopover } from './link-popover';
+import { captureAgentSelection, type AgentSelectionCommand, type AgentSelectionSnapshot } from './agent-selection';
 
 interface SelectionToolbarProps {
   editor: Editor;
   isComposing: () => boolean;
   documentId?: string | undefined;
+  onAgentSelection?:
+    | ((snapshot: AgentSelectionSnapshot, command: AgentSelectionCommand) => void | Promise<void>)
+    | undefined;
 }
 
 interface ToolbarButtonProps {
@@ -79,7 +83,7 @@ function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps
   );
 }
 
-export function SelectionToolbar({ editor, isComposing, documentId }: SelectionToolbarProps) {
+export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelection }: SelectionToolbarProps) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [dismissedSelection, setDismissedSelection] = useState('');
   const shortcutHintId = useId();
@@ -101,6 +105,10 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
   });
 
   const canFormat = () => editor.isEditable && !isComposing();
+  const runAgentCommand = (command: AgentSelectionCommand) => {
+    if (!documentId || isComposing() || editor.state.selection.empty) return;
+    void onAgentSelection?.(captureAgentSelection(editor), command);
+  };
   const quoteToAgent = useCallback(() => {
     if (!documentId || isComposing()) return;
     const { from, to } = editor.state.selection;
@@ -205,6 +213,31 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
             ⌘/Ctrl ⇧ A
           </kbd>
         </UiToolbarButton>
+      ) : null}
+      {documentId && onAgentSelection ? (
+        <>
+          <UiToolbarButton
+            type="button"
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => runAgentCommand('ask')}
+          >
+            问选区
+          </UiToolbarButton>
+          <UiToolbarButton
+            type="button"
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => runAgentCommand('polish')}
+          >
+            润色
+          </UiToolbarButton>
+          <UiToolbarButton
+            type="button"
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => runAgentCommand('shorten')}
+          >
+            精简
+          </UiToolbarButton>
+        </>
       ) : null}
       <span className="sr-only" id={shortcutHintId}>
         快捷键：Command 或 Control、Shift、A；Escape 关闭选区浮层。

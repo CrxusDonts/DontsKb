@@ -5,12 +5,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
-import type { AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
-import { DrizzleAgentStore } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-store';
-import { persistState } from '../../../../../src/modules/agent/infrastructure/agent-relational-state';
-import { projectAgentTaskProposalStatus } from '../../../../../src/modules/agent/application/agent-task-completion';
 import { expect, it } from 'vitest';
 import { createDatabaseClient } from '../../../../../src/db/client';
+import { projectAgentTaskProposalStatus } from '../../../../../src/modules/agent/application/agent-task-completion';
+import type { AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
+import { DrizzleAgentStore } from '../../../../../src/modules/agent/infrastructure/drizzle-agent-store';
 import { requireIntegrationDatabaseUrl } from '../../../../support/integration-database';
 import { seedWorkspaceOwner } from '../../../../support/integration-seeds';
 
@@ -139,20 +138,75 @@ it('upgrades legacy continuation associations only and restores latest-run settl
         });
         expected.set(taskId, t === 1 ? r1.id : r2.id);
       }
-      await connection.db.transaction(tx => persistState(tx, empty, state, { messageSequence: 0, runSequence: 0 }));
+      // Seed the fixed historical schema explicitly; today's typed store includes later nullable columns.
+      for (const [sequence, run] of state.runs.entries()) {
+        await legacy.query(
+          'INSERT INTO agent_runs(id,task_id,conversation_id,sequence,client_operation_id,session_id,status,model_id,network_enabled,trace_id,created_at,lease_owner,lease_expires_at,fencing_token,resumed_from,model_requests,tool_calls) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
+          [
+            run.id,
+            run.taskId,
+            id,
+            sequence + 1,
+            run.clientOperationId,
+            run.sessionId,
+            run.status,
+            run.modelId,
+            run.networkEnabled,
+            run.traceId,
+            run.createdAt,
+            run.leaseOwner,
+            run.leaseExpiresAt,
+            run.fencingToken,
+            run.resumedFrom ?? null,
+            run.modelRequests ?? 0,
+            run.toolCalls ?? 0,
+          ],
+        );
+      }
+      for (const [sequence, message] of state.messages.entries()) {
+        await legacy.query(
+          'INSERT INTO agent_messages(id,conversation_id,run_id,sequence,role,text,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [message.id, id, message.runId, sequence + 1, message.role, message.text, message.createdAt],
+        );
+      }
+      for (const task of state.tasks) {
+        await legacy.query(
+          'INSERT INTO agent_tasks(id,conversation_id,run_id,request_message_id,goal,goal_revision,delivery,structured,criteria,progress,status,result,"check",model_requests,tool_calls,repair_count,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)',
+          [
+            task.id,
+            id,
+            task.runId,
+            task.requestMessageId,
+            task.goal,
+            task.goalRevision,
+            task.delivery,
+            task.structured,
+            JSON.stringify(task.criteria),
+            JSON.stringify(task.progress),
+            task.status,
+            null,
+            JSON.stringify(task.check),
+            task.modelRequests,
+            task.toolCalls,
+            task.repairCount,
+            task.createdAt,
+            task.updatedAt,
+          ],
+        );
+      }
     }
     const before = (await legacy.query('SELECT * FROM agent_tasks ORDER BY id')).rows;
     const immutable = async () =>
       (
         await legacy.query(
-          `SELECT jsonb_build_object('runs', (SELECT jsonb_agg(r ORDER BY id) FROM agent_runs r), 'messages', (SELECT jsonb_agg(m ORDER BY id) FROM agent_messages m)) AS snapshot`,
+          `SELECT jsonb_build_object('runs', (SELECT jsonb_agg(to_jsonb(r) - 'interaction' ORDER BY id) FROM agent_runs r), 'messages', (SELECT jsonb_agg(m ORDER BY id) FROM agent_messages m)) AS snapshot`,
         )
       ).rows;
     const facts = await immutable();
     await migrate(connection.db, { migrationsFolder });
     await migrate(connection.db, { migrationsFolder });
     const after = (await legacy.query('SELECT * FROM agent_tasks ORDER BY id')).rows;
-    expect(after).toEqual(before.map(row => ({ ...row, run_id: expected.get(row.id) })));
+    expect(after).toEqual(before.map(row => ({ ...row, run_id: expected.get(row.id), question: null })));
     expect(await immutable()).toEqual(facts);
     for (const id of conversations) {
       const state = await store.read(actor, id);

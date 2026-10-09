@@ -18,6 +18,7 @@ test('keeps the task card and composer readable in a narrow expanded panel', asy
   await page.setViewportSize({ width: 912, height: 1200 });
   await page.goto('/tests/e2e/fixtures/agent-citation.html?panel&task');
   await page.getByRole('button', { name: '展开宽阅读模式' }).click();
+  await page.getByText('任务计划与材料', { exact: true }).click();
 
   const panel = page.locator('.agent-panel:not(.agent-panel-closing)');
   const thread = panel.locator('.agent-thread');

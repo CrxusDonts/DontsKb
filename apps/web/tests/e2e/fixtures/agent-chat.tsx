@@ -6,6 +6,10 @@ import { createRoot } from 'react-dom/client';
 import { AgentPanel } from '../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../src/features/agent/agent-provider';
 import type { AgentEvent, AgentSnapshot } from '../../../src/features/agent/agent-types';
+import { parseEditorDocument } from '@dontskb/editor';
+import { DocumentEditor } from '../../../src/features/editor/document-editor';
+import { startAgentSelectionCommand } from '../../../src/features/editor/agent-selection-command';
+import '../../../src/features/editor/editor.css';
 import { authSession } from '../../../src/features/auth/auth-client';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
@@ -200,13 +204,48 @@ const command = (action: string, text = '') => {
     run.status = 'failed';
     send('run_status', { status: 'failed' });
   }
+  if (action === 'question') {
+    run.status = 'completed';
+    run.interaction = { mode: 'research' };
+    snapshot.tasks[0]!.status = 'waiting_input';
+    snapshot.tasks[0]!.question = {
+      id: 'q1',
+      prompt: '需要面向哪类读者？',
+      options: [
+        { id: 'beginner', label: '初学者' },
+        { id: 'expert', label: '熟悉主题的读者' },
+      ],
+    };
+    snapshot.messages.push({
+      id: 'question-answer',
+      runId: run.id,
+      role: 'assistant',
+      text: '请确认读者范围。',
+      contexts: [],
+      createdAt: now,
+    });
+    snapshot.live = {};
+    send('task_updated');
+  }
 };
 declare global {
   interface Window {
-    agentFixture: { command: typeof command; posts: number; pages: number; after: number[] };
+    agentFixture: {
+      command: typeof command;
+      posts: number;
+      pages: number;
+      after: number[];
+      submissions: {
+        mode?: string;
+        text: string;
+        editTargetDocumentId?: string;
+        replyToTaskId?: string;
+        contexts: { documentId?: string; text?: string; content?: unknown; kind: string; baseRevision?: number }[];
+      }[];
+    };
   }
 }
-window.agentFixture = { command, posts: 0, pages: 0, after: [] };
+window.agentFixture = { command, posts: 0, pages: 0, after: [], submissions: [] };
 const fixtureQuery = new URLSearchParams(location.search);
 const purpose = fixtureQuery.get('purpose');
 if (purpose === 'blog_metadata' || purpose === 'capture_enrichment') {
@@ -306,6 +345,7 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/api/v1/agent/conversations/chat/messages' && method === 'POST') {
     window.agentFixture.posts++;
     const body = input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
+    window.agentFixture.submissions.push(body);
     await new Promise(resolve => setTimeout(resolve, 250));
     if (slowSnapshot || new URLSearchParams(location.search).has('empty')) {
       snapshot.runs = [run];
@@ -338,6 +378,39 @@ globalThis.fetch = async (input, init) => {
       nextCursor: null,
     });
   }
+  if (url.pathname === '/api/v1/documents/tree')
+    return Response.json({
+      items: [
+        { id: 'reference-a', workspaceId: 'workspace', title: '参考A', parentId: null, sortOrder: 'a', revision: 2 },
+        {
+          id: 'reference-b',
+          workspaceId: 'workspace',
+          title: '参考B',
+          parentId: 'reference-a',
+          sortOrder: 'b',
+          revision: 4,
+        },
+      ],
+    });
+  if (url.pathname === '/api/v1/documents/reference-a' || url.pathname === '/api/v1/documents/reference-b')
+    return Response.json({
+      id: url.pathname.endsWith('a') ? 'reference-a' : 'reference-b',
+      workspaceId: 'workspace',
+      title: url.pathname.endsWith('a') ? '参考A' : '参考B',
+      revision: url.pathname.endsWith('a') ? 2 : 4,
+      contentSchemaVersion: 8,
+      updatedAt: now,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'reference-block' },
+            content: [{ type: 'text', text: '冻结参考内容' }],
+          },
+        ],
+      },
+    });
   if (url.pathname.endsWith('/artifacts/draft'))
     return Response.json({
       ...snapshot.artifacts[0],
@@ -377,6 +450,12 @@ globalThis.fetch = async (input, init) => {
 function View() {
   const session = useAgentSessionStore();
   const [open, setOpen] = useState(true);
+  const [draftText, setDraftText] = useState('未保存的当前稿事实');
+  const [saved, setSaved] = useState(false);
+  const currentContent = parseEditorDocument({
+    type: 'doc',
+    content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: draftText }] }],
+  });
   useEffect(() => session.setConversationId('chat'), []);
   return (
     <div className="flex min-h-screen justify-end bg-canvas">
@@ -385,9 +464,57 @@ function View() {
           打开助手
         </button>
         <h1>写作工作区</h1>
+        {fixtureQuery.has('contextual') ? (
+          <button type="button" onClick={() => setDraftText('发送时最新的当前稿事实')}>
+            更新当前稿
+          </button>
+        ) : null}
         <p>{'很长的文章正文。'.repeat(50)}</p>
+        {fixtureQuery.has('editor') ? (
+          <DocumentEditor
+            documentId="current"
+            content={currentContent}
+            onChange={() => {}}
+            onAgentSelection={(snapshot, command) =>
+              startAgentSelectionCommand({
+                documentId: 'current',
+                title: '当前文章',
+                baseRevision: saved ? 4 : 3,
+                snapshot,
+                command,
+                prepareEdit: async () => {
+                  await new Promise(resolve => setTimeout(resolve, 150));
+                  setSaved(true);
+                  return 4;
+                },
+              })
+            }
+          />
+        ) : null}
       </main>
-      <AgentPanel open={open} onClose={() => setOpen(false)} />
+      <AgentPanel
+        open={open}
+        onClose={() => setOpen(false)}
+        {...(fixtureQuery.has('contextual')
+          ? {
+              currentDocumentId: 'current',
+              documentTitle: '当前文章',
+              documentRevision: saved ? 4 : 3,
+              saveStatus: saved ? ('saved' as const) : ('dirty' as const),
+              prepareAgentEdit: async () => 4,
+              documentContent: parseEditorDocument({
+                type: 'doc',
+                content: [
+                  {
+                    type: 'paragraph',
+                    attrs: { blockId: 'current-block' },
+                    content: [{ type: 'text', text: draftText }],
+                  },
+                ],
+              }),
+            }
+          : {})}
+      />
     </div>
   );
 }

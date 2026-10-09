@@ -103,6 +103,7 @@ export interface WorkspaceShellProps {
   trashApi?: TrashApi | undefined;
   currentPageAction?: ReactNode | undefined;
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
+  prepareAgentEdit?: import('../agent/agent-panel-props').AgentPanelProps['prepareAgentEdit'];
   onAgentApplyingChange?: ((documentId: string | null) => void) | undefined;
 }
 
@@ -184,6 +185,7 @@ export function WorkspaceShell({
   trashApi,
   currentPageAction,
   beforeAgentApply,
+  prepareAgentEdit,
   onAgentApplyingChange,
 }: WorkspaceShellProps) {
   const queryClient = useContext(QueryClientContext);
@@ -232,11 +234,16 @@ export function WorkspaceShell({
     });
   };
   useEffect(() => {
-    const open = () => {
+    const open = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.settled) return;
       dispatchPanels({ type: 'agent/open' });
     };
     window.addEventListener('dontskb:agent-context', open);
-    return () => window.removeEventListener('dontskb:agent-context', open);
+    window.addEventListener('dontskb:agent-command', open);
+    return () => {
+      window.removeEventListener('dontskb:agent-context', open);
+      window.removeEventListener('dontskb:agent-command', open);
+    };
   }, []);
   const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
   const [contextCollapsed, setContextCollapsed] = useState(() =>
@@ -1153,6 +1160,7 @@ export function WorkspaceShell({
             saveStatus={saveStatus}
             onOpenDocument={onOpenDocument}
             beforeAgentApply={beforeAgentApply}
+            prepareAgentEdit={prepareAgentEdit}
             onApplyingChange={onAgentApplyingChange}
             onApplied={() => {
               void queryClient?.invalidateQueries({

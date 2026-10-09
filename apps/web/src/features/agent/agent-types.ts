@@ -1,4 +1,5 @@
 import type { components, paths } from '@dontskb/api-client';
+export type AgentMode = components['schemas']['AgentInteractionDto']['mode'];
 export type AgentContext = components['schemas']['AgentContextDto'];
 export type AgentSnapshot = components['schemas']['AgentSnapshotDto'];
 export type AgentConversation = components['schemas']['AgentConversationDto'];

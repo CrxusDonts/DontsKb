@@ -12,7 +12,7 @@
     "dev": "tsx watch --tsconfig tsconfig.json src/main.ts",
     "start": "node dist/server.mjs",
     "test": "vitest run tests/unit tests/http",
-    "test:agent-eval": "vitest run tests/evals/agent-task-contract.eval.test.ts tests/evals/agent-task-model.eval.test.ts",
+    "test:agent-eval": "node scripts/run-agent-eval.mjs",
     "test:artifact": "corepack pnpm build && node --test tests/artifact/production-artifact.test.mjs",
     "test:auth": "vitest run tests/integration/modules/identity/interfaces/http/auth.e2e.test.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",

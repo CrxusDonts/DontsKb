@@ -549,6 +549,15 @@ export function useDocumentEditingSession({
     if (targetId === document.id) approvedEditorSnapshot.current = editorSnapshotRef.current;
     return true;
   };
+  const prepareAgentEdit = async (snapshot: { content: EditorDocument; title: string }) => {
+    const unchanged = () =>
+      snapshot.title === editorSnapshotRef.current.title &&
+      JSON.stringify(snapshot.content) === JSON.stringify(editorSnapshotRef.current.content);
+    if (!unchanged()) throw new Error('文章已变化，请重新选择文字或重新发起修改，已输入要求会保留。');
+    await beforeOperation('agent');
+    if (!unchanged()) throw new Error('同步期间文章已变化，请重新选择文字或重新发起修改，已输入要求会保留。');
+    return controller.state().revision;
+  };
   const trashDocument = async (items: readonly DocumentTreeItem[]) => {
     requireSettledExternalWrite();
     const trashedDocumentIds = documentSubtreeIds(document.id, items);
@@ -621,6 +630,7 @@ export function useDocumentEditingSession({
     beforePublish,
     beforeTrash,
     beforeExternalWrite,
+    prepareAgentEdit,
     exportDisabledReason,
     trashDocument,
     retryDraftStorage: () => controller.retryDraftStorage(),

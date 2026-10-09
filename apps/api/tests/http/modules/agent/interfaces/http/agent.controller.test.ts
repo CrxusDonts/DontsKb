@@ -4,11 +4,12 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AgentController } from '../../../../../../src/modules/agent/interfaces/http/agent.controller';
-import { AgentService } from '../../../../../../src/modules/agent/application/agent-service';
 import { AgentConversationService } from '../../../../../../src/modules/agent/application/agent-conversation-service';
+import { AgentService } from '../../../../../../src/modules/agent/application/agent-service';
+import { AgentController } from '../../../../../../src/modules/agent/interfaces/http/agent.controller';
 import { ACTOR_CONTEXT } from '../../../../../../src/modules/identity/identity.tokens';
 import { listenTestHttpApp } from '../../../../../support/http-testing';
+
 const actor = { userId: randomUUID(), workspaceId: randomUUID() } as ActorContext;
 const id = randomUUID();
 const before = randomUUID();
@@ -145,4 +146,35 @@ it('passes the selected history group and leaves omitted group compatible', asyn
 it.each(['unknown', '', 'chat&group=tasks'])('rejects invalid history group %s', async group => {
   await request(app.getHttpServer()).get(`/agent/conversations?group=${group}`).expect(400);
   expect(list).not.toHaveBeenCalled();
+});
+
+it('forwards explicit mode, target and exact selection ranges while rejecting malformed ranges and mixed continuation identities', async () => {
+  const documentId = randomUUID();
+  const body = {
+    clientOperationId: randomUUID(),
+    text: '精简选区',
+    mode: 'edit',
+    editTargetDocumentId: documentId,
+    contexts: [
+      {
+        kind: 'selection',
+        documentId,
+        baseRevision: 1,
+        selectionRanges: [{ blockId: 'a', from: 1, to: 3, selectedText: '重复' }],
+      },
+    ],
+  };
+  await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
+  expect(send).toHaveBeenCalledWith(actor, 'test-session', id, body);
+  await request(app.getHttpServer())
+    .post(`/agent/conversations/${id}/messages`)
+    .send({
+      ...body,
+      contexts: [{ ...body.contexts[0], selectionRanges: [{ blockId: 'a', from: -1, to: 3, selectedText: '重复' }] }],
+    })
+    .expect(400);
+  await request(app.getHttpServer())
+    .post(`/agent/conversations/${id}/messages`)
+    .send({ ...body, refineProposalId: randomUUID(), replyToTaskId: randomUUID() })
+    .expect(400);
 });

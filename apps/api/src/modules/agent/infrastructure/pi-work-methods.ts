@@ -42,22 +42,27 @@ function readSkill(name: WorkMethodName): WorkMethod {
 const methods = new Map(methodNames.map(name => [name, readSkill(name)]));
 export const workMethodSkills: readonly WorkMethod[] = [...methods.values()];
 
-export function createWorkMethodTool() {
+export function availableWorkMethods(name?: WorkMethodName) {
+  return name ? workMethodSkills.filter(method => method.name === name) : workMethodSkills;
+}
+
+export function createWorkMethodTool(allowedMethod?: WorkMethodName) {
+  const available = availableWorkMethods(allowedMethod);
   return defineTool({
     name: 'load_work_method',
     description: 'Read one trusted, versioned DontsKb knowledge-work method when it applies to the current request.',
     parameters: Type.Object({
-      name: Type.Union([
-        Type.Literal('knowledge-answer'),
-        Type.Literal('content-edit'),
-        Type.Literal('research-synthesis'),
-      ]),
+      name:
+        available.length === 1
+          ? Type.Literal(available[0]!.name)
+          : Type.Union(available.map(method => Type.Literal(method.name))),
     }),
     replay: 'safe',
     execute: async input => {
       const name = input.name;
       const method = methods.get(name);
-      if (!method) throw new Error('Unknown work method');
+      if (!method || (allowedMethod && name !== allowedMethod))
+        throw new Error('Work method is unavailable for this interaction');
       return {
         content: [
           {

@@ -9,6 +9,7 @@ import { applicationIsPending } from './agent-provider';
 import { agentStatusLabels as statusLabels } from './agent-turns';
 import type { AgentContext, AgentProposal } from './agent-types';
 import { useAgentConversation } from './use-agent-conversation';
+import { composeAgentContexts } from './agent-context-policy';
 
 export function useAgentPanelController(props: AgentPanelProps) {
   const agent = useAgentConversation();
@@ -60,7 +61,8 @@ export function useAgentPanelController(props: AgentPanelProps) {
       setUnknownResult(null);
     }
   }, [agent.application]);
-  const active = snapshot?.runs.find(run => run.status === 'running' || run.status === 'waiting_confirmation');
+  const active =
+    snapshot?.runs.find(run => run.status === 'running') ?? snapshot?.runs.find(run => run.status === 'queued');
   const currentTask = active
     ? snapshot?.tasks.find(task => task.id === active.taskId)
     : [...(snapshot?.tasks ?? [])]
@@ -76,6 +78,31 @@ export function useAgentPanelController(props: AgentPanelProps) {
     void agent.refresh().catch(() => {});
   }, [agent.conversationId, currentTask?.id, currentTask?.runId, currentTaskRun?.id]);
   const pending = snapshot?.proposals.filter(proposal => proposal.status === 'pending') ?? [];
+  const replyRun = draft.replyToTaskId
+    ? [...(snapshot?.runs ?? [])].reverse().find(run => run.taskId === draft.replyToTaskId)
+    : undefined;
+  const mode = replyRun?.interaction?.mode ?? draft.mode ?? 'ask';
+  const [preparingEdit, setPreparingEdit] = useState(false);
+  const currentContext: AgentContext | undefined =
+    props.currentDocumentId && props.documentContent
+      ? {
+          kind: props.saveStatus && props.saveStatus !== 'saved' ? 'draft' : 'document',
+          documentId: props.currentDocumentId,
+          title: props.documentTitle ?? '无标题',
+          content: props.documentContent,
+          ...(props.documentRevision ? { baseRevision: props.documentRevision } : {}),
+        }
+      : undefined;
+  const contexts = composeAgentContexts(draft.contexts, currentContext, draft.excludedCurrentDocumentIds ?? [], false);
+  const editTarget =
+    replyRun?.interaction?.documentId ??
+    draft.editTargetDocumentId ??
+    (mode === 'edit'
+      ? (contexts.find(context => context.kind === 'selection')?.documentId ??
+        (contexts.filter(context => context.documentId).length === 1
+          ? contexts.find(context => context.documentId)?.documentId
+          : undefined))
+      : undefined);
   const sendFeedback = agent.sendFeedback?.owner === (agent.conversationId ?? 'new') ? agent.sendFeedback : undefined;
   const proposal = snapshot?.proposals.find(item => item.id === previewId);
   const preview = useMemo(() => (proposal ? readAgentPreview(proposal) : null), [proposal?.preview, proposal?.action]);
@@ -91,9 +118,13 @@ export function useAgentPanelController(props: AgentPanelProps) {
     !!draft.text.trim() &&
     !!models.length &&
     !agent.busy &&
+    !preparingEdit &&
+    !draft.selectionPreparing &&
+    !(mode === 'edit' && draft.selectionError) &&
     !applying &&
     agent.uploads.length === 0 &&
-    !unsupportedImage;
+    !unsupportedImage &&
+    (mode !== 'edit' || !!editTarget || !!draft.refineProposalId || !!draft.replyToTaskId);
   useEffect(() => {
     const resize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', resize);
@@ -185,14 +216,99 @@ export function useAgentPanelController(props: AgentPanelProps) {
     };
   }, [history]);
   function refineProposal(item: AgentProposal) {
-    agent.updateDraft({ refineProposalId: item.id });
+    agent.updateDraft({ refineProposalId: item.id, mode: 'edit', editTargetDocumentId: item.documentId });
     if (previewId) setReviewChatOpen(true);
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
-  function regenerateProposal(item: AgentProposal) {
-    agent.updateDraft({ text: `请重新读取文章并重新生成提案：${item.summary}` });
+  const editPreparationGeneration = useRef(0);
+  async function prepareNewEdit(documentId: string, request: string, selection: boolean) {
+    const text = draft.text.trim() ? `${draft.text}\n${request}` : request;
+    if (selection) {
+      agent.updateDraft({
+        text,
+        mode: 'ask',
+        refineProposalId: undefined,
+        replyToTaskId: undefined,
+        editTargetDocumentId: undefined,
+      });
+      agent.setError('原选区的文章版本已变化，请重新选择要修改的文字；原要求已保留，不能扩大为整篇编辑。');
+      void props.onOpenDocument?.(documentId);
+    } else if (documentId === props.currentDocumentId && props.documentContent) {
+      agent.updateDraft({
+        text,
+        mode: 'edit',
+        editTargetDocumentId: documentId,
+        refineProposalId: undefined,
+        replyToTaskId: undefined,
+        contexts: [
+          {
+            kind: 'document',
+            documentId,
+            title: props.documentTitle ?? '',
+            content: props.documentContent,
+            ...(props.documentRevision ? { baseRevision: props.documentRevision } : {}),
+          },
+          ...draft.contexts.filter(context => context.documentId !== documentId),
+        ],
+      });
+    } else {
+      // Commit the intended request before awaiting IO. Late reads never overwrite new typing or scope changes.
+      agent.updateDraft({
+        text,
+        mode: 'edit',
+        editTargetDocumentId: documentId,
+        refineProposalId: undefined,
+        replyToTaskId: undefined,
+        contexts: draft.contexts.filter(context => context.documentId !== documentId),
+      });
+      const owner = agent.selectionVersion.current;
+      const scope = agent.interactionVersion.current;
+      const generation = ++editPreparationGeneration.current;
+      setPreparingEdit(true);
+      try {
+        const page = await agent.documentApi.getDocument(documentId);
+        if (
+          owner !== agent.selectionVersion.current ||
+          scope !== agent.interactionVersion.current ||
+          generation !== editPreparationGeneration.current
+        )
+          return;
+        agent.addContext({
+          kind: 'document',
+          documentId,
+          title: page.title,
+          content: page.content,
+          baseRevision: page.revision,
+        });
+      } catch {
+        if (scope === agent.interactionVersion.current)
+          agent.setError('目标文章暂时无法读取，请打开原文章后重新发起修改，输入内容会保留。');
+      } finally {
+        if (generation === editPreparationGeneration.current) setPreparingEdit(false);
+      }
+    }
     setReviewChatOpen(true);
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+  function regenerateProposal(item: AgentProposal) {
+    const original = snapshot?.runs.find(run => run.id === item.runId)?.interaction;
+    const ranges = readAgentPreview(item)?.metadata?.selectionRanges;
+    return prepareNewEdit(
+      item.documentId,
+      `请重新读取文章并重新生成提案：${item.summary}`,
+      !!original?.selectionRanges?.length || (Array.isArray(ranges) && ranges.length > 0),
+    );
+  }
+  function restartEdit(
+    task: NonNullable<typeof snapshot>['tasks'][number],
+    run: NonNullable<typeof snapshot>['runs'][number],
+  ) {
+    if (!run.interaction?.documentId) return;
+    return prepareNewEdit(
+      run.interaction.documentId,
+      `重新发起修改：${task.goal}`,
+      !!run.interaction.selectionRanges?.length,
+    );
   }
   function attachArticle() {
     if (!props.currentDocumentId) return;
@@ -203,7 +319,88 @@ export function useAgentPanelController(props: AgentPanelProps) {
       ...(props.documentContent ? { content: structuredClone(props.documentContent) } : {}),
       ...(props.documentRevision ? { baseRevision: props.documentRevision } : {}),
     };
-    agent.updateDraft({ contexts: [...draft.contexts, context].slice(0, 12) });
+    agent.addContext(context);
+    agent.updateDraft({
+      excludedCurrentDocumentIds: (draft.excludedCurrentDocumentIds ?? []).filter(id => id !== context.documentId),
+    });
+  }
+  function removeContext(context: AgentContext) {
+    agent.updateDraft({
+      contexts: draft.contexts.filter(item => item !== context),
+      ...(context.documentId === props.currentDocumentId
+        ? {
+            excludedCurrentDocumentIds: [
+              ...new Set([...(draft.excludedCurrentDocumentIds ?? []), context.documentId!]),
+            ],
+          }
+        : {}),
+      ...(context.documentId === editTarget
+        ? {
+            mode: 'ask',
+            editTargetDocumentId: undefined,
+            refineProposalId: undefined,
+            selectionPreparing: false,
+            selectionError: '',
+          }
+        : {}),
+    });
+  }
+  async function send() {
+    if (!canSend) return;
+    agent.setError('');
+    const owner = agent.selectionVersion.current;
+    const frozen = {
+      ...draft,
+      mode,
+      contexts: draft.replyToTaskId ? [] : structuredClone(contexts),
+      ...(mode === 'edit' && editTarget && !draft.replyToTaskId
+        ? { editTargetDocumentId: editTarget }
+        : { editTargetDocumentId: undefined }),
+    };
+    if (mode === 'edit' && !draft.refineProposalId && !draft.replyToTaskId) {
+      if (pending.length) {
+        agent.setError('先继续调整、采用或拒绝已有建议，再发起新的内容修改。普通问题仍可直接发送。');
+        return;
+      }
+      const selectionTargets = frozen.contexts.filter(
+        context => context.documentId === editTarget && context.kind === 'selection',
+      );
+      if (selectionTargets.length > 1) {
+        agent.setError('请选择一份选区作为修改目标；移除其他选区材料后再发送，现有要求会保留。');
+        return;
+      }
+      const target = selectionTargets[0] ?? frozen.contexts.find(context => context.documentId === editTarget);
+      if (!target?.content || !target.baseRevision) {
+        agent.setError('请选择带版本的目标文章或重新选择文字。');
+        return;
+      }
+      if (target.kind === 'selection' && !target.selectionRanges?.length) {
+        agent.setError('这段选区暂时只能提问，请仅选择普通段落或标题中的文字。');
+        return;
+      }
+      setPreparingEdit(true);
+      try {
+        if (editTarget === props.currentDocumentId && props.prepareAgentEdit)
+          target.baseRevision = await props.prepareAgentEdit({
+            content: target.content as NonNullable<typeof props.documentContent>,
+            title: target.title ?? '无标题',
+          });
+        else if (editTarget === props.currentDocumentId && props.saveStatus && props.saveStatus !== 'saved')
+          throw new Error('文章有未同步内容，请先保存后再发起修改，输入内容会保留。');
+        else if (editTarget !== props.currentDocumentId && (await new DraftStore().get(editTarget!)))
+          throw new Error('目标文章有本地草稿，请先打开并处理保存状态。');
+      } catch (error) {
+        agent.setError(error instanceof Error ? error.message : '暂时无法准备修改，输入内容会保留。');
+        return;
+      } finally {
+        setPreparingEdit(false);
+      }
+    }
+    if (owner !== agent.selectionVersion.current) {
+      agent.setError('会话已切换，请返回原会话重新发送，输入内容已保留。');
+      return;
+    }
+    await agent.send(frozen);
   }
   const terminalProposal = (item: AgentProposal) =>
     ['applied', 'rejected', 'conflict', 'expired'].includes(item.status);
@@ -383,6 +580,12 @@ export function useAgentPanelController(props: AgentPanelProps) {
     currentTask,
     currentTaskRun,
     pending,
+    mode,
+    contexts,
+    editTarget,
+    preparingEdit,
+    send,
+    removeContext,
     sendFeedback,
     proposal,
     preview,
@@ -393,6 +596,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
     canSend,
     refineProposal,
     regenerateProposal,
+    restartEdit,
     attachArticle,
     terminalProposal,
     releaseApplication,

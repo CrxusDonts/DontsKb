@@ -1585,7 +1585,14 @@ export interface components {
             clientOperationId: string;
             title?: string;
         };
+        AgentSelectionRangeDto: {
+            blockId: string;
+            from: number;
+            to: number;
+            selectedText: string;
+        };
         AgentContextDto: {
+            selectionRanges?: components["schemas"]["AgentSelectionRangeDto"][];
             /** @description Server-bound immutable proposal context; use refineProposalId when sending. */
             readonly proposalId?: string;
             /** @enum {string} */
@@ -1614,7 +1621,15 @@ export interface components {
             contexts: components["schemas"]["AgentContextDto"][];
             createdAt: string;
         };
+        AgentInteractionDto: {
+            /** @enum {string} */
+            mode: "ask" | "edit" | "research";
+            documentId?: string;
+            baseRevision?: number;
+            selectionRanges?: components["schemas"]["AgentSelectionRangeDto"][];
+        };
         AgentRunDto: {
+            interaction?: components["schemas"]["AgentInteractionDto"];
             timeline?: {
                 [key: string]: unknown;
             }[];
@@ -1654,6 +1669,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        AgentQuestionOptionDto: {
+            id: string;
+            label: string;
+        };
+        AgentQuestionDto: {
+            id: string;
+            prompt: string;
+            options?: components["schemas"]["AgentQuestionOptionDto"][];
+        };
         AgentTaskProgressDto: {
             id: string;
             label: string;
@@ -1661,7 +1685,27 @@ export interface components {
             status: "pending" | "in_progress" | "completed" | "blocked";
             detail?: string;
         };
+        AgentTaskBlockerDto: {
+            /** @enum {string} */
+            code: "revision_conflict";
+            /** @enum {boolean} */
+            needsNewInteraction: true;
+            documentId: string;
+            expectedRevision: number;
+            baselineRevision: number;
+        };
+        AgentTaskCheckDto: {
+            goalRevision: number;
+            boundaryKey: string;
+            hasFinalDelivery?: boolean;
+            /** @enum {string} */
+            status: "satisfied" | "incomplete" | "unknown";
+            feedback?: string;
+            blocker?: components["schemas"]["AgentTaskBlockerDto"];
+            checkedAt: string;
+        };
         AgentTaskDto: {
+            question?: components["schemas"]["AgentQuestionDto"];
             runId?: string;
             id: string;
             goal: string;
@@ -1676,9 +1720,7 @@ export interface components {
             result?: {
                 [key: string]: unknown;
             };
-            check?: {
-                [key: string]: unknown;
-            };
+            check?: components["schemas"]["AgentTaskCheckDto"];
             modelRequests: number;
             toolCalls: number;
             repairCount: number;
@@ -1748,6 +1790,14 @@ export interface components {
             archived?: boolean;
         };
         SendAgentMessageDto: {
+            /**
+             * @description Defaults to read-only ask.
+             * @enum {string}
+             */
+            mode?: "ask" | "edit" | "research";
+            editTargetDocumentId?: string;
+            /** @description Reply to a pending clarification without changing its capability scope. */
+            replyToTaskId?: string;
             refineProposalId?: string;
             clientOperationId: string;
             text: string;

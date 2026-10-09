@@ -33,6 +33,7 @@ export type KnowledgeTool = {
 };
 export abstract class AgentEngine {
   abstract execute(input: {
+    workMethod?: 'knowledge-answer' | 'content-edit' | 'research-synthesis';
     model: EngineModel;
     getApiKey(): Promise<string>;
     check(): Promise<void>;
@@ -54,6 +55,9 @@ export abstract class AgentEngine {
   }): Promise<void>;
 }
 export type SendAgentMessage = {
+  mode?: 'ask' | 'edit' | 'research' | undefined;
+  editTargetDocumentId?: string | undefined;
+  replyToTaskId?: string | undefined;
   refineProposalId?: string | undefined;
   clientOperationId: string;
   text: string;

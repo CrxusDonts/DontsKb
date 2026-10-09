@@ -13,7 +13,9 @@ import {
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-responses';
 import {
   createRegistry,
+  type Cursor,
   defineExtension,
+  type EntryRecord,
   GenerationTask,
   Harness,
   hook,
@@ -33,7 +35,7 @@ import { agentPolicyVersion, agentSystemPrompt } from '../application/agent-poli
 import { summarizeToolInput, summarizeToolResult } from '../application/agent-step-summary';
 import { boundedToolResult, createRepeatedFailureGuard, describeToolFailure } from '../application/agent-tool-failure';
 import { modelUsage } from './pi-agent-usage';
-import { createWorkMethodTool, type WorkMethodName, workMethodSkills } from './pi-work-methods';
+import { availableWorkMethods, createWorkMethodTool, type WorkMethodName } from './pi-work-methods';
 
 export interface PiStorageProvider {
   open(
@@ -163,7 +165,7 @@ function createHarnessTools(
       }
     },
   }));
-  const workMethod = createWorkMethodTool();
+  const workMethod = createWorkMethodTool(input.workMethod);
   tools.push({
     ...workMethod,
     execute: async (...args) => {
@@ -235,7 +237,7 @@ export class PiAgentEngine extends AgentEngine {
           section(
             'dontskb_work_methods',
             () =>
-              `Trusted work methods available through load_work_method:\n${JSON.stringify(workMethodSkills.map(({ name, description, version }) => ({ name, description, version })))}`,
+              `Trusted work methods available through load_work_method:\n${JSON.stringify(availableWorkMethods(input.workMethod).map(({ name, description, version }) => ({ name, description, version })))}`,
           ),
         ],
         hooks: [
@@ -282,8 +284,24 @@ export class PiAgentEngine extends AgentEngine {
                   .digest('hex');
                 let result = await api.memo<{ feedback: string | null; signature: string }>(key, hookContext);
                 if (!result) {
-                  const view = await conversation.context(hookContext);
-                  const feedback = await input.checkResult([...view.messages, answer]);
+                  // Model compaction can remove the prompt and verified tool replies. Validate the
+                  // immutable transcript of this admitted input, not the active model context or old inputs.
+                  const current = await storage.submissionByRequest(conversation.id, input.runId, hookContext);
+                  if (current?.type !== 'input' || current.entry === undefined)
+                    throw new AgentExecutionError('persistence_failed');
+                  const entries: EntryRecord[] = [];
+                  let cursor: Cursor | undefined;
+                  for (let pageIndex = 0; pageIndex < 4; pageIndex++) {
+                    const page = await conversation.entries({ minEntryId: current.entry }, 256, cursor, hookContext);
+                    entries.push(...page.items);
+                    cursor = page.next;
+                    if (!cursor) break;
+                  }
+                  if (cursor) throw new AgentExecutionError('context_budget_exceeded');
+                  if (!entries.some(entry => entry.id === current.entry))
+                    throw new AgentExecutionError('persistence_failed');
+                  const messages = entries.reverse().flatMap(entry => entry.model ?? []);
+                  const feedback = await input.checkResult([...messages, answer]);
                   result = await api.memo(key, { feedback: feedback ?? null, signature }, hookContext);
                 }
                 if (result.feedback) {

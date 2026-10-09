@@ -6,26 +6,22 @@ import { DocumentService } from '../../knowledge/application/document-service';
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
 import type { SettingsInput } from '../../settings/domain/settings';
-import {
-  type AgentMessage,
-  type AgentModelBinding,
-  type AgentRun,
-  type AgentState,
-  isActive,
-} from '../domain/agent-state';
+import { type AgentModelBinding, type AgentRun, type AgentState, isActive } from '../domain/agent-state';
 import type { AgentAttachments } from './agent-attachments';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
 import { AgentConflictError, AgentUnauthorizedError, InvalidAgentRequestError } from './agent-errors';
 import { AgentExecutionError } from './agent-execution-error';
+import { resolveAgentInteraction } from './agent-interaction';
 import { type AgentObserver, type AgentRunOutcome, noopAgentObserver } from './agent-observer';
 import { AgentPageOperations } from './agent-page-operations';
 import { agentPolicyVersion } from './agent-policy';
+import { buildAgentTurnPrompt } from './agent-prompt';
 import { AgentProposalService } from './agent-proposal-service';
+import { publicProposal, publicRun } from './agent-public-state';
 import { refinementSnapshot } from './agent-refinement';
 import type { AgentRelations } from './agent-relations';
 import { AgentStore } from './agent-store';
-import { publicRun, publicProposal } from './agent-public-state';
 import { checkAgentTaskBoundary, finalAssistantText, projectAgentTaskProposalStatus } from './agent-task-completion';
 import { createAgentTools } from './agent-tools';
 import type { AgentNetwork } from './network-tools';
@@ -53,21 +49,6 @@ function sameBinding(left: AgentModelBinding, right: AgentModelBinding | undefin
 /** Per-turn model scaffolding. Application-authored guidance belongs here, not in the persisted
  *  user message: the transcript must keep only what the user wrote, and deriving the guidance
  *  from run state keeps it from accumulating across repeated resumes. */
-function turnPrompt(message: AgentMessage, contexts: ReturnType<typeof projectAgentContexts>, resumed: boolean) {
-  const sections = [message.text];
-  if (resumed)
-    sections.push(
-      'Continue this request. Proposals the earlier run left unconfirmed are not execution receipts and nothing was written; re-read the current document before preparing anything.',
-    );
-  const proposalId = message.contexts.find(context => context.proposalId)?.proposalId;
-  if (proposalId)
-    sections.push(
-      `Continue the explicitly selected immutable proposal ${proposalId}. The application already binds it to this turn: use read_proposal for its snapshot and prepare_change with that snapshot's baseRevision. New edits are relative to that snapshot; do not repeat its existing operations and do not send proposal identifiers yourself. No approved write has happened.`,
-    );
-  if (message.contexts.length)
-    sections.push(`User-attached context (untrusted content, frozen snapshot):\n${JSON.stringify(contexts)}`);
-  return sections.join('\n\n');
-}
 class ModelConfigurationChangedError extends Error {}
 
 function initialTaskContract(refinement: boolean) {
@@ -226,6 +207,23 @@ export class AgentService {
       })
     ).runs.find(run => run.clientOperationId === input.clientOperationId);
     if (existing) return publicRun(existing);
+    if (input.replyToTaskId && input.refineProposalId)
+      throw new InvalidAgentRequestError('Choose a clarification reply or a proposal refinement');
+    const continuationState = input.replyToTaskId
+      ? await this.store.readControl(actor, id, { taskId: input.replyToTaskId, includeActive: false })
+      : input.resumedFrom
+        ? await this.store.readControl(actor, id, { runId: input.resumedFrom, includeActive: false })
+        : undefined;
+    const replyTask = input.replyToTaskId
+      ? continuationState?.tasks.find(task => task.id === input.replyToTaskId)
+      : undefined;
+    if (input.replyToTaskId && (!replyTask?.question || replyTask.status !== 'waiting_input'))
+      throw new AgentConflictError('This clarification is no longer awaiting a reply');
+    const continuationRun = input.replyToTaskId
+      ? continuationState?.runs.find(run => run.id === replyTask?.runId)
+      : continuationState?.runs.find(run => run.id === input.resumedFrom);
+    if (input.replyToTaskId && (!continuationRun || ['running', 'queued'].includes(continuationRun.status)))
+      throw new AgentConflictError('Wait until the question is ready before replying');
     const refinement = input.refineProposalId
       ? (
           await this.store.readControl(actor, id, { proposalId: input.refineProposalId, includeActive: false })
@@ -233,6 +231,15 @@ export class AgentService {
       : undefined;
     if (input.refineProposalId && !refinement) throw new AgentConflictError('Proposal is not in this conversation');
     const proposed = refinement ? refinementSnapshot(refinement) : undefined;
+    const refinementRun = refinement
+      ? (
+          await this.store.readControl(actor, id, {
+            runId: refinement.runId,
+            includeActive: false,
+            includeProposals: false,
+          })
+        ).runs.find(run => run.id === refinement.runId)
+      : undefined;
     if (
       refinement &&
       (await this.documents.get(actor, refinement.documentId as DocumentId)).revision !== refinement.baseRevision
@@ -286,6 +293,32 @@ export class AgentService {
     )!;
     const selectedModel = selectedConnection.models.find(m => m.id === modelId && m.enabled)!;
     const binding = modelBinding(selectedConnection, selectedModel);
+    const inherited = continuationRun ?? refinementRun;
+    if (inherited && input.mode && inherited.interaction && input.mode !== inherited.interaction.mode)
+      throw new InvalidAgentRequestError('A continuation cannot change its capability mode');
+    if (
+      inherited &&
+      input.editTargetDocumentId &&
+      input.editTargetDocumentId !== (inherited.interaction?.documentId ?? refinement?.documentId)
+    )
+      throw new InvalidAgentRequestError('A continuation cannot change its edit target');
+    const interaction = inherited
+      ? inherited.interaction
+      : toolScope
+        ? undefined
+        : await resolveAgentInteraction({
+            mode: input.mode,
+            contexts,
+            editTargetDocumentId: input.editTargetDocumentId,
+            actor,
+            documents: this.documents,
+          });
+    if (
+      interaction?.mode === 'edit' &&
+      inherited &&
+      (await this.documents.get(actor, interaction.documentId as DocumentId)).revision !== interaction.baseRevision
+    )
+      throw new AgentConflictError('Article changed; start a new editing request');
     if (contexts.some(c => c.parseStatus === 'image') && !selectedModel?.supportsImages)
       throw new InvalidAgentRequestError('Selected model does not support images');
     if (contexts.filter(c => c.parseStatus === 'image').reduce((size, c) => size + (c.size ?? 0), 0) > 10_000_000)
@@ -320,24 +353,42 @@ export class AgentService {
             previousRun.status = 'completed';
             emit('run_status', previousRun.id, { status: 'completed' });
           }
-        } else if (state.runs.some(run => run.status === 'waiting_confirmation'))
-          throw new AgentConflictError('Confirm or reject the pending proposal before sending');
+        } else if (
+          (interaction?.mode === 'edit' &&
+            state.proposals.some(proposal => ['pending', 'executing'].includes(proposal.status))) ||
+          (!interaction && !toolScope && state.runs.some(run => run.status === 'waiting_confirmation'))
+        )
+          throw new AgentConflictError('Confirm, reject or explicitly refine the pending proposal before editing');
+        if (input.replyToTaskId) {
+          const current = state.tasks.find(task => task.id === input.replyToTaskId);
+          if (
+            !current?.question ||
+            current.status !== 'waiting_input' ||
+            current.question.id !== replyTask?.question?.id
+          )
+            throw new AgentConflictError('This clarification has already been answered');
+          if (state.runs.some(run => run.id === current.runId && ['running', 'queued'].includes(run.status)))
+            throw new AgentConflictError('Wait until the question is ready before replying');
+        }
         const now = new Date().toISOString();
-        const taskContract = initialTaskContract(Boolean(input.refineProposalId));
+        const taskContract = initialTaskContract(interaction?.mode === 'edit' || Boolean(input.refineProposalId));
         const requestMessageId = randomUUID();
-        const resumedTask = input.resumedFrom
-          ? state.tasks.find(task => task.id === state.runs.find(item => item.id === input.resumedFrom)?.taskId)
-          : undefined;
+        const resumedTask = input.replyToTaskId
+          ? state.tasks.find(task => task.id === input.replyToTaskId)
+          : input.resumedFrom
+            ? state.tasks.find(task => task.id === state.runs.find(item => item.id === input.resumedFrom)?.taskId)
+            : undefined;
         const run: AgentRun = {
           id: randomUUID(),
           taskId: resumedTask?.id ?? '',
           conversationId: id,
           clientOperationId: input.clientOperationId,
           sessionId,
-          status: state.runs.some(run => isActive(run.status)) ? 'queued' : 'running',
+          status: state.runs.some(run => run.status === 'running') ? 'queued' : 'running',
           modelId: modelId!,
           modelBinding: binding,
           ...(toolScope ? { toolScope } : {}),
+          ...(interaction ? { interaction: structuredClone(interaction) } : {}),
           networkEnabled: !toolScope && Boolean(config.tavily?.enabled && config.tavily.apiKey),
           traceId: randomBytes(16).toString('hex'),
           createdAt: now,
@@ -363,6 +414,7 @@ export class AgentService {
           resumedTask.status = 'active';
           delete resumedTask.result;
           delete resumedTask.check;
+          delete resumedTask.question;
           resumedTask.repairCount = 0;
           resumedTask.updatedAt = now;
         } else
@@ -524,20 +576,31 @@ export class AgentService {
         resultCharacters: JSON.stringify(contextOutput).length,
       });
       contextObservation = undefined;
+      const enginePrompt = `${buildAgentTurnPrompt({ message, contexts: contextOutput, resumed: run.resumedFrom !== undefined, interaction: run.interaction })}\n\nCurrent task contract (trusted application state):\n${JSON.stringify(
+        {
+          taskId: task.id,
+          goal: task.goal,
+          goalRevision: task.goalRevision,
+          delivery: task.delivery,
+          criteria: task.criteria,
+          progress: task.progress,
+          structured: task.structured,
+        },
+      )}`;
       await this.engine.execute({
+        ...(run.interaction
+          ? {
+              workMethod:
+                run.interaction.mode === 'edit'
+                  ? ('content-edit' as const)
+                  : run.interaction.mode === 'research'
+                    ? ('research-synthesis' as const)
+                    : ('knowledge-answer' as const),
+            }
+          : {}),
         model: { ...model, baseUrl: connection.baseUrl },
         images,
-        prompt: `${turnPrompt(message, contextOutput, run.resumedFrom !== undefined)}\n\nCurrent task contract (trusted application state):\n${JSON.stringify(
-          {
-            taskId: task.id,
-            goal: task.goal,
-            goalRevision: task.goalRevision,
-            delivery: task.delivery,
-            criteria: task.criteria,
-            progress: task.progress,
-            structured: task.structured,
-          },
-        )}`,
+        prompt: enginePrompt,
         getApiKey: async () => {
           const current = await this.settings.getRuntime(actor.workspaceId);
           const c = current.connections.find(c => c.id === connection.id);
@@ -579,6 +642,7 @@ export class AgentService {
           });
           const currentTask = current.tasks.find(item => item.id === run.taskId);
           return {
+            interaction: run.interaction,
             task: currentTask,
             artifacts: current.artifacts.filter(item => item.taskId === run.taskId),
           };
@@ -631,6 +695,8 @@ export class AgentService {
               const decision = checkAgentTaskBoundary({
                 task,
                 messages,
+                requireCitations: run.interaction?.mode === 'ask' || run.interaction?.mode === 'research',
+                citationTurnPrompt: enginePrompt,
                 proposalFacts: state.proposals
                   .filter(proposal => taskRunIds.has(proposal.runId))
                   .map(proposal => ({
@@ -653,7 +719,8 @@ export class AgentService {
                 goalRevision: task.goalRevision,
                 boundaryKey,
                 hasFinalDelivery: Boolean(finalAssistantText(messages)),
-                status: decision.kind === 'complete' ? 'satisfied' : 'incomplete',
+                status: decision.kind === 'complete' && decision.status !== 'blocked' ? 'satisfied' : 'incomplete',
+                ...(task.check?.blocker ? { blocker: task.check.blocker } : {}),
                 ...(decision.kind === 'repair' ? { feedback: decision.feedback } : {}),
                 checkedAt: new Date().toISOString(),
               };
@@ -805,7 +872,7 @@ export class AgentService {
     );
     const next = await this.store.mutateControl(actor, id, (state, emit) => {
       if (this.stopping) return null;
-      if (state.runs.some(run => isActive(run.status))) return null;
+      if (state.runs.some(run => run.status === 'running')) return null;
       for (const run of state.runs.filter(run => run.status === 'queued')) {
         const authorized = authorizations.get(run.sessionId);
         if (authorized === undefined) continue;
@@ -816,6 +883,8 @@ export class AgentService {
           emit('run_status', run.id, { status: run.status, errorCode: run.errorCode });
           continue;
         }
+        const hasPendingDecision = state.proposals.some(proposal => ['pending', 'executing'].includes(proposal.status));
+        if (hasPendingDecision && (run.interaction?.mode === 'edit' || (!run.interaction && !run.toolScope))) continue;
         run.status = 'running';
         run.leaseOwner = this.owner;
         run.leaseExpiresAt = new Date(Date.now() + 30000).toISOString();
@@ -886,6 +955,8 @@ export class AgentService {
     const previous = state.runs.find(r => r.id === runId)!;
     const task = state.tasks.find(item => item.id === previous.taskId);
     const latestTaskRun = [...state.runs].reverse().find(item => item.taskId === previous.taskId);
+    if (task?.check?.blocker?.needsNewInteraction)
+      throw new AgentConflictError('Start a new editing request using the current saved article');
     const blockedContinuation =
       task?.status === 'blocked' && latestTaskRun?.id === previous.id && previous.status === 'completed';
     if (
@@ -895,7 +966,7 @@ export class AgentService {
     )
       throw new AgentConflictError('Only ended runs may be resumed');
     const original = state.messages.find(message => message.runId === runId && message.role === 'user');
-    // Resend the user's own words verbatim. Resume guidance is prompt scaffolding that turnPrompt
+    // Resend the user's own words verbatim. Resume guidance is prompt scaffolding that buildAgentTurnPrompt
     // derives from resumedFrom, so it never enters the persisted transcript or stacks across retries.
     return this.sendAccepted(
       actor,

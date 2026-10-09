@@ -304,7 +304,17 @@ TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests
 
 `pi-agent-engine.test.ts` 使用官方内存 Storage 验证 safe/unsafe 工具恢复、稳定调用身份、单 Run 预算、上下文及图片投影、观察者断开、用户停止和最终回答。故障注入覆盖验收 memo 提交后宿主丢失、恢复答案变化、关键钩子异常以及同 Run 再进入，防止未经验收的持久回答被当成完成结果。
 
-`corepack pnpm --filter @dontskb/api test:agent-eval` 运行 12 场景合成契约集，覆盖简单问答、核验引用、草稿总结、长文分页、局部润色、三文综合、联网冲突、提案调整、版本冲突、参数修复、提前结束和重启恢复的任务边界。无凭据时真实模型用例明确 skip，只执行确定性协议检查，不代表模型质量。设置隔离的 `AGENT_EVAL_BASE_URL`、`AGENT_EVAL_API_KEY`、`AGENT_EVAL_MODEL_ID` 后，同一命令运行有 12/32 请求预算和 300 秒超时的 provider/Harness smoke，默认每个提示三次，输出提交状态、累计 usage、调用数和耗时；可用 `AGENT_EVAL_REPETITIONS` 调整次数。它不模拟真实多文分页、写入冲突或进程重启，不能用于声称复杂任务质量提高。完整 12 类模型质量评估仍需隔离服务与相应合成材料。旧引擎已按授权破坏性移除，因此不为旧/新比较恢复兼容执行路径。
+`corepack pnpm --filter @dontskb/api test:agent-eval` 默认离线运行 Task 契约与业务工具夹具检查，不读取 `.env`，真实模型场景明确 skip。`--real` 才从本地 `.env` 解析 `DEEPSEEK_API_KEY`，使用官方 `https://api.deepseek.com` 与 `deepseek-flash`；可用 `AGENT_EVAL_API_KEY`、`AGENT_EVAL_BASE_URL`、`AGENT_EVAL_MODEL_ID` 覆盖评测配置，运行器限定 DeepSeek 公共 HTTPS 端点，不执行 shell source 或输出原始 provider 异常。
+
+真实场景使用生产 interaction 解析、prompt 组装、Pi 引擎、业务工具、编辑器操作与完成判定；内存端口仅替代存储、文档和搜索。七个合成场景验证重复文字与格式保护、长冻结草稿分页、三篇材料冲突与引用、整篇建议调整、选区新长度调整、冻结修订冲突和参数恢复。修订冲突必须安全阻止旧范围自动重绑；参数恢复场景明确注入一次错误，不能视为模型天然错误率。它们不访问日常数据库，也不能替代真实进程重启、认证或联网检索验证。
+
+每个场景默认一次，独立有 12 次模型请求、32 次工具调用及 300 秒 abort，Vitest 预算更长；结束时清理计时器并终止请求。整次默认最多 64 次模型请求、1,800 秒，可用运行参数调整。只输出场景、状态、工具错误码、用量、耗时和布尔业务断言。复跑与筛选示例：
+
+```bash
+corepack pnpm --filter @dontskb/api test:agent-eval --real --case selection,selection-refinement --repetitions 2
+# 仅本机代理返回 fake-IP 时，使用既有安全公共 DNS 解析。
+AI_PROVIDER_DNS_MODE=cloudflare corepack pnpm --filter @dontskb/api test:agent-eval --real
+```
 
 任务进度浏览器夹具复用生产 `AgentTaskProgress` 和公开 `AgentSnapshot` 协议：
 

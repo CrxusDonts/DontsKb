@@ -20,6 +20,9 @@ export function AgentTurnResult({
   includeActivity = true,
   blocked = false,
   canResume = true,
+  onReject,
+  restartRequired = false,
+  onRestart,
 }: {
   run: AgentSnapshot['runs'][number];
   proposals: AgentProposal[];
@@ -34,11 +37,23 @@ export function AgentTurnResult({
   includeActivity?: boolean;
   blocked?: boolean;
   canResume?: boolean;
+  onReject?: ((item: AgentProposal) => void) | undefined;
+  restartRequired?: boolean;
+  onRestart?: (() => void) | undefined;
 }) {
   return (
     <section className="agent-turn-result w-full min-w-0" aria-label="本轮操作" data-status={run.status}>
       {includeActivity ? <AgentRunActivity run={run} events={events} onOpenDocument={onOpenDocument} /> : null}
-      {run.status === 'queued' ? (
+      {restartRequired ? (
+        <div className="agent-run-recovery my-3 rounded-lg bg-panel px-3 py-2 text-xs">
+          <p className="m-0 mb-2" role="alert">
+            文章版本已变化。这次修改未应用，需要基于最新稿重新发起；旧任务与材料仍会保留。
+          </p>
+          <Button variant="secondary" disabled={busy} onClick={onRestart}>
+            重新发起编辑
+          </Button>
+        </div>
+      ) : run.status === 'queued' ? (
         <Button variant="ghost" onClick={onCancel}>
           移除排队请求
         </Button>
@@ -70,6 +85,7 @@ export function AgentTurnResult({
           onRefine={onRefine}
           onOpenDocument={onOpenDocument}
           onOpenProposal={onOpenProposal}
+          onReject={onReject}
         />
       ))}
       {!includeActivity ? (

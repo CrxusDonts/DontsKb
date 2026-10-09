@@ -9,6 +9,7 @@ import { AgentTaskPlan } from './agent-task-summary';
 import { AgentRunActivity } from './agent-run-activity';
 import { responseIsCommentary } from './agent-activity-view';
 import { AgentTurnResult } from './agent-turn-result';
+import { AgentQuestion } from './agent-question';
 import { AgentBusinessResult, businessResultCopy } from './agent-business-result';
 import { agentMessageViews, answerStage } from './agent-view-model';
 import type { AgentPanelController } from './use-agent-panel-controller';
@@ -46,7 +47,13 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                 variant="secondary"
                 className="m-1 w-auto justify-center text-center text-xs font-normal"
                 onClick={() => {
-                  agent.updateDraft({ text });
+                  agent.updateDraft({
+                    text,
+                    mode: text.includes('精简') ? 'edit' : text.includes('资料') ? 'research' : 'ask',
+                    ...(text.includes('精简') && props.currentDocumentId
+                      ? { editTargetDocumentId: props.currentDocumentId }
+                      : {}),
+                  });
                   input.current?.focus();
                 }}
               >
@@ -90,23 +97,6 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
               data-live={row.state !== 'final' || undefined}
             >
               <MessageContent className="w-full min-w-0">
-                {task ? (
-                  <AgentTaskPlan
-                    task={task}
-                    artifacts={snapshot?.artifacts.filter(item => item.taskId === task.id) ?? []}
-                    purpose={purpose}
-                    loadArtifact={(artifact, signal) => agent.readArtifact(snapshot!.conversation.id, artifact, signal)}
-                  />
-                ) : null}
-                {row.role === 'assistant' && row.run ? (
-                  <AgentRunActivity
-                    run={row.run}
-                    events={agent.events}
-                    onOpenDocument={props.onOpenDocument}
-                    diagnostics={false}
-                    showCommentary={purpose === 'chat'}
-                  />
-                ) : null}
                 <MessageBubble variant={row.role === 'user' ? 'soft' : 'ghost'}>
                   <MessageBubbleContent
                     className={
@@ -187,6 +177,16 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                     onCancel={() => void agent.cancel(row.run!.id)}
                     onResume={() => void agent.resume(row.run!.id)}
                     onRefine={c.refineProposal}
+                    restartRequired={task?.check?.blocker?.needsNewInteraction === true}
+                    onRestart={() => {
+                      if (task && row.run) void c.restartEdit(task, row.run);
+                    }}
+                    onReject={item => {
+                      void agent.act(async () => {
+                        await agent.decide(item, false);
+                        await agent.refresh();
+                      });
+                    }}
                     onPreview={item => {
                       c.previewTrigger.current =
                         document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -201,6 +201,48 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                         c.root.current?.querySelector<HTMLElement>('.agent-review h2')?.focus({ preventScroll: true }),
                       );
                     }}
+                  />
+                ) : null}
+                {task ? (
+                  <AgentQuestion
+                    task={task}
+                    busy={agent.busy || !!active}
+                    onReply={text => {
+                      agent.updateDraft({
+                        replyToTaskId: task.id,
+                        ...(text ? { text: c.draft.text.trim() ? `${c.draft.text}\n${text}` : text } : {}),
+                      });
+                      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+                    }}
+                  />
+                ) : null}
+                {task &&
+                (task.structured ||
+                  task.progress.length ||
+                  task.status === 'blocked' ||
+                  snapshot?.artifacts.some(item => item.taskId === task.id)) ? (
+                  <details
+                    className="agent-task-details my-3 w-full min-w-0 text-xs text-muted"
+                    data-scroll-anchor={`task:${task.id}:details`}
+                  >
+                    <summary className="cursor-pointer py-2">任务计划与材料</summary>
+                    <AgentTaskPlan
+                      task={task}
+                      artifacts={snapshot?.artifacts.filter(item => item.taskId === task.id) ?? []}
+                      purpose={purpose}
+                      loadArtifact={(artifact, signal) =>
+                        agent.readArtifact(snapshot!.conversation.id, artifact, signal)
+                      }
+                    />
+                  </details>
+                ) : null}
+                {row.role === 'assistant' && row.run ? (
+                  <AgentRunActivity
+                    run={row.run}
+                    events={agent.events}
+                    onOpenDocument={props.onOpenDocument}
+                    diagnostics={false}
+                    showCommentary={purpose === 'chat'}
                   />
                 ) : null}
               </MessageContent>

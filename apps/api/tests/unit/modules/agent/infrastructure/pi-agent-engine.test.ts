@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { type AssistantMessage, createAssistantMessageEventStream } from '@earendil-works/pi-ai';
-import { MemoryStorage } from '@earendil-works/pi-durable';
+import { Harness, MemoryStorage } from '@earendil-works/pi-durable';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
 import type {
@@ -157,6 +157,84 @@ it('uses onYield continuation to repair an incomplete result in the same durable
   expect(provider.stream).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(provider.stream.mock.calls[1]![1].messages)).toContain('请补齐引用。');
   expect(f.input.checkResult).toHaveBeenCalledTimes(2);
+});
+
+it('validates only the current submission even when older inputs have the same prompt', async () => {
+  const f = fixture();
+  provider.stream
+    .mockImplementationOnce(() => response('Earlier answer'))
+    .mockImplementationOnce(() => response('Current answer'));
+  await f.engine.execute(f.input);
+  const validate = vi.fn(async (_messages: unknown[]) => undefined);
+
+  await f.engine.execute({ ...f.input, runId: 'second-run', checkResult: validate });
+
+  const messages = validate.mock.calls[0]?.[0];
+  expect(JSON.stringify(messages)).not.toContain('Earlier answer');
+  expect(JSON.stringify(messages)).toContain('Current answer');
+  expect((messages as unknown as { role: string }[]).filter(message => message.role === 'user')).toHaveLength(1);
+});
+
+it('retains current verified tool results when the model context has compacted them away', async () => {
+  const open = Harness.open.bind(Harness);
+  const spy = vi.spyOn(Harness, 'open').mockImplementation(async (...args) => {
+    const harness = await open(...args);
+    const root = harness.root.bind(harness);
+    vi.spyOn(harness, 'root').mockImplementation(async context => {
+      const conversation = await root(context);
+      vi.spyOn(conversation, 'context').mockResolvedValue({
+        head: undefined,
+        entries: [],
+        contributions: [],
+        messages: [
+          {
+            role: 'user',
+            content: 'Compacted model context; raw evidence is outside the active head.',
+            timestamp: Date.now(),
+          },
+        ],
+      });
+      return conversation;
+    });
+    return harness;
+  });
+  try {
+    const f = fixture();
+    const validate = vi.fn(async (_messages: unknown[]) => undefined);
+    f.input.checkResult = validate;
+    f.input.tools = [
+      {
+        name: 'cite_document_block',
+        description: 'Read a verified synthetic citation.',
+        properties: {},
+        required: [],
+        replay: 'safe',
+        execute: async () => ({
+          sources: [{ documentId: 'synthetic-document', url: '/documents/synthetic-document?block=synthetic-block' }],
+        }),
+      },
+    ];
+    const call = await response('').result();
+    call.stopReason = 'toolUse';
+    call.content = [{ type: 'toolCall', id: 'cite-call', name: 'cite_document_block', arguments: {} }];
+    provider.stream
+      .mockImplementationOnce(() => {
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: 'done', reason: 'toolUse', message: call });
+        stream.end(call);
+        return stream;
+      })
+      .mockImplementationOnce(() => response('Delivered answer'));
+
+    await f.engine.execute(f.input);
+
+    const messages = validate.mock.calls[0]?.[0];
+    expect(JSON.stringify(messages)).toContain('/documents/synthetic-document?block=synthetic-block');
+    expect(JSON.stringify(messages)).toContain('Read');
+    expect(JSON.stringify(messages)).not.toContain('Compacted model context');
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 it('publishes only the final answer after an in-run repair turn', async () => {

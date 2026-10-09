@@ -1,8 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../../src/features/agent/agent-provider';
+import { useAgentPanelController } from '../../../../src/features/agent/use-agent-panel-controller';
+import { deferred } from '../../../support/deferred';
 
 const upload = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({ upload }) }));
@@ -45,6 +47,87 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+it('prefers the actual running task over an earlier queued edit so stopping remains available', async () => {
+  const snapshot = {
+    conversation: { id: 'conversation' },
+    messages: [],
+    sequence: 1,
+    runs: [
+      { id: 'queued-edit', taskId: 'edit', status: 'queued' },
+      { id: 'running-ask', taskId: 'ask', status: 'running' },
+    ],
+    tasks: [],
+    proposals: [],
+    artifacts: [],
+  };
+  api.GET.mockImplementation((path: string) =>
+    Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+  );
+  const view = renderHook(() => useAgentPanelController({ open: true, onClose() {} }), { wrapper: AgentProvider });
+  act(() => view.result.current.agent.setConversationId('conversation'));
+  await waitFor(() => expect(view.result.current.active?.id).toBe('running-ask'));
+});
+
+it.each(['typing', 'mode'] as const)(
+  'regeneration does not overwrite newer %s while the target page is being read',
+  async change => {
+    const page = deferred<{ response: Response; data: unknown }>();
+    const snapshot = {
+      conversation: { id: 'conversation' },
+      messages: [],
+      sequence: 1,
+      runs: [{ id: 'old', taskId: 'edit', status: 'completed', interaction: { mode: 'edit', documentId: 'target' } }],
+      tasks: [],
+      proposals: [
+        { id: 'proposal', runId: 'old', documentId: 'target', summary: '改善表达', status: 'expired', preview: {} },
+      ],
+      artifacts: [],
+    };
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/v1/documents/{id}'
+        ? page.promise
+        : Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+    );
+    const view = renderHook(() => useAgentPanelController({ open: true, onClose() {} }), { wrapper: AgentProvider });
+    act(() => view.result.current.agent.setConversationId('conversation'));
+    await waitFor(() => expect(view.result.current.snapshot?.proposals.length).toBe(1));
+    let request!: Promise<void>;
+    act(() => {
+      request = view.result.current.regenerateProposal(view.result.current.snapshot!.proposals[0]!);
+    });
+    act(() =>
+      view.result.current.agent.updateDraft(
+        change === 'typing' ? { text: '我刚补充的新要求' } : { mode: 'ask', editTargetDocumentId: undefined },
+      ),
+    );
+    await act(async () => {
+      page.resolve({
+        response: new Response(),
+        data: {
+          id: 'target',
+          title: '目标文章',
+          workspaceId: 'workspace',
+          contentSchemaVersion: 8,
+          revision: 4,
+          updatedAt: '',
+          content: {
+            type: 'doc',
+            content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: 'Latest' }] }],
+          },
+        },
+      });
+      await request;
+    });
+    if (change === 'typing') {
+      expect(view.result.current.draft.text).toBe('我刚补充的新要求');
+      expect(view.result.current.draft.contexts[0]?.baseRevision).toBe(4);
+    } else {
+      expect(view.result.current.mode).toBe('ask');
+      expect(view.result.current.draft.contexts).toEqual([]);
+    }
+  },
+);
 describe('AgentPanel safe composition', () => {
   it.each(['active', 'blocked', 'completed'])(
     'keeps a superseded business result from becoming successful when its task is %s',
@@ -132,7 +215,7 @@ describe('AgentPanel safe composition', () => {
     expect(screen.getAllByRole('button', { name: '继续运行' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: '继续处理' })).not.toBeInTheDocument();
   });
-  it('does not send on Chinese composition enter and requires explicit article attachment', async () => {
+  it('does not send on Chinese composition enter and shows removable current draft', async () => {
     render(
       <AgentProvider>
         <AgentPanel
@@ -152,6 +235,8 @@ describe('AgentPanel safe composition', () => {
     );
     const input = screen.getByRole('textbox', { name: '给助手的问题' });
     await waitFor(() => expect(screen.getByRole('combobox', { name: '选择助手模型' })).toHaveValue('测试模型'));
+    expect(screen.getByText('未保存草稿 · 文章甲')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '移除文章甲' }));
     expect(screen.queryByText('未保存草稿 · 文章甲')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '附加上下文' }));
     fireEvent.click(screen.getByRole('button', { name: '＋ 附加当前文章' }));

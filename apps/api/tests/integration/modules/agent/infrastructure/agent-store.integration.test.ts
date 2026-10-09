@@ -860,3 +860,88 @@ it('retains PostgreSQL timestamp precision when seeking legacy conversation page
   const second = await store.list(actor, '', false, first.nextCursor!, 'chat');
   expect(second.items.map(row => row.id)).toEqual(ids.slice(0, 2).reverse());
 });
+
+it('round-trips immutable edit capabilities and pending clarification through snapshot, history and scoped task projections', async () => {
+  const { actor, id, run } = await fixture();
+  const interaction = {
+    mode: 'edit' as const,
+    documentId: randomUUID(),
+    baseRevision: 7,
+    selectionRanges: [{ blockId: 'p', from: 2, to: 4, selectedText: '重复' }],
+  };
+  const question = { id: randomUUID(), prompt: '选择篇幅', options: [{ id: 'short', label: '精简' }] };
+  await store.mutate(actor, id, state => {
+    state.runs[0]!.interaction = interaction;
+    state.tasks.push({
+      id: run.taskId,
+      runId: run.id,
+      requestMessageId: state.messages[0]!.id,
+      goal: '精简选区',
+      goalRevision: 1,
+      delivery: 'proposal',
+      structured: true,
+      criteria: ['范围不变'],
+      progress: [],
+      status: 'waiting_input',
+      question,
+      modelRequests: 1,
+      toolCalls: 1,
+      repairCount: 0,
+      createdAt: run.createdAt,
+      updatedAt: run.createdAt,
+    });
+  });
+  for (const projected of [
+    await store.readSnapshot(actor, id),
+    await store.readMessagePage(actor, id),
+    await store.readControl(actor, id, { taskId: run.taskId, includeActive: false }),
+  ]) {
+    expect(projected.runs.find(item => item.id === run.id)!.interaction).toEqual(interaction);
+    expect(projected.tasks.find(item => item.id === run.taskId)!.question).toEqual(question);
+  }
+  await expect(
+    store.mutateControl(
+      actor,
+      id,
+      state => {
+        state.runs.find(item => item.id === run.id)!.interaction = { mode: 'ask' };
+      },
+      { runId: run.id, includeActive: false },
+    ),
+  ).rejects.toThrow('capabilities are immutable');
+  await store.mutateControl(
+    actor,
+    id,
+    state => {
+      const task = state.tasks.find(item => item.id === run.taskId)!;
+      delete task.question;
+      task.status = 'active';
+    },
+    { taskId: run.taskId, includeActive: false },
+  );
+  expect((await store.read(actor, id)).tasks[0]!.question).toBeUndefined();
+  const blocker = {
+    code: 'revision_conflict' as const,
+    needsNewInteraction: true as const,
+    documentId: interaction.documentId,
+    expectedRevision: 8,
+    baselineRevision: 7,
+  };
+  await store.mutateControl(
+    actor,
+    id,
+    state => {
+      const task = state.tasks.find(item => item.id === run.taskId)!;
+      task.status = 'blocked';
+      task.check = {
+        goalRevision: 1,
+        boundaryKey: 'verified-conflict',
+        status: 'incomplete',
+        blocker,
+        checkedAt: run.createdAt,
+      };
+    },
+    { taskId: run.taskId, includeActive: false },
+  );
+  expect((await store.readSnapshot(actor, id)).tasks[0]!.check?.blocker).toEqual(blocker);
+});

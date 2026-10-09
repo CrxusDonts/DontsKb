@@ -5,8 +5,17 @@ import { Button } from '../../ui/button';
 import { Combobox } from '../../ui/combobox';
 import { AgentAttachments } from './agent-attachments';
 import { ContextItem } from './agent-context-item';
+import { useState } from 'react';
+import { SegmentedControl } from '../../ui/segmented-control';
+import { PagePicker } from '../../ui/page-picker';
+import { AgentMaterialPicker } from './agent-material-picker';
+import type { AgentMode } from './agent-types';
 import type { AgentPanelController } from './use-agent-panel-controller';
 export function AgentComposer({ controller: c }: { controller: AgentPanelController }) {
+  const [materialsOpen, setMaterialsOpen] = useState(false);
+  const targets = [
+    ...new Map(c.contexts.filter(context => context.documentId).map(context => [context.documentId, context])).values(),
+  ];
   const {
     agent,
     draft,
@@ -71,13 +80,81 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
         composing.current = false;
       }}
       onSubmit={() => {
-        if (!composing.current) void agent.send();
+        if (!composing.current) void c.send();
       }}
       sending={agent.busy}
       canSend={canSend}
       onStop={active?.status === 'running' ? () => void agent.cancel(active.id) : undefined}
       context={
         <>
+          <div className="agent-composer-mode mb-2 space-y-2">
+            <SegmentedControl<AgentMode>
+              label="助手工作方式"
+              className="w-full [&>button]:isolate [&>button]:flex-1"
+              disabled={!!draft.replyToTaskId}
+              value={c.mode}
+              items={[
+                { value: 'ask', label: '问知识' },
+                { value: 'edit', label: '改内容' },
+                { value: 'research', label: '做研究' },
+              ]}
+              onChange={mode =>
+                agent.updateDraft({
+                  mode,
+                  editTargetDocumentId: mode === 'edit' ? (c.editTarget ?? props.currentDocumentId) : undefined,
+                  ...(mode !== 'edit' ? { refineProposalId: undefined } : {}),
+                })
+              }
+            />
+            <p className="m-0 text-xs text-muted" role="status">
+              {draft.replyToTaskId
+                ? '回答助手的问题，将继续原任务。'
+                : c.mode === 'edit'
+                  ? c.contexts.some(item => item.documentId === c.editTarget && item.kind === 'selection')
+                    ? '仅修改选中文字；生成建议后由你确认。'
+                    : c.editTarget
+                      ? `仅修改《${c.contexts.find(item => item.documentId === c.editTarget)?.title ?? '目标文章'}》；其他材料只供参考。`
+                      : '请选择要修改的文章。'
+                  : c.mode === 'research'
+                    ? '综合所选材料并给出来源；不会修改文章。'
+                    : '阅读与回答；不会修改文章。'}
+            </p>
+            {c.mode === 'edit' && targets.length > 1 && !draft.refineProposalId && !draft.replyToTaskId ? (
+              <PagePicker
+                aria-label="要修改的文章"
+                value={c.editTarget ?? ''}
+                onValueChange={editTargetDocumentId => agent.updateDraft({ editTargetDocumentId })}
+              >
+                <option value="">选择修改目标…</option>
+                {targets.map(item => (
+                  <option key={item.documentId} value={item.documentId}>
+                    {item.title ?? '无标题'}
+                  </option>
+                ))}
+              </PagePicker>
+            ) : null}
+          </div>
+          {materialsOpen ? (
+            <div className="mb-3 rounded-lg border border-subtle p-3">
+              <div className="flex justify-between">
+                <h3 className="m-0 text-xs font-medium">参考材料</h3>
+                <Button variant="ghost" size="sm" aria-label="关闭材料选择" onClick={() => setMaterialsOpen(false)}>
+                  完成选择
+                </Button>
+              </div>
+              <AgentMaterialPicker controller={c} />
+            </div>
+          ) : null}
+          {draft.selectionPreparing || c.preparingEdit ? (
+            <p role="status" className="text-xs text-muted">
+              正在同步当前稿并核对修改范围…
+            </p>
+          ) : null}
+          {draft.selectionError && c.mode === 'edit' ? (
+            <p role="alert" className="text-xs text-danger">
+              {draft.selectionError}
+            </p>
+          ) : null}
           {agent.uploads.map(upload => (
             <div
               className="agent-upload mb-2 rounded-lg border border-subtle p-2 text-xs [overflow-wrap:anywhere]"
@@ -101,9 +178,9 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
               </Button>
             </div>
           ))}
-          {draft.contexts.length ? (
+          {c.contexts.length && !draft.replyToTaskId ? (
             <div className="agent-context-list mb-2 flex max-h-30 flex-wrap gap-1.5 overflow-auto">
-              {draft.contexts.map((context, index) => (
+              {c.contexts.map((context, index) => (
                 <div
                   key={index}
                   className="agent-context-chip flex max-w-full items-start gap-1 rounded-md border border-subtle bg-panel/60 pl-2 text-xs [&>details]:min-w-0 [&>details]:flex-1 [&>button]:shrink-0"
@@ -115,17 +192,18 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
                     className="size-7 min-h-7"
                     type="button"
                     aria-label={`移除${context.title ?? '上下文'}`}
-                    onClick={() =>
-                      agent.updateDraft({
-                        contexts: draft.contexts.filter((_, position) => position !== index),
-                      })
-                    }
+                    onClick={() => c.removeContext(context)}
                   >
                     <XIcon size={16} />
                   </Button>
                 </div>
               ))}
             </div>
+          ) : null}
+          {draft.replyToTaskId ? (
+            <Button size="sm" variant="ghost" onClick={() => agent.updateDraft({ replyToTaskId: undefined })}>
+              取消回答，开始新问题
+            </Button>
           ) : null}
 
           {unsupportedImage ? <p role="alert">当前模型不支持图片，请移除图片附件或选择支持图片的模型。</p> : null}
@@ -154,7 +232,7 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
             </div>
           ) : pending.length ? (
             <p className="agent-muted text-xs leading-relaxed text-muted">
-              发送其他要求会放弃待确认提案。要保留修改基础，请先选择“继续调整”。
+              已有待确认建议。普通提问会保留建议；修改这一版请先选择“继续调整”。
             </p>
           ) : null}
         </>
@@ -164,7 +242,8 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
           {' '}
           <AgentAttachments
             canAttachArticle={!!props.currentDocumentId}
-            disabled={draft.contexts.length + agent.uploads.length >= 12}
+            disabled={!!draft.replyToTaskId || c.contexts.length + agent.uploads.length >= 12}
+            onPages={() => setMaterialsOpen(value => !value)}
             onArticle={attachArticle}
             onFile={file => {
               void agent.uploadFile(file);

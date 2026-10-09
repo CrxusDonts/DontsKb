@@ -3,7 +3,13 @@
 import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../button';
 
-export type MessagePosition = { top: number; follow: boolean; anchorKey: string; offset: number };
+export type MessagePosition = {
+  top: number;
+  follow: boolean;
+  anchorKey: string;
+  subAnchorKey?: string | undefined;
+  offset: number;
+};
 export interface MessageScrollerProps {
   conversationId: string | null;
   rowsKey: readonly string[];
@@ -40,11 +46,21 @@ export function MessageScroller({
     state.follow = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
     setFollowing(state.follow);
     const top = node.getBoundingClientRect().top;
-    const anchor = [...node.querySelectorAll<HTMLElement>('[data-row-key]')].find(
-      row => row.getBoundingClientRect().bottom > top,
-    );
+    const rows = [...node.querySelectorAll<HTMLElement>('[data-row-key]')];
+    const previousRow = rows.find(row => row.dataset.rowKey === state.anchorKey);
+    const previousPart = state.subAnchorKey
+      ? [...(previousRow?.querySelectorAll<HTMLElement>('[data-scroll-anchor]') ?? [])].find(
+          part => part.dataset.scrollAnchor === state.subAnchorKey,
+        )
+      : undefined;
+    const partBox = previousPart?.getBoundingClientRect();
+    const visiblePart =
+      partBox && partBox.bottom > top && partBox.top < node.getBoundingClientRect().bottom ? previousPart : undefined;
+    const row = visiblePart ? previousRow : rows.find(row => row.getBoundingClientRect().bottom > top);
+    const anchor = visiblePart ?? row;
     if (anchor) {
-      state.anchorKey = anchor.dataset.rowKey ?? '';
+      state.anchorKey = row?.dataset.rowKey ?? '';
+      state.subAnchorKey = visiblePart?.dataset.scrollAnchor;
       state.offset = anchor.getBoundingClientRect().top - top;
     }
     positions.set(currentId.current, { ...state });
@@ -57,9 +73,15 @@ export function MessageScroller({
       if (!switching && state.follow && node.scrollTop < state.top) remember();
       if (state.follow) node.scrollTop = node.scrollHeight;
       else {
-        const anchor = [...node.querySelectorAll<HTMLElement>('[data-row-key]')].find(
+        const row = [...node.querySelectorAll<HTMLElement>('[data-row-key]')].find(
           row => row.dataset.rowKey === state.anchorKey,
         );
+        const part = state.subAnchorKey
+          ? [...(row?.querySelectorAll<HTMLElement>('[data-scroll-anchor]') ?? [])].find(
+              part => part.dataset.scrollAnchor === state.subAnchorKey,
+            )
+          : undefined;
+        const anchor = part ?? row;
         node.scrollTop = anchor
           ? node.scrollTop + anchor.getBoundingClientRect().top - node.getBoundingClientRect().top - state.offset
           : state.top;
@@ -111,6 +133,16 @@ export function MessageScroller({
         onClickCapture={event => {
           if (!(event.target instanceof Element) || !event.target.closest('button[aria-expanded], summary')) return;
           remember();
+          // An answer can keep streaming above a disclosure in the same message.
+          // Retain the reader's section, rather than the unchanged outer row edge.
+          const anchor = event.target.closest<HTMLElement>('[data-scroll-anchor]');
+          const row = anchor?.closest<HTMLElement>('[data-row-key]');
+          const node = viewport.current;
+          if (anchor && row && node) {
+            position.current.anchorKey = row.dataset.rowKey ?? '';
+            position.current.subAnchorKey = anchor.dataset.scrollAnchor;
+            position.current.offset = anchor.getBoundingClientRect().top - node.getBoundingClientRect().top;
+          }
           position.current.follow = false;
           positions.set(currentId.current, { ...position.current });
           setFollowing(false);

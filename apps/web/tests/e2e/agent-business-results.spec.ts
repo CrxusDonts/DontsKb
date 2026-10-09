@@ -48,6 +48,7 @@ test('normal chat keeps JSON and its input while capture material has readable f
   await expect(page.locator('.agent-markdown').last()).toContainText('"title":');
   await expect(page.getByRole('heading', { name: '发布信息建议' })).toHaveCount(0);
   await page.goto('/tests/e2e/fixtures/agent-chat.html?purpose=capture_enrichment&completed');
+  await page.getByText('任务计划与材料', { exact: true }).click();
   await page.getByRole('button', { name: /收集整理结果/ }).click();
   await expect(page.getByText('真实材料的摘要。')).toBeVisible();
   await expect(page.getByText('核对来源再采用')).toBeVisible();

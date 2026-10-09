@@ -1,5 +1,27 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+export class AgentSelectionRangeDto {
+  @ApiProperty({ type: String }) declare blockId: string;
+  @ApiProperty({ type: Number }) declare from: number;
+  @ApiProperty({ type: Number }) declare to: number;
+  @ApiProperty({ type: String }) declare selectedText: string;
+}
+export class AgentInteractionDto {
+  @ApiProperty({ type: String, enum: ['ask', 'edit', 'research'] }) declare mode: 'ask' | 'edit' | 'research';
+  @ApiPropertyOptional({ type: String }) declare documentId?: string;
+  @ApiPropertyOptional({ type: Number }) declare baseRevision?: number;
+  @ApiPropertyOptional({ type: [AgentSelectionRangeDto] }) declare selectionRanges?: AgentSelectionRangeDto[];
+}
+export class AgentQuestionOptionDto {
+  @ApiProperty({ type: String }) declare id: string;
+  @ApiProperty({ type: String }) declare label: string;
+}
+export class AgentQuestionDto {
+  @ApiProperty({ type: String }) declare id: string;
+  @ApiProperty({ type: String }) declare prompt: string;
+  @ApiPropertyOptional({ type: [AgentQuestionOptionDto] }) declare options?: AgentQuestionOptionDto[];
+}
 export class AgentContextDto {
+  @ApiPropertyOptional({ type: [AgentSelectionRangeDto] }) declare selectionRanges?: AgentSelectionRangeDto[];
   @ApiPropertyOptional({
     type: String,
     readOnly: true,
@@ -47,6 +69,14 @@ export class UpdateAgentConversationDto {
   @ApiPropertyOptional({ type: Boolean }) declare archived?: boolean;
 }
 export class SendAgentMessageDto {
+  @ApiPropertyOptional({ type: String, enum: ['ask', 'edit', 'research'], description: 'Defaults to read-only ask.' })
+  declare mode?: 'ask' | 'edit' | 'research';
+  @ApiPropertyOptional({ type: String }) declare editTargetDocumentId?: string;
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Reply to a pending clarification without changing its capability scope.',
+  })
+  declare replyToTaskId?: string;
   @ApiPropertyOptional({ type: String }) declare refineProposalId?: string;
   @ApiProperty({ type: String }) declare clientOperationId: string;
   @ApiProperty({ type: String }) declare text: string;
@@ -63,6 +93,7 @@ export class AgentMessageDto {
 }
 
 export class AgentRunDto {
+  @ApiPropertyOptional({ type: AgentInteractionDto }) declare interaction?: AgentInteractionDto;
   @ApiPropertyOptional({ type: 'array', items: { type: 'object', additionalProperties: true } })
   declare timeline?: Record<string, unknown>[];
   @ApiPropertyOptional({ type: Object, additionalProperties: { type: 'number' } }) declare usage?: {
@@ -94,7 +125,24 @@ export class AgentTaskProgressDto {
   @ApiProperty({ type: String, enum: ['pending', 'in_progress', 'completed', 'blocked'] }) declare status: string;
   @ApiPropertyOptional({ type: String }) declare detail?: string;
 }
+export class AgentTaskBlockerDto {
+  @ApiProperty({ type: String, enum: ['revision_conflict'] }) declare code: 'revision_conflict';
+  @ApiProperty({ type: Boolean, enum: [true] }) declare needsNewInteraction: true;
+  @ApiProperty({ type: String }) declare documentId: string;
+  @ApiProperty({ type: Number }) declare expectedRevision: number;
+  @ApiProperty({ type: Number }) declare baselineRevision: number;
+}
+export class AgentTaskCheckDto {
+  @ApiProperty({ type: Number }) declare goalRevision: number;
+  @ApiProperty({ type: String }) declare boundaryKey: string;
+  @ApiPropertyOptional({ type: Boolean }) declare hasFinalDelivery?: boolean;
+  @ApiProperty({ type: String, enum: ['satisfied', 'incomplete', 'unknown'] }) declare status: string;
+  @ApiPropertyOptional({ type: String }) declare feedback?: string;
+  @ApiPropertyOptional({ type: AgentTaskBlockerDto }) declare blocker?: AgentTaskBlockerDto;
+  @ApiProperty({ type: String }) declare checkedAt: string;
+}
 export class AgentTaskDto {
+  @ApiPropertyOptional({ type: AgentQuestionDto }) declare question?: AgentQuestionDto;
   @ApiPropertyOptional({ type: String }) declare runId?: string;
   @ApiProperty({ type: String }) declare id: string;
   @ApiProperty({ type: String }) declare goal: string;
@@ -109,7 +157,7 @@ export class AgentTaskDto {
   })
   declare status: string;
   @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare result?: unknown;
-  @ApiPropertyOptional({ type: Object, additionalProperties: true }) declare check?: unknown;
+  @ApiPropertyOptional({ type: AgentTaskCheckDto }) declare check?: AgentTaskCheckDto;
   @ApiProperty({ type: Number }) declare modelRequests: number;
   @ApiProperty({ type: Number }) declare toolCalls: number;
   @ApiProperty({ type: Number }) declare repairCount: number;

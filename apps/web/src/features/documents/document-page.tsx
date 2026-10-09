@@ -9,6 +9,7 @@ import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/age
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
 import { DocumentEditor } from '../editor/document-editor';
+import { startAgentSelectionCommand } from '../editor/agent-selection-command';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
@@ -234,6 +235,7 @@ function LoadedDocumentPage({
     beforePublish,
     beforeTrash,
     beforeExternalWrite: beforeAgentApply,
+    prepareAgentEdit,
     exportDisabledReason,
     retryDraftRead,
     continueWithServer,
@@ -249,6 +251,7 @@ function LoadedDocumentPage({
   } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite });
   const [viewMode, setViewMode] = useState<'browse' | 'edit'>(initialViewMode);
   const [editorComposing, setEditorComposing] = useState(false);
+  const [agentSelectionError, setAgentSelectionError] = useState('');
   const viewModeLockedReason = hasPendingUploads
     ? '有文件正在上传，完成或移除后才能切换模式。'
     : editorComposing
@@ -366,6 +369,17 @@ function LoadedDocumentPage({
             agentApplying !== document.id
           }
           onCompositionChange={handleCompositionChange}
+          onAgentSelection={(snapshot, command) =>
+            startAgentSelectionCommand({
+              documentId: document.id,
+              title,
+              baseRevision: saveState.revision,
+              snapshot,
+              command,
+              prepareEdit: prepareAgentEdit,
+              onError: setAgentSelectionError,
+            })
+          }
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
           targetBlockId={targetBlockId}
@@ -377,6 +391,7 @@ function LoadedDocumentPage({
             onPendingUploadsChange?.(pending);
           }}
         />
+        {agentSelectionError ? <p role="alert">{agentSelectionError}</p> : null}
         {draftCheckState === 'checking' ? (
           <span className="sr-only" role="status">
             正在检查本地草稿…
@@ -407,7 +422,7 @@ function LoadedDocumentPage({
         workspaceId={document.workspaceId}
         currentDocumentId={document.id}
         documentPreparing={draftCheckState === 'checking'}
-        documentRevision={document.revision}
+        documentRevision={saveState.revision}
         onOpenDocument={openDocument}
         beforeWorkspaceNavigation={guardDeparture}
         onMoveDocument={moveDocument}
@@ -477,6 +492,7 @@ function LoadedDocumentPage({
         exportApi={exportApi}
         beforeExport={beforeExport}
         beforeAgentApply={beforeAgentApply}
+        prepareAgentEdit={prepareAgentEdit}
         exportDisabledReason={exportDisabledReason}
         importApi={importApi}
         trashApi={trashApi}

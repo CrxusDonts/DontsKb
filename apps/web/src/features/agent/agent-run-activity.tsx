@@ -14,10 +14,12 @@ function ToolStep({
   step,
   running,
   onOpenDocument,
+  anchorKey,
 }: {
   step: Record<string, unknown>;
   running: boolean;
   onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
+  anchorKey: string;
 }) {
   const [open, setOpen] = useState(false);
   const raw = String(step.status);
@@ -34,7 +36,7 @@ function ToolStep({
   const description = toolDescription(step);
   const result = toolResultDetails(step);
   return (
-    <div className="agent-tool-step">
+    <div className="agent-tool-step" data-scroll-anchor={anchorKey}>
       <AgentToolResult
         tool=""
         title={name}
@@ -91,11 +93,13 @@ function ToolGroup({
   running,
   onOpenDocument,
   showCommentary,
+  anchorKey,
 }: {
   group: ReturnType<typeof activityGroups>[number];
   running: boolean;
   onOpenDocument?: ((id: string, blockId?: string) => void) | undefined;
   showCommentary: boolean;
+  anchorKey: string;
 }) {
   const [open, setOpen] = useState(false);
   const active = [...group.steps].reverse().find(step => ['started', 'running'].includes(String(step.status)));
@@ -107,10 +111,17 @@ function ToolGroup({
   const items: AgentActivityItem[] = group.steps.map((step, index) => ({
     id: String(step.spanId ?? index),
     type: 'text',
-    content: <ToolStep step={step} running={running} onOpenDocument={onOpenDocument} />,
+    content: (
+      <ToolStep
+        step={step}
+        running={running}
+        onOpenDocument={onOpenDocument}
+        anchorKey={`${anchorKey}:step:${String(step.spanId ?? index)}`}
+      />
+    ),
   }));
   return (
-    <div className="agent-tool-group my-3" data-activity-group={group.id}>
+    <div className="agent-tool-group my-3" data-activity-group={group.id} data-scroll-anchor={anchorKey}>
       {showCommentary && group.commentary ? (
         <div className="agent-commentary mb-2 text-sm leading-6">
           <AgentMarkdown text={group.commentary} />
@@ -156,6 +167,7 @@ export function AgentRunActivity({
           running={run.status === 'running'}
           onOpenDocument={onOpenDocument}
           showCommentary={showCommentary}
+          anchorKey={`run:${run.id}:group:${group.id}`}
         />
       ))}
       {diagnostics ? (

@@ -19,8 +19,8 @@ import {
   ApiExtraModels,
   ApiNoContentResponse,
   ApiOkResponse,
-  ApiProduces,
   ApiParam,
+  ApiProduces,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -29,14 +29,15 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
-  InjectActorContext,
   type ActorContextRequest,
+  InjectActorContext,
 } from '../../../identity/interfaces/http/actor-context.decorator';
-import { AgentService } from '../../application/agent-service';
 import { AgentConversationService } from '../../application/agent-conversation-service';
 import { InvalidAgentRequestError } from '../../application/agent-errors';
-import { AgentProblemDetailsFilter } from './agent-problem-details.filter';
+import { AgentService } from '../../application/agent-service';
 import * as dto from './agent.dto';
+import { AgentProblemDetailsFilter } from './agent-problem-details.filter';
+
 const uuid = (value: string) => parse(z.uuid(), value);
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -58,6 +59,20 @@ const contextSchema = z
     title: z.string().max(300).optional(),
     text: z.string().max(100000).optional(),
     blockIds: z.array(z.string().max(100)).max(1000).optional(),
+    selectionRanges: z
+      .array(
+        z
+          .object({
+            blockId: z.string().min(1).max(100),
+            from: z.number().int().nonnegative(),
+            to: z.number().int().nonnegative(),
+            selectedText: z.string().max(100000),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20)
+      .optional(),
     baseRevision: z.number().int().positive().optional(),
     content: z.unknown().optional(),
   })
@@ -65,13 +80,17 @@ const contextSchema = z
   .refine(c => (c.kind === 'asset' ? Boolean(c.assetId) : Boolean(c.documentId)));
 const sendSchema = z
   .object({
+    mode: z.enum(['ask', 'edit', 'research']).optional(),
+    editTargetDocumentId: z.uuid().optional(),
+    replyToTaskId: z.uuid().optional(),
     refineProposalId: z.uuid().optional(),
     clientOperationId: z.uuid(),
     text: z.string().trim().min(1).max(16000),
     modelId: z.string().max(200).optional(),
     contexts: z.array(contextSchema).max(12),
   })
-  .strict();
+  .strict()
+  .refine(input => !(input.refineProposalId && input.replyToTaskId));
 const decisionSchema = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), clientOperationId: z.uuid() }).strict();
 @ApiTags('agent')
 @ApiExtraModels(dto.AgentEventDto, dto.AgentProblemDetailsDto)

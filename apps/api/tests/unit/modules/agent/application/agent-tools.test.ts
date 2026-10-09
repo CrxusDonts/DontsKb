@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { expect, it, vi } from 'vitest';
-import type { ActorContext } from '@dontskb/shared';
 import {
   applyContentOperations,
-  createEmptyDocument,
-  parseEditorDocument,
   type ContentOperation,
+  createEmptyDocument,
   type EditorDocument,
+  parseEditorDocument,
 } from '@dontskb/editor';
-import { createAgentTools } from '../../../../../src/modules/agent/application/agent-tools';
+import type { ActorContext } from '@dontskb/shared';
+import { expect, it, vi } from 'vitest';
 import { describeToolFailure } from '../../../../../src/modules/agent/application/agent-tool-failure';
+import { createAgentTools } from '../../../../../src/modules/agent/application/agent-tools';
 import type { AgentProposal, AgentRun, AgentState } from '../../../../../src/modules/agent/domain/agent-state';
 
 const documentId = randomUUID();
@@ -25,11 +25,17 @@ const harness = (
     proposals?: AgentProposal[];
     refinementProposalId?: string;
     pageOperations?: boolean;
+    interaction?: AgentRun['interaction'];
   } = {},
 ) => {
   const revision = options.revision ?? 1;
   const content = options.content ?? createEmptyDocument('intro');
-  const run = { id: randomUUID(), taskId: randomUUID(), networkEnabled: false } as AgentRun;
+  const run = {
+    id: randomUUID(),
+    taskId: randomUUID(),
+    networkEnabled: false,
+    ...(options.interaction ? { interaction: options.interaction } : {}),
+  } as AgentRun;
   const now = new Date().toISOString();
   const state: AgentState = {
     schemaVersion: 1,
@@ -444,4 +450,109 @@ it('appends and reads exact artifact revisions on demand', async () => {
   expect((await attempt('read_task_artifact', { artifactId, revision: 2 })).result).toMatchObject({
     content: '第二版',
   });
+});
+
+it('filters ask/research write tools and restricts explicit document edits at execution', async () => {
+  for (const mode of ['ask', 'research'] as const) {
+    const { tools } = harness({ pageOperations: true, interaction: { mode } });
+    expect(
+      tools.some(tool => ['prepare_change', 'prepare_page_operation', 'prepare_selection_change'].includes(tool.name)),
+    ).toBe(false);
+    expect(tools.some(tool => tool.name === 'ask_user')).toBe(true);
+  }
+  const { attempt, change } = harness({ interaction: { mode: 'edit', documentId, baseRevision: 1 } });
+  const outcome = await attempt('prepare_change', {
+    documentId: randomUUID(),
+    baseRevision: 1,
+    summary: '越界',
+    title: '坏标题',
+  });
+  expect(outcome.failure).toMatchObject({ code: 'invalid_arguments', detail: { reason: 'edit_target_outside_scope' } });
+  expect(change).not.toHaveBeenCalled();
+});
+it('prepares only bound selection text and records the new range for length-changing refinement', async () => {
+  const source = paragraph('前文 重复 重复 后文');
+  const selectionRanges = [{ blockId: 'intro', from: 6, to: 8, selectedText: '重复' }];
+  const interaction = { mode: 'edit' as const, documentId, baseRevision: 1, selectionRanges };
+  const first = harness({ content: source, interaction });
+  expect(first.tools.some(tool => tool.name === 'prepare_change')).toBe(false);
+  expect(
+    await first.attempt('prepare_selection_change', {
+      summary: '精简',
+      replacements: [{ blockId: 'intro', text: '新' }],
+    }),
+  ).toMatchObject({ result: { status: 'pending' } });
+  const proposal = first.state.proposals[0]!;
+  const nextContent = applyContentOperations(source, first.request().operations).content;
+  proposal.preview = {
+    document: { title: '标题', content: nextContent },
+    selectionRanges: [{ blockId: 'intro', from: 6, to: 7, selectedText: '新' }],
+  };
+  const second = harness({ content: source, interaction, proposals: [proposal], refinementProposalId: proposal.id });
+  expect(
+    await second.attempt('prepare_selection_change', {
+      summary: '再调整',
+      replacements: [{ blockId: 'intro', text: '另一表达' }],
+    }),
+  ).toMatchObject({ result: { status: 'pending' } });
+  expect(
+    applyContentOperations(source, second.request().operations)
+      .content.content![0]!.content!.map(node => node.text)
+      .join(''),
+  ).toBe('前文 重复 另一表达 后文');
+});
+it('asks a persisted structured question instead of marking the request complete', async () => {
+  const { attempt, state } = harness({ interaction: { mode: 'ask' } });
+  const result = await attempt(
+    'ask_user',
+    { prompt: '需要哪一种？', options: [{ id: 'short', label: '精简' }] },
+    'question-1',
+  );
+  expect(result.result).toMatchObject({ status: 'waiting_input' });
+  expect(state.tasks[0]).toMatchObject({
+    status: 'waiting_input',
+    question: { prompt: '需要哪一种？', options: [{ id: 'short', label: '精简' }] },
+  });
+  expect(await attempt('ask_user', { prompt: '悄悄换问题' }, 'question-2')).toMatchObject({
+    failure: { code: 'invalid_arguments', detail: { reason: 'task_waiting_for_user_reply' } },
+  });
+  expect(await attempt('define_task', { delivery: 'answer', criteria: ['新条件'], progress: [] })).toMatchObject({
+    failure: { code: 'invalid_arguments', detail: { reason: 'task_waiting_for_user_reply' } },
+  });
+});
+
+it('records a real frozen-revision conflict as an authoritative blocker and prevents in-task retries or clarification', async () => {
+  const { attempt, state, change } = harness({
+    revision: 2,
+    interaction: { mode: 'edit', documentId, baseRevision: 1 },
+  });
+  const failure = await attempt('prepare_change', { documentId, baseRevision: 2, title: '改名', summary: '改名' });
+  expect(failure).toMatchObject({
+    failure: { code: 'revision_conflict', retryable: false, detail: { needsNewInteraction: true } },
+  });
+  expect(state.tasks[0]).toMatchObject({
+    status: 'blocked',
+    check: {
+      status: 'incomplete',
+      blocker: {
+        code: 'revision_conflict',
+        expectedRevision: 2,
+        baselineRevision: 1,
+        documentId,
+        needsNewInteraction: true,
+      },
+    },
+  });
+  expect(await attempt('ask_user', { prompt: '是否使用新版本？' })).toMatchObject({
+    failure: { retryable: false, detail: { needsNewInteraction: true } },
+  });
+  expect(
+    await attempt('submit_task_result', {
+      goalRevision: 1,
+      summary: '假成功',
+      satisfiedCriteria: ['保留用户范围'],
+      unmetCriteria: [],
+    }),
+  ).toMatchObject({ failure: { retryable: false } });
+  expect(change).not.toHaveBeenCalled();
 });

@@ -3,7 +3,7 @@ import { useApiClient } from '../../app/providers';
 import { createAssetApi } from '../assets/asset-api';
 import { AssetUploadController } from '../assets/asset-upload-controller';
 import { authSession } from '../auth/auth-client';
-import type { AgentContext, AgentProposal } from './agent-types';
+import type { AgentContext, AgentMode, AgentProposal } from './agent-types';
 export interface AgentApplication {
   proposal: AgentProposal;
   conversationId: string;
@@ -12,6 +12,13 @@ export function applicationIsPending(application: AgentApplication | null | unde
   return application?.proposal.status === 'pending' || application?.proposal.status === 'executing';
 }
 export interface AgentDraft {
+  mode?: AgentMode;
+  editTargetDocumentId?: string | undefined;
+  replyToTaskId?: string | undefined;
+  excludedCurrentDocumentIds?: string[];
+  selectionPreparing?: boolean;
+  selectionError?: string;
+  selectionOperationId?: string | undefined;
   refineProposalId?: string | undefined;
   text: string;
   contexts: AgentContext[];
@@ -22,7 +29,7 @@ export interface AgentSendFeedback {
   draft: AgentDraft;
   owner: string;
 }
-const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '' };
+const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '', mode: 'ask', excludedCurrentDocumentIds: [] };
 export function attachSelectionToAgent(context: Omit<AgentContext, 'kind'>) {
   window.dispatchEvent(new CustomEvent('dontskb:agent-context', { detail: { ...context, kind: 'selection' } }));
 }
@@ -48,6 +55,7 @@ function useAgentSession() {
   const uploadController = useMemo(() => new AssetUploadController(createAssetApi(api)), [api]);
   const [conversationId, selectConversation] = useState<string | null>(null);
   const selectionVersion = useRef(0);
+  const interactionVersion = useRef(0);
   const pendingSends = useRef(new Map<string, { operationId: string; conversationId: string }>());
   const pendingResumes = useRef(new Map<string, string>());
   const sendingRef = useRef(false);
@@ -102,22 +110,113 @@ function useAgentSession() {
   useEffect(() => {
     const attach = (event: Event) => {
       const context = (event as CustomEvent<AgentContext>).detail;
+      if (context.kind === 'selection') interactionVersion.current++;
       setDrafts(previous => {
         const owner = keyRef.current;
         const current = previous[owner] ?? emptyDraft;
         return {
           ...previous,
-          [owner]: { ...current, contexts: [...current.contexts, structuredClone(context)].slice(0, 12) },
+          [owner]: {
+            ...current,
+            ...(context.kind === 'selection'
+              ? { selectionOperationId: undefined, selectionPreparing: false, selectionError: '' }
+              : {}),
+            contexts: [...current.contexts, structuredClone(context)].slice(0, 12),
+          },
         };
       });
     };
     window.addEventListener('dontskb:agent-context', attach);
     return () => window.removeEventListener('dontskb:agent-context', attach);
   }, []);
+  useEffect(() => {
+    const command = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          context: AgentContext;
+          mode: AgentMode;
+          text?: string;
+          preparing?: boolean;
+          error?: string;
+          operationId?: string;
+          settled?: boolean;
+        }>
+      ).detail;
+      if (!detail.settled) interactionVersion.current++;
+      setDrafts(previous => {
+        const owner = detail.settled
+          ? Object.keys(previous).find(key => previous[key]?.selectionOperationId === detail.operationId)
+          : keyRef.current;
+        if (!owner) return previous;
+        const current = previous[owner] ?? emptyDraft;
+        return {
+          ...previous,
+          [owner]: {
+            ...current,
+            mode: detail.mode,
+            editTargetDocumentId: detail.mode === 'edit' ? detail.context.documentId : undefined,
+            refineProposalId: undefined,
+            replyToTaskId: undefined,
+            selectionPreparing: detail.preparing ?? false,
+            selectionError: detail.error ?? '',
+            ...(detail.operationId ? { selectionOperationId: detail.operationId } : {}),
+            contexts: [
+              structuredClone(detail.context),
+              ...current.contexts.filter(
+                item => item.kind !== 'selection' || item.documentId !== detail.context.documentId,
+              ),
+            ].slice(0, 12),
+            ...(detail.text && !detail.preparing
+              ? {
+                  text: detail.settled
+                    ? current.text
+                    : current.text.trim()
+                      ? `${current.text}\n${detail.text}`
+                      : detail.text,
+                }
+              : detail.text
+                ? { text: current.text.trim() ? `${current.text}\n${detail.text}` : detail.text }
+                : {}),
+          },
+        };
+      });
+    };
+    window.addEventListener('dontskb:agent-command', command);
+    return () => window.removeEventListener('dontskb:agent-command', command);
+  }, []);
   const draft = drafts[key] ?? emptyDraft;
   const uploads = uploadController.all().filter(upload => uploadOwners.current[upload.id] === key);
   function updateDraft(update: Partial<AgentDraft>) {
-    setDrafts(previous => ({ ...previous, [key]: { ...(previous[key] ?? emptyDraft), ...update } }));
+    const cancelsSelection = 'mode' in update || 'editTargetDocumentId' in update || 'contexts' in update;
+    if (cancelsSelection || 'refineProposalId' in update || 'replyToTaskId' in update) interactionVersion.current++;
+    setDrafts(previous => ({
+      ...previous,
+      [key]: {
+        ...(previous[key] ?? emptyDraft),
+        ...(cancelsSelection ? { selectionOperationId: undefined, selectionPreparing: false, selectionError: '' } : {}),
+        ...update,
+      },
+    }));
+  }
+  function addContext(context: AgentContext) {
+    setDrafts(previous => {
+      const current = previous[key] ?? emptyDraft;
+      return {
+        ...previous,
+        [key]: {
+          ...current,
+          contexts: [
+            ...current.contexts.filter(item =>
+              context.kind === item.kind &&
+              (context.documentId ? item.documentId === context.documentId : item.assetId === context.assetId)
+                ? false
+                : true,
+            ),
+            structuredClone(context),
+          ].slice(0, 12),
+        },
+      };
+    });
   }
   function clearSubmitted(submitted: AgentDraft) {
     setDrafts(previous => {
@@ -127,6 +226,7 @@ function useAgentSession() {
         [key]: {
           ...current,
           ...(current.refineProposalId === submitted.refineProposalId ? { refineProposalId: undefined } : {}),
+          ...(current.replyToTaskId === submitted.replyToTaskId ? { replyToTaskId: undefined } : {}),
           text: current.text === submitted.text ? '' : current.text,
           contexts: current.contexts === submitted.contexts ? [] : current.contexts,
         },
@@ -174,6 +274,7 @@ function useAgentSession() {
     conversationId,
     setConversationId,
     selectionVersion,
+    interactionVersion,
     pendingSends,
     pendingResumes,
     sending,
@@ -184,6 +285,7 @@ function useAgentSession() {
     promoteConversation,
     draft,
     updateDraft,
+    addContext,
     clearSubmitted,
     uploads,
     uploadFile,

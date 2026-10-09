@@ -5,6 +5,7 @@ import { useAgentSessionStore } from './agent-provider';
 import { agentRequestError } from './agent-request-error';
 import { readAgentStream } from './agent-stream';
 import type { AgentConversation, AgentEvent, AgentProposal, AgentSettings, AgentSnapshot } from './agent-types';
+import { createDocumentApi } from '../documents/use-document';
 
 function mergeById<T extends { id: string }>(
   older: readonly T[] | undefined,
@@ -321,8 +322,9 @@ export function useAgentConversation() {
       }),
     );
   }
-  async function send() {
-    const draft = session.draft;
+  async function send(submitted?: typeof session.draft) {
+    const originalDraft = session.draft;
+    const draft = submitted ?? session.draft;
     if (!draft.text.trim()) return;
     if (session.uploads.length) {
       setError('请等待附件上传完成，或移除失败的附件后发送');
@@ -348,10 +350,6 @@ export function useAgentConversation() {
         const id = submission.conversationId;
         if (!conversationId)
           requireAgentData(await api.POST('/api/v1/agent/conversations', { body: { clientOperationId: id } }));
-        for (const proposal of snapshot?.proposals.filter(
-          item => item.status === 'pending' && !draft.refineProposalId,
-        ) ?? [])
-          await decide(proposal, false);
         session.updateSendFeedback({ phase: 'sending' });
         requireAgentData(
           await api.POST('/api/v1/agent/conversations/{id}/messages', {
@@ -359,6 +357,9 @@ export function useAgentConversation() {
             body: {
               clientOperationId: submission.operationId,
               text: draft.text.trim(),
+              mode: draft.mode ?? 'ask',
+              ...(draft.editTargetDocumentId ? { editTargetDocumentId: draft.editTargetDocumentId } : {}),
+              ...(draft.replyToTaskId ? { replyToTaskId: draft.replyToTaskId } : {}),
               ...(draft.refineProposalId ? { refineProposalId: draft.refineProposalId } : {}),
               contexts: draft.contexts,
               ...(selectedModelId ? { modelId: selectedModelId } : {}),
@@ -367,7 +368,7 @@ export function useAgentConversation() {
         );
         session.updateSendFeedback({ phase: 'waiting', owner: id });
         session.pendingSends.current.delete(fingerprint);
-        session.clearSubmitted(draft);
+        session.clearSubmitted(originalDraft);
         if (!conversationId && session.selectionVersion.current === selectionVersion) {
           session.promoteConversation(id, selectionVersion);
           selected.current = id;
@@ -432,6 +433,7 @@ export function useAgentConversation() {
   }
   return {
     ...session,
+    documentApi: createDocumentApi(api),
     loadingConversation,
     loadingEarlier,
     earlierError,

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ActorContext } from '@dontskb/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { contextId } from '../../../../../src/modules/agent/application/agent-content-view';
-import type { AgentEngine } from '../../../../../src/modules/agent/application/agent-engine';
+import type { AgentEngine, KnowledgeTool } from '../../../../../src/modules/agent/application/agent-engine';
 import { type AgentObserver, noopAgentObserver } from '../../../../../src/modules/agent/application/agent-observer';
 import {
   type AgentPageOperations,
@@ -855,6 +855,8 @@ describe('explicit proposal refinement', () => {
     const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
       clientOperationId: operation,
       text: '保留原来第二段',
+      mode: 'edit',
+      editTargetDocumentId: f.proposal.documentId,
       contexts: [],
       refineProposalId: f.proposal.id,
     });
@@ -866,9 +868,12 @@ describe('explicit proposal refinement', () => {
     const message = f.store.state.messages.find(item => item.runId === run.id)!;
     expect(message.contexts[0]).toMatchObject({ proposalId: f.proposal.id, baseRevision: 1 });
     expect(f.execute.mock.calls[0]![0].prompt).toContain(f.proposal.id);
+    expect(run.interaction).toBeUndefined();
     const again = await f.service.send(actor, 'session', f.store.state.conversation.id, {
       clientOperationId: operation,
       text: '保留原来第二段',
+      mode: 'edit',
+      editTargetDocumentId: f.proposal.documentId,
       contexts: [],
       refineProposalId: f.proposal.id,
     });
@@ -1434,3 +1439,384 @@ it('does not let a late original proposal settlement overwrite the resumed activ
   });
   await f.service.cancel(actor, second.id);
 });
+
+it('admits a new read-only question without rejecting or queueing behind an old pending proposal', async () => {
+  const f = fixture();
+  const oldRun = f.store.state.runs[0]!;
+  const response = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '解释一下内容',
+    contexts: [],
+  });
+  expect(response.interaction).toEqual({ mode: 'ask' });
+  expect(response.status).toBe('running');
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  expect(f.proposal.status).toBe('pending');
+  expect(oldRun.status).toBe('waiting_confirmation');
+  expect(f.execute.mock.calls[0]![0].tools.some((tool: KnowledgeTool) => tool.name === 'prepare_change')).toBe(false);
+});
+it('binds an editing target and refuses a second edit while an unrelated suggestion is pending', async () => {
+  const f = fixture();
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '原文' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({ id: f.proposal.documentId, title: '标题', revision: 1, content }));
+  await expect(
+    f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: '精简文章',
+      mode: 'edit',
+      contexts: [{ kind: 'document', documentId: f.proposal.documentId }],
+    }),
+  ).rejects.toThrow('pending proposal');
+  expect(f.proposal.status).toBe('pending');
+});
+it('persists a clarification and resumes the same task only through an explicit matching reply', async () => {
+  const f = fixture();
+  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    await input.tools
+      .find(tool => tool.name === 'ask_user')!
+      .execute(
+        { prompt: '详细还是简短？', options: [{ id: 'short', label: '简短' }] },
+        { invocationId: 'clarification' },
+      );
+    const feedback = await input.checkResult!([{ role: 'assistant', content: [{ type: 'text', text: '请选择篇幅' }] }]);
+    expect(feedback).toBeUndefined();
+  });
+  const first = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '说明原理',
+    mode: 'research',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)!.status).toBe('completed'));
+  const task = f.store.state.tasks.find(task => task.id === first.taskId)!;
+  expect(task).toMatchObject({ status: 'waiting_input', question: { prompt: '详细还是简短？' } });
+  const reply = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '简短',
+    replyToTaskId: task.id,
+    contexts: [],
+  });
+  expect(reply.taskId).toBe(first.taskId);
+  expect(reply.interaction).toEqual({ mode: 'research' });
+  expect(task.question).toBeUndefined();
+  expect(task.goal).toBe('说明原理');
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+  await expect(
+    f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: '重复回复',
+      replyToTaskId: task.id,
+      contexts: [],
+    }),
+  ).rejects.toThrow('no longer');
+});
+it('rejects a clarification reply that attempts to upgrade the original capabilities', async () => {
+  const f = fixture();
+  f.proposal.status = 'expired';
+  const original = f.store.state.runs[0]!;
+  original.status = 'completed';
+  original.interaction = { mode: 'ask' };
+  f.store.state.tasks.push({
+    id: original.taskId,
+    runId: original.id,
+    requestMessageId: randomUUID(),
+    goal: '问题',
+    goalRevision: 1,
+    delivery: 'answer',
+    structured: false,
+    criteria: [],
+    progress: [],
+    status: 'waiting_input',
+    question: { id: randomUUID(), prompt: '请补充' },
+    modelRequests: 0,
+    toolCalls: 0,
+    repairCount: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+  await expect(
+    f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: '改变权限',
+      mode: 'edit',
+      replyToTaskId: original.taskId,
+      contexts: [],
+    }),
+  ).rejects.toThrow('capability mode');
+  expect(f.store.state.tasks[0]!.question).toBeDefined();
+});
+
+it('rechecks queued editing capability at launch while letting queued read-only work pass an unresolved suggestion', async () => {
+  const f = fixture();
+  const original = f.store.state.runs[0]!;
+  original.status = 'running';
+  original.leaseExpiresAt = new Date(Date.now() + 30_000).toISOString();
+  f.proposal.status = 'expired';
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '原文' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({ id: f.proposal.documentId, title: '标题', revision: 1, content }));
+  const editing = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '改文章',
+    mode: 'edit',
+    contexts: [{ kind: 'document', documentId: f.proposal.documentId }],
+  });
+  const reading = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '解释一下',
+    mode: 'ask',
+    contexts: [],
+  });
+  expect(editing.status).toBe('queued');
+  expect(reading.status).toBe('queued');
+  original.status = 'waiting_confirmation';
+  f.proposal.status = 'pending';
+  await f.service.snapshot(actor, f.store.state.conversation.id);
+  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === reading.id)!.status).toBe('completed'));
+  expect(f.store.state.runs.find(run => run.id === editing.id)!.status).toBe('queued');
+  expect(f.execute).toHaveBeenCalledTimes(1);
+  await f.service.decide(actor, 'session', f.proposal.id, f.proposal.digest, false);
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+});
+it('does not admit a clarification answer until the question-producing run has ended', async () => {
+  const f = fixture();
+  let release = () => {};
+  const finishing = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    await input.tools
+      .find(tool => tool.name === 'ask_user')!
+      .execute({ prompt: '请补充目标' }, { invocationId: 'still-generating' });
+    await finishing;
+  });
+  const first = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '解释一下',
+    contexts: [],
+  });
+  try {
+    await vi.waitFor(() => expect(f.store.state.tasks.find(task => task.id === first.taskId)!.question).toBeDefined());
+    await expect(
+      f.service.send(actor, 'session', f.store.state.conversation.id, {
+        clientOperationId: randomUUID(),
+        text: '补充',
+        replyToTaskId: first.taskId,
+        contexts: [],
+      }),
+    ).rejects.toThrow('question is ready');
+    expect(f.store.state.tasks.find(task => task.id === first.taskId)!.question).toBeDefined();
+  } finally {
+    release();
+  }
+  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)!.status).toBe('completed'));
+});
+
+it('ends a frozen editing conflict with a preserved blocker instead of repair, fake completion or unsafe resume', async () => {
+  const f = fixture();
+  f.proposal.status = 'expired';
+  f.store.state.runs[0]!.status = 'completed';
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '原文' }] }],
+  };
+  let revision = 1;
+  f.documents.get.mockImplementation(async () => ({ id: f.proposal.documentId, title: '标题', revision, content }));
+  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    revision = 2;
+    await expect(
+      input.tools
+        .find(tool => tool.name === 'prepare_change')!
+        .execute({ documentId: f.proposal.documentId, baseRevision: 2, summary: '改名', title: '新标题' }),
+    ).rejects.toThrow('revision_conflict');
+    const feedback = await input.checkResult!([
+      { role: 'assistant', content: [{ type: 'text', text: '文章已改变，请重新发起编辑。' }] },
+    ]);
+    expect(feedback).toBeUndefined();
+  });
+  const response = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '改名',
+    mode: 'edit',
+    contexts: [{ kind: 'document', documentId: f.proposal.documentId }],
+  });
+  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === response.id)!.status).toBe('completed'));
+  const task = f.store.state.tasks.find(task => task.id === response.taskId)!;
+  expect(task).toMatchObject({
+    status: 'blocked',
+    repairCount: 0,
+    check: { status: 'incomplete', blocker: { needsNewInteraction: true, expectedRevision: 2, baselineRevision: 1 } },
+  });
+  expect(f.change).not.toHaveBeenCalled();
+  await expect(f.service.resume(actor, 'session', response.id, randomUUID())).rejects.toThrow('new editing request');
+});
+
+it('repairs a missing verified citation in a read-only answer using only this run actual tool messages', async () => {
+  const f = fixture();
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '可靠证据' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({
+    id: f.proposal.documentId,
+    title: '来源文章',
+    revision: 1,
+    content,
+  }));
+  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    const citation = (await input.tools
+      .find(tool => tool.name === 'cite_document_block')!
+      .execute({ documentId: f.proposal.documentId, blockId: 'a', quote: '可靠证据', revision: 1 })) as {
+      sources: { url: string }[];
+    };
+    const messages: unknown[] = [
+      {
+        role: 'toolResult',
+        toolName: 'cite_document_block',
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              sources: [{ documentId: 'historical', title: '旧问题材料', url: '/documents/historical?block=z' }],
+            }),
+          },
+        ],
+      },
+      { role: 'user', content: input.prompt },
+      {
+        role: 'toolResult',
+        toolName: 'cite_document_block',
+        isError: false,
+        content: [{ type: 'text', text: JSON.stringify(citation) }],
+      },
+      { role: 'assistant', content: [{ type: 'text', text: '有可靠证据。' }] },
+    ];
+    expect(await input.checkResult!(messages)).toContain(citation.sources[0]!.url);
+    messages.push({
+      role: 'assistant',
+      content: [{ type: 'text', text: `有可靠证据。[来源](${citation.sources[0]!.url})` }],
+    });
+    expect(await input.checkResult!(messages)).toBeUndefined();
+  });
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    mode: 'ask',
+    text: '证据在哪里？',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.store.state.runs.find(item => item.id === run.id)!.status).toBe('completed'));
+  expect(f.store.state.tasks.find(task => task.id === run.taskId)).toMatchObject({
+    status: 'completed',
+    repairCount: 1,
+    check: { status: 'satisfied' },
+  });
+});
+it('keeps missing citation delivery blocked after two repairs even when every criterion is self-reported satisfied', async () => {
+  const f = fixture();
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '可靠证据' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({
+    id: f.proposal.documentId,
+    title: '来源文章',
+    revision: 1,
+    content,
+  }));
+  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    const defined = (await input.tools
+      .find(tool => tool.name === 'define_task')!
+      .execute({ delivery: 'answer', criteria: ['全部来源已链接'], progress: [] })) as {
+      goalRevision: number;
+      criteria: string[];
+    };
+    await input.tools
+      .find(tool => tool.name === 'submit_task_result')!
+      .execute({
+        goalRevision: defined.goalRevision,
+        summary: '声称已完成',
+        satisfiedCriteria: defined.criteria,
+        unmetCriteria: [],
+      });
+    const citation = await input.tools
+      .find(tool => tool.name === 'cite_document_block')!
+      .execute({ documentId: f.proposal.documentId, blockId: 'a', quote: '可靠证据', revision: 1 });
+    const messages: unknown[] = [
+      { role: 'user', content: input.prompt },
+      {
+        role: 'toolResult',
+        toolName: 'cite_document_block',
+        isError: false,
+        content: [{ type: 'text', text: JSON.stringify(citation) }],
+      },
+    ];
+    for (let index = 0; index < 3; index++) {
+      const answer = { role: 'assistant', content: [{ type: 'text', text: `缺少链接的回答${index}` }] };
+      const feedback = await input.checkResult!([...messages, answer]);
+      expect(Boolean(feedback)).toBe(index < 2);
+    }
+  });
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    mode: 'research',
+    text: '综合来源',
+    contexts: [],
+  });
+  await vi.waitFor(() => expect(f.store.state.runs.find(item => item.id === run.id)!.status).toBe('completed'));
+  expect(f.store.state.tasks.find(task => task.id === run.taskId)).toMatchObject({
+    status: 'blocked',
+    repairCount: 2,
+    check: { status: 'incomplete' },
+    result: { unmetCriteria: [] },
+  });
+});
+
+it.each(['recover', 'exhaust'] as const)(
+  'keeps an unscoped citation boundary incomplete until raw current entries %s',
+  async scenario => {
+    const f = fixture();
+    f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+      const history = {
+        role: 'toolResult',
+        toolName: 'cite_document_block',
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({ sources: [{ documentId: 'old', title: '旧文章', url: '/documents/old?block=1' }] }),
+          },
+        ],
+      };
+      const answer = { role: 'assistant', content: [{ type: 'text', text: '当前回答' }] };
+      const feedback = await input.checkResult!([history, answer]);
+      expect(feedback).toContain('本轮输入边界');
+      expect(feedback).not.toContain('/documents/old');
+      if (scenario === 'recover') {
+        expect(await input.checkResult!([{ role: 'user', content: input.prompt }, answer])).toBeUndefined();
+      } else {
+        for (let index = 1; index < 3; index++) {
+          const next = { role: 'assistant', content: [{ type: 'text', text: `仍缺原始记录${index}` }] };
+          expect(Boolean(await input.checkResult!([history, next]))).toBe(index < 2);
+        }
+      }
+    });
+    const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: '当前独立问题',
+      mode: 'ask',
+      contexts: [],
+    });
+    await vi.waitFor(() => expect(f.store.state.runs.find(item => item.id === run.id)!.status).toBe('completed'));
+    expect(f.store.state.tasks.find(task => task.id === run.taskId)).toMatchObject({
+      status: scenario === 'recover' ? 'completed' : 'blocked',
+      repairCount: scenario === 'recover' ? 1 : 2,
+      check: { status: scenario === 'recover' ? 'satisfied' : 'incomplete' },
+    });
+  },
+);

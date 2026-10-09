@@ -48,8 +48,48 @@ function setup() {
     },
   );
   const application: ConfirmedExternalWrite = { operationId: 'proposal', status: 'pending' };
-  return { ...view, drafts, reload, application };
+  return { ...view, drafts, reload, application, api };
 }
+
+it('freezes an exact editing snapshot and returns the revision acknowledged by saving it', async () => {
+  const view = setup();
+  await waitFor(() => expect(view.result.current.draftCheckState).toBe('ready'));
+  act(() => view.result.current.rename('Unsaved current draft'));
+  const frozen = { title: view.result.current.title, content: structuredClone(view.result.current.content) };
+  let revision = 0;
+  await act(async () => {
+    revision = await view.result.current.prepareAgentEdit(frozen);
+  });
+  expect(revision).toBe(2);
+  expect(view.result.current.saveState.status).toBe('saved');
+  await expect(view.result.current.prepareAgentEdit({ ...frozen, title: 'old title' })).rejects.toThrow('文章已变化');
+});
+
+it('refuses an old frozen scope when text changes during save', async () => {
+  const view = setup();
+  await waitFor(() => expect(view.result.current.draftCheckState).toBe('ready'));
+  let resolveSave!: (value: { revision: number }) => void;
+  vi.mocked(view.api.updateDocument).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        resolveSave = resolve;
+      }),
+  );
+  act(() => view.result.current.rename('Frozen title'));
+  const frozen = { title: view.result.current.title, content: structuredClone(view.result.current.content) };
+  let pending!: Promise<number>;
+  act(() => {
+    pending = view.result.current.prepareAgentEdit(frozen);
+  });
+  const rejected = expect(pending).rejects.toThrow('同步期间文章已变化');
+  await waitFor(() => expect(resolveSave).toBeDefined());
+  act(() => view.result.current.rename('Newer local title'));
+  await act(async () => {
+    resolveSave({ revision: 2 });
+    await rejected;
+  });
+  expect(view.result.current.title).toBe('Newer local title');
+});
 it('adopts a confirmed snapshot after saved manual edits without generating a conflict draft', async () => {
   const view = setup();
   await waitFor(() => expect(view.result.current.draftCheckState).toBe('ready'));

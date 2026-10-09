@@ -5,7 +5,16 @@ export type AgentUsage = {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
 };
+export type AgentSelectionRange = { blockId: string; from: number; to: number; selectedText: string };
+export type AgentInteraction = {
+  mode: 'ask' | 'edit' | 'research';
+  documentId?: string;
+  baseRevision?: number;
+  selectionRanges?: AgentSelectionRange[] | undefined;
+};
+export type AgentQuestion = { id: string; prompt: string; options?: { id: string; label: string }[] | undefined };
 export type AgentContext = {
+  selectionRanges?: AgentSelectionRange[] | undefined;
   proposalId?: string;
   kind: 'document' | 'selection' | 'draft' | 'asset';
   documentId?: string | undefined;
@@ -30,6 +39,7 @@ export type RunStatus =
   | 'interrupted';
 export type AgentModelBinding = { connectionId: string; baseUrl: string; configurationHash: string };
 export type AgentRun = {
+  interaction?: AgentInteraction;
   toolScope?: 'capture_enrichment';
   id: string;
   taskId: string;
@@ -84,7 +94,15 @@ export type AgentTaskStatus =
   | 'completed'
   | 'blocked'
   | 'cancelled';
+export type AgentTaskBlocker = {
+  code: 'revision_conflict';
+  needsNewInteraction: true;
+  documentId: string;
+  expectedRevision: number;
+  baselineRevision: number;
+};
 export type AgentTask = {
+  question?: AgentQuestion;
   id: string;
   /** Latest admitted Run; requestMessageId continues to identify the initial request. */
   runId: string;
@@ -111,6 +129,7 @@ export type AgentTask = {
   check?: {
     goalRevision: number;
     boundaryKey: string;
+    blocker?: AgentTaskBlocker;
     hasFinalDelivery?: boolean;
     status: 'satisfied' | 'incomplete' | 'unknown';
     feedback?: string;

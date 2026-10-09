@@ -1,15 +1,6 @@
-import { createBlockCitation } from './agent-citations';
-import {
-  agentContentEditJsonSchema,
-  agentContentEditsSchema,
-  convertContentEdits,
-  convertContentFragment,
-} from './agent-content-edits';
-import { combineRefinement, refinementBaseline, refinementState } from './agent-refinement';
-import type { AgentRelations } from './agent-relations';
-import type { ActorContext, DocumentId } from '@dontskb/shared';
-import { contentNodeShapeSchema, parseEditorDocument } from '@dontskb/editor';
 import { createHash, randomUUID } from 'node:crypto';
+import { contentNodeShapeSchema, parseEditorDocument } from '@dontskb/editor';
+import type { ActorContext, DocumentId } from '@dontskb/shared';
 import { z } from 'zod';
 import {
   DocumentChangesService,
@@ -19,9 +10,19 @@ import { DocumentService } from '../../knowledge/application/document-service';
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
 import { type AgentProposal, type AgentRun, type AgentState } from '../domain/agent-state';
-import { contextId, readAgentContent, readAgentContext, type ContentReadOptions } from './agent-content-view';
+import { createBlockCitation } from './agent-citations';
+import {
+  agentContentEditJsonSchema,
+  agentContentEditsSchema,
+  convertContentEdits,
+  convertContentFragment,
+} from './agent-content-edits';
+import { type ContentReadOptions, contextId, readAgentContent, readAgentContext } from './agent-content-view';
 import { type KnowledgeTool } from './agent-engine';
 import { AgentPageOperations, agentPageRequestSchema } from './agent-page-operations';
+import { combineRefinement, refinementBaseline, refinementState } from './agent-refinement';
+import type { AgentRelations } from './agent-relations';
+import { replaceAgentSelection } from './agent-selection';
 import { AgentStore } from './agent-store';
 import { AgentToolFailure, parseToolArguments } from './agent-tool-failure';
 import type { AgentNetwork } from './network-tools';
@@ -147,6 +148,41 @@ export function createAgentTools(
     string,
     { documentId?: string; revision?: number; url?: string; contextId?: string }
   >();
+  const frozenRevisionConflict = async (documentRevision: number): Promise<never> => {
+    const interaction = run.interaction!;
+    const blocker = {
+      code: 'revision_conflict' as const,
+      needsNewInteraction: true as const,
+      documentId: interaction.documentId!,
+      expectedRevision: documentRevision,
+      baselineRevision: interaction.baseRevision!,
+    };
+    await deps.store.mutateControl(
+      actor,
+      id,
+      (state, emit) => {
+        deps.assertLease(state);
+        const task = state.tasks.find(item => item.id === run.taskId);
+        if (!task) throw new AgentToolFailure('not_found', { reason: 'task_not_found' });
+        task.status = 'blocked';
+        task.check = {
+          goalRevision: task.goalRevision,
+          boundaryKey: `frozen-revision:${documentRevision}`,
+          status: 'incomplete',
+          blocker,
+          checkedAt: new Date().toISOString(),
+        };
+        task.updatedAt = task.check.checkedAt;
+        emit('task_blocked', run.id, { taskId: task.id, blocker });
+      },
+      { runId: run.id, taskId: run.taskId, includeActive: false },
+    );
+    throw new AgentToolFailure('revision_conflict', {
+      ...blocker,
+      expected: documentRevision,
+      provided: interaction.baseRevision,
+    });
+  };
   const wrap = (
     name: string,
     description: string,
@@ -161,6 +197,34 @@ export function createAgentTools(
     replay: replaySafeTools.has(name) ? 'safe' : 'never',
     execute: async (args, execution) => {
       await deps.check();
+      if (['prepare_change', 'prepare_page_operation', 'prepare_selection_change'].includes(name) && run.interaction) {
+        if (run.interaction.mode !== 'edit')
+          throw new AgentToolFailure('invalid_arguments', { reason: 'read_only_interaction' });
+        if (name === 'prepare_page_operation' || (name === 'prepare_change' && run.interaction.selectionRanges))
+          throw new AgentToolFailure('invalid_arguments', { reason: 'edit_capability_outside_scope' });
+      }
+      if (
+        [
+          'prepare_change',
+          'prepare_page_operation',
+          'prepare_selection_change',
+          'define_task',
+          'update_task_progress',
+          'save_task_artifact',
+          'submit_task_result',
+          'ask_user',
+        ].includes(name)
+      ) {
+        const current = await deps.store.readControl(actor, id, {
+          runId: run.id,
+          includeActive: false,
+          includeProposals: false,
+        });
+        const task = current.tasks.find(task => task.id === run.taskId);
+        if (task?.check?.blocker) throw new AgentToolFailure('revision_conflict', task.check.blocker);
+        if (task?.question && name !== 'ask_user')
+          throw new AgentToolFailure('invalid_arguments', { reason: 'task_waiting_for_user_reply' });
+      }
       return execute(args, execution);
     },
   });
@@ -169,7 +233,10 @@ export function createAgentTools(
       item => item.id === proposalId,
     );
     if (!proposal) throw new AgentToolFailure('not_found');
-    const preview = proposal.preview as { document?: { title?: string; content?: unknown } };
+    const preview = proposal.preview as {
+      document?: { title?: string; content?: unknown };
+      selectionRanges?: import('../domain/agent-state').AgentSelectionRange[];
+    };
     if (!preview?.document?.content) throw new AgentToolFailure('not_found');
     return {
       ...readAgentContent(
@@ -184,6 +251,7 @@ export function createAgentTools(
       proposalId: proposal.id,
       status: proposal.status,
       source: 'unapplied-proposal',
+      ...(preview.selectionRanges ? { selectionRanges: preview.selectionRanges } : {}),
     };
   };
   const tools: KnowledgeTool[] = [
@@ -331,6 +399,9 @@ export function createAgentTools(
       async (args, execution) => {
         const input = parseToolArguments(prepareChangeArguments, args);
         const documentId = input.documentId as DocumentId;
+        if (run.interaction?.mode === 'edit' && documentId !== run.interaction.documentId)
+          throw new AgentToolFailure('invalid_arguments', { reason: 'edit_target_outside_scope' });
+
         // Proposal flow state belongs to the application: the binding arrives from the user's selection, never from the model.
         const bound: AgentProposal | undefined =
           refinementProposalId === undefined
@@ -344,6 +415,14 @@ export function createAgentTools(
         if (proposalState?.reason === 'page_proposal' || proposalState?.reason === 'document_mismatch')
           throw new AgentToolFailure('proposal_state_conflict', { proposalState });
         const document = await deps.documents.get(actor, documentId);
+        if (run.interaction?.mode === 'edit') {
+          if (document.revision !== run.interaction.baseRevision) await frozenRevisionConflict(document.revision);
+          if (input.baseRevision !== run.interaction.baseRevision)
+            throw new AgentToolFailure('revision_conflict', {
+              expected: run.interaction.baseRevision,
+              provided: input.baseRevision,
+            });
+        }
         const baseline = bound === undefined ? null : refinementBaseline(bound, documentId);
         const refinement = bound !== undefined && baseline !== null ? { proposal: bound, baseline } : null;
         const expectedRevision = refinement === null ? document.revision : refinement.proposal.baseRevision;
@@ -636,6 +715,8 @@ export function createAgentTools(
             .strict(),
           args,
         );
+        if (run.interaction && run.interaction.mode !== 'edit' && input.delivery !== 'answer')
+          throw new AgentToolFailure('invalid_arguments', { reason: 'read_only_delivery' });
         await deps.store.mutateControl(
           actor,
           id,
@@ -910,6 +991,175 @@ export function createAgentTools(
       },
     ),
   );
+
+  if (run.interaction?.mode === 'edit' && run.interaction.selectionRanges) {
+    const interaction = run.interaction;
+    tools.push(
+      wrap(
+        'prepare_selection_change',
+        'Prepare an immutable proposal replacing ONLY the application-bound selected text. Provide every bound blockId exactly once with plain inline replacement text. The application preserves unselected text, formatting and all other blocks. During refinement the application uses the suggestion current ranges; do not supply offsets, document IDs or revisions. Nothing is saved until the user confirms the preview.',
+        {
+          summary: string,
+          replacements: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['blockId', 'text'],
+              properties: { blockId: string, text: string },
+            },
+          },
+        },
+        ['summary', 'replacements'],
+        async (args, execution) => {
+          const input = parseToolArguments(
+            z
+              .object({
+                summary: z.string().min(1).max(500),
+                replacements: z
+                  .array(z.object({ blockId: z.string().min(1), text: z.string().max(60000) }).strict())
+                  .min(1)
+                  .max(20),
+              })
+              .strict(),
+            args,
+          );
+          const documentId = interaction.documentId as DocumentId;
+          const document = await deps.documents.get(actor, documentId);
+          if (document.revision !== interaction.baseRevision) await frozenRevisionConflict(document.revision);
+          const bound = refinementProposalId
+            ? (
+                await deps.store.readControl(actor, id, { proposalId: refinementProposalId, includeActive: false })
+              ).proposals.find(item => item.id === refinementProposalId)
+            : undefined;
+          if (refinementProposalId && !bound) throw new AgentToolFailure('not_found', { reason: 'proposal_not_found' });
+          const baseline = bound ? refinementBaseline(bound, documentId) : null;
+          if (bound && !baseline)
+            throw new AgentToolFailure('proposal_state_conflict', { reason: 'proposal_cannot_be_refined' });
+          const ranges = bound
+            ? (bound.preview as { selectionRanges?: import('../domain/agent-state').AgentSelectionRange[] })
+                .selectionRanges
+            : interaction.selectionRanges;
+          if (!ranges)
+            throw new AgentToolFailure('proposal_state_conflict', { reason: 'selection_snapshot_unavailable' });
+          const replacement = replaceAgentSelection(baseline?.content ?? document.content, ranges, input.replacements);
+          let request = documentChangeRequestSchema.parse({
+            baseRevision: interaction.baseRevision,
+            idempotencyKey: invocationUuid(execution?.invocationId, 'document-change'),
+            operations: replacement.operations,
+          });
+          if (bound) request = combineRefinement(bound, request);
+          const changePreview = await deps.changes.change(actor, documentId, request, true, new Date());
+          const proposal: AgentProposal = {
+            id: invocationUuid(execution?.invocationId, 'proposal'),
+            runId: run.id,
+            documentId,
+            baseRevision: request.baseRevision,
+            summary: input.summary,
+            digest: createHash('sha256')
+              .update(JSON.stringify({ documentId, input, refinement: bound?.digest ?? null }))
+              .digest('hex'),
+            request,
+            preview: {
+              ...changePreview,
+              before: { title: document.title, content: document.content },
+              selectionRanges: replacement.selectionRanges,
+              ...(bound && baseline ? { previousProposalId: bound.id, previous: baseline } : {}),
+            },
+            status: 'pending',
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          };
+          await deps.store.mutateControl(
+            actor,
+            id,
+            (state, emit) => {
+              deps.assertLease(state);
+              const existing = state.proposals.find(item => item.id === proposal.id);
+              if (existing && existing.digest !== proposal.digest)
+                throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+              if (!existing) {
+                state.proposals.push(proposal);
+                emit('proposal', run.id, { proposalId: proposal.id, status: 'pending', summary: proposal.summary });
+              }
+              const task = state.tasks.find(item => item.id === run.taskId);
+              if (task) {
+                task.structured = true;
+                if (task.delivery === 'answer') task.delivery = 'proposal';
+                task.updatedAt = new Date().toISOString();
+              }
+            },
+            { runId: run.id, taskId: run.taskId, includeActive: false },
+          );
+          return {
+            proposalId: proposal.id,
+            status: 'pending',
+            summary: proposal.summary,
+            baseRevision: proposal.baseRevision,
+            selectionRanges: replacement.selectionRanges,
+            message: 'Proposal saved. No document has been modified. Await user confirmation.',
+          };
+        },
+      ),
+    );
+  }
+  tools.push(
+    wrap(
+      'ask_user',
+      'Pause this task for one material clarification. Supply a short question and up to five optional choices. A real user reply resumes this same task and capability scope; do not claim completion or continue tools after asking.',
+      {
+        prompt: string,
+        options: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'label'],
+            properties: { id: string, label: string },
+          },
+        },
+      },
+      ['prompt'],
+      async (args, execution) => {
+        const input = parseToolArguments(
+          z
+            .object({
+              prompt: z.string().min(1).max(2000),
+              options: z
+                .array(z.object({ id: z.string().min(1).max(80), label: z.string().min(1).max(200) }).strict())
+                .max(5)
+                .optional(),
+            })
+            .strict(),
+          args,
+        );
+        if (input.options && new Set(input.options.map(item => item.id)).size !== input.options.length)
+          throw new AgentToolFailure('invalid_arguments', { reason: 'duplicate_question_options' });
+        const question = { id: invocationUuid(execution?.invocationId, 'question'), ...input };
+        await deps.store.mutateControl(
+          actor,
+          id,
+          (state, emit) => {
+            deps.assertLease(state);
+            const task = state.tasks.find(item => item.id === run.taskId);
+            if (!task) throw new AgentToolFailure('not_found', { reason: 'task_not_found' });
+            if (state.proposals.some(item => item.runId === run.id && ['pending', 'executing'].includes(item.status)))
+              throw new AgentToolFailure('proposal_state_conflict', { reason: 'proposal_already_pending' });
+            if (task.question && task.question.id !== question.id)
+              throw new AgentToolFailure('invalid_arguments', { reason: 'task_waiting_for_user_reply' });
+            if (task.question && JSON.stringify(task.question) !== JSON.stringify(question))
+              throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
+            task.question = question;
+            task.status = 'waiting_input';
+            task.updatedAt = new Date().toISOString();
+            emit('task_question', run.id, { taskId: task.id, question });
+          },
+          { runId: run.id, taskId: run.taskId, includeActive: false },
+        );
+        return { status: 'waiting_input', question };
+      },
+    ),
+  );
+
   if (run.toolScope === 'capture_enrichment') {
     const allowed = new Set([
       'read_attached_context',
@@ -921,5 +1171,12 @@ export function createAgentTools(
     ]);
     return tools.filter(tool => allowed.has(tool.name));
   }
-  return tools;
+  if (!run.interaction) return tools; // Persisted legacy runs retain their recorded capabilities.
+  return tools.filter(tool => {
+    if (tool.name === 'prepare_page_operation') return false;
+    if (tool.name === 'prepare_change') return run.interaction?.mode === 'edit' && !run.interaction.selectionRanges;
+    if (tool.name === 'prepare_selection_change')
+      return run.interaction?.mode === 'edit' && Boolean(run.interaction.selectionRanges);
+    return true;
+  });
 }

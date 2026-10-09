@@ -10,6 +10,7 @@ export interface AgentPanelProps {
   saveStatus?: SaveStatus | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
+  prepareAgentEdit?: ((snapshot: { content: EditorDocument; title: string }) => Promise<number>) | undefined;
   onApplied?: ((documentId: string) => void) | undefined;
   onApplyingChange?: ((documentId: string | null) => void) | undefined;
 }

@@ -51,6 +51,7 @@ import { InternalLinkMenu } from './internal-link-menu';
 import { PagePreview } from './page-preview';
 import { revealDetails } from './reveal-details';
 import { SelectionToolbar } from './selection-toolbar';
+import type { AgentSelectionCommand, AgentSelectionSnapshot } from './agent-selection';
 import { filterSlashItems, type SlashItem } from './slash-items';
 import { SlashMenu } from './slash-menu';
 import { TableToolbar } from './table-toolbar';
@@ -66,6 +67,9 @@ interface DocumentEditorProps {
   focusOnReady?: boolean;
   ariaLabel?: string;
   onCompositionChange?: (isComposing: boolean) => void;
+  onAgentSelection?:
+    | ((snapshot: AgentSelectionSnapshot, command: AgentSelectionCommand) => void | Promise<void>)
+    | undefined;
   internalLinkItems?: readonly InternalLinkItem[];
   onOpenInternalLink?: (documentId: string, blockId?: string) => void;
   targetBlockId?: string | undefined;
@@ -101,6 +105,7 @@ export function DocumentEditor({
   focusOnReady = false,
   ariaLabel = '正文编辑器',
   onCompositionChange,
+  onAgentSelection,
   internalLinkItems = emptyInternalLinkItems,
   onOpenInternalLink,
   targetBlockId,
@@ -967,7 +972,12 @@ export function DocumentEditor({
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
         {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
         {editable || documentId ? (
-          <SelectionToolbar editor={editor} documentId={documentId} isComposing={isComposing} />
+          <SelectionToolbar
+            editor={editor}
+            documentId={documentId}
+            isComposing={isComposing}
+            onAgentSelection={onAgentSelection}
+          />
         ) : null}
         {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
         {!slashMenuOpen || slashSession === null ? null : (

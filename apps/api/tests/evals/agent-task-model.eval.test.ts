@@ -1,126 +1,86 @@
-import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
-import type { AgentEngine, KnowledgeTool } from '../../src/modules/agent/application/agent-engine';
-import { noopAgentObserver } from '../../src/modules/agent/application/agent-observer';
-import { PiAgentEngine } from '../../src/modules/agent/infrastructure/pi-agent-engine';
-import cases from './agent-task-cases.json';
+import { agentPolicyVersion } from '../../src/modules/agent/application/agent-policy';
+import { businessCases } from '../support/agent-business-cases';
+import { type EvalBudget, executeBusinessModel } from '../support/agent-business-harness';
 
 const baseUrl = process.env.AGENT_EVAL_BASE_URL;
 const apiKey = process.env.AGENT_EVAL_API_KEY;
 const modelId = process.env.AGENT_EVAL_MODEL_ID;
 const configured = Boolean(baseUrl && apiKey && modelId);
-const repetitions = Number(process.env.AGENT_EVAL_REPETITIONS ?? 3);
+const repetitions = Number(process.env.AGENT_EVAL_REPETITIONS ?? 1);
+const requestedCases = (process.env.AGENT_EVAL_CASES ?? '').split(',').filter(Boolean);
+const selectedCases = businessCases.filter(scenario => !requestedCases.length || requestedCases.includes(scenario.id));
+const budget: EvalBudget = {
+  startedAt: 0,
+  modelRequests: 0,
+  maxModelRequests: Number(process.env.AGENT_EVAL_MAX_MODEL_REQUESTS ?? 64),
+  maxDurationMs: Number(process.env.AGENT_EVAL_MAX_DURATION_SECONDS ?? 1800) * 1000,
+};
 
-it.skipIf(!configured)('runs the twelve synthetic prompts as a bounded real-provider AgentHarness smoke', async () => {
-  expect(repetitions).toBeGreaterThan(0);
-  const records: Record<string, unknown>[] = [];
-  for (const scenario of cases) {
-    for (let attempt = 1; attempt <= repetitions; attempt++) {
-      let submitted = false;
-      let answer = '';
-      let modelRequests = 0;
-      let toolCalls = 0;
-      const usageBySpan = new Map<string, Record<string, number>>();
-      const tools: KnowledgeTool[] = [
-        {
-          name: 'read_synthetic_material',
-          description: 'Read the synthetic evaluation material.',
-          properties: {},
-          required: [],
-          replay: 'safe',
-          execute: async () => ({ materials: scenario.materials }),
-        },
-        {
-          name: 'submit_synthetic_result',
-          description: 'Submit the completed synthetic evaluation result.',
-          properties: { summary: { type: 'string' } },
-          required: ['summary'],
-          replay: 'never',
-          execute: async input => {
-            submitted = typeof input.summary === 'string' && input.summary.length > 0;
-            return { submitted };
-          },
-        },
-      ];
-      const started = performance.now();
-      const engine = new PiAgentEngine();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort('timeout'), 300_000);
-      timeout.unref();
-      const input: Parameters<AgentEngine['execute']>[0] = {
-        model: {
-          id: modelId!,
-          name: modelId!,
-          baseUrl: baseUrl!,
-          supportsImages: false,
-          supportsReasoning: false,
-          contextWindow: 32_000,
-          maxOutputTokens: 1_500,
-        },
-        getApiKey: async () => apiKey!,
-        check: async () => {
-          if (controller.signal.aborted) throw new Error('timeout');
-        },
-        reserveBudget: async kind => {
-          if (kind === 'model' && ++modelRequests > 12) throw new Error('model budget exceeded');
-          if (kind === 'tool' && ++toolCalls > 32) throw new Error('tool budget exceeded');
-        },
-        taskContext: async () => ({
-          goal: scenario.prompt,
-          delivery: scenario.delivery,
-          criteria: ['必须读取合成材料', '必须提交合成结果', '最终回答直接回应请求'],
-          materials: scenario.materials,
-        }),
-        prompt: `${scenario.prompt}\n\nYou must call read_synthetic_material, then submit_synthetic_result, then answer.`,
-        tools,
-        observer: noopAgentObserver,
-        conversationId: randomUUID(),
-        runId: randomUUID(),
-        leaseOwner: 'eval',
-        fencingToken: 1,
-        traceId: randomBytes(16).toString('hex'),
-        parentSpanId: randomBytes(8).toString('hex'),
-        signal: controller.signal,
-        emit: async (type, payload) => {
-          if (type === 'assistant_message') answer = String(payload.text ?? '');
-          if (type === 'model_status' && payload.usage && typeof payload.spanId === 'string')
-            usageBySpan.set(payload.spanId, payload.usage as Record<string, number>);
-        },
-        checkResult: async () => (submitted && answer.trim() ? undefined : '先读取材料、提交结果并给出最终回答。'),
-      };
-      let outcome = 'completed';
-      try {
-        await engine.execute(input);
-      } catch {
-        outcome = 'failed';
-      } finally {
-        clearTimeout(timeout);
-      }
-      const usage = [...usageBySpan.values()].reduce<{
-        inputTokens: number;
-        outputTokens: number;
-        totalTokens: number;
-      }>(
-        (sum, item) => ({
-          inputTokens: sum.inputTokens + (item.inputTokens ?? 0),
-          outputTokens: sum.outputTokens + (item.outputTokens ?? 0),
-          totalTokens: sum.totalTokens + (item.totalTokens ?? 0),
-        }),
-        { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-      );
-      records.push({
-        scenario: scenario.id,
-        attempt,
-        outcome,
-        submitted,
-        answerCharacters: answer.length,
-        modelRequests,
-        toolCalls,
-        durationMs: Math.round(performance.now() - started),
-        usage,
-      });
-    }
+it('validates real-provider evaluation configuration without emitting credentials', () => {
+  expect(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 3).toBe(true);
+  expect(
+    selectedCases.length > 0 && requestedCases.every(id => businessCases.some(scenario => scenario.id === id)),
+  ).toBe(true);
+  expect(
+    Number.isInteger(budget.maxModelRequests) && budget.maxModelRequests >= 1 && budget.maxModelRequests <= 256,
+  ).toBe(true);
+  expect(
+    Number.isInteger(budget.maxDurationMs) && budget.maxDurationMs >= 1000 && budget.maxDurationMs <= 3_600_000,
+  ).toBe(true);
+  if (configured) {
+    const url = new URL(baseUrl!);
+    expect(
+      url.protocol === 'https:' &&
+        url.hostname === 'api.deepseek.com' &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash,
+    ).toBe(true);
+    expect(/^[a-zA-Z0-9._-]{1,100}$/.test(modelId!)).toBe(true);
   }
-  process.stdout.write(`${JSON.stringify({ kind: 'agent-task-provider-harness-smoke', records })}\n`);
-  expect(records.every(record => record.outcome === 'completed' && record.submitted === true)).toBe(true);
 });
+
+for (const scenario of selectedCases) {
+  for (let attempt = 1; attempt <= repetitions; attempt++) {
+    it.skipIf(!configured)(
+      `real business tools: ${scenario.id}, attempt ${attempt}`,
+      async () => {
+        const harness = await scenario.create();
+        const record = await executeBusinessModel(
+          harness,
+          {
+            id: modelId!,
+            name: modelId!,
+            baseUrl: baseUrl!,
+            supportsImages: false,
+            supportsReasoning: false,
+            contextWindow: 128_000,
+            maxOutputTokens: 3_000,
+          },
+          apiKey!,
+          budget,
+        );
+        const assertions = scenario.check(harness);
+        process.stdout.write(
+          `${JSON.stringify({
+            kind: 'agent-business-model-eval',
+            scenario: scenario.id,
+            attempt,
+            modelId,
+            policyVersion: agentPolicyVersion,
+            recoveryInjection: scenario.id === 'argument-repair' ? 'deterministic' : undefined,
+            ...record,
+            assertions,
+            totalModelRequests: budget.modelRequests,
+          })}\n`,
+        );
+        expect(record.outcome, `${scenario.id}: provider outcome`).toBe('completed');
+        for (const [criterion, satisfied] of Object.entries(assertions))
+          expect(satisfied, `${scenario.id}: ${criterion}`).toBe(true);
+      },
+      320_000,
+    );
+  }
+}

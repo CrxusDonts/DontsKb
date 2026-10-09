@@ -183,6 +183,13 @@
       "when": 1791436158107,
       "tag": "0025_agent_conversation_purpose",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791518400000,
+      "tag": "0026_agent_interaction",
+      "breakpoints": true
     }
   ]
 }

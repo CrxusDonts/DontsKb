@@ -2,13 +2,13 @@ import { ContentOperationError, ContentValidationError } from '@dontskb/editor';
 import { z } from 'zod';
 import {
   ContentProtocolError,
+  type ProjectedArgumentIssues,
   projectContentIssues,
   projectZodIssues,
-  type ProjectedArgumentIssues,
 } from '../../knowledge/application/content-protocol-errors';
 
-export { projectContentIssues, projectZodIssues };
 export type { ProjectedArgumentIssues };
+export { projectContentIssues, projectZodIssues };
 
 /** Safe, machine-readable recovery information. Raw exception messages never cross this boundary. */
 export type AgentToolFailureCode =
@@ -76,6 +76,14 @@ export class AgentToolFailure extends Error {
   }
 }
 function describe(code: AgentToolFailureCode, detail?: AgentToolFailureDetail): AgentToolFailureDescription {
+  if (code === 'revision_conflict' && detail?.needsNewInteraction === true)
+    return {
+      code,
+      retryable: false,
+      nextAction:
+        'The application-bound editing snapshot is no longer current. Stop this task and explain that the user must start a new editing request using the current saved content. Do not ask a clarification, rebind the revision or prepare another proposal within this task.',
+      detail,
+    };
   return { code, ...recovery[code], ...(detail === undefined || Object.keys(detail).length === 0 ? {} : { detail }) };
 }
 export function describeToolFailure(error: unknown): AgentToolFailureDescription {

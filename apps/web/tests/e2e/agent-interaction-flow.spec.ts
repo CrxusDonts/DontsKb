@@ -99,7 +99,7 @@ for (const width of [375, 1280])
           node =>
             !!(
               node.compareDocumentPosition(node.closest('article')!.querySelector('[data-slot="message-bubble"]')!) &
-              Node.DOCUMENT_POSITION_FOLLOWING
+              Node.DOCUMENT_POSITION_PRECEDING
             ),
         ),
     ).toBe(true);
