@@ -198,7 +198,7 @@ it('shows a separate authoritative site success result and focuses continue edit
   await screen.findByRole('heading', { name: '站点资料已发布' });
   expect(screen.getByRole('link', { name: '访问博客' })).toHaveAttribute('href', 'https://blog.example.test');
   expect(screen.queryByRole('button', { name: '确认发布站点资料' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '继续编辑' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('button', { name: '继续编辑' })).toHaveFocus());
   expect(api.GET).toHaveBeenCalledTimes(readCount);
   fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
   expect(screen.getByLabelText('站点名称')).toHaveValue('我的博客');
