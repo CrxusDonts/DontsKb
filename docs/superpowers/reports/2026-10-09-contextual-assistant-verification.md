@@ -74,6 +74,8 @@ AI_PROVIDER_DNS_MODE=cloudflare corepack pnpm --filter @dontskb/api test:agent-e
 
 修复后完整 `document-page.test.tsx` 的 72 项测试、Web 类型检查及受影响文件静态检查通过。此修复只调整测试的异步等待与保护断言，没有改变产品的草稿恢复协议。后续发布结果由 Actions 与生产检查确认。
 
+第二轮 Actions `37894858626` 中草稿恢复通过，博客第二页标签回执测试在默认一秒内未读到文章。加入 1.5 秒分页读取延迟复现后，改为显式等待翻页按钮可用、第二页返回，以及标签修改后撤回按钮重新可用。仍断言撤回使用第二页文章更新后的 revision，没有放宽业务验收。完整 `blog-settings.test.tsx` 的 16 项测试和受影响文件静态检查通过。
+
 ## 本地资源与交付边界
 
 - 独占 PostgreSQL 容器 `dontskb-assistant-test-20261009` 使用 loopback 55509；只验证专用库，未迁移日常或生产库。测试结束后停止该容器，保留数据。

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BlogSettings } from '../../../../src/features/blog/blog-settings';
 
@@ -392,7 +392,7 @@ it('locks management tabs during tag refresh and restores them after the read fi
   expect(screen.getByRole('button', { name: '撤回' })).toBeVisible();
 });
 
-it('keeps second-page tag receipts so returning to that page withdraws with the new revision', async () => {
+it('keeps second-page tag receipts after a slow page read so withdrawal uses the new revision', async () => {
   let records = Array.from({ length: 51 }, (_, i) => ({
     ...post,
     id: `entry-${String(i).padStart(2, '0')}`,
@@ -418,6 +418,7 @@ it('keeps second-page tag receipts so returning to that page withdraws with the 
           },
         };
       const query = options?.params.query;
+      if (query?.cursor) await new Promise(resolve => setTimeout(resolve, 1_500));
       const items = query?.tag ? records : query?.cursor ? records.slice(50) : records.slice(0, 50);
       return { data: { items, total: 51, nextCursor: !query?.tag && !query?.cursor ? 'entry-49' : null } };
     },
@@ -438,8 +439,12 @@ it('keeps second-page tag receipts so returning to that page withdraws with the 
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
   fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
-  fireEvent.click(screen.getByRole('navigation', { name: '文章管理分页' }).querySelectorAll('button')[1]!);
-  await screen.findByText('文章 50');
+  const nextPage = within(screen.getByRole('navigation', { name: '文章管理分页' })).getByRole('button', {
+    name: '下一页',
+  });
+  await waitFor(() => expect(nextPage).toBeEnabled(), { timeout: 5_000 });
+  fireEvent.click(nextPage);
+  await screen.findByText('文章 50', {}, { timeout: 5_000 });
   fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '重命名 旧标签' }));
   await screen.findByText(/本批 51 篇文章/);
@@ -447,6 +452,7 @@ it('keeps second-page tag receipts so returning to that page withdraws with the 
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await screen.findByText(/已更新 51 篇文章/);
   fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled(), { timeout: 5_000 });
   confirmation.mockResolvedValueOnce(true);
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await waitFor(() =>
