@@ -55,7 +55,7 @@ export function PromptInput({
     <form
       data-slot="prompt-input"
       className={cn(
-        'agent-composer relative mx-3 mb-3 flex min-h-0 max-h-[55dvh] min-w-0 shrink-0 flex-col rounded-2xl border border-subtle bg-raised p-2.5 focus-within:border-strong',
+        'agent-composer relative mx-3 mb-3 flex min-h-0 max-h-[55dvh] min-w-0 shrink-0 flex-col rounded-2xl border border-subtle bg-raised p-2.5 shadow-[var(--shadow-glass)] focus-within:border-strong',
         className,
       )}
       onSubmit={event => {

@@ -17,7 +17,7 @@ export function ToastStack({
       placement="static"
       portal={false}
       className="w-full max-w-none"
-      classNames={{ surface: 'border-subtle bg-raised text-foreground shadow-[var(--shadow-float)]' }}
+      classNames={{ surface: 'surface-glass text-foreground' }}
       renderToast={toast => {
         const item = items.find(value => value.id === toast.id)!;
         return (

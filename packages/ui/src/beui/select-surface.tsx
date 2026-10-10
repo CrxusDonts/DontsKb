@@ -45,7 +45,7 @@ export function SelectPanel({ className, ...props }: ComponentProps<'div'>) {
       {...props}
       contentEditable={false}
       className={twMerge(
-        'brand-select-content z-[1000] box-border overflow-auto rounded-xl border border-solid border-subtle bg-raised p-1 font-ui text-sm leading-relaxed text-foreground shadow-[var(--shadow-overlay)]',
+        'brand-select-content z-[1000] box-border overflow-auto rounded-xl border border-solid surface-glass p-1 font-ui text-sm leading-relaxed text-foreground',
         className,
       )}
     />

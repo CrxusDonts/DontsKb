@@ -11,6 +11,18 @@
   --surface-hover: #eef1f4;
   --surface-selected: #e9f0f4;
 
+  /* 轻磨砂：外壳承托内容；透明只用于小面积操作表面。 */
+  --workspace-tint: #e8edf3;
+  --chrome-background: linear-gradient(155deg, #f0f3f7 0%, #e8edf3 62%, #f3eeeb 100%);
+  --glass-surface: rgb(255 255 255 / 92%);
+  --glass-bar-surface: rgb(252 252 253 / 88%);
+  --glass-border: #d8e0e8;
+  --glass-highlight: rgb(255 255 255 / 80%);
+  --glass-blur: 16px;
+  --shadow-glass:
+    inset 0 1px 0 var(--glass-highlight), 0 8px 28px -8px rgb(38 56 76 / 16%), 0 2px 6px -2px rgb(38 56 76 / 8%);
+  --shadow-chrome: inset 0 1px 0 var(--glass-highlight);
+
   /* 文字层级 */
   --text-primary: #242b33;
   --text-secondary: #56616d;
@@ -112,6 +124,15 @@
   --surface-raised: #20262e;
   --surface-hover: #29323c;
   --surface-selected: #263745;
+
+  --workspace-tint: #222e3c;
+  --chrome-background: linear-gradient(155deg, #202832 0%, #1c2734 62%, #28252b 100%);
+  --glass-surface: rgb(32 38 46 / 94%);
+  --glass-bar-surface: rgb(28 33 40 / 90%);
+  --glass-border: #3b4654;
+  --glass-highlight: rgb(215 232 250 / 8%);
+  --shadow-glass:
+    inset 0 1px 0 var(--glass-highlight), 0 8px 28px -8px rgb(0 0 0 / 42%), 0 2px 6px -2px rgb(0 0 0 / 24%);
 
   --text-primary: #e1e7ed;
   --text-secondary: #adb7c3;

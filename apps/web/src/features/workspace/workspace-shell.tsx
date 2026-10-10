@@ -705,7 +705,7 @@ export function WorkspaceShell({
         <div className="navigation-slot" data-open={pagesOpen}>
           {collectionNavigation ? (
             <div
-              className="page-tree sticky top-0 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle bg-panel text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:shadow-xl"
+              className="page-tree sticky top-0 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle surface-chrome text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:shadow-xl"
               hidden={!pagesOpen}
             >
               <Button
@@ -813,14 +813,14 @@ export function WorkspaceShell({
             }}
           />
         ) : null}
-        <main className="workspace-main isolate min-w-0 [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
+        <main className="workspace-main isolate min-w-0 bg-surface [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
           {htmlOpenError ? (
             <p role="alert" className="text-sm text-danger">
               {htmlOpenError}
             </p>
           ) : null}
           <header
-            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle bg-surface py-2.5"
+            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle surface-glass-bar py-2.5"
             data-view-mode={viewMode}
           >
             <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[0.8125rem] text-muted max-[720px]:gap-2">

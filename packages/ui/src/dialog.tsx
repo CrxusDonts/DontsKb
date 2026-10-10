@@ -1,10 +1,10 @@
 /** BeUI center-morph-modal surface adapted to the native top layer; no unfolding. */
-import { useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { type ComponentProps, useLayoutEffect, useRef } from 'react';
 import { twMerge } from 'tailwind-merge';
 import './dialog.css';
 
 export const dialogClassName =
-  'ui-dialog m-auto box-border max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] overflow-auto rounded-2xl border border-solid border-subtle bg-raised p-6 font-ui text-foreground shadow-[var(--shadow-overlay)] backdrop:bg-[var(--overlay-scrim)]';
+  'ui-dialog m-auto box-border max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] overflow-auto rounded-2xl border border-solid surface-modal p-6 font-ui text-foreground backdrop:bg-[var(--overlay-scrim)]';
 
 /** For feature-owned native lifecycles (draft protection, media, editors). */
 export function DialogFrame({ className, ...props }: ComponentProps<'dialog'>) {
@@ -67,7 +67,7 @@ export function DialogSurface({ className, ...props }: ComponentProps<'section'>
       role="dialog"
       aria-modal="true"
       className={twMerge(
-        'ui-dialog-surface box-border max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 font-ui text-foreground shadow-[var(--shadow-overlay)]',
+        'ui-dialog-surface box-border max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid surface-modal p-6 font-ui text-foreground',
         className,
       )}
     />

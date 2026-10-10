@@ -143,7 +143,7 @@ export function PageTree({
       inert={hidden}
       data-hidden={hidden}
       aria-label="页面列表"
-      className="page-tree workspace-panel [@media(max-height:600px)]:overflow-y-auto sticky top-0 z-1 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle bg-panel px-3 pt-3 pb-3 text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:w-[min(280px,calc(100vw-1rem))] max-[719px]:shadow-xl"
+      className="page-tree workspace-panel [@media(max-height:600px)]:overflow-y-auto sticky top-0 z-1 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-subtle surface-chrome px-3 pt-3 pb-3 text-foreground max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:w-[min(280px,calc(100vw-1rem))] max-[719px]:shadow-xl"
     >
       <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
         <span className="workspace-identity flex min-w-0 items-center gap-2.5">

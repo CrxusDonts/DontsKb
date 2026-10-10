@@ -8,7 +8,7 @@ export function PopoverSurface({ className, onKeyDown, ...props }: ComponentProp
       {...props}
       role="dialog"
       className={twMerge(
-        'z-40 box-border rounded-xl border border-solid border-subtle bg-raised p-4 text-sm text-foreground shadow-[var(--shadow-overlay)]',
+        'z-40 box-border rounded-xl border border-solid surface-glass p-4 text-sm text-foreground',
         className,
       )}
       onKeyDown={event => {

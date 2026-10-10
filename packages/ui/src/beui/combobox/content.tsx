@@ -44,7 +44,7 @@ export function ComboboxContent({ children }: { children: ReactNode }) {
         <div
           ref={context.contentRef}
           hidden={!context.open}
-          className="z-[120] max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border border-solid border-subtle bg-raised text-foreground shadow-[var(--shadow-float)]"
+          className="z-[120] max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border border-solid surface-glass text-foreground"
           style={{ position: 'fixed', visibility: context.open ? 'hidden' : undefined }}
         >
           {children}

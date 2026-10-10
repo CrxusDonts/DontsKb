@@ -54,6 +54,71 @@
 @utility border-strong {
   border-color: var(--border-strong);
 }
+
+/* Fixed colour fallback precedes blur; never apply this to long-form content. */
+@utility surface-glass {
+  background: var(--surface-raised);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  @supports (backdrop-filter: blur(1px)) {
+    background: var(--glass-surface);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface-raised);
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
+@utility surface-glass-bar {
+  background: var(--surface-base);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-chrome);
+  @supports (backdrop-filter: blur(1px)) {
+    background: var(--glass-bar-surface);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface-base);
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
+@utility surface-chrome {
+  background: var(--chrome-background);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-chrome);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface-panel);
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+}
+/* Modal-owned fixed-position menus must retain viewport coordinates. Blur the
+   backdrop instead of the dialog, which would create a new containing block. */
+@utility surface-modal {
+  background: var(--surface-raised);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+}
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @layer base {

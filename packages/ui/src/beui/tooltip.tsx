@@ -23,7 +23,7 @@ export function TooltipSurface({ className, ...props }: ComponentProps<'div'>) {
       {...props}
       role="tooltip"
       className={twMerge(
-        'z-[100] max-w-[min(22rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-auto rounded-lg border border-solid border-subtle bg-raised px-3 py-2 text-xs leading-6 text-foreground shadow-[var(--shadow-float)]',
+        'z-[100] max-w-[min(22rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-auto rounded-lg border border-solid surface-glass px-3 py-2 text-xs leading-6 text-foreground',
         className,
       )}
     />
@@ -57,6 +57,8 @@ export function Tooltip({
   const anchor = externalAnchorRef ?? ownAnchor;
   const floating = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const canOpen = useRef(shouldOpen);
+  canOpen.current = shouldOpen;
   const setOpen = useCallback(
     (value: boolean) => {
       if (controlled === undefined) setInternal(value);
@@ -78,7 +80,7 @@ export function Tooltip({
     const show = () => {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        if (!shouldOpen || shouldOpen()) setOpen(true);
+        if (!canOpen.current || canOpen.current()) setOpen(true);
       }, delay);
     };
     const enter = (event: PointerEvent) => {
@@ -108,7 +110,7 @@ export function Tooltip({
       node.removeEventListener('click', hide);
       node.removeEventListener('keydown', key);
     };
-  }, [anchor, disabled, delay, hide, leave, open, setOpen, shouldOpen]);
+  }, [anchor, disabled, delay, hide, leave, open, setOpen]);
   useLayoutEffect(() => {
     const trigger = anchor.current;
     const tooltip = floating.current;
@@ -118,7 +120,7 @@ export function Tooltip({
       void computePosition(trigger, tooltip, {
         strategy: 'fixed',
         placement: 'right',
-        middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
+        middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
       }).then(({ x, y }) => {
         if (active) Object.assign(tooltip.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
       });

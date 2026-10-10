@@ -69,7 +69,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
       ) : null}
       <aside
         ref={root}
-        className={`agent-panel${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}${closing ? ' agent-panel-closing' : ''}`}
+        className={`agent-panel surface-chrome${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}${closing ? ' agent-panel-closing' : ''}`}
         style={{ '--agent-width': `${visibleWidth}px` } as React.CSSProperties}
         role={modal ? 'dialog' : 'complementary'}
         aria-modal={modal || undefined}
@@ -133,7 +133,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             }}
           />
         ) : null}
-        <header className="agent-header flex min-h-[56px] shrink-0 items-center gap-[2px] border-b border-subtle px-[12px] py-[8px] max-md:pt-[max(8px,env(safe-area-inset-top))]">
+        <header className="agent-header surface-glass-bar flex min-h-[56px] shrink-0 items-center gap-[2px] border-b border-subtle px-[12px] py-[8px] max-md:pt-[max(8px,env(safe-area-inset-top))]">
           <div className="agent-title flex min-w-0 flex-1 items-center gap-[10px] pr-[4px]">
             <span className="grid size-[32px] shrink-0 place-items-center rounded-lg bg-selected text-accent">
               <SparkleIcon size={18} />

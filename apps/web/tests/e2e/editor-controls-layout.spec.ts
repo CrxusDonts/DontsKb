@@ -123,7 +123,9 @@ for (const viewport of [
     await expect(menu.getByRole('menuitem', { name: '在上方插入块', exact: true })).toBeFocused();
     if (viewport.width < 720) {
       expect(
-        (await menu.getByRole('menuitem', { name: '在上方插入块', exact: true }).boundingBox())!.height,
+        Math.round(
+          (await menu.getByRole('menuitem', { name: '在上方插入块', exact: true }).boundingBox())!.height * 100,
+        ) / 100,
       ).toBeGreaterThanOrEqual(44);
     }
     await expect

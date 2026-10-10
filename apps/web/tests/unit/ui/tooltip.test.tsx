@@ -30,3 +30,18 @@ it('does not expose disabled descriptions', () => {
   fireEvent.focus(screen.getByRole('button'));
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 });
+
+it('keeps a pending focus description when its opening predicate is refreshed', async () => {
+  const { rerender } = render(
+    <Tooltip content="完整页面路径" delay={30} shouldOpen={() => true}>
+      <button type="button">页面</button>
+    </Tooltip>,
+  );
+  fireEvent.focus(screen.getByRole('button'));
+  rerender(
+    <Tooltip content="完整页面路径" delay={30} shouldOpen={() => true}>
+      <button type="button">页面</button>
+    </Tooltip>,
+  );
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('完整页面路径');
+});

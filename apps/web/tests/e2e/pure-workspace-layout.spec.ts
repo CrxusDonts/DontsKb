@@ -205,7 +205,7 @@ test('Pure settings keep long model names and save reachable at 320px and 200 pe
   await page.goto('/settings');
   await page.getByRole('button', { name: 'AI 与助手', exact: true }).click();
   const model = page.getByRole('combobox', { name: '默认模型', exact: true });
-  await expect(model).toContainText('很长的模型名称');
+  await expect(model).toHaveValue(/很长的模型名称/);
   await setTextScale(page, 2);
   await model.click();
   await expect(page.getByRole('listbox')).toBeVisible();
@@ -292,7 +292,9 @@ test('Pure search expanded filters keep results and every filter reachable at 32
   await page.getByRole('button', { name: '打开搜索检查' }).press('Enter');
   const dialog = page.getByRole('dialog', { name: '搜索知识库' });
   await dialog.getByRole('button', { name: '筛选', exact: true }).click();
-  await dialog.hover();
+  await expect(dialog.getByRole('option')).toHaveCount(2);
+  // Wheel over the outer scroll area, rather than the nested filter scroller.
+  await dialog.locator('.search-dialog-scroll').hover({ position: { x: 4, y: 4 } });
   await page.mouse.wheel(0, 800);
   await expect(dialog.getByRole('option').first()).toBeInViewport();
   await dialog.getByRole('combobox', { name: '筛选更新时间' }).scrollIntoViewIfNeeded();

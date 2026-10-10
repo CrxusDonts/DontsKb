@@ -74,7 +74,7 @@ for (const width of [320, 375, 768, 1024, 1440, 1920])
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 1;
           const context = canvas.getContext('2d')!;
-          context.fillStyle = getComputedStyle(node.closest('.agent-panel')!).backgroundColor;
+          context.fillStyle = getComputedStyle(node.closest('.agent-thread')!).backgroundColor;
           context.fillRect(0, 0, 1, 1);
           context.fillStyle = value;
           context.fillRect(0, 0, 1, 1);
@@ -85,7 +85,7 @@ for (const width of [320, 375, 768, 1024, 1440, 1920])
           return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
         };
         const text = luminance(getComputedStyle(node).color);
-        const surface = luminance(getComputedStyle(node.closest('.agent-panel')!).backgroundColor);
+        const surface = luminance(getComputedStyle(node.closest('.agent-thread')!).backgroundColor);
         return (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05);
       });
     expect(contrast).toBeGreaterThanOrEqual(4.5);

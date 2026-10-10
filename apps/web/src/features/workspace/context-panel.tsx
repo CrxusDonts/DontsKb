@@ -86,7 +86,7 @@ export function ContextPanel({
       inert={!open}
       aria-hidden={!open || undefined}
       aria-label="页面详情"
-      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle bg-surface text-foreground max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-30 max-[1439px]:w-[min(320px,calc(100vw-1rem))] max-[1439px]:shadow-[var(--shadow-overlay)]"
+      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle surface-chrome text-foreground max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-30 max-[1439px]:w-[min(320px,calc(100vw-1rem))] max-[1439px]:shadow-[var(--shadow-overlay)]"
     >
       <div className="panel-heading flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-subtle px-4">
         <span className="panel-title text-sm font-medium tracking-tight">页面详情</span>

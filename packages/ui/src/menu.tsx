@@ -8,7 +8,7 @@ export function MenuSurface({ className, onKeyDown, ...props }: ComponentProps<'
       {...props}
       role="menu"
       className={twMerge(
-        'z-[110] grid min-w-48 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border border-solid border-subtle bg-raised p-1 text-sm text-foreground shadow-[var(--shadow-overlay)]',
+        'z-[110] grid min-w-48 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border border-solid surface-glass p-1 text-sm text-foreground',
         className,
       )}
       onKeyDown={event => {

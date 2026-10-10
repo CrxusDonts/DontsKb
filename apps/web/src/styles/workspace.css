@@ -24,7 +24,7 @@
     min-width: 100%;
   }
   .sortable-page-row {
-    --page-row-background: var(--surface-panel);
+    --page-row-background: color-mix(in srgb, var(--surface-panel) 65%, var(--workspace-tint));
     background: var(--page-row-background);
   }
   .sortable-page-row:is(:hover, :focus-within) {
@@ -198,6 +198,7 @@
     grid-template-columns: var(--page-tree-width, 236px) minmax(0, 1fr) var(--context-panel-width, 320px);
     min-block-size: 100vh;
     overflow: clip;
+    background: var(--chrome-background);
     /* Panel geometry changes immediately to keep editor input and anchors stable. */
   }
 
