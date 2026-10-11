@@ -233,9 +233,18 @@ it('leaves about and links editable after preview preparation is rejected', asyn
   expect(screen.queryByRole('button', { name: '确认发布站点资料' })).not.toBeInTheDocument();
 });
 it('updates the withdrawn row from its receipt even if list refresh fails afterward', async () => {
+  const get = api.GET.getMockImplementation()!;
+  api.GET.mockImplementation(async (path: string, ...args: unknown[]) => {
+    const result = await get(path, ...args);
+    if (path.endsWith('/posts')) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return result;
+  });
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
   fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled());
   confirmation.mockResolvedValueOnce(true);
   api.GET.mockRejectedValue(new Error('刷新列表失败'));
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
