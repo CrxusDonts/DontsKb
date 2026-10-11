@@ -2,12 +2,13 @@
 export function createDesktopLifecycle(deps: {
   complete: () => Promise<void>;
   restart?: () => Promise<void>;
+  reload?: () => Promise<void>;
   freeze?: () => Promise<() => void>;
   report: (message: string | null) => void;
 }) {
   const guards = new Map<symbol, () => Promise<boolean>>();
   let pending: Promise<void> | undefined;
-  const close = (restart = false) => {
+  const close = (action: 'close' | 'restart' | 'reload' = 'close') => {
     if (pending !== undefined) return pending;
     const run = async () => {
       deps.report('正在确认本地保存状态…');
@@ -25,7 +26,10 @@ export function createDesktopLifecycle(deps: {
           deps.report('界面状态已改变，请再次退出。');
           return;
         }
-        if (restart) {
+        if (action === 'reload') {
+          if (!deps.reload) throw new Error('Reload is unavailable');
+          await deps.reload();
+        } else if (action === 'restart') {
           if (!deps.restart) throw new Error('Restart is unavailable');
           await deps.restart();
         } else {
@@ -33,7 +37,11 @@ export function createDesktopLifecycle(deps: {
         }
         deps.report(null);
       } catch {
-        deps.report('无法安全退出，请检查本地草稿或正在上传的文件后重试。');
+        deps.report(
+          action === 'reload'
+            ? '无法安全重新加载，请检查本地草稿或正在上传的文件后重试。'
+            : '无法安全退出，请检查本地草稿或正在上传的文件后重试。',
+        );
       } finally {
         release?.();
       }
@@ -45,7 +53,8 @@ export function createDesktopLifecycle(deps: {
   };
   return {
     close: () => close(),
-    restart: () => close(true),
+    restart: () => close('restart'),
+    reload: () => close('reload'),
     register(guard: () => Promise<boolean>) {
       const key = Symbol('desktop departure');
       guards.set(key, guard);
@@ -62,4 +71,13 @@ export function configureDesktopDeparture(register: typeof registerDeparture) {
 }
 export function registerDesktopDeparture(guard: () => Promise<boolean>): () => void {
   return registerDeparture?.(guard) ?? (() => {});
+}
+
+let reloadDesktop: (() => Promise<void>) | undefined;
+export function configureDesktopReload(reload: typeof reloadDesktop) {
+  reloadDesktop = reload;
+}
+export function requestDesktopReload(): Promise<void> {
+  if (!reloadDesktop) return Promise.reject(new Error('桌面保存保护尚未就绪，请稍后重试。'));
+  return reloadDesktop();
 }

@@ -1,9 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
+import { assertCompatibleBridge } from './desktop-bridge';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { refreshStorageKey } from '../features/auth/auth-storage';
 import { freezeDesktopEditing } from './desktop-freeze';
-import { configureDesktopDeparture, createDesktopLifecycle } from './desktop-lifecycle';
+import {
+  configureDesktopDeparture,
+  configureDesktopReload,
+  requestDesktopReload,
+  createDesktopLifecycle,
+} from './desktop-lifecycle';
+import { installPreloadRecovery } from './preload-recovery';
 import { createDesktopTransport } from './desktop-transport';
 import { configurePlatform } from './runtime';
 
@@ -24,9 +31,8 @@ function report(message: string | null) {
 }
 
 export async function initializeDesktop(): Promise<() => Promise<void>> {
-  const config = await invoke<{ apiOrigin: string; updatesEnabled: boolean; allowLocalHttp: boolean }>(
-    'desktop_config',
-  );
+  const config = await invoke<unknown>('desktop_config');
+  assertCompatibleBridge(config);
   const refresh = await invoke<string | null>('read_refresh');
   const storage = new Map<string, string>();
   if (refresh !== null) storage.set(refreshStorageKey, refresh);
@@ -48,10 +54,13 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
   const lifecycle = createDesktopLifecycle({
     complete: () => invoke('complete_close'),
     restart: () => invoke('complete_restart'),
+    reload: async () => window.location.reload(),
     report,
     freeze: freezeDesktopEditing,
   });
   configureDesktopDeparture(lifecycle.register);
+  configureDesktopReload(lifecycle.reload);
+  installPreloadRecovery({ requestReload: requestDesktopReload });
   await listen('desktop:close-requested', () => {
     void lifecycle.close();
   });

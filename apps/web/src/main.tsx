@@ -4,14 +4,12 @@ import './styles/workspace.css';
 import './styles/desktop.css';
 import './styles/html.css';
 
-declare const __DESKTOP__: boolean;
+import { isTauri, invoke } from '@tauri-apps/api/core';
+import { bootstrapPlatform } from './platform/bootstrap';
+import { UnsupportedDesktopBridgeError } from './platform/desktop-bridge';
 
 async function start() {
-  let ready: (() => Promise<void>) | undefined;
-  if (__DESKTOP__) {
-    const { initializeDesktop } = await import('./platform/desktop');
-    ready = await initializeDesktop();
-  }
+  const ready = await bootstrapPlatform();
   await import('./render-app');
   // React's initial effects register editor/collection departure guards.
   if (ready)
@@ -22,7 +20,7 @@ async function start() {
     );
 }
 
-void start().catch(() => {
+void start().catch(async error => {
   const root = document.getElementById('root')!;
   root.replaceChildren();
   const main = document.createElement('main');
@@ -35,9 +33,12 @@ void start().catch(() => {
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');
   message.className = 'my-5 text-sm leading-7 text-muted';
-  message.textContent = __DESKTOP__
-    ? '桌面服务初始化失败，请确认应用可以访问 macOS 钥匙串后重试。登录信息不会保存到普通文件中。'
-    : '页面加载失败，请检查网络连接后重试。';
+  message.textContent =
+    error instanceof UnsupportedDesktopBridgeError
+      ? error.message
+      : isTauri()
+        ? '页面或桌面服务初始化失败，请检查网络连接及 macOS 钥匙串访问权限后重试。'
+        : '页面加载失败，请检查网络连接后重试。';
   const retry = document.createElement('button');
   retry.className =
     'primary-button box-border min-h-11 rounded-lg border-0 bg-accent px-4 py-2 text-sm font-medium text-accent-contrast hover:bg-accent-hover';
@@ -47,4 +48,35 @@ void start().catch(() => {
   panel.append(title, message, retry);
   main.append(panel);
   root.append(main);
+  if (isTauri()) {
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen('desktop:restart-requested', () => {
+          void invoke('complete_restart').catch(() => {
+            message.textContent = '无法重启，请退出后重新打开客户端。';
+          });
+        }),
+      )
+      .catch(() => undefined);
+    const update = document.createElement('button');
+    update.className = retry.className;
+    update.type = 'button';
+    update.textContent = '检查客户端更新';
+    update.onclick = () => {
+      update.disabled = true;
+      void invoke<string>('check_update', { silent: false })
+        .then(
+          text => {
+            if (text) message.textContent = text;
+          },
+          () => {
+            message.textContent = '无法检查更新，请稍后重试。';
+          },
+        )
+        .finally(() => {
+          update.disabled = false;
+        });
+    };
+    panel.append(update);
+  }
 });

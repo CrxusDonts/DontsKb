@@ -7,6 +7,7 @@ import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
 import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
+import { installPreloadRecovery } from '../../../src/platform/preload-recovery';
 import { freezeDesktopEditing } from '../../../src/platform/desktop-freeze';
 import { configureDesktopDeparture, createDesktopLifecycle } from '../../../src/platform/desktop-lifecycle';
 import '../../../src/features/editor/editor.css';
@@ -37,13 +38,18 @@ const desktop = createDesktopLifecycle({
   complete: async () => {
     desktopClosed.textContent = '桌面已退出';
   },
+  reload: async () => {
+    desktopClosed.textContent = '桌面已重新加载';
+  },
   report: message => {
     desktopClosed.dataset.closeStatus = message ?? '';
   },
   freeze: freezeDesktopEditing,
 });
 configureDesktopDeparture(desktop.register);
+installPreloadRecovery({ requestReload: desktop.reload });
 for (const [label, action] of [
+  ['模拟资源失效', () => window.dispatchEvent(new Event('vite:preloadError'))],
   [
     '模拟桌面退出',
     () => {

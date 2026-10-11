@@ -76,3 +76,59 @@ describe('desktop close lifecycle', () => {
     expect(complete).not.toHaveBeenCalled();
   });
 });
+
+describe('desktop safe reload', () => {
+  it('preserves unprotected edits on cancellation and coalesces accepted reloads', async () => {
+    const events: string[] = [];
+    let accept = false;
+    let release!: () => void;
+    const lifecycle = createDesktopLifecycle({
+      complete: async () => {},
+      reload: async () => {
+        events.push('reload');
+      },
+      report: () => {},
+    });
+    lifecycle.register(async () => {
+      events.push('persist');
+      if (!accept) return false;
+      await new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return true;
+    });
+    await lifecycle.reload();
+    expect(events).toEqual(['persist']);
+    accept = true;
+    const first = lifecycle.reload();
+    const second = lifecycle.reload();
+    expect(first).toBe(second);
+    release();
+    await first;
+    expect(events).toEqual(['persist', 'persist', 'reload']);
+  });
+  it('restores input and preserves edits after failed persistence or changing guards', async () => {
+    const reload = vi.fn(async () => {});
+    const release = vi.fn();
+    const lifecycle = createDesktopLifecycle({
+      complete: async () => {},
+      reload,
+      freeze: async () => release,
+      report: () => {},
+    });
+    const unregister = lifecycle.register(async () => {
+      throw new Error('draft failure');
+    });
+    await lifecycle.reload();
+    expect(reload).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledOnce();
+    unregister();
+    lifecycle.register(async () => {
+      lifecycle.register(async () => false);
+      return true;
+    });
+    await lifecycle.reload();
+    expect(reload).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(2);
+  });
+});

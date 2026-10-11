@@ -2,15 +2,23 @@
   "name": "@dontskb/desktop",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml --locked",
     "desktop:test": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "desktop:local": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:3000 tauri dev --config src-tauri/tauri.local.conf.json",
-    "desktop:local:build": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:3000 tauri build --debug --bundles app --config src-tauri/tauri.local.conf.json"
+    "desktop:local:build": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:3000 tauri build --debug --bundles app --config src-tauri/tauri.local.conf.json",
+    "shell:dev": "vite --config shell/vite.config.ts --port 1420 --strictPort",
+    "shell:build": "vite build --config shell/vite.config.ts",
+    "shell:check": "tsc --noEmit --project shell/tsconfig.json"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.11.4"
+    "@tauri-apps/cli": "2.11.4",
+    "vite": "8.2.2"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.11.1"
   }
 }

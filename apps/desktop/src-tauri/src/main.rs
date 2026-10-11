@@ -1,8 +1,13 @@
 mod credentials;
 mod policy;
+mod remote_web;
 
+use remote_web::{LoadSession, RemoteWebConfig, ShellStatus};
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU8, Ordering},
+    Mutex,
+};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     Emitter, Manager, RunEvent, State, WebviewWindow,
@@ -13,6 +18,9 @@ use tauri_plugin_opener::OpenerExt;
 
 struct DesktopState {
     origin: String,
+    remote: RemoteWebConfig,
+    load: Mutex<LoadSession>,
+    shell_url: Mutex<Option<url::Url>>,
     ready: AtomicBool,
     activity: AtomicU8, // 0 idle, 1 installing, 2 exiting
     update_installed: AtomicBool,
@@ -21,15 +29,90 @@ struct DesktopState {
 #[serde(rename_all = "camelCase")]
 struct DesktopConfig {
     api_origin: String,
+    bridge_version: u32,
     updates_enabled: bool,
     allow_local_http: bool,
 }
 
 fn main_window(window: &WebviewWindow) -> Result<(), &'static str> {
-    if window.label() != "main" {
-        return Err("窗口无权执行此操作");
+    let state = window.state::<DesktopState>();
+    if window.label() != "main"
+        || !remote_web::trusted_page(&window.url().map_err(|_| "页面来源无效")?, &state.remote)
+    {
+        return Err("页面无权执行此操作");
     }
     Ok(())
+}
+
+fn shell_window(window: &WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main"
+        || !remote_web::shell_page(
+            &window.url().map_err(|_| "页面来源无效")?,
+            cfg!(debug_assertions),
+        )
+    {
+        return Err("页面无权执行此操作");
+    }
+    Ok(())
+}
+fn update_window(window: &WebviewWindow) -> Result<(), &'static str> {
+    main_window(window).or_else(|_| shell_window(window))
+}
+
+// WKWebView's Started callback happens only after navigation commits. Arm an
+// initial deadline before navigate too, so DNS/TLS/connection failures can retry.
+fn arm_load_timeout(window: WebviewWindow, app: tauri::AppHandle, generation: u64) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        let timer_app = app.clone();
+        let _ =
+            app.run_on_main_thread(move || {
+                let state = timer_app.state::<DesktopState>();
+                if !state.load.lock().unwrap().fail(generation) {
+                    return;
+                }
+                // A provisional connection failure leaves the shell visible: update
+                // its status directly instead of a same-document navigation.
+                if window
+                    .url()
+                    .is_ok_and(|url| remote_web::shell_page(&url, cfg!(debug_assertions)))
+                {
+                    let _ = window.emit("desktop:load-failed", ());
+                    return;
+                }
+                let shell =
+                    state.shell_url.lock().unwrap().clone().unwrap_or_else(|| {
+                        url::Url::parse("tauri://localhost/index.html").unwrap()
+                    });
+                let _ = window.navigate(shell);
+            });
+    });
+}
+
+#[tauri::command]
+fn load_workspace(window: WebviewWindow, state: State<DesktopState>) -> Result<(), String> {
+    shell_window(&window)?;
+    *state.shell_url.lock().map_err(|_| "启动状态无效")? =
+        Some(window.url().map_err(|_| "页面来源无效")?);
+    let generation = state.load.lock().map_err(|_| "启动状态无效")?.begin();
+    state.ready.store(false, Ordering::SeqCst);
+    arm_load_timeout(window.clone(), window.app_handle().clone(), generation);
+    window
+        .navigate(url::Url::parse(&state.remote.page_origin).map_err(|_| "页面地址无效")?)
+        .map_err(|_| "无法加载工作区，请重试".to_string())
+}
+#[tauri::command]
+fn shell_status(window: WebviewWindow, state: State<DesktopState>) -> Result<ShellStatus, String> {
+    shell_window(&window)?;
+    let failed = state.load.lock().map_err(|_| "启动状态无效")?.failed;
+    Ok(ShellStatus {
+        phase: if failed { "failed" } else { "starting" },
+        message: if failed {
+            "工作区暂时无法连接，请检查网络后重试。"
+        } else {
+            "正在连接工作区…"
+        },
+    })
 }
 
 #[tauri::command]
@@ -38,7 +121,15 @@ fn desktop_config(
     state: State<DesktopState>,
 ) -> Result<DesktopConfig, &'static str> {
     main_window(&window)?;
+    {
+        let mut load = state.load.lock().map_err(|_| "启动状态无效")?;
+        let generation = load.generation;
+        if !load.attached(generation) {
+            return Err("连接已超时，请从启动页重试");
+        }
+    }
     Ok(DesktopConfig {
+        bridge_version: state.remote.bridge_version,
         api_origin: state.origin.clone(),
         updates_enabled: update_config().is_some(),
         allow_local_http: cfg!(debug_assertions) && state.origin.starts_with("http://"),
@@ -72,7 +163,10 @@ async fn write_refresh(
 #[tauri::command]
 fn desktop_ready(window: WebviewWindow, state: State<DesktopState>) -> Result<(), &'static str> {
     main_window(&window)?;
-    state.ready.store(true, Ordering::SeqCst);
+    let mut load = state.load.lock().map_err(|_| "启动状态无效")?;
+    let generation = load.generation;
+    load.ready(generation);
+    state.ready.store(load.is_ready(), Ordering::SeqCst);
     Ok(())
 }
 #[tauri::command]
@@ -98,7 +192,7 @@ fn complete_restart(
     app: tauri::AppHandle,
     state: State<DesktopState>,
 ) -> Result<(), &'static str> {
-    main_window(&window)?;
+    update_window(&window)?;
     if !state.update_installed.load(Ordering::SeqCst) {
         return Err("没有待生效的更新");
     }
@@ -167,7 +261,7 @@ async fn check_update(
     silent: bool,
 ) -> Result<String, String> {
     use tauri_plugin_updater::UpdaterExt;
-    main_window(&window)?;
+    update_window(&window)?;
     let Some((endpoint, key)) = update_config() else {
         return Ok("当前为本地构建，请从发布页获取新版本。".into());
     };
@@ -279,6 +373,9 @@ async fn check_update(
 
 fn request_close(app: &tauri::AppHandle) {
     let state = app.state::<DesktopState>();
+    if state.activity.load(Ordering::SeqCst) == 1 {
+        return;
+    }
     if !state.ready.load(Ordering::SeqCst) {
         app.exit(0);
         return;
@@ -301,9 +398,14 @@ fn main() {
         cfg!(debug_assertions),
     )
     .expect("Invalid DONTSKB_DESKTOP_API_ORIGIN");
+    let remote = RemoteWebConfig::new(&origin, cfg!(debug_assertions))
+        .expect("Invalid remote workspace origin");
     let app = tauri::Builder::default()
         .manage(DesktopState {
             origin,
+            remote,
+            load: Mutex::new(LoadSession::default()),
+            shell_url: Mutex::new(None),
             ready: AtomicBool::new(false),
             activity: AtomicU8::new(0),
             update_installed: AtomicBool::new(false),
@@ -336,24 +438,43 @@ fn main() {
             complete_restart,
             save_file,
             open_external,
-            check_update
+            check_update,
+            load_workspace,
+            shell_status
         ])
         .setup(|app| {
+            app.add_capability(remote_web::remote_capability(
+                &app.state::<DesktopState>().remote,
+            ))?;
             let handle = app.handle().clone();
+            let load_handle = app.handle().clone();
             let open_handle = app.handle().clone();
             tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_navigation(move |url| {
-                    let local = (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
-                        || (cfg!(debug_assertions)
-                            && url.scheme() == "http"
-                            && url.host_str() == Some("localhost")
-                            && url.port() == Some(1420));
-                    if !local {
-                        if let Ok(url) = policy::external_url(url.as_str()) {
-                            let _ = handle.opener().open_url(url.as_str(), None::<&str>);
-                        }
+                    let state = handle.state::<DesktopState>();
+                    if remote_web::trusted_page(url, &state.remote) {
+                        return true;
                     }
-                    local
+                    if remote_web::shell_page(url, cfg!(debug_assertions)) {
+                        return !state.ready.load(Ordering::SeqCst)
+                            && state.load.lock().unwrap().shell_allowed();
+                    }
+                    if let Ok(url) = policy::external_url(url.as_str()) {
+                        let _ = handle.opener().open_url(url.as_str(), None::<&str>);
+                    }
+                    false
+                })
+                .on_page_load(move |window, payload| {
+                    if payload.event() != tauri::webview::PageLoadEvent::Started {
+                        return;
+                    }
+                    let state = load_handle.state::<DesktopState>();
+                    if !remote_web::trusted_page(payload.url(), &state.remote) {
+                        return;
+                    }
+                    state.ready.store(false, Ordering::SeqCst);
+                    let generation = state.load.lock().unwrap().begin();
+                    arm_load_timeout(window.clone(), load_handle.clone(), generation);
                 })
                 .on_new_window(move |url, _| {
                     if let Ok(url) = policy::external_url(url.as_str()) {
@@ -443,7 +564,9 @@ fn main() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<DesktopState>();
-                if state.ready.load(Ordering::SeqCst) && state.activity.load(Ordering::SeqCst) != 2
+                if (state.ready.load(Ordering::SeqCst)
+                    || state.activity.load(Ordering::SeqCst) == 1)
+                    && state.activity.load(Ordering::SeqCst) != 2
                 {
                     api.prevent_close();
                     request_close(window.app_handle());
@@ -455,7 +578,9 @@ fn main() {
     app.run(|app, event| {
         if let RunEvent::ExitRequested { api, .. } = event {
             let state = app.state::<DesktopState>();
-            if state.ready.load(Ordering::SeqCst) && state.activity.load(Ordering::SeqCst) != 2 {
+            if (state.ready.load(Ordering::SeqCst) || state.activity.load(Ordering::SeqCst) == 1)
+                && state.activity.load(Ordering::SeqCst) != 2
+            {
                 api.prevent_exit();
                 request_close(app);
             }

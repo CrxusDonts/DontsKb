@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "identifier": "com.ddonts.dontskb",
   "build": {
-    "beforeDevCommand": "corepack pnpm --filter @dontskb/web exec vite --mode desktop --port 1420 --strictPort",
+    "beforeDevCommand": "corepack pnpm --filter @dontskb/desktop shell:dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "corepack pnpm --filter @dontskb/web exec vite build --mode desktop --outDir dist-desktop",
-    "frontendDist": "../../web/dist-desktop"
+    "beforeBuildCommand": "corepack pnpm --filter @dontskb/desktop shell:build",
+    "frontendDist": "../dist-shell"
   },
   "app": {
     "windows": [

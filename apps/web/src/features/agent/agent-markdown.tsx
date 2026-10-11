@@ -6,7 +6,9 @@ import remarkGfm from 'remark-gfm';
 import { getPlatform } from '../../platform/runtime';
 import { agentDocumentTarget, safeAgentUrl } from './agent-stream';
 
-const HighlightedCode = lazy(() => import('./agent-highlighted-code'));
+const HighlightedCode = lazy(() =>
+  import('./agent-highlighted-code').catch(() => ({ default: ({ code }: { code: string }) => code })),
+);
 export function AgentMarkdown({ text }: { text: string }) {
   return (
     <div className="agent-markdown">

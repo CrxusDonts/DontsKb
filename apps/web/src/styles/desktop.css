@@ -11,3 +11,22 @@
   box-shadow: var(--shadow-float);
   font-size: 0.875rem;
 }
+
+#desktop-resource-update {
+  bottom: 104px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#desktop-resource-update button {
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+#desktop-resource-update button:disabled {
+  opacity: 0.5;
+}

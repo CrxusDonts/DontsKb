@@ -152,3 +152,31 @@ test('desktop close cancellation preserves unprotected edits and restores input'
   await page.getByRole('button', { name: '仍然离开', exact: true }).click();
   await expect(page.getByText('桌面已退出', { exact: true })).toBeVisible();
 });
+
+test('desktop resource reload keeps unprotected edits when departure is cancelled', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/departure.html');
+  await enterEditMode(page);
+  await page.getByRole('button', { name: '启用草稿写入故障' }).click();
+  await editor(page).fill('资源更新时的未保存正文');
+  await page.getByRole('button', { name: '模拟资源失效' }).click();
+  await expect(editor(page)).toHaveText('资源更新时的未保存正文');
+  await expect(page.getByText('桌面已重新加载', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '保存并重新加载' }).click();
+  await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+  await expect(editor(page)).toHaveText('资源更新时的未保存正文');
+  await expect(page.locator('#root')).toHaveJSProperty('inert', false);
+  await expect(page.getByText('桌面已重新加载', { exact: true })).toHaveCount(0);
+});
+
+test('desktop resource reload waits for persistence before replacing a session', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/departure.html');
+  await enterEditMode(page);
+  await page.getByRole('button', { name: '延迟检查点' }).click();
+  await editor(page).fill('更新前安全保存的正文');
+  await page.getByRole('button', { name: '模拟资源失效' }).click();
+  await page.getByRole('button', { name: '保存并重新加载' }).click();
+  await expect(page.locator('#root')).toHaveJSProperty('inert', true);
+  await expect(page.getByText('桌面已重新加载', { exact: true })).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture:release-checkpoint')));
+  await expect(page.getByText('桌面已重新加载', { exact: true })).toBeVisible();
+});

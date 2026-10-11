@@ -2,7 +2,7 @@
 
 [返回文档导航](README.md)
 
-DontsKb 桌面端使用 Tauri 2 与系统 WKWebView，复用 Web 的 React 工作区、Tiptap 编辑器和公开 HTTP API。最低 macOS **14.4**（Safari 17.4）。本机先验证 Apple Silicon；手动 CI 构建 Universal 包兼容 Intel，但 Intel 真机仍需验收。
+DontsKb 桌面端使用 Tauri 2 与系统 WKWebView，启动时加载配置服务的远端 Web 页面，复用 React 工作区、Tiptap 编辑器和公开 HTTP API。壳内仅包含启动、失败重试和客户端更新页面。最低 macOS **14.4**（Safari 17.4）。本机先验证 Apple Silicon；手动 CI 构建 Universal 包兼容 Intel，但 Intel 真机仍需验收。
 
 ## 开发与构建
 
@@ -44,11 +44,14 @@ corepack pnpm desktop:local
 corepack pnpm --filter @dontskb/desktop desktop:local:build
 ```
 
-本地配置只允许 Debug 二进制连接 `http://localhost:3000` 的 API，以及 `localhost/127.0.0.1:59020` 的 MinIO。`tauri.local.conf.json` 显式选择 `local-development` capability；正式配置不选择它，Release 二进制也拒绝 HTTP API。不要把开发配置用于公开发布。登录页显示所连接的服务地址，线上账号和本地账号独立。
+本地配置只允许 Debug 二进制连接 `http://localhost:3000` 的 API，远端页面加载 `http://localhost:5173`，附件使用 `localhost/127.0.0.1:59020` 的 MinIO。启动壳开发服务单独占用 `1420` 端口。原生桥接权限按构建时服务 origin 动态注册；本地壳不具有钥匙串或文件保存权限，Release 二进制拒绝 HTTP API。不要把开发配置用于公开发布。登录页显示所连接的服务地址，线上账号和本地账号独立。
 
 ## 日常行为
 
-- 应用界面随包发布；业务请求通过原生 HTTP 插件，不依赖服务器放宽 CORS。
+- 应用界面随 Web 部署更新；下次启动或重新加载获取新页面。已打开的编辑会话不会自动刷新。业务请求继续通过原生 HTTP 插件，不依赖服务器放宽 CORS。
+- 只有配置 origin 的页面可调用工作区原生桥接。浏览器与桌面使用同一份 Web 构建，以 Tauri 运行时识别环境；桥接版本当前为 `1`，不兼容时显示升级提示。
+- 旧资源缺失时显示重新加载入口，确认前经过既有草稿保存、上传和离开守卫；取消或失败保持当前页面。
+- 从包内页面改为远端 origin 后，本次不迁移旧页面的 IndexedDB 草稿或 localStorage。后续草稿保存在远端页面 origin 下，刷新凭据继续按 API origin 存入钥匙串。
 - Bearer JWT 只驻留内存。刷新凭据以服务 origin 隔离存入 macOS Keychain；拒绝钥匙串访问会显示错误，不回退 localStorage。退出删除失败可点击“重试退出”。
 - 原生 HTTP 插件关闭 Cookie jar；所有请求禁止跟随重定向；非 API origin 不附带应用 Authorization。
 - 单实例、单窗口；原生菜单支持剪切/复制/粘贴/撤销/重做。Cmd+Shift+Space 唤起窗口并打开收集入口；快捷键冲突时仍可从“窗口 → 快速收集”进入。
@@ -60,7 +63,15 @@ corepack pnpm --filter @dontskb/desktop desktop:local:build
 
 已打开的正文在网络中断时仍可写入本机草稿；服务器保存失败不能报告“已同步”。恢复网络后沿用 revision 冲突检查与草稿恢复，不自动覆盖冲突版本。
 
-**不支持完整离线冷启动知识库**：退出后断网重新打开时，仍需要联网恢复登录、加载页面，才能恢复本地草稿。首次访问页面、搜索、附件下载和服务器 Agent 均依赖网络。不能把 IndexedDB 草稿宣传成完整双向同步。
+**不支持完整离线冷启动知识库**：退出后断网重新打开时，需要联网加载远端页面、恢复登录，才能恢复本地草稿。启动页面未完成桥接连接时，30 秒后回到本地失败页，可重试和检查客户端更新；桥接已连接后不会用超时跳转打断钥匙串授权或编辑。首次访问页面、搜索、附件下载和服务器 Agent 均依赖网络。不能把 IndexedDB 草稿宣传成完整双向同步。
+
+## Web 发布与缓存
+
+桌面端与浏览器访问同一份线上页面，页面 HTTPS origin 与 API origin 相同；本地 Debug 例外为 Web `5173`、API `3000`。Caddy 对入口 HTML、SPA 路由和 HTML 预览宿主返回 `Cache-Control: no-cache`，允许重新验证；带内容哈希的 `/assets/` 返回一年 `immutable` 缓存，缺失资源保持 404。Web 发布不替换已打开的编辑会话。
+
+线上工作区响应提供允许同源 HTML 预览、Blob worker 和原生 IPC 的 CSP。沙箱 HTML 宿主沿用自身更严格的 meta CSP，不套工作区的脚本策略。壳使用 Tauri 的本地 CSP，远端页面使用服务器 CSP。
+
+Web UI、编辑器和业务逻辑迭代部署 Web 即可；Rust、原生插件、权限、启动壳或桥接协议变更仍需发布客户端包。现有签名更新机制继续负责原生版本升级。
 
 ## 签名、公证与更新
 
@@ -81,17 +92,24 @@ Variables：`DONTSKB_DESKTOP_API_ORIGIN`（可选）、`DONTSKB_DESKTOP_UPDATE_U
 ```bash
 corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth
 corepack pnpm --filter @dontskb/web check
-corepack pnpm --filter @dontskb/web exec vite build --mode desktop --outDir dist-desktop
+corepack pnpm --filter @dontskb/web build
+corepack pnpm --filter @dontskb/desktop shell:check
+corepack pnpm --filter @dontskb/desktop shell:build
+node --test apps/desktop/scripts/shell-artifact.test.mjs tests/tooling/web-remote-serving.test.mjs
+# 现有在线服务也可做响应检查（只读）
+node apps/desktop/scripts/remote-serving-smoke.mjs https://kb.ddonts.com
 corepack pnpm --filter @dontskb/desktop desktop:test
 # 独立 Vite 夹具，不连接数据库或生产账号
 corepack pnpm --filter @dontskb/web exec vite --host 127.0.0.1 --port 5194 --strictPort
 # 另一终端
-E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/departure-fixture.spec.ts --grep desktop
+E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/departure-fixture.spec.ts --grep 'desktop|reload|resource'
 ```
 
 浏览器夹具覆盖退出取消、草稿写入故障、断网本地持久化和等待检查点时冻结输入；它不能替代真实 WKWebView、Keychain、中文物理输入法、Intel 真机或签名更新验收。人工验收应覆盖：登录/重启恢复、中文输入与选区、粘贴/拖入附件、断网编辑、退出恢复、冲突提示、下载取消、快捷键以及更新失败保留当前版本。
 
-本轮实际结果和限制见[桌面端后续验收](superpowers/reports/2026-09-19-macos-desktop-acceptance.md)。
+本次远端加载实现与验证见[远端 Web 验收](superpowers/reports/2026-10-11-desktop-remote-web.md)。
+
+此前结果和限制见[桌面端后续验收](superpowers/reports/2026-09-19-macos-desktop-acceptance.md)。
 
 搜狗组合输入的根因、修复和验证边界见[macOS 输入法修复记录](superpowers/reports/2026-09-19-macos-ime.md)。
 
