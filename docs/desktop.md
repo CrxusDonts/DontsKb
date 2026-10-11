@@ -71,6 +71,8 @@ corepack pnpm --filter @dontskb/desktop desktop:local:build
 
 线上工作区响应提供允许同源 HTML 预览、Blob worker 和原生 IPC 的 CSP。沙箱 HTML 宿主沿用自身更严格的 meta CSP，不套工作区的脚本策略。壳使用 Tauri 的本地 CSP，远端页面使用服务器 CSP。
 
+macOS 的原生导航回调也检查 iframe 导航，因此额外允许 HTML 运行时的 `about:srcdoc` 及其片段锚点；该地址不属于可信工作区，也不获得原生命令权限。HTML 仍使用双层 `allow-scripts` 沙箱与自身 CSP，不能访问父页面或跳转到网络页面。
+
 Web UI、编辑器和业务逻辑迭代部署 Web 即可；Rust、原生插件、权限、启动壳或桥接协议变更仍需发布客户端包。现有签名更新机制继续负责原生版本升级。
 
 ## 签名、公证与更新

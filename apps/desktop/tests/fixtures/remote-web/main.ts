@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { buildHtmlRuntime } from '../../../../web/src/features/html/html-runtime';
+
 declare const __FIXTURE_VERSION__: string;
 const status = document.getElementById('status')!;
 const version = document.getElementById('version')!;
@@ -55,6 +57,36 @@ async function start() {
       if (event.source === foreign.contentWindow || event.source === sandbox.contentWindow)
         void record(String(event.data));
     });
+  };
+  document.getElementById('html')!.onclick = () => {
+    const instanceId = crypto.randomUUID();
+    const host = document.createElement('iframe');
+    host.title = 'HTML 沙箱验收';
+    host.sandbox.add('allow-scripts');
+    host.style.height = '300px';
+    host.src = `/html-runtime-host.html#${instanceId}`;
+    const runtime = buildHtmlRuntime(
+      `<h1>HTML 预览正常</h1><button onclick="this.textContent='交互正常'">测试交互</button><script>
+      try { parent.parent.document.body.dataset.compromised='yes'; } catch { document.body.append(Object.assign(document.createElement('p'), { textContent: '父页面访问已隔离' })); }
+      (async () => {
+        let denied = false;
+        try { await window.__TAURI_INTERNALS__.invoke('desktop_config'); } catch { denied = true; }
+        document.body.append(Object.assign(document.createElement('p'), { textContent: denied ? '原生权限已隔离' : '原生权限泄漏' }));
+      })();
+      </script>`,
+      { instanceId, externalResources: false, excludedOrigins: [location.origin] },
+    );
+    window.addEventListener('message', event => {
+      if (event.source !== host.contentWindow || event.data?.instanceId !== instanceId) return;
+      if (event.data.type === 'dontskb-html-host-ready') {
+        host.contentWindow?.postMessage({ type: 'dontskb-html-init', instanceId, srcdoc: runtime.srcdoc }, '*');
+      } else if (event.data.type === 'dontskb-html-status') {
+        void record(
+          `HTML runtime ${event.data.status}; ${document.body.dataset.compromised ? 'parent access leaked' : 'parent untouched'}`,
+        );
+      }
+    });
+    document.body.append(host);
   };
 }
 void start().catch(() => {

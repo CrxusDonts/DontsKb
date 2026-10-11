@@ -452,7 +452,9 @@ fn main() {
             tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_navigation(move |url| {
                     let state = handle.state::<DesktopState>();
-                    if remote_web::trusted_page(url, &state.remote) {
+                    if remote_web::trusted_page(url, &state.remote)
+                        || remote_web::html_srcdoc_page(url)
+                    {
                         return true;
                     }
                     if remote_web::shell_page(url, cfg!(debug_assertions)) {

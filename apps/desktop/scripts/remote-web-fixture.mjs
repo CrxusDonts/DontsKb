@@ -1,10 +1,11 @@
-import { build } from 'vite';
-import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
 const taskRoot = await mkdtemp(join(tmpdir(), 'dontskb-native-fixture-'));
 const root = fileURLToPath(new URL('../tests/fixtures/remote-web/', import.meta.url));
 const port = 5173;
@@ -41,6 +42,12 @@ const handler = async (request, response) => {
     return;
   }
   const path = new URL(request.url, 'http://fixture.test').pathname;
+  if (path === '/html-runtime-host.html') {
+    response.setHeader('Content-Type', 'text/html');
+    response.setHeader('Cache-Control', 'no-cache');
+    response.end(await readFile(new URL('../../web/public/html-runtime-host.html', import.meta.url)));
+    return;
+  }
   const filename = path.startsWith('/assets/') ? path.slice(1) : 'index.html';
   if (filename.includes('..')) {
     response.writeHead(404);

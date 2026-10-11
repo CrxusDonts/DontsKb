@@ -36,6 +36,17 @@ pub fn trusted_page(url: &Url, config: &RemoteWebConfig) -> bool {
         && url.origin().ascii_serialization() == config.page_origin
 }
 
+// WKWebView sends iframe srcdoc navigations through the window navigation hook.
+// This permits the HTML runtime document without granting it workspace trust or IPC.
+pub fn html_srcdoc_page(url: &Url) -> bool {
+    url.scheme() == "about"
+        && url.path() == "srcdoc"
+        && url.host_str().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+}
+
 pub fn shell_page(url: &Url, debug: bool) -> bool {
     let origin = url.origin().ascii_serialization();
     let local =
@@ -176,6 +187,28 @@ mod tests {
                 .page_origin,
             "https://notes.test:8443"
         );
+    }
+
+    #[test]
+    fn html_srcdoc_navigation_is_allowed_without_workspace_trust() {
+        let config = RemoteWebConfig::new("https://kb.ddonts.com", false).unwrap();
+        for allowed in ["about:srcdoc", "about:srcdoc#section"] {
+            let url = Url::parse(allowed).unwrap();
+            assert!(html_srcdoc_page(&url), "{allowed}");
+            assert!(!trusted_page(&url, &config), "{allowed}");
+            assert!(!shell_page(&url, true), "{allowed}");
+        }
+        for denied in [
+            "about:blank",
+            "about:srcdoc?url=https://other.test",
+            "about://host/srcdoc",
+            "about:srcdoc/other",
+            "data:text/html,test",
+            "blob:https://kb.ddonts.com/test",
+            "https://kb.ddonts.com/srcdoc",
+        ] {
+            assert!(!html_srcdoc_page(&Url::parse(denied).unwrap()), "{denied}");
+        }
     }
 
     #[test]
